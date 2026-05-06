@@ -49,14 +49,26 @@ export interface AppSettings {
   translationLangEn: boolean;
   translationLangJa: boolean;
   translationLangZhCN: boolean;
+  translationLangZhTW: boolean;
+  translationLangFr: boolean;
+  translationLangAr: boolean;
+  translationLangTh: boolean;
   translationFontSizeKo: number;
   translationFontSizeEn: number;
   translationFontSizeJa: number;
   translationFontSizeZhCN: number;
+  translationFontSizeZhTW: number;
+  translationFontSizeFr: number;
+  translationFontSizeAr: number;
+  translationFontSizeTh: number;
   translationColorKo: string;
   translationColorEn: string;
   translationColorJa: string;
   translationColorZhCN: string;
+  translationColorZhTW: string;
+  translationColorFr: string;
+  translationColorAr: string;
+  translationColorTh: string;
   translationStrokeWidth: number;
   translationShadowBlur: number;
   translationShadowColor: string;
@@ -72,6 +84,9 @@ export interface AppSettings {
   overlayMarqueeDurationMs: number;
   overlayTranslationDurationMs: number;
   cloudOverlayRoomKey: string;
+
+  // Connection
+  lastConnectedUsername: string;
 
   // STT (Speech-to-Text)
   speechGoogleApiKey: string;
@@ -145,14 +160,26 @@ const DEFAULTS: AppSettings = {
   translationLangEn: true,
   translationLangJa: true,
   translationLangZhCN: true,
+  translationLangZhTW: false,
+  translationLangFr: false,
+  translationLangAr: false,
+  translationLangTh: false,
   translationFontSizeKo: 28,
   translationFontSizeEn: 24,
   translationFontSizeJa: 22,
   translationFontSizeZhCN: 22,
+  translationFontSizeZhTW: 22,
+  translationFontSizeFr: 24,
+  translationFontSizeAr: 24,
+  translationFontSizeTh: 22,
   translationColorKo: "#FFFFFF",
   translationColorEn: "#A7F3D0",
   translationColorJa: "#BAE6FD",
   translationColorZhCN: "#FDE68A",
+  translationColorZhTW: "#FCD34D",
+  translationColorFr: "#C4B5FD",
+  translationColorAr: "#FCA5A5",
+  translationColorTh: "#86EFAC",
   translationStrokeWidth: 2,
   translationShadowBlur: 6,
   translationShadowColor: "#000000",
@@ -190,6 +217,8 @@ const DEFAULTS: AppSettings = {
   overlayTranslationDurationMs: 10000,
 
   cloudOverlayRoomKey: "",
+
+  lastConnectedUsername: "",
 };
 
 export function getSetting<K extends keyof AppSettings>(key: K): AppSettings[K] {
