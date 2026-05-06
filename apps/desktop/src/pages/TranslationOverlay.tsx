@@ -20,10 +20,14 @@ type TikkeWindow = {
   };
 };
 
-const LANGS: { key: "langEn" | "langJa" | "langZhCN"; flag: string; label: string }[] = [
+const LANGS: { key: "langEn" | "langJa" | "langZhCN" | "langZhTW" | "langFr" | "langAr" | "langTh"; flag: string; label: string }[] = [
   { key: "langEn",   flag: "🇺🇸", label: "English" },
   { key: "langJa",   flag: "🇯🇵", label: "日本語" },
-  { key: "langZhCN", flag: "🇨🇳", label: "中文" },
+  { key: "langZhCN", flag: "🇨🇳", label: "中文 (간체)" },
+  { key: "langZhTW", flag: "🇹🇼", label: "中文 (번체)" },
+  { key: "langFr",   flag: "🇫🇷", label: "Français" },
+  { key: "langAr",   flag: "🇸🇦", label: "العربية" },
+  { key: "langTh",   flag: "🇹🇭", label: "ภาษาไทย" },
 ];
 
 const PROVIDERS: { id: TranslationProviderName; label: string }[] = [
@@ -43,9 +47,23 @@ function sendStyleConfig(config: ReturnType<typeof useTranslationStore.getState>
     type: "translation_config",
     style: {
       showOriginal: config.showOriginal,
-      enabledLangs: { en: config.langEn, ja: config.langJa, "zh-CN": config.langZhCN },
-      fontSizes: { ko: config.fontSizeKo, en: config.fontSizeEn, ja: config.fontSizeJa, "zh-CN": config.fontSizeZhCN },
-      colors: { ko: config.colorKo, en: config.colorEn, ja: config.colorJa, "zh-CN": config.colorZhCN },
+      enabledLangs: {
+        en: config.langEn, ja: config.langJa,
+        "zh-CN": config.langZhCN, "zh-TW": config.langZhTW,
+        fr: config.langFr, ar: config.langAr, th: config.langTh,
+      },
+      fontSizes: {
+        ko: config.fontSizeKo,
+        en: config.fontSizeEn, ja: config.fontSizeJa,
+        "zh-CN": config.fontSizeZhCN, "zh-TW": config.fontSizeZhTW,
+        fr: config.fontSizeFr, ar: config.fontSizeAr, th: config.fontSizeTh,
+      },
+      colors: {
+        ko: config.colorKo,
+        en: config.colorEn, ja: config.colorJa,
+        "zh-CN": config.colorZhCN, "zh-TW": config.colorZhTW,
+        fr: config.colorFr, ar: config.colorAr, th: config.colorTh,
+      },
       strokeWidth: config.strokeWidth,
       shadowBlur: config.shadowBlur,
       shadowColor: config.shadowColor,
@@ -248,9 +266,13 @@ export function TranslationOverlay(): React.ReactElement {
               <span style={label}>마지막 자막</span>
               <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
                 <p style={{ fontSize: 16, fontWeight: 700, color: "var(--text)" }}>🇰🇷 {currentSubtitle.original}</p>
-                {currentSubtitle.translations.en   && <p style={{ fontSize: 14, color: "#A7F3D0" }}>🇺🇸 {currentSubtitle.translations.en}</p>}
-                {currentSubtitle.translations.ja   && <p style={{ fontSize: 13, color: "#BAE6FD" }}>🇯🇵 {currentSubtitle.translations.ja}</p>}
+                {currentSubtitle.translations.en      && <p style={{ fontSize: 14, color: "#A7F3D0" }}>🇺🇸 {currentSubtitle.translations.en}</p>}
+                {currentSubtitle.translations.ja      && <p style={{ fontSize: 13, color: "#BAE6FD" }}>🇯🇵 {currentSubtitle.translations.ja}</p>}
                 {currentSubtitle.translations["zh-CN"] && <p style={{ fontSize: 13, color: "#FDE68A" }}>🇨🇳 {currentSubtitle.translations["zh-CN"]}</p>}
+                {currentSubtitle.translations["zh-TW"] && <p style={{ fontSize: 13, color: "#FCD34D" }}>🇹🇼 {currentSubtitle.translations["zh-TW"]}</p>}
+                {currentSubtitle.translations.fr      && <p style={{ fontSize: 14, color: "#C4B5FD" }}>🇫🇷 {currentSubtitle.translations.fr}</p>}
+                {currentSubtitle.translations.ar      && <p style={{ fontSize: 14, color: "#FCA5A5" }}>🇸🇦 {currentSubtitle.translations.ar}</p>}
+                {currentSubtitle.translations.th      && <p style={{ fontSize: 13, color: "#86EFAC" }}>🇹🇭 {currentSubtitle.translations.th}</p>}
               </div>
             </div>
           )}
@@ -298,10 +320,14 @@ export function TranslationOverlay(): React.ReactElement {
           <div style={card}>
             <span style={label}>자막 스타일</span>
             {[
-              { lang: "Ko", flag: "🇰🇷", label: "한국어" },
-              { lang: "En", flag: "🇺🇸", label: "English" },
-              { lang: "Ja", flag: "🇯🇵", label: "日本語" },
-              { lang: "ZhCN", flag: "🇨🇳", label: "中文" },
+              { lang: "Ko",   flag: "🇰🇷", label: "한국어" },
+              { lang: "En",   flag: "🇺🇸", label: "English" },
+              { lang: "Ja",   flag: "🇯🇵", label: "日本語" },
+              { lang: "ZhCN", flag: "🇨🇳", label: "中文 (간체)" },
+              { lang: "ZhTW", flag: "🇹🇼", label: "中文 (번체)" },
+              { lang: "Fr",   flag: "🇫🇷", label: "Français" },
+              { lang: "Ar",   flag: "🇸🇦", label: "العربية" },
+              { lang: "Th",   flag: "🇹🇭", label: "ภาษาไทย" },
             ].map(({ lang, flag, label: lbl }) => {
               const sizeKey  = `fontSize${lang}` as keyof typeof config;
               const colorKey = `color${lang}`    as keyof typeof config;

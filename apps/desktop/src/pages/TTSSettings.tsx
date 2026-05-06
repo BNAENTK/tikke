@@ -468,7 +468,7 @@ export function TTSSettings(): React.ReactElement {
         <div>
           <h1 style={{ fontSize: 22, fontWeight: 700, marginBottom: 2 }}>TTS 설정</h1>
           <p style={{ color: "var(--text-muted)", fontSize: 13 }}>
-            텍스트 음성 변환 (Web Speech API)
+            텍스트 음성 변환 (TikTok TTS)
           </p>
         </div>
         <div style={{ display: "flex", gap: 8 }}>

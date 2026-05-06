@@ -35,19 +35,6 @@ export function Download(): React.ReactElement {
           </a>
         </div>
 
-        <div style={{ marginTop: 60, padding: "24px 28px", background: "var(--surface)", border: "1px solid var(--border)", borderRadius: 16, textAlign: "left" }}>
-          <div style={{ fontSize: 13, fontWeight: 700, color: "var(--text-muted)", marginBottom: 12, textTransform: "uppercase", letterSpacing: 0.5 }}>소스에서 빌드</div>
-          {[
-            `git clone ${GITHUB}`,
-            "cd tikke && pnpm install",
-            "pnpm dev",
-          ].map((cmd) => (
-            <div key={cmd} style={{ fontFamily: "monospace", fontSize: 13, color: "var(--primary)", padding: "4px 0", borderBottom: "1px solid var(--border)" }}>
-              <span style={{ color: "var(--text-muted)", marginRight: 8 }}>$</span>{cmd}
-            </div>
-          ))}
-        </div>
-
         <div style={{ marginTop: 40, display: "flex", gap: 32, justifyContent: "center", flexWrap: "wrap" }}>
           {[
             ["Windows 10+", "✓"],

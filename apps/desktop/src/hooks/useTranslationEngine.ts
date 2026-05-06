@@ -18,7 +18,7 @@ type TikkeWindow = {
   };
 };
 
-const ALL_TARGETS = ["en", "ja", "zh-CN"] as const;
+const ALL_TARGETS = ["en", "ja", "zh-CN", "zh-TW", "fr", "ar", "th"] as const;
 
 export function useTranslationEngine(): {
   translate: (text: string) => void;
@@ -42,14 +42,26 @@ export function useTranslationEngine(): {
         langEn: Boolean(all.translationLangEn ?? true),
         langJa: Boolean(all.translationLangJa ?? true),
         langZhCN: Boolean(all.translationLangZhCN ?? true),
+        langZhTW: Boolean(all.translationLangZhTW ?? false),
+        langFr: Boolean(all.translationLangFr ?? false),
+        langAr: Boolean(all.translationLangAr ?? false),
+        langTh: Boolean(all.translationLangTh ?? false),
         fontSizeKo: Number(all.translationFontSizeKo ?? 28),
         fontSizeEn: Number(all.translationFontSizeEn ?? 24),
         fontSizeJa: Number(all.translationFontSizeJa ?? 22),
         fontSizeZhCN: Number(all.translationFontSizeZhCN ?? 22),
+        fontSizeZhTW: Number(all.translationFontSizeZhTW ?? 22),
+        fontSizeFr: Number(all.translationFontSizeFr ?? 24),
+        fontSizeAr: Number(all.translationFontSizeAr ?? 24),
+        fontSizeTh: Number(all.translationFontSizeTh ?? 22),
         colorKo: String(all.translationColorKo ?? "#FFFFFF"),
         colorEn: String(all.translationColorEn ?? "#A7F3D0"),
         colorJa: String(all.translationColorJa ?? "#BAE6FD"),
         colorZhCN: String(all.translationColorZhCN ?? "#FDE68A"),
+        colorZhTW: String(all.translationColorZhTW ?? "#FCD34D"),
+        colorFr: String(all.translationColorFr ?? "#C4B5FD"),
+        colorAr: String(all.translationColorAr ?? "#FCA5A5"),
+        colorTh: String(all.translationColorTh ?? "#86EFAC"),
         strokeWidth: Number(all.translationStrokeWidth ?? 2),
         shadowBlur: Number(all.translationShadowBlur ?? 6),
         shadowColor: String(all.translationShadowColor ?? "#000000"),
@@ -77,13 +89,18 @@ export function useTranslationEngine(): {
 
   const translateAsync = useCallback(async (text: string): Promise<void> => {
     const activeTargets = ALL_TARGETS.filter((t) => {
-      if (t === "en") return config.langEn;
-      if (t === "ja") return config.langJa;
-      return config.langZhCN;
+      if (t === "en")    return config.langEn;
+      if (t === "ja")    return config.langJa;
+      if (t === "zh-CN") return config.langZhCN;
+      if (t === "zh-TW") return config.langZhTW;
+      if (t === "fr")    return config.langFr;
+      if (t === "ar")    return config.langAr;
+      if (t === "th")    return config.langTh;
+      return false;
     });
 
     // Cache lookup
-    const cached: Partial<Record<"en" | "ja" | "zh-CN", string>> = {};
+    const cached: Partial<Record<"en" | "ja" | "zh-CN" | "zh-TW" | "fr" | "ar" | "th", string>> = {};
     const uncached: string[] = [];
     for (const target of activeTargets) {
       const hit = translationCache.get(text, target);
@@ -108,7 +125,7 @@ export function useTranslationEngine(): {
 
     const translations = {
       ...cached,
-      ...(fresh as Partial<Record<"en" | "ja" | "zh-CN", string>>),
+      ...(fresh as Partial<Record<"en" | "ja" | "zh-CN" | "zh-TW" | "fr" | "ar" | "th", string>>),
     };
 
     const subtitle: TranslationSubtitle = {
@@ -130,18 +147,22 @@ export function useTranslationEngine(): {
           subtitle: { original: text, translations },
           style: {
             showOriginal: config.showOriginal,
-            enabledLangs: { en: config.langEn, ja: config.langJa, "zh-CN": config.langZhCN },
+            enabledLangs: {
+              en: config.langEn, ja: config.langJa,
+              "zh-CN": config.langZhCN, "zh-TW": config.langZhTW,
+              fr: config.langFr, ar: config.langAr, th: config.langTh,
+            },
             fontSizes: {
               ko: config.fontSizeKo,
-              en: config.fontSizeEn,
-              ja: config.fontSizeJa,
-              "zh-CN": config.fontSizeZhCN,
+              en: config.fontSizeEn, ja: config.fontSizeJa,
+              "zh-CN": config.fontSizeZhCN, "zh-TW": config.fontSizeZhTW,
+              fr: config.fontSizeFr, ar: config.fontSizeAr, th: config.fontSizeTh,
             },
             colors: {
               ko: config.colorKo,
-              en: config.colorEn,
-              ja: config.colorJa,
-              "zh-CN": config.colorZhCN,
+              en: config.colorEn, ja: config.colorJa,
+              "zh-CN": config.colorZhCN, "zh-TW": config.colorZhTW,
+              fr: config.colorFr, ar: config.colorAr, th: config.colorTh,
             },
             strokeWidth: config.strokeWidth,
             shadowBlur: config.shadowBlur,
