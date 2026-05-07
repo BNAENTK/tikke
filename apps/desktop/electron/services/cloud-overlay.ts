@@ -1,6 +1,7 @@
 import type { TikkeEvent } from "@tikke/shared";
 import type { OverlayMessage } from "./overlay-server";
 import { getSetting, setSetting } from "./settings";
+import { getDb } from "./db";
 
 const WORKER_URL = "https://tikke-worker.logoros11.workers.dev";
 const PAGES_URL = "https://tikke-web.pages.dev";
@@ -23,6 +24,7 @@ class CloudOverlayService {
     if (!this.roomKey) {
       this.roomKey = randomKey();
       setSetting("cloudOverlayRoomKey", this.roomKey);
+      getDb().persistNow();
     }
     return this.roomKey;
   }

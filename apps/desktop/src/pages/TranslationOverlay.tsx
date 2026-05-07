@@ -86,6 +86,7 @@ export function TranslationOverlay(): React.ReactElement {
   const [testText,   setTestText]   = useState("안녕하세요! 번역 테스트입니다.");
   const [diagResult, setDiagResult] = useState<{ step: string; ok: boolean; msg: string }[]>([]);
   const [diagRunning,setDiagRunning]= useState(false);
+  const [saveStatus, setSaveStatus] = useState<"idle" | "saving" | "saved">("idle");
 
   useEffect(() => {
     const tikke = (window as unknown as TikkeWindow).tikke;
@@ -101,6 +102,22 @@ export function TranslationOverlay(): React.ReactElement {
       saveSetting(settingKey, v);
     }
     sendStyleConfig(next);
+  }
+
+  async function handleSaveAll(): Promise<void> {
+    setSaveStatus("saving");
+    const tikke = (window as unknown as TikkeWindow).tikke;
+    if (tikke?.settings) {
+      const entries = Object.entries(config) as [string, unknown][];
+      await Promise.all(
+        entries.map(([k, v]) => {
+          const dbKey = "translation" + k.charAt(0).toUpperCase() + k.slice(1);
+          return tikke.settings!.set(dbKey, v);
+        }),
+      );
+    }
+    setSaveStatus("saved");
+    setTimeout(() => setSaveStatus("idle"), 2000);
   }
 
   const handleTestTranslate = useCallback(() => {
@@ -164,12 +181,29 @@ export function TranslationOverlay(): React.ReactElement {
 
   return (
     <div style={{ padding: "24px 28px", overflowY: "auto", flex: 1 }}>
-      <div style={{ marginBottom: 20 }}>
-        <h1 style={{ fontSize: 20, fontWeight: 800, letterSpacing: -0.5, marginBottom: 4 }}>번역 자막</h1>
-        <p style={{ color: "var(--text-muted)", fontSize: 12 }}>
-          OBS Browser Source에서 한국어 음성을 실시간 번역해 자막으로 표시합니다.
-          음성 인식은 OBS Chrome 내장 Web Speech API를 사용합니다 (API 키 불필요).
-        </p>
+      <div style={{ marginBottom: 20, display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 12 }}>
+        <div>
+          <h1 style={{ fontSize: 20, fontWeight: 800, letterSpacing: -0.5, marginBottom: 4 }}>번역 자막</h1>
+          <p style={{ color: "var(--text-muted)", fontSize: 12 }}>
+            OBS Browser Source에서 한국어 음성을 실시간 번역해 자막으로 표시합니다.
+            음성 인식은 OBS Chrome 내장 Web Speech API를 사용합니다 (API 키 불필요).
+          </p>
+        </div>
+        <button
+          onClick={() => void handleSaveAll()}
+          disabled={saveStatus === "saving"}
+          style={{
+            padding: "7px 16px", flexShrink: 0,
+            background: saveStatus === "saved" ? "rgba(52,211,153,0.12)" : "rgba(0,242,234,0.1)",
+            border: `1px solid ${saveStatus === "saved" ? "rgba(52,211,153,0.4)" : "rgba(0,242,234,0.3)"}`,
+            borderRadius: 6,
+            color: saveStatus === "saved" ? "#34D399" : "var(--primary)",
+            cursor: saveStatus === "saving" ? "not-allowed" : "pointer",
+            fontSize: 12, fontWeight: 700,
+          }}
+        >
+          {saveStatus === "saving" ? "저장 중..." : saveStatus === "saved" ? "✓ 저장됨" : "설정 저장"}
+        </button>
       </div>
 
       <div style={{ display: "flex", gap: 16, flexWrap: "wrap" }}>
@@ -264,7 +298,7 @@ export function TranslationOverlay(): React.ReactElement {
           {currentSubtitle && (
             <div style={card}>
               <span style={label}>마지막 자막</span>
-              <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+              <div style={{ display: "flex", flexDirection: "column", gap: 4, alignItems: "flex-start" }}>
                 <p style={{ fontSize: 16, fontWeight: 700, color: "var(--text)" }}>🇰🇷 {currentSubtitle.original}</p>
                 {currentSubtitle.translations.en      && <p style={{ fontSize: 14, color: "#A7F3D0" }}>🇺🇸 {currentSubtitle.translations.en}</p>}
                 {currentSubtitle.translations.ja      && <p style={{ fontSize: 13, color: "#BAE6FD" }}>🇯🇵 {currentSubtitle.translations.ja}</p>}

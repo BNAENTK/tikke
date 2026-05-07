@@ -74,6 +74,7 @@ export interface DbService {
   updateCommand(row: CommandRow): void;
   toggleCommand(id: string, enabled: boolean): void;
 
+  persistNow(): void;
   close(): void;
 }
 
@@ -332,6 +333,8 @@ class SqlJsDbService implements DbService {
 
   // ── Internal ───────────────────────────────────────────────────────────────
 
+  persistNow(): void { this.persist(); }
+
   persist(): void {
     try {
       const data = this.db.export();
@@ -406,6 +409,7 @@ class InMemoryFallback implements DbService {
 
   getSettings(key: string): string | undefined { return this.settings.get(key); }
   setSettings(key: string, value: string): void { this.settings.set(key, value); }
+  persistNow(): void { /* in-memory: no-op */ }
 
   logEvent(id: string, type: string, payload: string): void {
     this.events.push({ id, type, payload, created_at: Date.now() });

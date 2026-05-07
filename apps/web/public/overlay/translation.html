@@ -10,7 +10,7 @@
     #container {
       position: fixed;
       bottom: 5vh; left: 4vw; right: 4vw;
-      display: flex; justify-content: center;
+      display: flex; justify-content: flex-start;
       pointer-events: none;
     }
     #subtitle-wrap {
@@ -30,6 +30,7 @@
       font-family: -apple-system, "Noto Sans KR", "Malgun Gothic", sans-serif;
     }
     .line[hidden] { display: none !important; }
+    .line[dir="rtl"] { text-align: right; }
   </style>
 </head>
 <body>
@@ -39,6 +40,10 @@
       <div class="line" id="line-en"></div>
       <div class="line" id="line-ja"></div>
       <div class="line" id="line-zhCN"></div>
+      <div class="line" id="line-zhTW"></div>
+      <div class="line" id="line-fr"></div>
+      <div class="line" id="line-ar" dir="rtl"></div>
+      <div class="line" id="line-th"></div>
     </div>
   </div>
   <script>
@@ -47,8 +52,17 @@
     const defaultDuration = parseInt(params.get('duration') || '10000', 10);
     const WORKER = 'wss://tikke-worker.logoros11.workers.dev';
 
-    const FLAGS = { ko: '🇰🇷', en: '🇺🇸', ja: '🇯🇵', 'zh-CN': '🇨🇳' };
-    const LINE_IDS = { ko: 'line-ko', en: 'line-en', ja: 'line-ja', 'zh-CN': 'line-zhCN' };
+    const FLAGS = {
+      ko: '🇰🇷', en: '🇺🇸', ja: '🇯🇵',
+      'zh-CN': '🇨🇳', 'zh-TW': '🇹🇼',
+      fr: '🇫🇷', ar: '🇸🇦', th: '🇹🇭',
+    };
+    const LINE_IDS = {
+      ko: 'line-ko', en: 'line-en', ja: 'line-ja',
+      'zh-CN': 'line-zhCN', 'zh-TW': 'line-zhTW',
+      fr: 'line-fr', ar: 'line-ar', th: 'line-th',
+    };
+    const LANG_ORDER = ['en', 'ja', 'zh-CN', 'zh-TW', 'fr', 'ar', 'th'];
 
     function esc(s) { return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
 
@@ -61,16 +75,16 @@
       el.style.color = color;
       el.style.textShadow = blur > 0 ? `0 0 ${blur}px ${sc}, 1px 1px ${Math.ceil(blur/2)}px ${sc}` : 'none';
       el.style.webkitTextStroke = (style.strokeWidth > 0) ? `${style.strokeWidth}px ${sc}` : '';
-      el.style.letterSpacing = (lang === 'ja' || lang === 'zh-CN') ? '0.04em' : 'normal';
+      el.style.letterSpacing = (lang === 'ja' || lang === 'zh-CN' || lang === 'zh-TW') ? '0.04em' : 'normal';
     }
 
     let hideTimer = null;
 
     const DEFAULT_STYLE = {
       showOriginal: true,
-      enabledLangs: { en: true, ja: true, 'zh-CN': true },
-      fontSizes: { ko: 28, en: 24, ja: 22, 'zh-CN': 22 },
-      colors: { ko: '#FFFFFF', en: '#A7F3D0', ja: '#BAE6FD', 'zh-CN': '#FDE68A' },
+      enabledLangs: { en: true, ja: true, 'zh-CN': true, 'zh-TW': false, fr: false, ar: false, th: false },
+      fontSizes: { ko: 28, en: 24, ja: 22, 'zh-CN': 22, 'zh-TW': 22, fr: 24, ar: 24, th: 22 },
+      colors: { ko: '#FFFFFF', en: '#A7F3D0', ja: '#BAE6FD', 'zh-CN': '#FDE68A', 'zh-TW': '#FCD34D', fr: '#C4B5FD', ar: '#FCA5A5', th: '#86EFAC' },
       strokeWidth: 2, shadowBlur: 6, shadowColor: '#000',
       bgOpacity: 50,
       displayTimeoutMs: defaultDuration,
@@ -97,10 +111,11 @@
         koEl.hidden = true;
       }
 
-      for (const lang of ['en', 'ja', 'zh-CN']) {
+      for (const lang of LANG_ORDER) {
         const el = document.getElementById(LINE_IDS[lang]);
+        const enabled = style.enabledLangs?.[lang] ?? false;
         const text = subtitle.translations?.[lang];
-        if (text) {
+        if (enabled && text) {
           el.innerHTML = `<span style="font-size:0.65em;opacity:0.7">${FLAGS[lang]}</span> ${esc(text)}`;
           applyStyle(el, style, lang);
           el.hidden = false;
