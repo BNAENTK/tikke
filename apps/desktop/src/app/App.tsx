@@ -26,10 +26,101 @@ import type { Session, TikkeProfile } from "../../electron/services/supabase";
 import type { TikLiveStatus } from "../stores/liveStore";
 import type { UpdaterState } from "../../electron/services/updater";
 
+function UpdateModal({ state, onDownload, onInstall, onDismiss }: {
+  state: UpdaterState;
+  onDownload: () => void;
+  onInstall: () => void;
+  onDismiss: () => void;
+}): React.ReactElement {
+  return (
+    <div style={{
+      position: "fixed", inset: 0, zIndex: 9999,
+      background: "rgba(0,0,0,0.65)",
+      display: "flex", alignItems: "center", justifyContent: "center",
+    }}>
+      <div style={{
+        width: 360,
+        background: "var(--surface)",
+        border: "1px solid var(--border)",
+        borderRadius: 14,
+        padding: "28px 28px 24px",
+        display: "flex", flexDirection: "column", gap: 16,
+      }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+          <div style={{
+            width: 40, height: 40, borderRadius: 10, flexShrink: 0,
+            background: "linear-gradient(135deg, var(--primary) 0%, #0080ff 100%)",
+            display: "flex", alignItems: "center", justifyContent: "center",
+            fontSize: 20, fontWeight: 900, color: "#000",
+          }}>T</div>
+          <div>
+            <div style={{ fontWeight: 800, fontSize: 15 }}>새 업데이트 가능</div>
+            {state.version && (
+              <div style={{ fontSize: 12, color: "var(--text-muted)", marginTop: 2 }}>
+                v{state.version}
+              </div>
+            )}
+          </div>
+        </div>
+
+        {state.status === "downloading" && (
+          <div>
+            <div style={{ height: 6, background: "var(--border)", borderRadius: 3, overflow: "hidden" }}>
+              <div style={{
+                height: "100%", borderRadius: 3,
+                width: `${state.percent ?? 0}%`,
+                background: "var(--primary)",
+                transition: "width 0.3s",
+              }} />
+            </div>
+            <div style={{ fontSize: 12, color: "var(--text-muted)", marginTop: 6 }}>
+              다운로드 중... {state.percent ?? 0}%
+            </div>
+          </div>
+        )}
+
+        {state.status === "error" && (
+          <div style={{ fontSize: 12, color: "var(--secondary)", padding: "8px 12px", background: "rgba(255,0,80,0.08)", borderRadius: 6 }}>
+            오류: {state.error}
+          </div>
+        )}
+
+        <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
+          {(state.status === "available" || state.status === "error") && (
+            <button onClick={onDismiss} style={{
+              padding: "8px 18px", borderRadius: 7,
+              background: "transparent", border: "1px solid var(--border)",
+              color: "var(--text-muted)", cursor: "pointer", fontSize: 13, fontWeight: 600,
+            }}>나중에</button>
+          )}
+          {state.status === "available" && (
+            <button onClick={onDownload} style={{
+              padding: "8px 20px", borderRadius: 7, border: "none",
+              background: "var(--primary)", color: "#000",
+              cursor: "pointer", fontSize: 13, fontWeight: 700,
+            }}>다운로드</button>
+          )}
+          {state.status === "downloaded" && (
+            <button onClick={onInstall} style={{
+              padding: "8px 20px", borderRadius: 7, border: "none",
+              background: "#4ade80", color: "#000",
+              cursor: "pointer", fontSize: 13, fontWeight: 700,
+            }}>재시작 후 설치</button>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 type TikkeWindow = {
   tikke?: {
     events?: { onEvent: (cb: (e: TikkeEvent) => void) => () => void };
-    updater?: { onStatus: (cb: (s: UpdaterState) => void) => () => void };
+    updater?: {
+      onStatus: (cb: (s: UpdaterState) => void) => () => void;
+      downloadUpdate: () => Promise<void>;
+      installUpdate: () => Promise<void>;
+    };
     auth?: {
       getSession: () => Promise<Session | null>;
       getProfile: (userId: string) => Promise<TikkeProfile | null>;
@@ -57,6 +148,8 @@ function Placeholder({ title }: { title: string }): React.ReactElement {
 export function App(): React.ReactElement {
   const [page, setPage] = useState<SidebarPage>("dashboard");
   const [hasUpdate, setHasUpdate] = useState(false);
+  const [updaterState, setUpdaterState] = useState<UpdaterState | null>(null);
+  const [updateDismissed, setUpdateDismissed] = useState(false);
 
   useSoundPlayer();
   useTTSEngine();
@@ -119,6 +212,11 @@ export function App(): React.ReactElement {
     if (!tikke?.updater) return;
     return tikke.updater.onStatus((s) => {
       setHasUpdate(s.status === "available" || s.status === "downloading" || s.status === "downloaded");
+      if (s.status === "available" || s.status === "downloading" || s.status === "downloaded" || s.status === "error") {
+        setUpdaterState(s);
+        // 새 버전 감지 시 닫기 상태 초기화
+        if (s.status === "available") setUpdateDismissed(false);
+      }
     });
   }, []);
 
@@ -204,8 +302,26 @@ export function App(): React.ReactElement {
     return <Login />;
   }
 
+  const showModal = updaterState !== null && !updateDismissed &&
+    (updaterState.status === "available" || updaterState.status === "downloading" ||
+     updaterState.status === "downloaded" || updaterState.status === "error");
+
   return (
     <div style={{ display: "flex", flexDirection: "column", height: "100vh" }}>
+      {showModal && updaterState && (
+        <UpdateModal
+          state={updaterState}
+          onDownload={() => {
+            const tikke = (window as unknown as TikkeWindow).tikke;
+            void tikke?.updater?.downloadUpdate();
+          }}
+          onInstall={() => {
+            const tikke = (window as unknown as TikkeWindow).tikke;
+            void tikke?.updater?.installUpdate();
+          }}
+          onDismiss={() => setUpdateDismissed(true)}
+        />
+      )}
       <StatusBar
         status={liveStatus}
         username={profile?.display_name ?? session.user.email}
