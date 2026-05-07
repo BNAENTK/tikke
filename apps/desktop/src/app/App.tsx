@@ -54,14 +54,22 @@ function UpdateModal({ state, onDownload, onInstall, onDismiss }: {
             fontSize: 20, fontWeight: 900, color: "#000",
           }}>T</div>
           <div>
-            <div style={{ fontWeight: 800, fontSize: 15 }}>새 업데이트 가능</div>
-            {state.version && (
+            <div style={{ fontWeight: 800, fontSize: 15 }}>
+              {state.status === "checking" ? "업데이트 확인 중..." : "새 업데이트 가능"}
+            </div>
+            {state.version && state.status !== "checking" && (
               <div style={{ fontSize: 12, color: "var(--text-muted)", marginTop: 2 }}>
                 v{state.version}
               </div>
             )}
           </div>
         </div>
+
+        {state.status === "checking" && (
+          <div style={{ fontSize: 13, color: "var(--text-muted)", textAlign: "center" }}>
+            서버에서 최신 버전을 확인하고 있습니다.
+          </div>
+        )}
 
         {state.status === "downloading" && (
           <div>
@@ -212,11 +220,12 @@ export function App(): React.ReactElement {
     if (!tikke?.updater) return;
     return tikke.updater.onStatus((s) => {
       setHasUpdate(s.status === "available" || s.status === "downloading" || s.status === "downloaded");
-      if (s.status === "available" || s.status === "downloading" || s.status === "downloaded" || s.status === "error") {
+      if (s.status === "checking" || s.status === "available" || s.status === "downloading" || s.status === "downloaded" || s.status === "error") {
         setUpdaterState(s);
-        // 새 버전 감지 시 닫기 상태 초기화
         if (s.status === "available") setUpdateDismissed(false);
       }
+      // 최신 버전이면 팝업 닫기
+      if (s.status === "not-available") setUpdaterState(null);
     });
   }, []);
 
@@ -303,8 +312,9 @@ export function App(): React.ReactElement {
   }
 
   const showModal = updaterState !== null && !updateDismissed &&
-    (updaterState.status === "available" || updaterState.status === "downloading" ||
-     updaterState.status === "downloaded" || updaterState.status === "error");
+    (updaterState.status === "checking" || updaterState.status === "available" ||
+     updaterState.status === "downloading" || updaterState.status === "downloaded" ||
+     updaterState.status === "error");
 
   return (
     <div style={{ display: "flex", flexDirection: "column", height: "100vh" }}>
