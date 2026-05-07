@@ -369,6 +369,7 @@ export function TTSSettings(): React.ReactElement {
   const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
   const [testText, setTestText] = useState("안녕하세요! TTS 테스트입니다.");
   const [testError, setTestError] = useState("");
+  const [saveStatus, setSaveStatus] = useState<"idle" | "saving" | "saved">("idle");
 
   const loadVoices = useCallback(() => {
     const all = speechSynthesis.getVoices();
@@ -438,6 +439,17 @@ export function TTSSettings(): React.ReactElement {
     }
   }
 
+  async function handleSaveAll(): Promise<void> {
+    setSaveStatus("saving");
+    const tikke = (window as unknown as TikkeWindow).tikke;
+    if (tikke?.settings) {
+      const entries = Object.entries(CONFIG_KEY_MAP) as [keyof TTSConfig, string][];
+      await Promise.all(entries.map(([k, dbKey]) => tikke.settings!.set(dbKey, config[k])));
+    }
+    setSaveStatus("saved");
+    setTimeout(() => setSaveStatus("idle"), 2000);
+  }
+
   function handleStop(): void {
     stopTTS();
   }
@@ -471,7 +483,7 @@ export function TTSSettings(): React.ReactElement {
             텍스트 음성 변환 (TikTok TTS)
           </p>
         </div>
-        <div style={{ display: "flex", gap: 8 }}>
+        <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
           {(speaking || queue.length > 0) && (
             <button
               onClick={handleClear}
@@ -480,6 +492,21 @@ export function TTSSettings(): React.ReactElement {
               ■ 전체 중지
             </button>
           )}
+          <button
+            onClick={() => void handleSaveAll()}
+            disabled={saveStatus === "saving"}
+            style={{
+              padding: "7px 16px",
+              background: saveStatus === "saved" ? "rgba(52,211,153,0.12)" : "rgba(0,242,234,0.1)",
+              border: `1px solid ${saveStatus === "saved" ? "rgba(52,211,153,0.4)" : "rgba(0,242,234,0.3)"}`,
+              borderRadius: 6,
+              color: saveStatus === "saved" ? "#34D399" : "var(--primary)",
+              cursor: saveStatus === "saving" ? "not-allowed" : "pointer",
+              fontSize: 12, fontWeight: 700,
+            }}
+          >
+            {saveStatus === "saving" ? "저장 중..." : saveStatus === "saved" ? "✓ 저장됨" : "설정 저장"}
+          </button>
         </div>
       </div>
 

@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import { useLiveStore, type TikLiveStatus } from "../stores/liveStore";
 
 type TikkeWindow = {
@@ -6,6 +6,10 @@ type TikkeWindow = {
     live?: {
       connect: (u: string) => Promise<{ ok?: boolean; error?: string }>;
       disconnect: () => Promise<void>;
+    };
+    settings?: {
+      get: (key: string) => Promise<unknown>;
+      set: (key: string, value: unknown) => Promise<void>;
     };
   };
 };
@@ -31,6 +35,13 @@ export function Connection(): React.ReactElement {
   const [input, setInput] = useState("");
   const [connectError, setConnectError] = useState<string | null>(null);
 
+  useEffect(() => {
+    const tikke = (window as unknown as TikkeWindow).tikke;
+    tikke?.settings?.get("lastConnectedUsername").then((v) => {
+      if (v && typeof v === "string" && v.trim()) setInput(v);
+    }).catch(() => {});
+  }, []);
+
   const isConnected = status === "connected";
   const isBusy = status === "connecting";
 
@@ -52,6 +63,8 @@ export function Connection(): React.ReactElement {
       setConnectError(result.error);
       setStatus("error", result.error);
       setUsername(null);
+    } else {
+      void tikke.settings?.set("lastConnectedUsername", u);
     }
   }
 

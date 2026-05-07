@@ -149,8 +149,28 @@ export function AppSettings(): React.ReactElement {
       <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 24 }}>
         <h1 style={{ fontSize: 20, fontWeight: 700, flex: 1 }}>앱 설정</h1>
         {saved && (
-          <span style={{ fontSize: 12, color: "#34D399", fontWeight: 600 }}>저장됨 ✓</span>
+          <span style={{ fontSize: 12, color: "#34D399", fontWeight: 600 }}>✓ 저장됨</span>
         )}
+        <button
+          onClick={() => void (async () => {
+            if (!tikke?.settings || !settings) return;
+            const entries = Object.entries(settings) as [keyof AppSettings, AppSettings[keyof AppSettings]][];
+            await Promise.all(entries.map(([k, v]) => tikke.settings!.set(k, v)));
+            setSaved(true);
+            setTimeout(() => setSaved(false), 2000);
+          })()}
+          style={{
+            padding: "6px 14px",
+            background: saved ? "rgba(52,211,153,0.12)" : "rgba(0,242,234,0.1)",
+            border: `1px solid ${saved ? "rgba(52,211,153,0.4)" : "rgba(0,242,234,0.3)"}`,
+            borderRadius: 6,
+            color: saved ? "#34D399" : "var(--primary)",
+            cursor: "pointer",
+            fontSize: 12, fontWeight: 700,
+          }}
+        >
+          설정 저장
+        </button>
       </div>
 
       {/* Cloud Sync */}
