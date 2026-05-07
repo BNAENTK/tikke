@@ -11,6 +11,7 @@ export function saveSession(session: Session): void {
   const db = getDb();
   db.setSettings(ACCESS_TOKEN_KEY, session.access_token);
   db.setSettings(REFRESH_TOKEN_KEY, session.refresh_token ?? "");
+  db.persistNow();
 }
 
 export function loadStoredTokens(): { accessToken: string; refreshToken: string } | null {
