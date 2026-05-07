@@ -12,7 +12,7 @@ import { soundService } from "../services/sound-service";
 import { overlayServer } from "../services/overlay-server";
 import { overlayRulesService } from "../services/overlay-rules-service";
 import { commandService } from "../services/command-service";
-import { initUpdater } from "../services/updater";
+import { initUpdater, checkForUpdates } from "../services/updater";
 import { cloudOverlayService } from "../services/cloud-overlay";
 import { initTelegram } from "../services/telegram";
 import { initMinecraft } from "../services/minecraft";
@@ -173,6 +173,11 @@ app.whenReady().then(async () => {
   if (mainWindow) soundService.init(mainWindow);
   if (mainWindow) commandService.init(mainWindow);
   if (mainWindow) initUpdater(mainWindow);
+
+  // 앱 시작 30초 후 백그라운드 업데이트 체크 (프로덕션 빌드에서만 동작)
+  if (app.isPackaged) {
+    setTimeout(() => { checkForUpdates(); }, 30_000);
+  }
   initTelegram();
   initMinecraft();
   initGtaBridge();
