@@ -132,11 +132,35 @@ export async function signInWithGoogle(): Promise<Session> {
   if (error) throw error;
   if (!data.url) throw new Error("OAuth URL을 받지 못했습니다.");
 
-  // Open browser + wait for code in parallel
-  const { shell } = await import("electron");
-  await shell.openExternal(data.url);
+  // 앱 내 팝업 창으로 OAuth 진행
+  const { BrowserWindow } = await import("electron");
+  const popup = new BrowserWindow({
+    width: 480,
+    height: 640,
+    resizable: false,
+    minimizable: false,
+    maximizable: false,
+    fullscreenable: false,
+    title: "Google 로그인",
+    webPreferences: {
+      nodeIntegration: false,
+      contextIsolation: true,
+    },
+  });
 
-  const code = await waitForCallbackCode();
+  popup.setMenuBarVisibility(false);
+  void popup.loadURL(data.url);
+
+  const code = await new Promise<string>((resolve, reject) => {
+    // 콜백 서버에서 코드 수신
+    waitForCallbackCode()
+      .then((c) => { popup.close(); resolve(c); })
+      .catch((e) => { popup.close(); reject(e); });
+
+    // 사용자가 팝업을 닫으면 취소
+    popup.on("closed", () => reject(new Error("로그인이 취소됐습니다.")));
+  });
+
   const { data: sessionData, error: sessionError } = await supabase.auth.exchangeCodeForSession(code);
   if (sessionError) throw sessionError;
   if (!sessionData.session) throw new Error("세션을 받지 못했습니다.");

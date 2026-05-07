@@ -190,7 +190,7 @@ export function Login(): React.ReactElement {
           }}
         >
           {pending ? (
-            "브라우저를 확인하세요..."
+            "로그인 중..."
           ) : (
             <>
               <GoogleIcon />
@@ -208,9 +208,7 @@ export function Login(): React.ReactElement {
             lineHeight: 1.6,
           }}
         >
-          로그인하면 브라우저가 열립니다.
-          <br />
-          Google 계정으로 인증 후 앱으로 돌아오세요.
+          팝업 창에서 Google 계정으로 로그인하세요.
         </p>
       </div>
     </div>
