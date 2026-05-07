@@ -541,7 +541,9 @@ export function OverlaySettings(): React.ReactElement {
 
           {sectionTitle("오버레이 표시 시간")}
           <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-            {(Object.keys(DURATION_LABELS) as Array<keyof DurationSettings>).map((key) => (
+            {(Object.keys(DURATION_LABELS) as Array<keyof DurationSettings>)
+              .filter((key) => key !== "overlayTranslationDurationMs")
+              .map((key) => (
               <div key={key} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "6px 0", borderBottom: "1px solid var(--border)" }}>
                 <div style={{ fontSize: 12, color: "var(--text)" }}>{DURATION_LABELS[key]}</div>
                 <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
@@ -652,7 +654,9 @@ export function OverlaySettings(): React.ReactElement {
 
       {sectionTitle("오버레이 표시 시간")}
       <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-        {(Object.keys(DURATION_LABELS) as Array<keyof DurationSettings>).map((key) => (
+        {(Object.keys(DURATION_LABELS) as Array<keyof DurationSettings>)
+          .filter((key) => key !== "overlayTranslationDurationMs")
+          .map((key) => (
           <div key={key} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "6px 0", borderBottom: "1px solid var(--border)" }}>
             <div style={{ fontSize: 12, color: "var(--text)" }}>{DURATION_LABELS[key]}</div>
             <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
