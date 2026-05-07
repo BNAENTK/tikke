@@ -85,6 +85,13 @@ export interface AppSettings {
   overlayTranslationDurationMs: number;
   cloudOverlayRoomKey: string;
 
+  // dB Meter
+  dbMeterEnabled: boolean;
+  dbMeterThreshold: number;
+  dbMeterAlarmEnabled: boolean;
+  dbMeterAlarmCooldownMs: number;
+  dbMeterAlarmSoundId: string;
+
   // Connection
   lastConnectedUsername: string;
 
@@ -217,6 +224,12 @@ const DEFAULTS: AppSettings = {
   overlayTranslationDurationMs: 10000,
 
   cloudOverlayRoomKey: "",
+
+  dbMeterEnabled: false,
+  dbMeterThreshold: -20,
+  dbMeterAlarmEnabled: true,
+  dbMeterAlarmCooldownMs: 3000,
+  dbMeterAlarmSoundId: "default",
 
   lastConnectedUsername: "",
 };

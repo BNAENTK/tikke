@@ -48,6 +48,7 @@ class CloudOverlayService {
       "영상":      `${base}/video.html?room=${key}`,
       "불꽃":      `${base}/fireworks.html?room=${key}`,
       "번역 자막": `${base}/translation.html?room=${key}`,
+      "dB 측정기": `${base}/dbmeter.html?room=${key}`,
     };
   }
 

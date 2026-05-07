@@ -14,6 +14,8 @@ import { ChatViewer } from "../pages/ChatViewer";
 import { GiftViewer } from "../pages/GiftViewer";
 import { AppSettings } from "../pages/AppSettings";
 import { TranslationOverlay } from "../pages/TranslationOverlay";
+import { DbMeter } from "../pages/DbMeter";
+import { useDbMeter } from "../hooks/useDbMeter";
 import { Integrations } from "../pages/Integrations";
 import { Login } from "../pages/Login";
 import { useEventStore } from "../stores/eventStore";
@@ -161,6 +163,7 @@ export function App(): React.ReactElement {
 
   useSoundPlayer();
   useTTSEngine();
+  useDbMeter();
 
   const addEvent = useEventStore((s) => s.addEvent);
   const { session, profile, loading, setSession, setProfile, setLoading, setError, reset } = useAuthStore();
@@ -253,6 +256,7 @@ export function App(): React.ReactElement {
       case "sounds": return <SoundLibrary />;
       case "tts": return <TTSSettings />;
       case "translation": return <TranslationOverlay />;
+      case "dbmeter":     return <DbMeter />;
       case "overlays": return <OverlaySettings />;
       case "commands": return <CommandSettings />;
       case "integrations": return <Integrations />;

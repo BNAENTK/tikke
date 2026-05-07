@@ -13,6 +13,7 @@ export type SidebarPage =
   | "commands"
   | "integrations"
   | "settings"
+  | "dbmeter"
   | "buildinfo";
 
 interface NavItem {
@@ -47,6 +48,7 @@ const NAV_SECTIONS: NavSection[] = [
       { id: "sounds", label: "사운드", icon: "♫" },
       { id: "tts", label: "TTS", icon: "◐" },
       { id: "translation", label: "번역 자막", icon: "⊕" },
+      { id: "dbmeter",    label: "dB 측정기", icon: "◈" },
       { id: "overlays", label: "오버레이", icon: "⬜" },
       { id: "commands", label: "명령어", icon: "⌘" },
     ],

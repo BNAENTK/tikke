@@ -1,0 +1,299 @@
+// dB 측정기 설정 및 모니터링 페이지
+import React, { useEffect, useState } from "react";
+import { useDbMeterStore } from "../stores/dbMeterStore";
+
+type TikkeWindow = {
+  tikke?: {
+    settings?: { set: (key: string, value: unknown) => Promise<void> };
+    clipboard?: { write: (text: string) => Promise<void> };
+    cloudOverlay?: { getUrls: () => Promise<Record<string, string>> };
+    sounds?: { getFiles: () => Promise<Array<{ id: string; name: string; filePath: string }>> };
+  };
+};
+
+const DB_MIN = -60;
+const DB_MAX = 0;
+
+function dbToPercent(db: number): number {
+  if (!isFinite(db)) return 0;
+  return Math.max(0, Math.min(100, ((db - DB_MIN) / (DB_MAX - DB_MIN)) * 100));
+}
+
+function dbColor(db: number, threshold: number): string {
+  if (!isFinite(db)) return "#4ade80";
+  if (db >= threshold) return "#FF0050";
+  if (db >= threshold - 10) return "#facc15";
+  return "#4ade80";
+}
+
+export function DbMeter(): React.ReactElement {
+  const store = useDbMeterStore();
+  const [overlayUrl, setOverlayUrl] = useState("");
+  const [copied, setCopied] = useState(false);
+  const [soundFiles, setSoundFiles] = useState<Array<{ id: string; name: string }>>([]);
+
+  const tikke = (window as unknown as TikkeWindow).tikke;
+
+  useEffect(() => {
+    tikke?.cloudOverlay?.getUrls().then((urls) => setOverlayUrl(urls["dB 측정기"] ?? "")).catch(() => {});
+    tikke?.sounds?.getFiles().then((files) => setSoundFiles(files.map((f) => ({ id: f.id, name: f.name })))).catch(() => {});
+  }, [tikke]);
+
+  function save(key: string, value: unknown): void {
+    void tikke?.settings?.set(key, value);
+  }
+
+  function setEnabled(v: boolean): void {
+    store.setEnabled(v);
+    save("dbMeterEnabled", v);
+  }
+
+  function setThreshold(v: number): void {
+    store.setThreshold(v);
+    save("dbMeterThreshold", v);
+  }
+
+  function setAlarmEnabled(v: boolean): void {
+    store.setAlarmEnabled(v);
+    save("dbMeterAlarmEnabled", v);
+  }
+
+  function setCooldown(v: number): void {
+    store.setAlarmCooldownMs(v);
+    save("dbMeterAlarmCooldownMs", v);
+  }
+
+  function setAlarmSound(id: string): void {
+    store.setAlarmSoundId(id);
+    save("dbMeterAlarmSoundId", id);
+  }
+
+  function copyUrl(): void {
+    void tikke?.clipboard?.write(overlayUrl).then(() => {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1500);
+    });
+  }
+
+  const { currentDb, peakDb, threshold, alarming } = store;
+  const fillPct = dbToPercent(currentDb);
+  const peakPct = dbToPercent(peakDb);
+  const threshPct = dbToPercent(threshold);
+  const color = dbColor(currentDb, threshold);
+
+  const card: React.CSSProperties = {
+    background: "var(--surface)", border: "1px solid var(--border)",
+    borderRadius: 10, padding: "18px 20px", marginBottom: 16,
+  };
+  const label: React.CSSProperties = {
+    fontSize: 11, fontWeight: 700, color: "var(--text-muted)",
+    textTransform: "uppercase", letterSpacing: "0.08em", marginBottom: 8, display: "block",
+  };
+
+  return (
+    <div style={{ padding: "24px 28px", overflowY: "auto", flex: 1 }}>
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 20 }}>
+        <div>
+          <h1 style={{ fontSize: 20, fontWeight: 800, letterSpacing: -0.5, marginBottom: 4 }}>dB 측정기</h1>
+          <p style={{ color: "var(--text-muted)", fontSize: 12 }}>마이크 음량을 실시간으로 측정하고 임계값 초과 시 알람을 울립니다.</p>
+        </div>
+        <label style={{ display: "flex", alignItems: "center", gap: 10, cursor: "pointer" }}>
+          <span style={{ fontSize: 13, color: "var(--text-muted)", fontWeight: 600 }}>
+            {store.enabled ? "측정 중" : "비활성"}
+          </span>
+          <button
+            onClick={() => setEnabled(!store.enabled)}
+            style={{
+              width: 44, height: 24, borderRadius: 12, border: "none", cursor: "pointer",
+              background: store.enabled ? "var(--primary)" : "var(--border)",
+              position: "relative", transition: "background 0.2s",
+            }}
+          >
+            <div style={{
+              position: "absolute", top: 4,
+              left: store.enabled ? 23 : 4,
+              width: 16, height: 16, borderRadius: "50%",
+              background: store.enabled ? "#000" : "var(--text-muted)",
+              transition: "left 0.2s",
+            }} />
+          </button>
+        </label>
+      </div>
+
+      <div style={{ display: "flex", gap: 16, flexWrap: "wrap" }}>
+        {/* 왼쪽 열 */}
+        <div style={{ flex: "1 1 300px" }}>
+
+          {/* 실시간 게이지 */}
+          <div style={{ ...card, border: alarming ? "1px solid rgba(255,0,80,0.5)" : "1px solid var(--border)" }}>
+            <span style={label}>실시간 레벨</span>
+            <div style={{ display: "flex", alignItems: "baseline", gap: 8, marginBottom: 12 }}>
+              <span style={{ fontSize: 36, fontWeight: 800, fontFamily: "monospace", color, transition: "color 0.15s" }}>
+                {isFinite(currentDb) ? `${currentDb.toFixed(1)}` : "—"}
+              </span>
+              <span style={{ fontSize: 16, color: "var(--text-muted)" }}>dBFS</span>
+              {alarming && (
+                <span style={{ marginLeft: "auto", fontSize: 12, fontWeight: 700, color: "#FF0050", animation: "none" }}>
+                  ⚠ 임계값 초과
+                </span>
+              )}
+            </div>
+
+            {/* 바 게이지 */}
+            <div style={{ position: "relative", height: 20, background: "var(--surface-2)", borderRadius: 10, overflow: "hidden", marginBottom: 6 }}>
+              {/* 배경 그라디언트 */}
+              <div style={{ position: "absolute", inset: 0, background: "linear-gradient(to right, #4ade80 0%, #4ade80 60%, #facc15 75%, #FF0050 100%)", opacity: 0.15 }} />
+              {/* 채움 바 */}
+              <div style={{
+                position: "absolute", top: 0, left: 0, bottom: 0,
+                width: `${fillPct}%`,
+                background: color,
+                borderRadius: 10,
+                transition: "width 0.05s, background 0.15s",
+                boxShadow: alarming ? `0 0 12px ${color}` : "none",
+              }} />
+              {/* 피크 인디케이터 */}
+              {isFinite(peakDb) && (
+                <div style={{
+                  position: "absolute", top: 2, bottom: 2,
+                  left: `${peakPct}%`,
+                  width: 3, borderRadius: 2,
+                  background: "#fff",
+                  opacity: 0.9,
+                }} />
+              )}
+              {/* 임계값 마커 */}
+              <div style={{
+                position: "absolute", top: 0, bottom: 0,
+                left: `${threshPct}%`,
+                width: 2,
+                background: "rgba(255,0,80,0.8)",
+              }} />
+            </div>
+
+            <div style={{ display: "flex", justifyContent: "space-between", fontSize: 10, color: "var(--text-dim)" }}>
+              <span>{DB_MIN} dB</span>
+              <span style={{ color: "rgba(255,0,80,0.7)", fontSize: 10 }}>▲ {threshold} dB</span>
+              <span>0 dB</span>
+            </div>
+          </div>
+
+          {/* 오버레이 URL */}
+          <div style={card}>
+            <span style={label}>오버레이 URL</span>
+            <p style={{ fontSize: 12, color: "var(--text-muted)", marginBottom: 10, lineHeight: 1.6 }}>
+              TikTok LIVE Studio → 레이어 추가 → 링크 소스에 아래 URL을 입력하세요.
+            </p>
+            <div style={{ display: "flex", gap: 8 }}>
+              <input readOnly value={overlayUrl} style={{
+                flex: 1, background: "var(--surface-2)", border: "1px solid var(--border)",
+                borderRadius: 7, padding: "8px 12px", color: "var(--text)",
+                fontSize: 11, fontFamily: "monospace", outline: "none",
+              }} />
+              <button
+                onClick={copyUrl}
+                disabled={!overlayUrl}
+                style={{
+                  padding: "8px 14px", background: "rgba(0,242,234,0.12)",
+                  border: "1px solid rgba(0,242,234,0.3)", borderRadius: 7,
+                  color: copied ? "#34D399" : "var(--primary)",
+                  fontSize: 12, fontWeight: 700, cursor: overlayUrl ? "pointer" : "not-allowed",
+                  whiteSpace: "nowrap",
+                }}
+              >
+                {copied ? "✓ 복사됨" : "복사"}
+              </button>
+            </div>
+          </div>
+        </div>
+
+        {/* 오른쪽 열 */}
+        <div style={{ flex: "1 1 300px" }}>
+
+          {/* 임계값 설정 */}
+          <div style={card}>
+            <span style={label}>임계값 설정</span>
+            <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 8 }}>
+              <input
+                type="range" min={DB_MIN} max={-5} step={1}
+                value={threshold}
+                onChange={(e) => setThreshold(Number(e.target.value))}
+                style={{ flex: 1, accentColor: "#FF0050", height: 4 }}
+              />
+              <span style={{ fontSize: 14, fontWeight: 700, fontFamily: "monospace", color: "#FF0050", minWidth: 60, textAlign: "right" }}>
+                {threshold} dBFS
+              </span>
+            </div>
+            <p style={{ fontSize: 11, color: "var(--text-dim)" }}>
+              이 레벨을 초과하면 알람이 울립니다. 일반 대화 수준: -30~-20 dB
+            </p>
+          </div>
+
+          {/* 알람 설정 */}
+          <div style={card}>
+            <span style={label}>알람 설정</span>
+
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", paddingBottom: 10, marginBottom: 10, borderBottom: "1px solid var(--border)" }}>
+              <span style={{ fontSize: 13 }}>알람 활성화</span>
+              <button
+                onClick={() => setAlarmEnabled(!store.alarmEnabled)}
+                style={{
+                  width: 40, height: 22, borderRadius: 11, border: "none", cursor: "pointer",
+                  background: store.alarmEnabled ? "var(--primary)" : "var(--border)",
+                  position: "relative", transition: "background 0.2s",
+                }}
+              >
+                <div style={{
+                  position: "absolute", top: 3,
+                  left: store.alarmEnabled ? 21 : 3,
+                  width: 16, height: 16, borderRadius: "50%",
+                  background: store.alarmEnabled ? "#000" : "var(--text-muted)",
+                  transition: "left 0.2s",
+                }} />
+              </button>
+            </div>
+
+            <div style={{ marginBottom: 12 }}>
+              <span style={{ ...label, marginBottom: 6 }}>알람 소리</span>
+              <select
+                value={store.alarmSoundId}
+                onChange={(e) => setAlarmSound(e.target.value)}
+                style={{
+                  width: "100%", background: "var(--surface-2)", border: "1px solid var(--border)",
+                  borderRadius: 7, padding: "8px 12px", color: "var(--text)",
+                  fontSize: 13, outline: "none",
+                }}
+              >
+                <option value="default">기본 알람 (내장)</option>
+                {soundFiles.map((f) => (
+                  <option key={f.id} value={f.id}>{f.name}</option>
+                ))}
+              </select>
+              <p style={{ fontSize: 11, color: "var(--text-dim)", marginTop: 6 }}>
+                사운드 탭에서 오디오 파일을 추가하면 여기서 선택할 수 있습니다.
+              </p>
+            </div>
+
+            <div>
+              <span style={{ ...label, marginBottom: 6 }}>알람 쿨다운</span>
+              <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                <input
+                  type="range" min={500} max={10000} step={500}
+                  value={store.alarmCooldownMs}
+                  onChange={(e) => setCooldown(Number(e.target.value))}
+                  style={{ flex: 1, accentColor: "var(--primary)", height: 4 }}
+                />
+                <span style={{ fontSize: 12, color: "var(--text-muted)", minWidth: 50, textAlign: "right", fontFamily: "monospace" }}>
+                  {(store.alarmCooldownMs / 1000).toFixed(1)}s
+                </span>
+              </div>
+              <p style={{ fontSize: 11, color: "var(--text-dim)", marginTop: 4 }}>
+                같은 알람이 이 시간 안에 반복 울리지 않습니다.
+              </p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
