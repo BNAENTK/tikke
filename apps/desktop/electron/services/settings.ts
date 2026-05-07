@@ -17,7 +17,7 @@ export interface AppSettings {
 
   // TTS
   ttsEnabled: boolean;
-  ttsProvider: "webspeech" | "google" | "elevenlabs" | "naver";
+  ttsProvider: "webspeech" | "google" | "elevenlabs" | "naver" | "tiktok";
   ttsVoiceName: string;
   ttsRate: number;
   ttsPitch: number;
@@ -129,7 +129,7 @@ const DEFAULTS: AppSettings = {
   telegramGiftMinDiamonds: 0,
 
   ttsEnabled: true,
-  ttsProvider: "webspeech",
+  ttsProvider: "tiktok",
   ttsVoiceName: "",
   ttsRate: 1.0,
   ttsPitch: 1.0,
