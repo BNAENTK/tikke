@@ -176,7 +176,7 @@ app.whenReady().then(async () => {
 
   // 앱 시작 30초 후 백그라운드 업데이트 체크 (프로덕션 빌드에서만 동작)
   if (app.isPackaged) {
-    setTimeout(() => { checkForUpdates(); }, 30_000);
+    setTimeout(() => { checkForUpdates(); }, 10_000);
   }
   initTelegram();
   initMinecraft();
