@@ -26,7 +26,7 @@ function push(state: UpdaterState): void {
 export function initUpdater(mainWindow: BrowserWindow): void {
   win = mainWindow;
 
-  autoUpdater.autoDownload = false;
+  autoUpdater.autoDownload = true;
   autoUpdater.autoInstallOnAppQuit = true;
 
   autoUpdater.on("checking-for-update", () => {
