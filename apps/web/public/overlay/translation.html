@@ -7,49 +7,55 @@
   <style>
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
     html, body { background: transparent !important; overflow: hidden; width: 100vw; height: 100vh; }
-    #container {
+
+    #stack {
       position: fixed;
-      bottom: 5vh; left: 4vw; right: 4vw;
-      display: flex; justify-content: flex-start;
+      bottom: 5vh; left: 4vw;
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-end;
+      gap: 10px;
+      max-width: 52vw;
+      max-height: 90vh;
+      overflow: hidden;
       pointer-events: none;
     }
-    #subtitle-wrap {
-      display: flex; flex-direction: column; gap: 8px;
-      padding: 14px 22px;
+
+    .card {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      padding: 12px 18px;
       background: rgba(0,0,0,0.50);
       border-radius: 10px;
       backdrop-filter: blur(4px);
       -webkit-backdrop-filter: blur(4px);
-      max-width: 92vw;
-      opacity: 0; transform: translateY(8px);
-      transition: opacity 0.35s ease, transform 0.35s ease;
+      opacity: 1;
+      transform: translateY(0);
+      animation: slideUp 0.35s cubic-bezier(0.25, 0.46, 0.45, 0.94);
+      transition: opacity 1.2s ease;
     }
-    #subtitle-wrap.visible { opacity: 1; transform: translateY(0); }
+    .card.fading { opacity: 0; }
+
+    @keyframes slideUp {
+      from { opacity: 0; transform: translateY(18px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+
     .line {
-      font-weight: 700; line-height: 1.4;
+      font-weight: 700;
+      line-height: 1.4;
       font-family: -apple-system, "Noto Sans KR", "Malgun Gothic", sans-serif;
     }
-    .line[hidden] { display: none !important; }
     .line[dir="rtl"] { text-align: right; }
   </style>
 </head>
 <body>
-  <div id="container">
-    <div id="subtitle-wrap">
-      <div class="line" id="line-ko"></div>
-      <div class="line" id="line-en"></div>
-      <div class="line" id="line-ja"></div>
-      <div class="line" id="line-zhCN"></div>
-      <div class="line" id="line-zhTW"></div>
-      <div class="line" id="line-fr"></div>
-      <div class="line" id="line-ar" dir="rtl"></div>
-      <div class="line" id="line-th"></div>
-    </div>
-  </div>
+  <div id="stack"></div>
   <script>
     const params = new URLSearchParams(location.search);
     const room = params.get('room') || '';
-    const defaultDuration = parseInt(params.get('duration') || '10000', 10);
+    const defaultDuration = parseInt(params.get('duration') || '15000', 10);
     const WORKER = 'wss://tikke-worker.logoros11.workers.dev';
 
     const FLAGS = {
@@ -57,28 +63,9 @@
       'zh-CN': '🇨🇳', 'zh-TW': '🇹🇼',
       fr: '🇫🇷', ar: '🇸🇦', th: '🇹🇭',
     };
-    const LINE_IDS = {
-      ko: 'line-ko', en: 'line-en', ja: 'line-ja',
-      'zh-CN': 'line-zhCN', 'zh-TW': 'line-zhTW',
-      fr: 'line-fr', ar: 'line-ar', th: 'line-th',
-    };
     const LANG_ORDER = ['en', 'ja', 'zh-CN', 'zh-TW', 'fr', 'ar', 'th'];
-
-    function esc(s) { return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
-
-    function applyStyle(el, style, lang) {
-      const sz = style.fontSizes?.[lang] ?? 24;
-      const color = style.colors?.[lang] ?? '#fff';
-      const blur = style.shadowBlur ?? 6;
-      const sc = style.shadowColor ?? '#000';
-      el.style.fontSize = sz + 'px';
-      el.style.color = color;
-      el.style.textShadow = blur > 0 ? `0 0 ${blur}px ${sc}, 1px 1px ${Math.ceil(blur/2)}px ${sc}` : 'none';
-      el.style.webkitTextStroke = (style.strokeWidth > 0) ? `${style.strokeWidth}px ${sc}` : '';
-      el.style.letterSpacing = (lang === 'ja' || lang === 'zh-CN' || lang === 'zh-TW') ? '0.04em' : 'normal';
-    }
-
-    let hideTimer = null;
+    const MAX_CARDS = 5;
+    const FADE_MS = 1200;
 
     const DEFAULT_STYLE = {
       showOriginal: true,
@@ -90,57 +77,99 @@
       displayTimeoutMs: defaultDuration,
     };
 
-    function applyBgOpacity(s) {
-      const wrap = document.getElementById('subtitle-wrap');
-      const alpha = (s.bgOpacity ?? 50) / 100;
-      wrap.style.background = `rgba(0,0,0,${alpha})`;
+    function esc(s) {
+      return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+    }
+
+    function removeCard(card) {
+      card.classList.add('fading');
+      setTimeout(() => { if (card.parentNode) card.parentNode.removeChild(card); }, FADE_MS);
     }
 
     function render(payload) {
       const subtitle = payload.subtitle ?? payload;
       const style = payload.style ? { ...DEFAULT_STYLE, ...payload.style } : DEFAULT_STYLE;
-      const wrap = document.getElementById('subtitle-wrap');
       const timeout = style.displayTimeoutMs ?? defaultDuration;
+      const blur = style.shadowBlur ?? 6;
+      const sc = style.shadowColor ?? '#000';
+      const alpha = (style.bgOpacity ?? 50) / 100;
 
-      const koEl = document.getElementById('line-ko');
+      const card = document.createElement('div');
+      card.className = 'card';
+      card.style.background = `rgba(0,0,0,${alpha})`;
+
+      // 한국어 원본
       if (style.showOriginal && subtitle.original) {
-        koEl.innerHTML = `<span style="font-size:0.65em;opacity:0.7">${FLAGS.ko}</span> ${esc(subtitle.original)}`;
-        applyStyle(koEl, style, 'ko');
-        koEl.hidden = false;
-      } else {
-        koEl.hidden = true;
+        const el = document.createElement('div');
+        el.className = 'line';
+        el.innerHTML = `<span style="font-size:0.65em;opacity:0.7">${FLAGS.ko}</span> ${esc(subtitle.original)}`;
+        const sz = style.fontSizes?.ko ?? 28;
+        const color = style.colors?.ko ?? '#fff';
+        el.style.cssText = `font-size:${sz}px;color:${color};font-weight:700;line-height:1.4;` +
+          `font-family:-apple-system,"Noto Sans KR","Malgun Gothic",sans-serif;` +
+          `text-shadow:${blur > 0 ? `0 0 ${blur}px ${sc},1px 1px ${Math.ceil(blur/2)}px ${sc}` : 'none'};` +
+          `${style.strokeWidth > 0 ? `-webkit-text-stroke:${style.strokeWidth}px ${sc};` : ''}`;
+        card.appendChild(el);
       }
 
+      // 번역 언어들
       for (const lang of LANG_ORDER) {
-        const el = document.getElementById(LINE_IDS[lang]);
         const enabled = style.enabledLangs?.[lang] ?? false;
         const text = subtitle.translations?.[lang];
-        if (enabled && text) {
-          el.innerHTML = `<span style="font-size:0.65em;opacity:0.7">${FLAGS[lang]}</span> ${esc(text)}`;
-          applyStyle(el, style, lang);
-          el.hidden = false;
-        } else {
-          el.hidden = true;
-        }
+        if (!enabled || !text) continue;
+
+        const el = document.createElement('div');
+        el.className = 'line';
+        if (lang === 'ar') el.dir = 'rtl';
+        el.innerHTML = `<span style="font-size:0.65em;opacity:0.7">${FLAGS[lang]}</span> ${esc(text)}`;
+        const sz = style.fontSizes?.[lang] ?? 24;
+        const color = style.colors?.[lang] ?? '#fff';
+        const ls = (lang === 'ja' || lang === 'zh-CN' || lang === 'zh-TW') ? '0.04em' : 'normal';
+        el.style.cssText = `font-size:${sz}px;color:${color};font-weight:700;line-height:1.4;` +
+          `font-family:-apple-system,"Noto Sans KR","Malgun Gothic",sans-serif;` +
+          `letter-spacing:${ls};` +
+          `text-shadow:${blur > 0 ? `0 0 ${blur}px ${sc},1px 1px ${Math.ceil(blur/2)}px ${sc}` : 'none'};` +
+          `${style.strokeWidth > 0 ? `-webkit-text-stroke:${style.strokeWidth}px ${sc};` : ''}` +
+          `${lang === 'ar' ? 'text-align:right;' : ''}`;
+        card.appendChild(el);
       }
 
-      applyBgOpacity(style);
-      wrap.classList.add('visible');
-      clearTimeout(hideTimer);
-      hideTimer = setTimeout(() => wrap.classList.remove('visible'), timeout);
+      // 내용이 없으면 카드 추가하지 않음
+      if (card.children.length === 0) return;
+
+      const stack = document.getElementById('stack');
+      stack.appendChild(card);
+
+      // 최대 카드 수 초과 시 가장 오래된 카드(시각적으로 맨 위) 페이드아웃
+      while (stack.children.length > MAX_CARDS) {
+        removeCard(stack.firstChild);
+      }
+
+      // 표시 시간 후 페이드아웃
+      setTimeout(() => removeCard(card), timeout);
+    }
+
+    function clearAll() {
+      const stack = document.getElementById('stack');
+      Array.from(stack.children).forEach(removeCard);
     }
 
     function handleEvent(ev) {
       if (ev.type === 'translation' && ev.payload) render(ev.payload);
-      else if (ev.type === 'clear') { document.getElementById('subtitle-wrap').classList.remove('visible'); clearTimeout(hideTimer); }
+      else if (ev.type === 'clear') clearAll();
     }
 
     let pingTimer;
     function connect() {
       if (!room) return;
       const ws = new WebSocket(`${WORKER}/overlay/rooms/${room}/ws`);
-      ws.onopen = () => { clearInterval(pingTimer); pingTimer = setInterval(() => { if (ws.readyState === 1) ws.send('{"type":"ping"}'); }, 25000); };
-      ws.onmessage = e => { try { const d = JSON.parse(e.data); if (d.type === 'events') d.events.forEach(handleEvent); } catch {} };
+      ws.onopen = () => {
+        clearInterval(pingTimer);
+        pingTimer = setInterval(() => { if (ws.readyState === 1) ws.send('{"type":"ping"}'); }, 25000);
+      };
+      ws.onmessage = e => {
+        try { const d = JSON.parse(e.data); if (d.type === 'events') d.events.forEach(handleEvent); } catch {}
+      };
       ws.onclose = () => { clearInterval(pingTimer); setTimeout(connect, 3000); };
       ws.onerror = () => ws.close();
     }

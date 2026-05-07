@@ -56,7 +56,7 @@ const NAV_SECTIONS: NavSection[] = [
     items: [
       { id: "integrations", label: "연동", icon: "⇌" },
       { id: "settings", label: "설정", icon: "⚙" },
-      { id: "buildinfo", label: "빌드 정보", icon: "◉" },
+      { id: "buildinfo", label: "업데이트", icon: "◉" },
     ],
   },
 ];
@@ -64,9 +64,10 @@ const NAV_SECTIONS: NavSection[] = [
 interface SidebarProps {
   current: SidebarPage;
   onNavigate: (page: SidebarPage) => void;
+  hasUpdate?: boolean;
 }
 
-export function Sidebar({ current, onNavigate }: SidebarProps): React.ReactElement {
+export function Sidebar({ current, onNavigate, hasUpdate }: SidebarProps): React.ReactElement {
   return (
     <nav
       style={{
@@ -145,6 +146,7 @@ export function Sidebar({ current, onNavigate }: SidebarProps): React.ReactEleme
                   item={item}
                   active={active}
                   onClick={() => onNavigate(item.id)}
+                  badge={item.id === "buildinfo" && hasUpdate}
                 />
               );
             })}
@@ -159,9 +161,10 @@ interface NavButtonProps {
   item: NavItem;
   active: boolean;
   onClick: () => void;
+  badge?: boolean | null;
 }
 
-function NavButton({ item, active, onClick }: NavButtonProps): React.ReactElement {
+function NavButton({ item, active, onClick, badge }: NavButtonProps): React.ReactElement {
   const [hovered, setHovered] = React.useState(false);
 
   return (
@@ -220,6 +223,16 @@ function NavButton({ item, active, onClick }: NavButtonProps): React.ReactElemen
         {item.icon}
       </span>
       {item.label}
+      {badge && (
+        <span style={{
+          marginLeft: "auto",
+          width: 8, height: 8,
+          borderRadius: "50%",
+          background: "#FF0050",
+          boxShadow: "0 0 6px rgba(255,0,80,0.7)",
+          flexShrink: 0,
+        }} />
+      )}
     </button>
   );
 }

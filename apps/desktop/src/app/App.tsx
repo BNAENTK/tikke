@@ -24,10 +24,12 @@ import { useTTSEngine } from "../hooks/useTTSEngine";
 import type { TikkeEvent } from "@tikke/shared";
 import type { Session, TikkeProfile } from "../../electron/services/supabase";
 import type { TikLiveStatus } from "../stores/liveStore";
+import type { UpdaterState } from "../../electron/services/updater";
 
 type TikkeWindow = {
   tikke?: {
     events?: { onEvent: (cb: (e: TikkeEvent) => void) => () => void };
+    updater?: { onStatus: (cb: (s: UpdaterState) => void) => () => void };
     auth?: {
       getSession: () => Promise<Session | null>;
       getProfile: (userId: string) => Promise<TikkeProfile | null>;
@@ -54,6 +56,7 @@ function Placeholder({ title }: { title: string }): React.ReactElement {
 
 export function App(): React.ReactElement {
   const [page, setPage] = useState<SidebarPage>("dashboard");
+  const [hasUpdate, setHasUpdate] = useState(false);
 
   useSoundPlayer();
   useTTSEngine();
@@ -109,6 +112,15 @@ export function App(): React.ReactElement {
 
     return unsub;
   }, [setLiveStatus, setLiveUsername]);
+
+  // 업데이트 상태 구독
+  useEffect(() => {
+    const tikke = (window as unknown as TikkeWindow).tikke;
+    if (!tikke?.updater) return;
+    return tikke.updater.onStatus((s) => {
+      setHasUpdate(s.status === "available" || s.status === "downloading" || s.status === "downloaded");
+    });
+  }, []);
 
   // Subscribe to TikTok events
   useEffect(() => {
@@ -200,7 +212,7 @@ export function App(): React.ReactElement {
         onSignOut={() => void handleSignOut()}
       />
       <div style={{ display: "flex", flex: 1, overflow: "hidden" }}>
-        <Sidebar current={page} onNavigate={setPage} />
+        <Sidebar current={page} onNavigate={setPage} hasUpdate={hasUpdate} />
         <main style={{ flex: 1, overflow: "hidden", display: "flex" }}>
           {renderPage()}
         </main>
