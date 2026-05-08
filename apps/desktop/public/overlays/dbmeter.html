@@ -146,22 +146,22 @@
     const threshLabel = document.getElementById('threshLabel');
 
     let alarmTimer;
+    const barWrap = document.querySelector('.bar-wrap');
 
     function render({ db, peak, threshold }) {
       const c = color(db, threshold);
-      const fillPct = pct(db);
-      const threshPct = pct(threshold);
+      const h = barWrap.getBoundingClientRect().height;
 
-      barFill.style.height = fillPct + '%';
+      barFill.style.height = (h * pct(db) / 100) + 'px';
       barFill.style.background = c;
       barFill.style.boxShadow = db >= threshold ? `0 0 10px ${c}` : 'none';
 
-      barThresh.style.bottom = threshPct + '%';
+      barThresh.style.bottom = (h * pct(threshold) / 100) + 'px';
       threshLabel.textContent = 'thr ' + threshold;
 
       if (isFinite(peak)) {
         barPeak.style.display = 'block';
-        barPeak.style.bottom = pct(peak) + '%';
+        barPeak.style.bottom = (h * pct(peak) / 100) + 'px';
         peakLabel.style.display = 'block';
         peakLabel.textContent = 'peak ' + peak.toFixed(1);
       } else {
