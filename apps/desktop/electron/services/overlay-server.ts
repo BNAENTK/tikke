@@ -22,7 +22,7 @@ export type OverlayMessageType =
   | "chat" | "gift" | "like" | "follow" | "member"
   | "share" | "subscribe" | "streamEnd"
   | "marquee" | "video" | "image" | "fireworks" | "clear"
-  | "translation";
+  | "translation" | "dbmeter";
 
 export interface OverlayMessage {
   type: OverlayMessageType;
@@ -229,8 +229,9 @@ class OverlayServer {
       marquee:             `${base}/marquee`,
       video:               `${base}/video`,
       fireworks:           `${base}/fireworks`,
-      translation:         `${localBase}/translation`,          // Chrome용 (STT 포함)
-      "translation-display": `${localBase}/translation?stt=false`, // TikTok LIVE Studio용 (표시 전용)
+      translation:         `${localBase}/translation`,
+      "translation-display": `${localBase}/translation?stt=false`,
+      dbmeter:             `${base}/dbmeter`,
     };
   }
 
