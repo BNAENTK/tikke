@@ -152,59 +152,70 @@ export function DbMeter(): React.ReactElement {
 
       <div style={{ display: "flex", gap: 16, flexWrap: "wrap" }}>
         {/* 왼쪽 열 */}
-        <div style={{ flex: "1 1 300px" }}>
+        <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
 
-          {/* 실시간 게이지 */}
-          <div style={{ ...card, border: alarming ? "1px solid rgba(255,0,80,0.5)" : "1px solid var(--border)" }}>
+          {/* 실시간 게이지 — 정사각형 */}
+          <div style={{
+            ...card, marginBottom: 0,
+            width: 200, height: 200,
+            boxSizing: "border-box",
+            display: "flex", flexDirection: "column",
+            border: alarming ? "1px solid rgba(255,0,80,0.5)" : "1px solid var(--border)",
+          }}>
             <span style={label}>실시간 레벨</span>
-            <div style={{ display: "flex", alignItems: "baseline", gap: 8, marginBottom: 12 }}>
-              <span style={{ fontSize: 36, fontWeight: 800, fontFamily: "monospace", color, transition: "color 0.15s" }}>
-                {isFinite(currentDb) ? `${currentDb.toFixed(1)}` : "—"}
-              </span>
-              <span style={{ fontSize: 16, color: "var(--text-muted)" }}>dBFS</span>
-              {alarming && (
-                <span style={{ marginLeft: "auto", fontSize: 12, fontWeight: 700, color: "#FF0050", animation: "none" }}>
-                  ⚠ 임계값 초과
-                </span>
-              )}
-            </div>
 
-            {/* 바 게이지 */}
-            <div style={{ position: "relative", height: 20, background: "var(--surface-2)", borderRadius: 10, overflow: "hidden", marginBottom: 6 }}>
-              {/* 배경 그라디언트 */}
-              <div style={{ position: "absolute", inset: 0, background: "linear-gradient(to right, #4ade80 0%, #4ade80 60%, #facc15 75%, #FF0050 100%)", opacity: 0.15 }} />
-              {/* 채움 바 */}
-              <div style={{
-                position: "absolute", top: 0, left: 0, bottom: 0,
-                width: `${fillPct}%`,
-                background: color,
-                borderRadius: 10,
-                transition: "width 0.05s, background 0.15s",
-                boxShadow: alarming ? `0 0 12px ${color}` : "none",
-              }} />
-              {/* 피크 인디케이터 */}
-              {isFinite(peakDb) && (
+            {/* 세로 바 + 수치 */}
+            <div style={{ flex: 1, display: "flex", gap: 10, alignItems: "flex-end" }}>
+
+              {/* 세로 바 게이지 */}
+              <div style={{ position: "relative", width: 28, flex: "0 0 28px", alignSelf: "stretch", background: "var(--surface-2)", borderRadius: 8, overflow: "hidden" }}>
+                {/* 배경 그라디언트 — 아래(초록)→위(빨강) */}
+                <div style={{ position: "absolute", inset: 0, background: "linear-gradient(to top, #4ade80 0%, #4ade80 60%, #facc15 75%, #FF0050 100%)", opacity: 0.15 }} />
+                {/* 채움 바 (아래에서 위로) */}
                 <div style={{
-                  position: "absolute", top: 2, bottom: 2,
-                  left: `${peakPct}%`,
-                  width: 3, borderRadius: 2,
-                  background: "#fff",
-                  opacity: 0.9,
+                  position: "absolute", left: 0, right: 0, bottom: 0,
+                  height: `${fillPct}%`,
+                  background: color,
+                  borderRadius: 8,
+                  transition: "height 0.05s, background 0.15s",
+                  boxShadow: alarming ? `0 0 10px ${color}` : "none",
                 }} />
-              )}
-              {/* 임계값 마커 */}
-              <div style={{
-                position: "absolute", top: 0, bottom: 0,
-                left: `${threshPct}%`,
-                width: 2,
-                background: "rgba(255,0,80,0.8)",
-              }} />
-            </div>
+                {/* 피크 인디케이터 */}
+                {isFinite(peakDb) && (
+                  <div style={{
+                    position: "absolute", left: 2, right: 2,
+                    bottom: `${peakPct}%`,
+                    height: 2, borderRadius: 1,
+                    background: "#fff", opacity: 0.9,
+                  }} />
+                )}
+                {/* 임계값 마커 */}
+                <div style={{
+                  position: "absolute", left: 0, right: 0,
+                  bottom: `${threshPct}%`,
+                  height: 2,
+                  background: "rgba(255,0,80,0.8)",
+                }} />
+              </div>
 
-            <div style={{ display: "flex", justifyContent: "space-between", fontSize: 10, color: "var(--text-dim)" }}>
-              <span>{DB_MIN} dB</span>
-              <span style={{ color: "rgba(255,0,80,0.7)", fontSize: 10 }}>▲ {threshold} dB</span>
-              <span>0 dB</span>
+              {/* 수치 + 보조 정보 */}
+              <div style={{ flex: 1, display: "flex", flexDirection: "column", justifyContent: "flex-end", gap: 2 }}>
+                {alarming && (
+                  <span style={{ fontSize: 10, fontWeight: 700, color: "#FF0050" }}>⚠ 임계값 초과</span>
+                )}
+                <span style={{ fontSize: 28, fontWeight: 800, fontFamily: "monospace", color, transition: "color 0.15s", lineHeight: 1 }}>
+                  {isFinite(currentDb) ? currentDb.toFixed(1) : "—"}
+                </span>
+                <span style={{ fontSize: 11, color: "var(--text-muted)" }}>dBFS</span>
+                {isFinite(peakDb) && (
+                  <span style={{ fontSize: 10, color: "var(--text-dim)", marginTop: 2 }}>
+                    peak {peakDb.toFixed(1)}
+                  </span>
+                )}
+                <span style={{ fontSize: 10, color: "rgba(255,0,80,0.6)", marginTop: 2 }}>
+                  thr {threshold}
+                </span>
+              </div>
             </div>
           </div>
 
