@@ -2,12 +2,19 @@
 import React, { useEffect, useState } from "react";
 import { useDbMeterStore } from "../stores/dbMeterStore";
 
+type SoundFile = { id: string; name: string; filePath: string };
+
 type TikkeWindow = {
   tikke?: {
     settings?: { set: (key: string, value: unknown) => Promise<void> };
     clipboard?: { write: (text: string) => Promise<void> };
     cloudOverlay?: { getUrls: () => Promise<Record<string, string>> };
-    sounds?: { getFiles: () => Promise<Array<{ id: string; name: string; filePath: string }>> };
+    sound?: {
+      listFiles: () => Promise<SoundFile[]>;
+      addFile: (file: SoundFile) => Promise<{ error?: string }>;
+      openDialog: () => Promise<{ canceled: boolean; paths: string[] }>;
+      newId: () => Promise<string>;
+    };
   };
 };
 
@@ -30,14 +37,37 @@ export function DbMeter(): React.ReactElement {
   const store = useDbMeterStore();
   const [overlayUrl, setOverlayUrl] = useState("");
   const [copied, setCopied] = useState(false);
-  const [soundFiles, setSoundFiles] = useState<Array<{ id: string; name: string }>>([]);
+  const [soundFiles, setSoundFiles] = useState<SoundFile[]>([]);
+  const [adding, setAdding] = useState(false);
 
   const tikke = (window as unknown as TikkeWindow).tikke;
 
+  function refreshFiles(): void {
+    tikke?.sound?.listFiles().then((files) => setSoundFiles(files)).catch(() => {});
+  }
+
   useEffect(() => {
     tikke?.cloudOverlay?.getUrls().then((urls) => setOverlayUrl(urls["dB 측정기"] ?? "")).catch(() => {});
-    tikke?.sounds?.getFiles().then((files) => setSoundFiles(files.map((f) => ({ id: f.id, name: f.name })))).catch(() => {});
+    refreshFiles();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tikke]);
+
+  async function handleAddFile(): Promise<void> {
+    if (!tikke?.sound) return;
+    setAdding(true);
+    try {
+      const result = await tikke.sound.openDialog();
+      if (result.canceled || result.paths.length === 0) return;
+      for (const filePath of result.paths) {
+        const id = await tikke.sound.newId();
+        const name = filePath.split(/[\\/]/).pop() ?? filePath;
+        await tikke.sound.addFile({ id, name, filePath, volume: 1, createdAt: Date.now() } as SoundFile & { volume: number; createdAt: number });
+      }
+      refreshFiles();
+    } finally {
+      setAdding(false);
+    }
+  }
 
   function save(key: string, value: unknown): void {
     void tikke?.settings?.set(key, value);
@@ -254,7 +284,20 @@ export function DbMeter(): React.ReactElement {
             </div>
 
             <div style={{ marginBottom: 12 }}>
-              <span style={{ ...label, marginBottom: 6 }}>알람 소리</span>
+              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 6 }}>
+                <span style={label}>알람 소리</span>
+                <button
+                  onClick={() => void handleAddFile()}
+                  disabled={adding}
+                  style={{
+                    padding: "4px 10px", fontSize: 11, fontWeight: 700, cursor: adding ? "not-allowed" : "pointer",
+                    background: "rgba(0,242,234,0.1)", border: "1px solid rgba(0,242,234,0.3)",
+                    borderRadius: 6, color: "var(--primary)", opacity: adding ? 0.5 : 1,
+                  }}
+                >
+                  {adding ? "추가 중..." : "+ 파일 추가"}
+                </button>
+              </div>
               <select
                 value={store.alarmSoundId}
                 onChange={(e) => setAlarmSound(e.target.value)}
@@ -269,9 +312,6 @@ export function DbMeter(): React.ReactElement {
                   <option key={f.id} value={f.id}>{f.name}</option>
                 ))}
               </select>
-              <p style={{ fontSize: 11, color: "var(--text-dim)", marginTop: 6 }}>
-                사운드 탭에서 오디오 파일을 추가하면 여기서 선택할 수 있습니다.
-              </p>
             </div>
 
             <div>
