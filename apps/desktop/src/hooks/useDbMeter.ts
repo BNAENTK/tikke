@@ -139,7 +139,10 @@ export function useDbMeter(): void {
             const tikke = (window as unknown as TikkeWindow).tikke;
             tikke?.sound?.listFiles().then((files) => {
               const f = files.find((x) => x.id === st.alarmSoundId);
-              if (f) new Audio(`tikke-sound://${f.filePath}`).play().catch(() => {});
+              if (f) {
+                const encoded = encodeURIComponent(f.filePath.replace(/\\/g, "/"));
+                new Audio(`tikke-sound://${encoded}`).play().catch(() => {});
+              }
             }).catch(() => {});
           }
         }
