@@ -1,6 +1,5 @@
 import { ipcMain, IpcMainInvokeEvent, BrowserWindow, shell, dialog, app, clipboard, net } from "electron";
 import { randomUUID } from "crypto";
-import { readFileSync, existsSync } from "fs";
 import { checkForUpdates, downloadUpdate, installUpdate } from "../services/updater";
 import { sendTelegramMessage } from "../services/telegram";
 import { rconSendCommand } from "../services/minecraft";
@@ -191,19 +190,6 @@ export function registerIpcHandlers(
   });
 
   ipcMain.handle("tikke:sound:newId", () => randomUUID());
-
-  ipcMain.handle("tikke:sound:readBuffer", (_e: IpcMainInvokeEvent, id: unknown) => {
-    if (typeof id !== "string") return null;
-    const file = soundService.getFiles().find((f) => f.id === id);
-    if (!file) return null;
-    try {
-      if (!existsSync(file.filePath)) return null;
-      const buf = readFileSync(file.filePath);
-      return buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength);
-    } catch {
-      return null;
-    }
-  });
 
   // ── Overlay ───────────────────────────────────────────────────────────────
   ipcMain.handle("tikke:overlay:getStatus", () => overlayServer.getStatus());

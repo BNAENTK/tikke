@@ -91,7 +91,6 @@ export interface AppSettings {
   dbMeterAlarmEnabled: boolean;
   dbMeterAlarmCooldownMs: number;
   dbMeterAlarmSoundId: string;
-  dbMeterAlarmVolume: number;
 
   // Connection
   lastConnectedUsername: string;
@@ -231,7 +230,6 @@ const DEFAULTS: AppSettings = {
   dbMeterAlarmEnabled: true,
   dbMeterAlarmCooldownMs: 3000,
   dbMeterAlarmSoundId: "default",
-  dbMeterAlarmVolume: 1.0,
 
   lastConnectedUsername: "",
 };

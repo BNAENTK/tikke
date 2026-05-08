@@ -98,11 +98,6 @@ export function DbMeter(): React.ReactElement {
     save("dbMeterAlarmSoundId", id);
   }
 
-  function setAlarmVolume(v: number): void {
-    store.setAlarmVolume(v);
-    save("dbMeterAlarmVolume", v);
-  }
-
   function copyUrl(): void {
     void tikke?.clipboard?.write(overlayUrl).then(() => {
       setCopied(true);
@@ -328,21 +323,6 @@ export function DbMeter(): React.ReactElement {
                   <option key={f.id} value={f.id}>{f.name}</option>
                 ))}
               </select>
-            </div>
-
-            <div style={{ marginBottom: 12 }}>
-              <span style={{ ...label, marginBottom: 6 }}>알람 볼륨</span>
-              <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-                <input
-                  type="range" min={0} max={1} step={0.05}
-                  value={store.alarmVolume}
-                  onChange={(e) => setAlarmVolume(Number(e.target.value))}
-                  style={{ flex: 1, accentColor: "var(--primary)", height: 4 }}
-                />
-                <span style={{ fontSize: 12, color: "var(--text-muted)", minWidth: 40, textAlign: "right", fontFamily: "monospace" }}>
-                  {Math.round(store.alarmVolume * 100)}%
-                </span>
-              </div>
             </div>
 
             <div>
