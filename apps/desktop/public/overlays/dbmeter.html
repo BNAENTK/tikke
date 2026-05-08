@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <title>Tikke dB Meter</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { background: transparent !important; overflow: hidden; }
+
+    .card {
+      width: 200px;
+      height: 200px;
+      background: rgba(5,5,8,0.78);
+      border: 1px solid rgba(255,255,255,0.1);
+      border-radius: 10px;
+      padding: 18px 20px;
+      display: flex;
+      flex-direction: column;
+      font-family: -apple-system, 'Segoe UI', sans-serif;
+      transition: border-color 0.15s;
+    }
+    .card.alarming { border-color: rgba(255,0,80,0.5); }
+
+    .label {
+      font-size: 11px;
+      font-weight: 700;
+      color: #6b7280;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      margin-bottom: 8px;
+    }
+
+    .content {
+      flex: 1;
+      display: flex;
+      gap: 10px;
+      align-items: flex-end;
+    }
+
+    /* 세로 바 */
+    .bar-wrap {
+      position: relative;
+      width: 28px;
+      flex: 0 0 28px;
+      align-self: stretch;
+      background: rgba(255,255,255,0.06);
+      border-radius: 8px;
+      overflow: hidden;
+    }
+    .bar-bg {
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(to top, #4ade80 0%, #4ade80 60%, #facc15 75%, #FF0050 100%);
+      opacity: 0.15;
+    }
+    .bar-fill {
+      position: absolute;
+      left: 0; right: 0; bottom: 0;
+      border-radius: 8px;
+      transition: height 0.05s, background 0.15s;
+    }
+    .bar-peak {
+      position: absolute;
+      left: 2px; right: 2px;
+      height: 2px;
+      border-radius: 1px;
+      background: #fff;
+      opacity: 0.9;
+      display: none;
+    }
+    .bar-thresh {
+      position: absolute;
+      left: 0; right: 0;
+      height: 2px;
+      background: rgba(255,0,80,0.8);
+    }
+
+    /* 수치 영역 */
+    .info {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-end;
+      gap: 2px;
+    }
+    .alarm-badge {
+      font-size: 10px;
+      font-weight: 700;
+      color: #FF0050;
+      display: none;
+    }
+    .alarm-badge.show { display: block; }
+    .db-value {
+      font-size: 28px;
+      font-weight: 800;
+      font-family: monospace;
+      line-height: 1;
+      transition: color 0.15s;
+    }
+    .db-unit { font-size: 11px; color: #9ca3af; }
+    .peak-label { font-size: 10px; color: #6b7280; margin-top: 2px; display: none; }
+    .thresh-label { font-size: 10px; color: rgba(255,0,80,0.6); }
+  </style>
+</head>
+<body>
+  <div class="card" id="card">
+    <span class="label">실시간 레벨</span>
+    <div class="content">
+      <div class="bar-wrap">
+        <div class="bar-bg"></div>
+        <div class="bar-fill" id="barFill"></div>
+        <div class="bar-peak" id="barPeak"></div>
+        <div class="bar-thresh" id="barThresh"></div>
+      </div>
+      <div class="info">
+        <span class="alarm-badge" id="alarm">⚠ 임계값 초과</span>
+        <span class="db-value" id="dbValue">—</span>
+        <span class="db-unit">dBFS</span>
+        <span class="peak-label" id="peakLabel"></span>
+        <span class="thresh-label" id="threshLabel"></span>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const DB_MIN = -60, DB_MAX = 0;
+
+    function pct(db) {
+      if (!isFinite(db)) return 0;
+      return Math.max(0, Math.min(100, ((db - DB_MIN) / (DB_MAX - DB_MIN)) * 100));
+    }
+    function color(db, thr) {
+      if (!isFinite(db)) return '#4ade80';
+      if (db >= thr) return '#FF0050';
+      if (db >= thr - 10) return '#facc15';
+      return '#4ade80';
+    }
+
+    const card      = document.getElementById('card');
+    const barFill   = document.getElementById('barFill');
+    const barPeak   = document.getElementById('barPeak');
+    const barThresh = document.getElementById('barThresh');
+    const dbValue   = document.getElementById('dbValue');
+    const alarm     = document.getElementById('alarm');
+    const peakLabel = document.getElementById('peakLabel');
+    const threshLabel = document.getElementById('threshLabel');
+
+    let alarmTimer;
+
+    function render({ db, peak, threshold }) {
+      const c = color(db, threshold);
+      const fillPct = pct(db);
+      const threshPct = pct(threshold);
+
+      barFill.style.height = fillPct + '%';
+      barFill.style.background = c;
+      barFill.style.boxShadow = db >= threshold ? `0 0 10px ${c}` : 'none';
+
+      barThresh.style.bottom = threshPct + '%';
+      threshLabel.textContent = 'thr ' + threshold;
+
+      if (isFinite(peak)) {
+        barPeak.style.display = 'block';
+        barPeak.style.bottom = pct(peak) + '%';
+        peakLabel.style.display = 'block';
+        peakLabel.textContent = 'peak ' + peak.toFixed(1);
+      } else {
+        barPeak.style.display = 'none';
+        peakLabel.style.display = 'none';
+      }
+
+      dbValue.textContent = isFinite(db) ? db.toFixed(1) : '—';
+      dbValue.style.color = c;
+
+      if (isFinite(db) && db >= threshold) {
+        card.classList.add('alarming');
+        alarm.classList.add('show');
+        clearTimeout(alarmTimer);
+        alarmTimer = setTimeout(() => {
+          alarm.classList.remove('show');
+          card.classList.remove('alarming');
+        }, 800);
+      }
+    }
+
+    function connect() {
+      const ws = new WebSocket(`ws://${location.hostname}:18182`);
+      ws.onmessage = (e) => {
+        try {
+          const msg = JSON.parse(e.data);
+          if (msg.type === 'dbmeter' && msg.payload) render(msg.payload);
+        } catch {}
+      };
+      ws.onclose = () => setTimeout(connect, 2000);
+      ws.onerror = () => ws.close();
+    }
+    connect();
+  </script>
+</body>
+</html>
