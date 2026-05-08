@@ -98,6 +98,8 @@ contextBridge.exposeInMainWorld("tikke", {
       ipcRenderer.invoke("tikke:sound:openDialog"),
     newId: (): Promise<string> =>
       ipcRenderer.invoke("tikke:sound:newId"),
+    readBuffer: (id: string): Promise<ArrayBuffer | null> =>
+      ipcRenderer.invoke("tikke:sound:readBuffer", id),
     onPlay: (callback: (payload: SoundPlayPayload) => void) => {
       const handler = (_: Electron.IpcRendererEvent, payload: SoundPlayPayload) =>
         callback(payload);

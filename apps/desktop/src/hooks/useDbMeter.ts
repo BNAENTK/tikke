@@ -6,7 +6,7 @@ type TikkeWindow = {
   tikke?: {
     settings?: { getAll: () => Promise<Record<string, unknown>> };
     overlay?: { send: (msg: unknown) => Promise<unknown> };
-    sound?: { playFile: (id: string) => Promise<void> };
+    sound?: { readBuffer: (id: string) => Promise<ArrayBuffer | null> };
   };
 };
 
@@ -54,6 +54,7 @@ export function useDbMeter(): void {
       s.setAlarmEnabled(Boolean(all.dbMeterAlarmEnabled ?? true));
       s.setAlarmCooldownMs(Number(all.dbMeterAlarmCooldownMs ?? 3000));
       s.setAlarmSoundId(String(all.dbMeterAlarmSoundId ?? "default"));
+      s.setAlarmVolume(Number(all.dbMeterAlarmVolume ?? 1.0));
       s.setLoaded(true);
     }).catch(() => useDbMeterStore.getState().setLoaded(true));
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -135,9 +136,22 @@ export function useDbMeter(): void {
 
           if (st.alarmSoundId === "default") {
             if (audioCtxRef.current) playDefaultAlarm(audioCtxRef.current);
-          } else {
+          } else if (audioCtxRef.current) {
+            const ctx = audioCtxRef.current;
+            const vol = st.alarmVolume ?? 1;
             const tikke = (window as unknown as TikkeWindow).tikke;
-            void tikke?.sound?.playFile(st.alarmSoundId);
+            tikke?.sound?.readBuffer(st.alarmSoundId).then((buf) => {
+              if (!buf) return;
+              ctx.decodeAudioData(buf).then((decoded) => {
+                const src = ctx.createBufferSource();
+                const gain = ctx.createGain();
+                gain.gain.value = Math.max(0, Math.min(1, vol));
+                src.buffer = decoded;
+                src.connect(gain);
+                gain.connect(ctx.destination);
+                src.start();
+              }).catch(() => {});
+            }).catch(() => {});
           }
         }
 

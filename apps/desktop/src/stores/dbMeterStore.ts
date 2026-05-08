@@ -7,6 +7,7 @@ export interface DbMeterStore {
   alarmEnabled: boolean;
   alarmCooldownMs: number;
   alarmSoundId: string;
+  alarmVolume: number;
   currentDb: number;
   peakDb: number;
   alarming: boolean;
@@ -17,6 +18,7 @@ export interface DbMeterStore {
   setAlarmEnabled: (v: boolean) => void;
   setAlarmCooldownMs: (v: number) => void;
   setAlarmSoundId: (v: string) => void;
+  setAlarmVolume: (v: number) => void;
   setCurrentDb: (db: number) => void;
   setPeakDb: (db: number) => void;
   setAlarming: (v: boolean) => void;
@@ -29,6 +31,7 @@ export const DB_METER_DEFAULTS = {
   alarmEnabled: true,
   alarmCooldownMs: 3000,
   alarmSoundId: "default",
+  alarmVolume: 1.0,
 };
 
 export const useDbMeterStore = create<DbMeterStore>((set) => ({
@@ -43,6 +46,7 @@ export const useDbMeterStore = create<DbMeterStore>((set) => ({
   setAlarmEnabled:    (v) => set({ alarmEnabled: v }),
   setAlarmCooldownMs: (v) => set({ alarmCooldownMs: v }),
   setAlarmSoundId:    (v) => set({ alarmSoundId: v }),
+  setAlarmVolume:     (v) => set({ alarmVolume: v }),
   setCurrentDb:       (db) => set({ currentDb: db }),
   setPeakDb:          (db) => set({ peakDb: db }),
   setAlarming:        (v) => set({ alarming: v }),

@@ -191,6 +191,20 @@ export function registerIpcHandlers(
 
   ipcMain.handle("tikke:sound:newId", () => randomUUID());
 
+  ipcMain.handle("tikke:sound:readBuffer", (_e: IpcMainInvokeEvent, id: unknown) => {
+    if (typeof id !== "string") return null;
+    const file = soundService.getFiles().find((f) => f.id === id);
+    if (!file) return null;
+    try {
+      const { readFileSync, existsSync } = require("fs") as typeof import("fs");
+      if (!existsSync(file.filePath)) return null;
+      const buf = readFileSync(file.filePath);
+      return buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength);
+    } catch {
+      return null;
+    }
+  });
+
   // ── Overlay ───────────────────────────────────────────────────────────────
   ipcMain.handle("tikke:overlay:getStatus", () => overlayServer.getStatus());
   ipcMain.handle("tikke:overlay:getUrls", () => overlayServer.getUrls());
