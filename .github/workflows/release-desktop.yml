@@ -44,8 +44,26 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           name: "Tikke v${{ steps.version.outputs.VERSION }}"
+          make_latest: "false"
           files: |
             apps/desktop/release/*.exe
             apps/desktop/release/*.exe.blockmap
             apps/desktop/release/latest.yml
           fail_on_unmatched_files: false
+
+      - name: Mark latest by semver
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: pwsh
+        run: |
+          $current = "${{ steps.version.outputs.VERSION }}"
+          $releases = gh release list --repo ${{ github.repository }} --limit 100 --json tagName,isPrerelease | ConvertFrom-Json
+          $versions = $releases | Where-Object { -not $_.isPrerelease } | ForEach-Object { $_.tagName -replace '^v','' } | Where-Object { $_ -match '^\d+\.\d+\.\d+$' }
+          $highest = $versions | Sort-Object { [System.Version]$_ } | Select-Object -Last 1
+          Write-Host "Current: $current  /  Highest semver: $highest"
+          if ([System.Version]$current -ge [System.Version]$highest) {
+            gh release edit "v$current" --repo ${{ github.repository }} --latest
+            Write-Host "v$current marked as latest"
+          } else {
+            Write-Host "v$current is not the highest — skipping latest mark"
+          }
