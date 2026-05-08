@@ -160,9 +160,8 @@ app.whenReady().then(async () => {
       restoredSession = await restoreSession(stored.accessToken, stored.refreshToken);
       if (restoredSession) {
         saveSession(restoredSession);
-      } else {
-        clearSession();
       }
+      // 네트워크 오류 등 일시적 실패 시 저장된 토큰 유지 (clearSession 호출 안 함)
     }
   }
 

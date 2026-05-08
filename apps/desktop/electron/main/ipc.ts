@@ -47,6 +47,7 @@ export function registerIpcHandlers(
     "tikke:settings:set",
     (_e: IpcMainInvokeEvent, key: keyof AppSettings, value: AppSettings[keyof AppSettings]) => {
       setSetting(key, value as never);
+      getDb().persistNow();
     }
   );
 
