@@ -1,5 +1,6 @@
 import { ipcMain, IpcMainInvokeEvent, BrowserWindow, shell, dialog, app, clipboard, net } from "electron";
 import { randomUUID } from "crypto";
+import { readFileSync, existsSync } from "fs";
 import { checkForUpdates, downloadUpdate, installUpdate } from "../services/updater";
 import { sendTelegramMessage } from "../services/telegram";
 import { rconSendCommand } from "../services/minecraft";
@@ -196,7 +197,6 @@ export function registerIpcHandlers(
     const file = soundService.getFiles().find((f) => f.id === id);
     if (!file) return null;
     try {
-      const { readFileSync, existsSync } = require("fs") as typeof import("fs");
       if (!existsSync(file.filePath)) return null;
       const buf = readFileSync(file.filePath);
       return buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength);
