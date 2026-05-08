@@ -4,175 +4,133 @@
   <meta charset="UTF-8">
   <title>Tikke dB Meter</title>
   <style>
-    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
-    html, body { background: transparent !important; overflow: hidden; }
-
-    .card {
-      width: 200px;
-      height: 200px;
-      background: rgba(5,5,8,0.78);
-      border: 1px solid rgba(255,255,255,0.1);
-      border-radius: 10px;
-      padding: 14px 16px 16px;
-      font-family: -apple-system, 'Segoe UI', sans-serif;
-      transition: border-color 0.15s;
-    }
-    .card.alarming { border-color: rgba(255,0,80,0.5); }
-
-    .lbl {
-      font-size: 11px;
-      font-weight: 700;
-      color: #6b7280;
-      text-transform: uppercase;
-      letter-spacing: 0.08em;
-      margin-bottom: 8px;
-      height: 16px;
-    }
-
-    .row {
-      display: flex;
-      gap: 10px;
-      height: 140px;
-      align-items: flex-end;
-    }
-
-    .bar-wrap {
-      position: relative;
-      width: 28px;
-      height: 140px;
-      flex-shrink: 0;
-      background: rgba(255,255,255,0.06);
-      border-radius: 8px;
-      overflow: hidden;
-    }
-    .bar-bg {
-      position: absolute;
-      inset: 0;
-      background: linear-gradient(to top, #4ade80 0%, #4ade80 60%, #facc15 75%, #FF0050 100%);
-      opacity: 0.15;
-    }
-    .bar-fill {
-      position: absolute;
-      left: 0; right: 0; bottom: 0;
-      height: 0;
-      border-radius: 8px;
-      transition: height 0.05s, background 0.15s;
-    }
-    .bar-peak {
-      position: absolute;
-      left: 2px; right: 2px;
-      height: 2px;
-      border-radius: 1px;
-      background: #fff;
-      opacity: 0.9;
-      display: none;
-    }
-    .bar-thresh {
-      position: absolute;
-      left: 0; right: 0;
-      height: 2px;
-      background: rgba(255,0,80,0.8);
-    }
-
-    .info {
-      flex: 1;
-      display: flex;
-      flex-direction: column;
-      justify-content: flex-end;
-      gap: 2px;
-    }
-    .alarm-badge { font-size: 10px; font-weight: 700; color: #FF0050; display: none; }
-    .alarm-badge.show { display: block; }
-    .db-value { font-size: 28px; font-weight: 800; font-family: monospace; line-height: 1; transition: color 0.15s; }
-    .db-unit { font-size: 11px; color: #9ca3af; }
-    .peak-label { font-size: 10px; color: #6b7280; margin-top: 2px; display: none; }
-    .thresh-label { font-size: 10px; color: rgba(255,0,80,0.6); }
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { background: transparent !important; }
+    canvas { display: block; }
   </style>
 </head>
 <body>
-  <div class="card" id="card">
-    <div class="lbl">실시간 레벨</div>
-    <div class="row">
-      <div class="bar-wrap">
-        <div class="bar-bg"></div>
-        <div class="bar-fill" id="barFill"></div>
-        <div class="bar-peak" id="barPeak"></div>
-        <div class="bar-thresh" id="barThresh"></div>
-      </div>
-      <div class="info">
-        <span class="alarm-badge" id="alarm">⚠ 임계값 초과</span>
-        <span class="db-value" id="dbValue">—</span>
-        <span class="db-unit">dBFS</span>
-        <span class="peak-label" id="peakLabel"></span>
-        <span class="thresh-label" id="threshLabel"></span>
-      </div>
-    </div>
-  </div>
-
+  <canvas id="cv" width="200" height="200"></canvas>
   <script>
-    var DB_MIN = -60, DB_MAX = 0, BAR_H = 140;
+    var cv  = document.getElementById('cv');
+    var ctx = cv.getContext('2d');
     var params = new URLSearchParams(location.search);
     var room   = params.get('room') || '';
     var WORKER = 'wss://tikke-worker.logoros11.workers.dev';
 
-    function pct(db) {
-      if (!isFinite(db)) return 0;
+    var DB_MIN = -60, DB_MAX = 0;
+    var BX = 16, BY = 45, BW = 28, BH = 140;
+    var IX = 54;
+
+    function ratio(db) {
+      if (db === null || !isFinite(db)) return 0;
       return Math.max(0, Math.min(1, (db - DB_MIN) / (DB_MAX - DB_MIN)));
     }
-    function color(db, thr) {
-      if (!isFinite(db)) return '#4ade80';
+
+    function barColor(db, thr) {
+      if (db === null || !isFinite(db)) return '#4ade80';
       if (db >= thr) return '#FF0050';
       if (db >= thr - 10) return '#facc15';
       return '#4ade80';
     }
 
-    var card       = document.getElementById('card');
-    var barFill    = document.getElementById('barFill');
-    var barPeak    = document.getElementById('barPeak');
-    var barThresh  = document.getElementById('barThresh');
-    var dbValue    = document.getElementById('dbValue');
-    var alarm      = document.getElementById('alarm');
-    var peakLabel  = document.getElementById('peakLabel');
-    var threshLabel = document.getElementById('threshLabel');
-    var alarmTimer;
-
-    function render(data) {
-      var db = data.db, peak = data.peak, threshold = data.threshold;
-      var c = color(db, threshold);
-
-      barFill.style.height     = (BAR_H * pct(db)) + 'px';
-      barFill.style.background = c;
-      barFill.style.boxShadow  = db >= threshold ? '0 0 10px ' + c : 'none';
-
-      barThresh.style.bottom  = (BAR_H * pct(threshold)) + 'px';
-      threshLabel.textContent = 'thr ' + threshold;
-
-      if (isFinite(peak)) {
-        barPeak.style.display   = 'block';
-        barPeak.style.bottom    = (BAR_H * pct(peak)) + 'px';
-        peakLabel.style.display = 'block';
-        peakLabel.textContent   = 'peak ' + peak.toFixed(1);
-      } else {
-        barPeak.style.display   = 'none';
-        peakLabel.style.display = 'none';
-      }
-
-      dbValue.textContent = isFinite(db) ? db.toFixed(1) : '—';
-      dbValue.style.color = c;
-
-      if (isFinite(db) && db >= threshold) {
-        card.classList.add('alarming');
-        alarm.classList.add('show');
-        clearTimeout(alarmTimer);
-        alarmTimer = setTimeout(function() {
-          alarm.classList.remove('show');
-          card.classList.remove('alarming');
-        }, 800);
-      }
+    function rr(x, y, w, h, r) {
+      ctx.beginPath();
+      ctx.moveTo(x + r, y);
+      ctx.lineTo(x + w - r, y);
+      ctx.arcTo(x + w, y,     x + w, y + r,     r);
+      ctx.lineTo(x + w, y + h - r);
+      ctx.arcTo(x + w, y + h, x + w - r, y + h, r);
+      ctx.lineTo(x + r, y + h);
+      ctx.arcTo(x,     y + h, x,       y + h - r, r);
+      ctx.lineTo(x, y + r);
+      ctx.arcTo(x,     y,     x + r,   y,         r);
+      ctx.closePath();
     }
 
+    function draw(db, peak, thr) {
+      var c = barColor(db, thr);
+      var r = ratio(db);
+      var alarming = db !== null && isFinite(db) && db >= thr;
+
+      ctx.clearRect(0, 0, 200, 200);
+
+      ctx.fillStyle = 'rgba(5,5,8,0.85)';
+      rr(0, 0, 200, 200, 10);
+      ctx.fill();
+
+      ctx.strokeStyle = alarming ? 'rgba(255,0,80,0.5)' : 'rgba(255,255,255,0.1)';
+      ctx.lineWidth = 1;
+      rr(0.5, 0.5, 199, 199, 10);
+      ctx.stroke();
+
+      ctx.fillStyle = '#6b7280';
+      ctx.font = '700 10px "Segoe UI",Arial,sans-serif';
+      ctx.fillText('실시간 레벨', BX, 30);
+
+      ctx.fillStyle = 'rgba(255,255,255,0.06)';
+      rr(BX, BY, BW, BH, 8);
+      ctx.fill();
+
+      var g = ctx.createLinearGradient(0, BY + BH, 0, BY);
+      g.addColorStop(0,    'rgba(74,222,128,0.15)');
+      g.addColorStop(0.6,  'rgba(74,222,128,0.15)');
+      g.addColorStop(0.75, 'rgba(250,204,21,0.15)');
+      g.addColorStop(1,    'rgba(255,0,80,0.15)');
+      ctx.fillStyle = g;
+      rr(BX, BY, BW, BH, 8);
+      ctx.fill();
+
+      ctx.save();
+      rr(BX, BY, BW, BH, 8);
+      ctx.clip();
+      var fh = BH * r;
+      if (alarming) { ctx.shadowColor = c; ctx.shadowBlur = 10; }
+      ctx.fillStyle = c;
+      ctx.fillRect(BX, BY + BH - fh, BW, fh);
+      ctx.shadowBlur = 0;
+      ctx.restore();
+
+      var ty = BY + BH - BH * ratio(thr);
+      ctx.fillStyle = 'rgba(255,0,80,0.8)';
+      ctx.fillRect(BX, ty - 1, BW, 2);
+
+      if (peak !== null && isFinite(peak)) {
+        var py = BY + BH - BH * ratio(peak);
+        ctx.fillStyle = 'rgba(255,255,255,0.85)';
+        ctx.fillRect(BX + 2, py - 1, BW - 4, 2);
+      }
+
+      if (alarming) {
+        ctx.fillStyle = '#FF0050';
+        ctx.font = '700 10px "Segoe UI",Arial,sans-serif';
+        ctx.fillText('⚠ 임계값 초과', IX, 128);
+      }
+
+      ctx.fillStyle = c;
+      ctx.font = '800 26px monospace';
+      ctx.fillText(db !== null && isFinite(db) ? db.toFixed(1) : '—', IX, 162);
+
+      ctx.fillStyle = '#9ca3af';
+      ctx.font = '400 11px "Segoe UI",Arial,sans-serif';
+      ctx.fillText('dBFS', IX, 176);
+
+      if (peak !== null && isFinite(peak)) {
+        ctx.fillStyle = '#6b7280';
+        ctx.font = '400 10px monospace';
+        ctx.fillText('peak ' + peak.toFixed(1), IX, 141);
+      }
+
+      ctx.fillStyle = 'rgba(255,0,80,0.6)';
+      ctx.font = '400 10px monospace';
+      ctx.fillText('thr ' + thr, IX, 188);
+    }
+
+    draw(null, null, -20);
+
     function handleEvent(ev) {
-      if (ev.type === 'dbmeter' && ev.payload) render(ev.payload);
+      if (ev.type === 'dbmeter' && ev.payload)
+        draw(ev.payload.db, ev.payload.peak, ev.payload.threshold);
     }
 
     var pingTimer;
@@ -189,7 +147,7 @@
         try {
           var d = JSON.parse(e.data);
           if (d.type === 'events') d.events.forEach(handleEvent);
-        } catch(err) {}
+        } catch (err) {}
       };
       ws.onclose = function() { clearInterval(pingTimer); setTimeout(connect, 3000); };
       ws.onerror = function() { ws.close(); };
