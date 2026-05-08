@@ -24,11 +24,9 @@
       padding: 14px 18px;
       backdrop-filter: blur(6px);
       -webkit-backdrop-filter: blur(6px);
-      opacity: 0;
-      transform: translateY(10px);
-      transition: opacity 0.4s ease, transform 0.4s ease;
+      opacity: 1;
+      transform: translateY(0);
     }
-    #meter-wrap.visible { opacity: 1; transform: translateY(0); }
 
     #db-value {
       font-family: -apple-system, "Segoe UI", monospace, sans-serif;
@@ -153,10 +151,6 @@
       const threshLabel = document.getElementById('threshold-label');
       const dbValue = document.getElementById('db-value');
       const flash = document.getElementById('alarm-flash');
-
-      wrap.classList.add('visible');
-      clearTimeout(hideTimer);
-      hideTimer = setTimeout(() => wrap.classList.remove('visible'), 3000);
 
       const pct = dbToPercent(db);
       const color = dbColor(db, threshold);
