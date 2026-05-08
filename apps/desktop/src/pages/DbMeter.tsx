@@ -8,7 +8,7 @@ type TikkeWindow = {
   tikke?: {
     settings?: { set: (key: string, value: unknown) => Promise<void> };
     clipboard?: { write: (text: string) => Promise<void> };
-    overlay?: { getUrls: () => Promise<Record<string, string>> };
+    cloudOverlay?: { getUrls: () => Promise<Record<string, string>> };
     sound?: {
       listFiles: () => Promise<SoundFile[]>;
       addFile: (file: SoundFile) => Promise<{ error?: string }>;
@@ -47,7 +47,7 @@ export function DbMeter(): React.ReactElement {
   }
 
   useEffect(() => {
-    tikke?.overlay?.getUrls().then((urls) => setOverlayUrl(urls["dbmeter"] ?? "")).catch(() => {});
+    tikke?.cloudOverlay?.getUrls().then((urls) => setOverlayUrl(urls["dB 측정기"] ?? "")).catch(() => {});
     refreshFiles();
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tikke]);

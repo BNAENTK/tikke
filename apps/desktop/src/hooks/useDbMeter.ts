@@ -45,6 +45,7 @@ export function useDbMeter(): void {
   const lastAlarmRef  = useRef<number>(0);
   const peakTimerRef  = useRef<ReturnType<typeof setTimeout>>();
   const smoothDbRef   = useRef<number>(-Infinity);
+  const overlayFrameRef = useRef<number>(0);
 
   // 설정 로드 (마운트 1회)
   useEffect(() => {
@@ -144,12 +145,15 @@ export function useDbMeter(): void {
           }
         }
 
-        // 오버레이 전송
-        const tikke = (window as unknown as TikkeWindow).tikke;
-        void tikke?.overlay?.send({
-          type: "dbmeter",
-          payload: { db, peak: st.peakDb, threshold: st.threshold },
-        });
+        // 오버레이 전송 (12프레임에 1번 = ~5fps, 클라우드 레이트 제한 방지)
+        overlayFrameRef.current = (overlayFrameRef.current + 1) % 12;
+        if (overlayFrameRef.current === 0) {
+          const tikke = (window as unknown as TikkeWindow).tikke;
+          void tikke?.overlay?.send({
+            type: "dbmeter",
+            payload: { db, peak: st.peakDb, threshold: st.threshold },
+          });
+        }
 
         rafRef.current = requestAnimationFrame(loop);
       };

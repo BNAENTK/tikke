@@ -22,7 +22,7 @@ export type OverlayMessageType =
   | "chat" | "gift" | "like" | "follow" | "member"
   | "share" | "subscribe" | "streamEnd"
   | "marquee" | "video" | "image" | "fireworks" | "clear"
-  | "translation" | "dbmeter";
+  | "translation";
 
 export interface OverlayMessage {
   type: OverlayMessageType;
@@ -231,7 +231,6 @@ class OverlayServer {
       fireworks:           `${base}/fireworks`,
       translation:         `${localBase}/translation`,
       "translation-display": `${localBase}/translation?stt=false`,
-      dbmeter:             `${base}/dbmeter`,
     };
   }
 
