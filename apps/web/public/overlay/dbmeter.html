@@ -13,35 +13,34 @@
       background: rgba(5,5,8,0.78);
       border: 1px solid rgba(255,255,255,0.1);
       border-radius: 10px;
-      padding: 18px 20px;
-      display: flex;
-      flex-direction: column;
+      padding: 14px 16px 16px;
       font-family: -apple-system, 'Segoe UI', sans-serif;
       transition: border-color 0.15s;
     }
     .card.alarming { border-color: rgba(255,0,80,0.5); }
 
-    .label {
+    .lbl {
       font-size: 11px;
       font-weight: 700;
       color: #6b7280;
       text-transform: uppercase;
       letter-spacing: 0.08em;
       margin-bottom: 8px;
+      height: 16px;
     }
 
-    .content {
-      flex: 1;
+    .row {
       display: flex;
       gap: 10px;
+      height: 140px;
       align-items: flex-end;
     }
 
     .bar-wrap {
       position: relative;
       width: 28px;
-      flex: 0 0 28px;
-      align-self: stretch;
+      height: 140px;
+      flex-shrink: 0;
       background: rgba(255,255,255,0.06);
       border-radius: 8px;
       overflow: hidden;
@@ -55,6 +54,7 @@
     .bar-fill {
       position: absolute;
       left: 0; right: 0; bottom: 0;
+      height: 0;
       border-radius: 8px;
       transition: height 0.05s, background 0.15s;
     }
@@ -81,20 +81,9 @@
       justify-content: flex-end;
       gap: 2px;
     }
-    .alarm-badge {
-      font-size: 10px;
-      font-weight: 700;
-      color: #FF0050;
-      display: none;
-    }
+    .alarm-badge { font-size: 10px; font-weight: 700; color: #FF0050; display: none; }
     .alarm-badge.show { display: block; }
-    .db-value {
-      font-size: 28px;
-      font-weight: 800;
-      font-family: monospace;
-      line-height: 1;
-      transition: color 0.15s;
-    }
+    .db-value { font-size: 28px; font-weight: 800; font-family: monospace; line-height: 1; transition: color 0.15s; }
     .db-unit { font-size: 11px; color: #9ca3af; }
     .peak-label { font-size: 10px; color: #6b7280; margin-top: 2px; display: none; }
     .thresh-label { font-size: 10px; color: rgba(255,0,80,0.6); }
@@ -102,8 +91,8 @@
 </head>
 <body>
   <div class="card" id="card">
-    <span class="label">실시간 레벨</span>
-    <div class="content">
+    <div class="lbl">실시간 레벨</div>
+    <div class="row">
       <div class="bar-wrap">
         <div class="bar-bg"></div>
         <div class="bar-fill" id="barFill"></div>
@@ -121,14 +110,14 @@
   </div>
 
   <script>
-    const DB_MIN = -60, DB_MAX = 0;
-    const params = new URLSearchParams(location.search);
-    const room   = params.get('room') || '';
-    const WORKER = 'wss://tikke-worker.logoros11.workers.dev';
+    var DB_MIN = -60, DB_MAX = 0, BAR_H = 140;
+    var params = new URLSearchParams(location.search);
+    var room   = params.get('room') || '';
+    var WORKER = 'wss://tikke-worker.logoros11.workers.dev';
 
     function pct(db) {
       if (!isFinite(db)) return 0;
-      return Math.max(0, Math.min(100, ((db - DB_MIN) / (DB_MAX - DB_MIN)) * 100));
+      return Math.max(0, Math.min(1, (db - DB_MIN) / (DB_MAX - DB_MIN)));
     }
     function color(db, thr) {
       if (!isFinite(db)) return '#4ade80';
@@ -137,36 +126,34 @@
       return '#4ade80';
     }
 
-    const card      = document.getElementById('card');
-    const barFill   = document.getElementById('barFill');
-    const barPeak   = document.getElementById('barPeak');
-    const barThresh = document.getElementById('barThresh');
-    const dbValue   = document.getElementById('dbValue');
-    const alarm     = document.getElementById('alarm');
-    const peakLabel = document.getElementById('peakLabel');
-    const threshLabel = document.getElementById('threshLabel');
+    var card       = document.getElementById('card');
+    var barFill    = document.getElementById('barFill');
+    var barPeak    = document.getElementById('barPeak');
+    var barThresh  = document.getElementById('barThresh');
+    var dbValue    = document.getElementById('dbValue');
+    var alarm      = document.getElementById('alarm');
+    var peakLabel  = document.getElementById('peakLabel');
+    var threshLabel = document.getElementById('threshLabel');
+    var alarmTimer;
 
-    let alarmTimer;
-    const barWrap = document.querySelector('.bar-wrap');
+    function render(data) {
+      var db = data.db, peak = data.peak, threshold = data.threshold;
+      var c = color(db, threshold);
 
-    function render({ db, peak, threshold }) {
-      const c = color(db, threshold);
-      const h = barWrap.getBoundingClientRect().height;
-
-      barFill.style.height = (h * pct(db) / 100) + 'px';
+      barFill.style.height     = (BAR_H * pct(db)) + 'px';
       barFill.style.background = c;
-      barFill.style.boxShadow = db >= threshold ? `0 0 10px ${c}` : 'none';
+      barFill.style.boxShadow  = db >= threshold ? '0 0 10px ' + c : 'none';
 
-      barThresh.style.bottom = (h * pct(threshold) / 100) + 'px';
+      barThresh.style.bottom  = (BAR_H * pct(threshold)) + 'px';
       threshLabel.textContent = 'thr ' + threshold;
 
       if (isFinite(peak)) {
-        barPeak.style.display = 'block';
-        barPeak.style.bottom = (h * pct(peak) / 100) + 'px';
+        barPeak.style.display   = 'block';
+        barPeak.style.bottom    = (BAR_H * pct(peak)) + 'px';
         peakLabel.style.display = 'block';
-        peakLabel.textContent = 'peak ' + peak.toFixed(1);
+        peakLabel.textContent   = 'peak ' + peak.toFixed(1);
       } else {
-        barPeak.style.display = 'none';
+        barPeak.style.display   = 'none';
         peakLabel.style.display = 'none';
       }
 
@@ -177,7 +164,7 @@
         card.classList.add('alarming');
         alarm.classList.add('show');
         clearTimeout(alarmTimer);
-        alarmTimer = setTimeout(() => {
+        alarmTimer = setTimeout(function() {
           alarm.classList.remove('show');
           card.classList.remove('alarming');
         }, 800);
@@ -188,22 +175,24 @@
       if (ev.type === 'dbmeter' && ev.payload) render(ev.payload);
     }
 
-    let pingTimer;
+    var pingTimer;
     function connect() {
       if (!room) return;
-      const ws = new WebSocket(`${WORKER}/overlay/rooms/${room}/ws`);
-      ws.onopen = () => {
+      var ws = new WebSocket(WORKER + '/overlay/rooms/' + room + '/ws');
+      ws.onopen = function() {
         clearInterval(pingTimer);
-        pingTimer = setInterval(() => { if (ws.readyState === 1) ws.send('{"type":"ping"}'); }, 25000);
+        pingTimer = setInterval(function() {
+          if (ws.readyState === 1) ws.send('{"type":"ping"}');
+        }, 25000);
       };
-      ws.onmessage = (e) => {
+      ws.onmessage = function(e) {
         try {
-          const d = JSON.parse(e.data);
+          var d = JSON.parse(e.data);
           if (d.type === 'events') d.events.forEach(handleEvent);
-        } catch {}
+        } catch(err) {}
       };
-      ws.onclose = () => { clearInterval(pingTimer); setTimeout(connect, 3000); };
-      ws.onerror = () => ws.close();
+      ws.onclose = function() { clearInterval(pingTimer); setTimeout(connect, 3000); };
+      ws.onerror = function() { ws.close(); };
     }
     connect();
   </script>
