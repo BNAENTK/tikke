@@ -79,6 +79,12 @@ export function useDbMeter(): void {
       st.setCurrentDb(-Infinity);
       st.setPeakDb(-Infinity);
       st.setAlarming(false);
+      // 오버레이도 비활성 상태로 초기화
+      const tikke = (window as unknown as TikkeWindow).tikke;
+      void tikke?.overlay?.send({
+        type: "dbmeter",
+        payload: { db: null, peak: null, threshold: st.threshold },
+      });
       return;
     }
 
