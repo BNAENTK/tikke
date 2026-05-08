@@ -120,6 +120,22 @@
         draw(ev.payload.db, ev.payload.peak, ev.payload.threshold);
     }
 
+    // 로컬 WS — 앱과 같은 기기에서 실시간 데이터 수신 (60fps)
+    function connectLocal() {
+      var ws = new WebSocket('ws://localhost:18182');
+      ws.onmessage = function(e) {
+        try {
+          var m = JSON.parse(e.data);
+          if (m.type === 'dbmeter' && m.payload)
+            draw(m.payload.db, m.payload.peak, m.payload.threshold);
+        } catch(err) {}
+      };
+      ws.onclose = function() { setTimeout(connectLocal, 2000); };
+      ws.onerror  = function() { ws.close(); };
+    }
+    connectLocal();
+
+    // 클라우드 WS — Cloudflare DO (백업)
     var pingTimer;
     function connect() {
       if (!room) return;
