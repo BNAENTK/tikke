@@ -6,7 +6,10 @@ type TikkeWindow = {
   tikke?: {
     settings?: { getAll: () => Promise<Record<string, unknown>> };
     overlay?: { send: (msg: unknown) => Promise<unknown> };
-    sound?: { listFiles: () => Promise<Array<{ id: string; filePath: string }>> };
+    sound?: {
+      listFiles: () => Promise<Array<{ id: string; filePath: string }>>;
+      playFile: (id: string) => Promise<void>;
+    };
   };
 };
 
@@ -137,13 +140,7 @@ export function useDbMeter(): void {
             if (audioCtxRef.current) playDefaultAlarm(audioCtxRef.current);
           } else {
             const tikke = (window as unknown as TikkeWindow).tikke;
-            tikke?.sound?.listFiles().then((files) => {
-              const f = files.find((x) => x.id === st.alarmSoundId);
-              if (f) {
-                const encoded = encodeURIComponent(f.filePath.replace(/\\/g, "/"));
-                new Audio(`tikke-sound://${encoded}`).play().catch(() => {});
-              }
-            }).catch(() => {});
+            void tikke?.sound?.playFile(st.alarmSoundId);
           }
         }
 
