@@ -159,6 +159,18 @@
       else if (ev.type === 'clear') clearAll();
     }
 
+    // 로컬 WS — 앱과 같은 기기에서 실시간 데이터 수신
+    function connectLocal() {
+      const ws = new WebSocket('ws://localhost:18182');
+      ws.onmessage = e => {
+        try { const m = JSON.parse(e.data); handleEvent(m); } catch {}
+      };
+      ws.onclose = () => setTimeout(connectLocal, 2000);
+      ws.onerror = () => ws.close();
+    }
+    connectLocal();
+
+    // 클라우드 WS — Cloudflare DO (백업)
     let pingTimer;
     function connect() {
       if (!room) return;
