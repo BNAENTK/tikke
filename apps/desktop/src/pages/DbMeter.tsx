@@ -14,6 +14,7 @@ type TikkeWindow = {
       addFile: (file: SoundFile) => Promise<{ error?: string }>;
       openDialog: () => Promise<{ canceled: boolean; paths: string[] }>;
       newId: () => Promise<string>;
+      playFileWithVolume: (id: string, volume: number) => Promise<void>;
     };
   };
 };
@@ -96,6 +97,34 @@ export function DbMeter(): React.ReactElement {
   function setAlarmSound(id: string): void {
     store.setAlarmSoundId(id);
     save("dbMeterAlarmSoundId", id);
+  }
+
+  function setAlarmVolume(v: number): void {
+    store.setAlarmVolume(v);
+    save("dbMeterAlarmVolume", v);
+  }
+
+  function testAlarmSound(): void {
+    if (store.alarmSoundId === "default") {
+      const ctx = new AudioContext();
+      const gain0 = Math.max(0.001, 0.6 * store.alarmVolume);
+      const now = ctx.currentTime;
+      [880, 1100, 880, 1100].forEach((freq, i) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.frequency.value = freq;
+        osc.type = "square";
+        const t = now + i * 0.18;
+        gain.gain.setValueAtTime(gain0, t);
+        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.16);
+        osc.start(t);
+        osc.stop(t + 0.17);
+      });
+    } else {
+      void tikke?.sound?.playFileWithVolume(store.alarmSoundId, store.alarmVolume);
+    }
   }
 
   function copyUrl(): void {
@@ -297,17 +326,29 @@ export function DbMeter(): React.ReactElement {
             <div style={{ marginBottom: 12 }}>
               <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 6 }}>
                 <span style={label}>알람 소리</span>
-                <button
-                  onClick={() => void handleAddFile()}
-                  disabled={adding}
-                  style={{
-                    padding: "4px 10px", fontSize: 11, fontWeight: 700, cursor: adding ? "not-allowed" : "pointer",
-                    background: "rgba(0,242,234,0.1)", border: "1px solid rgba(0,242,234,0.3)",
-                    borderRadius: 6, color: "var(--primary)", opacity: adding ? 0.5 : 1,
-                  }}
-                >
-                  {adding ? "추가 중..." : "+ 파일 추가"}
-                </button>
+                <div style={{ display: "flex", gap: 6 }}>
+                  <button
+                    onClick={testAlarmSound}
+                    style={{
+                      padding: "4px 10px", fontSize: 11, fontWeight: 700, cursor: "pointer",
+                      background: "rgba(255,0,80,0.1)", border: "1px solid rgba(255,0,80,0.3)",
+                      borderRadius: 6, color: "#FF0050",
+                    }}
+                  >
+                    ▶ 테스트
+                  </button>
+                  <button
+                    onClick={() => void handleAddFile()}
+                    disabled={adding}
+                    style={{
+                      padding: "4px 10px", fontSize: 11, fontWeight: 700, cursor: adding ? "not-allowed" : "pointer",
+                      background: "rgba(0,242,234,0.1)", border: "1px solid rgba(0,242,234,0.3)",
+                      borderRadius: 6, color: "var(--primary)", opacity: adding ? 0.5 : 1,
+                    }}
+                  >
+                    {adding ? "추가 중..." : "+ 파일 추가"}
+                  </button>
+                </div>
               </div>
               <select
                 value={store.alarmSoundId}
@@ -315,7 +356,7 @@ export function DbMeter(): React.ReactElement {
                 style={{
                   width: "100%", background: "var(--surface-2)", border: "1px solid var(--border)",
                   borderRadius: 7, padding: "8px 12px", color: "var(--text)",
-                  fontSize: 13, outline: "none",
+                  fontSize: 13, outline: "none", marginBottom: 10,
                 }}
               >
                 <option value="default">기본 알람 (내장)</option>
@@ -323,6 +364,21 @@ export function DbMeter(): React.ReactElement {
                   <option key={f.id} value={f.id}>{f.name}</option>
                 ))}
               </select>
+
+              <div>
+                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 4 }}>
+                  <span style={{ ...label, marginBottom: 0 }}>알람 볼륨</span>
+                  <span style={{ fontSize: 12, color: "var(--text-muted)", fontFamily: "monospace" }}>
+                    {Math.round(store.alarmVolume * 100)}%
+                  </span>
+                </div>
+                <input
+                  type="range" min={0} max={1} step={0.05}
+                  value={store.alarmVolume}
+                  onChange={(e) => setAlarmVolume(Number(e.target.value))}
+                  style={{ width: "100%", accentColor: "#FF0050", height: 4 }}
+                />
+              </div>
             </div>
 
             <div>

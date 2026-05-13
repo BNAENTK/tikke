@@ -122,12 +122,29 @@ class SoundService {
 
   playFile(id: string): void {
     const file = this.files.get(id);
-    if (!file) return;
+    if (!file) {
+      console.warn(`[sound] playFile: id not in library: ${id}`);
+      return;
+    }
     if (!existsSync(file.filePath)) {
-      console.warn(`[sound] Manual play: file not found: ${file.filePath}`);
+      console.warn(`[sound] playFile: file not on disk: ${file.filePath}`);
       return;
     }
     this.pushPlay(randomUUID(), file);
+  }
+
+  playFileWithVolume(id: string, volume: number): void {
+    const file = this.files.get(id);
+    if (!file) {
+      console.warn(`[sound] playFileWithVolume: id not in library: ${id}`);
+      return;
+    }
+    if (!existsSync(file.filePath)) {
+      console.warn(`[sound] playFileWithVolume: file not on disk: ${file.filePath}`);
+      return;
+    }
+    const overridden: SoundFile = { ...file, volume: Math.max(0, Math.min(1, volume)) };
+    this.pushPlay(randomUUID(), overridden);
   }
 
   stopAll(): void {
@@ -135,8 +152,9 @@ class SoundService {
   }
 
   private pushPlay(ruleId: string, file: SoundFile): void {
-    const encoded = encodeURIComponent(file.filePath.replace(/\\/g, "/"));
-    const url = `tikke-sound://${encoded}`;
+    // tikke-sound://x/<path> — encode each segment to preserve slashes in URL path
+    const segments = file.filePath.replace(/\\/g, "/").split("/").map(encodeURIComponent).join("/");
+    const url = `tikke-sound://x/${segments}`;
     const payload: SoundPlayPayload = {
       ruleId,
       fileId: file.id,

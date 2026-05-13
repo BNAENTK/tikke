@@ -1,5 +1,6 @@
 import { app, BrowserWindow, shell, protocol, net } from "electron";
 import { join, resolve } from "path";
+import { readFileSync } from "fs";
 import { registerIpcHandlers } from "./ipc";
 import { restoreSession, isSupabaseConfigured } from "../services/supabase";
 import { saveSession, loadStoredTokens, clearSession } from "../services/session-store";
@@ -140,10 +141,22 @@ registerIpcHandlers(enqueueEvent, pushSessionToRenderer);
 
 app.whenReady().then(async () => {
   // Serve local audio files via tikke-sound:// protocol
+  // URL format: tikke-sound://x/<per-segment-encoded-path>
   protocol.handle("tikke-sound", (request) => {
-    const encoded = request.url.slice("tikke-sound://".length);
-    const filePath = decodeURIComponent(encoded);
-    return net.fetch(`file:///${filePath}`);
+    const url = new URL(request.url);
+    const filePath = url.pathname.slice(1).split("/").map(decodeURIComponent).join("/");
+    const ext = filePath.toLowerCase().split(".").pop() ?? "";
+    const mimeMap: Record<string, string> = {
+      mp3: "audio/mpeg", wav: "audio/wav", ogg: "audio/ogg",
+      m4a: "audio/mp4", flac: "audio/flac",
+    };
+    const contentType = mimeMap[ext] ?? "audio/mpeg";
+    try {
+      const buf = readFileSync(filePath);
+      return new Response(buf, { headers: { "Content-Type": contentType } });
+    } catch {
+      return new Response("Not found", { status: 404 });
+    }
   });
 
   await initDb();

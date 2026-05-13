@@ -171,6 +171,11 @@ export function registerIpcHandlers(
     soundService.playFile(id);
   });
 
+  ipcMain.handle("tikke:sound:playFileWithVolume", (_e: IpcMainInvokeEvent, id: unknown, volume: unknown) => {
+    if (typeof id !== "string") return;
+    soundService.playFileWithVolume(id, typeof volume === "number" ? volume : 1);
+  });
+
   ipcMain.handle("tikke:sound:stopAll", () => {
     soundService.stopAll();
   });

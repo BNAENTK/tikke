@@ -9,6 +9,7 @@ type TikkeWindow = {
     sound?: {
       listFiles: () => Promise<Array<{ id: string; filePath: string }>>;
       playFile: (id: string) => Promise<void>;
+      playFileWithVolume: (id: string, volume: number) => Promise<void>;
     };
   };
 };
@@ -16,7 +17,8 @@ type TikkeWindow = {
 const PEAK_HOLD_MS = 2000;
 const SMOOTHING = 0.85;
 
-function playDefaultAlarm(ctx: AudioContext): void {
+function playDefaultAlarm(ctx: AudioContext, volume: number): void {
+  const gain0 = Math.max(0.001, 0.6 * volume);
   const now = ctx.currentTime;
   [880, 1100, 880, 1100].forEach((freq, i) => {
     const osc = ctx.createOscillator();
@@ -26,7 +28,7 @@ function playDefaultAlarm(ctx: AudioContext): void {
     osc.frequency.value = freq;
     osc.type = "square";
     const t = now + i * 0.18;
-    gain.gain.setValueAtTime(0.6, t);
+    gain.gain.setValueAtTime(gain0, t);
     gain.gain.exponentialRampToValueAtTime(0.001, t + 0.16);
     osc.start(t);
     osc.stop(t + 0.17);
@@ -57,6 +59,7 @@ export function useDbMeter(): void {
       s.setAlarmEnabled(Boolean(all.dbMeterAlarmEnabled ?? true));
       s.setAlarmCooldownMs(Number(all.dbMeterAlarmCooldownMs ?? 3000));
       s.setAlarmSoundId(String(all.dbMeterAlarmSoundId ?? "default"));
+      s.setAlarmVolume(Number(all.dbMeterAlarmVolume ?? 1));
       s.setLoaded(true);
     }).catch(() => useDbMeterStore.getState().setLoaded(true));
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -143,10 +146,10 @@ export function useDbMeter(): void {
           setTimeout(() => useDbMeterStore.setState({ alarming: false }), 800);
 
           if (st.alarmSoundId === "default") {
-            if (audioCtxRef.current) playDefaultAlarm(audioCtxRef.current);
+            if (audioCtxRef.current) playDefaultAlarm(audioCtxRef.current, st.alarmVolume ?? 1);
           } else {
             const tikke = (window as unknown as TikkeWindow).tikke;
-            void tikke?.sound?.playFile(st.alarmSoundId);
+            void tikke?.sound?.playFileWithVolume(st.alarmSoundId, st.alarmVolume ?? 1);
           }
         }
 
