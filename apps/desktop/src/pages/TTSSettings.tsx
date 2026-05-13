@@ -22,14 +22,6 @@ const CONFIG_KEY_MAP: Record<keyof TTSConfig, string> = {
   rate: "ttsRate",
   pitch: "ttsPitch",
   volume: "ttsVolume",
-  googleApiKey: "ttsGoogleApiKey",
-  googleVoiceName: "ttsGoogleVoiceName",
-  googleLanguageCode: "ttsGoogleLanguageCode",
-  elevenLabsApiKey: "ttsElevenLabsApiKey",
-  elevenLabsVoiceId: "ttsElevenLabsVoiceId",
-  naverClientId: "ttsNaverClientId",
-  naverClientSecret: "ttsNaverClientSecret",
-  naverSpeaker: "ttsNaverSpeaker",
   tiktokSessionId: "ttsTiktokSessionId",
   tiktokVoiceId: "ttsTiktokVoiceId",
   readUsername: "ttsReadUsername",
@@ -53,22 +45,6 @@ const CONFIG_KEY_MAP: Record<keyof TTSConfig, string> = {
   allowMvpUsers: "ttsAllowMvpUsers",
   mvpUsersList: "ttsMvpUsersList",
 };
-
-const GOOGLE_VOICES: { name: string; label: string }[] = [
-  { name: "ko-KR-Standard-A", label: "Standard A — 여성" },
-  { name: "ko-KR-Standard-B", label: "Standard B — 여성" },
-  { name: "ko-KR-Standard-C", label: "Standard C — 남성" },
-  { name: "ko-KR-Standard-D", label: "Standard D — 남성" },
-  { name: "ko-KR-Wavenet-A", label: "Wavenet A — 여성 (고품질)" },
-  { name: "ko-KR-Wavenet-B", label: "Wavenet B — 여성 (고품질)" },
-  { name: "ko-KR-Wavenet-C", label: "Wavenet C — 남성 (고품질)" },
-  { name: "ko-KR-Wavenet-D", label: "Wavenet D — 남성 (고품질)" },
-  { name: "ko-KR-Neural2-A", label: "Neural2 A — 여성 (최고품질)" },
-  { name: "ko-KR-Neural2-B", label: "Neural2 B — 남성 (최고품질)" },
-  { name: "ko-KR-Neural2-C", label: "Neural2 C — 남성 (최고품질)" },
-  { name: "en-US-Neural2-F", label: "영어 Neural2 F — 여성" },
-  { name: "en-US-Neural2-D", label: "영어 Neural2 D — 남성" },
-];
 
 const TIKTOK_VOICES: { group: string; voices: { value: string; label: string }[] }[] = [
   {
@@ -141,18 +117,6 @@ const TIKTOK_VOICES: { group: string; voices: { value: string; label: string }[]
       { value: "id_001", label: "id_001 — 인도네시아어 여성" },
     ],
   },
-];
-
-const NAVER_SPEAKERS: { value: string; label: string }[] = [
-  { value: "nara", label: "나라 — 여성 (기본)" },
-  { value: "nara_call", label: "나라 콜 — 여성 (선명)" },
-  { value: "jinho", label: "진호 — 남성" },
-  { value: "mijin", label: "미진 — 여성 (부드러운)" },
-  { value: "lena", label: "레나 — 여성 (활발한)" },
-  { value: "yuna", label: "유나 — 여성 (친근한)" },
-  { value: "danna", label: "다나 — 영어 여성" },
-  { value: "clara", label: "클라라 — 영어 여성" },
-  { value: "matt", label: "매트 — 영어 남성" },
 ];
 
 async function playBase64Audio(base64: string, volume: number, rate: number, pitch: number): Promise<void> {
@@ -428,14 +392,6 @@ export function TTSSettings(): React.ReactElement {
       const result = await tikke.tts.synthesize({
         provider: config.provider,
         text: testText,
-        googleApiKey: config.googleApiKey,
-        googleVoiceName: config.googleVoiceName,
-        googleLanguageCode: config.googleLanguageCode,
-        elevenLabsApiKey: config.elevenLabsApiKey,
-        elevenLabsVoiceId: config.elevenLabsVoiceId,
-        naverClientId: config.naverClientId,
-        naverClientSecret: config.naverClientSecret,
-        naverSpeaker: config.naverSpeaker,
         tiktokSessionId: config.tiktokSessionId,
         tiktokVoiceId: config.tiktokVoiceId,
       });
@@ -560,9 +516,6 @@ export function TTSSettings(): React.ReactElement {
           >
             <option value="webspeech">🌐 웹 브라우저 (Web Speech API)</option>
             <option value="tiktok">🎵 TikTok TTS (틱톡 내장 음성)</option>
-            <option value="google">Google Cloud TTS</option>
-            <option value="elevenlabs">ElevenLabs</option>
-            <option value="naver">네이버 클로바 TTS</option>
           </select>
         </div>
 
@@ -589,110 +542,9 @@ export function TTSSettings(): React.ReactElement {
           </div>
         )}
 
-        {/* Google Cloud TTS */}
-        {config.provider === "google" && (
-          <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-            <div style={{ fontSize: 11, color: "rgba(167,139,250,0.8)", padding: "6px 10px", background: "rgba(167,139,250,0.05)", borderRadius: 6, border: "1px solid rgba(167,139,250,0.15)" }}>
-              Google Cloud Console → Text-to-Speech API 활성화 후 API 키를 입력하세요.
-            </div>
-            <div>
-              <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>API 키</div>
-              <input
-                type="password"
-                value={config.googleApiKey}
-                onChange={(e) => void update("googleApiKey", e.target.value)}
-                style={{ ...inputStyle, width: "100%" }}
-                placeholder="AIza..."
-              />
-            </div>
-            <div>
-              <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>음성</div>
-              <select
-                value={config.googleVoiceName}
-                onChange={(e) => void update("googleVoiceName", e.target.value)}
-                style={{ ...inputStyle, width: "100%" }}
-              >
-                {GOOGLE_VOICES.map((v) => (
-                  <option key={v.name} value={v.name}>{v.label}</option>
-                ))}
-              </select>
-            </div>
-          </div>
-        )}
-
-        {/* ElevenLabs */}
-        {config.provider === "elevenlabs" && (
-          <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-            <div style={{ fontSize: 11, color: "rgba(167,139,250,0.8)", padding: "6px 10px", background: "rgba(167,139,250,0.05)", borderRadius: 6, border: "1px solid rgba(167,139,250,0.15)" }}>
-              elevenlabs.io → Profile → API Key를 입력하고, Voice Library에서 Voice ID를 복사하세요.
-            </div>
-            <div>
-              <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>API 키</div>
-              <input
-                type="password"
-                value={config.elevenLabsApiKey}
-                onChange={(e) => void update("elevenLabsApiKey", e.target.value)}
-                style={{ ...inputStyle, width: "100%" }}
-                placeholder="sk_..."
-              />
-            </div>
-            <div>
-              <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>Voice ID</div>
-              <input
-                type="text"
-                value={config.elevenLabsVoiceId}
-                onChange={(e) => void update("elevenLabsVoiceId", e.target.value)}
-                style={{ ...inputStyle, width: "100%" }}
-                placeholder="21m00Tcm4TlvDq8ikWAM"
-              />
-            </div>
-          </div>
-        )}
-
         {/* TikTok TTS */}
         {config.provider === "tiktok" && (
           <TikTokLoginPanel config={config} update={update} inputStyle={inputStyle} />
-        )}
-
-        {/* Naver Clova TTS */}
-        {config.provider === "naver" && (
-          <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-            <div style={{ fontSize: 11, color: "rgba(167,139,250,0.8)", padding: "6px 10px", background: "rgba(167,139,250,0.05)", borderRadius: 6, border: "1px solid rgba(167,139,250,0.15)" }}>
-              NAVER Cloud Platform → AI·NAVER API → CLOVA Voice 앱 등록 후 Client ID/Secret을 입력하세요.
-            </div>
-            <div>
-              <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>Client ID</div>
-              <input
-                type="text"
-                value={config.naverClientId}
-                onChange={(e) => void update("naverClientId", e.target.value)}
-                style={{ ...inputStyle, width: "100%" }}
-                placeholder="NAVER Client ID"
-              />
-            </div>
-            <div>
-              <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>Client Secret</div>
-              <input
-                type="password"
-                value={config.naverClientSecret}
-                onChange={(e) => void update("naverClientSecret", e.target.value)}
-                style={{ ...inputStyle, width: "100%" }}
-                placeholder="NAVER Client Secret"
-              />
-            </div>
-            <div>
-              <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>화자</div>
-              <select
-                value={config.naverSpeaker}
-                onChange={(e) => void update("naverSpeaker", e.target.value)}
-                style={{ ...inputStyle, width: "100%" }}
-              >
-                {NAVER_SPEAKERS.map((s) => (
-                  <option key={s.value} value={s.value}>{s.label}</option>
-                ))}
-              </select>
-            </div>
-          </div>
         )}
       </div>
 

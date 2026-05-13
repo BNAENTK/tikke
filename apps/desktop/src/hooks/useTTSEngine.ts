@@ -15,14 +15,6 @@ type TikkeWindow = {
       synthesize: (req: {
         provider: string;
         text: string;
-        googleApiKey?: string;
-        googleVoiceName?: string;
-        googleLanguageCode?: string;
-        elevenLabsApiKey?: string;
-        elevenLabsVoiceId?: string;
-        naverClientId?: string;
-        naverClientSecret?: string;
-        naverSpeaker?: string;
         tiktokSessionId?: string;
         tiktokVoiceId?: string;
       }) => Promise<{ audioBase64?: string; error?: string }>;
@@ -202,14 +194,6 @@ export function useTTSEngine(): void {
         rate: Number(all["ttsRate"] ?? 1.0),
         pitch: Number(all["ttsPitch"] ?? 1.0),
         volume: Number(all["ttsVolume"] ?? 1.0),
-        googleApiKey: String(all["ttsGoogleApiKey"] ?? ""),
-        googleVoiceName: String(all["ttsGoogleVoiceName"] ?? "ko-KR-Standard-A"),
-        googleLanguageCode: String(all["ttsGoogleLanguageCode"] ?? "ko-KR"),
-        elevenLabsApiKey: String(all["ttsElevenLabsApiKey"] ?? ""),
-        elevenLabsVoiceId: String(all["ttsElevenLabsVoiceId"] ?? ""),
-        naverClientId: String(all["ttsNaverClientId"] ?? ""),
-        naverClientSecret: String(all["ttsNaverClientSecret"] ?? ""),
-        naverSpeaker: String(all["ttsNaverSpeaker"] ?? "nara"),
         tiktokSessionId: String(all["ttsTiktokSessionId"] ?? ""),
         tiktokVoiceId: String(all["ttsTiktokVoiceId"] ?? "kr_002"),
         readUsername: Boolean(all["ttsReadUsername"] ?? true),
@@ -326,14 +310,6 @@ async function speakExternal(
   const result = await tikke.tts.synthesize({
     provider: cfg.provider,
     text,
-    googleApiKey: cfg.googleApiKey,
-    googleVoiceName: cfg.googleVoiceName,
-    googleLanguageCode: cfg.googleLanguageCode,
-    elevenLabsApiKey: cfg.elevenLabsApiKey,
-    elevenLabsVoiceId: cfg.elevenLabsVoiceId,
-    naverClientId: cfg.naverClientId,
-    naverClientSecret: cfg.naverClientSecret,
-    naverSpeaker: cfg.naverSpeaker,
     tiktokSessionId: cfg.tiktokSessionId,
     tiktokVoiceId: cfg.tiktokVoiceId,
   });

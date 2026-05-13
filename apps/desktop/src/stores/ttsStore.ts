@@ -1,6 +1,6 @@
 import { create } from "zustand";
 
-export type TTSProvider = "webspeech" | "google" | "elevenlabs" | "naver" | "tiktok";
+export type TTSProvider = "webspeech" | "tiktok";
 
 export interface TTSConfig {
   enabled: boolean;
@@ -10,17 +10,6 @@ export interface TTSConfig {
   rate: number;
   pitch: number;
   volume: number;
-  // Google Cloud TTS
-  googleApiKey: string;
-  googleVoiceName: string;
-  googleLanguageCode: string;
-  // ElevenLabs
-  elevenLabsApiKey: string;
-  elevenLabsVoiceId: string;
-  // Naver Clova TTS
-  naverClientId: string;
-  naverClientSecret: string;
-  naverSpeaker: string;
   // TikTok TTS
   tiktokSessionId: string;
   tiktokVoiceId: string;
@@ -62,14 +51,6 @@ export const TTS_CONFIG_DEFAULTS: TTSConfig = {
   rate: 1.0,
   pitch: 1.0,
   volume: 1.0,
-  googleApiKey: "",
-  googleVoiceName: "ko-KR-Standard-A",
-  googleLanguageCode: "ko-KR",
-  elevenLabsApiKey: "",
-  elevenLabsVoiceId: "",
-  naverClientId: "",
-  naverClientSecret: "",
-  naverSpeaker: "nara",
   tiktokSessionId: "",
   tiktokVoiceId: "kr_002",
   readUsername: true,
