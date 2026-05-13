@@ -50,6 +50,7 @@ class CloudOverlayService {
       "번역 자막": `${base}/translation.html?room=${key}`,
       "dB 측정기": `${base}/dbmeter.html?room=${key}`,
       "메뉴판":    `${base}/menu-board.html?room=${key}`,
+      "타이머":    `${base}/timer.html?room=${key}`,
     };
   }
 

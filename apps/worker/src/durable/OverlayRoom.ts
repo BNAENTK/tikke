@@ -60,7 +60,7 @@ export class OverlayRoom implements DurableObject {
           "chat", "gift", "like", "follow", "member", "share", "subscribe",
           "marquee", "fireworks", "clear", "video", "image",
           "translation", "translation_config", "translation_stop", "translation_start",
-          "menu_board_sync",
+          "menu_board_sync", "timer_sync",
         ]);
         if (parsed.type && allowed.has(parsed.type)) {
           this.broadcastExcept(ws, message);

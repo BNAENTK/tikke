@@ -14,6 +14,7 @@ export type SidebarPage =
   | "commands"
   | "integrations"
   | "settings"
+  | "timer"
   | "dbmeter"
   | "buildinfo";
 
@@ -48,6 +49,7 @@ const NAV_SECTIONS: NavSection[] = [
     title: "미디어",
     items: [
       { id: "sounds", label: "사운드", icon: "♫" },
+      { id: "timer", label: "타이머", icon: "⏱" },
       { id: "tts", label: "TTS", icon: "◐" },
       { id: "translation", label: "번역 자막", icon: "⊕" },
       { id: "dbmeter",    label: "dB 측정기", icon: "◈" },

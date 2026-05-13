@@ -1,0 +1,230 @@
+// 타이머 설정 및 오버레이 제어
+import React, { useEffect, useRef, useState } from "react";
+import { useTimerStore, formatTime, type TimerMode } from "../stores/timerStore";
+
+type TikkeWindow = {
+  tikke?: {
+    overlay?: { send: (msg: unknown) => Promise<unknown> };
+    cloudOverlay?: { getUrls: () => Promise<Record<string, string>> };
+    clipboard?: { write: (text: string) => Promise<void> };
+  };
+};
+
+function syncOverlay(): void {
+  const tikke = (window as unknown as TikkeWindow).tikke;
+  const snap = useTimerStore.getState().getSnapshot();
+  void tikke?.overlay?.send({ type: "timer_sync", payload: snap });
+}
+
+export function TimerSettings(): React.ReactElement {
+  const {
+    mode, isRunning, elapsedMs, targetMs,
+    fontSize, color, bgColor, bgOpacity, showMs, align,
+    start, stop, reset, setMode, setTarget, setStyle,
+  } = useTimerStore();
+
+  const [overlayUrl, setOverlayUrl] = useState("");
+  const [copyStatus, setCopyStatus] = useState<"idle" | "copied">("idle");
+  const tickRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  // 틱 루프
+  useEffect(() => {
+    if (isRunning) {
+      tickRef.current = setInterval(() => {
+        useTimerStore.getState().tick();
+        syncOverlay();
+      }, showMs ? 50 : 200);
+    } else {
+      if (tickRef.current) clearInterval(tickRef.current);
+    }
+    return () => { if (tickRef.current) clearInterval(tickRef.current); };
+  }, [isRunning, showMs]);
+
+  // 오버레이 URL 로드
+  useEffect(() => {
+    const tikke = (window as unknown as TikkeWindow).tikke;
+    tikke?.cloudOverlay?.getUrls().then((u) => setOverlayUrl(u["타이머"] ?? "")).catch(() => {});
+  }, []);
+
+  // 스타일/설정 변경 시 오버레이 즉시 동기화
+  useEffect(() => { syncOverlay(); }, [mode, targetMs, fontSize, color, bgColor, bgOpacity, showMs, align]);
+
+  function handleStart(): void { start(); syncOverlay(); }
+  function handleStop(): void { stop(); syncOverlay(); }
+  function handleReset(): void { reset(); syncOverlay(); }
+
+  function handleCopy(): void {
+    const tikke = (window as unknown as TikkeWindow).tikke;
+    void tikke?.clipboard?.write(overlayUrl).then(() => {
+      setCopyStatus("copied");
+      setTimeout(() => setCopyStatus("idle"), 2000);
+    });
+  }
+
+  // 목표 시간 입력 (MM:SS)
+  const [targetInput, setTargetInput] = useState(() => {
+    const m = Math.floor(targetMs / 60000);
+    const s = Math.floor((targetMs % 60000) / 1000);
+    return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+  });
+
+  function handleTargetBlur(): void {
+    const [mStr, sStr] = targetInput.split(":");
+    const m = Math.max(0, parseInt(mStr ?? "0", 10) || 0);
+    const s = Math.max(0, Math.min(59, parseInt(sStr ?? "0", 10) || 0));
+    setTarget((m * 60 + s) * 1000);
+    setTargetInput(`${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`);
+  }
+
+  const card: React.CSSProperties = {
+    background: "var(--surface)", border: "1px solid var(--border)",
+    borderRadius: 10, padding: "16px 18px", marginBottom: 12,
+  };
+  const label: React.CSSProperties = {
+    fontSize: 11, fontWeight: 700, color: "var(--text-muted)",
+    textTransform: "uppercase", letterSpacing: "0.08em", marginBottom: 8, display: "block",
+  };
+  const inputStyle: React.CSSProperties = {
+    background: "var(--surface-2)", border: "1px solid var(--border)",
+    borderRadius: 6, padding: "6px 10px", color: "var(--text)", fontSize: 13, outline: "none",
+  };
+  const btnBase: React.CSSProperties = {
+    padding: "10px 0", borderRadius: 8, fontSize: 14, fontWeight: 800,
+    cursor: "pointer", border: "none", flex: 1,
+  };
+
+  const displayMs = elapsedMs;
+  const displayStr = formatTime(displayMs, showMs);
+  const pct = mode === "countdown" && targetMs > 0 ? Math.max(0, Math.min(1, displayMs / targetMs)) : null;
+
+  return (
+    <div style={{ padding: "20px 24px", overflowY: "auto", flex: 1 }}>
+      <h1 style={{ fontSize: 20, fontWeight: 800, marginBottom: 16, letterSpacing: -0.5 }}>타이머</h1>
+
+      {/* 오버레이 URL */}
+      {overlayUrl && (
+        <div style={{ ...card, display: "flex", gap: 8, alignItems: "center" }}>
+          <input readOnly value={overlayUrl} style={{ ...inputStyle, flex: 1, fontSize: 11, fontFamily: "monospace" }} />
+          <button onClick={handleCopy} style={{
+            padding: "6px 14px", fontSize: 11, fontWeight: 700, borderRadius: 6, cursor: "pointer", whiteSpace: "nowrap",
+            background: copyStatus === "copied" ? "rgba(52,211,153,0.12)" : "rgba(0,242,234,0.1)",
+            border: `1px solid ${copyStatus === "copied" ? "rgba(52,211,153,0.4)" : "rgba(0,242,234,0.3)"}`,
+            color: copyStatus === "copied" ? "#34D399" : "var(--primary)",
+          }}>{copyStatus === "copied" ? "✓ 복사됨" : "URL 복사"}</button>
+        </div>
+      )}
+
+      {/* 타이머 디스플레이 */}
+      <div style={{ ...card, textAlign: "center" }}>
+        <div style={{
+          fontSize: 56, fontWeight: 900, letterSpacing: -2,
+          color: mode === "countdown" && displayMs < 10000 && displayMs > 0 ? "#FF0050" : "var(--text)",
+          fontVariantNumeric: "tabular-nums",
+          transition: "color 0.3s",
+        }}>
+          {displayStr}
+        </div>
+        {pct !== null && (
+          <div style={{ marginTop: 8, height: 4, background: "var(--surface-2)", borderRadius: 2, overflow: "hidden" }}>
+            <div style={{ height: "100%", width: `${pct * 100}%`, background: pct < 0.2 ? "#FF0050" : "var(--primary)", borderRadius: 2, transition: "width 0.2s linear" }} />
+          </div>
+        )}
+      </div>
+
+      {/* 컨트롤 버튼 */}
+      <div style={{ display: "flex", gap: 8, marginBottom: 12 }}>
+        {!isRunning ? (
+          <button onClick={handleStart} style={{ ...btnBase, background: "rgba(0,242,234,0.15)", color: "var(--primary)" }}>▶ 시작</button>
+        ) : (
+          <button onClick={handleStop} style={{ ...btnBase, background: "rgba(251,191,36,0.15)", color: "#FBBF24" }}>⏸ 일시정지</button>
+        )}
+        <button onClick={handleReset} style={{ ...btnBase, background: "rgba(255,255,255,0.05)", color: "var(--text-muted)" }}>↺ 초기화</button>
+      </div>
+
+      {/* 모드 + 목표 시간 */}
+      <div style={card}>
+        <span style={label}>모드</span>
+        <div style={{ display: "flex", gap: 8, marginBottom: 14 }}>
+          {(["countdown", "countup"] as TimerMode[]).map((m) => (
+            <button key={m} onClick={() => setMode(m)} style={{
+              flex: 1, padding: "7px 0", borderRadius: 6, cursor: "pointer", fontSize: 13, fontWeight: 700,
+              background: mode === m ? "rgba(0,242,234,0.12)" : "var(--surface-2)",
+              border: `1px solid ${mode === m ? "rgba(0,242,234,0.4)" : "var(--border)"}`,
+              color: mode === m ? "var(--primary)" : "var(--text-muted)",
+            }}>{m === "countdown" ? "⏱ 카운트다운" : "⏫ 카운트업"}</button>
+          ))}
+        </div>
+
+        {mode === "countdown" && (
+          <>
+            <span style={label}>목표 시간 (MM:SS)</span>
+            <input
+              value={targetInput}
+              onChange={(e) => setTargetInput(e.target.value)}
+              onBlur={handleTargetBlur}
+              onKeyDown={(e) => { if (e.key === "Enter") handleTargetBlur(); }}
+              style={{ ...inputStyle, width: 120, textAlign: "center", fontSize: 18, fontWeight: 700, fontVariantNumeric: "tabular-nums" }}
+              placeholder="05:00"
+            />
+          </>
+        )}
+      </div>
+
+      {/* 스타일 */}
+      <div style={card}>
+        <span style={label}>오버레이 스타일</span>
+        <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+            <span style={{ fontSize: 12, color: "var(--text-muted)", width: 64 }}>글자 크기</span>
+            <input type="range" min={24} max={200} value={fontSize} onChange={(e) => setStyle({ fontSize: Number(e.target.value) })}
+              style={{ flex: 1, accentColor: "var(--primary)" }} />
+            <span style={{ fontSize: 11, color: "var(--text-dim)", width: 40 }}>{fontSize}px</span>
+          </div>
+
+          <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+            <span style={{ fontSize: 12, color: "var(--text-muted)", width: 64 }}>배경 투명도</span>
+            <input type="range" min={0} max={100} value={bgOpacity} onChange={(e) => setStyle({ bgOpacity: Number(e.target.value) })}
+              style={{ flex: 1, accentColor: "var(--primary)" }} />
+            <span style={{ fontSize: 11, color: "var(--text-dim)", width: 40 }}>{bgOpacity}%</span>
+          </div>
+
+          <div style={{ display: "flex", gap: 16, flexWrap: "wrap" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+              <span style={{ fontSize: 12, color: "var(--text-muted)" }}>글자색</span>
+              <input type="color" value={color} onChange={(e) => setStyle({ color: e.target.value })}
+                style={{ width: 36, height: 28, borderRadius: 5, border: "1px solid var(--border)", cursor: "pointer", background: "transparent" }} />
+            </div>
+            <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+              <span style={{ fontSize: 12, color: "var(--text-muted)" }}>배경색</span>
+              <input type="color" value={bgColor} onChange={(e) => setStyle({ bgColor: e.target.value })}
+                style={{ width: 36, height: 28, borderRadius: 5, border: "1px solid var(--border)", cursor: "pointer", background: "transparent" }} />
+            </div>
+          </div>
+
+          <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+            <span style={{ fontSize: 12, color: "var(--text-muted)", width: 64 }}>정렬</span>
+            <div style={{ display: "flex", gap: 4 }}>
+              {(["left", "center", "right"] as const).map((a) => {
+                const icons = { left: "⬅", center: "↔", right: "➡" };
+                return (
+                  <button key={a} onClick={() => setStyle({ align: a })} style={{
+                    padding: "4px 10px", fontSize: 12, borderRadius: 5, cursor: "pointer",
+                    background: align === a ? "rgba(0,242,234,0.12)" : "var(--surface-2)",
+                    border: `1px solid ${align === a ? "rgba(0,242,234,0.4)" : "var(--border)"}`,
+                    color: align === a ? "var(--primary)" : "var(--text-muted)",
+                  }}>{icons[a]}</button>
+                );
+              })}
+            </div>
+          </div>
+
+          <label style={{ display: "flex", alignItems: "center", gap: 8, cursor: "pointer", fontSize: 13, color: "var(--text-muted)" }}>
+            <input type="checkbox" checked={showMs} onChange={(e) => setStyle({ showMs: e.target.checked })}
+              style={{ accentColor: "var(--primary)" }} />
+            밀리초 표시 (.00)
+          </label>
+        </div>
+      </div>
+    </div>
+  );
+}

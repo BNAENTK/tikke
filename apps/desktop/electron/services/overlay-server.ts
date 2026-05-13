@@ -22,7 +22,7 @@ export type OverlayMessageType =
   | "chat" | "gift" | "like" | "follow" | "member"
   | "share" | "subscribe" | "streamEnd"
   | "marquee" | "video" | "image" | "fireworks" | "clear"
-  | "translation" | "menu_board_sync";
+  | "translation" | "menu_board_sync" | "timer_sync";
 
 export interface OverlayMessage {
   type: OverlayMessageType;
@@ -232,6 +232,7 @@ class OverlayServer {
       translation:         `${localBase}/translation`,
       "translation-display": `${localBase}/translation?stt=false`,
       "menu-board":        `${base}/menu-board`,
+      "timer":             `${base}/timer`,
     };
   }
 
