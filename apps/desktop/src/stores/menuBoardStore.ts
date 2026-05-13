@@ -1,6 +1,11 @@
 // 메뉴판 설정 스토어 — 선물 트리거 그리드 관리
 import { create } from "zustand";
-import { randomUUID } from "crypto";
+
+function newId(): string {
+  return typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+    ? crypto.randomUUID()
+    : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+}
 
 export interface MenuCell {
   id: string;
@@ -66,7 +71,7 @@ export const useMenuBoardStore = create<MenuBoardStore>((set, get) => ({
   addBoard: () => {
     const now = new Date().toISOString();
     const board: MenuBoard = {
-      id: typeof crypto !== "undefined" ? crypto.randomUUID() : Math.random().toString(36).slice(2),
+      id: newId(),
       name: `메뉴판 세트 ${get().boards.length + 1}`,
       ...DEFAULT_BOARD,
       createdAt: now,

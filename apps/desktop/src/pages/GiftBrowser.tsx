@@ -255,6 +255,7 @@ function MenuBoardTab(): React.ReactElement {
   const [copyStatus, setCopyStatus] = useState<"idle" | "copied">("idle");
   const [syncStatus, setSyncStatus] = useState<"idle" | "synced">("idle");
   const [importStatus, setImportStatus] = useState<"idle" | "ok" | "err">("idle");
+  const [saveStatus, setSaveStatus] = useState<"idle" | "saving" | "saved">("idle");
   const runtimeImages = useGiftImageStore((s) => s.images);
   const events = useEventStore((s) => s.events);
   const activateGift = useMenuBoardStore((s) => s.activateGift);
@@ -343,6 +344,18 @@ function MenuBoardTab(): React.ReactElement {
     setTimeout(() => setSyncStatus("idle"), 2000);
   }
 
+  async function handleSave(): Promise<void> {
+    setSaveStatus("saving");
+    const tikke = (window as unknown as TikkeWindow).tikke;
+    const { boards: b, activeId: a } = useMenuBoardStore.getState();
+    await tikke?.settings?.set("menuBoardData", JSON.stringify({ boards: b, activeId: a }));
+    // 저장 후 오버레이에도 즉시 동기화
+    const board = getActive();
+    if (board) void tikke?.overlay?.send({ type: "menu_board_sync", payload: board });
+    setSaveStatus("saved");
+    setTimeout(() => setSaveStatus("idle"), 2000);
+  }
+
   // 보드 변경 시 오버레이 자동 동기화
   useEffect(() => {
     const board = getActive();
@@ -377,8 +390,10 @@ function MenuBoardTab(): React.ReactElement {
 
   function handleGiftPick(giftId: number, giftName: string, giftImageUrl: string): void {
     if (!board || !pickerCell) return;
+    const cellId = typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+      ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
     const cell: MenuCell = {
-      id: crypto.randomUUID(),
+      id: cellId,
       row: pickerCell.row,
       col: pickerCell.col,
       title: giftName,
@@ -398,34 +413,42 @@ function MenuBoardTab(): React.ReactElement {
 
   return (
     <div style={{ display: "flex", flexDirection: "column", flex: 1, overflow: "hidden" }}>
-      {/* 오버레이 URL */}
-      {overlayUrl && (
-        <div style={{ padding: "10px 16px", borderBottom: "1px solid var(--border)", flexShrink: 0, display: "flex", gap: 8, alignItems: "center" }}>
-          <input readOnly value={overlayUrl} style={{ flex: 1, background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: 6, padding: "5px 10px", color: "var(--text-muted)", fontSize: 11, fontFamily: "monospace", outline: "none" }} />
-          <button onClick={handleCopy} style={{
-            padding: "5px 12px", fontSize: 11, fontWeight: 700, borderRadius: 5, cursor: "pointer", whiteSpace: "nowrap",
+      {/* 상단 툴바 — URL + 저장 + 동기화 */}
+      <div style={{ padding: "10px 16px", borderBottom: "1px solid var(--border)", flexShrink: 0, display: "flex", flexDirection: "column", gap: 8 }}>
+        {/* URL 행 */}
+        <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+          <input readOnly value={overlayUrl || "오버레이 URL 로딩 중..."} style={{ flex: 1, background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: 6, padding: "5px 10px", color: overlayUrl ? "var(--text-muted)" : "var(--text-dim)", fontSize: 11, fontFamily: "monospace", outline: "none" }} />
+          <button onClick={handleCopy} disabled={!overlayUrl} style={{
+            padding: "5px 12px", fontSize: 11, fontWeight: 700, borderRadius: 5, cursor: overlayUrl ? "pointer" : "not-allowed", whiteSpace: "nowrap",
             background: copyStatus === "copied" ? "rgba(52,211,153,0.12)" : "rgba(0,242,234,0.1)",
             border: `1px solid ${copyStatus === "copied" ? "rgba(52,211,153,0.4)" : "rgba(0,242,234,0.3)"}`,
             color: copyStatus === "copied" ? "#34D399" : "var(--primary)",
           }}>{copyStatus === "copied" ? "✓ 복사됨" : "URL 복사"}</button>
-          <button onClick={handleExport} style={{
-            padding: "5px 12px", fontSize: 11, fontWeight: 700, borderRadius: 5, cursor: "pointer", whiteSpace: "nowrap",
-            background: "rgba(251,191,36,0.1)", border: "1px solid rgba(251,191,36,0.3)", color: "#FBBF24",
-          }}>⬇ 내보내기</button>
-          <button onClick={handleImport} style={{
-            padding: "5px 12px", fontSize: 11, fontWeight: 700, borderRadius: 5, cursor: "pointer", whiteSpace: "nowrap",
-            background: importStatus === "ok" ? "rgba(52,211,153,0.1)" : importStatus === "err" ? "rgba(255,0,80,0.1)" : "rgba(167,139,250,0.1)",
-            border: `1px solid ${importStatus === "ok" ? "rgba(52,211,153,0.4)" : importStatus === "err" ? "rgba(255,0,80,0.3)" : "rgba(167,139,250,0.3)"}`,
-            color: importStatus === "ok" ? "#34D399" : importStatus === "err" ? "var(--secondary)" : "#A78BFA",
-          }}>{importStatus === "ok" ? "✓ 불러옴" : importStatus === "err" ? "✕ 오류" : "⬆ 불러오기"}</button>
+        </div>
+        {/* 버튼 행 */}
+        <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+          {/* 저장 버튼 (명시적) */}
+          <button onClick={() => void handleSave()} disabled={saveStatus === "saving"} style={{
+            padding: "6px 16px", fontSize: 12, fontWeight: 800, borderRadius: 6, cursor: saveStatus === "saving" ? "not-allowed" : "pointer", whiteSpace: "nowrap",
+            background: saveStatus === "saved" ? "rgba(52,211,153,0.15)" : "rgba(0,242,234,0.12)",
+            border: `2px solid ${saveStatus === "saved" ? "rgba(52,211,153,0.5)" : "rgba(0,242,234,0.4)"}`,
+            color: saveStatus === "saved" ? "#34D399" : "var(--primary)",
+          }}>{saveStatus === "saving" ? "저장 중..." : saveStatus === "saved" ? "✓ 저장됨" : "💾 저장 + 오버레이 적용"}</button>
           <button onClick={handleSync} disabled={!getActive()} style={{
             padding: "5px 12px", fontSize: 11, fontWeight: 700, borderRadius: 5, cursor: getActive() ? "pointer" : "not-allowed", whiteSpace: "nowrap",
             background: syncStatus === "synced" ? "rgba(52,211,153,0.12)" : "rgba(167,139,250,0.1)",
             border: `1px solid ${syncStatus === "synced" ? "rgba(52,211,153,0.4)" : "rgba(167,139,250,0.3)"}`,
             color: syncStatus === "synced" ? "#34D399" : "#A78BFA",
-          }}>{syncStatus === "synced" ? "✓ 동기화됨" : "▷ 오버레이 적용"}</button>
+          }}>{syncStatus === "synced" ? "✓ 동기화됨" : "▷ 오버레이만 적용"}</button>
+          <button onClick={handleExport} style={{ padding: "5px 10px", fontSize: 11, fontWeight: 700, borderRadius: 5, cursor: "pointer", background: "rgba(251,191,36,0.1)", border: "1px solid rgba(251,191,36,0.3)", color: "#FBBF24" }}>⬇ 내보내기</button>
+          <button onClick={handleImport} style={{
+            padding: "5px 10px", fontSize: 11, fontWeight: 700, borderRadius: 5, cursor: "pointer",
+            background: importStatus === "ok" ? "rgba(52,211,153,0.1)" : importStatus === "err" ? "rgba(255,0,80,0.1)" : "rgba(167,139,250,0.1)",
+            border: `1px solid ${importStatus === "ok" ? "rgba(52,211,153,0.4)" : importStatus === "err" ? "rgba(255,0,80,0.3)" : "rgba(167,139,250,0.3)"}`,
+            color: importStatus === "ok" ? "#34D399" : importStatus === "err" ? "var(--secondary)" : "#A78BFA",
+          }}>{importStatus === "ok" ? "✓ 불러옴" : importStatus === "err" ? "✕ 오류" : "⬆ 불러오기"}</button>
         </div>
-      )}
+      </div>
 
       {/* 메뉴판 세트 선택 바 */}
       <div style={{ padding: "10px 16px", borderBottom: "1px solid var(--border)", flexShrink: 0, display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
