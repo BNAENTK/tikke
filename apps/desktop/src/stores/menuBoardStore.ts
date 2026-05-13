@@ -1,0 +1,140 @@
+// 메뉴판 설정 스토어 — 선물 트리거 그리드 관리
+import { create } from "zustand";
+import { randomUUID } from "crypto";
+
+export interface MenuCell {
+  id: string;
+  col: number;
+  row: number;
+  title: string;
+  backgroundColor: string;
+  textColor: string;
+  fontSize: number;
+  fontWeight: number;
+  giftId?: number;
+  giftName?: string;
+  giftImageUrl?: string;
+}
+
+export interface MenuBoard {
+  id: string;
+  name: string;
+  rows: number;
+  cols: number;
+  cellSize: number;
+  gap: number;
+  cells: MenuCell[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export const DEFAULT_CELL_STYLE = {
+  backgroundColor: "#1E293B",
+  textColor: "#FFFFFF",
+  fontSize: 14,
+  fontWeight: 700 as const,
+};
+
+export const DEFAULT_BOARD: Omit<MenuBoard, "id" | "name" | "createdAt" | "updatedAt"> = {
+  rows: 3,
+  cols: 4,
+  cellSize: 120,
+  gap: 8,
+  cells: [],
+};
+
+interface MenuBoardStore {
+  boards: MenuBoard[];
+  activeId: string | null;
+  activatedCells: Set<number>; // giftId set — flash 상태
+
+  addBoard: () => MenuBoard;
+  updateBoard: (board: MenuBoard) => void;
+  removeBoard: (id: string) => void;
+  setActive: (id: string | null) => void;
+  getActive: () => MenuBoard | null;
+  upsertCell: (boardId: string, cell: MenuCell) => void;
+  removeCell: (boardId: string, cellId: string) => void;
+  activateGift: (giftId: number) => void;
+}
+
+export const useMenuBoardStore = create<MenuBoardStore>((set, get) => ({
+  boards: [],
+  activeId: null,
+  activatedCells: new Set(),
+
+  addBoard: () => {
+    const now = new Date().toISOString();
+    const board: MenuBoard = {
+      id: typeof crypto !== "undefined" ? crypto.randomUUID() : Math.random().toString(36).slice(2),
+      name: `메뉴판 세트 ${get().boards.length + 1}`,
+      ...DEFAULT_BOARD,
+      createdAt: now,
+      updatedAt: now,
+    };
+    set((s) => ({ boards: [...s.boards, board], activeId: board.id }));
+    return board;
+  },
+
+  updateBoard: (board) =>
+    set((s) => ({
+      boards: s.boards.map((b) =>
+        b.id === board.id ? { ...board, updatedAt: new Date().toISOString() } : b
+      ),
+    })),
+
+  removeBoard: (id) =>
+    set((s) => {
+      const next = s.boards.filter((b) => b.id !== id);
+      return {
+        boards: next,
+        activeId: s.activeId === id ? (next[0]?.id ?? null) : s.activeId,
+      };
+    }),
+
+  setActive: (id) => set({ activeId: id }),
+
+  getActive: () => {
+    const s = get();
+    return s.boards.find((b) => b.id === s.activeId) ?? null;
+  },
+
+  upsertCell: (boardId, cell) =>
+    set((s) => ({
+      boards: s.boards.map((b) => {
+        if (b.id !== boardId) return b;
+        const exists = b.cells.some((c) => c.id === cell.id);
+        return {
+          ...b,
+          cells: exists ? b.cells.map((c) => (c.id === cell.id ? cell : c)) : [...b.cells, cell],
+          updatedAt: new Date().toISOString(),
+        };
+      }),
+    })),
+
+  removeCell: (boardId, cellId) =>
+    set((s) => ({
+      boards: s.boards.map((b) =>
+        b.id !== boardId ? b : {
+          ...b,
+          cells: b.cells.filter((c) => c.id !== cellId),
+          updatedAt: new Date().toISOString(),
+        }
+      ),
+    })),
+
+  activateGift: (giftId) => {
+    set((s) => {
+      const next = new Set(s.activatedCells);
+      next.add(giftId);
+      return { activatedCells: next };
+    });
+    setTimeout(() => {
+      set((s) => {
+        const next = new Set(s.activatedCells);
+        next.delete(giftId);
+        return { activatedCells: next };
+      });
+    }, 1500);
+  },
+}));

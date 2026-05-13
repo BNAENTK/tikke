@@ -1,8 +1,13 @@
-// 틱톡 선물 브라우저 — 다중선택 PNG 다운로드
-import React, { useState, useMemo, useCallback } from "react";
+// 틱톡 선물 브라우저 — 선물 탐색/다운로드 + 메뉴판 설정
+import React, { useState, useMemo, useCallback, useEffect } from "react";
 import JSZip from "jszip";
 import { TIKTOK_GIFTS } from "../data/tiktokGifts";
 import { useGiftImageStore } from "../stores/giftImageStore";
+import { useMenuBoardStore, type MenuBoard, type MenuCell, DEFAULT_CELL_STYLE } from "../stores/menuBoardStore";
+import { useEventStore } from "../stores/eventStore";
+import type { GiftEvent } from "@tikke/shared";
+
+// ── 공통 ──────────────────────────────────────────────────────────────────────
 
 const DIAMOND_FILTERS = [
   { label: "전체", min: 0, max: Infinity },
@@ -33,10 +38,7 @@ async function imageUrlToPngBlob(url: string): Promise<Blob> {
       if (!ctx) { reject(new Error("canvas ctx 없음")); return; }
       ctx.clearRect(0, 0, canvas.width, canvas.height);
       ctx.drawImage(img, 0, 0);
-      canvas.toBlob((blob) => {
-        if (blob) resolve(blob);
-        else reject(new Error("toBlob 실패"));
-      }, "image/png");
+      canvas.toBlob((blob) => blob ? resolve(blob) : reject(new Error("toBlob 실패")), "image/png");
     };
     img.onerror = () => reject(new Error("이미지 로드 실패"));
     img.src = url;
@@ -47,7 +49,9 @@ function safeName(name: string): string {
   return name.replace(/[^\w가-힣]/g, "_").slice(0, 60);
 }
 
-export function GiftBrowser(): React.ReactElement {
+// ── 선물 목록 탭 ──────────────────────────────────────────────────────────────
+
+function GiftListTab(): React.ReactElement {
   const runtimeImages = useGiftImageStore((s) => s.images);
   const [search, setSearch] = useState("");
   const [diamondFilter, setDiamondFilter] = useState(0);
@@ -66,89 +70,50 @@ export function GiftBrowser(): React.ReactElement {
   }, [runtimeImages]);
 
   const filter = DIAMOND_FILTERS[diamondFilter];
-  const filtered = useMemo(() => {
-    return allGifts.filter((g) => {
+  const filtered = useMemo(() =>
+    allGifts.filter((g) => {
       if (g.diamondCount < filter.min || g.diamondCount > filter.max) return false;
       if (search.trim()) return g.name.toLowerCase().includes(search.toLowerCase());
       return true;
-    });
-  }, [allGifts, filter, search]);
+    }), [allGifts, filter, search]);
 
   const toggleSelect = useCallback((id: number) => {
     setSelected((prev) => {
       const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
+      next.has(id) ? next.delete(id) : next.add(id);
       return next;
     });
   }, []);
 
-  function selectAll(): void {
-    setSelected(new Set(filtered.map((g) => g.id)));
-  }
-
-  function clearSelect(): void {
-    setSelected(new Set());
-  }
+  const isAllSelected = filtered.length > 0 && filtered.every((g) => selected.has(g.id));
 
   async function downloadSelected(): Promise<void> {
     const targets = filtered.filter((g) => selected.has(g.id));
-    if (targets.length === 0) return;
-    setBulkStatus("loading");
-    setBulkProgress(0);
-
+    if (!targets.length) return;
+    setBulkStatus("loading"); setBulkProgress(0);
     const zip = new JSZip();
     const folder = zip.folder("tikke_gifts") ?? zip;
-
     for (let i = 0; i < targets.length; i++) {
-      const g = targets[i];
-      try {
-        const blob = await imageUrlToPngBlob(g.image);
-        folder.file(`${safeName(g.name)}_${g.id}.png`, blob);
-      } catch {
-        // 실패한 이미지 건너뜀
-      }
+      try { folder.file(`${safeName(targets[i].name)}_${targets[i].id}.png`, await imageUrlToPngBlob(targets[i].image)); }
+      catch { /* skip */ }
       setBulkProgress(Math.round(((i + 1) / targets.length) * 100));
     }
-
-    const zipBlob = await zip.generateAsync({ type: "blob" });
+    const blob = await zip.generateAsync({ type: "blob" });
     const a = document.createElement("a");
-    a.href = URL.createObjectURL(zipBlob);
+    a.href = URL.createObjectURL(blob);
     a.download = `tikke_gifts_${targets.length}개.zip`;
     a.click();
     URL.revokeObjectURL(a.href);
-
     setBulkStatus("done");
     setTimeout(() => { setBulkStatus("idle"); setBulkProgress(0); }, 2000);
   }
 
-  const selectedCount = selected.size;
-  const isAllSelected = filtered.length > 0 && filtered.every((g) => selected.has(g.id));
-
   return (
     <div style={{ display: "flex", flexDirection: "column", flex: 1, overflow: "hidden" }}>
-      {/* Header */}
-      <div style={{ padding: "12px 16px", borderBottom: "1px solid var(--border)", flexShrink: 0 }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 10 }}>
-          <h1 style={{ fontSize: 16, fontWeight: 700, flex: 1 }}>선물 브라우저</h1>
-          <span style={{ fontSize: 11, color: "var(--text-muted)" }}>
-            {filtered.length} / {allGifts.length}개
-          </span>
-        </div>
-
-        {/* 검색 + 다이아 필터 */}
-        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 8 }}>
-          <input
-            type="text"
-            placeholder="선물 이름 검색..."
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            style={{
-              background: "var(--surface-2)", border: "1px solid var(--border)",
-              borderRadius: 6, padding: "5px 10px", color: "var(--text)",
-              fontSize: 12, outline: "none", flex: 1, minWidth: 140,
-            }}
-          />
+      <div style={{ padding: "10px 16px", borderBottom: "1px solid var(--border)", flexShrink: 0, display: "flex", flexDirection: "column", gap: 8 }}>
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+          <input type="text" placeholder="선물 이름 검색..." value={search} onChange={(e) => setSearch(e.target.value)}
+            style={{ background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: 6, padding: "5px 10px", color: "var(--text)", fontSize: 12, outline: "none", flex: 1, minWidth: 140 }} />
           <div style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
             {DIAMOND_FILTERS.map((f, i) => (
               <button key={i} onClick={() => setDiamondFilter(i)} style={{
@@ -160,119 +125,378 @@ export function GiftBrowser(): React.ReactElement {
             ))}
           </div>
         </div>
-
-        {/* 선택 툴바 */}
         <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-          <button onClick={isAllSelected ? clearSelect : selectAll} style={{
-            padding: "4px 10px", fontSize: 11, fontWeight: 700, borderRadius: 5, cursor: "pointer",
-            background: "var(--surface-2)", border: "1px solid var(--border)", color: "var(--text-muted)",
-          }}>
+          <button onClick={() => isAllSelected ? setSelected(new Set()) : setSelected(new Set(filtered.map((g) => g.id)))}
+            style={{ padding: "4px 10px", fontSize: 11, fontWeight: 700, borderRadius: 5, cursor: "pointer", background: "var(--surface-2)", border: "1px solid var(--border)", color: "var(--text-muted)" }}>
             {isAllSelected ? "선택 해제" : "전체 선택"}
           </button>
-          {selectedCount > 0 && (
+          <span style={{ fontSize: 11, color: "var(--text-muted)" }}>{filtered.length}/{allGifts.length}개</span>
+          {selected.size > 0 && (
             <>
-              <span style={{ fontSize: 12, color: "var(--primary)", fontWeight: 700 }}>
-                {selectedCount}개 선택됨
-              </span>
-              <button
-                onClick={() => void downloadSelected()}
-                disabled={bulkStatus === "loading"}
-                style={{
-                  padding: "4px 14px", fontSize: 12, fontWeight: 700, borderRadius: 5,
-                  cursor: bulkStatus === "loading" ? "not-allowed" : "pointer",
-                  background: bulkStatus === "done" ? "rgba(52,211,153,0.15)" : "rgba(0,242,234,0.12)",
-                  border: `1px solid ${bulkStatus === "done" ? "rgba(52,211,153,0.4)" : "rgba(0,242,234,0.3)"}`,
-                  color: bulkStatus === "done" ? "#34D399" : "var(--primary)",
-                }}
-              >
-                {bulkStatus === "loading"
-                  ? `⏳ PNG 변환 중… ${bulkProgress}%`
-                  : bulkStatus === "done"
-                  ? "✓ 다운로드 완료"
-                  : `⬇ PNG ZIP 다운로드 (${selectedCount}개)`}
+              <span style={{ fontSize: 12, color: "var(--primary)", fontWeight: 700 }}>{selected.size}개 선택</span>
+              <button onClick={() => void downloadSelected()} disabled={bulkStatus === "loading"} style={{
+                padding: "4px 14px", fontSize: 12, fontWeight: 700, borderRadius: 5,
+                cursor: bulkStatus === "loading" ? "not-allowed" : "pointer",
+                background: bulkStatus === "done" ? "rgba(52,211,153,0.15)" : "rgba(0,242,234,0.12)",
+                border: `1px solid ${bulkStatus === "done" ? "rgba(52,211,153,0.4)" : "rgba(0,242,234,0.3)"}`,
+                color: bulkStatus === "done" ? "#34D399" : "var(--primary)",
+              }}>
+                {bulkStatus === "loading" ? `⏳ ${bulkProgress}%` : bulkStatus === "done" ? "✓ 완료" : `⬇ PNG ZIP (${selected.size}개)`}
               </button>
-              <button onClick={clearSelect} style={{
-                padding: "4px 8px", fontSize: 11, borderRadius: 5, cursor: "pointer",
-                background: "transparent", border: "1px solid var(--border)", color: "var(--text-muted)",
-              }}>✕</button>
+              <button onClick={() => setSelected(new Set())} style={{ padding: "4px 8px", fontSize: 11, borderRadius: 5, cursor: "pointer", background: "transparent", border: "1px solid var(--border)", color: "var(--text-muted)" }}>✕</button>
             </>
           )}
         </div>
       </div>
-
-      {/* Grid */}
       <div style={{ flex: 1, overflowY: "auto", padding: 12 }}>
         {filtered.length === 0 ? (
-          <div style={{ padding: 40, textAlign: "center", color: "var(--text-muted)", fontSize: 13 }}>
-            검색 결과 없음
-          </div>
+          <div style={{ padding: 40, textAlign: "center", color: "var(--text-muted)", fontSize: 13 }}>검색 결과 없음</div>
         ) : (
-          <div style={{
-            display: "grid",
-            gridTemplateColumns: "repeat(auto-fill, minmax(100px, 1fr))",
-            gap: 8,
-          }}>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(100px, 1fr))", gap: 8 }}>
             {filtered.map((gift) => {
-              const isSelected = selected.has(gift.id);
+              const isSel = selected.has(gift.id);
               return (
-                <div
-                  key={gift.id}
-                  onClick={() => toggleSelect(gift.id)}
+                <div key={gift.id} onClick={() => toggleSelect(gift.id)}
                   style={{
-                    background: isSelected ? "rgba(0,242,234,0.06)" : "var(--surface)",
-                    border: `1px solid ${isSelected ? "rgba(0,242,234,0.5)" : "var(--border)"}`,
-                    borderRadius: 10,
-                    padding: "10px 8px 8px",
+                    background: isSel ? "rgba(0,242,234,0.06)" : "var(--surface)",
+                    border: `1px solid ${isSel ? "rgba(0,242,234,0.5)" : "var(--border)"}`,
+                    borderRadius: 10, padding: "10px 8px 8px",
                     display: "flex", flexDirection: "column", alignItems: "center", gap: 6,
-                    cursor: "pointer", position: "relative",
+                    cursor: "pointer", position: "relative", userSelect: "none",
                     transition: "border-color 0.12s, background 0.12s",
-                    userSelect: "none",
-                  }}
-                  onMouseEnter={(e) => { if (!isSelected) e.currentTarget.style.borderColor = "rgba(0,242,234,0.25)"; }}
-                  onMouseLeave={(e) => { if (!isSelected) e.currentTarget.style.borderColor = "var(--border)"; }}
-                >
-                  {/* 선택 체크 */}
-                  {isSelected && (
-                    <div style={{
-                      position: "absolute", top: 5, right: 5,
-                      width: 16, height: 16, borderRadius: "50%",
-                      background: "var(--primary)", display: "flex",
-                      alignItems: "center", justifyContent: "center",
-                      fontSize: 9, color: "#000", fontWeight: 900,
-                    }}>✓</div>
+                  }}>
+                  {isSel && (
+                    <div style={{ position: "absolute", top: 5, right: 5, width: 16, height: 16, borderRadius: "50%", background: "var(--primary)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 9, color: "#000", fontWeight: 900 }}>✓</div>
                   )}
-
-                  {/* 이미지 */}
-                  <div style={{
-                    width: 56, height: 56, display: "flex", alignItems: "center", justifyContent: "center",
-                    borderRadius: 8, background: "var(--surface-2)", overflow: "hidden", flexShrink: 0,
-                  }}>
-                    <img
-                      src={gift.image} alt={gift.name}
-                      style={{ width: 48, height: 48, objectFit: "contain" }}
-                      onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = "none"; }}
-                    />
+                  <div style={{ width: 56, height: 56, display: "flex", alignItems: "center", justifyContent: "center", borderRadius: 8, background: "var(--surface-2)", overflow: "hidden" }}>
+                    <img src={gift.image} alt={gift.name} style={{ width: 48, height: 48, objectFit: "contain" }} onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = "none"; }} />
                   </div>
-
-                  {/* 이름 */}
-                  <div style={{
-                    fontSize: 11, fontWeight: 600, color: "var(--text)", textAlign: "center", lineHeight: 1.3,
-                    overflow: "hidden", textOverflow: "ellipsis",
-                    display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", width: "100%",
-                  }}>
+                  <div style={{ fontSize: 11, fontWeight: 600, color: "var(--text)", textAlign: "center", lineHeight: 1.3, overflow: "hidden", textOverflow: "ellipsis", display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", width: "100%" }}>
                     {gift.name}
                   </div>
-
-                  {/* 다이아 */}
-                  <div style={{ fontSize: 11, fontWeight: 700, color: diamondColor(gift.diamondCount) }}>
-                    ◈ {gift.diamondCount.toLocaleString()}
-                  </div>
+                  <div style={{ fontSize: 11, fontWeight: 700, color: diamondColor(gift.diamondCount) }}>◈ {gift.diamondCount.toLocaleString()}</div>
                 </div>
               );
             })}
           </div>
         )}
       </div>
+    </div>
+  );
+}
+
+// ── 메뉴판 탭 ─────────────────────────────────────────────────────────────────
+
+interface GiftPickerProps {
+  onSelect: (giftId: number, giftName: string, giftImageUrl: string) => void;
+  onClose: () => void;
+}
+
+function GiftPicker({ onSelect, onClose }: GiftPickerProps): React.ReactElement {
+  const runtimeImages = useGiftImageStore((s) => s.images);
+  const [search, setSearch] = useState("");
+
+  const gifts = useMemo(() => {
+    const q = search.toLowerCase();
+    return TIKTOK_GIFTS.filter((g) => !q || g.name.toLowerCase().includes(q)).slice(0, 100);
+  }, [search]);
+
+  return (
+    <div style={{ position: "fixed", inset: 0, zIndex: 999, background: "rgba(0,0,0,0.7)", display: "flex", alignItems: "center", justifyContent: "center" }} onClick={onClose}>
+      <div style={{ background: "var(--surface)", border: "1px solid var(--border)", borderRadius: 12, padding: 16, width: 480, maxHeight: "70vh", display: "flex", flexDirection: "column", gap: 10 }} onClick={(e) => e.stopPropagation()}>
+        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+          <span style={{ fontSize: 14, fontWeight: 700, flex: 1 }}>선물 선택</span>
+          <button onClick={onClose} style={{ background: "transparent", border: "none", color: "var(--text-muted)", cursor: "pointer", fontSize: 16 }}>✕</button>
+        </div>
+        <input autoFocus type="text" placeholder="이름 검색..." value={search} onChange={(e) => setSearch(e.target.value)}
+          style={{ background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: 6, padding: "6px 10px", color: "var(--text)", fontSize: 12, outline: "none" }} />
+        <div style={{ overflowY: "auto", display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(80px, 1fr))", gap: 6 }}>
+          {gifts.map((g) => {
+            const imgUrl = runtimeImages.get(g.id) ?? g.image;
+            return (
+              <div key={g.id} onClick={() => onSelect(g.id, g.name, imgUrl)}
+                style={{ background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: 8, padding: "8px 6px", display: "flex", flexDirection: "column", alignItems: "center", gap: 4, cursor: "pointer" }}
+                onMouseEnter={(e) => { e.currentTarget.style.borderColor = "rgba(0,242,234,0.4)"; }}
+                onMouseLeave={(e) => { e.currentTarget.style.borderColor = "var(--border)"; }}>
+                <img src={imgUrl} alt={g.name} style={{ width: 40, height: 40, objectFit: "contain" }} onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = "none"; }} />
+                <span style={{ fontSize: 10, color: "var(--text)", textAlign: "center", lineHeight: 1.2, overflow: "hidden", textOverflow: "ellipsis", display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", width: "100%" }}>{g.name}</span>
+                <span style={{ fontSize: 9, color: diamondColor(g.diamondCount), fontWeight: 700 }}>◈{g.diamondCount}</span>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function MenuBoardTab(): React.ReactElement {
+  const { boards, activeId, activatedCells, addBoard, updateBoard, removeBoard, setActive, getActive, upsertCell, removeCell } = useMenuBoardStore();
+  const [pickerCell, setPickerCell] = useState<{ row: number; col: number } | null>(null);
+  const [editCell, setEditCell] = useState<MenuCell | null>(null);
+  const runtimeImages = useGiftImageStore((s) => s.images);
+  const events = useEventStore((s) => s.events);
+
+  const activateGift = useMenuBoardStore((s) => s.activateGift);
+
+  // 선물 이벤트 수신 시 셀 활성화
+  useEffect(() => {
+    const giftEvents = events.filter((e): e is GiftEvent => e.type === "gift");
+    if (!giftEvents.length) return;
+    const latest = giftEvents[giftEvents.length - 1];
+    if (latest.giftId != null) activateGift(latest.giftId);
+  }, [events, activateGift]);
+
+  const board = getActive();
+
+  function handleAddBoard(): void {
+    addBoard();
+  }
+
+  function handleCellClick(row: number, col: number): void {
+    if (!board) return;
+    const existing = board.cells.find((c) => c.row === row && c.col === col);
+    if (existing) {
+      setEditCell(existing);
+    } else {
+      setPickerCell({ row, col });
+    }
+  }
+
+  function handleGiftPick(giftId: number, giftName: string, giftImageUrl: string): void {
+    if (!board || !pickerCell) return;
+    const cell: MenuCell = {
+      id: crypto.randomUUID(),
+      row: pickerCell.row,
+      col: pickerCell.col,
+      title: giftName,
+      giftId,
+      giftName,
+      giftImageUrl,
+      ...DEFAULT_CELL_STYLE,
+    };
+    upsertCell(board.id, cell);
+    setPickerCell(null);
+  }
+
+  const inputStyle: React.CSSProperties = {
+    background: "var(--surface-2)", border: "1px solid var(--border)",
+    borderRadius: 5, padding: "4px 8px", color: "var(--text)", fontSize: 12, outline: "none",
+  };
+
+  return (
+    <div style={{ display: "flex", flexDirection: "column", flex: 1, overflow: "hidden" }}>
+      {/* 메뉴판 세트 선택 바 */}
+      <div style={{ padding: "10px 16px", borderBottom: "1px solid var(--border)", flexShrink: 0, display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+        <div style={{ display: "flex", gap: 4, flex: 1, flexWrap: "wrap" }}>
+          {boards.map((b) => (
+            <button key={b.id} onClick={() => setActive(b.id)} style={{
+              padding: "4px 12px", fontSize: 12, fontWeight: 600, borderRadius: 5, cursor: "pointer",
+              background: activeId === b.id ? "rgba(0,242,234,0.12)" : "var(--surface-2)",
+              border: `1px solid ${activeId === b.id ? "rgba(0,242,234,0.4)" : "var(--border)"}`,
+              color: activeId === b.id ? "var(--primary)" : "var(--text-muted)",
+            }}>{b.name}</button>
+          ))}
+        </div>
+        <button onClick={handleAddBoard} style={{ padding: "4px 12px", fontSize: 12, fontWeight: 700, borderRadius: 5, cursor: "pointer", background: "rgba(167,139,250,0.12)", border: "1px solid rgba(167,139,250,0.3)", color: "#A78BFA" }}>+ 추가</button>
+      </div>
+
+      {!board ? (
+        <div style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center", flexDirection: "column", gap: 12, color: "var(--text-muted)" }}>
+          <div style={{ fontSize: 32 }}>🎛</div>
+          <div style={{ fontSize: 13 }}>메뉴판 세트를 추가하세요</div>
+          <button onClick={handleAddBoard} style={{ padding: "8px 20px", background: "rgba(0,242,234,0.1)", border: "1px solid rgba(0,242,234,0.3)", borderRadius: 7, color: "var(--primary)", cursor: "pointer", fontSize: 13, fontWeight: 700 }}>+ 메뉴판 추가</button>
+        </div>
+      ) : (
+        <div style={{ flex: 1, overflowY: "auto", padding: 16, display: "flex", flexDirection: "column", gap: 14 }}>
+          {/* 메뉴판 이름 + 삭제 */}
+          <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+            <input value={board.name} onChange={(e) => updateBoard({ ...board, name: e.target.value })}
+              style={{ ...inputStyle, flex: 1, fontSize: 14, fontWeight: 700 }} />
+            <button onClick={() => removeBoard(board.id)} style={{ padding: "4px 10px", background: "rgba(255,0,80,0.08)", border: "1px solid rgba(255,0,80,0.25)", borderRadius: 5, color: "var(--secondary)", cursor: "pointer", fontSize: 11 }}>삭제</button>
+          </div>
+
+          {/* 그리드 설정 */}
+          <div style={{ display: "flex", gap: 16, alignItems: "center", flexWrap: "wrap" }}>
+            {[
+              { label: "행", key: "rows" as const, min: 1, max: 8 },
+              { label: "열", key: "cols" as const, min: 1, max: 10 },
+              { label: "셀 크기", key: "cellSize" as const, min: 60, max: 200 },
+              { label: "간격", key: "gap" as const, min: 0, max: 20 },
+            ].map(({ label, key, min, max }) => (
+              <div key={key} style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                <span style={{ fontSize: 11, color: "var(--text-muted)", minWidth: 36 }}>{label}</span>
+                <input type="range" min={min} max={max} value={board[key]}
+                  onChange={(e) => updateBoard({ ...board, [key]: Number(e.target.value) })}
+                  style={{ width: 80, accentColor: "var(--primary)" }} />
+                <span style={{ fontSize: 11, color: "var(--text-dim)", minWidth: 24 }}>{board[key]}</span>
+              </div>
+            ))}
+          </div>
+
+          {/* 그리드 */}
+          <div style={{
+            display: "grid",
+            gridTemplateColumns: `repeat(${board.cols}, ${board.cellSize}px)`,
+            gap: board.gap,
+            overflowX: "auto",
+          }}>
+            {Array.from({ length: board.rows }, (_, row) =>
+              Array.from({ length: board.cols }, (_, col) => {
+                const cell = board.cells.find((c) => c.row === row && c.col === col);
+                const isActive = cell?.giftId != null && activatedCells.has(cell.giftId);
+                const imgUrl = cell?.giftId != null ? (runtimeImages.get(cell.giftId) ?? cell.giftImageUrl) : undefined;
+
+                return (
+                  <div
+                    key={`${row}-${col}`}
+                    onClick={() => handleCellClick(row, col)}
+                    style={{
+                      width: board.cellSize,
+                      height: board.cellSize,
+                      borderRadius: 10,
+                      border: `2px solid ${isActive ? "var(--primary)" : cell ? "rgba(255,255,255,0.1)" : "rgba(255,255,255,0.06)"}`,
+                      background: isActive
+                        ? "rgba(0,242,234,0.2)"
+                        : cell ? cell.backgroundColor : "rgba(255,255,255,0.03)",
+                      display: "flex", flexDirection: "column",
+                      alignItems: "center", justifyContent: "center",
+                      cursor: "pointer", position: "relative",
+                      transition: "border-color 0.15s, background 0.15s, box-shadow 0.15s",
+                      boxShadow: isActive ? "0 0 16px rgba(0,242,234,0.4)" : "none",
+                      overflow: "hidden",
+                      gap: 4,
+                    }}
+                    onMouseEnter={(e) => { if (!isActive) e.currentTarget.style.borderColor = "rgba(0,242,234,0.3)"; }}
+                    onMouseLeave={(e) => { if (!isActive) e.currentTarget.style.borderColor = cell ? "rgba(255,255,255,0.1)" : "rgba(255,255,255,0.06)"; }}
+                  >
+                    {cell ? (
+                      <>
+                        {imgUrl && (
+                          <img src={imgUrl} alt={cell.giftName ?? ""} style={{ width: board.cellSize * 0.45, height: board.cellSize * 0.45, objectFit: "contain" }}
+                            onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = "none"; }} />
+                        )}
+                        <span style={{
+                          fontSize: Math.min(cell.fontSize, board.cellSize * 0.12),
+                          fontWeight: cell.fontWeight,
+                          color: cell.textColor,
+                          textAlign: "center", lineHeight: 1.2, padding: "0 4px",
+                          overflow: "hidden", wordBreak: "break-all",
+                          display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical",
+                        }}>
+                          {cell.title}
+                        </span>
+                        {cell.giftId != null && (
+                          <span style={{ fontSize: 9, color: "rgba(255,255,255,0.4)", position: "absolute", bottom: 3, right: 5 }}>
+                            ◈{TIKTOK_GIFTS.find((g) => g.id === cell.giftId)?.diamondCount ?? "?"}
+                          </span>
+                        )}
+                      </>
+                    ) : (
+                      <span style={{ fontSize: 20, opacity: 0.2 }}>+</span>
+                    )}
+                  </div>
+                );
+              })
+            )}
+          </div>
+
+          <div style={{ fontSize: 11, color: "var(--text-muted)" }}>
+            셀 클릭 → 선물 할당 / 다시 클릭 → 편집. 선물 수신 시 해당 셀 자동 하이라이트.
+          </div>
+        </div>
+      )}
+
+      {/* 선물 선택 모달 */}
+      {pickerCell && <GiftPicker onSelect={handleGiftPick} onClose={() => setPickerCell(null)} />}
+
+      {/* 셀 편집 모달 */}
+      {editCell && board && (
+        <div style={{ position: "fixed", inset: 0, zIndex: 999, background: "rgba(0,0,0,0.7)", display: "flex", alignItems: "center", justifyContent: "center" }} onClick={() => setEditCell(null)}>
+          <div style={{ background: "var(--surface)", border: "1px solid var(--border)", borderRadius: 12, padding: 20, width: 320, display: "flex", flexDirection: "column", gap: 12 }} onClick={(e) => e.stopPropagation()}>
+            <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+              <span style={{ fontSize: 14, fontWeight: 700, flex: 1 }}>셀 편집</span>
+              <button onClick={() => setEditCell(null)} style={{ background: "transparent", border: "none", color: "var(--text-muted)", cursor: "pointer", fontSize: 16 }}>✕</button>
+            </div>
+
+            {[
+              { label: "제목", type: "text" as const, key: "title" as const },
+            ].map(({ label, type, key }) => (
+              <div key={key}>
+                <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>{label}</div>
+                <input type={type} value={editCell[key] as string} onChange={(e) => setEditCell({ ...editCell, [key]: e.target.value })}
+                  style={{ ...inputStyle, width: "100%" }} />
+              </div>
+            ))}
+
+            <div style={{ display: "flex", gap: 12 }}>
+              <div style={{ flex: 1 }}>
+                <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>배경색</div>
+                <input type="color" value={editCell.backgroundColor} onChange={(e) => setEditCell({ ...editCell, backgroundColor: e.target.value })}
+                  style={{ width: "100%", height: 32, borderRadius: 5, border: "1px solid var(--border)", cursor: "pointer", background: "transparent" }} />
+              </div>
+              <div style={{ flex: 1 }}>
+                <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>글자색</div>
+                <input type="color" value={editCell.textColor} onChange={(e) => setEditCell({ ...editCell, textColor: e.target.value })}
+                  style={{ width: "100%", height: 32, borderRadius: 5, border: "1px solid var(--border)", cursor: "pointer", background: "transparent" }} />
+              </div>
+            </div>
+
+            <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+              <span style={{ fontSize: 11, color: "var(--text-muted)", minWidth: 48 }}>글자 크기</span>
+              <input type="range" min={8} max={40} value={editCell.fontSize} onChange={(e) => setEditCell({ ...editCell, fontSize: Number(e.target.value) })}
+                style={{ flex: 1, accentColor: "var(--primary)" }} />
+              <span style={{ fontSize: 11, color: "var(--text-dim)", minWidth: 28 }}>{editCell.fontSize}px</span>
+            </div>
+
+            <div style={{ display: "flex", gap: 8, marginTop: 4 }}>
+              <button
+                onClick={() => { upsertCell(board.id, editCell); setEditCell(null); }}
+                style={{ flex: 1, padding: "8px 0", background: "rgba(0,242,234,0.1)", border: "1px solid rgba(0,242,234,0.3)", borderRadius: 6, color: "var(--primary)", cursor: "pointer", fontSize: 12, fontWeight: 700 }}>
+                저장
+              </button>
+              <button
+                onClick={() => { if (editCell) { removeCell(board.id, editCell.id); setEditCell(null); } }}
+                style={{ padding: "8px 14px", background: "rgba(255,0,80,0.08)", border: "1px solid rgba(255,0,80,0.25)", borderRadius: 6, color: "var(--secondary)", cursor: "pointer", fontSize: 12 }}>
+                삭제
+              </button>
+              <button
+                onClick={() => { setPickerCell({ row: editCell.row, col: editCell.col }); removeCell(board.id, editCell.id); setEditCell(null); }}
+                style={{ padding: "8px 14px", background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: 6, color: "var(--text-muted)", cursor: "pointer", fontSize: 11 }}>
+                교체
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ── 메인 컴포넌트 ─────────────────────────────────────────────────────────────
+
+export function GiftBrowser(): React.ReactElement {
+  const [tab, setTab] = useState<"list" | "board">("list");
+
+  const tabBtn = (id: "list" | "board", label: string): React.ReactElement => (
+    <button onClick={() => setTab(id)} style={{
+      padding: "6px 16px", fontSize: 12, fontWeight: 700, borderRadius: 6, cursor: "pointer",
+      background: tab === id ? "rgba(0,242,234,0.12)" : "transparent",
+      border: `1px solid ${tab === id ? "rgba(0,242,234,0.4)" : "transparent"}`,
+      color: tab === id ? "var(--primary)" : "var(--text-muted)",
+    }}>{label}</button>
+  );
+
+  return (
+    <div style={{ display: "flex", flexDirection: "column", flex: 1, overflow: "hidden" }}>
+      {/* 탭 헤더 */}
+      <div style={{ padding: "10px 16px 0", borderBottom: "1px solid var(--border)", flexShrink: 0, display: "flex", alignItems: "center", gap: 4 }}>
+        <h1 style={{ fontSize: 15, fontWeight: 700, marginRight: 12 }}>선물 브라우저</h1>
+        {tabBtn("list", "선물 목록")}
+        {tabBtn("board", "🎛 메뉴판 설정")}
+      </div>
+
+      {tab === "list" ? <GiftListTab /> : <MenuBoardTab />}
     </div>
   );
 }
