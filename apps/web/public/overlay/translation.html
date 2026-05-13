@@ -50,10 +50,29 @@
                    "Noto Sans Thai", "Noto Sans TC", "Noto Sans SC", sans-serif;
       text-align: left;
     }
+
+    #mic-btn {
+      position: fixed; top: 50%; left: 50%; transform: translate(-50%,-50%);
+      padding: 14px 32px; background: rgba(0,242,234,0.15);
+      border: 1px solid rgba(0,242,234,0.5); border-radius: 10px;
+      color: #00F2EA; font-size: 15px; font-weight: 700;
+      font-family: sans-serif; cursor: pointer;
+      backdrop-filter: blur(6px); transition: background 0.2s;
+      z-index: 999;
+    }
+    #mic-btn:hover { background: rgba(0,242,234,0.28); }
+    #mic-btn.hidden { display: none; }
+    #mic-status {
+      position: fixed; bottom: 6px; right: 10px;
+      font-size: 11px; color: rgba(255,255,255,0.45);
+      font-family: sans-serif; pointer-events: none;
+    }
   </style>
 </head>
 <body>
   <div id="stack"></div>
+  <button id="mic-btn" onclick="startSTT()">🎤 음성 인식 시작</button>
+  <div id="mic-status"></div>
   <script>
     const params = new URLSearchParams(location.search);
     const room = params.get('room') || '';
