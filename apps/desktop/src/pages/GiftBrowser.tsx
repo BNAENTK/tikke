@@ -17,6 +17,10 @@ type TikkeWindow = {
       getUrls: () => Promise<Record<string, string>>;
     };
     clipboard?: { write: (text: string) => Promise<void> };
+    settings?: {
+      get: (key: string) => Promise<unknown>;
+      set: (key: string, value: unknown) => Promise<void>;
+    };
   };
 };
 
@@ -250,14 +254,77 @@ function MenuBoardTab(): React.ReactElement {
   const [overlayUrl, setOverlayUrl] = useState("");
   const [copyStatus, setCopyStatus] = useState<"idle" | "copied">("idle");
   const [syncStatus, setSyncStatus] = useState<"idle" | "synced">("idle");
+  const [importStatus, setImportStatus] = useState<"idle" | "ok" | "err">("idle");
   const runtimeImages = useGiftImageStore((s) => s.images);
   const events = useEventStore((s) => s.events);
   const activateGift = useMenuBoardStore((s) => s.activateGift);
 
+  // 오버레이 URL 로드
   useEffect(() => {
     const tikke = (window as unknown as TikkeWindow).tikke;
     tikke?.cloudOverlay?.getUrls().then((urls) => setOverlayUrl(urls["메뉴판"] ?? "")).catch(() => {});
   }, []);
+
+  // SQLite에서 메뉴판 데이터 로드 (최초 1회)
+  useEffect(() => {
+    const tikke = (window as unknown as TikkeWindow).tikke;
+    if (!tikke?.settings) return;
+    tikke.settings.get("menuBoardData").then((raw) => {
+      if (typeof raw !== "string" || !raw) return;
+      try {
+        const { boards: b, activeId: a } = JSON.parse(raw) as { boards: import("../stores/menuBoardStore").MenuBoard[]; activeId: string | null };
+        if (Array.isArray(b) && b.length > 0) {
+          useMenuBoardStore.setState({ boards: b, activeId: a ?? b[0]?.id ?? null });
+        }
+      } catch {}
+    }).catch(() => {});
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // boards 변경 시 SQLite 자동 저장
+  useEffect(() => {
+    const tikke = (window as unknown as TikkeWindow).tikke;
+    if (!tikke?.settings) return;
+    const { boards: b, activeId: a } = useMenuBoardStore.getState();
+    void tikke.settings.set("menuBoardData", JSON.stringify({ boards: b, activeId: a }));
+  }, [boards, activeId]);
+
+  // JSON 내보내기
+  function handleExport(): void {
+    const { boards: b } = useMenuBoardStore.getState();
+    const json = JSON.stringify({ version: 1, boards: b }, null, 2);
+    const blob = new Blob([json], { type: "application/json" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = `tikke-menuboard-${Date.now()}.json`;
+    a.click();
+    URL.revokeObjectURL(a.href);
+  }
+
+  // JSON 불러오기
+  function handleImport(): void {
+    const input = document.createElement("input");
+    input.type = "file";
+    input.accept = ".json";
+    input.onchange = () => {
+      const file = input.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const data = JSON.parse(reader.result as string) as { boards?: import("../stores/menuBoardStore").MenuBoard[] };
+          if (!Array.isArray(data.boards)) throw new Error("invalid");
+          useMenuBoardStore.setState({ boards: data.boards, activeId: data.boards[0]?.id ?? null });
+          setImportStatus("ok");
+          setTimeout(() => setImportStatus("idle"), 2000);
+        } catch {
+          setImportStatus("err");
+          setTimeout(() => setImportStatus("idle"), 2000);
+        }
+      };
+      reader.readAsText(file);
+    };
+    input.click();
+  }
 
   function handleCopy(): void {
     const tikke = (window as unknown as TikkeWindow).tikke;
@@ -341,6 +408,16 @@ function MenuBoardTab(): React.ReactElement {
             border: `1px solid ${copyStatus === "copied" ? "rgba(52,211,153,0.4)" : "rgba(0,242,234,0.3)"}`,
             color: copyStatus === "copied" ? "#34D399" : "var(--primary)",
           }}>{copyStatus === "copied" ? "✓ 복사됨" : "URL 복사"}</button>
+          <button onClick={handleExport} style={{
+            padding: "5px 12px", fontSize: 11, fontWeight: 700, borderRadius: 5, cursor: "pointer", whiteSpace: "nowrap",
+            background: "rgba(251,191,36,0.1)", border: "1px solid rgba(251,191,36,0.3)", color: "#FBBF24",
+          }}>⬇ 내보내기</button>
+          <button onClick={handleImport} style={{
+            padding: "5px 12px", fontSize: 11, fontWeight: 700, borderRadius: 5, cursor: "pointer", whiteSpace: "nowrap",
+            background: importStatus === "ok" ? "rgba(52,211,153,0.1)" : importStatus === "err" ? "rgba(255,0,80,0.1)" : "rgba(167,139,250,0.1)",
+            border: `1px solid ${importStatus === "ok" ? "rgba(52,211,153,0.4)" : importStatus === "err" ? "rgba(255,0,80,0.3)" : "rgba(167,139,250,0.3)"}`,
+            color: importStatus === "ok" ? "#34D399" : importStatus === "err" ? "var(--secondary)" : "#A78BFA",
+          }}>{importStatus === "ok" ? "✓ 불러옴" : importStatus === "err" ? "✕ 오류" : "⬆ 불러오기"}</button>
           <button onClick={handleSync} disabled={!getActive()} style={{
             padding: "5px 12px", fontSize: 11, fontWeight: 700, borderRadius: 5, cursor: getActive() ? "pointer" : "not-allowed", whiteSpace: "nowrap",
             background: syncStatus === "synced" ? "rgba(52,211,153,0.12)" : "rgba(167,139,250,0.1)",

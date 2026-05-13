@@ -119,6 +119,7 @@ export interface AppSettings {
   gtaOnGift: boolean;
   gtaOnSubscribe: boolean;
   gtaGiftMinDiamonds: number;
+  menuBoardData: string;
 }
 
 const DEFAULTS: AppSettings = {
@@ -216,6 +217,7 @@ const DEFAULTS: AppSettings = {
   gtaOnGift: true,
   gtaOnSubscribe: true,
   gtaGiftMinDiamonds: 0,
+  menuBoardData: "",
 
   overlayChatDurationMs: 0,
   overlayGiftDurationMs: 6000,
