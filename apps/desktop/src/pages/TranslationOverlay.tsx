@@ -323,6 +323,15 @@ export function TranslationOverlay(): React.ReactElement {
               >{copyStatus === "copied" ? "✓ 복사됨" : "복사"}</button>
             </div>
 
+            {overlayUrl && (
+              <button
+                onClick={() => void (window as unknown as TikkeWindow).tikke?.openExternal?.(overlayUrl)}
+                style={{ width: "100%", padding: "8px 0", background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: 7, color: "var(--text-muted)", fontWeight: 700, fontSize: 12, cursor: "pointer" }}
+              >
+                🌐 오버레이 미리보기 열기
+              </button>
+            )}
+
             {/* 앱 내 STT 버튼 */}
             <button
               onClick={toggleSTT}
