@@ -43,7 +43,9 @@ export class OverlayRoom implements DurableObject {
 
     if (url.pathname === "/broadcast" && request.method === "POST") {
       const { events } = await request.json<{ events: unknown[] }>();
-      this.broadcast(JSON.stringify({ type: "events", events }));
+      for (const event of events) {
+        this.broadcast(JSON.stringify(event));
+      }
       return new Response(JSON.stringify({ sent: this.state.getWebSockets().length }), { headers: { "Content-Type": "application/json" } });
     }
 
@@ -54,7 +56,12 @@ export class OverlayRoom implements DurableObject {
     if (typeof message === "string") {
       try {
         const parsed = JSON.parse(message) as { type?: string };
-        const allowed = new Set(["chat", "gift", "marquee", "fireworks", "clear", "video", "image"]);
+        const allowed = new Set([
+          "chat", "gift", "like", "follow", "member", "share", "subscribe",
+          "marquee", "fireworks", "clear", "video", "image",
+          "translation", "translation_config", "translation_stop", "translation_start",
+          "menu_board_sync",
+        ]);
         if (parsed.type && allowed.has(parsed.type)) {
           this.broadcastExcept(ws, message);
         }
