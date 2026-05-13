@@ -76,6 +76,7 @@
       bgOpacity: 50,
       displayTimeoutMs: defaultDuration,
     };
+    let currentStyle = { ...DEFAULT_STYLE, fontSizes: { ...DEFAULT_STYLE.fontSizes }, colors: { ...DEFAULT_STYLE.colors }, enabledLangs: { ...DEFAULT_STYLE.enabledLangs } };
 
     function esc(s) {
       return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
@@ -88,7 +89,8 @@
 
     function render(payload) {
       const subtitle = payload.subtitle ?? payload;
-      const style = payload.style ? { ...DEFAULT_STYLE, ...payload.style } : DEFAULT_STYLE;
+      const base = payload.style ? { ...currentStyle, ...payload.style } : currentStyle;
+      const style = base;
       const timeout = style.displayTimeoutMs ?? defaultDuration;
       const blur = style.shadowBlur ?? 6;
       const sc = style.shadowColor ?? '#000';
@@ -156,6 +158,18 @@
 
     function handleEvent(ev) {
       if (ev.type === 'translation' && ev.payload) render(ev.payload);
+      else if (ev.type === 'translation_config' && (ev.style || ev.payload)) {
+        const s = ev.style ?? ev.payload;
+        if (s.fontSizes) Object.assign(currentStyle.fontSizes, s.fontSizes);
+        if (s.colors) Object.assign(currentStyle.colors, s.colors);
+        if (s.enabledLangs) Object.assign(currentStyle.enabledLangs, s.enabledLangs);
+        if (s.showOriginal !== undefined) currentStyle.showOriginal = s.showOriginal;
+        if (s.strokeWidth !== undefined) currentStyle.strokeWidth = s.strokeWidth;
+        if (s.shadowBlur !== undefined) currentStyle.shadowBlur = s.shadowBlur;
+        if (s.shadowColor !== undefined) currentStyle.shadowColor = s.shadowColor;
+        if (s.bgOpacity !== undefined) currentStyle.bgOpacity = s.bgOpacity;
+        if (s.displayTimeoutMs !== undefined) currentStyle.displayTimeoutMs = s.displayTimeoutMs;
+      }
       else if (ev.type === 'clear') clearAll();
     }
 

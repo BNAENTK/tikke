@@ -43,9 +43,7 @@ export class OverlayRoom implements DurableObject {
 
     if (url.pathname === "/broadcast" && request.method === "POST") {
       const { events } = await request.json<{ events: unknown[] }>();
-      for (const event of events) {
-        this.broadcast(JSON.stringify(event));
-      }
+      this.broadcast(JSON.stringify({ type: "events", events }));
       return new Response(JSON.stringify({ sent: this.state.getWebSockets().length }), { headers: { "Content-Type": "application/json" } });
     }
 

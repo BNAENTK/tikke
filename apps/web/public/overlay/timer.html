@@ -125,9 +125,12 @@
       ws.onmessage = (e) => {
         try {
           if(e.data==="pong")return;
-          const msg = JSON.parse(e.data);
-          if (msg.type === 'timer_sync' && msg.payload) applyState(msg.payload);
-          else if (msg.type === 'clear') { state = null; if(timeEl) timeEl.textContent = ''; }
+          const d = JSON.parse(e.data);
+          const msgs = d.type === 'events' ? d.events : [d];
+          for (const msg of msgs) {
+            if (msg.type === 'timer_sync' && msg.payload) applyState(msg.payload);
+            else if (msg.type === 'clear') { state = null; if(timeEl) timeEl.textContent = ''; }
+          }
         } catch {}
       };
     }
