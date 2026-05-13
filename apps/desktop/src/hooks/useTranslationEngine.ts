@@ -169,6 +169,7 @@ export function useTranslationEngine(): {
             shadowColor: config.shadowColor,
             bgOpacity: config.bgOpacity,
             displayTimeoutMs: config.displayTimeoutMs,
+            textAlign: config.textAlign,
           },
         },
       });

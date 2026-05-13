@@ -158,7 +158,11 @@
         if (s.shadowColor !== undefined) currentStyle.shadowColor = s.shadowColor;
         if (s.bgOpacity !== undefined) currentStyle.bgOpacity = s.bgOpacity;
         if (s.displayTimeoutMs !== undefined) currentStyle.displayTimeoutMs = s.displayTimeoutMs;
-        if (s.textAlign !== undefined) { currentStyle.textAlign = s.textAlign; applyAlign(); }
+        if (s.textAlign !== undefined) currentStyle.textAlign = s.textAlign;
+        // 기존 카드 즉시 업데이트
+        const alpha = (currentStyle.bgOpacity ?? 50) / 100;
+        stack.querySelectorAll('.card').forEach(c => { c.style.background = `rgba(0,0,0,${alpha})`; });
+        applyAlign();
       } else if (ev.type === 'clear') {
         clearAll();
       }
