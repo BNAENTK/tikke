@@ -221,8 +221,8 @@ export function registerIpcHandlers(
     void cloudOverlayService.broadcastMessage(msg as OverlayMessage);
   });
 
-  // Forward translation_result from Chrome STT to cloud overlay (Cloudflare DO → TikTok LIVE Studio)
-  overlayServer.onClientMessage((raw) => {
+  // Forward translation_result from Chrome STT → local WS (LIVE Studio) + cloud WS
+  overlayServer.onClientMessage((raw, sender) => {
     const msg = raw as { type?: string; original?: string; translations?: Record<string, string> };
     if (msg.type !== "translation_result" || !msg.original) return;
     const s = getAllSettings();
@@ -263,10 +263,15 @@ export function registerIpcHandlers(
       bgOpacity:        Number(s.translationBgOpacity        ?? 50),
       displayTimeoutMs: Number(s.translationDisplayTimeoutMs ?? 10000),
     };
-    void cloudOverlayService.broadcastMessage({
+    const translationMsg = {
       type: "translation",
       payload: { subtitle: { original: msg.original, translations: msg.translations ?? {} }, style },
-    } as unknown as OverlayMessage);
+    } as unknown as OverlayMessage;
+
+    // Chrome(sender) 제외하고 나머지 local WS 클라이언트(LIVE Studio 등)에 전달
+    overlayServer.broadcastExcept(sender, translationMsg);
+    // 클라우드 WS로도 전달
+    void cloudOverlayService.broadcastMessage(translationMsg);
   });
 
   // Push current translation style config to every newly connected WS client

@@ -69,7 +69,7 @@ class OverlayServer {
   private wsPort = 18182;
   private overlaysDir = "";
   private connectHandlers: ((sendFn: (msg: OverlayMessage) => void) => void)[] = [];
-  private messageHandlers: ((msg: unknown) => void)[] = [];
+  private messageHandlers: ((msg: unknown, sender: WebSocket) => void)[] = [];
 
   private resolveOverlaysDir(): string {
     if (app.isPackaged) {
@@ -150,7 +150,7 @@ class OverlayServer {
           const msg = JSON.parse(data.toString()) as { type?: string; original?: string; translations?: unknown };
           // Call registered handlers (e.g. cloud relay in ipc.ts)
           for (const handler of this.messageHandlers) {
-            try { handler(msg); } catch {}
+            try { handler(msg, ws); } catch {}
           }
         } catch {}
       });
@@ -174,8 +174,19 @@ class OverlayServer {
     this.connectHandlers.push(handler);
   }
 
-  onClientMessage(handler: (msg: unknown) => void): void {
+  onClientMessage(handler: (msg: unknown, sender: WebSocket) => void): void {
     this.messageHandlers.push(handler);
+  }
+
+  broadcastExcept(exclude: WebSocket, msg: OverlayMessage): void {
+    if (this.clients.size === 0) return;
+    const json = JSON.stringify(msg);
+    for (const client of this.clients) {
+      if (client === exclude) continue;
+      try {
+        if (client.readyState === client.OPEN) client.send(json);
+      } catch {}
+    }
   }
 
   broadcast(msg: OverlayMessage): void {
