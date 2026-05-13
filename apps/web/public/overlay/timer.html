@@ -112,7 +112,21 @@
       if (!rafId) loop();
     }
 
-    // WebSocket (localhost)
+    function handleMsg(msg) {
+      if (msg.type === 'timer_sync' && msg.payload) applyState(msg.payload);
+      else if (msg.type === 'clear') { state = null; if(timeEl) timeEl.textContent = ''; }
+    }
+
+    // 로컬 WS — 앱과 같은 기기
+    function connectLocal() {
+      const lws = new WebSocket('ws://localhost:18182');
+      lws.onmessage = (e) => { try { const d = JSON.parse(e.data); (d.type==='events'?d.events:[d]).forEach(handleMsg); } catch {} };
+      lws.onclose = () => setTimeout(connectLocal, 2000);
+      lws.onerror = () => lws.close();
+    }
+    connectLocal();
+
+    // 클라우드 WS — Cloudflare Worker
     let ws, retryTimer;
     function connect() {
       clearTimeout(retryTimer);
@@ -126,11 +140,7 @@
         try {
           if(e.data==="pong")return;
           const d = JSON.parse(e.data);
-          const msgs = d.type === 'events' ? d.events : [d];
-          for (const msg of msgs) {
-            if (msg.type === 'timer_sync' && msg.payload) applyState(msg.payload);
-            else if (msg.type === 'clear') { state = null; if(timeEl) timeEl.textContent = ''; }
-          }
+          (d.type==='events'?d.events:[d]).forEach(handleMsg);
         } catch {}
       };
     }
