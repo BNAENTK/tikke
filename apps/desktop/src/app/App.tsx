@@ -12,6 +12,7 @@ import { BuildInfo } from "../pages/BuildInfo";
 import { Connection } from "../pages/Connection";
 import { ChatViewer } from "../pages/ChatViewer";
 import { GiftViewer } from "../pages/GiftViewer";
+import { GiftBrowser } from "../pages/GiftBrowser";
 import { AppSettings } from "../pages/AppSettings";
 import { TranslationOverlay } from "../pages/TranslationOverlay";
 import { DbMeter } from "../pages/DbMeter";
@@ -260,6 +261,7 @@ export function App(): React.ReactElement {
       case "eventlog": return <EventLog />;
       case "chat": return <ChatViewer />;
       case "gifts": return <GiftViewer />;
+      case "giftbrowser": return <GiftBrowser />;
       case "sounds": return <SoundLibrary />;
       case "tts": return <TTSSettings />;
       case "translation": return <TranslationOverlay />;

@@ -6,6 +6,7 @@ export type SidebarPage =
   | "eventlog"
   | "chat"
   | "gifts"
+  | "giftbrowser"
   | "sounds"
   | "tts"
   | "translation"
@@ -40,6 +41,7 @@ const NAV_SECTIONS: NavSection[] = [
       { id: "eventlog", label: "이벤트 로그", icon: "≡" },
       { id: "chat", label: "채팅", icon: "✦" },
       { id: "gifts", label: "선물", icon: "◈" },
+      { id: "giftbrowser", label: "선물 브라우저", icon: "🎁" },
     ],
   },
   {
