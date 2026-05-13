@@ -216,8 +216,9 @@ export function TranslationOverlay(): React.ReactElement {
           <div style={card}>
             <span style={label}>오버레이 URL</span>
             <p style={{ fontSize: 12, color: "var(--text-muted)", marginBottom: 12, lineHeight: 1.6 }}>
-              TikTok LIVE Studio → 레이어 추가 → 링크 소스에 아래 URL을 입력하세요.<br/>
-              <strong style={{ color: "var(--primary)" }}>Chrome 미리보기를 동시에 열어두면 실시간 자막이 전달됩니다.</strong>
+              1. 아래 URL을 <strong style={{ color: "var(--primary)" }}>Chrome에서 열고</strong> 음성 인식을 시작하세요.<br/>
+              2. 같은 URL을 LIVE Studio → 레이어 추가 → 링크 소스에 입력하세요.<br/>
+              <strong style={{ color: "#FBBF24" }}>Chrome과 LIVE Studio에 같은 URL을 사용해야 자막이 전달됩니다.</strong>
             </p>
 
             <div style={{ display: "flex", gap: 8, marginBottom: 10 }}>
@@ -241,17 +242,17 @@ export function TranslationOverlay(): React.ReactElement {
               >{copyStatus === "copied" ? "✓ 복사됨" : "복사"}</button>
             </div>
 
-            {overlayUrl && (
+            {cloudUrl && (
               <button
-                onClick={() => void (window as unknown as TikkeWindow).tikke?.openExternal?.(overlayUrl)}
+                onClick={() => void (window as unknown as TikkeWindow).tikke?.openExternal?.(cloudUrl)}
                 style={{
                   width: "100%", padding: "9px 0",
-                  background: "var(--surface-2)", border: "1px solid var(--border)",
-                  borderRadius: 7, color: "var(--text-muted)", fontWeight: 700, fontSize: 12,
+                  background: "rgba(0,242,234,0.06)", border: "1px solid rgba(0,242,234,0.2)",
+                  borderRadius: 7, color: "var(--primary)", fontWeight: 700, fontSize: 12,
                   cursor: "pointer",
                 }}
               >
-                🌐 Chrome으로 미리보기 열기
+                🌐 Chrome에서 열기 (STT 담당)
               </button>
             )}
           </div>
