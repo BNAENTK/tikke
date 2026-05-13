@@ -13,6 +13,9 @@ type TikkeWindow = {
       getUrls: () => Promise<Record<string, string>>;
       send: (msg: unknown) => Promise<unknown>;
     };
+    cloudOverlay?: {
+      getUrls: () => Promise<Record<string, string>>;
+    };
     clipboard?: { write: (text: string) => Promise<void> };
   };
 };
@@ -253,7 +256,7 @@ function MenuBoardTab(): React.ReactElement {
 
   useEffect(() => {
     const tikke = (window as unknown as TikkeWindow).tikke;
-    tikke?.overlay?.getUrls().then((urls) => setOverlayUrl(urls["menu-board"] ?? "")).catch(() => {});
+    tikke?.cloudOverlay?.getUrls().then((urls) => setOverlayUrl(urls["메뉴판"] ?? "")).catch(() => {});
   }, []);
 
   function handleCopy(): void {
