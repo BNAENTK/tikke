@@ -69,6 +69,7 @@ function sendStyleConfig(config: ReturnType<typeof useTranslationStore.getState>
       shadowColor: config.shadowColor,
       bgOpacity: config.bgOpacity,
       displayTimeoutMs: config.displayTimeoutMs,
+      textAlign: config.textAlign,
     },
   });
 }
@@ -390,6 +391,30 @@ export function TranslationOverlay(): React.ReactElement {
                 <span style={{ fontSize: 11, color: "var(--text-muted)", width: 50 }}>표시 시간</span>
                 <input type="range" min={3000} max={30000} step={1000} value={config.displayTimeoutMs} onChange={(e) => updateConfig({ displayTimeoutMs: Number(e.target.value) })} style={{ flex: 1, accentColor: "var(--primary)", height: 3 }} />
                 <span style={{ fontSize: 11, color: "var(--text-dim)", width: 32 }}>{config.displayTimeoutMs / 1000}s</span>
+              </div>
+              <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                <span style={{ fontSize: 11, color: "var(--text-muted)", width: 50 }}>정렬</span>
+                <div style={{ display: "flex", gap: 4 }}>
+                  {(["left", "center", "right"] as const).map((align) => {
+                    const icons = { left: "⬅ 좌측", center: "↔ 중앙", right: "우측 ➡" };
+                    const active = config.textAlign === align;
+                    return (
+                      <button
+                        key={align}
+                        onClick={() => updateConfig({ textAlign: align })}
+                        style={{
+                          padding: "5px 10px", fontSize: 11, fontWeight: 700,
+                          borderRadius: 6, cursor: "pointer",
+                          background: active ? "rgba(0,242,234,0.15)" : "var(--surface-2)",
+                          border: `1px solid ${active ? "rgba(0,242,234,0.5)" : "var(--border)"}`,
+                          color: active ? "var(--primary)" : "var(--text-muted)",
+                        }}
+                      >
+                        {icons[align]}
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
             </div>
           </div>

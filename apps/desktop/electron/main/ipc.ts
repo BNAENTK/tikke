@@ -631,9 +631,27 @@ async function synthesizeElevenLabs(r: SynthesizeRequest): Promise<{ audioBase64
   return { audioBase64: base64 };
 }
 
+const TIKTOK_SINGING_VOICES = [
+  "en_female_f08_salut_damour",
+  "en_male_m03_lobby",
+  "en_female_f08_warmy_breeze",
+  "en_male_m03_sunshine_soon",
+];
+
+const TIKTOK_VOICE_ALIAS: Record<string, string> = {
+  "en_random_singing": "", // resolved at runtime by resolveTikTokVoiceId
+};
+
+function resolveTikTokVoiceId(raw: string): string {
+  if (raw === "en_random_singing") {
+    return TIKTOK_SINGING_VOICES[Math.floor(Math.random() * TIKTOK_SINGING_VOICES.length)];
+  }
+  return TIKTOK_VOICE_ALIAS[raw] ?? raw;
+}
+
 async function synthesizeTikTok(r: SynthesizeRequest): Promise<{ audioBase64?: string; error?: string }> {
   if (!r.tiktokSessionId) return { error: "TikTok Session ID가 없습니다. 브라우저 쿠키에서 sessionid 값을 복사하세요." };
-  const voiceId = r.tiktokVoiceId ?? "kr_002";
+  const voiceId = resolveTikTokVoiceId(r.tiktokVoiceId ?? "default");
 
   // TikTok TTS는 요청당 최대 ~300자이므로 청크 분할 후 병합
   const chunks = chunkText(r.text, 280);

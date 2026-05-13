@@ -39,6 +39,7 @@ export interface TranslationConfig {
   shadowColor: string;
   bgOpacity: number;
   displayTimeoutMs: number;
+  textAlign: "left" | "center" | "right";
   libreUrl: string;
   papagoProxyUrl: string;
 }
@@ -74,6 +75,7 @@ export const DEFAULT_CONFIG: TranslationConfig = {
   shadowColor: "#000000",
   bgOpacity: 50,
   displayTimeoutMs: 10000,
+  textAlign: "left",
   libreUrl: "https://libretranslate.com",
   papagoProxyUrl: "",
 };

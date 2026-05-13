@@ -42,7 +42,40 @@ function applyProfanityFilter(text: string): string {
   return result;
 }
 
+function isUserAllowed(event: TikkeEvent, config: TTSConfig): boolean {
+  const e = event as unknown as Record<string, unknown>;
+  const raw = e["raw"] as Record<string, unknown> | undefined;
+  const user = e["user"] as Record<string, unknown> | undefined;
+  const uniqueId = String(user?.["uniqueId"] ?? "").toLowerCase();
+
+  // MVP users list takes priority when enabled
+  if (config.allowMvpUsers && config.mvpUsersList.trim()) {
+    const list = config.mvpUsersList.split(",").map((u) => u.trim().toLowerCase()).filter(Boolean);
+    if (list.includes(uniqueId)) return true;
+  }
+
+  const followRole = Number(raw?.["followRole"] ?? 0);
+  const isModerator = Boolean(raw?.["isModerator"]);
+  const isSubscriber = Boolean(raw?.["isSubscriber"]);
+  const topGifterRank = Number(raw?.["topGifterRank"] ?? 0);
+  const badgeLevel = Number(raw?.["badgeLevel"] ?? raw?.["teamMemberLevel"] ?? 0);
+
+  const isFollower = followRole >= 1;
+  const isNormal = !isFollower && !isModerator && !isSubscriber;
+
+  if (config.allowModerators && isModerator) return true;
+  if (config.allowSubscribers && isSubscriber) return true;
+  if (config.allowFollowers && isFollower) return true;
+  if (config.allowTeamMembers && badgeLevel >= config.teamMembersMinLevel) return true;
+  if (config.allowTopGifters && topGifterRank > 0 && topGifterRank <= config.topGiftersTopN) return true;
+  if (config.allowNormal && isNormal) return true;
+
+  return false;
+}
+
 function formatEventText(event: TikkeEvent, config: TTSConfig): string | null {
+  if (!isUserAllowed(event, config)) return null;
+
   const e = event as unknown as Record<string, unknown>;
   const nick = (e["user"] as Record<string, unknown> | undefined)?.["nickname"] as string | undefined
     ?? (e["user"] as Record<string, unknown> | undefined)?.["uniqueId"] as string | undefined
@@ -189,6 +222,16 @@ export function useTTSEngine(): void {
         giftMinDiamonds: Number(all["ttsGiftMinDiamonds"] ?? 0),
         maxTextLength: Number(all["ttsMaxTextLength"] ?? 100),
         profanityFilter: Boolean(all["ttsProfanityFilter"] ?? false),
+        allowNormal: Boolean(all["ttsAllowNormal"] ?? true),
+        allowFollowers: Boolean(all["ttsAllowFollowers"] ?? true),
+        allowSubscribers: Boolean(all["ttsAllowSubscribers"] ?? true),
+        allowModerators: Boolean(all["ttsAllowModerators"] ?? true),
+        allowTeamMembers: Boolean(all["ttsAllowTeamMembers"] ?? true),
+        teamMembersMinLevel: Number(all["ttsTeamMembersMinLevel"] ?? 1),
+        allowTopGifters: Boolean(all["ttsAllowTopGifters"] ?? true),
+        topGiftersTopN: Number(all["ttsTopGiftersTopN"] ?? 3),
+        allowMvpUsers: Boolean(all["ttsAllowMvpUsers"] ?? false),
+        mvpUsersList: String(all["ttsMvpUsersList"] ?? ""),
       });
       s.setLoaded(true);
     }).catch(() => {

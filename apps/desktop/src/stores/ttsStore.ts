@@ -35,6 +35,17 @@ export interface TTSConfig {
   giftMinDiamonds: number;
   maxTextLength: number;
   profanityFilter: boolean;
+  // Allowed Users
+  allowNormal: boolean;
+  allowFollowers: boolean;
+  allowSubscribers: boolean;
+  allowModerators: boolean;
+  allowTeamMembers: boolean;
+  teamMembersMinLevel: number;
+  allowTopGifters: boolean;
+  topGiftersTopN: number;
+  allowMvpUsers: boolean;
+  mvpUsersList: string;
 }
 
 export interface TTSQueueItem {
@@ -71,6 +82,16 @@ export const TTS_CONFIG_DEFAULTS: TTSConfig = {
   giftMinDiamonds: 0,
   maxTextLength: 100,
   profanityFilter: false,
+  allowNormal: true,
+  allowFollowers: true,
+  allowSubscribers: true,
+  allowModerators: true,
+  allowTeamMembers: true,
+  teamMembersMinLevel: 1,
+  allowTopGifters: true,
+  topGiftersTopN: 3,
+  allowMvpUsers: false,
+  mvpUsersList: "",
 };
 
 const MAX_QUEUE_SIZE = 30;

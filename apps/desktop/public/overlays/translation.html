@@ -7,7 +7,7 @@
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
     html, body { background: transparent !important; overflow: hidden; width: 100vw; height: 100vh; }
 
-    /* Slide stack container — left-aligned, bottom anchored */
+    /* Slide stack container — bottom anchored, alignment set via JS */
     #container {
       position: fixed;
       bottom: 5vh; left: 4vw; right: 4vw;
@@ -111,6 +111,7 @@
       shadowColor: '#000000',
       bgOpacity: 50,
       displayTimeoutMs: DEFAULT_TIMEOUT,
+      textAlign: 'left',
     };
 
     const FLAGS = { ko: '🇰🇷', en: '🇺🇸', ja: '🇯🇵', 'zh-CN': '🇨🇳', 'zh-TW': '🇹🇼', fr: '🇫🇷', ar: '🇸🇦', th: '🇹🇭' };
@@ -130,6 +131,16 @@
       el.style.background = `rgba(0,0,0,${alpha})`;
     }
 
+    function applyTextAlign() {
+      const align = style.textAlign ?? 'left';
+      const map = { left: 'flex-start', center: 'center', right: 'flex-end' };
+      container.style.alignItems = map[align] || 'flex-start';
+      // sync CSS text-align on all existing lines
+      container.querySelectorAll('.line, .interim-line').forEach(el => {
+        el.style.textAlign = align;
+      });
+    }
+
     function esc(s) {
       return String(s)
         .replace(/&/g,'&amp;').replace(/</g,'&lt;')
@@ -144,7 +155,8 @@
       const sc    = style.shadowColor ?? '#000';
       const shadow = blur > 0 ? `0 0 ${blur}px ${sc}, 1px 1px ${Math.ceil(blur/2)}px ${sc}` : 'none';
       const stroke = sw > 0 ? `${sw}px ${sc}` : '';
-      return `<div class="line" style="font-size:${sz}px;color:${color};text-shadow:${shadow};-webkit-text-stroke:${stroke}">` +
+      const ta = style.textAlign ?? 'left';
+      return `<div class="line" style="font-size:${sz}px;color:${color};text-shadow:${shadow};-webkit-text-stroke:${stroke};text-align:${ta}">` +
              `<span class="flag">${FLAGS[lang] ?? ''}</span>${esc(text)}</div>`;
     }
 
@@ -191,6 +203,7 @@
 
       // Append to container
       container.appendChild(item);
+      applyTextAlign();
 
       // Fade in (double rAF to ensure transition runs)
       requestAnimationFrame(() => requestAnimationFrame(() => { item.classList.add('visible'); }));
@@ -354,6 +367,7 @@
           const msg = JSON.parse(e.data);
           if (msg.type === 'translation_config' && (msg.style || msg.payload)) {
             style = { ...style, ...(msg.style ?? msg.payload) };
+            applyTextAlign();
           } else if (msg.type === 'translation' && msg.payload) {
             const sub = msg.payload.subtitle;
             if (msg.payload.style) style = { ...style, ...msg.payload.style };

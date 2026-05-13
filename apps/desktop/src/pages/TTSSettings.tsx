@@ -42,6 +42,16 @@ const CONFIG_KEY_MAP: Record<keyof TTSConfig, string> = {
   giftMinDiamonds: "ttsGiftMinDiamonds",
   maxTextLength: "ttsMaxTextLength",
   profanityFilter: "ttsProfanityFilter",
+  allowNormal: "ttsAllowNormal",
+  allowFollowers: "ttsAllowFollowers",
+  allowSubscribers: "ttsAllowSubscribers",
+  allowModerators: "ttsAllowModerators",
+  allowTeamMembers: "ttsAllowTeamMembers",
+  teamMembersMinLevel: "ttsTeamMembersMinLevel",
+  allowTopGifters: "ttsAllowTopGifters",
+  topGiftersTopN: "ttsTopGiftersTopN",
+  allowMvpUsers: "ttsAllowMvpUsers",
+  mvpUsersList: "ttsMvpUsersList",
 };
 
 const GOOGLE_VOICES: { name: string; label: string }[] = [
@@ -88,10 +98,9 @@ const TIKTOK_VOICES: { group: string; voices: { value: string; label: string }[]
     group: "영어 (캐릭터/특수)",
     voices: [
       { value: "en_male_funny", label: "en_male_funny — Funny Guy" },
-      { value: "en_female_emotional", label: "en_female_emotional — Emotional" },
+      { value: "en_female_emotional", label: "en_female_emotional — Peaceful" },
       { value: "en_male_narration", label: "en_male_narration — Narrator" },
       { value: "en_us_ghostface", label: "en_us_ghostface — Ghostface (Scream)" },
-      { value: "en_us_chewbacca", label: "en_us_chewbacca — Chewbacca" },
       { value: "en_us_c3po", label: "en_us_c3po — C-3PO" },
       { value: "en_us_stitch", label: "en_us_stitch — Stitch" },
       { value: "en_us_stormtrooper", label: "en_us_stormtrooper — Stormtrooper" },
@@ -101,10 +110,11 @@ const TIKTOK_VOICES: { group: string; voices: { value: string; label: string }[]
   {
     group: "노래",
     voices: [
-      { value: "en_female_f08_salut_damour", label: "Salut d'amour" },
-      { value: "en_male_m03_lobby", label: "Lobby" },
-      { value: "en_female_f08_warmy_breeze", label: "Warmy Breeze" },
-      { value: "en_male_m03_sunshine_soon", label: "Sunshine Soon" },
+      { value: "en_random_singing", label: "en_random_singing — 랜덤 노래" },
+      { value: "en_female_f08_salut_damour", label: "en_female_f08_salut_damour — Salut d'amour" },
+      { value: "en_male_m03_lobby", label: "en_male_m03_lobby — Lobby" },
+      { value: "en_female_f08_warmy_breeze", label: "en_female_f08_warmy_breeze — Warmy Breeze" },
+      { value: "en_male_m03_sunshine_soon", label: "en_male_m03_sunshine_soon — Sunshine Soon" },
     ],
   },
   {
@@ -119,13 +129,16 @@ const TIKTOK_VOICES: { group: string; voices: { value: string; label: string }[]
   {
     group: "기타 언어",
     voices: [
-      { value: "fr_001", label: "fr_001 — 프랑스어 여성" },
-      { value: "fr_002", label: "fr_002 — 프랑스어 남성" },
+      { value: "fr_001", label: "fr_001 — 프랑스어 남성 1" },
+      { value: "fr_002", label: "fr_002 — 프랑스어 남성 2" },
       { value: "de_001", label: "de_001 — 독일어 여성" },
       { value: "de_002", label: "de_002 — 독일어 남성" },
-      { value: "es_002", label: "es_002 — 스페인어" },
-      { value: "es_mx_002", label: "es_mx_002 — 멕시코 스페인어" },
-      { value: "id_001", label: "id_001 — 인도네시아어" },
+      { value: "es_002", label: "es_002 — 스페인어 남성" },
+      { value: "es_mx_002", label: "es_mx_002 — 멕시코 스페인어 남성" },
+      { value: "br_003", label: "br_003 — 포르투갈어 BR 여성 1" },
+      { value: "br_004", label: "br_004 — 포르투갈어 BR 여성 2" },
+      { value: "br_005", label: "br_005 — 포르투갈어 BR 남성" },
+      { value: "id_001", label: "id_001 — 인도네시아어 여성" },
     ],
   },
 ];
@@ -753,6 +766,56 @@ export function TTSSettings(): React.ReactElement {
         {testError && (
           <div style={{ fontSize: 11, color: "#f87171", padding: "5px 10px", background: "rgba(248,113,113,0.08)", border: "1px solid rgba(248,113,113,0.2)", borderRadius: 5 }}>
             {testError}
+          </div>
+        )}
+      </div>
+
+      {/* Allowed Users */}
+      {sectionTitle("허용된 사용자 (Allowed Users)")}
+      <Toggle label="일반 시청자 (Normal)" value={config.allowNormal} onChange={(v) => void update("allowNormal", v)} description="팔로우/구독 없는 일반 시청자" />
+      <Toggle label="팔로워 (Followers)" value={config.allowFollowers} onChange={(v) => void update("allowFollowers", v)} />
+      <Toggle label="구독자 (Subscribers)" value={config.allowSubscribers} onChange={(v) => void update("allowSubscribers", v)} />
+      <Toggle label="모더레이터 (Moderators)" value={config.allowModerators} onChange={(v) => void update("allowModerators", v)} />
+      <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+        <Toggle label="팀 멤버 (Team Members)" value={config.allowTeamMembers} onChange={(v) => void update("allowTeamMembers", v)} />
+        {config.allowTeamMembers && (
+          <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "8px 14px", background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: 8, marginLeft: 12 }}>
+            <span style={{ fontSize: 12, color: "var(--text-muted)", flex: 1 }}>Min. Level</span>
+            <input
+              type="number" min={1} max={99}
+              value={config.teamMembersMinLevel}
+              onChange={(e) => void update("teamMembersMinLevel", parseInt(e.target.value, 10) || 1)}
+              style={{ ...inputStyle, width: 60, textAlign: "center" }}
+            />
+          </div>
+        )}
+      </div>
+      <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+        <Toggle label="상위 선물러 (Top Gifters)" value={config.allowTopGifters} onChange={(v) => void update("allowTopGifters", v)} />
+        {config.allowTopGifters && (
+          <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "8px 14px", background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: 8, marginLeft: 12 }}>
+            <span style={{ fontSize: 12, color: "var(--text-muted)", flex: 1 }}>Top N</span>
+            <input
+              type="number" min={1} max={100}
+              value={config.topGiftersTopN}
+              onChange={(e) => void update("topGiftersTopN", parseInt(e.target.value, 10) || 3)}
+              style={{ ...inputStyle, width: 60, textAlign: "center" }}
+            />
+          </div>
+        )}
+      </div>
+      <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+        <Toggle label="MVP 사용자 (MVP Users)" value={config.allowMvpUsers} onChange={(v) => void update("allowMvpUsers", v)} description="목록에 있는 사용자만 허용" />
+        {config.allowMvpUsers && (
+          <div style={{ padding: "10px 14px", background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: 8, marginLeft: 12 }}>
+            <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 6 }}>사용자 목록 (쉼표로 구분, @없이 uniqueId 입력)</div>
+            <textarea
+              value={config.mvpUsersList}
+              onChange={(e) => void update("mvpUsersList", e.target.value)}
+              placeholder="user1, user2, user3"
+              rows={3}
+              style={{ ...inputStyle, width: "100%", resize: "vertical", fontFamily: "monospace" }}
+            />
           </div>
         )}
       </div>
