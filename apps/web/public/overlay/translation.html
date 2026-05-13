@@ -157,8 +157,12 @@
     }
 
     function handleEvent(ev) {
-      if (ev.type === 'translation' && ev.payload) render(ev.payload);
-      else if (ev.type === 'translation_config' && (ev.style || ev.payload)) {
+      if (ev.type === 'translation' && ev.payload) {
+        render(ev.payload);
+      } else if (ev.type === 'translation_result' && ev.original) {
+        // browser STT 결과 직접 수신 (다른 클라이언트에서 relay된 경우)
+        render({ subtitle: { original: ev.original, translations: ev.translations || {} } });
+      } else if (ev.type === 'translation_config' && (ev.style || ev.payload)) {
         const s = ev.style ?? ev.payload;
         if (s.fontSizes) Object.assign(currentStyle.fontSizes, s.fontSizes);
         if (s.colors) Object.assign(currentStyle.colors, s.colors);
@@ -169,8 +173,9 @@
         if (s.shadowColor !== undefined) currentStyle.shadowColor = s.shadowColor;
         if (s.bgOpacity !== undefined) currentStyle.bgOpacity = s.bgOpacity;
         if (s.displayTimeoutMs !== undefined) currentStyle.displayTimeoutMs = s.displayTimeoutMs;
+      } else if (ev.type === 'clear') {
+        clearAll();
       }
-      else if (ev.type === 'clear') clearAll();
     }
 
     // 로컬 WS — 앱과 같은 기기에서 실시간 데이터 수신
@@ -194,7 +199,14 @@
         pingTimer = setInterval(() => { if (ws.readyState === 1) ws.send('{"type":"ping"}'); }, 25000);
       };
       ws.onmessage = e => {
-        try { const d = JSON.parse(e.data); if (d.type === 'events') d.events.forEach(handleEvent); } catch {}
+        try {
+          const d = JSON.parse(e.data);
+          if (d.type === 'events' && Array.isArray(d.events)) {
+            d.events.forEach(handleEvent);
+          } else {
+            handleEvent(d);
+          }
+        } catch {}
       };
       ws.onclose = () => { clearInterval(pingTimer); setTimeout(connect, 3000); };
       ws.onerror = () => ws.close();
