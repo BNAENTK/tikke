@@ -104,6 +104,10 @@ export function DbMeter(): React.ReactElement {
     save("dbMeterAlarmVolume", v);
   }
 
+  function toggleAlarmPaused(): void {
+    store.setAlarmPaused(!store.alarmPaused);
+  }
+
   function testAlarmSound(): void {
     if (store.alarmSoundId === "default") {
       const ctx = new AudioContext();
@@ -327,22 +331,41 @@ export function DbMeter(): React.ReactElement {
 
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", paddingBottom: 10, marginBottom: 10, borderBottom: "1px solid var(--border)" }}>
               <span style={{ fontSize: 13 }}>알람 활성화</span>
-              <button
-                onClick={() => setAlarmEnabled(!store.alarmEnabled)}
-                style={{
-                  width: 40, height: 22, borderRadius: 11, border: "none", cursor: "pointer",
-                  background: store.alarmEnabled ? "var(--primary)" : "var(--border)",
-                  position: "relative", transition: "background 0.2s",
-                }}
-              >
-                <div style={{
-                  position: "absolute", top: 3,
-                  left: store.alarmEnabled ? 21 : 3,
-                  width: 16, height: 16, borderRadius: "50%",
-                  background: store.alarmEnabled ? "#000" : "var(--text-muted)",
-                  transition: "left 0.2s",
-                }} />
-              </button>
+              <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                {store.alarmEnabled && (
+                  <button
+                    onClick={toggleAlarmPaused}
+                    title={store.alarmPaused ? "알람 재개" : "알람 일시 정지"}
+                    style={{
+                      padding: "3px 10px", fontSize: 11, fontWeight: 700, cursor: "pointer",
+                      borderRadius: 6, border: "none",
+                      background: store.alarmPaused
+                        ? "rgba(250,204,21,0.2)"
+                        : "rgba(255,255,255,0.07)",
+                      color: store.alarmPaused ? "#facc15" : "var(--text-muted)",
+                      transition: "background 0.15s, color 0.15s",
+                    }}
+                  >
+                    {store.alarmPaused ? "⏸ 정지 중" : "⏸ 일시 정지"}
+                  </button>
+                )}
+                <button
+                  onClick={() => setAlarmEnabled(!store.alarmEnabled)}
+                  style={{
+                    width: 40, height: 22, borderRadius: 11, border: "none", cursor: "pointer",
+                    background: store.alarmEnabled ? "var(--primary)" : "var(--border)",
+                    position: "relative", transition: "background 0.2s",
+                  }}
+                >
+                  <div style={{
+                    position: "absolute", top: 3,
+                    left: store.alarmEnabled ? 21 : 3,
+                    width: 16, height: 16, borderRadius: "50%",
+                    background: store.alarmEnabled ? "#000" : "var(--text-muted)",
+                    transition: "left 0.2s",
+                  }} />
+                </button>
+              </div>
             </div>
 
             <div style={{ marginBottom: 12 }}>

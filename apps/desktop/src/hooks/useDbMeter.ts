@@ -165,7 +165,7 @@ export function useDbMeter(): void {
         // 알람
         const st = useDbMeterStore.getState();
         const now = Date.now();
-        if (st.alarmEnabled && isFinite(db) && db >= st.threshold &&
+        if (st.alarmEnabled && !st.alarmPaused && isFinite(db) && db >= st.threshold &&
             now - lastAlarmRef.current > st.alarmCooldownMs) {
           lastAlarmRef.current = now;
           useDbMeterStore.setState({ alarming: true });
