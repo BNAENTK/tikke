@@ -88,6 +88,7 @@ export function TranslationOverlay(): React.ReactElement {
   const [diagResult, setDiagResult] = useState<{ step: string; ok: boolean; msg: string }[]>([]);
   const [diagRunning,setDiagRunning]= useState(false);
   const [saveStatus, setSaveStatus] = useState<"idle" | "saving" | "saved">("idle");
+  const [copyStatus, setCopyStatus] = useState<"idle" | "copied">("idle");
 
   useEffect(() => {
     const tikke = (window as unknown as TikkeWindow).tikke;
@@ -222,10 +223,22 @@ export function TranslationOverlay(): React.ReactElement {
             <div style={{ display: "flex", gap: 8, marginBottom: 10 }}>
               <input readOnly value={cloudUrl} style={{ ...inputStyle, fontFamily: "monospace", fontSize: 11 }} />
               <button
-                onClick={() => void (window as unknown as TikkeWindow).tikke?.clipboard?.write(cloudUrl)}
+                onClick={() => {
+                  void (window as unknown as TikkeWindow).tikke?.clipboard?.write(cloudUrl).then(() => {
+                    setCopyStatus("copied");
+                    setTimeout(() => setCopyStatus("idle"), 2000);
+                  });
+                }}
                 disabled={!cloudUrl}
-                style={{ padding: "8px 14px", background: "rgba(0,242,234,0.12)", border: "1px solid rgba(0,242,234,0.3)", borderRadius: 7, color: "var(--primary)", fontSize: 12, fontWeight: 700, cursor: cloudUrl ? "pointer" : "not-allowed", whiteSpace: "nowrap" }}
-              >복사</button>
+                style={{
+                  padding: "8px 14px", whiteSpace: "nowrap",
+                  background: copyStatus === "copied" ? "rgba(52,211,153,0.12)" : "rgba(0,242,234,0.12)",
+                  border: `1px solid ${copyStatus === "copied" ? "rgba(52,211,153,0.4)" : "rgba(0,242,234,0.3)"}`,
+                  borderRadius: 7,
+                  color: copyStatus === "copied" ? "#34D399" : "var(--primary)",
+                  fontSize: 12, fontWeight: 700, cursor: cloudUrl ? "pointer" : "not-allowed",
+                }}
+              >{copyStatus === "copied" ? "✓ 복사됨" : "복사"}</button>
             </div>
 
             {overlayUrl && (

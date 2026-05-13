@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { useEventStore } from "../stores/eventStore";
 import type { GiftEvent } from "@tikke/shared";
+import { TIKTOK_GIFT_IMAGES } from "../data/tiktokGiftImages";
 
 function formatTime(ts: number): string {
   const d = new Date(ts);
@@ -140,8 +141,22 @@ export function GiftViewer(): React.ReactElement {
                   flexShrink: 0,
                   display: "flex", alignItems: "center", justifyContent: "center",
                   fontSize: 18,
+                  overflow: "hidden",
                 }}>
-                  🎁
+                  {(() => {
+                    const raw = e.raw as Record<string, unknown> | undefined;
+                    const imgUrl =
+                      (raw?.giftPictureUrl as string | undefined) ??
+                      (e.giftId != null ? TIKTOK_GIFT_IMAGES.get(e.giftId) : undefined);
+                    return imgUrl ? (
+                      <img
+                        src={imgUrl}
+                        alt={e.giftName ?? ""}
+                        style={{ width: 30, height: 30, objectFit: "contain" }}
+                        onError={(ev) => { (ev.currentTarget as HTMLImageElement).style.display = "none"; }}
+                      />
+                    ) : "🎁";
+                  })()}
                 </div>
 
                 <div style={{ flex: 1, minWidth: 0 }}>
