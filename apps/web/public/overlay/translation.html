@@ -1,217 +1,325 @@
 <!DOCTYPE html>
 <html lang="ko">
 <head>
-  <meta charset="UTF-8"/>
-  <meta name="viewport" content="width=device-width,initial-scale=1"/>
+  <meta charset="UTF-8" />
   <title>Tikke Translation Overlay</title>
   <style>
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
     html, body { background: transparent !important; overflow: hidden; width: 100vw; height: 100vh; }
 
-    #stack {
+    #container {
       position: fixed;
-      bottom: 5vh; left: 4vw;
+      bottom: 5vh; left: 4vw; right: 4vw;
       display: flex;
       flex-direction: column;
-      justify-content: flex-end;
-      gap: 10px;
-      max-width: 52vw;
-      max-height: 90vh;
-      overflow: hidden;
+      align-items: flex-start;
+      gap: 8px;
       pointer-events: none;
     }
 
-    .card {
+    .subtitle-item {
       display: flex;
       flex-direction: column;
-      gap: 6px;
-      padding: 12px 18px;
+      gap: 5px;
+      padding: 12px 20px;
       background: rgba(0,0,0,0.50);
       border-radius: 10px;
       backdrop-filter: blur(4px);
       -webkit-backdrop-filter: blur(4px);
-      opacity: 1;
-      transform: translateY(0);
-      animation: slideUp 0.35s cubic-bezier(0.25, 0.46, 0.45, 0.94);
-      transition: opacity 1.2s ease;
+      max-width: 92vw;
+      text-align: left;
+      opacity: 0;
+      transform: translateY(-18px);
+      transition: opacity 0.4s ease, transform 0.4s ease;
     }
-    .card.fading { opacity: 0; }
-
-    @keyframes slideUp {
-      from { opacity: 0; transform: translateY(18px); }
-      to   { opacity: 1; transform: translateY(0); }
-    }
+    .subtitle-item.visible { opacity: 1; transform: translateY(0); }
+    .subtitle-item.fading  { opacity: 0; transform: translateY(0); transition: opacity 0.5s ease; }
+    .subtitle-item.age-1 { opacity: 0.75; }
+    .subtitle-item.age-2 { opacity: 0.50; }
 
     .line {
       font-weight: 700;
-      line-height: 1.4;
-      font-family: -apple-system, "Noto Sans KR", "Malgun Gothic", sans-serif;
+      line-height: 1.45;
+      font-family: -apple-system, "Noto Sans KR", "Malgun Gothic", "Noto Sans Arabic",
+                   "Noto Sans Thai", "Noto Sans TC", "Noto Sans SC", sans-serif;
+      text-align: left;
     }
-    .line[dir="rtl"] { text-align: right; }
+    .flag { font-size: 0.65em; opacity: 0.7; margin-right: 4px; }
+    .interim-line {
+      font-style: italic; opacity: 0.55; font-size: 14px;
+      font-family: -apple-system, "Malgun Gothic", sans-serif;
+      text-align: left;
+    }
+
+    #statusbar {
+      position: fixed; bottom: 8px; right: 10px;
+      display: flex; align-items: center; gap: 6px;
+      font-size: 11px; color: rgba(255,255,255,0.5);
+      font-family: sans-serif; pointer-events: none;
+    }
+    .dot { width: 7px; height: 7px; border-radius: 50%; background: #555; transition: background 0.3s; }
+    .dot.on  { background: #34D399; box-shadow: 0 0 6px #34D399; }
+    #mic-dot { display: none; }
+    #mic-dot.on { display: inline-block; background: #60A5FA; box-shadow: 0 0 6px #60A5FA; }
+
+    #start-btn {
+      position: fixed; top: 50%; left: 50%; transform: translate(-50%,-50%);
+      padding: 12px 28px; background: rgba(0,242,234,0.15);
+      border: 1px solid rgba(0,242,234,0.4); border-radius: 8px;
+      color: #00F2EA; font-size: 14px; font-weight: 700;
+      font-family: sans-serif; cursor: pointer;
+      backdrop-filter: blur(4px);
+    }
+    #start-btn:hover { background: rgba(0,242,234,0.25); }
+    #start-btn.hidden { display: none; }
   </style>
 </head>
 <body>
-  <div id="stack"></div>
+  <div id="statusbar">
+    <div class="dot" id="ws-dot" title="Cloud WS"></div>
+    <div class="dot" id="mic-dot" title="마이크"></div>
+    <span id="status-text"></span>
+  </div>
+  <div id="container"></div>
+  <button id="start-btn" onclick="startRecognition()">▶ 음성 인식 시작</button>
+
   <script>
-    const params = new URLSearchParams(location.search);
-    const room = params.get('room') || '';
-    const defaultDuration = parseInt(params.get('duration') || '15000', 10);
+    const P = new URLSearchParams(location.search);
+    const room         = P.get('room') || '';
+    const AUTO_START   = P.get('autoStart') !== 'false';
+    const STT_ENABLED  = P.get('stt') !== 'false';
+    const DEFAULT_TIMEOUT = parseInt(P.get('duration') || '10000', 10);
     const WORKER = 'wss://tikke-worker.logoros11.workers.dev';
 
-    const FLAGS = {
-      ko: '🇰🇷', en: '🇺🇸', ja: '🇯🇵',
-      'zh-CN': '🇨🇳', 'zh-TW': '🇹🇼',
-      fr: '🇫🇷', ar: '🇸🇦', th: '🇹🇭',
-    };
-    const LANG_ORDER = ['en', 'ja', 'zh-CN', 'zh-TW', 'fr', 'ar', 'th'];
-    const MAX_CARDS = 5;
-    const FADE_MS = 1200;
-
-    const DEFAULT_STYLE = {
+    let style = {
       showOriginal: true,
       enabledLangs: { en: true, ja: true, 'zh-CN': true, 'zh-TW': false, fr: false, ar: false, th: false },
-      fontSizes: { ko: 28, en: 24, ja: 22, 'zh-CN': 22, 'zh-TW': 22, fr: 24, ar: 24, th: 22 },
-      colors: { ko: '#FFFFFF', en: '#A7F3D0', ja: '#BAE6FD', 'zh-CN': '#FDE68A', 'zh-TW': '#FCD34D', fr: '#C4B5FD', ar: '#FCA5A5', th: '#86EFAC' },
-      strokeWidth: 2, shadowBlur: 6, shadowColor: '#000',
-      bgOpacity: 50,
-      displayTimeoutMs: defaultDuration,
+      fontSizes:    { ko: 28, en: 24, ja: 22, 'zh-CN': 22, 'zh-TW': 22, fr: 24, ar: 24, th: 22 },
+      colors:       { ko: '#FFFFFF', en: '#A7F3D0', ja: '#BAE6FD', 'zh-CN': '#FDE68A', 'zh-TW': '#FCD34D', fr: '#C4B5FD', ar: '#FCA5A5', th: '#86EFAC' },
+      strokeWidth: 2, shadowBlur: 6, shadowColor: '#000000',
+      bgOpacity: 50, displayTimeoutMs: DEFAULT_TIMEOUT, textAlign: 'left',
     };
-    let currentStyle = { ...DEFAULT_STYLE, fontSizes: { ...DEFAULT_STYLE.fontSizes }, colors: { ...DEFAULT_STYLE.colors }, enabledLangs: { ...DEFAULT_STYLE.enabledLangs } };
 
+    const FLAGS = { ko: '🇰🇷', en: '🇺🇸', ja: '🇯🇵', 'zh-CN': '🇨🇳', 'zh-TW': '🇹🇼', fr: '🇫🇷', ar: '🇸🇦', th: '🇹🇭' };
+    const LANG_ORDER = ['ko', 'en', 'ja', 'zh-CN', 'zh-TW', 'fr', 'ar', 'th'];
+
+    const container = document.getElementById('container');
+    const wsDot     = document.getElementById('ws-dot');
+    const micDot    = document.getElementById('mic-dot');
+    const statusTx  = document.getElementById('status-text');
+
+    const MAX_SLIDES = 3;
+    let slides = [];
+
+    function applyBgOpacity(el) {
+      el.style.background = `rgba(0,0,0,${(style.bgOpacity ?? 50) / 100})`;
+    }
+    function applyTextAlign() {
+      const map = { left: 'flex-start', center: 'center', right: 'flex-end' };
+      container.style.alignItems = map[style.textAlign] || 'flex-start';
+      container.querySelectorAll('.line, .interim-line').forEach(el => {
+        el.style.textAlign = style.textAlign || 'left';
+      });
+    }
     function esc(s) {
       return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
     }
-
-    function removeCard(card) {
-      card.classList.add('fading');
-      setTimeout(() => { if (card.parentNode) card.parentNode.removeChild(card); }, FADE_MS);
-    }
-
-    function render(payload) {
-      const subtitle = payload.subtitle ?? payload;
-      const base = payload.style ? { ...currentStyle, ...payload.style } : currentStyle;
-      const style = base;
-      const timeout = style.displayTimeoutMs ?? defaultDuration;
+    function makeLineHtml(lang, text) {
+      const sz = style.fontSizes?.[lang] ?? 24;
+      const color = style.colors?.[lang] ?? '#fff';
       const blur = style.shadowBlur ?? 6;
+      const sw = style.strokeWidth ?? 2;
       const sc = style.shadowColor ?? '#000';
-      const alpha = (style.bgOpacity ?? 50) / 100;
-
-      const card = document.createElement('div');
-      card.className = 'card';
-      card.style.background = `rgba(0,0,0,${alpha})`;
-
-      // 한국어 원본
-      if (style.showOriginal && subtitle.original) {
-        const el = document.createElement('div');
-        el.className = 'line';
-        el.innerHTML = `<span style="font-size:0.65em;opacity:0.7">${FLAGS.ko}</span> ${esc(subtitle.original)}`;
-        const sz = style.fontSizes?.ko ?? 28;
-        const color = style.colors?.ko ?? '#fff';
-        el.style.cssText = `font-size:${sz}px;color:${color};font-weight:700;line-height:1.4;` +
-          `font-family:-apple-system,"Noto Sans KR","Malgun Gothic",sans-serif;` +
-          `text-shadow:${blur > 0 ? `0 0 ${blur}px ${sc},1px 1px ${Math.ceil(blur/2)}px ${sc}` : 'none'};` +
-          `${style.strokeWidth > 0 ? `-webkit-text-stroke:${style.strokeWidth}px ${sc};` : ''}`;
-        card.appendChild(el);
+      const shadow = blur > 0 ? `0 0 ${blur}px ${sc}, 1px 1px ${Math.ceil(blur/2)}px ${sc}` : 'none';
+      const stroke = sw > 0 ? `${sw}px ${sc}` : '';
+      const ta = style.textAlign ?? 'left';
+      return `<div class="line" style="font-size:${sz}px;color:${color};text-shadow:${shadow};-webkit-text-stroke:${stroke};text-align:${ta}">` +
+             `<span class="flag">${FLAGS[lang] ?? ''}</span>${esc(text)}</div>`;
+    }
+    function updateAgeClasses() {
+      const n = slides.length;
+      slides.forEach((s, i) => {
+        s.el.classList.remove('age-1', 'age-2');
+        const age = n - 1 - i;
+        if (age === 1) s.el.classList.add('age-1');
+        if (age >= 2)  s.el.classList.add('age-2');
+      });
+    }
+    function removeSlide(id) {
+      const idx = slides.findIndex(s => s.id === id);
+      if (idx === -1) return;
+      const s = slides[idx];
+      s.el.classList.remove('visible');
+      s.el.classList.add('fading');
+      setTimeout(() => s.el.remove(), 420);
+      slides.splice(idx, 1);
+      updateAgeClasses();
+    }
+    function showSubtitle(original, translations) {
+      const id = Date.now() + Math.random();
+      const item = document.createElement('div');
+      item.className = 'subtitle-item';
+      applyBgOpacity(item);
+      let html = '';
+      if (style.showOriginal && original) html += makeLineHtml('ko', original);
+      for (const lang of LANG_ORDER.slice(1)) {
+        if (translations?.[lang] && style.enabledLangs?.[lang] !== false)
+          html += makeLineHtml(lang, translations[lang]);
       }
-
-      // 번역 언어들
-      for (const lang of LANG_ORDER) {
-        const enabled = style.enabledLangs?.[lang] ?? false;
-        const text = subtitle.translations?.[lang];
-        if (!enabled || !text) continue;
-
-        const el = document.createElement('div');
-        el.className = 'line';
-        if (lang === 'ar') el.dir = 'rtl';
-        el.innerHTML = `<span style="font-size:0.65em;opacity:0.7">${FLAGS[lang]}</span> ${esc(text)}`;
-        const sz = style.fontSizes?.[lang] ?? 24;
-        const color = style.colors?.[lang] ?? '#fff';
-        const ls = (lang === 'ja' || lang === 'zh-CN' || lang === 'zh-TW') ? '0.04em' : 'normal';
-        el.style.cssText = `font-size:${sz}px;color:${color};font-weight:700;line-height:1.4;` +
-          `font-family:-apple-system,"Noto Sans KR","Malgun Gothic",sans-serif;` +
-          `letter-spacing:${ls};` +
-          `text-shadow:${blur > 0 ? `0 0 ${blur}px ${sc},1px 1px ${Math.ceil(blur/2)}px ${sc}` : 'none'};` +
-          `${style.strokeWidth > 0 ? `-webkit-text-stroke:${style.strokeWidth}px ${sc};` : ''}` +
-          `${lang === 'ar' ? 'text-align:right;' : ''}`;
-        card.appendChild(el);
+      if (!html) return;
+      item.innerHTML = html;
+      container.appendChild(item);
+      applyTextAlign();
+      requestAnimationFrame(() => requestAnimationFrame(() => item.classList.add('visible')));
+      const entry = { id, el: item, timer: null };
+      slides.push(entry);
+      updateAgeClasses();
+      while (slides.length > MAX_SLIDES) {
+        const old = slides.shift();
+        clearTimeout(old.timer);
+        removeSlide(old.id);
       }
-
-      // 내용이 없으면 카드 추가하지 않음
-      if (card.children.length === 0) return;
-
-      const stack = document.getElementById('stack');
-      stack.appendChild(card);
-
-      // 최대 카드 수 초과 시 가장 오래된 카드(시각적으로 맨 위) 페이드아웃
-      while (stack.children.length > MAX_CARDS) {
-        removeCard(stack.firstChild);
-      }
-
-      // 표시 시간 후 페이드아웃
-      setTimeout(() => removeCard(card), timeout);
+      entry.timer = setTimeout(() => removeSlide(id), style.displayTimeoutMs ?? DEFAULT_TIMEOUT);
+    }
+    function clearSubtitles() {
+      slides.forEach(s => { clearTimeout(s.timer); s.el.remove(); });
+      slides = [];
+      document.getElementById('interim-el')?.remove();
     }
 
-    function clearAll() {
-      const stack = document.getElementById('stack');
-      Array.from(stack.children).forEach(removeCard);
-    }
-
-    function handleEvent(ev) {
-      if (ev.type === 'translation' && ev.payload) {
-        render(ev.payload);
-      } else if (ev.type === 'translation_result' && ev.original) {
-        // browser STT 결과 직접 수신 (다른 클라이언트에서 relay된 경우)
-        render({ subtitle: { original: ev.original, translations: ev.translations || {} } });
-      } else if (ev.type === 'translation_config' && (ev.style || ev.payload)) {
-        const s = ev.style ?? ev.payload;
-        if (s.fontSizes) Object.assign(currentStyle.fontSizes, s.fontSizes);
-        if (s.colors) Object.assign(currentStyle.colors, s.colors);
-        if (s.enabledLangs) Object.assign(currentStyle.enabledLangs, s.enabledLangs);
-        if (s.showOriginal !== undefined) currentStyle.showOriginal = s.showOriginal;
-        if (s.strokeWidth !== undefined) currentStyle.strokeWidth = s.strokeWidth;
-        if (s.shadowBlur !== undefined) currentStyle.shadowBlur = s.shadowBlur;
-        if (s.shadowColor !== undefined) currentStyle.shadowColor = s.shadowColor;
-        if (s.bgOpacity !== undefined) currentStyle.bgOpacity = s.bgOpacity;
-        if (s.displayTimeoutMs !== undefined) currentStyle.displayTimeoutMs = s.displayTimeoutMs;
-      } else if (ev.type === 'clear') {
-        clearAll();
+    let interimEl = null;
+    function showInterim(text) {
+      if (!interimEl) {
+        interimEl = document.createElement('div');
+        interimEl.className = 'subtitle-item visible interim-item';
+        interimEl.style.background = 'rgba(0,0,0,0.3)';
+        container.appendChild(interimEl);
       }
+      interimEl.innerHTML = `<div class="interim-line">🎤 ${esc(text)}</div>`;
+    }
+    function clearInterim() {
+      if (interimEl) { interimEl.remove(); interimEl = null; }
     }
 
-    // 로컬 WS — 앱과 같은 기기에서 실시간 데이터 수신
-    function connectLocal() {
-      const ws = new WebSocket('ws://localhost:18182');
-      ws.onmessage = e => {
-        try { const m = JSON.parse(e.data); handleEvent(m); } catch {}
+    // Google Translate
+    const translateCache = new Map();
+    async function googleTranslate(text, target) {
+      const key = `${text}|${target}`;
+      if (translateCache.has(key)) return translateCache.get(key);
+      const url = new URL('https://translate.googleapis.com/translate_a/single');
+      url.searchParams.set('client', 'gtx');
+      url.searchParams.set('sl', 'ko');
+      url.searchParams.set('tl', target);
+      url.searchParams.set('dt', 't');
+      url.searchParams.set('q', text);
+      try {
+        const res = await fetch(url.toString());
+        if (!res.ok) return '';
+        const data = await res.json();
+        return data[0].map(s => s[0] || '').join('').trim();
+      } catch { return ''; }
+    }
+    async function translateAll(text) {
+      const targets = LANG_ORDER.slice(1).filter(lang => style.enabledLangs?.[lang] !== false);
+      const results = await Promise.all(targets.map(t => googleTranslate(text, t)));
+      const out = {};
+      targets.forEach((t, i) => { if (results[i]) out[t] = results[i]; });
+      return out;
+    }
+
+    // Speech Recognition
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    let recog = null, shouldListen = false, restartTimer = null;
+
+    function launchRecog() {
+      if (!shouldListen || !SR) return;
+      if (recog) { try { recog.abort(); } catch {} recog = null; }
+      const r = new SR();
+      r.lang = 'ko-KR'; r.continuous = true; r.interimResults = true; r.maxAlternatives = 1;
+      recog = r;
+      r.onstart = () => { micDot.classList.add('on'); statusTx.textContent = '인식 중'; };
+      r.onend   = () => { recog = null; micDot.classList.remove('on'); if (shouldListen) { clearTimeout(restartTimer); restartTimer = setTimeout(launchRecog, 500); } };
+      r.onerror = (e) => { if (e.error === 'no-speech' || e.error === 'aborted') return; statusTx.textContent = e.error; };
+      r.onresult = (e) => {
+        let interim = '';
+        for (let i = e.resultIndex; i < e.results.length; i++) {
+          const res = e.results[i];
+          if (res.isFinal) {
+            const text = res[0].transcript.trim();
+            if (!text) continue;
+            clearInterim();
+            showSubtitle(text, {});
+            translateAll(text).then(translations => {
+              if (slides.length > 0) { const last = slides[slides.length - 1]; clearTimeout(last.timer); last.el.remove(); slides.pop(); }
+              showSubtitle(text, translations);
+              // cloud WS로 결과 전송 → LIVE Studio에 relay
+              if (ws && ws.readyState === 1) {
+                try { ws.send(JSON.stringify({ type: 'translation_result', original: text, translations })); } catch {}
+              }
+            });
+          } else { interim += res[0].transcript; }
+        }
+        if (interim) showInterim(interim); else clearInterim();
       };
-      ws.onclose = () => setTimeout(connectLocal, 2000);
-      ws.onerror = () => ws.close();
+      try { r.start(); } catch {}
     }
-    connectLocal();
 
-    // 클라우드 WS — Cloudflare DO (백업)
-    let pingTimer;
-    function connect() {
-      if (!room) return;
-      const ws = new WebSocket(`${WORKER}/overlay/rooms/${room}/ws`);
+    function startRecognition() {
+      document.getElementById('start-btn').classList.add('hidden');
+      if (!SR) { statusTx.textContent = 'SpeechRecognition 미지원'; return; }
+      shouldListen = true; launchRecog();
+    }
+    function stopRecognition() {
+      shouldListen = false; clearTimeout(restartTimer); micDot.classList.remove('on');
+      statusTx.textContent = ''; try { recog?.abort(); } catch {} recog = null;
+    }
+
+    // Cloud WebSocket
+    let ws = null, wsRetry = null, pingTimer = null;
+    function connectWS() {
+      clearTimeout(wsRetry);
+      if (!room) { statusTx.textContent = 'room 없음'; return; }
+      try { ws = new WebSocket(`${WORKER}/overlay/rooms/${room}/ws`); }
+      catch { wsRetry = setTimeout(connectWS, 3000); return; }
       ws.onopen = () => {
-        clearInterval(pingTimer);
-        pingTimer = setInterval(() => { if (ws.readyState === 1) ws.send('{"type":"ping"}'); }, 25000);
+        wsDot.classList.add('on');
+        pingTimer = setInterval(() => { try { ws.send('{"type":"ping"}'); } catch {} }, 25000);
       };
+      ws.onclose = () => {
+        wsDot.classList.remove('on'); clearInterval(pingTimer);
+        wsRetry = setTimeout(connectWS, 2000);
+      };
+      ws.onerror = () => ws.close();
       ws.onmessage = e => {
         try {
           const d = JSON.parse(e.data);
-          if (d.type === 'events' && Array.isArray(d.events)) {
-            d.events.forEach(handleEvent);
-          } else {
-            handleEvent(d);
+          // events 래핑 또는 직접 메시지 모두 처리
+          const msgs = (d.type === 'events' && Array.isArray(d.events)) ? d.events : [d];
+          for (const msg of msgs) {
+            if (msg.type === 'translation_config' && (msg.style || msg.payload)) {
+              style = { ...style, ...(msg.style ?? msg.payload) };
+              applyTextAlign();
+            } else if (msg.type === 'translation' && msg.payload) {
+              const sub = msg.payload.subtitle;
+              if (msg.payload.style) style = { ...style, ...msg.payload.style };
+              showSubtitle(sub?.original, sub?.translations);
+            } else if (msg.type === 'translation_result' && msg.original) {
+              showSubtitle(msg.original, msg.translations || {});
+            } else if (msg.type === 'clear') {
+              clearSubtitles();
+            } else if (msg.type === 'translation_stop') {
+              stopRecognition();
+            } else if (msg.type === 'translation_start') {
+              startRecognition();
+            }
           }
         } catch {}
       };
-      ws.onclose = () => { clearInterval(pingTimer); setTimeout(connect, 3000); };
-      ws.onerror = () => ws.close();
     }
-    connect();
+
+    connectWS();
+    if (STT_ENABLED && AUTO_START) { setTimeout(startRecognition, 800); }
+    if (!STT_ENABLED) { document.getElementById('start-btn').classList.add('hidden'); statusTx.textContent = '표시 전용'; }
   </script>
 </body>
 </html>
