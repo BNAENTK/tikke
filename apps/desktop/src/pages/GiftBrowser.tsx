@@ -3,9 +3,19 @@ import React, { useState, useMemo, useCallback, useEffect } from "react";
 import JSZip from "jszip";
 import { TIKTOK_GIFTS } from "../data/tiktokGifts";
 import { useGiftImageStore } from "../stores/giftImageStore";
-import { useMenuBoardStore, type MenuBoard, type MenuCell, DEFAULT_CELL_STYLE } from "../stores/menuBoardStore";
+import { useMenuBoardStore, type MenuCell, DEFAULT_CELL_STYLE } from "../stores/menuBoardStore";
 import { useEventStore } from "../stores/eventStore";
 import type { GiftEvent } from "@tikke/shared";
+
+type TikkeWindow = {
+  tikke?: {
+    overlay?: {
+      getUrls: () => Promise<Record<string, string>>;
+      send: (msg: unknown) => Promise<unknown>;
+    };
+    clipboard?: { write: (text: string) => Promise<void> };
+  };
+};
 
 // ── 공통 ──────────────────────────────────────────────────────────────────────
 
@@ -234,10 +244,42 @@ function MenuBoardTab(): React.ReactElement {
   const { boards, activeId, activatedCells, addBoard, updateBoard, removeBoard, setActive, getActive, upsertCell, removeCell } = useMenuBoardStore();
   const [pickerCell, setPickerCell] = useState<{ row: number; col: number } | null>(null);
   const [editCell, setEditCell] = useState<MenuCell | null>(null);
+  const [overlayUrl, setOverlayUrl] = useState("");
+  const [copyStatus, setCopyStatus] = useState<"idle" | "copied">("idle");
+  const [syncStatus, setSyncStatus] = useState<"idle" | "synced">("idle");
   const runtimeImages = useGiftImageStore((s) => s.images);
   const events = useEventStore((s) => s.events);
-
   const activateGift = useMenuBoardStore((s) => s.activateGift);
+
+  useEffect(() => {
+    const tikke = (window as unknown as TikkeWindow).tikke;
+    tikke?.overlay?.getUrls().then((urls) => setOverlayUrl(urls["menu-board"] ?? "")).catch(() => {});
+  }, []);
+
+  function handleCopy(): void {
+    const tikke = (window as unknown as TikkeWindow).tikke;
+    void tikke?.clipboard?.write(overlayUrl).then(() => {
+      setCopyStatus("copied");
+      setTimeout(() => setCopyStatus("idle"), 2000);
+    });
+  }
+
+  function handleSync(): void {
+    const board = getActive();
+    if (!board) return;
+    const tikke = (window as unknown as TikkeWindow).tikke;
+    void tikke?.overlay?.send({ type: "menu_board_sync", payload: board });
+    setSyncStatus("synced");
+    setTimeout(() => setSyncStatus("idle"), 2000);
+  }
+
+  // 보드 변경 시 오버레이 자동 동기화
+  useEffect(() => {
+    const board = getActive();
+    if (!board) return;
+    const tikke = (window as unknown as TikkeWindow).tikke;
+    void tikke?.overlay?.send({ type: "menu_board_sync", payload: board });
+  }, [boards, activeId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // 선물 이벤트 수신 시 셀 활성화
   useEffect(() => {
@@ -286,6 +328,25 @@ function MenuBoardTab(): React.ReactElement {
 
   return (
     <div style={{ display: "flex", flexDirection: "column", flex: 1, overflow: "hidden" }}>
+      {/* 오버레이 URL */}
+      {overlayUrl && (
+        <div style={{ padding: "10px 16px", borderBottom: "1px solid var(--border)", flexShrink: 0, display: "flex", gap: 8, alignItems: "center" }}>
+          <input readOnly value={overlayUrl} style={{ flex: 1, background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: 6, padding: "5px 10px", color: "var(--text-muted)", fontSize: 11, fontFamily: "monospace", outline: "none" }} />
+          <button onClick={handleCopy} style={{
+            padding: "5px 12px", fontSize: 11, fontWeight: 700, borderRadius: 5, cursor: "pointer", whiteSpace: "nowrap",
+            background: copyStatus === "copied" ? "rgba(52,211,153,0.12)" : "rgba(0,242,234,0.1)",
+            border: `1px solid ${copyStatus === "copied" ? "rgba(52,211,153,0.4)" : "rgba(0,242,234,0.3)"}`,
+            color: copyStatus === "copied" ? "#34D399" : "var(--primary)",
+          }}>{copyStatus === "copied" ? "✓ 복사됨" : "URL 복사"}</button>
+          <button onClick={handleSync} disabled={!getActive()} style={{
+            padding: "5px 12px", fontSize: 11, fontWeight: 700, borderRadius: 5, cursor: getActive() ? "pointer" : "not-allowed", whiteSpace: "nowrap",
+            background: syncStatus === "synced" ? "rgba(52,211,153,0.12)" : "rgba(167,139,250,0.1)",
+            border: `1px solid ${syncStatus === "synced" ? "rgba(52,211,153,0.4)" : "rgba(167,139,250,0.3)"}`,
+            color: syncStatus === "synced" ? "#34D399" : "#A78BFA",
+          }}>{syncStatus === "synced" ? "✓ 동기화됨" : "▷ 오버레이 적용"}</button>
+        </div>
+      )}
+
       {/* 메뉴판 세트 선택 바 */}
       <div style={{ padding: "10px 16px", borderBottom: "1px solid var(--border)", flexShrink: 0, display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
         <div style={{ display: "flex", gap: 4, flex: 1, flexWrap: "wrap" }}>

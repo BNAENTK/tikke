@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <title>Tikke Menu Board Overlay</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      background: transparent !important;
+      overflow: hidden;
+      width: 100vw; height: 100vh;
+      font-family: -apple-system, "Noto Sans KR", "Malgun Gothic", sans-serif;
+    }
+
+    #board {
+      position: fixed;
+      top: 0; left: 0;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      padding: 8px;
+      pointer-events: none;
+    }
+
+    .cell {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      border-radius: 12px;
+      background: rgba(0, 0, 0, 0.55);
+      overflow: hidden;
+      position: relative;
+      transition: transform 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    .cell.active {
+      animation: flash 1.5s ease forwards;
+    }
+
+    @keyframes flash {
+      0%   { box-shadow: 0 0 0px rgba(255,255,255,0); transform: scale(1); }
+      20%  { box-shadow: 0 0 30px rgba(0,242,234,0.9); transform: scale(1.08); background: rgba(0,242,234,0.25); }
+      60%  { box-shadow: 0 0 18px rgba(0,242,234,0.5); transform: scale(1.04); }
+      100% { box-shadow: 0 0 0px rgba(0,242,234,0); transform: scale(1); }
+    }
+
+    .cell-img {
+      object-fit: contain;
+      flex-shrink: 0;
+    }
+
+    .cell-label {
+      font-weight: 700;
+      color: #fff;
+      text-align: center;
+      line-height: 1.2;
+      text-shadow: 0 1px 4px rgba(0,0,0,0.8), 0 0 8px rgba(0,0,0,0.6);
+      padding: 0 4px 4px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      width: 100%;
+    }
+
+    .cell-img-wrap {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex: 1;
+      width: 100%;
+    }
+  </style>
+</head>
+<body>
+  <div id="board"></div>
+
+  <script>
+    let board = null; // { rows, cols, cellSize, gap, cells: [{row, col, title, giftId, giftImageUrl, backgroundColor, textColor, fontSize}] }
+    let activeCells = new Set(); // giftId set
+
+    const boardEl = document.getElementById('board');
+
+    function esc(s) {
+      return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+    }
+
+    function renderBoard() {
+      if (!board) { boardEl.innerHTML = ''; return; }
+      const { rows, cols, cellSize, gap, cells } = board;
+
+      boardEl.style.gap = gap + 'px';
+      boardEl.style.padding = gap + 'px';
+      boardEl.style.width = (cols * cellSize + (cols + 1) * gap) + 'px';
+
+      boardEl.innerHTML = '';
+
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+          const cell = cells.find(cl => cl.row === r && cl.col === c);
+          const div = document.createElement('div');
+          div.className = 'cell' + (cell?.giftId != null && activeCells.has(cell.giftId) ? ' active' : '');
+          div.style.width = cellSize + 'px';
+          div.style.height = cellSize + 'px';
+          if (cell) div.style.background = cell.backgroundColor || 'rgba(0,0,0,0.55)';
+
+          if (cell) {
+            div.dataset.giftId = String(cell.giftId ?? '');
+            const imgUrl = cell.giftImageUrl || '';
+            const imgSize = Math.round(cellSize * 0.52);
+            const fontSize = Math.min(cell.fontSize || 13, cellSize * 0.12);
+
+            div.innerHTML = imgUrl
+              ? `<div class="cell-img-wrap" style="padding-top:6px"><img class="cell-img" src="${esc(imgUrl)}" width="${imgSize}" height="${imgSize}" /></div>
+                 <span class="cell-label" style="font-size:${fontSize}px;color:${esc(cell.textColor||'#fff')}">${esc(cell.title||'')}</span>`
+              : `<span class="cell-label" style="font-size:${fontSize}px;color:${esc(cell.textColor||'#fff')}">${esc(cell.title||'')}</span>`;
+          }
+
+          boardEl.appendChild(div);
+        }
+      }
+    }
+
+    function activateGift(giftId) {
+      activeCells.add(giftId);
+      renderBoard();
+      setTimeout(() => {
+        activeCells.delete(giftId);
+        renderBoard();
+      }, 1500);
+    }
+
+    // WebSocket
+    let ws = null;
+    let wsRetry = null;
+
+    function connectWS() {
+      clearTimeout(wsRetry);
+      try { ws = new WebSocket('ws://localhost:18182'); } catch { wsRetry = setTimeout(connectWS, 3000); return; }
+
+      ws.onopen = () => console.log('[menu-board] WS connected');
+      ws.onclose = () => { wsRetry = setTimeout(connectWS, 2000); };
+      ws.onerror = () => ws.close();
+
+      ws.onmessage = (e) => {
+        try {
+          const msg = JSON.parse(e.data);
+
+          if (msg.type === 'menu_board_sync' && msg.payload) {
+            board = msg.payload;
+            renderBoard();
+          } else if (msg.type === 'gift' && msg.payload) {
+            const giftId = msg.payload.giftId;
+            if (giftId != null && board?.cells?.some(c => c.giftId === giftId)) {
+              activateGift(giftId);
+            }
+          } else if (msg.type === 'clear') {
+            board = null;
+            renderBoard();
+          }
+        } catch {}
+      };
+    }
+
+    connectWS();
+  </script>
+</body>
+</html>
