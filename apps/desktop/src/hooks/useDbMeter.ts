@@ -8,8 +8,7 @@ type TikkeWindow = {
     overlay?: { send: (msg: unknown) => Promise<unknown> };
     sound?: {
       listFiles: () => Promise<Array<{ id: string; filePath: string }>>;
-      playFile: (id: string) => Promise<void>;
-      playFileWithVolume: (id: string, volume: number) => Promise<void>;
+      readBuffer: (id: string) => Promise<ArrayBuffer | null>;
     };
   };
 };
@@ -33,6 +32,33 @@ function playDefaultAlarm(ctx: AudioContext, volume: number): void {
     osc.start(t);
     osc.stop(t + 0.17);
   });
+}
+
+function playCustomAlarm(ctx: AudioContext, soundId: string, volume: number): void {
+  const tikke = (window as unknown as TikkeWindow).tikke;
+  if (!tikke?.sound?.readBuffer) return;
+  const vol = Math.max(0, Math.min(1, volume));
+  tikke.sound.readBuffer(soundId).then((data) => {
+    if (!data) return;
+    // IPC may return Uint8Array (Node Buffer serialized); ensure clean ArrayBuffer
+    const raw = data as unknown;
+    let arrayBuf: ArrayBuffer;
+    if (ArrayBuffer.isView(raw)) {
+      const v = raw as Uint8Array;
+      arrayBuf = v.buffer.slice(v.byteOffset, v.byteOffset + v.byteLength) as ArrayBuffer;
+    } else {
+      arrayBuf = raw as ArrayBuffer;
+    }
+    ctx.decodeAudioData(arrayBuf, (decoded) => {
+      const src = ctx.createBufferSource();
+      const gain = ctx.createGain();
+      gain.gain.value = vol;
+      src.buffer = decoded;
+      src.connect(gain);
+      gain.connect(ctx.destination);
+      src.start();
+    });
+  }).catch(() => {});
 }
 
 export function useDbMeter(): void {
@@ -147,9 +173,8 @@ export function useDbMeter(): void {
 
           if (st.alarmSoundId === "default") {
             if (audioCtxRef.current) playDefaultAlarm(audioCtxRef.current, st.alarmVolume ?? 1);
-          } else {
-            const tikke = (window as unknown as TikkeWindow).tikke;
-            void tikke?.sound?.playFileWithVolume(st.alarmSoundId, st.alarmVolume ?? 1);
+          } else if (audioCtxRef.current) {
+            playCustomAlarm(audioCtxRef.current, st.alarmSoundId, st.alarmVolume ?? 1);
           }
         }
 

@@ -94,6 +94,8 @@ contextBridge.exposeInMainWorld("tikke", {
       ipcRenderer.invoke("tikke:sound:playFile", id),
     playFileWithVolume: (id: string, volume: number): Promise<void> =>
       ipcRenderer.invoke("tikke:sound:playFileWithVolume", id, volume),
+    readBuffer: (id: string): Promise<ArrayBuffer | null> =>
+      ipcRenderer.invoke("tikke:sound:readBuffer", id),
     stopAll: (): Promise<void> =>
       ipcRenderer.invoke("tikke:sound:stopAll"),
     openDialog: (): Promise<{ canceled: boolean; paths: string[] }> =>

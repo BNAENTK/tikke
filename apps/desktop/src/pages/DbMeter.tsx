@@ -14,7 +14,7 @@ type TikkeWindow = {
       addFile: (file: SoundFile) => Promise<{ error?: string }>;
       openDialog: () => Promise<{ canceled: boolean; paths: string[] }>;
       newId: () => Promise<string>;
-      playFileWithVolume: (id: string, volume: number) => Promise<void>;
+      readBuffer: (id: string) => Promise<ArrayBuffer | null>;
     };
   };
 };
@@ -122,8 +122,30 @@ export function DbMeter(): React.ReactElement {
         osc.start(t);
         osc.stop(t + 0.17);
       });
-    } else {
-      void tikke?.sound?.playFileWithVolume(store.alarmSoundId, store.alarmVolume);
+    } else if (tikke?.sound?.readBuffer) {
+      const vol = Math.max(0, Math.min(1, store.alarmVolume));
+      tikke.sound.readBuffer(store.alarmSoundId).then((data) => {
+        if (!data) return;
+        const raw = data as unknown;
+        let arrayBuf: ArrayBuffer;
+        if (ArrayBuffer.isView(raw)) {
+          const v = raw as Uint8Array;
+          arrayBuf = v.buffer.slice(v.byteOffset, v.byteOffset + v.byteLength) as ArrayBuffer;
+        } else {
+          arrayBuf = raw as ArrayBuffer;
+        }
+        const ctx = new AudioContext();
+        ctx.decodeAudioData(arrayBuf, (decoded) => {
+          const src = ctx.createBufferSource();
+          const gain = ctx.createGain();
+          gain.gain.value = vol;
+          src.buffer = decoded;
+          src.connect(gain);
+          gain.connect(ctx.destination);
+          src.start();
+          src.onended = () => void ctx.close();
+        });
+      }).catch(() => {});
     }
   }
 

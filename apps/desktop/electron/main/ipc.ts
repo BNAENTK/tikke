@@ -1,5 +1,6 @@
 import { ipcMain, IpcMainInvokeEvent, BrowserWindow, shell, dialog, app, clipboard, net } from "electron";
 import { randomUUID } from "crypto";
+import { readFileSync, existsSync } from "fs";
 import { checkForUpdates, downloadUpdate, installUpdate } from "../services/updater";
 import { sendTelegramMessage } from "../services/telegram";
 import { rconSendCommand } from "../services/minecraft";
@@ -174,6 +175,20 @@ export function registerIpcHandlers(
   ipcMain.handle("tikke:sound:playFileWithVolume", (_e: IpcMainInvokeEvent, id: unknown, volume: unknown) => {
     if (typeof id !== "string") return;
     soundService.playFileWithVolume(id, typeof volume === "number" ? volume : 1);
+  });
+
+  ipcMain.handle("tikke:sound:readBuffer", (_e: IpcMainInvokeEvent, id: unknown) => {
+    if (typeof id !== "string") return null;
+    const file = soundService.getFiles().find((f) => f.id === id);
+    if (!file) return null;
+    if (!existsSync(file.filePath)) return null;
+    try {
+      const nodeBuf = readFileSync(file.filePath);
+      // Slice to get a clean ArrayBuffer (Node Buffer may share backing store)
+      return nodeBuf.buffer.slice(nodeBuf.byteOffset, nodeBuf.byteOffset + nodeBuf.byteLength);
+    } catch {
+      return null;
+    }
   });
 
   ipcMain.handle("tikke:sound:stopAll", () => {
