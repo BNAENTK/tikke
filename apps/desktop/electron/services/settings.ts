@@ -73,6 +73,7 @@ export interface AppSettings {
   translationShadowBlur: number;
   translationShadowColor: string;
   translationBgOpacity: number;
+  translationTextAlign: string;
   translationDisplayTimeoutMs: number;
   translationLibreUrl: string;
   translationPapagoProxyUrl: string;
@@ -192,6 +193,7 @@ const DEFAULTS: AppSettings = {
   translationShadowBlur: 6,
   translationShadowColor: "#000000",
   translationBgOpacity: 50,
+  translationTextAlign: "left",
   translationDisplayTimeoutMs: 10000,
   translationLibreUrl: "https://libretranslate.com",
   translationPapagoProxyUrl: "",

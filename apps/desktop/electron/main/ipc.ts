@@ -315,6 +315,7 @@ export function registerIpcHandlers(
         shadowColor:      String(s.translationShadowColor      ?? "#000000"),
         bgOpacity:        Number(s.translationBgOpacity        ?? 50),
         displayTimeoutMs: Number(s.translationDisplayTimeoutMs ?? 10000),
+        textAlign:        String(s.translationTextAlign         ?? "left"),
       },
     } as unknown as OverlayMessage);
   });
