@@ -11,6 +11,7 @@ export type TikLiveStatus =
 
 type StatusHandler = (status: TikLiveStatus, error?: string) => void;
 type EventHandler = (event: TikkeEvent) => void;
+type GiftImagesHandler = (map: Record<number, string>) => void;
 
 const LIVE_EVENTS = [
   "chat", "gift", "like", "member", "follow",
@@ -21,6 +22,7 @@ class TikLiveService {
   private connection: WebcastPushConnection | null = null;
   private statusHandlers: StatusHandler[] = [];
   private eventHandlers: EventHandler[] = [];
+  private giftImagesHandlers: GiftImagesHandler[] = [];
   private currentStatus: TikLiveStatus = "idle";
   private connectedUsername: string | null = null;
 
@@ -43,6 +45,13 @@ class TikLiveService {
     this.eventHandlers.push(handler);
     return () => {
       this.eventHandlers = this.eventHandlers.filter((h) => h !== handler);
+    };
+  }
+
+  onGiftImages(handler: GiftImagesHandler): () => void {
+    this.giftImagesHandlers.push(handler);
+    return () => {
+      this.giftImagesHandlers = this.giftImagesHandlers.filter((h) => h !== handler);
     };
   }
 
@@ -101,12 +110,36 @@ class TikLiveService {
     try {
       await this.connection.connect();
       this.setStatus("connected");
+      void this.fetchAndEmitGiftImages();
     } catch (err) {
       this.connection = null;
       this.connectedUsername = null;
       const msg = err instanceof Error ? err.message : String(err);
       this.setStatus("error", msg);
       throw new Error(msg);
+    }
+  }
+
+  private async fetchAndEmitGiftImages(): Promise<void> {
+    if (!this.connection) return;
+    try {
+      const result = await (this.connection as unknown as { fetchAvailableGifts: () => Promise<unknown> }).fetchAvailableGifts();
+      const list = Array.isArray(result) ? result : (result as { gifts?: unknown[] })?.gifts ?? [];
+      const map: Record<number, string> = {};
+      for (const g of list as Record<string, unknown>[]) {
+        const id = Number(g.id ?? g.gift_id);
+        const url = (g.image as { url_list?: string[] } | undefined)?.url_list?.[0]
+          ?? g.giftPictureUrl as string | undefined
+          ?? "";
+        if (id && url) map[id] = url;
+      }
+      if (Object.keys(map).length > 0) {
+        for (const h of this.giftImagesHandlers) {
+          try { h(map); } catch {}
+        }
+      }
+    } catch (err) {
+      console.error("[tiklive] fetchAvailableGifts error:", err);
     }
   }
 

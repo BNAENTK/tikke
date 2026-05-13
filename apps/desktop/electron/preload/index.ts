@@ -72,6 +72,11 @@ contextBridge.exposeInMainWorld("tikke", {
       ipcRenderer.on("tikke:live:status", handler);
       return () => ipcRenderer.removeListener("tikke:live:status", handler);
     },
+    onGiftImages: (callback: (map: Record<number, string>) => void) => {
+      const handler = (_: Electron.IpcRendererEvent, map: Record<number, string>) => callback(map);
+      ipcRenderer.on("tikke:live:giftImages", handler);
+      return () => ipcRenderer.removeListener("tikke:live:giftImages", handler);
+    },
   },
   sound: {
     listFiles: (): Promise<SoundFile[]> =>

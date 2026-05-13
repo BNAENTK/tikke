@@ -23,6 +23,7 @@ import { useAuthStore } from "../stores/authStore";
 import { useLiveStore } from "../stores/liveStore";
 import { useSoundPlayer } from "../hooks/useSoundPlayer";
 import { useTTSEngine } from "../hooks/useTTSEngine";
+import { useGiftImageStore } from "../stores/giftImageStore";
 import type { TikkeEvent } from "@tikke/shared";
 import type { Session, TikkeProfile } from "../../electron/services/supabase";
 import type { TikLiveStatus } from "../stores/liveStore";
@@ -164,6 +165,12 @@ export function App(): React.ReactElement {
   useSoundPlayer();
   useTTSEngine();
   useDbMeter();
+
+  const mergeGiftImages = useGiftImageStore((s) => s.merge);
+  useEffect(() => {
+    const tikke = (window as unknown as { tikke?: { live?: { onGiftImages?: (cb: (map: Record<number, string>) => void) => () => void } } }).tikke;
+    return tikke?.live?.onGiftImages?.(mergeGiftImages);
+  }, [mergeGiftImages]);
 
   const addEvent = useEventStore((s) => s.addEvent);
   const { session, profile, loading, setSession, setProfile, setLoading, setError, reset } = useAuthStore();

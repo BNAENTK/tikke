@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { useEventStore } from "../stores/eventStore";
+import { useGiftImageStore } from "../stores/giftImageStore";
 import type { GiftEvent } from "@tikke/shared";
 import { TIKTOK_GIFT_IMAGES } from "../data/tiktokGiftImages";
 
@@ -23,6 +24,7 @@ function DiamondIcon({ count }: { count: number }): React.ReactElement {
 export function GiftViewer(): React.ReactElement {
   const events = useEventStore((s) => s.events);
   const clearEvents = useEventStore((s) => s.clearEvents);
+  const runtimeImages = useGiftImageStore((s) => s.images);
   const [search, setSearch] = useState("");
   const [minDiamonds, setMinDiamonds] = useState(0);
 
@@ -147,6 +149,7 @@ export function GiftViewer(): React.ReactElement {
                     const raw = e.raw as Record<string, unknown> | undefined;
                     const imgUrl =
                       (raw?.giftPictureUrl as string | undefined) ??
+                      (e.giftId != null ? runtimeImages.get(e.giftId) : undefined) ??
                       (e.giftId != null ? TIKTOK_GIFT_IMAGES.get(e.giftId) : undefined);
                     return imgUrl ? (
                       <img

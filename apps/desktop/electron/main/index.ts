@@ -131,6 +131,11 @@ function setupEventPipeline(): void {
   eventBus.subscribe("*", (event) => {
     void cloudOverlayService.broadcast(event);
   });
+
+  // 8. TikTok 선물 이미지 맵 → 렌더러 전송
+  tikLiveService.onGiftImages((map) => {
+    mainWindow?.webContents.send("tikke:live:giftImages", map);
+  });
 }
 
 function enqueueEvent(event: TikkeEvent): void {
