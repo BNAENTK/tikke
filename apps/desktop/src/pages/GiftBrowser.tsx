@@ -1,5 +1,6 @@
-// 틱톡 선물 브라우저 — 이미지 탐색 및 다운로드
-import React, { useState, useMemo } from "react";
+// 틱톡 선물 브라우저 — 다중선택 PNG 다운로드
+import React, { useState, useMemo, useCallback } from "react";
+import JSZip from "jszip";
 import { TIKTOK_GIFTS } from "../data/tiktokGifts";
 import { useGiftImageStore } from "../stores/giftImageStore";
 
@@ -20,29 +21,41 @@ function diamondColor(count: number): string {
   return "var(--primary)";
 }
 
-async function downloadImage(url: string, name: string): Promise<void> {
-  try {
-    const res = await fetch(url);
-    const blob = await res.blob();
-    const ext = url.includes(".png") ? "png" : "webp";
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(blob);
-    a.download = `${name.replace(/[^\w가-힣]/g, "_")}.${ext}`;
-    a.click();
-    URL.revokeObjectURL(a.href);
-  } catch {
-    window.open(url, "_blank");
-  }
+async function imageUrlToPngBlob(url: string): Promise<Blob> {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.crossOrigin = "anonymous";
+    img.onload = () => {
+      const canvas = document.createElement("canvas");
+      canvas.width = img.naturalWidth || img.width;
+      canvas.height = img.naturalHeight || img.height;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) { reject(new Error("canvas ctx 없음")); return; }
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(img, 0, 0);
+      canvas.toBlob((blob) => {
+        if (blob) resolve(blob);
+        else reject(new Error("toBlob 실패"));
+      }, "image/png");
+    };
+    img.onerror = () => reject(new Error("이미지 로드 실패"));
+    img.src = url;
+  });
+}
+
+function safeName(name: string): string {
+  return name.replace(/[^\w가-힣]/g, "_").slice(0, 60);
 }
 
 export function GiftBrowser(): React.ReactElement {
   const runtimeImages = useGiftImageStore((s) => s.images);
   const [search, setSearch] = useState("");
   const [diamondFilter, setDiamondFilter] = useState(0);
-  const [downloading, setDownloading] = useState<number | null>(null);
+  const [selected, setSelected] = useState<Set<number>>(new Set());
+  const [bulkStatus, setBulkStatus] = useState<"idle" | "loading" | "done">("idle");
+  const [bulkProgress, setBulkProgress] = useState(0);
 
   const allGifts = useMemo(() => {
-    // 런타임 이미지로 정적 데이터 보완
     const runtime = Array.from(runtimeImages.entries()).map(([id, image]) => {
       const existing = TIKTOK_GIFTS.find((g) => g.id === id);
       return existing ?? { id, name: `Gift #${id}`, diamondCount: 0, image };
@@ -61,11 +74,56 @@ export function GiftBrowser(): React.ReactElement {
     });
   }, [allGifts, filter, search]);
 
-  async function handleDownload(id: number, url: string, name: string): Promise<void> {
-    setDownloading(id);
-    await downloadImage(url, name);
-    setDownloading(null);
+  const toggleSelect = useCallback((id: number) => {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }, []);
+
+  function selectAll(): void {
+    setSelected(new Set(filtered.map((g) => g.id)));
   }
+
+  function clearSelect(): void {
+    setSelected(new Set());
+  }
+
+  async function downloadSelected(): Promise<void> {
+    const targets = filtered.filter((g) => selected.has(g.id));
+    if (targets.length === 0) return;
+    setBulkStatus("loading");
+    setBulkProgress(0);
+
+    const zip = new JSZip();
+    const folder = zip.folder("tikke_gifts") ?? zip;
+
+    for (let i = 0; i < targets.length; i++) {
+      const g = targets[i];
+      try {
+        const blob = await imageUrlToPngBlob(g.image);
+        folder.file(`${safeName(g.name)}_${g.id}.png`, blob);
+      } catch {
+        // 실패한 이미지 건너뜀
+      }
+      setBulkProgress(Math.round(((i + 1) / targets.length) * 100));
+    }
+
+    const zipBlob = await zip.generateAsync({ type: "blob" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(zipBlob);
+    a.download = `tikke_gifts_${targets.length}개.zip`;
+    a.click();
+    URL.revokeObjectURL(a.href);
+
+    setBulkStatus("done");
+    setTimeout(() => { setBulkStatus("idle"); setBulkProgress(0); }, 2000);
+  }
+
+  const selectedCount = selected.size;
+  const isAllSelected = filtered.length > 0 && filtered.every((g) => selected.has(g.id));
 
   return (
     <div style={{ display: "flex", flexDirection: "column", flex: 1, overflow: "hidden" }}>
@@ -77,7 +135,9 @@ export function GiftBrowser(): React.ReactElement {
             {filtered.length} / {allGifts.length}개
           </span>
         </div>
-        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+
+        {/* 검색 + 다이아 필터 */}
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 8 }}>
           <input
             type="text"
             placeholder="선물 이름 검색..."
@@ -91,21 +151,52 @@ export function GiftBrowser(): React.ReactElement {
           />
           <div style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
             {DIAMOND_FILTERS.map((f, i) => (
-              <button
-                key={i}
-                onClick={() => setDiamondFilter(i)}
-                style={{
-                  padding: "4px 9px", fontSize: 11, fontWeight: 600, borderRadius: 5,
-                  cursor: "pointer",
-                  background: diamondFilter === i ? "rgba(0,242,234,0.15)" : "var(--surface-2)",
-                  border: `1px solid ${diamondFilter === i ? "rgba(0,242,234,0.4)" : "var(--border)"}`,
-                  color: diamondFilter === i ? "var(--primary)" : "var(--text-muted)",
-                }}
-              >
-                {f.label}
-              </button>
+              <button key={i} onClick={() => setDiamondFilter(i)} style={{
+                padding: "4px 9px", fontSize: 11, fontWeight: 600, borderRadius: 5, cursor: "pointer",
+                background: diamondFilter === i ? "rgba(0,242,234,0.15)" : "var(--surface-2)",
+                border: `1px solid ${diamondFilter === i ? "rgba(0,242,234,0.4)" : "var(--border)"}`,
+                color: diamondFilter === i ? "var(--primary)" : "var(--text-muted)",
+              }}>{f.label}</button>
             ))}
           </div>
+        </div>
+
+        {/* 선택 툴바 */}
+        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+          <button onClick={isAllSelected ? clearSelect : selectAll} style={{
+            padding: "4px 10px", fontSize: 11, fontWeight: 700, borderRadius: 5, cursor: "pointer",
+            background: "var(--surface-2)", border: "1px solid var(--border)", color: "var(--text-muted)",
+          }}>
+            {isAllSelected ? "선택 해제" : "전체 선택"}
+          </button>
+          {selectedCount > 0 && (
+            <>
+              <span style={{ fontSize: 12, color: "var(--primary)", fontWeight: 700 }}>
+                {selectedCount}개 선택됨
+              </span>
+              <button
+                onClick={() => void downloadSelected()}
+                disabled={bulkStatus === "loading"}
+                style={{
+                  padding: "4px 14px", fontSize: 12, fontWeight: 700, borderRadius: 5,
+                  cursor: bulkStatus === "loading" ? "not-allowed" : "pointer",
+                  background: bulkStatus === "done" ? "rgba(52,211,153,0.15)" : "rgba(0,242,234,0.12)",
+                  border: `1px solid ${bulkStatus === "done" ? "rgba(52,211,153,0.4)" : "rgba(0,242,234,0.3)"}`,
+                  color: bulkStatus === "done" ? "#34D399" : "var(--primary)",
+                }}
+              >
+                {bulkStatus === "loading"
+                  ? `⏳ PNG 변환 중… ${bulkProgress}%`
+                  : bulkStatus === "done"
+                  ? "✓ 다운로드 완료"
+                  : `⬇ PNG ZIP 다운로드 (${selectedCount}개)`}
+              </button>
+              <button onClick={clearSelect} style={{
+                padding: "4px 8px", fontSize: 11, borderRadius: 5, cursor: "pointer",
+                background: "transparent", border: "1px solid var(--border)", color: "var(--text-muted)",
+              }}>✕</button>
+            </>
+          )}
         </div>
       </div>
 
@@ -121,76 +212,64 @@ export function GiftBrowser(): React.ReactElement {
             gridTemplateColumns: "repeat(auto-fill, minmax(100px, 1fr))",
             gap: 8,
           }}>
-            {filtered.map((gift) => (
-              <div
-                key={gift.id}
-                style={{
-                  background: "var(--surface)",
-                  border: "1px solid var(--border)",
-                  borderRadius: 10,
-                  padding: "10px 8px 8px",
-                  display: "flex",
-                  flexDirection: "column",
-                  alignItems: "center",
-                  gap: 6,
-                  transition: "border-color 0.15s",
-                  cursor: "default",
-                }}
-                onMouseEnter={(e) => { e.currentTarget.style.borderColor = "rgba(0,242,234,0.3)"; }}
-                onMouseLeave={(e) => { e.currentTarget.style.borderColor = "var(--border)"; }}
-              >
-                {/* 이미지 */}
-                <div style={{
-                  width: 56, height: 56,
-                  display: "flex", alignItems: "center", justifyContent: "center",
-                  borderRadius: 8,
-                  background: "var(--surface-2)",
-                  overflow: "hidden",
-                  flexShrink: 0,
-                }}>
-                  <img
-                    src={gift.image}
-                    alt={gift.name}
-                    style={{ width: 48, height: 48, objectFit: "contain" }}
-                    onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = "none"; }}
-                  />
-                </div>
-
-                {/* 이름 */}
-                <div style={{
-                  fontSize: 11, fontWeight: 600, color: "var(--text)",
-                  textAlign: "center", lineHeight: 1.3,
-                  overflow: "hidden", textOverflow: "ellipsis",
-                  display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical",
-                  width: "100%",
-                }}>
-                  {gift.name}
-                </div>
-
-                {/* 다이아 */}
-                <div style={{
-                  fontSize: 11, fontWeight: 700,
-                  color: diamondColor(gift.diamondCount),
-                }}>
-                  ◈ {gift.diamondCount.toLocaleString()}
-                </div>
-
-                {/* 다운로드 버튼 */}
-                <button
-                  onClick={() => void handleDownload(gift.id, gift.image, gift.name)}
-                  disabled={downloading === gift.id}
+            {filtered.map((gift) => {
+              const isSelected = selected.has(gift.id);
+              return (
+                <div
+                  key={gift.id}
+                  onClick={() => toggleSelect(gift.id)}
                   style={{
-                    width: "100%", padding: "4px 0", fontSize: 10, fontWeight: 700,
-                    borderRadius: 5, cursor: downloading === gift.id ? "not-allowed" : "pointer",
-                    background: downloading === gift.id ? "rgba(52,211,153,0.08)" : "rgba(0,242,234,0.08)",
-                    border: `1px solid ${downloading === gift.id ? "rgba(52,211,153,0.3)" : "rgba(0,242,234,0.2)"}`,
-                    color: downloading === gift.id ? "#34D399" : "var(--primary)",
+                    background: isSelected ? "rgba(0,242,234,0.06)" : "var(--surface)",
+                    border: `1px solid ${isSelected ? "rgba(0,242,234,0.5)" : "var(--border)"}`,
+                    borderRadius: 10,
+                    padding: "10px 8px 8px",
+                    display: "flex", flexDirection: "column", alignItems: "center", gap: 6,
+                    cursor: "pointer", position: "relative",
+                    transition: "border-color 0.12s, background 0.12s",
+                    userSelect: "none",
                   }}
+                  onMouseEnter={(e) => { if (!isSelected) e.currentTarget.style.borderColor = "rgba(0,242,234,0.25)"; }}
+                  onMouseLeave={(e) => { if (!isSelected) e.currentTarget.style.borderColor = "var(--border)"; }}
                 >
-                  {downloading === gift.id ? "저장 중" : "⬇ 저장"}
-                </button>
-              </div>
-            ))}
+                  {/* 선택 체크 */}
+                  {isSelected && (
+                    <div style={{
+                      position: "absolute", top: 5, right: 5,
+                      width: 16, height: 16, borderRadius: "50%",
+                      background: "var(--primary)", display: "flex",
+                      alignItems: "center", justifyContent: "center",
+                      fontSize: 9, color: "#000", fontWeight: 900,
+                    }}>✓</div>
+                  )}
+
+                  {/* 이미지 */}
+                  <div style={{
+                    width: 56, height: 56, display: "flex", alignItems: "center", justifyContent: "center",
+                    borderRadius: 8, background: "var(--surface-2)", overflow: "hidden", flexShrink: 0,
+                  }}>
+                    <img
+                      src={gift.image} alt={gift.name}
+                      style={{ width: 48, height: 48, objectFit: "contain" }}
+                      onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = "none"; }}
+                    />
+                  </div>
+
+                  {/* 이름 */}
+                  <div style={{
+                    fontSize: 11, fontWeight: 600, color: "var(--text)", textAlign: "center", lineHeight: 1.3,
+                    overflow: "hidden", textOverflow: "ellipsis",
+                    display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", width: "100%",
+                  }}>
+                    {gift.name}
+                  </div>
+
+                  {/* 다이아 */}
+                  <div style={{ fontSize: 11, fontWeight: 700, color: diamondColor(gift.diamondCount) }}>
+                    ◈ {gift.diamondCount.toLocaleString()}
+                  </div>
+                </div>
+              );
+            })}
           </div>
         )}
       </div>

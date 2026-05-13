@@ -19,11 +19,13 @@
     "@supabase/supabase-js": "^2.104.1",
     "@tikke/shared": "workspace:*",
     "electron-updater": "^6.1.8",
+    "jszip": "^3.10.1",
     "sql.js": "^1.14.1",
     "tiktok-live-connector": "^1.1.9",
     "ws": "^8.17.0"
   },
   "devDependencies": {
+    "@types/jszip": "^3.4.1",
     "@types/node": "^20.12.7",
     "@types/react": "^18.3.1",
     "@types/react-dom": "^18.3.0",
