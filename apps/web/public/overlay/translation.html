@@ -230,6 +230,7 @@
     // Speech Recognition
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
     let recog = null, shouldListen = false, restartTimer = null;
+    const startBtn = document.getElementById('start-btn');
 
     function launchRecog() {
       if (!shouldListen || !SR) return;
@@ -237,9 +238,27 @@
       const r = new SR();
       r.lang = 'ko-KR'; r.continuous = true; r.interimResults = true; r.maxAlternatives = 1;
       recog = r;
-      r.onstart = () => { micDot.classList.add('on'); statusTx.textContent = '인식 중'; };
-      r.onend   = () => { recog = null; micDot.classList.remove('on'); if (shouldListen) { clearTimeout(restartTimer); restartTimer = setTimeout(launchRecog, 500); } };
-      r.onerror = (e) => { if (e.error === 'no-speech' || e.error === 'aborted') return; statusTx.textContent = e.error; };
+      r.onstart = () => {
+        startBtn.classList.add('hidden'); // 실제 시작 후에만 버튼 숨김
+        micDot.classList.add('on');
+        statusTx.textContent = '인식 중';
+      };
+      r.onend = () => {
+        recog = null;
+        micDot.classList.remove('on');
+        if (shouldListen) { clearTimeout(restartTimer); restartTimer = setTimeout(launchRecog, 500); }
+        else startBtn.classList.remove('hidden'); // 중지 시 버튼 복원
+      };
+      r.onerror = (e) => {
+        if (e.error === 'not-allowed' || e.error === 'permission-denied') {
+          shouldListen = false;
+          startBtn.classList.remove('hidden'); // 권한 거부 시 버튼 복원
+          statusTx.textContent = '마이크 권한이 필요합니다';
+          return;
+        }
+        if (e.error === 'no-speech' || e.error === 'aborted') return;
+        statusTx.textContent = e.error;
+      };
       r.onresult = (e) => {
         let interim = '';
         for (let i = e.resultIndex; i < e.results.length; i++) {
@@ -252,7 +271,7 @@
             translateAll(text).then(translations => {
               if (slides.length > 0) { const last = slides[slides.length - 1]; clearTimeout(last.timer); last.el.remove(); slides.pop(); }
               showSubtitle(text, translations);
-              // cloud WS로 결과 전송 → LIVE Studio에 relay
+              // cloud WS로 결과 전송 → LIVE Studio relay
               if (ws && ws.readyState === 1) {
                 try { ws.send(JSON.stringify({ type: 'translation_result', original: text, translations })); } catch {}
               }
@@ -261,16 +280,22 @@
         }
         if (interim) showInterim(interim); else clearInterim();
       };
-      try { r.start(); } catch {}
+      try { r.start(); } catch (err) {
+        shouldListen = false;
+        startBtn.classList.remove('hidden');
+        statusTx.textContent = '시작 실패: ' + err;
+      }
     }
 
     function startRecognition() {
-      document.getElementById('start-btn').classList.add('hidden');
       if (!SR) { statusTx.textContent = 'SpeechRecognition 미지원'; return; }
-      shouldListen = true; launchRecog();
+      statusTx.textContent = '마이크 연결 중...';
+      shouldListen = true;
+      launchRecog();
     }
     function stopRecognition() {
       shouldListen = false; clearTimeout(restartTimer); micDot.classList.remove('on');
+      startBtn.classList.remove('hidden');
       statusTx.textContent = ''; try { recog?.abort(); } catch {} recog = null;
     }
 
