@@ -2,6 +2,9 @@
 import React, { useState, useEffect, useCallback } from "react";
 
 const WORKER = "https://tikke-worker.logoros11.workers.dev";
+const TIKDO_DIRECT =
+  "https://tikdo.kr/api/league/cutoffs/compare" +
+  "?leagues=2000,1900,1800,1500,1400,1300,1200,1100,1000,900,800,700,600,500,400,300,200,100";
 // 비밀번호는 base64로 저장 (소스 평문 노출 방지)
 const PW_B64 = "Ym5hZHBkbHdqc3Rs";
 const SESSION_KEY = "tikke_cutoffs_auth";
@@ -83,8 +86,27 @@ function CutoffsContent(): React.ReactElement {
 
   const fetchData = useCallback(async () => {
     try {
-      const res = await fetch(`${WORKER}/league/cutoffs`);
-      if (!res.ok) { setError(`서버 오류 (${res.status})`); return; }
+      // 브라우저에서 tikdo.kr 직접 요청 먼저 시도 (CORS 허용 시 빠름)
+      let res: Response | null = null;
+      try {
+        res = await fetch(TIKDO_DIRECT, {
+          headers: { "Accept": "application/json, */*" },
+        });
+        if (!res.ok) res = null;
+      } catch {
+        res = null;
+      }
+
+      // 직접 요청 실패 시 Worker 프록시 경유
+      if (!res) {
+        res = await fetch(`${WORKER}/league/cutoffs`);
+        if (!res.ok) {
+          const body = await res.json().catch(() => ({})) as { error?: string; body?: string };
+          setError(`데이터 로드 실패 (${res.status})${body.error ? `: ${body.error}` : ""}`);
+          return;
+        }
+      }
+
       const json = await res.json() as CutoffResponse;
       setData(json);
       setLastUpdated(new Date());
