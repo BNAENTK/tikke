@@ -489,7 +489,7 @@ function MenuBoardTab(): React.ReactElement {
               { label: "행", key: "rows" as const, min: 1, max: 8, step: 1 },
               { label: "열", key: "cols" as const, min: 1, max: 10, step: 1 },
               { label: "셀 크기", key: "cellSize" as const, min: 40, max: 200, step: 2 },
-              { label: "간격", key: "gap" as const, min: 0, max: 20, step: 1 },
+              { label: "간격", key: "gap" as const, min: -40, max: 20, step: 1 },
             ] as { label: string; key: "rows" | "cols" | "cellSize" | "gap"; min: number; max: number; step: number }[]).map(({ label, key, min, max, step }) => (
               <div key={key} style={{ display: "flex", alignItems: "center", gap: 6 }}>
                 <span style={{ fontSize: 11, color: "var(--text-muted)", minWidth: 36 }}>{label}</span>
@@ -590,11 +590,12 @@ function MenuBoardTab(): React.ReactElement {
             </div>
           </div>
 
-          {/* 그리드 */}
+          {/* 그리드 — flex + margin 방식 (음수 gap 지원) */}
           <div style={{
-            display: "grid",
-            gridTemplateColumns: `repeat(${board.cols}, ${board.cellSize}px)`,
-            gap: board.gap,
+            display: "flex",
+            flexWrap: "wrap",
+            alignContent: "flex-start",
+            width: board.cols * (board.cellSize + board.gap),
             overflowX: "auto",
           }}>
             {Array.from({ length: board.rows }, (_, row) =>
@@ -622,6 +623,9 @@ function MenuBoardTab(): React.ReactElement {
                       boxShadow: isActive ? "0 0 16px rgba(0,242,234,0.4)" : "none",
                       overflow: "hidden",
                       gap: 4,
+                      flexShrink: 0,
+                      margin: board.gap / 2,
+                      zIndex: isActive ? 1 : 0,
                     }}
                     onMouseEnter={(e) => { if (!isActive) e.currentTarget.style.borderColor = "rgba(0,242,234,0.3)"; }}
                     onMouseLeave={(e) => { if (!isActive) e.currentTarget.style.borderColor = cell ? "rgba(255,255,255,0.1)" : "rgba(255,255,255,0.06)"; }}

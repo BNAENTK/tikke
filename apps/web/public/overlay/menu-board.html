@@ -88,9 +88,10 @@
         ? board.imgSize
         : Math.round(cellSize * ((typeof board.imgScale === 'number' && board.imgScale > 0) ? board.imgScale : 0.52));
 
-      boardEl.style.gap = gap + 'px';
-      boardEl.style.padding = gap + 'px';
-      boardEl.style.width = (cols * cellSize + (cols + 1) * gap) + 'px';
+      // margin 방식 — 음수 gap(셀 겹침) 지원
+      boardEl.style.gap = '0';
+      boardEl.style.padding = '0';
+      boardEl.style.width = (cols * (cellSize + gap)) + 'px';
       boardEl.style.fontFamily = fontFamily || '"Malgun Gothic","Apple SD Gothic Neo",sans-serif';
       boardEl.innerHTML = '';
 
@@ -108,6 +109,7 @@
           div.className = 'cell' + (cell?.giftId != null && activeCells.has(cell.giftId) ? ' active' : '');
           div.style.width = cellSize + 'px';
           div.style.height = cellSize + 'px';
+          div.style.margin = (gap / 2) + 'px';
           div.style.borderRadius = (typeof board.cellBorderRadius === 'number' ? board.cellBorderRadius : 12) + 'px';
           if (cell) div.style.background = cell.backgroundColor || 'rgba(0,0,0,0.55)';
           if (cell) {
