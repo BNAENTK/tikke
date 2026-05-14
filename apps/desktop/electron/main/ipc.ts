@@ -571,6 +571,7 @@ interface SynthesizeRequest {
   naverClientId?: string;
   naverClientSecret?: string;
   naverSpeaker?: string;
+  edgeVoiceName?: string;
 }
 
 async function synthesizeExternalTTS(req: unknown): Promise<{ audioBase64?: string; error?: string }> {
@@ -581,6 +582,7 @@ async function synthesizeExternalTTS(req: unknown): Promise<{ audioBase64?: stri
   try {
     if (r.provider === "tiktok") return await synthesizeTikTok(r);
     if (r.provider === "naver") return await synthesizeNaver(r);
+    if (r.provider === "edge") return await synthesizeEdge(r);
     return { error: "Unknown provider" };
   } catch (e) {
     return { error: String(e) };
@@ -681,6 +683,128 @@ async function synthesizeNaver(r: SynthesizeRequest): Promise<{ audioBase64?: st
 
   const merged = Buffer.concat(buffers);
   return { audioBase64: merged.toString("base64") };
+}
+
+// ── Microsoft Edge TTS ────────────────────────────────────────────────────────
+// Uses a hidden BrowserWindow loaded from chrome-extension://jdiccldimpdaibmpdkjnbmckianbfold/
+// executeJavaScript injects the synthesis code → WebSocket Origin is that extension ID
+// → speech.platform.bing.com accepts (Edge Read Aloud extension origin)
+
+let _edgeTtsWin: BrowserWindow | null = null;
+
+function getEdgeTtsWin(): BrowserWindow {
+  if (_edgeTtsWin && !_edgeTtsWin.isDestroyed()) return _edgeTtsWin;
+  _edgeTtsWin = new BrowserWindow({
+    show: false,
+    width: 1,
+    height: 1,
+    webPreferences: { nodeIntegration: false, contextIsolation: true },
+  });
+  void _edgeTtsWin.loadURL("chrome-extension://jdiccldimpdaibmpdkjnbmckianbfold/");
+  _edgeTtsWin.on("closed", () => { _edgeTtsWin = null; });
+  return _edgeTtsWin;
+}
+
+async function synthesizeEdge(r: SynthesizeRequest): Promise<{ audioBase64?: string; error?: string }> {
+  const voiceName = r.edgeVoiceName?.trim() || "ko-KR-SunHiNeural";
+  const chunks = chunkText(r.text, 900);
+  const buffers: Buffer[] = [];
+  for (const chunk of chunks) {
+    const result = await synthesizeEdgeChunk(chunk, voiceName);
+    if (result.error) return result;
+    if (result.audioBase64) buffers.push(Buffer.from(result.audioBase64, "base64"));
+  }
+  return { audioBase64: Buffer.concat(buffers).toString("base64") };
+}
+
+async function synthesizeEdgeChunk(
+  text: string,
+  voiceName: string,
+): Promise<{ audioBase64?: string; error?: string }> {
+  const win = getEdgeTtsWin();
+
+  if (win.webContents.isLoading()) {
+    await new Promise<void>((resolve, reject) => {
+      const t = setTimeout(() => reject(new Error("window load timeout")), 6000);
+      win.webContents.once("did-finish-load", () => { clearTimeout(t); resolve(); });
+    }).catch(() => { /* proceed anyway */ });
+  }
+
+  // TEXT and VOICE are JSON-encoded to prevent injection
+  const code = `(async () => {
+  const TEXT = ${JSON.stringify(text)};
+  const VOICE = ${JSON.stringify(voiceName)};
+  function rnd() {
+    const b = new Uint8Array(16);
+    crypto.getRandomValues(b);
+    return Array.from(b).map(x => x.toString(16).padStart(2,'0')).join('').toUpperCase();
+  }
+  function esc(t) {
+    return t.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
+            .replace(/"/g,'&quot;').replace(/'/g,'&apos;');
+  }
+  function toB64(bytes) {
+    let s = '', N = 8192;
+    for (let i = 0; i < bytes.length; i += N)
+      s += String.fromCharCode(...Array.from(bytes.subarray(i, Math.min(i+N, bytes.length))));
+    return btoa(s);
+  }
+  const url = "wss://speech.platform.bing.com/consumer/speech/synthesize/readaloud/edge/v1" +
+    "?TrustedClientToken=6A5AA1D4EAFF4E9FB37E23D68491D6F4&ConnectionId=" + rnd();
+  const ws = new WebSocket(url);
+  ws.binaryType = "arraybuffer";
+  return new Promise((resolve) => {
+    const chunks = [];
+    const ts = new Date().toISOString();
+    let done = false;
+    const fin = (r) => { if (!done) { done = true; resolve(r); } };
+    ws.onopen = () => {
+      ws.send("X-Timestamp:"+ts+"\\r\\nContent-Type:application/json; charset=utf-8\\r\\nPath:speech.config\\r\\n\\r\\n" +
+        '{"context":{"synthesis":{"audio":{"metadataoptions":{"sentenceBoundaryEnabled":"false","wordBoundaryEnabled":"false"},"outputFormat":"audio-24khz-48kbitrate-mono-mp3"}}}}');
+      const rid = rnd();
+      const ssml = "<speak version='1.0' xmlns='http://www.w3.org/2001/10/synthesis' xml:lang='ko-KR'>" +
+        "<voice name='"+VOICE+"'><prosody rate='+0%' pitch='+0Hz'>"+esc(TEXT)+"</prosody></voice></speak>";
+      ws.send("X-RequestId:"+rid+"\\r\\nContent-Type:application/ssml+xml\\r\\nX-Timestamp:"+ts+"Z\\r\\nPath:ssml\\r\\n\\r\\n"+ssml);
+    };
+    ws.onmessage = (e) => {
+      if (e.data instanceof ArrayBuffer) {
+        const d = new Uint8Array(e.data);
+        if (d.length < 2) return;
+        const hl = (d[0]<<8)|d[1];
+        const h = new TextDecoder().decode(d.slice(2, 2+hl));
+        if (h.includes("Path:audio")) chunks.push(d.slice(2+hl));
+      } else if (typeof e.data === "string" && e.data.includes("Path:turn.end")) {
+        ws.close();
+        const total = chunks.reduce((s,c) => s+c.length, 0);
+        if (total > 0) {
+          const merged = new Uint8Array(total);
+          let off = 0;
+          for (const c of chunks) { merged.set(c,off); off+=c.length; }
+          fin({ audioBase64: toB64(merged) });
+        } else { fin({ error: "no audio data" }); }
+      }
+    };
+    ws.onerror = () => fin({ error: "Edge TTS WebSocket 오류" });
+    ws.onclose = () => {
+      const total = chunks.reduce((s,c) => s+c.length, 0);
+      if (total > 0) {
+        const merged = new Uint8Array(total);
+        let off = 0;
+        for (const c of chunks) { merged.set(c,off); off+=c.length; }
+        fin({ audioBase64: toB64(merged) });
+      } else { fin({ error: "Edge TTS 연결 종료" }); }
+    };
+    setTimeout(() => { try { ws.close(); } catch(x) {} fin({ error: "Edge TTS 응답 없음 (12초)" }); }, 12000);
+  });
+})()`;
+
+  try {
+    const result = await win.webContents.executeJavaScript(code, true) as { audioBase64?: string; error?: string };
+    if (result?.audioBase64) return { audioBase64: result.audioBase64 };
+    return { error: result?.error ?? "Edge TTS: 알 수 없는 오류" };
+  } catch (err) {
+    return { error: `Edge TTS 실행 오류: ${String(err)}` };
+  }
 }
 
 function chunkText(text: string, maxLen: number): string[] {

@@ -20,6 +20,7 @@ type TikkeWindow = {
         naverClientId?: string;
         naverClientSecret?: string;
         naverSpeaker?: string;
+        edgeVoiceName?: string;
       }) => Promise<{ audioBase64?: string; error?: string }>;
     };
   };
@@ -172,12 +173,8 @@ export function useTTSEngine(): void {
         useTTSStore.getState().setCurrentItem(null);
         processQueue();
       });
-    } else if (effectiveCfg.provider === "edge") {
-      void speakEdge(effectiveCfg.edgeVoiceName || "ko-KR-SunHiNeural", text, effectiveCfg, stopAudioRef, isSpeakingRef, () => {
-        useTTSStore.getState().setCurrentItem(null);
-        processQueue();
-      });
     } else {
+      // tiktok, naver, edge 모두 IPC 경로 — edge는 main process hidden window에서 처리
       void speakExternal(text, effectiveCfg, stopAudioRef, isSpeakingRef, () => {
         useTTSStore.getState().setCurrentItem(null);
         processQueue();
@@ -358,6 +355,7 @@ async function speakExternal(
     naverClientId: cfg.naverClientId,
     naverClientSecret: cfg.naverClientSecret,
     naverSpeaker: cfg.naverSpeaker,
+    edgeVoiceName: cfg.edgeVoiceName,
   });
 
   if (result.error || !result.audioBase64) {
@@ -402,167 +400,4 @@ async function speakExternal(
 
 export function stopTTS(): void {
   window.dispatchEvent(new Event("tikke:tts:stop"));
-}
-
-// ── Edge TTS via chrome-extension:// iframe ───────────────────────────────────
-// Chromium enforces WebSocket Origin = page origin. session.webRequest cannot
-// override Origin (security restriction). Solution: serve a hidden iframe from
-// chrome-extension://jdiccldimpdaibmpdkjnbmckianbfold registered in index.ts.
-// The iframe's WebSocket Origin is automatically that extension ID, which
-// speech.platform.bing.com accepts (Edge Read Aloud).
-
-const _EDGE_ORIGIN = "chrome-extension://jdiccldimpdaibmpdkjnbmckianbfold";
-let _edgeFrame: HTMLIFrameElement | null = null;
-let _edgeFrameInit: Promise<void> | null = null;
-const _edgePending = new Map<string, (r: { audioBase64?: string; error?: string }) => void>();
-
-// Set up message listener once at module load
-if (typeof window !== "undefined") {
-  window.addEventListener("message", (e: MessageEvent) => {
-    const d = e.data as { type?: string; id?: string; audioBase64?: string; error?: string };
-    if (d?.type === "edge-tts-result" && d.id) {
-      const cb = _edgePending.get(d.id);
-      if (cb) { _edgePending.delete(d.id); cb({ audioBase64: d.audioBase64, error: d.error }); }
-    }
-  });
-}
-
-function initEdgeFrame(): Promise<void> {
-  if (_edgeFrameInit) return _edgeFrameInit;
-  _edgeFrameInit = new Promise<void>((resolve) => {
-    const frame = document.createElement("iframe");
-    frame.src = _EDGE_ORIGIN + "/";
-    frame.style.cssText = "display:none;width:0;height:0;border:0;position:absolute;top:-9999px";
-    const onReady = (e: MessageEvent): void => {
-      if ((e.data as { type?: string })?.type === "edge-tts-ready") {
-        window.removeEventListener("message", onReady);
-        resolve();
-      }
-    };
-    window.addEventListener("message", onReady);
-    document.body.appendChild(frame);
-    _edgeFrame = frame;
-    setTimeout(() => { window.removeEventListener("message", onReady); resolve(); }, 4000);
-  });
-  return _edgeFrameInit;
-}
-
-async function synthesizeEdgeChunk(
-  text: string,
-  voiceName: string,
-): Promise<{ audioBase64?: string; error?: string }> {
-  await initEdgeFrame();
-  const fw = _edgeFrame?.contentWindow;
-  if (!fw) return { error: "Edge TTS iframe 초기화 실패" };
-
-  const idBytes = new Uint8Array(8);
-  window.crypto.getRandomValues(idBytes);
-  const id = Array.from(idBytes).map((b) => b.toString(16).padStart(2, "0")).join("");
-
-  return new Promise((resolve) => {
-    _edgePending.set(id, resolve);
-    fw.postMessage({ type: "edge-tts-request", id, text, voiceName }, _EDGE_ORIGIN);
-    setTimeout(() => {
-      if (_edgePending.has(id)) {
-        _edgePending.delete(id);
-        resolve({ error: "Edge TTS 시간 초과" });
-      }
-    }, 15000);
-  });
-}
-
-function edgeChunk(text: string, max: number): string[] {
-  if (text.length <= max) return [text];
-  const out: string[] = [];
-  let rem = text;
-  while (rem.length > 0) {
-    let cut = max;
-    const b = rem.lastIndexOf(" ", max);
-    if (b > max * 0.5) cut = b;
-    out.push(rem.slice(0, cut).trim());
-    rem = rem.slice(cut).trim();
-  }
-  return out.filter((c) => c.length > 0);
-}
-
-function uint8ToBase64(bytes: Uint8Array): string {
-  let bin = "";
-  const N = 8192;
-  for (let i = 0; i < bytes.length; i += N) {
-    bin += String.fromCharCode(...Array.from(bytes.subarray(i, Math.min(i + N, bytes.length))));
-  }
-  return btoa(bin);
-}
-
-export async function synthesizeEdgeViaIframe(
-  voiceName: string,
-  text: string,
-): Promise<{ audioBase64?: string; error?: string }> {
-  const chunks = edgeChunk(text, 900);
-  const parts: Uint8Array[] = [];
-  for (const chunk of chunks) {
-    const r = await synthesizeEdgeChunk(chunk, voiceName);
-    if (r.error) return r;
-    if (r.audioBase64) {
-      const bin = atob(r.audioBase64);
-      const b = new Uint8Array(bin.length);
-      for (let i = 0; i < bin.length; i++) b[i] = bin.charCodeAt(i);
-      parts.push(b);
-    }
-  }
-  const total = parts.reduce((s, p) => s + p.length, 0);
-  const merged = new Uint8Array(total);
-  let off = 0;
-  for (const p of parts) { merged.set(p, off); off += p.length; }
-  return { audioBase64: uint8ToBase64(merged) };
-}
-
-async function speakEdge(
-  voiceName: string,
-  text: string,
-  cfg: TTSConfig,
-  stopAudioRef: { current: (() => void) | null },
-  isSpeakingRef: { current: boolean },
-  onDone: () => void,
-): Promise<void> {
-  const result = await synthesizeEdgeViaIframe(voiceName, text);
-
-  if (result.error || !result.audioBase64) {
-    console.error("[tts] Edge error:", result.error);
-    isSpeakingRef.current = false;
-    onDone();
-    return;
-  }
-
-  try {
-    const binary = atob(result.audioBase64);
-    const bytes = new Uint8Array(binary.length);
-    for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
-
-    const audioCtx = new AudioContext();
-    const audioBuffer = await audioCtx.decodeAudioData(bytes.buffer);
-    const source = audioCtx.createBufferSource();
-    source.buffer = audioBuffer;
-    source.playbackRate.value = cfg.rate;
-    source.detune.value = (cfg.pitch - 1.0) * 1200;
-    const gain = audioCtx.createGain();
-    gain.gain.value = cfg.volume;
-    source.connect(gain);
-    gain.connect(audioCtx.destination);
-
-    stopAudioRef.current = () => {
-      try { source.stop(); } catch { /* */ }
-      void audioCtx.close();
-    };
-
-    await new Promise<void>((resolve) => {
-      source.onended = () => { void audioCtx.close(); stopAudioRef.current = null; resolve(); };
-      source.start(0);
-    });
-  } catch (err) {
-    console.error("[tts] Edge playback error:", err);
-  }
-
-  isSpeakingRef.current = false;
-  onDone();
 }

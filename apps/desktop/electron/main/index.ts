@@ -25,54 +25,18 @@ import type { Session } from "../services/supabase";
 // Register custom schemes before app is ready
 protocol.registerSchemesAsPrivileged([
   { scheme: "tikke-sound", privileges: { secure: true, standard: true, supportFetchAPI: true } },
-  // chrome-extension:// lets renderer iframe have correct Origin for Edge TTS WebSocket
+  // chrome-extension:// gives hidden BrowserWindow the correct Origin for Edge TTS WebSocket
+  // executeJavaScript in that window → WebSocket Origin: chrome-extension://jdiccldimpdaibmpdkjnbmckianbfold
   { scheme: "chrome-extension", privileges: { secure: true, standard: true, supportFetchAPI: true } },
 ]);
 
-// Edge TTS worker — runs inside chrome-extension://jdiccldimpdaibmpdkjnbmckianbfold origin
-// WebSocket from this context has Origin: chrome-extension://jdiccldimpdaibmpdkjnbmckianbfold
-// which speech.platform.bing.com accepts (Edge Read Aloud extension)
+// Minimal HTML served at chrome-extension://jdiccldimpdaibmpdkjnbmckianbfold/
+// The hidden BrowserWindow loads this URL to acquire the correct origin.
+// Actual WebSocket synthesis is injected via executeJavaScript — no inline scripts needed.
 const EDGE_TTS_WORKER_HTML =
   '<!DOCTYPE html><html><head><meta charset="utf-8">' +
-  '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; ' +
-  'connect-src wss://speech.platform.bing.com; script-src \'unsafe-inline\'">' +
-  '</head><body><script>(function(){' +
-  'function rnd(){var b=new Uint8Array(16);crypto.getRandomValues(b);' +
-  'return Array.from(b).map(function(x){return x.toString(16).padStart(2,"0")}).join("").toUpperCase();}' +
-  'function esc(t){return t.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;")' +
-  '.replace(/"/g,"&quot;").replace(/\'/g,"&apos;");}' +
-  'function merge(cs){var t=0;cs.forEach(function(c){t+=c.length;});' +
-  'var m=new Uint8Array(t),o=0;cs.forEach(function(c){m.set(c,o);o+=c.length;});return m;}' +
-  'function b64(u){var s="",N=8192;for(var i=0;i<u.length;i+=N){' +
-  's+=String.fromCharCode.apply(null,Array.from(u.subarray(i,Math.min(i+N,u.length))));}return btoa(s);}' +
-  'function synth(id,text,voice){' +
-  'var url="wss://speech.platform.bing.com/consumer/speech/synthesize/readaloud/edge/v1' +
-  '?TrustedClientToken=6A5AA1D4EAFF4E9FB37E23D68491D6F4&ConnectionId="+rnd();' +
-  'var ws=new WebSocket(url);ws.binaryType="arraybuffer";var cs=[],done=false;' +
-  'var fin=function(r){if(!done){done=true;' +
-  'parent.postMessage({type:"edge-tts-result",id:id,audioBase64:r.a,error:r.e},"*");}};' +
-  'var ts=new Date().toISOString();' +
-  'ws.onopen=function(){' +
-  'ws.send("X-Timestamp:"+ts+"\\r\\nContent-Type:application/json; charset=utf-8\\r\\nPath:speech.config\\r\\n\\r\\n" +' +
-  '\'{"context":{"synthesis":{"audio":{"metadataoptions":{"sentenceBoundaryEnabled":"false","wordBoundaryEnabled":"false"},"outputFormat":"audio-24khz-48kbitrate-mono-mp3"}}}}\');' +
-  'var rid=rnd();' +
-  'var ssml="<speak version=\'1.0\' xmlns=\'http://www.w3.org/2001/10/synthesis\' xml:lang=\'ko-KR\'>"' +
-  '+"<voice name=\'"+voice+"\'><prosody rate=\'+0%\' pitch=\'+0Hz\'>"+esc(text)+"</prosody></voice></speak>";' +
-  'ws.send("X-RequestId:"+rid+"\\r\\nContent-Type:application/ssml+xml\\r\\nX-Timestamp:"+ts+"Z\\r\\nPath:ssml\\r\\n\\r\\n"+ssml);};' +
-  'ws.onmessage=function(e){if(e.data instanceof ArrayBuffer){' +
-  'var d=new Uint8Array(e.data);if(d.length<2)return;' +
-  'var hl=(d[0]<<8)|d[1];var h=new TextDecoder().decode(d.slice(2,2+hl));' +
-  'if(h.indexOf("Path:audio")>=0)cs.push(d.slice(2+hl));' +
-  '}else if(typeof e.data==="string"&&e.data.indexOf("Path:turn.end")>=0){' +
-  'ws.close();var m=merge(cs);' +
-  'if(m.length>0)fin({a:b64(m)});else fin({e:"no audio"});}};' +
-  'ws.onerror=function(){fin({e:"ws error"});};' +
-  'ws.onclose=function(){var m=merge(cs);if(m.length>0)fin({a:b64(m)});else fin({e:"closed"});};' +
-  'setTimeout(function(){try{ws.close();}catch(x){}fin({e:"timeout"});},12000);}' +
-  'window.addEventListener("message",function(e){' +
-  'var d=e.data;if(d&&d.type==="edge-tts-request")synth(d.id,d.text,d.voiceName);});' +
-  'parent.postMessage({type:"edge-tts-ready"},"*");' +
-  '})();<\/script></body></html>';
+  '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; connect-src wss://speech.platform.bing.com; script-src \'unsafe-inline\'">' +
+  '</head><body></body></html>';
 
 const gotLock = app.requestSingleInstanceLock();
 if (!gotLock) app.quit();

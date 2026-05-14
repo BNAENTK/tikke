@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback } from "react";
 import { useTTSStore, type TTSConfig, type TTSProvider } from "../stores/ttsStore";
-import { stopTTS, synthesizeEdgeViaIframe } from "../hooks/useTTSEngine";
+import { stopTTS } from "../hooks/useTTSEngine";
 
 type TikkeWindow = {
   tikke?: {
@@ -440,17 +440,8 @@ export function TTSSettings(): React.ReactElement {
         utterance.lang = "ko-KR";
       }
       speechSynthesis.speak(utterance);
-    } else if (config.provider === "edge") {
-      const result = await synthesizeEdgeViaIframe(config.edgeVoiceName || "ko-KR-SunHiNeural", testText);
-      if (result.error) { setTestError(result.error); return; }
-      if (result.audioBase64) {
-        try {
-          await playBase64Audio(result.audioBase64, config.volume, config.rate, config.pitch);
-        } catch (err) {
-          setTestError(`오디오 재생 실패: ${String(err)}`);
-        }
-      }
     } else {
+      // tiktok, naver, edge 모두 IPC 경로 — edge는 main process hidden window에서 합성
       const tikke = (window as unknown as TikkeWindow).tikke;
       if (!tikke?.tts?.synthesize) return;
       const result = await tikke.tts.synthesize({
@@ -458,6 +449,10 @@ export function TTSSettings(): React.ReactElement {
         text: testText,
         tiktokSessionId: config.tiktokSessionId,
         tiktokVoiceId: config.tiktokVoiceId,
+        naverClientId: config.naverClientId,
+        naverClientSecret: config.naverClientSecret,
+        naverSpeaker: config.naverSpeaker,
+        edgeVoiceName: config.edgeVoiceName,
       });
       if (result.error) { setTestError(result.error); return; }
       if (result.audioBase64) {
