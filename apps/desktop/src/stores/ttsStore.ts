@@ -1,6 +1,6 @@
 import { create } from "zustand";
 
-export type TTSProvider = "webspeech" | "tiktok" | "naver";
+export type TTSProvider = "webspeech" | "tiktok" | "naver" | "edge";
 
 export interface TTSConfig {
   enabled: boolean;
@@ -17,6 +17,8 @@ export interface TTSConfig {
   naverClientId: string;
   naverClientSecret: string;
   naverSpeaker: string;
+  // Microsoft Edge TTS (iframe via chrome-extension:// origin)
+  edgeVoiceName: string;
   // Common
   readUsername: boolean;
   eventChat: boolean;
@@ -46,6 +48,7 @@ export interface TTSConfig {
   mvpNaverClientId: string;
   mvpNaverClientSecret: string;
   mvpNaverSpeaker: string;
+  mvpEdgeVoiceName: string;
 }
 
 export interface TTSQueueItem {
@@ -68,6 +71,7 @@ export const TTS_CONFIG_DEFAULTS: TTSConfig = {
   naverClientId: "",
   naverClientSecret: "",
   naverSpeaker: "nara",
+  edgeVoiceName: "ko-KR-SunHiNeural",
   readUsername: true,
   eventChat: true,
   eventGift: true,
@@ -94,6 +98,7 @@ export const TTS_CONFIG_DEFAULTS: TTSConfig = {
   mvpNaverClientId: "",
   mvpNaverClientSecret: "",
   mvpNaverSpeaker: "nara",
+  mvpEdgeVoiceName: "",
 };
 
 const MAX_QUEUE_SIZE = 30;

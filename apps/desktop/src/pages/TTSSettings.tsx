@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback } from "react";
 import { useTTSStore, type TTSConfig, type TTSProvider } from "../stores/ttsStore";
-import { stopTTS } from "../hooks/useTTSEngine";
+import { stopTTS, synthesizeEdgeViaIframe } from "../hooks/useTTSEngine";
 
 type TikkeWindow = {
   tikke?: {
@@ -53,6 +53,8 @@ const CONFIG_KEY_MAP: Record<keyof TTSConfig, string> = {
   topGiftersTopN: "ttsTopGiftersTopN",
   allowMvpUsers: "ttsAllowMvpUsers",
   mvpUsersList: "ttsMvpUsersList",
+  edgeVoiceName: "ttsEdgeVoiceName",
+  mvpEdgeVoiceName: "ttsMvpEdgeVoiceName",
 };
 
 const TIKTOK_VOICES: { group: string; voices: { value: string; label: string }[] }[] = [
@@ -124,6 +126,49 @@ const TIKTOK_VOICES: { group: string; voices: { value: string; label: string }[]
       { value: "br_004", label: "br_004 — 포르투갈어 BR 여성 2" },
       { value: "br_005", label: "br_005 — 포르투갈어 BR 남성" },
       { value: "id_001", label: "id_001 — 인도네시아어 여성" },
+    ],
+  },
+];
+
+const EDGE_VOICES: { group: string; voices: { value: string; label: string }[] }[] = [
+  {
+    group: "한국어",
+    voices: [
+      { value: "ko-KR-SunHiNeural", label: "SunHi — 여성 (기본)" },
+      { value: "ko-KR-InJoonNeural", label: "InJoon — 남성" },
+      { value: "ko-KR-BongJinNeural", label: "BongJin — 남성 2" },
+      { value: "ko-KR-GookMinNeural", label: "GookMin — 남성 3" },
+      { value: "ko-KR-HyunsuNeural", label: "Hyunsu — 남성 4" },
+      { value: "ko-KR-JiMinNeural", label: "JiMin — 여성 2" },
+      { value: "ko-KR-SeoHyeonNeural", label: "SeoHyeon — 여성 3" },
+      { value: "ko-KR-SoonBokNeural", label: "SoonBok — 여성 4" },
+      { value: "ko-KR-YuJinNeural", label: "YuJin — 여성 5" },
+    ],
+  },
+  {
+    group: "영어",
+    voices: [
+      { value: "en-US-AriaNeural", label: "Aria — US 여성" },
+      { value: "en-US-JennyNeural", label: "Jenny — US 여성 2" },
+      { value: "en-US-GuyNeural", label: "Guy — US 남성" },
+      { value: "en-US-DavisNeural", label: "Davis — US 남성 2" },
+      { value: "en-GB-SoniaNeural", label: "Sonia — UK 여성" },
+      { value: "en-GB-RyanNeural", label: "Ryan — UK 남성" },
+    ],
+  },
+  {
+    group: "일본어",
+    voices: [
+      { value: "ja-JP-NanamiNeural", label: "Nanami — 여성" },
+      { value: "ja-JP-KeitaNeural", label: "Keita — 남성" },
+    ],
+  },
+  {
+    group: "중국어",
+    voices: [
+      { value: "zh-CN-XiaoxiaoNeural", label: "Xiaoxiao — 여성 (표준어)" },
+      { value: "zh-CN-YunxiNeural", label: "Yunxi — 남성 (표준어)" },
+      { value: "zh-TW-HsiaoChenNeural", label: "HsiaoChen — 여성 (번체)" },
     ],
   },
 ];
@@ -395,6 +440,16 @@ export function TTSSettings(): React.ReactElement {
         utterance.lang = "ko-KR";
       }
       speechSynthesis.speak(utterance);
+    } else if (config.provider === "edge") {
+      const result = await synthesizeEdgeViaIframe(config.edgeVoiceName || "ko-KR-SunHiNeural", testText);
+      if (result.error) { setTestError(result.error); return; }
+      if (result.audioBase64) {
+        try {
+          await playBase64Audio(result.audioBase64, config.volume, config.rate, config.pitch);
+        } catch (err) {
+          setTestError(`오디오 재생 실패: ${String(err)}`);
+        }
+      }
     } else {
       const tikke = (window as unknown as TikkeWindow).tikke;
       if (!tikke?.tts?.synthesize) return;
@@ -526,6 +581,7 @@ export function TTSSettings(): React.ReactElement {
             <option value="webspeech">🌐 웹 브라우저 (Web Speech API)</option>
             <option value="tiktok">🎵 TikTok TTS (틱톡 내장 음성)</option>
             <option value="naver">🟢 네이버 CLOVA Voice</option>
+            <option value="edge">🔵 Microsoft Edge TTS (Neural, 무료)</option>
           </select>
         </div>
 
@@ -558,6 +614,29 @@ export function TTSSettings(): React.ReactElement {
         )}
 
         {/* Naver CLOVA Voice */}
+        {/* Microsoft Edge TTS */}
+        {config.provider === "edge" && (
+          <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+            <div style={{ fontSize: 12, color: "var(--text-muted)", lineHeight: 1.6, padding: "8px 10px", background: "rgba(96,165,250,0.05)", borderRadius: 6, border: "1px solid rgba(96,165,250,0.15)" }}>
+              Microsoft Edge Read Aloud Neural TTS. API 키 불필요. 고품질 Neural 음성 지원.
+            </div>
+            <div>
+              <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>음성 선택</div>
+              <select
+                value={config.edgeVoiceName}
+                onChange={(e) => { setConfig({ edgeVoiceName: e.target.value }); void update("edgeVoiceName", e.target.value); }}
+                style={{ ...inputStyle, width: "100%" }}
+              >
+                {EDGE_VOICES.map((g) => (
+                  <optgroup key={g.group} label={g.group}>
+                    {g.voices.map((v) => <option key={v.value} value={v.value}>{v.label}</option>)}
+                  </optgroup>
+                ))}
+              </select>
+            </div>
+          </div>
+        )}
+
         {config.provider === "naver" && (
           <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
             <div style={{ fontSize: 12, color: "var(--text-muted)", lineHeight: 1.6, padding: "8px 10px", background: "rgba(0,242,234,0.05)", borderRadius: 6, border: "1px solid rgba(0,242,234,0.15)" }}>
@@ -748,6 +827,7 @@ export function TTSSettings(): React.ReactElement {
                   <option value="webspeech">🌐 웹 브라우저 (Web Speech API)</option>
                   <option value="tiktok">🎵 TikTok TTS</option>
                   <option value="naver">🟢 네이버 CLOVA Voice</option>
+                  <option value="edge">🔵 Microsoft Edge TTS</option>
                 </select>
               </div>
 
@@ -814,6 +894,23 @@ export function TTSSettings(): React.ReactElement {
                       </optgroup>
                     </select>
                   </div>
+                </div>
+              )}
+
+              {config.mvpProvider === "edge" && (
+                <div>
+                  <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>음성 선택</div>
+                  <select
+                    value={config.mvpEdgeVoiceName || "ko-KR-SunHiNeural"}
+                    onChange={(e) => { setConfig({ mvpEdgeVoiceName: e.target.value }); void update("mvpEdgeVoiceName", e.target.value); }}
+                    style={{ ...inputStyle, width: "100%" }}
+                  >
+                    {EDGE_VOICES.map((g) => (
+                      <optgroup key={g.group} label={g.group}>
+                        {g.voices.map((v) => <option key={v.value} value={v.value}>{v.label}</option>)}
+                      </optgroup>
+                    ))}
+                  </select>
                 </div>
               )}
             </div>
