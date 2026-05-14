@@ -32,6 +32,10 @@ import type { SoundFile, SoundRule } from "../services/sound-service";
 let mockEventCallback: ((event: TikkeEvent) => void) | null = null;
 let pushSession: ((session: Session | null) => void) | null = null;
 
+// 신규 WS 연결 시 재전송할 sync 상태 캐시
+const SYNC_TYPES = new Set(["menu_board_sync", "timer_sync"]);
+const lastSyncCache = new Map<string, OverlayMessage>();
+
 export function registerIpcHandlers(
   onMockEvent: (event: TikkeEvent) => void,
   onPushSession: (session: Session | null) => void
@@ -217,8 +221,10 @@ export function registerIpcHandlers(
 
   ipcMain.handle("tikke:overlay:send", (_e: IpcMainInvokeEvent, msg: unknown) => {
     if (!isValidOverlayMessage(msg)) return { error: "잘못된 메시지 형식입니다." };
-    overlayServer.broadcast(msg as OverlayMessage);
-    void cloudOverlayService.broadcastMessage(msg as OverlayMessage);
+    const overlayMsg = msg as OverlayMessage;
+    if (SYNC_TYPES.has(overlayMsg.type)) lastSyncCache.set(overlayMsg.type, overlayMsg);
+    overlayServer.broadcast(overlayMsg);
+    void cloudOverlayService.broadcastMessage(overlayMsg);
   });
 
   // Forward translation_result from Chrome STT → local WS (LIVE Studio) + cloud WS
@@ -272,6 +278,13 @@ export function registerIpcHandlers(
     overlayServer.broadcastExcept(sender, translationMsg);
     // 클라우드 WS로도 전달
     void cloudOverlayService.broadcastMessage(translationMsg);
+  });
+
+  // Push cached sync states (menu_board_sync, timer_sync) to every newly connected WS client
+  overlayServer.onClientConnect((send) => {
+    for (const msg of lastSyncCache.values()) {
+      try { send(msg); } catch {}
+    }
   });
 
   // Push current translation style config to every newly connected WS client

@@ -61,6 +61,7 @@ interface MenuBoardStore {
   upsertCell: (boardId: string, cell: MenuCell) => void;
   removeCell: (boardId: string, cellId: string) => void;
   activateGift: (giftId: number) => void;
+  applyColorToAll: (boardId: string, field: "backgroundColor" | "textColor", color: string) => void;
 }
 
 export const useMenuBoardStore = create<MenuBoardStore>((set, get) => ({
@@ -142,4 +143,15 @@ export const useMenuBoardStore = create<MenuBoardStore>((set, get) => ({
       });
     }, 1500);
   },
+
+  applyColorToAll: (boardId, field, color) =>
+    set((s) => ({
+      boards: s.boards.map((b) =>
+        b.id !== boardId ? b : {
+          ...b,
+          cells: b.cells.map((c) => ({ ...c, [field]: color })),
+          updatedAt: new Date().toISOString(),
+        }
+      ),
+    })),
 }));

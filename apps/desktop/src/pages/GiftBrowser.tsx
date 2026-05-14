@@ -248,8 +248,10 @@ function GiftPicker({ onSelect, onClose }: GiftPickerProps): React.ReactElement 
 }
 
 function MenuBoardTab(): React.ReactElement {
-  const { boards, activeId, activatedCells, addBoard, updateBoard, removeBoard, setActive, getActive, upsertCell, removeCell } = useMenuBoardStore();
+  const { boards, activeId, activatedCells, addBoard, updateBoard, removeBoard, setActive, getActive, upsertCell, removeCell, applyColorToAll } = useMenuBoardStore();
   const [pickerCell, setPickerCell] = useState<{ row: number; col: number } | null>(null);
+  const [bulkBgColor, setBulkBgColor] = useState("#1E293B");
+  const [bulkTextColor, setBulkTextColor] = useState("#FFFFFF");
   const [editCell, setEditCell] = useState<MenuCell | null>(null);
   const [overlayUrl, setOverlayUrl] = useState("");
   const [copyStatus, setCopyStatus] = useState<"idle" | "copied">("idle");
@@ -498,6 +500,29 @@ function MenuBoardTab(): React.ReactElement {
             ))}
           </div>
 
+          {/* 전체 색상 일괄 변경 */}
+          <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap", padding: "8px 10px", background: "rgba(255,255,255,0.03)", borderRadius: 8, border: "1px solid var(--border)" }}>
+            <span style={{ fontSize: 11, fontWeight: 700, color: "var(--text-muted)", minWidth: 60 }}>전체 일괄</span>
+            <div style={{ display: "flex", alignItems: "center", gap: 5 }}>
+              <span style={{ fontSize: 11, color: "var(--text-muted)" }}>배경</span>
+              <input type="color" value={bulkBgColor === "transparent" ? "#000000" : bulkBgColor}
+                onChange={(e) => setBulkBgColor(e.target.value)}
+                style={{ width: 30, height: 24, borderRadius: 4, border: "1px solid var(--border)", cursor: "pointer", background: "transparent" }} />
+              <button onClick={() => applyColorToAll(board.id, "backgroundColor", bulkBgColor)}
+                style={{ padding: "3px 9px", fontSize: 11, fontWeight: 700, borderRadius: 4, cursor: "pointer", background: "rgba(0,242,234,0.1)", border: "1px solid rgba(0,242,234,0.3)", color: "var(--primary)" }}>적용</button>
+              <button onClick={() => { setBulkBgColor("transparent"); applyColorToAll(board.id, "backgroundColor", "transparent"); }}
+                style={{ padding: "3px 9px", fontSize: 11, fontWeight: 700, borderRadius: 4, cursor: "pointer", background: bulkBgColor === "transparent" ? "rgba(167,139,250,0.2)" : "rgba(167,139,250,0.08)", border: `1px solid ${bulkBgColor === "transparent" ? "rgba(167,139,250,0.6)" : "rgba(167,139,250,0.3)"}`, color: "#A78BFA" }}>투명</button>
+            </div>
+            <div style={{ display: "flex", alignItems: "center", gap: 5 }}>
+              <span style={{ fontSize: 11, color: "var(--text-muted)" }}>글자</span>
+              <input type="color" value={bulkTextColor}
+                onChange={(e) => setBulkTextColor(e.target.value)}
+                style={{ width: 30, height: 24, borderRadius: 4, border: "1px solid var(--border)", cursor: "pointer", background: "transparent" }} />
+              <button onClick={() => applyColorToAll(board.id, "textColor", bulkTextColor)}
+                style={{ padding: "3px 9px", fontSize: 11, fontWeight: 700, borderRadius: 4, cursor: "pointer", background: "rgba(0,242,234,0.1)", border: "1px solid rgba(0,242,234,0.3)", color: "var(--primary)" }}>적용</button>
+            </div>
+          </div>
+
           {/* 그리드 */}
           <div style={{
             display: "grid",
@@ -596,8 +621,13 @@ function MenuBoardTab(): React.ReactElement {
             <div style={{ display: "flex", gap: 12 }}>
               <div style={{ flex: 1 }}>
                 <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>배경색</div>
-                <input type="color" value={editCell.backgroundColor} onChange={(e) => setEditCell({ ...editCell, backgroundColor: e.target.value })}
-                  style={{ width: "100%", height: 32, borderRadius: 5, border: "1px solid var(--border)", cursor: "pointer", background: "transparent" }} />
+                <div style={{ display: "flex", gap: 4 }}>
+                  <input type="color" value={editCell.backgroundColor === "transparent" ? "#000000" : editCell.backgroundColor}
+                    onChange={(e) => setEditCell({ ...editCell, backgroundColor: e.target.value })}
+                    style={{ flex: 1, height: 32, borderRadius: 5, border: "1px solid var(--border)", cursor: "pointer", background: "transparent" }} />
+                  <button onClick={() => setEditCell({ ...editCell, backgroundColor: "transparent" })}
+                    style={{ padding: "0 8px", height: 32, fontSize: 10, fontWeight: 700, borderRadius: 5, cursor: "pointer", background: editCell.backgroundColor === "transparent" ? "rgba(167,139,250,0.2)" : "rgba(167,139,250,0.08)", border: `1px solid ${editCell.backgroundColor === "transparent" ? "rgba(167,139,250,0.6)" : "rgba(167,139,250,0.3)"}`, color: "#A78BFA", whiteSpace: "nowrap" }}>투명</button>
+                </div>
               </div>
               <div style={{ flex: 1 }}>
                 <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>글자색</div>

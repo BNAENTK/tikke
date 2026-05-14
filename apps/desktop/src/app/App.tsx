@@ -144,6 +144,14 @@ type TikkeWindow = {
       getStatus: () => Promise<{ status: TikLiveStatus; username: string | null }>;
       onStatus: (cb: (payload: { status: TikLiveStatus; error?: string }) => void) => () => void;
     };
+    settings?: {
+      get: (key: string) => Promise<unknown>;
+      set: (key: string, value: unknown) => Promise<void>;
+    };
+    overlay?: {
+      send: (msg: unknown) => Promise<unknown>;
+      getUrls: () => Promise<Record<string, string>>;
+    };
   };
 };
 
@@ -247,6 +255,20 @@ export function App(): React.ReactElement {
     if (!tikke?.events?.onEvent) return;
     return tikke.events.onEvent((event) => addEvent(event));
   }, [addEvent]);
+
+  // 앱 시작 시 저장된 메뉴판을 오버레이에 즉시 동기화
+  useEffect(() => {
+    const tikke = (window as unknown as TikkeWindow).tikke;
+    if (!tikke?.settings || !tikke?.overlay) return;
+    tikke.settings.get("menuBoardData").then((raw: unknown) => {
+      if (typeof raw !== "string" || !raw) return;
+      try {
+        const { boards, activeId } = JSON.parse(raw) as { boards: { id: string; rows: number; cols: number; cellSize: number; gap: number; cells: unknown[] }[]; activeId: string | null };
+        const active = boards.find((b) => b.id === activeId) ?? boards[0];
+        if (active) void tikke.overlay!.send({ type: "menu_board_sync", payload: active });
+      } catch {}
+    }).catch(() => {});
+  }, []);
 
   async function handleSignOut(): Promise<void> {
     const tikke = (window as unknown as TikkeWindow).tikke;
