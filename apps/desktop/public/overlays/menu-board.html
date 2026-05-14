@@ -89,8 +89,10 @@
 
     function renderBoard() {
       if (!board) { boardEl.innerHTML = ''; return; }
-      const { rows, cols, cellSize, gap, cells, fontFamily, imgScale } = board;
-      const scale = (typeof imgScale === 'number' && imgScale > 0) ? imgScale : 0.52;
+      const { rows, cols, cellSize, gap, cells, fontFamily } = board;
+      const imgPx = (typeof board.imgSize === 'number' && board.imgSize > 0)
+        ? board.imgSize
+        : Math.round(cellSize * ((typeof board.imgScale === 'number' && board.imgScale > 0) ? board.imgScale : 0.52));
 
       boardEl.style.gap = gap + 'px';
       boardEl.style.padding = gap + 'px';
@@ -118,7 +120,7 @@
           if (cell) {
             div.dataset.giftId = String(cell.giftId ?? '');
             const imgUrl = cell.giftImageUrl || '';
-            const imgSize = Math.round(cellSize * scale);
+            const imgSize = imgPx;
             const fontSize = cell.fontSize || 13;
 
             div.innerHTML = imgUrl

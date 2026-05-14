@@ -499,14 +499,14 @@ function MenuBoardTab(): React.ReactElement {
                 <span style={{ fontSize: 11, color: "var(--text-dim)", minWidth: 24 }}>{board[key]}</span>
               </div>
             ))}
-            {/* 이미지 크기 비율 */}
+            {/* 이미지 크기 (절댓값 px, 셀 크기 독립) */}
             <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
               <span style={{ fontSize: 11, color: "var(--text-muted)", minWidth: 36 }}>이미지</span>
-              <input type="range" min={10} max={90} step={1}
-                value={Math.round((board.imgScale ?? 0.52) * 100)}
-                onChange={(e) => updateBoard({ ...board, imgScale: Number(e.target.value) / 100 })}
+              <input type="range" min={10} max={200} step={2}
+                value={board.imgSize ?? 62}
+                onChange={(e) => updateBoard({ ...board, imgSize: Number(e.target.value) })}
                 style={{ width: 80, accentColor: "var(--primary)" }} />
-              <span style={{ fontSize: 11, color: "var(--text-dim)", minWidth: 30 }}>{Math.round((board.imgScale ?? 0.52) * 100)}%</span>
+              <span style={{ fontSize: 11, color: "var(--text-dim)", minWidth: 30 }}>{board.imgSize ?? 62}px</span>
             </div>
           </div>
 
@@ -619,7 +619,7 @@ function MenuBoardTab(): React.ReactElement {
                     {cell ? (
                       <>
                         {imgUrl && (
-                          <img src={imgUrl} alt={cell.giftName ?? ""} style={{ width: board.cellSize * 0.45, height: board.cellSize * 0.45, objectFit: "contain" }}
+                          <img src={imgUrl} alt={cell.giftName ?? ""} style={{ width: Math.min(board.imgSize ?? 62, board.cellSize * 0.92), height: Math.min(board.imgSize ?? 62, board.cellSize * 0.92), objectFit: "contain" }}
                             onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = "none"; }} />
                         )}
                         <span style={{
