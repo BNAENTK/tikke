@@ -11,7 +11,7 @@ export function Footer(): React.ReactElement {
         <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
           <div style={{ width: 22, height: 22, borderRadius: 6, background: "linear-gradient(135deg, var(--primary), var(--secondary))", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 11, fontWeight: 900, color: "#000" }}>T</div>
           <span style={{ fontWeight: 700, fontSize: 15 }}>Tikke</span>
-          <span style={{ color: "var(--text-muted)", fontSize: 13 }}>v0.1.0</span>
+          <span style={{ color: "var(--text-muted)", fontSize: 13 }}>v{__APP_VERSION__}</span>
         </div>
         <p style={{ fontSize: 12, color: "var(--text-muted)" }}>
           © 2024 Tikke · TikTok의 공식 제품이 아닙니다
