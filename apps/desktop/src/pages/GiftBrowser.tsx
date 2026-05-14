@@ -508,6 +508,15 @@ function MenuBoardTab(): React.ReactElement {
                 style={{ width: 80, accentColor: "var(--primary)" }} />
               <span style={{ fontSize: 11, color: "var(--text-dim)", minWidth: 30 }}>{board.imgSize ?? 62}px</span>
             </div>
+            {/* 셀 모서리 반경 */}
+            <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+              <span style={{ fontSize: 11, color: "var(--text-muted)", minWidth: 36 }}>모서리</span>
+              <input type="range" min={0} max={40} step={1}
+                value={board.cellBorderRadius ?? 12}
+                onChange={(e) => updateBoard({ ...board, cellBorderRadius: Number(e.target.value) })}
+                style={{ width: 80, accentColor: "var(--primary)" }} />
+              <span style={{ fontSize: 11, color: "var(--text-dim)", minWidth: 30 }}>{board.cellBorderRadius ?? 12}px</span>
+            </div>
           </div>
 
           {/* 폰트 선택 */}
@@ -531,7 +540,7 @@ function MenuBoardTab(): React.ReactElement {
             <div style={{ display: "flex", alignItems: "center", gap: 5 }}>
               <span style={{ fontSize: 11, color: "var(--text-muted)" }}>배경</span>
               <input type="color" value={bulkBgColor === "transparent" ? "#000000" : bulkBgColor}
-                onChange={(e) => setBulkBgColor(e.target.value)}
+                onChange={(e) => { setBulkBgColor(e.target.value); applyColorToAll(board.id, "backgroundColor", e.target.value); }}
                 style={{ width: 30, height: 24, borderRadius: 4, border: "1px solid var(--border)", cursor: "pointer", background: "transparent" }} />
               <button onClick={() => applyColorToAll(board.id, "backgroundColor", bulkBgColor)}
                 style={{ padding: "3px 9px", fontSize: 11, fontWeight: 700, borderRadius: 4, cursor: "pointer", background: "rgba(0,242,234,0.1)", border: "1px solid rgba(0,242,234,0.3)", color: "var(--primary)" }}>적용</button>
@@ -541,14 +550,15 @@ function MenuBoardTab(): React.ReactElement {
             <div style={{ display: "flex", alignItems: "center", gap: 5 }}>
               <span style={{ fontSize: 11, color: "var(--text-muted)" }}>글자색</span>
               <input type="color" value={bulkTextColor}
-                onChange={(e) => setBulkTextColor(e.target.value)}
+                onChange={(e) => { setBulkTextColor(e.target.value); applyColorToAll(board.id, "textColor", e.target.value); }}
                 style={{ width: 30, height: 24, borderRadius: 4, border: "1px solid var(--border)", cursor: "pointer", background: "transparent" }} />
               <button onClick={() => applyColorToAll(board.id, "textColor", bulkTextColor)}
                 style={{ padding: "3px 9px", fontSize: 11, fontWeight: 700, borderRadius: 4, cursor: "pointer", background: "rgba(0,242,234,0.1)", border: "1px solid rgba(0,242,234,0.3)", color: "var(--primary)" }}>적용</button>
             </div>
             <div style={{ display: "flex", alignItems: "center", gap: 5 }}>
               <span style={{ fontSize: 11, color: "var(--text-muted)" }}>폰트 크기</span>
-              <input type="range" min={4} max={60} value={bulkFontSize} onChange={(e) => setBulkFontSize(Number(e.target.value))}
+              <input type="range" min={4} max={60} value={bulkFontSize}
+                onChange={(e) => { setBulkFontSize(Number(e.target.value)); applyFontSizeToAll(board.id, Number(e.target.value)); }}
                 style={{ width: 70, accentColor: "var(--primary)" }} />
               <span style={{ fontSize: 11, color: "var(--text-dim)", minWidth: 28 }}>{bulkFontSize}px</span>
               <button onClick={() => applyFontSizeToAll(board.id, bulkFontSize)}
@@ -600,7 +610,7 @@ function MenuBoardTab(): React.ReactElement {
                     style={{
                       width: board.cellSize,
                       height: board.cellSize,
-                      borderRadius: 10,
+                      borderRadius: board.cellBorderRadius ?? 12,
                       border: `2px solid ${isActive ? "var(--primary)" : cell ? "rgba(255,255,255,0.1)" : "rgba(255,255,255,0.06)"}`,
                       background: isActive
                         ? "rgba(0,242,234,0.2)"

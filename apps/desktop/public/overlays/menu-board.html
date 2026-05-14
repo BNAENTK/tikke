@@ -115,6 +115,7 @@
           div.className = 'cell' + (cell?.giftId != null && activeCells.has(cell.giftId) ? ' active' : '');
           div.style.width = cellSize + 'px';
           div.style.height = cellSize + 'px';
+          div.style.borderRadius = (typeof board.cellBorderRadius === 'number' ? board.cellBorderRadius : 12) + 'px';
           if (cell) div.style.background = cell.backgroundColor || 'rgba(0,0,0,0.55)';
 
           if (cell) {

@@ -30,6 +30,7 @@ export interface MenuBoard {
   gap: number;
   fontFamily: string;
   imgSize: number; // 이미지 절대 크기 (px) — 셀 크기와 독립
+  cellBorderRadius: number; // 셀 모서리 반경 (0=직각, 기본 12)
   strokeWidth: number; // 텍스트 외곽선 두께 (0-8)
   shadowBlur: number;  // 텍스트 그림자 블러 (0-24)
   shadowColor: string; // 외곽선·그림자 색상
@@ -61,6 +62,7 @@ export const DEFAULT_BOARD: Omit<MenuBoard, "id" | "name" | "createdAt" | "updat
   gap: 8,
   fontFamily: '"Malgun Gothic","Apple SD Gothic Neo",sans-serif',
   imgSize: 62,
+  cellBorderRadius: 12,
   strokeWidth: 0,
   shadowBlur: 4,
   shadowColor: "#000000",
