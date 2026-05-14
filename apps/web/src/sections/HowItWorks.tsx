@@ -3,8 +3,8 @@ import React from "react";
 const STEPS = [
   { n: "01", title: "앱 설치", desc: "아래 다운로드 버튼으로 Windows 설치 파일(.exe)을 받아 설치합니다." },
   { n: "02", title: "TikTok 연결", desc: "대시보드에서 TikTok 사용자명을 입력하고 연결 버튼을 누릅니다." },
-  { n: "03", title: "기능 설정", desc: "사운드 파일 추가, TTS 설정, OBS 오버레이 URL 복사 등 원하는 기능을 설정합니다." },
-  { n: "04", title: "방송 시작", desc: "OBS에 오버레이를 추가하고 방송을 시작하면 이벤트가 자동으로 반응합니다." },
+  { n: "03", title: "기능 설정", desc: "사운드 파일 추가, TTS 설정, 오버레이 URL 복사 등 원하는 기능을 설정합니다." },
+  { n: "04", title: "방송 시작", desc: "틱톡 라이브 스튜디오에 오버레이를 추가하고 방송을 시작하면 이벤트가 자동으로 반응합니다." },
 ];
 
 export function HowItWorks(): React.ReactElement {

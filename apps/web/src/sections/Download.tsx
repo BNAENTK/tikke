@@ -1,7 +1,5 @@
 import React from "react";
 
-const GITHUB = "https://github.com/BNAENTK/tikke-download";
-// Worker가 GitHub API에서 최신 릴리즈를 조회해 자동 리다이렉트
 const DOWNLOAD_URL = "https://tikke-worker.logoros11.workers.dev/download";
 
 export function Download(): React.ReactElement {
@@ -30,9 +28,6 @@ export function Download(): React.ReactElement {
             <span>Windows 다운로드</span>
             <span style={{ fontSize: 13, fontWeight: 500 }}>최신 버전 · .exe</span>
           </a>
-          <a href={`${GITHUB}/releases`} style={{ fontSize: 12, color: "var(--text-muted)" }}>
-            모든 릴리즈 보기 →
-          </a>
         </div>
 
         <div style={{ marginTop: 40, display: "flex", gap: 32, justifyContent: "center", flexWrap: "wrap" }}>
@@ -40,7 +35,6 @@ export function Download(): React.ReactElement {
             ["Windows 10+", "✓"],
             ["설치 크기", "~120MB"],
             ["네트워크", "불필요"],
-            ["오픈소스", "MIT"],
           ].map(([label, value]) => (
             <div key={label} style={{ textAlign: "center" }}>
               <div style={{ fontSize: 18, fontWeight: 800, color: "var(--primary)" }}>{value}</div>

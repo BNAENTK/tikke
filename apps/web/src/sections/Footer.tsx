@@ -13,20 +13,8 @@ export function Footer(): React.ReactElement {
           <span style={{ fontWeight: 700, fontSize: 15 }}>Tikke</span>
           <span style={{ color: "var(--text-muted)", fontSize: 13 }}>v0.1.0</span>
         </div>
-        <div style={{ display: "flex", gap: 24 }}>
-          {[
-            ["GitHub", "https://github.com/BNAENTK/tikke"],
-            ["릴리즈", "https://github.com/BNAENTK/tikke/releases"],
-            ["이슈 신고", "https://github.com/BNAENTK/tikke/issues"],
-          ].map(([label, href]) => (
-            <a key={label} href={href} style={{ fontSize: 13, color: "var(--text-muted)" }}
-              onMouseEnter={(e) => (e.currentTarget.style.color = "var(--text)")}
-              onMouseLeave={(e) => (e.currentTarget.style.color = "var(--text-muted)")}
-            >{label}</a>
-          ))}
-        </div>
         <p style={{ fontSize: 12, color: "var(--text-muted)" }}>
-          © 2024 Tikke · MIT License · TikTok의 공식 제품이 아닙니다
+          © 2024 Tikke · TikTok의 공식 제품이 아닙니다
         </p>
       </div>
     </footer>

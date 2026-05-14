@@ -50,7 +50,7 @@ export function Hero(): React.ReactElement {
         </div>
 
         <p style={{ marginTop: 20, fontSize: 13, color: "var(--text-muted)" }}>
-          Windows 10/11 · 무료 · 오픈소스
+          Windows 10/11 · 무료
         </p>
       </div>
     </section>
