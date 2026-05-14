@@ -438,6 +438,25 @@ export function registerIpcHandlers(
     }
   });
 
+  // ── League Cutoffs (tikdo.kr proxy — no CORS) ────────────────────────────
+  ipcMain.handle("tikke:league:cutoffs", async () => {
+    const url = "https://tikdo.kr/api/league/cutoffs/compare?leagues=2000,1900,1800,1500,1400,1300,1200,1100,1000,900,800,700,600,500,400,300,200,100";
+    try {
+      const res = await net.fetch(url, {
+        headers: {
+          "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+          "Referer": "https://tikdo.kr/league/cutoffs",
+          "Accept": "application/json",
+        },
+      });
+      if (!res.ok) return { error: `HTTP ${res.status}` };
+      const data = await res.json();
+      return { data };
+    } catch (err) {
+      return { error: err instanceof Error ? err.message : String(err) };
+    }
+  });
+
   // ── Minecraft RCON ────────────────────────────────────────────────────────
   ipcMain.handle("tikke:minecraft:test", async (_e: IpcMainInvokeEvent) => {
     const host     = getSetting("minecraftHost");

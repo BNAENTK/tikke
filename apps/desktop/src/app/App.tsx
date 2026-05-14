@@ -19,6 +19,7 @@ import { DbMeter } from "../pages/DbMeter";
 import { TimerSettings } from "../pages/TimerSettings";
 import { useDbMeter } from "../hooks/useDbMeter";
 import { Integrations } from "../pages/Integrations";
+import { LeagueCutoffs } from "../pages/LeagueCutoffs";
 import { Login } from "../pages/Login";
 import { useEventStore } from "../stores/eventStore";
 import { useAuthStore } from "../stores/authStore";
@@ -295,6 +296,7 @@ export function App(): React.ReactElement {
       case "integrations": return <Integrations />;
       case "settings": return <AppSettings />;
       case "buildinfo": return <BuildInfo />;
+      case "leaguecutoffs": return <LeagueCutoffs />;
       default: return <Dashboard />;
     }
   }

@@ -16,7 +16,8 @@ export type SidebarPage =
   | "settings"
   | "timer"
   | "dbmeter"
-  | "buildinfo";
+  | "buildinfo"
+  | "leaguecutoffs";
 
 interface NavItem {
   id: SidebarPage;
@@ -43,6 +44,7 @@ const NAV_SECTIONS: NavSection[] = [
       { id: "chat", label: "채팅", icon: "✦" },
       { id: "gifts", label: "선물", icon: "◈" },
       { id: "giftbrowser", label: "선물 브라우저", icon: "🎁" },
+      { id: "leaguecutoffs", label: "리그 조각컷", icon: "🏆" },
     ],
   },
   {

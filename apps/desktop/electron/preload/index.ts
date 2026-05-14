@@ -203,6 +203,10 @@ contextBridge.exposeInMainWorld("tikke", {
   },
   translate: (text: string, source: string, target: string): Promise<{ text: string; error?: string }> =>
     ipcRenderer.invoke("tikke:translate", text, source, target),
+  league: {
+    cutoffs: (): Promise<{ data?: unknown; error?: string }> =>
+      ipcRenderer.invoke("tikke:league:cutoffs"),
+  },
   openExternal: (url: string): Promise<void> =>
     ipcRenderer.invoke("tikke:shell:openExternal", url),
   telegram: {
