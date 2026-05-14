@@ -12,102 +12,123 @@ jobs:
   migrate:
     runs-on: ubuntu-latest
     steps:
+      - name: Check secrets
+        run: |
+          if [ -z "${{ secrets.DOWNLOAD_REPO_TOKEN }}" ]; then
+            echo "❌ DOWNLOAD_REPO_TOKEN secret 미설정"
+            exit 1
+          fi
+          echo "✅ DOWNLOAD_REPO_TOKEN 확인됨"
+
       - name: Migrate exe releases via GitHub API
         env:
           SRC_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           DST_TOKEN: ${{ secrets.DOWNLOAD_REPO_TOKEN }}
-          MAX: ${{ github.event.inputs.max_releases }}
         run: |
-          set -e
           SRC="BNAENTK/tikke"
           DST="BNAENTK/tikke-download"
+          MAX="${{ github.event.inputs.max_releases }}"
 
-          echo "=== 릴리즈 목록 조회: $SRC ==="
-          RELEASES=$(curl -sf \
+          echo "=== 릴리즈 목록 조회 ==="
+          RAW=$(curl -s \
             -H "Authorization: token $SRC_TOKEN" \
             -H "Accept: application/vnd.github+json" \
-            "https://api.github.com/repos/$SRC/releases?per_page=$MAX" \
-            | jq -r '.[] | select(.prerelease == false) | .tag_name')
+            "https://api.github.com/repos/$SRC/releases?per_page=$MAX")
 
-          if [ -z "$RELEASES" ]; then
-            echo "릴리즈 없음"
-            exit 0
+          # API 오류 체크
+          if echo "$RAW" | jq -e '.message' > /dev/null 2>&1; then
+            echo "❌ API 오류: $(echo "$RAW" | jq -r '.message')"
+            exit 1
           fi
 
-          echo "발견된 릴리즈: $(echo "$RELEASES" | wc -l)개"
+          TAGS=$(echo "$RAW" | jq -r '.[] | select(.prerelease == false) | .tag_name')
+          COUNT=$(echo "$TAGS" | grep -c . || true)
+          echo "발견: $COUNT 개 릴리즈"
 
-          for TAG in $RELEASES; do
+          for TAG in $TAGS; do
             echo ""
             echo "--- $TAG ---"
 
-            # 대상에 이미 존재 확인
-            HTTP=$(curl -s -o /dev/null -w "%{http_code}" \
+            # 대상 존재 여부 확인
+            DST_STATUS=$(curl -s -o /dev/null -w "%{http_code}" \
               -H "Authorization: token $DST_TOKEN" \
               -H "Accept: application/vnd.github+json" \
               "https://api.github.com/repos/$DST/releases/tags/$TAG")
 
-            if [ "$HTTP" = "200" ]; then
+            if [ "$DST_STATUS" = "200" ]; then
               echo "이미 존재 — 건너뜀"
               continue
             fi
 
-            # 소스 릴리즈 정보
-            RELEASE=$(curl -sf \
+            # 소스 릴리즈 상세
+            RELEASE=$(curl -s \
               -H "Authorization: token $SRC_TOKEN" \
               -H "Accept: application/vnd.github+json" \
               "https://api.github.com/repos/$SRC/releases/tags/$TAG")
 
-            # exe 에셋 찾기 (blockmap 제외)
-            EXE_INFO=$(echo "$RELEASE" | jq -r \
-              '.assets[] | select(.name | test("\\.exe$")) | select(.name | test("blockmap") | not) | "\(.name)\t\(.url)"' \
-              | head -1)
+            EXE_NAME=$(echo "$RELEASE" | jq -r \
+              '[.assets[] | select(.name | test("\\.exe$")) | select(.name | test("blockmap") | not)][0].name // empty')
+            EXE_URL=$(echo "$RELEASE" | jq -r \
+              '[.assets[] | select(.name | test("\\.exe$")) | select(.name | test("blockmap") | not)][0].url // empty')
 
-            if [ -z "$EXE_INFO" ]; then
+            if [ -z "$EXE_NAME" ] || [ "$EXE_NAME" = "null" ]; then
               echo "exe 없음 — 건너뜀"
               continue
             fi
 
-            EXE_NAME=$(echo "$EXE_INFO" | cut -f1)
-            EXE_URL=$(echo "$EXE_INFO" | cut -f2)
-            BODY=$(echo "$RELEASE" | jq -r '.body // ""')
-
             echo "다운로드: $EXE_NAME"
-            curl -sfL \
+            HTTP=$(curl -s -w "%{http_code}" -o "$EXE_NAME" \
               -H "Authorization: token $SRC_TOKEN" \
               -H "Accept: application/octet-stream" \
-              "$EXE_URL" -o "$EXE_NAME"
-
-            echo "릴리즈 생성: $DST @ $TAG"
-            RELEASE_ID=$(curl -sf -X POST \
-              -H "Authorization: token $DST_TOKEN" \
-              -H "Accept: application/vnd.github+json" \
-              -H "Content-Type: application/json" \
-              "https://api.github.com/repos/$DST/releases" \
-              -d "{\"tag_name\":\"$TAG\",\"name\":\"Tikke $TAG\",\"body\":$(echo "$BODY" | jq -Rs .)}" \
-              | jq -r '.id')
-
-            if [ -z "$RELEASE_ID" ] || [ "$RELEASE_ID" = "null" ]; then
-              echo "릴리즈 생성 실패"
+              "$EXE_URL")
+            if [ "$HTTP" != "200" ]; then
+              echo "다운로드 실패 (HTTP $HTTP)"
               rm -f "$EXE_NAME"
               continue
             fi
 
-            echo "업로드: $EXE_NAME → release $RELEASE_ID"
-            curl -sf -X POST \
+            BODY=$(echo "$RELEASE" | jq -r '.body // ""')
+
+            echo "릴리즈 생성: $TAG"
+            CREATE=$(curl -s -X POST \
+              -H "Authorization: token $DST_TOKEN" \
+              -H "Accept: application/vnd.github+json" \
+              -H "Content-Type: application/json" \
+              "https://api.github.com/repos/$DST/releases" \
+              -d "$(jq -n \
+                --arg tag "$TAG" \
+                --arg name "Tikke $TAG" \
+                --arg body "$BODY" \
+                '{tag_name:$tag,name:$name,body:$body}')")
+
+            RELEASE_ID=$(echo "$CREATE" | jq -r '.id // empty')
+            if [ -z "$RELEASE_ID" ] || [ "$RELEASE_ID" = "null" ]; then
+              echo "릴리즈 생성 실패: $(echo "$CREATE" | jq -r '.message // "unknown"')"
+              rm -f "$EXE_NAME"
+              continue
+            fi
+
+            echo "업로드: $EXE_NAME"
+            UP_STATUS=$(curl -s -o /dev/null -w "%{http_code}" -X POST \
               -H "Authorization: token $DST_TOKEN" \
               -H "Accept: application/vnd.github+json" \
               -H "Content-Type: application/octet-stream" \
-              "https://uploads.github.com/repos/$DST/releases/$RELEASE_ID/assets?name=$EXE_NAME" \
-              --data-binary "@$EXE_NAME" > /dev/null
+              "https://uploads.github.com/repos/$DST/releases/$RELEASE_ID/assets?name=$(python3 -c "import urllib.parse,sys; print(urllib.parse.quote(sys.argv[1]))" "$EXE_NAME")" \
+              --data-binary "@$EXE_NAME")
 
             rm -f "$EXE_NAME"
-            echo "$TAG 완료"
+
+            if [ "$UP_STATUS" = "201" ]; then
+              echo "✅ $TAG 완료"
+            else
+              echo "⚠️ $TAG 릴리즈 생성됐으나 업로드 실패 (HTTP $UP_STATUS)"
+            fi
           done
 
           echo ""
-          echo "=== 완료 ==="
-          curl -sf \
+          echo "=== 결과 ==="
+          curl -s \
             -H "Authorization: token $DST_TOKEN" \
             -H "Accept: application/vnd.github+json" \
             "https://api.github.com/repos/$DST/releases?per_page=5" \
-            | jq -r '.[] | "\(.tag_name)  \(.assets[0].name // "no assets")"'
+            | jq -r '.[] | "✅ \(.tag_name)"' 2>/dev/null || echo "(릴리즈 없음)"
