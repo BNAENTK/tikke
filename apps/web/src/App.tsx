@@ -1,11 +1,28 @@
-import React from "react";
+import React, { useState, useEffect } from "react";
 import { Hero } from "./sections/Hero";
 import { Features } from "./sections/Features";
 import { HowItWorks } from "./sections/HowItWorks";
 import { Download } from "./sections/Download";
 import { Footer } from "./sections/Footer";
+import { LeagueCutoffs } from "./pages/LeagueCutoffs";
+
+function usePath(): string {
+  const [path, setPath] = useState(() => window.location.pathname);
+  useEffect(() => {
+    const handler = (): void => setPath(window.location.pathname);
+    window.addEventListener("popstate", handler);
+    return () => window.removeEventListener("popstate", handler);
+  }, []);
+  return path;
+}
 
 export function App(): React.ReactElement {
+  const path = usePath();
+
+  if (path === "/cutoffs") {
+    return <LeagueCutoffs />;
+  }
+
   return (
     <div style={{ minHeight: "100vh", display: "flex", flexDirection: "column" }}>
       <Nav />
