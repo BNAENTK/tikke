@@ -1,6 +1,6 @@
 import React from "react";
 
-const DOWNLOAD_URL = "https://github.com/BNAENTK/tikke-download/releases/latest";
+const DOWNLOAD_URL = "https://github.com/BNAENTK/tikke-download/releases/latest/download/Tikke-Setup.exe";
 
 export function Download(): React.ReactElement {
   return (
