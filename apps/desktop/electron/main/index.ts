@@ -15,6 +15,7 @@ import { overlayRulesService } from "../services/overlay-rules-service";
 import { commandService } from "../services/command-service";
 import { initUpdater, checkForUpdates } from "../services/updater";
 import { cloudOverlayService } from "../services/cloud-overlay";
+import { getSetting } from "../services/settings";
 import { initTelegram } from "../services/telegram";
 import { initMinecraft } from "../services/minecraft";
 import { initGtaBridge } from "../services/gta-bridge";
@@ -206,6 +207,17 @@ app.whenReady().then(async () => {
   const httpPort = Number(process.env.TIKKE_OVERLAY_PORT) || 18181;
   const wsPort = Number(process.env.TIKKE_WS_PORT) || 18182;
   overlayServer.start(httpPort, wsPort);
+
+  // 신규 WS 클라이언트 연결 시 저장된 메뉴판 상태 즉시 전송
+  overlayServer.onClientConnect((send) => {
+    try {
+      const raw = getSetting("menuBoardData");
+      if (typeof raw !== "string" || !raw) return;
+      const { boards, activeId } = JSON.parse(raw) as { boards: { id: string }[]; activeId: string | null };
+      const active = boards.find((b) => b.id === activeId) ?? boards[0];
+      if (active) send({ type: "menu_board_sync" as const, payload: active });
+    } catch {}
+  });
 
   // Sound events via EventBus
   eventBus.subscribe("*", (event) => {
