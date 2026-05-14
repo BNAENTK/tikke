@@ -1,6 +1,6 @@
 import React from "react";
 
-const DOWNLOAD_URL = "https://tikke-worker.logoros11.workers.dev/download";
+const DOWNLOAD_URL = "https://github.com/BNAENTK/tikke-download/releases/latest";
 
 export function Download(): React.ReactElement {
   return (

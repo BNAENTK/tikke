@@ -1,6 +1,5 @@
-const GITHUB_REPO = "BNAENTK/tikke-download";
-const DIRECT_DOWNLOAD = `https://github.com/${GITHUB_REPO}/releases/latest/download/Tikke-Setup.exe`;
+const RELEASES_PAGE = "https://github.com/BNAENTK/tikke-download/releases/latest";
 
 export async function handleDownload(): Promise<Response> {
-  return Response.redirect(DIRECT_DOWNLOAD, 302);
+  return Response.redirect(RELEASES_PAGE, 302);
 }
