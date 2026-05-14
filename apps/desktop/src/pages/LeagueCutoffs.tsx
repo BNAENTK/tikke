@@ -315,7 +315,7 @@ export function LeagueCutoffs(): React.ReactElement {
       ))}
 
       <div style={{ fontSize: 11, color: "var(--text-muted)", textAlign: "center", paddingBottom: 8 }}>
-        5분마다 자동 갱신 · 출처: tikdo.kr
+        5분마다 자동 갱신
       </div>
     </div>
   );
