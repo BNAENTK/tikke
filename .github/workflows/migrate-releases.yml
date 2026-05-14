@@ -6,83 +6,108 @@ on:
       max_releases:
         description: '복사할 최대 릴리즈 수 (최신순)'
         required: false
-        default: '30'
-
-permissions:
-  contents: read
+        default: '50'
 
 jobs:
   migrate:
     runs-on: ubuntu-latest
     steps:
-      - name: Migrate exe releases to tikke-download
+      - name: Migrate exe releases via GitHub API
         env:
           SRC_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           DST_TOKEN: ${{ secrets.DOWNLOAD_REPO_TOKEN }}
-        shell: bash
+          MAX: ${{ github.event.inputs.max_releases }}
         run: |
+          set -e
           SRC="BNAENTK/tikke"
           DST="BNAENTK/tikke-download"
-          MAX=${{ github.event.inputs.max_releases }}
 
-          echo "=== tikke → tikke-download 릴리즈 마이그레이션 ==="
-
-          # 소스 릴리즈 목록 조회
-          RELEASES=$(gh release list --repo "$SRC" --limit "$MAX" --json tagName,name,isPrerelease \
-            --jq '.[] | select(.isPrerelease == false) | .tagName' \
-            2>/dev/null)
+          echo "=== 릴리즈 목록 조회: $SRC ==="
+          RELEASES=$(curl -sf \
+            -H "Authorization: token $SRC_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/$SRC/releases?per_page=$MAX" \
+            | jq -r '.[] | select(.prerelease == false) | .tag_name')
 
           if [ -z "$RELEASES" ]; then
             echo "릴리즈 없음"
             exit 0
           fi
 
+          echo "발견된 릴리즈: $(echo "$RELEASES" | wc -l)개"
+
           for TAG in $RELEASES; do
             echo ""
-            echo "--- $TAG 처리 중 ---"
+            echo "--- $TAG ---"
 
-            # 대상 레포에 이미 존재하는지 확인
-            EXISTING=$(GH_TOKEN="$DST_TOKEN" gh release view "$TAG" \
-              --repo "$DST" --json tagName --jq '.tagName' 2>/dev/null || echo "")
+            # 대상에 이미 존재 확인
+            HTTP=$(curl -s -o /dev/null -w "%{http_code}" \
+              -H "Authorization: token $DST_TOKEN" \
+              -H "Accept: application/vnd.github+json" \
+              "https://api.github.com/repos/$DST/releases/tags/$TAG")
 
-            if [ -n "$EXISTING" ]; then
-              echo "$TAG 이미 존재 — 건너뜀"
+            if [ "$HTTP" = "200" ]; then
+              echo "이미 존재 — 건너뜀"
               continue
             fi
 
-            # 소스에서 exe 에셋 URL 조회
-            EXE_URL=$(gh release view "$TAG" --repo "$SRC" --json assets \
-              --jq '.assets[] | select(.name | endswith(".exe")) | select(.name | test("blockmap") | not) | .url' \
-              2>/dev/null | head -1)
+            # 소스 릴리즈 정보
+            RELEASE=$(curl -sf \
+              -H "Authorization: token $SRC_TOKEN" \
+              -H "Accept: application/vnd.github+json" \
+              "https://api.github.com/repos/$SRC/releases/tags/$TAG")
 
-            if [ -z "$EXE_URL" ]; then
-              echo "$TAG: exe 없음 — 건너뜀"
+            # exe 에셋 찾기 (blockmap 제외)
+            EXE_INFO=$(echo "$RELEASE" | jq -r \
+              '.assets[] | select(.name | test("\\.exe$")) | select(.name | test("blockmap") | not) | "\(.name)\t\(.url)"' \
+              | head -1)
+
+            if [ -z "$EXE_INFO" ]; then
+              echo "exe 없음 — 건너뜀"
               continue
             fi
 
-            EXE_NAME=$(gh release view "$TAG" --repo "$SRC" --json assets \
-              --jq '.assets[] | select(.name | endswith(".exe")) | select(.name | test("blockmap") | not) | .name' \
-              2>/dev/null | head -1)
+            EXE_NAME=$(echo "$EXE_INFO" | cut -f1)
+            EXE_URL=$(echo "$EXE_INFO" | cut -f2)
+            BODY=$(echo "$RELEASE" | jq -r '.body // ""')
 
-            echo "exe 다운로드: $EXE_NAME"
-            curl -sL -H "Authorization: token $SRC_TOKEN" \
+            echo "다운로드: $EXE_NAME"
+            curl -sfL \
+              -H "Authorization: token $SRC_TOKEN" \
               -H "Accept: application/octet-stream" \
               "$EXE_URL" -o "$EXE_NAME"
 
-            # 릴리즈 노트 가져오기
-            NOTES=$(gh release view "$TAG" --repo "$SRC" --json body --jq '.body' 2>/dev/null || echo "Tikke $TAG")
+            echo "릴리즈 생성: $DST @ $TAG"
+            RELEASE_ID=$(curl -sf -X POST \
+              -H "Authorization: token $DST_TOKEN" \
+              -H "Accept: application/vnd.github+json" \
+              -H "Content-Type: application/json" \
+              "https://api.github.com/repos/$DST/releases" \
+              -d "{\"tag_name\":\"$TAG\",\"name\":\"Tikke $TAG\",\"body\":$(echo "$BODY" | jq -Rs .)}" \
+              | jq -r '.id')
 
-            echo "tikke-download에 릴리즈 생성: $TAG"
-            GH_TOKEN="$DST_TOKEN" gh release create "$TAG" \
-              --repo "$DST" \
-              --title "Tikke $TAG" \
-              --notes "$NOTES" \
-              "$EXE_NAME"
+            if [ -z "$RELEASE_ID" ] || [ "$RELEASE_ID" = "null" ]; then
+              echo "릴리즈 생성 실패"
+              rm -f "$EXE_NAME"
+              continue
+            fi
+
+            echo "업로드: $EXE_NAME → release $RELEASE_ID"
+            curl -sf -X POST \
+              -H "Authorization: token $DST_TOKEN" \
+              -H "Accept: application/vnd.github+json" \
+              -H "Content-Type: application/octet-stream" \
+              "https://uploads.github.com/repos/$DST/releases/$RELEASE_ID/assets?name=$EXE_NAME" \
+              --data-binary "@$EXE_NAME" > /dev/null
 
             rm -f "$EXE_NAME"
             echo "$TAG 완료"
           done
 
           echo ""
-          echo "=== 마이그레이션 완료 ==="
-          GH_TOKEN="$DST_TOKEN" gh release list --repo "$DST" --limit 10
+          echo "=== 완료 ==="
+          curl -sf \
+            -H "Authorization: token $DST_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/$DST/releases?per_page=5" \
+            | jq -r '.[] | "\(.tag_name)  \(.assets[0].name // "no assets")"'
