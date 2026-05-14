@@ -27,6 +27,12 @@ const CONFIG_KEY_MAP: Record<keyof TTSConfig, string> = {
   naverClientId: "ttsNaverClientId",
   naverClientSecret: "ttsNaverClientSecret",
   naverSpeaker: "ttsNaverSpeaker",
+  mvpProvider: "ttsMvpProvider",
+  mvpVoiceName: "ttsMvpVoiceName",
+  mvpTiktokVoiceId: "ttsMvpTiktokVoiceId",
+  mvpNaverClientId: "ttsMvpNaverClientId",
+  mvpNaverClientSecret: "ttsMvpNaverClientSecret",
+  mvpNaverSpeaker: "ttsMvpNaverSpeaker",
   readUsername: "ttsReadUsername",
   eventChat: "ttsEventChat",
   eventGift: "ttsEventGift",
@@ -715,15 +721,102 @@ export function TTSSettings(): React.ReactElement {
       <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
         <Toggle label="MVP 사용자 (MVP Users)" value={config.allowMvpUsers} onChange={(v) => void update("allowMvpUsers", v)} description="목록에 있는 사용자만 허용" />
         {config.allowMvpUsers && (
-          <div style={{ padding: "10px 14px", background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: 8, marginLeft: 12 }}>
-            <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 6 }}>사용자 목록 (쉼표로 구분, @없이 uniqueId 입력)</div>
-            <textarea
-              value={config.mvpUsersList}
-              onChange={(e) => void update("mvpUsersList", e.target.value)}
-              placeholder="user1, user2, user3"
-              rows={3}
-              style={{ ...inputStyle, width: "100%", resize: "vertical", fontFamily: "monospace" }}
-            />
+          <div style={{ display: "flex", flexDirection: "column", gap: 8, marginLeft: 12 }}>
+            {/* 유저 목록 */}
+            <div style={{ padding: "10px 14px", background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: 8 }}>
+              <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 6 }}>사용자 목록 (쉼표로 구분, @없이 uniqueId 입력)</div>
+              <textarea
+                value={config.mvpUsersList}
+                onChange={(e) => void update("mvpUsersList", e.target.value)}
+                placeholder="user1, user2, user3"
+                rows={3}
+                style={{ ...inputStyle, width: "100%", resize: "vertical", fontFamily: "monospace" }}
+              />
+            </div>
+
+            {/* MVP 전용 TTS 엔진 */}
+            <div style={{ padding: "10px 14px", background: "var(--surface-2)", border: "1px solid rgba(0,242,234,0.2)", borderRadius: 8, display: "flex", flexDirection: "column", gap: 10 }}>
+              <div style={{ fontSize: 12, fontWeight: 700, color: "var(--primary)" }}>MVP 전용 TTS 엔진</div>
+              <div>
+                <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>음성 엔진</div>
+                <select
+                  value={config.mvpProvider}
+                  onChange={(e) => void update("mvpProvider", e.target.value as "" | import("../stores/ttsStore").TTSProvider)}
+                  style={{ ...inputStyle, width: "100%" }}
+                >
+                  <option value="">기본 엔진 사용 (별도 설정 없음)</option>
+                  <option value="webspeech">🌐 웹 브라우저 (Web Speech API)</option>
+                  <option value="tiktok">🎵 TikTok TTS</option>
+                  <option value="naver">🟢 네이버 CLOVA Voice</option>
+                </select>
+              </div>
+
+              {config.mvpProvider === "webspeech" && (
+                <div>
+                  <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>음성 선택</div>
+                  <select value={config.mvpVoiceName} onChange={(e) => void update("mvpVoiceName", e.target.value)} style={{ ...inputStyle, width: "100%" }}>
+                    <option value="">기본 음성</option>
+                    {voices.filter((v) => v.lang.startsWith("ko") || v.lang.startsWith("en")).map((v) => (
+                      <option key={v.name} value={v.name}>{v.name} ({v.lang})</option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
+              {config.mvpProvider === "tiktok" && (
+                <div>
+                  <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>TikTok 음성</div>
+                  <select value={config.mvpTiktokVoiceId} onChange={(e) => void update("mvpTiktokVoiceId", e.target.value)} style={{ ...inputStyle, width: "100%" }}>
+                    {TIKTOK_VOICES.map((g) => (
+                      <optgroup key={g.group} label={g.group}>
+                        {g.voices.map((v) => <option key={v.value} value={v.value}>{v.label}</option>)}
+                      </optgroup>
+                    ))}
+                  </select>
+                </div>
+              )}
+
+              {config.mvpProvider === "naver" && (
+                <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                  <div>
+                    <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>Client ID</div>
+                    <input type="text" value={config.mvpNaverClientId} placeholder="네이버 Client ID"
+                      onChange={(e) => setConfig({ mvpNaverClientId: e.target.value })}
+                      onBlur={(e) => void update("mvpNaverClientId", e.target.value)}
+                      style={{ ...inputStyle, width: "100%" }} />
+                  </div>
+                  <div>
+                    <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>Client Secret</div>
+                    <input type="password" value={config.mvpNaverClientSecret} placeholder="네이버 Client Secret"
+                      onChange={(e) => setConfig({ mvpNaverClientSecret: e.target.value })}
+                      onBlur={(e) => void update("mvpNaverClientSecret", e.target.value)}
+                      style={{ ...inputStyle, width: "100%" }} />
+                  </div>
+                  <div>
+                    <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>음성 (Speaker)</div>
+                    <select value={config.mvpNaverSpeaker}
+                      onChange={(e) => { setConfig({ mvpNaverSpeaker: e.target.value }); void update("mvpNaverSpeaker", e.target.value); }}
+                      style={{ ...inputStyle, width: "100%" }}>
+                      <optgroup label="한국어 여성">
+                        <option value="nara">nara — 나라</option>
+                        <option value="njihyun">njihyun — 지현</option>
+                        <option value="nnarae">nnarae — 나래</option>
+                        <option value="njiyun">njiyun — 지윤</option>
+                        <option value="nsoyeon">nsoyeon — 소연</option>
+                        <option value="nsunhee">nsunhee — 순희</option>
+                        <option value="njooah">njooah — 주아</option>
+                        <option value="napple">napple — 애플</option>
+                      </optgroup>
+                      <optgroup label="한국어 남성">
+                        <option value="nminsang">nminsang — 민상</option>
+                        <option value="ntaejin">ntaejin — 태진</option>
+                        <option value="ndonghyun">ndonghyun — 동현</option>
+                      </optgroup>
+                    </select>
+                  </div>
+                </div>
+              )}
+            </div>
           </div>
         )}
       </div>

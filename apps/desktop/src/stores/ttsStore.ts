@@ -39,6 +39,13 @@ export interface TTSConfig {
   topGiftersTopN: number;
   allowMvpUsers: boolean;
   mvpUsersList: string;
+  // MVP 전용 TTS 엔진
+  mvpProvider: TTSProvider | "";
+  mvpVoiceName: string;
+  mvpTiktokVoiceId: string;
+  mvpNaverClientId: string;
+  mvpNaverClientSecret: string;
+  mvpNaverSpeaker: string;
 }
 
 export interface TTSQueueItem {
@@ -46,6 +53,7 @@ export interface TTSQueueItem {
   text: string;
   eventType: string;
   timestamp: number;
+  isMvp?: boolean;
 }
 
 export const TTS_CONFIG_DEFAULTS: TTSConfig = {
@@ -80,6 +88,12 @@ export const TTS_CONFIG_DEFAULTS: TTSConfig = {
   topGiftersTopN: 3,
   allowMvpUsers: false,
   mvpUsersList: "",
+  mvpProvider: "",
+  mvpVoiceName: "",
+  mvpTiktokVoiceId: "kr_002",
+  mvpNaverClientId: "",
+  mvpNaverClientSecret: "",
+  mvpNaverSpeaker: "nara",
 };
 
 const MAX_QUEUE_SIZE = 30;

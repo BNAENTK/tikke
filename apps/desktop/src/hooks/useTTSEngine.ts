@@ -37,6 +37,15 @@ function applyProfanityFilter(text: string): string {
   return result;
 }
 
+function isUserMvp(event: TikkeEvent, config: TTSConfig): boolean {
+  if (!config.allowMvpUsers || !config.mvpUsersList.trim()) return false;
+  const e = event as unknown as Record<string, unknown>;
+  const user = e["user"] as Record<string, unknown> | undefined;
+  const uniqueId = String(user?.["uniqueId"] ?? "").toLowerCase();
+  const list = config.mvpUsersList.split(",").map((u) => u.trim().toLowerCase()).filter(Boolean);
+  return list.includes(uniqueId);
+}
+
 function isUserAllowed(event: TikkeEvent, config: TTSConfig): boolean {
   const e = event as unknown as Record<string, unknown>;
   const raw = e["raw"] as Record<string, unknown> | undefined;
@@ -144,13 +153,26 @@ export function useTTSEngine(): void {
     let text = item.text;
     if (cfg.profanityFilter) text = applyProfanityFilter(text);
 
-    if (cfg.provider === "webspeech") {
-      speakWebSpeech(text, cfg, utteranceRef, isSpeakingRef, () => {
+    // MVP 유저는 전용 엔진 적용 (설정된 경우)
+    const effectiveCfg: TTSConfig = (item.isMvp && cfg.mvpProvider)
+      ? {
+          ...cfg,
+          provider: cfg.mvpProvider as TTSConfig["provider"],
+          voiceName: cfg.mvpVoiceName || cfg.voiceName,
+          tiktokVoiceId: cfg.mvpTiktokVoiceId || cfg.tiktokVoiceId,
+          naverClientId: cfg.mvpNaverClientId || cfg.naverClientId,
+          naverClientSecret: cfg.mvpNaverClientSecret || cfg.naverClientSecret,
+          naverSpeaker: cfg.mvpNaverSpeaker || cfg.naverSpeaker,
+        }
+      : cfg;
+
+    if (effectiveCfg.provider === "webspeech") {
+      speakWebSpeech(text, effectiveCfg, utteranceRef, isSpeakingRef, () => {
         useTTSStore.getState().setCurrentItem(null);
         processQueue();
       });
     } else {
-      void speakExternal(text, cfg, stopAudioRef, isSpeakingRef, () => {
+      void speakExternal(text, effectiveCfg, stopAudioRef, isSpeakingRef, () => {
         useTTSStore.getState().setCurrentItem(null);
         processQueue();
       });
@@ -174,6 +196,7 @@ export function useTTSEngine(): void {
         text,
         eventType: event.type,
         timestamp: event.timestamp,
+        isMvp: isUserMvp(event, cfg),
       };
       useTTSStore.getState().enqueue(item);
       processQueue();
@@ -222,6 +245,12 @@ export function useTTSEngine(): void {
         topGiftersTopN: Number(all["ttsTopGiftersTopN"] ?? 3),
         allowMvpUsers: Boolean(all["ttsAllowMvpUsers"] ?? false),
         mvpUsersList: String(all["ttsMvpUsersList"] ?? ""),
+        mvpProvider: String(all["ttsMvpProvider"] ?? "") as TTSConfig["mvpProvider"],
+        mvpVoiceName: String(all["ttsMvpVoiceName"] ?? ""),
+        mvpTiktokVoiceId: String(all["ttsMvpTiktokVoiceId"] ?? "kr_002"),
+        mvpNaverClientId: String(all["ttsMvpNaverClientId"] ?? ""),
+        mvpNaverClientSecret: String(all["ttsMvpNaverClientSecret"] ?? ""),
+        mvpNaverSpeaker: String(all["ttsMvpNaverSpeaker"] ?? "nara"),
       });
       s.setLoaded(true);
     }).catch(() => {

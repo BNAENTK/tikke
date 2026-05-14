@@ -121,6 +121,13 @@ export interface AppSettings {
   gtaOnSubscribe: boolean;
   gtaGiftMinDiamonds: number;
   menuBoardData: string;
+  // MVP 전용 TTS
+  ttsMvpProvider: string;
+  ttsMvpVoiceName: string;
+  ttsMvpTiktokVoiceId: string;
+  ttsMvpNaverClientId: string;
+  ttsMvpNaverClientSecret: string;
+  ttsMvpNaverSpeaker: string;
 }
 
 const DEFAULTS: AppSettings = {
@@ -220,6 +227,12 @@ const DEFAULTS: AppSettings = {
   gtaOnSubscribe: true,
   gtaGiftMinDiamonds: 0,
   menuBoardData: "",
+  ttsMvpProvider: "",
+  ttsMvpVoiceName: "",
+  ttsMvpTiktokVoiceId: "kr_002",
+  ttsMvpNaverClientId: "",
+  ttsMvpNaverClientSecret: "",
+  ttsMvpNaverSpeaker: "nara",
 
   overlayChatDurationMs: 0,
   overlayGiftDurationMs: 6000,
