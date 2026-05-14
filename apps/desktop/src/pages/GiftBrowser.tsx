@@ -248,10 +248,11 @@ function GiftPicker({ onSelect, onClose }: GiftPickerProps): React.ReactElement 
 }
 
 function MenuBoardTab(): React.ReactElement {
-  const { boards, activeId, activatedCells, addBoard, updateBoard, removeBoard, setActive, getActive, upsertCell, removeCell, applyColorToAll } = useMenuBoardStore();
+  const { boards, activeId, activatedCells, addBoard, updateBoard, removeBoard, setActive, getActive, upsertCell, removeCell, applyColorToAll, applyFontSizeToAll } = useMenuBoardStore();
   const [pickerCell, setPickerCell] = useState<{ row: number; col: number } | null>(null);
   const [bulkBgColor, setBulkBgColor] = useState("#1E293B");
   const [bulkTextColor, setBulkTextColor] = useState("#FFFFFF");
+  const [bulkFontSize, setBulkFontSize] = useState(14);
   const [editCell, setEditCell] = useState<MenuCell | null>(null);
   const [overlayUrl, setOverlayUrl] = useState("");
   const [copyStatus, setCopyStatus] = useState<"idle" | "copied">("idle");
@@ -524,7 +525,7 @@ function MenuBoardTab(): React.ReactElement {
             <span style={{ fontSize: 12, color: "var(--text-muted)", fontFamily: board.fontFamily ?? FONT_OPTIONS[0].value }}>미리보기 Aa 가나다</span>
           </div>
 
-          {/* 전체 색상 일괄 변경 */}
+          {/* 전체 색상·폰트 일괄 변경 */}
           <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap", padding: "8px 10px", background: "rgba(255,255,255,0.03)", borderRadius: 8, border: "1px solid var(--border)" }}>
             <span style={{ fontSize: 11, fontWeight: 700, color: "var(--text-muted)", minWidth: 60 }}>전체 일괄</span>
             <div style={{ display: "flex", alignItems: "center", gap: 5 }}>
@@ -538,12 +539,44 @@ function MenuBoardTab(): React.ReactElement {
                 style={{ padding: "3px 9px", fontSize: 11, fontWeight: 700, borderRadius: 4, cursor: "pointer", background: bulkBgColor === "transparent" ? "rgba(167,139,250,0.2)" : "rgba(167,139,250,0.08)", border: `1px solid ${bulkBgColor === "transparent" ? "rgba(167,139,250,0.6)" : "rgba(167,139,250,0.3)"}`, color: "#A78BFA" }}>투명</button>
             </div>
             <div style={{ display: "flex", alignItems: "center", gap: 5 }}>
-              <span style={{ fontSize: 11, color: "var(--text-muted)" }}>글자</span>
+              <span style={{ fontSize: 11, color: "var(--text-muted)" }}>글자색</span>
               <input type="color" value={bulkTextColor}
                 onChange={(e) => setBulkTextColor(e.target.value)}
                 style={{ width: 30, height: 24, borderRadius: 4, border: "1px solid var(--border)", cursor: "pointer", background: "transparent" }} />
               <button onClick={() => applyColorToAll(board.id, "textColor", bulkTextColor)}
                 style={{ padding: "3px 9px", fontSize: 11, fontWeight: 700, borderRadius: 4, cursor: "pointer", background: "rgba(0,242,234,0.1)", border: "1px solid rgba(0,242,234,0.3)", color: "var(--primary)" }}>적용</button>
+            </div>
+            <div style={{ display: "flex", alignItems: "center", gap: 5 }}>
+              <span style={{ fontSize: 11, color: "var(--text-muted)" }}>폰트 크기</span>
+              <input type="range" min={4} max={60} value={bulkFontSize} onChange={(e) => setBulkFontSize(Number(e.target.value))}
+                style={{ width: 70, accentColor: "var(--primary)" }} />
+              <span style={{ fontSize: 11, color: "var(--text-dim)", minWidth: 28 }}>{bulkFontSize}px</span>
+              <button onClick={() => applyFontSizeToAll(board.id, bulkFontSize)}
+                style={{ padding: "3px 9px", fontSize: 11, fontWeight: 700, borderRadius: 4, cursor: "pointer", background: "rgba(0,242,234,0.1)", border: "1px solid rgba(0,242,234,0.3)", color: "var(--primary)" }}>적용</button>
+            </div>
+          </div>
+
+          {/* 텍스트 스타일 — 외곽선·그림자 */}
+          <div style={{ padding: "8px 10px", background: "rgba(255,255,255,0.03)", borderRadius: 8, border: "1px solid var(--border)", display: "flex", flexDirection: "column", gap: 8 }}>
+            <span style={{ fontSize: 11, fontWeight: 700, color: "var(--text-muted)", textTransform: "uppercase" as const, letterSpacing: "0.06em" }}>텍스트 스타일</span>
+            {([
+              { key: "strokeWidth" as const, label: "외곽선", min: 0, max: 8,  suffix: "px" },
+              { key: "shadowBlur"  as const, label: "그림자", min: 0, max: 24, suffix: "px" },
+            ] as { key: "strokeWidth" | "shadowBlur"; label: string; min: number; max: number; suffix: string }[]).map(({ key, label, min, max, suffix }) => (
+              <div key={key} style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                <span style={{ fontSize: 11, color: "var(--text-muted)", width: 44, flexShrink: 0 }}>{label}</span>
+                <input type="range" min={min} max={max} value={(board[key] as number) ?? 0}
+                  onChange={(e) => updateBoard({ ...board, [key]: Number(e.target.value) })}
+                  style={{ flex: 1, accentColor: "var(--primary)", height: 3 }} />
+                <span style={{ fontSize: 11, color: "var(--text-dim)", width: 36 }}>{(board[key] as number) ?? 0}{suffix}</span>
+              </div>
+            ))}
+            <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+              <span style={{ fontSize: 11, color: "var(--text-muted)", width: 44, flexShrink: 0 }}>색상</span>
+              <input type="color" value={board.shadowColor ?? "#000000"}
+                onChange={(e) => updateBoard({ ...board, shadowColor: e.target.value })}
+                style={{ width: 36, height: 24, borderRadius: 4, border: "1px solid var(--border)", cursor: "pointer", background: "transparent" }} />
+              <span style={{ fontSize: 11, color: "var(--text-muted)" }}>외곽선·그림자 공통 색상</span>
             </div>
           </div>
 

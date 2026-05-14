@@ -30,6 +30,9 @@ export interface MenuBoard {
   gap: number;
   fontFamily: string;
   imgScale: number; // 0.1–0.9, 이미지/셀 크기 비율
+  strokeWidth: number; // 텍스트 외곽선 두께 (0-8)
+  shadowBlur: number;  // 텍스트 그림자 블러 (0-24)
+  shadowColor: string; // 외곽선·그림자 색상
   cells: MenuCell[];
   createdAt: string;
   updatedAt: string;
@@ -58,6 +61,9 @@ export const DEFAULT_BOARD: Omit<MenuBoard, "id" | "name" | "createdAt" | "updat
   gap: 8,
   fontFamily: '"Malgun Gothic","Apple SD Gothic Neo",sans-serif',
   imgScale: 0.52,
+  strokeWidth: 0,
+  shadowBlur: 4,
+  shadowColor: "#000000",
   cells: [],
 };
 
@@ -75,6 +81,7 @@ interface MenuBoardStore {
   removeCell: (boardId: string, cellId: string) => void;
   activateGift: (giftId: number) => void;
   applyColorToAll: (boardId: string, field: "backgroundColor" | "textColor", color: string) => void;
+  applyFontSizeToAll: (boardId: string, fontSize: number) => void;
 }
 
 export const useMenuBoardStore = create<MenuBoardStore>((set, get) => ({
@@ -163,6 +170,17 @@ export const useMenuBoardStore = create<MenuBoardStore>((set, get) => ({
         b.id !== boardId ? b : {
           ...b,
           cells: b.cells.map((c) => ({ ...c, [field]: color })),
+          updatedAt: new Date().toISOString(),
+        }
+      ),
+    })),
+
+  applyFontSizeToAll: (boardId, fontSize) =>
+    set((s) => ({
+      boards: s.boards.map((b) =>
+        b.id !== boardId ? b : {
+          ...b,
+          cells: b.cells.map((c) => ({ ...c, fontSize })),
           updatedAt: new Date().toISOString(),
         }
       ),

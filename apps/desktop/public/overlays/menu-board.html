@@ -97,6 +97,13 @@
       boardEl.style.width = (cols * cellSize + (cols + 1) * gap) + 'px';
       boardEl.style.fontFamily = fontFamily || '"Malgun Gothic","Apple SD Gothic Neo",sans-serif';
 
+      const strokeW = typeof board.strokeWidth === 'number' ? board.strokeWidth : 0;
+      const shadowB = typeof board.shadowBlur === 'number' ? board.shadowBlur : 0;
+      const shadowC = board.shadowColor || '#000000';
+      const strokeStyle = strokeW > 0 ? `-webkit-text-stroke:${strokeW}px ${shadowC};paint-order:stroke fill;` : '';
+      const shadowStyle = shadowB > 0 ? `text-shadow:0 0 ${shadowB}px ${shadowC},1px 1px ${Math.ceil(shadowB/2)}px ${shadowC};` : '';
+      const textEffect = strokeStyle + shadowStyle;
+
       boardEl.innerHTML = '';
 
       for (let r = 0; r < rows; r++) {
@@ -116,8 +123,8 @@
 
             div.innerHTML = imgUrl
               ? `<div class="cell-img-wrap"><img class="cell-img" src="${esc(imgUrl)}" width="${imgSize}" height="${imgSize}" /></div>
-                 <span class="cell-label" style="font-size:${fontSize}px;color:${esc(cell.textColor||'#fff')}">${esc(cell.title||'')}</span>`
-              : `<span class="cell-label" style="font-size:${fontSize}px;color:${esc(cell.textColor||'#fff')}">${esc(cell.title||'')}</span>`;
+                 <span class="cell-label" style="font-size:${fontSize}px;color:${esc(cell.textColor||'#fff')};${textEffect}">${esc(cell.title||'')}</span>`
+              : `<span class="cell-label" style="font-size:${fontSize}px;color:${esc(cell.textColor||'#fff')};${textEffect}">${esc(cell.title||'')}</span>`;
           }
 
           boardEl.appendChild(div);
