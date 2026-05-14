@@ -89,7 +89,10 @@
 
     function renderBoard() {
       if (!board) { boardEl.innerHTML = ''; return; }
-      const { rows, cols, cellSize, gap, cells, fontFamily } = board;
+      const { rows, cols, cellSize, cells, fontFamily } = board;
+      const legacyGap = typeof board.gap === 'number' ? board.gap : 8;
+      const gapX = typeof board.gapX === 'number' ? board.gapX : legacyGap;
+      const gapY = typeof board.gapY === 'number' ? board.gapY : legacyGap;
       const imgPx = (typeof board.imgSize === 'number' && board.imgSize > 0)
         ? board.imgSize
         : Math.round(cellSize * ((typeof board.imgScale === 'number' && board.imgScale > 0) ? board.imgScale : 0.52));
@@ -97,7 +100,7 @@
       // margin 방식 — 음수 gap(셀 겹침) 지원
       boardEl.style.gap = '0';
       boardEl.style.padding = '0';
-      boardEl.style.width = (cols * (cellSize + gap)) + 'px';
+      boardEl.style.width = (cols * (cellSize + gapX)) + 'px';
       boardEl.style.fontFamily = fontFamily || '"Malgun Gothic","Apple SD Gothic Neo",sans-serif';
 
       const strokeW = typeof board.strokeWidth === 'number' ? board.strokeWidth : 0;
@@ -116,7 +119,10 @@
           div.className = 'cell' + (cell?.giftId != null && activeCells.has(cell.giftId) ? ' active' : '');
           div.style.width = cellSize + 'px';
           div.style.height = cellSize + 'px';
-          div.style.margin = (gap / 2) + 'px';
+          div.style.marginLeft = (gapX / 2) + 'px';
+          div.style.marginRight = (gapX / 2) + 'px';
+          div.style.marginTop = (gapY / 2) + 'px';
+          div.style.marginBottom = (gapY / 2) + 'px';
           div.style.borderRadius = (typeof board.cellBorderRadius === 'number' ? board.cellBorderRadius : 12) + 'px';
           if (cell) div.style.background = cell.backgroundColor || 'rgba(0,0,0,0.55)';
 

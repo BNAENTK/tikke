@@ -27,7 +27,8 @@ export interface MenuBoard {
   rows: number;
   cols: number;
   cellSize: number;
-  gap: number;
+  gapX: number; // 가로(열) 간격
+  gapY: number; // 세로(행) 간격
   fontFamily: string;
   imgSize: number; // 이미지 절대 크기 (px) — 셀 크기와 독립
   cellBorderRadius: number; // 셀 모서리 반경 (0=직각, 기본 12)
@@ -59,7 +60,8 @@ export const DEFAULT_BOARD: Omit<MenuBoard, "id" | "name" | "createdAt" | "updat
   rows: 3,
   cols: 4,
   cellSize: 120,
-  gap: 8,
+  gapX: 8,
+  gapY: 8,
   fontFamily: '"Malgun Gothic","Apple SD Gothic Neo",sans-serif',
   imgSize: 62,
   cellBorderRadius: 12,

@@ -489,8 +489,9 @@ function MenuBoardTab(): React.ReactElement {
               { label: "행", key: "rows" as const, min: 1, max: 8, step: 1 },
               { label: "열", key: "cols" as const, min: 1, max: 10, step: 1 },
               { label: "셀 크기", key: "cellSize" as const, min: 40, max: 200, step: 2 },
-              { label: "간격", key: "gap" as const, min: -40, max: 20, step: 1 },
-            ] as { label: string; key: "rows" | "cols" | "cellSize" | "gap"; min: number; max: number; step: number }[]).map(({ label, key, min, max, step }) => (
+              { label: "가로 간격", key: "gapX" as const, min: -40, max: 20, step: 1 },
+            { label: "세로 간격", key: "gapY" as const, min: -40, max: 20, step: 1 },
+            ] as { label: string; key: "rows" | "cols" | "cellSize" | "gapX" | "gapY"; min: number; max: number; step: number }[]).map(({ label, key, min, max, step }) => (
               <div key={key} style={{ display: "flex", alignItems: "center", gap: 6 }}>
                 <span style={{ fontSize: 11, color: "var(--text-muted)", minWidth: 36 }}>{label}</span>
                 <input type="range" min={min} max={max} step={step} value={board[key]}
@@ -595,7 +596,7 @@ function MenuBoardTab(): React.ReactElement {
             display: "flex",
             flexWrap: "wrap",
             alignContent: "flex-start",
-            width: board.cols * (board.cellSize + board.gap),
+            width: board.cols * (board.cellSize + (board.gapX ?? 8)),
             overflowX: "auto",
           }}>
             {Array.from({ length: board.rows }, (_, row) =>
@@ -624,7 +625,10 @@ function MenuBoardTab(): React.ReactElement {
                       overflow: "hidden",
                       gap: 4,
                       flexShrink: 0,
-                      margin: board.gap / 2,
+                      marginLeft: (board.gapX ?? 8) / 2,
+                      marginRight: (board.gapX ?? 8) / 2,
+                      marginTop: (board.gapY ?? 8) / 2,
+                      marginBottom: (board.gapY ?? 8) / 2,
                       zIndex: isActive ? 1 : 0,
                     }}
                     onMouseEnter={(e) => { if (!isActive) e.currentTarget.style.borderColor = "rgba(0,242,234,0.3)"; }}
