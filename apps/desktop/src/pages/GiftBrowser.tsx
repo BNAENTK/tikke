@@ -486,8 +486,8 @@ function MenuBoardTab(): React.ReactElement {
           {/* 그리드 설정 */}
           <div style={{ display: "flex", gap: 16, alignItems: "center", flexWrap: "wrap" }}>
             {([
-              { label: "행", key: "rows" as const, min: 1, max: 8, step: 1 },
-              { label: "열", key: "cols" as const, min: 1, max: 10, step: 1 },
+              { label: "행", key: "rows" as const, min: 1, max: 20, step: 1 },
+              { label: "열", key: "cols" as const, min: 1, max: 20, step: 1 },
               { label: "셀 크기", key: "cellSize" as const, min: 40, max: 200, step: 2 },
               { label: "가로 간격", key: "gapX" as const, min: -40, max: 20, step: 1 },
             { label: "세로 간격", key: "gapY" as const, min: -40, max: 20, step: 1 },
