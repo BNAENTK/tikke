@@ -1,6 +1,6 @@
 import { create } from "zustand";
 
-export type TTSProvider = "webspeech" | "tiktok";
+export type TTSProvider = "webspeech" | "tiktok" | "naver";
 
 export interface TTSConfig {
   enabled: boolean;
@@ -13,6 +13,10 @@ export interface TTSConfig {
   // TikTok TTS
   tiktokSessionId: string;
   tiktokVoiceId: string;
+  // Naver CLOVA Voice
+  naverClientId: string;
+  naverClientSecret: string;
+  naverSpeaker: string;
   // Common
   readUsername: boolean;
   eventChat: boolean;
@@ -53,6 +57,9 @@ export const TTS_CONFIG_DEFAULTS: TTSConfig = {
   volume: 1.0,
   tiktokSessionId: "",
   tiktokVoiceId: "kr_002",
+  naverClientId: "",
+  naverClientSecret: "",
+  naverSpeaker: "nara",
   readUsername: true,
   eventChat: true,
   eventGift: true,

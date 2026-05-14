@@ -24,6 +24,9 @@ const CONFIG_KEY_MAP: Record<keyof TTSConfig, string> = {
   volume: "ttsVolume",
   tiktokSessionId: "ttsTiktokSessionId",
   tiktokVoiceId: "ttsTiktokVoiceId",
+  naverClientId: "ttsNaverClientId",
+  naverClientSecret: "ttsNaverClientSecret",
+  naverSpeaker: "ttsNaverSpeaker",
   readUsername: "ttsReadUsername",
   eventChat: "ttsEventChat",
   eventGift: "ttsEventGift",
@@ -516,6 +519,7 @@ export function TTSSettings(): React.ReactElement {
           >
             <option value="webspeech">🌐 웹 브라우저 (Web Speech API)</option>
             <option value="tiktok">🎵 TikTok TTS (틱톡 내장 음성)</option>
+            <option value="naver">🟢 네이버 CLOVA Voice</option>
           </select>
         </div>
 
@@ -545,6 +549,58 @@ export function TTSSettings(): React.ReactElement {
         {/* TikTok TTS */}
         {config.provider === "tiktok" && (
           <TikTokLoginPanel config={config} update={update} inputStyle={inputStyle} />
+        )}
+
+        {/* Naver CLOVA Voice */}
+        {config.provider === "naver" && (
+          <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+            <div style={{ fontSize: 12, color: "var(--text-muted)", lineHeight: 1.6, padding: "8px 10px", background: "rgba(0,242,234,0.05)", borderRadius: 6, border: "1px solid rgba(0,242,234,0.15)" }}>
+              네이버 클라우드 플랫폼 → CLOVA Voice API에서 Client ID와 Client Secret을 발급받아 입력하세요.
+            </div>
+            <div>
+              <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>Client ID</div>
+              <input type="text" value={config.naverClientId} placeholder="네이버 Client ID"
+                onChange={(e) => setConfig({ naverClientId: e.target.value })}
+                onBlur={(e) => void update("naverClientId", e.target.value)}
+                style={{ ...inputStyle, width: "100%" }} />
+            </div>
+            <div>
+              <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>Client Secret</div>
+              <input type="password" value={config.naverClientSecret} placeholder="네이버 Client Secret"
+                onChange={(e) => setConfig({ naverClientSecret: e.target.value })}
+                onBlur={(e) => void update("naverClientSecret", e.target.value)}
+                style={{ ...inputStyle, width: "100%" }} />
+            </div>
+            <div>
+              <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>음성 (Speaker)</div>
+              <select value={config.naverSpeaker}
+                onChange={(e) => { setConfig({ naverSpeaker: e.target.value }); void update("naverSpeaker", e.target.value); }}
+                style={{ ...inputStyle, width: "100%" }}>
+                <optgroup label="한국어 여성">
+                  <option value="nara">nara — 나라 (기본)</option>
+                  <option value="njihyun">njihyun — 지현</option>
+                  <option value="nnarae">nnarae — 나래</option>
+                  <option value="njiyun">njiyun — 지윤</option>
+                  <option value="nsoyeon">nsoyeon — 소연 (감성)</option>
+                  <option value="nsunhee">nsunhee — 순희 (어른)</option>
+                  <option value="nkyunglee">nkyunglee — 경리</option>
+                  <option value="nsujin">nsujin — 수진</option>
+                  <option value="njooah">njooah — 주아</option>
+                  <option value="napple">napple — 애플</option>
+                  <option value="nara_call">nara_call — 나라 (상담원)</option>
+                </optgroup>
+                <optgroup label="한국어 남성">
+                  <option value="nminsang">nminsang — 민상</option>
+                  <option value="ntaejin">ntaejin — 태진</option>
+                  <option value="ndonghyun">ndonghyun — 동현</option>
+                </optgroup>
+                <optgroup label="한국어 어린이">
+                  <option value="nmamman">nmamman — 맘만</option>
+                  <option value="nhajun">nhajun — 하준</option>
+                </optgroup>
+              </select>
+            </div>
+          </div>
         )}
       </div>
 

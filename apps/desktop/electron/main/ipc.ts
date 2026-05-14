@@ -568,6 +568,9 @@ interface SynthesizeRequest {
   text: string;
   tiktokSessionId?: string;
   tiktokVoiceId?: string;
+  naverClientId?: string;
+  naverClientSecret?: string;
+  naverSpeaker?: string;
 }
 
 async function synthesizeExternalTTS(req: unknown): Promise<{ audioBase64?: string; error?: string }> {
@@ -577,6 +580,7 @@ async function synthesizeExternalTTS(req: unknown): Promise<{ audioBase64?: stri
 
   try {
     if (r.provider === "tiktok") return await synthesizeTikTok(r);
+    if (r.provider === "naver") return await synthesizeNaver(r);
     return { error: "Unknown provider" };
   } catch (e) {
     return { error: String(e) };
@@ -632,6 +636,47 @@ async function synthesizeTikTok(r: SynthesizeRequest): Promise<{ audioBase64?: s
     }
 
     buffers.push(Buffer.from(json.data.v_str, "base64"));
+  }
+
+  const merged = Buffer.concat(buffers);
+  return { audioBase64: merged.toString("base64") };
+}
+
+async function synthesizeNaver(r: SynthesizeRequest): Promise<{ audioBase64?: string; error?: string }> {
+  if (!r.naverClientId || !r.naverClientSecret) {
+    return { error: "네이버 Client ID / Client Secret이 없습니다. TTS 설정에서 입력하세요." };
+  }
+  const speaker = r.naverSpeaker || "nara";
+  const chunks = chunkText(r.text, 500); // Naver 최대 600자, 여유 있게 500
+  const buffers: Buffer[] = [];
+
+  for (const chunk of chunks) {
+    const body = new URLSearchParams({
+      speaker,
+      text: chunk,
+      volume: "0",
+      speed: "0",
+      pitch: "0",
+      format: "mp3",
+    });
+
+    const res = await fetch("https://naveropenapi.apigw.ntruss.com/tts-premium/v1/tts", {
+      method: "POST",
+      headers: {
+        "X-NCP-APIGW-API-KEY-ID": r.naverClientId,
+        "X-NCP-APIGW-API-KEY": r.naverClientSecret,
+        "Content-Type": "application/x-www-form-urlencoded",
+      },
+      body: body.toString(),
+    });
+
+    if (!res.ok) {
+      const err = await res.text().catch(() => res.statusText);
+      return { error: `Naver TTS 오류 (${res.status}): ${err}` };
+    }
+
+    const arrayBuf = await res.arrayBuffer();
+    buffers.push(Buffer.from(arrayBuf));
   }
 
   const merged = Buffer.concat(buffers);
