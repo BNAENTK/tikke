@@ -67,3 +67,24 @@ jobs:
           } else {
             Write-Host "v$current is not the highest — skipping latest mark"
           }
+
+      - name: Deploy installer to tikke-download (exe only, no source)
+        env:
+          GH_TOKEN: ${{ secrets.DOWNLOAD_REPO_TOKEN }}
+        shell: pwsh
+        run: |
+          $version = "${{ steps.version.outputs.VERSION }}"
+          $exe = Get-Item "apps/desktop/release/Tikke-Setup.exe" -ErrorAction SilentlyContinue
+          if (-not $exe) {
+            $exe = Get-Item "apps/desktop/release/*.exe" | Where-Object { $_.Name -notlike "*.blockmap" } | Select-Object -First 1
+          }
+          if (-not $exe) { Write-Host "No exe found"; exit 1 }
+          Write-Host "Uploading $($exe.Name) to BNAENTK/tikke-download"
+          # Delete existing release if any (ignore errors)
+          gh release delete "v$version" --repo BNAENTK/tikke-download --yes 2>$null
+          gh release create "v$version" `
+            --repo BNAENTK/tikke-download `
+            --title "Tikke v$version" `
+            --notes "Tikke v$version 설치 파일입니다." `
+            --latest `
+            "$($exe.FullName)"
