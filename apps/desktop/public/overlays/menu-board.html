@@ -89,11 +89,13 @@
 
     function renderBoard() {
       if (!board) { boardEl.innerHTML = ''; return; }
-      const { rows, cols, cellSize, gap, cells } = board;
+      const { rows, cols, cellSize, gap, cells, fontFamily, imgScale } = board;
+      const scale = (typeof imgScale === 'number' && imgScale > 0) ? imgScale : 0.52;
 
       boardEl.style.gap = gap + 'px';
       boardEl.style.padding = gap + 'px';
       boardEl.style.width = (cols * cellSize + (cols + 1) * gap) + 'px';
+      boardEl.style.fontFamily = fontFamily || '"Malgun Gothic","Apple SD Gothic Neo",sans-serif';
 
       boardEl.innerHTML = '';
 
@@ -109,11 +111,11 @@
           if (cell) {
             div.dataset.giftId = String(cell.giftId ?? '');
             const imgUrl = cell.giftImageUrl || '';
-            const imgSize = Math.round(cellSize * 0.52);
-            const fontSize = Math.min(cell.fontSize || 13, cellSize * 0.12);
+            const imgSize = Math.round(cellSize * scale);
+            const fontSize = cell.fontSize || 13;
 
             div.innerHTML = imgUrl
-              ? `<div class="cell-img-wrap" style="padding-top:6px"><img class="cell-img" src="${esc(imgUrl)}" width="${imgSize}" height="${imgSize}" /></div>
+              ? `<div class="cell-img-wrap"><img class="cell-img" src="${esc(imgUrl)}" width="${imgSize}" height="${imgSize}" /></div>
                  <span class="cell-label" style="font-size:${fontSize}px;color:${esc(cell.textColor||'#fff')}">${esc(cell.title||'')}</span>`
               : `<span class="cell-label" style="font-size:${fontSize}px;color:${esc(cell.textColor||'#fff')}">${esc(cell.title||'')}</span>`;
           }

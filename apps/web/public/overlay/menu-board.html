@@ -3,6 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <title>Tikke Menu Board Overlay</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Nanum+Gothic:wght@700;800&family=Noto+Sans+KR:wght@700;900&display=swap" rel="stylesheet">
   <style>
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
     html, body {
@@ -80,10 +82,13 @@
 
     function renderBoard() {
       if (!board) { boardEl.innerHTML = ''; return; }
-      const { rows, cols, cellSize, gap, cells } = board;
+      const { rows, cols, cellSize, gap, cells, fontFamily, imgScale } = board;
+      const scale = (typeof imgScale === 'number' && imgScale > 0) ? imgScale : 0.52;
+
       boardEl.style.gap = gap + 'px';
       boardEl.style.padding = gap + 'px';
       boardEl.style.width = (cols * cellSize + (cols + 1) * gap) + 'px';
+      boardEl.style.fontFamily = fontFamily || '"Malgun Gothic","Apple SD Gothic Neo",sans-serif';
       boardEl.innerHTML = '';
       for (let r = 0; r < rows; r++) {
         for (let c = 0; c < cols; c++) {
@@ -96,8 +101,8 @@
           if (cell) {
             div.dataset.giftId = String(cell.giftId ?? '');
             const imgUrl = cell.giftImageUrl || '';
-            const imgSize = Math.round(cellSize * 0.52);
-            const fontSize = Math.min(cell.fontSize || 13, cellSize * 0.12);
+            const imgSize = Math.round(cellSize * scale);
+            const fontSize = cell.fontSize || 13;
             div.innerHTML = imgUrl
               ? `<div class="cell-img-wrap"><img class="cell-img" src="${esc(imgUrl)}" width="${imgSize}" height="${imgSize}" /></div>
                  <span class="cell-label" style="font-size:${fontSize}px;color:${esc(cell.textColor||'#fff')}">${esc(cell.title||'')}</span>`

@@ -28,6 +28,8 @@ export interface MenuBoard {
   cols: number;
   cellSize: number;
   gap: number;
+  fontFamily: string;
+  imgScale: number; // 0.1–0.9, 이미지/셀 크기 비율
   cells: MenuCell[];
   createdAt: string;
   updatedAt: string;
@@ -40,11 +42,22 @@ export const DEFAULT_CELL_STYLE = {
   fontWeight: 700 as const,
 };
 
+export const FONT_OPTIONS = [
+  { label: "기본 (맑은 고딕)", value: '"Malgun Gothic","Apple SD Gothic Neo",sans-serif' },
+  { label: "블랙한산스", value: '"Black Han Sans",cursive' },
+  { label: "나눔고딕", value: '"Nanum Gothic",sans-serif' },
+  { label: "노토산스 KR", value: '"Noto Sans KR",sans-serif' },
+  { label: "임팩트", value: 'Impact,"Arial Black",sans-serif' },
+  { label: "등폭", value: "monospace" },
+] as const;
+
 export const DEFAULT_BOARD: Omit<MenuBoard, "id" | "name" | "createdAt" | "updatedAt"> = {
   rows: 3,
   cols: 4,
   cellSize: 120,
   gap: 8,
+  fontFamily: '"Malgun Gothic","Apple SD Gothic Neo",sans-serif',
+  imgScale: 0.52,
   cells: [],
 };
 

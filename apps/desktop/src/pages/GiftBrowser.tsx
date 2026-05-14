@@ -3,7 +3,7 @@ import React, { useState, useMemo, useCallback, useEffect } from "react";
 import JSZip from "jszip";
 import { TIKTOK_GIFTS } from "../data/tiktokGifts";
 import { useGiftImageStore } from "../stores/giftImageStore";
-import { useMenuBoardStore, type MenuCell, DEFAULT_CELL_STYLE } from "../stores/menuBoardStore";
+import { useMenuBoardStore, type MenuCell, DEFAULT_CELL_STYLE, FONT_OPTIONS } from "../stores/menuBoardStore";
 import { useEventStore } from "../stores/eventStore";
 import type { GiftEvent } from "@tikke/shared";
 
@@ -484,20 +484,44 @@ function MenuBoardTab(): React.ReactElement {
 
           {/* 그리드 설정 */}
           <div style={{ display: "flex", gap: 16, alignItems: "center", flexWrap: "wrap" }}>
-            {[
-              { label: "행", key: "rows" as const, min: 1, max: 8 },
-              { label: "열", key: "cols" as const, min: 1, max: 10 },
-              { label: "셀 크기", key: "cellSize" as const, min: 60, max: 200 },
-              { label: "간격", key: "gap" as const, min: 0, max: 20 },
-            ].map(({ label, key, min, max }) => (
+            {([
+              { label: "행", key: "rows" as const, min: 1, max: 8, step: 1 },
+              { label: "열", key: "cols" as const, min: 1, max: 10, step: 1 },
+              { label: "셀 크기", key: "cellSize" as const, min: 40, max: 200, step: 2 },
+              { label: "간격", key: "gap" as const, min: 0, max: 20, step: 1 },
+            ] as { label: string; key: "rows" | "cols" | "cellSize" | "gap"; min: number; max: number; step: number }[]).map(({ label, key, min, max, step }) => (
               <div key={key} style={{ display: "flex", alignItems: "center", gap: 6 }}>
                 <span style={{ fontSize: 11, color: "var(--text-muted)", minWidth: 36 }}>{label}</span>
-                <input type="range" min={min} max={max} value={board[key]}
+                <input type="range" min={min} max={max} step={step} value={board[key]}
                   onChange={(e) => updateBoard({ ...board, [key]: Number(e.target.value) })}
                   style={{ width: 80, accentColor: "var(--primary)" }} />
                 <span style={{ fontSize: 11, color: "var(--text-dim)", minWidth: 24 }}>{board[key]}</span>
               </div>
             ))}
+            {/* 이미지 크기 비율 */}
+            <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+              <span style={{ fontSize: 11, color: "var(--text-muted)", minWidth: 36 }}>이미지</span>
+              <input type="range" min={10} max={90} step={1}
+                value={Math.round((board.imgScale ?? 0.52) * 100)}
+                onChange={(e) => updateBoard({ ...board, imgScale: Number(e.target.value) / 100 })}
+                style={{ width: 80, accentColor: "var(--primary)" }} />
+              <span style={{ fontSize: 11, color: "var(--text-dim)", minWidth: 30 }}>{Math.round((board.imgScale ?? 0.52) * 100)}%</span>
+            </div>
+          </div>
+
+          {/* 폰트 선택 */}
+          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+            <span style={{ fontSize: 11, color: "var(--text-muted)", minWidth: 36 }}>폰트</span>
+            <select
+              value={board.fontFamily ?? FONT_OPTIONS[0].value}
+              onChange={(e) => updateBoard({ ...board, fontFamily: e.target.value })}
+              style={{ background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: 5, padding: "4px 8px", color: "var(--text)", fontSize: 12, outline: "none", cursor: "pointer" }}
+            >
+              {FONT_OPTIONS.map((f) => (
+                <option key={f.value} value={f.value}>{f.label}</option>
+              ))}
+            </select>
+            <span style={{ fontSize: 12, color: "var(--text-muted)", fontFamily: board.fontFamily ?? FONT_OPTIONS[0].value }}>미리보기 Aa 가나다</span>
           </div>
 
           {/* 전체 색상 일괄 변경 */}
@@ -638,7 +662,7 @@ function MenuBoardTab(): React.ReactElement {
 
             <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
               <span style={{ fontSize: 11, color: "var(--text-muted)", minWidth: 48 }}>글자 크기</span>
-              <input type="range" min={8} max={40} value={editCell.fontSize} onChange={(e) => setEditCell({ ...editCell, fontSize: Number(e.target.value) })}
+              <input type="range" min={4} max={60} value={editCell.fontSize} onChange={(e) => setEditCell({ ...editCell, fontSize: Number(e.target.value) })}
                 style={{ flex: 1, accentColor: "var(--primary)" }} />
               <span style={{ fontSize: 11, color: "var(--text-dim)", minWidth: 28 }}>{editCell.fontSize}px</span>
             </div>
