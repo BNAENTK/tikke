@@ -1,5 +1,6 @@
 import { ipcMain, IpcMainInvokeEvent, BrowserWindow, shell, dialog, app, clipboard, net } from "electron";
-import { randomUUID } from "crypto";
+import { randomUUID, randomBytes, createHash } from "crypto";
+import WebSocket from "ws";
 import { readFileSync, existsSync } from "fs";
 import { checkForUpdates, downloadUpdate, installUpdate } from "../services/updater";
 import { sendTelegramMessage } from "../services/telegram";
@@ -685,39 +686,121 @@ async function synthesizeNaver(r: SynthesizeRequest): Promise<{ audioBase64?: st
   return { audioBase64: merged.toString("base64") };
 }
 
-// ── Neural TTS (Google Translate TTS — net.fetch, Chromium stack, 무료) ────────
-// Edge TTS WebSocket은 Microsoft의 Origin 검증으로 Electron에서 사용 불가.
-// Google Translate TTS: 인증 불필요, 한/영/일/중 지원, net.fetch로 안정 동작.
+// ── Microsoft Edge TTS — Sec-MS-GEC 토큰 방식 (tts.best 동일 구현) ────────────
+// Microsoft Edge WebSocket에 Sec-MS-GEC (SHA-256 시간 토큰) + Sec-MS-GEC-Version 필수.
+// 이 파라미터 없으면 403. Node.js ws 패키지에서 직접 사용 가능.
 
-function edgeVoiceToLang(voiceName: string): string {
-  if (voiceName.startsWith("ko-")) return "ko";
-  if (voiceName.startsWith("ja-")) return "ja";
-  if (voiceName.startsWith("zh-TW")) return "zh-TW";
-  if (voiceName.startsWith("zh-")) return "zh-CN";
-  if (voiceName.startsWith("en-GB")) return "en-GB";
-  if (voiceName.startsWith("en-")) return "en";
-  const m = voiceName.match(/^([a-z]{2,3})-([A-Z]{2})/);
-  return m ? `${m[1]}-${m[2]}` : "ko";
+const EDGE_TOKEN = "6A5AA1D4EAFF4E9FB37E23D68491D6F4";
+const EDGE_GEC_VERSION = "1-143.0.3650.75";
+const EDGE_CHROME_VER = "143";
+
+function generateSecMsGec(): string {
+  // Windows epoch = Unix epoch + 11,644,473,600 seconds
+  const secsSinceWindowsEpoch = BigInt(Math.floor(Date.now() / 1000)) + 11644473600n;
+  const ticks = (secsSinceWindowsEpoch - (secsSinceWindowsEpoch % 300n)) * 10000000n;
+  return createHash("sha256").update(`${ticks}${EDGE_TOKEN}`, "utf8").digest("hex").toUpperCase();
+}
+
+function edgeVoiceToMsFormat(voice: string): string {
+  const m = /^([a-z]{2,})-([A-Z]{2,})-(.+Neural)$/.exec(voice);
+  if (!m) return voice;
+  let [, lang, country, name] = m;
+  if (name.includes("-")) { const p = name.split("-"); country += `-${p[0]}`; name = p[1]; }
+  return `Microsoft Server Speech Text to Speech Voice (${lang}-${country}, ${name})`;
+}
+
+function edgeTimestamp(): string {
+  return new Date().toUTCString().replace("GMT", "GMT+0000 (Coordinated Universal Time)");
 }
 
 async function synthesizeEdge(r: SynthesizeRequest): Promise<{ audioBase64?: string; error?: string }> {
-  const lang = edgeVoiceToLang(r.edgeVoiceName?.trim() || "ko-KR-SunHiNeural");
-  const chunks = chunkText(r.text, 200);
+  const voice = r.edgeVoiceName?.trim() || "ko-KR-SunHiNeural";
+  const chunks = chunkText(r.text, 900);
   const buffers: Buffer[] = [];
-
   for (const chunk of chunks) {
-    const url = `https://translate.googleapis.com/translate_tts?ie=UTF-8&q=${encodeURIComponent(chunk)}&tl=${encodeURIComponent(lang)}&client=gtx&ttsspeed=1`;
-    const res = await net.fetch(url, {
-      headers: {
-        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
-        "Referer": "https://translate.google.com/",
-      },
-    });
-    if (!res.ok) return { error: `Neural TTS 오류: HTTP ${res.status}` };
-    buffers.push(Buffer.from(await res.arrayBuffer()));
+    const result = await synthesizeEdgeChunk(chunk, voice);
+    if (result.error) return result;
+    if (result.audioBase64) buffers.push(Buffer.from(result.audioBase64, "base64"));
   }
-
   return { audioBase64: Buffer.concat(buffers).toString("base64") };
+}
+
+async function synthesizeEdgeChunk(
+  text: string,
+  voiceName: string,
+): Promise<{ audioBase64?: string; error?: string }> {
+  const connId = randomBytes(16).toString("hex").toUpperCase();
+  const wsUrl =
+    `wss://speech.platform.bing.com/consumer/speech/synthesize/readaloud/edge/v1` +
+    `?TrustedClientToken=${EDGE_TOKEN}` +
+    `&Sec-MS-GEC=${generateSecMsGec()}` +
+    `&Sec-MS-GEC-Version=${EDGE_GEC_VERSION}` +
+    `&ConnectionId=${connId}`;
+
+  return new Promise((resolve) => {
+    let resolved = false;
+    const done = (r: { audioBase64?: string; error?: string }): void => {
+      if (!resolved) { resolved = true; resolve(r); }
+    };
+
+    const ws = new WebSocket(wsUrl, {
+      headers: {
+        "Pragma": "no-cache",
+        "Cache-Control": "no-cache",
+        "Origin": "chrome-extension://jdiccldimpdaibmpdkjnbmckianbfold",
+        "User-Agent": `Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${EDGE_CHROME_VER}.0.0.0 Safari/537.36 Edg/${EDGE_CHROME_VER}.0.0.0`,
+        "Accept-Encoding": "gzip, deflate, br",
+        "Accept-Language": "en-US,en;q=0.9",
+      },
+      perMessageDeflate: false,
+    });
+
+    const audioChunks: Buffer[] = [];
+    const msVoice = edgeVoiceToMsFormat(voiceName);
+
+    ws.on("open", () => {
+      const ts = edgeTimestamp();
+      ws.send(
+        `X-Timestamp:${ts}\r\nContent-Type:application/json; charset=utf-8\r\nPath:speech.config\r\n\r\n` +
+        `{"context":{"synthesis":{"audio":{"metadataoptions":{"sentenceBoundaryEnabled":"false","wordBoundaryEnabled":"false"},"outputFormat":"audio-24khz-48kbitrate-mono-mp3"}}}}`
+      );
+      const reqId = randomBytes(16).toString("hex").toUpperCase();
+      const escaped = text.replace(/&/g, "&amp;").replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&apos;");
+      const ssml =
+        `<speak version='1.0' xmlns='http://www.w3.org/2001/10/synthesis' xml:lang='en-US'>` +
+        `<voice name='${msVoice}'><prosody pitch='+0Hz' rate='+0%' volume='+0%'>${escaped}</prosody></voice></speak>`;
+      ws.send(`X-RequestId:${reqId}\r\nContent-Type:application/ssml+xml\r\nX-Timestamp:${ts}Z\r\nPath:ssml\r\n\r\n${ssml}`);
+    });
+
+    ws.on("message", (rawData: Buffer | ArrayBuffer | Buffer[], isBinary: boolean) => {
+      if (isBinary) {
+        const data = Buffer.isBuffer(rawData) ? rawData : Buffer.from(rawData as ArrayBuffer);
+        if (data.length < 2) return;
+        const headerLen = data.readUInt16BE(0);
+        const header = data.slice(2, 2 + headerLen).toString();
+        if (header.includes("Path:audio")) audioChunks.push(data.slice(2 + headerLen));
+      } else {
+        const msg = Buffer.isBuffer(rawData) ? rawData.toString() : String(rawData);
+        if (msg.includes("Path:turn.end")) {
+          ws.close();
+          const merged = Buffer.concat(audioChunks);
+          done(merged.length > 0
+            ? { audioBase64: merged.toString("base64") }
+            : { error: "Edge TTS: 오디오 데이터 없음" });
+        }
+      }
+    });
+
+    ws.on("error", (err: Error) => done({ error: `Edge TTS 오류: ${err.message}` }));
+    ws.on("close", () => {
+      const merged = Buffer.concat(audioChunks);
+      done(merged.length > 0
+        ? { audioBase64: merged.toString("base64") }
+        : { error: "Edge TTS 연결 종료 (오디오 없음)" });
+    });
+    setTimeout(() => { if (!resolved) { ws.terminate(); done({ error: "Edge TTS 시간 초과" }); } }, 15000);
+  });
 }
 
 function chunkText(text: string, maxLen: number): string[] {
