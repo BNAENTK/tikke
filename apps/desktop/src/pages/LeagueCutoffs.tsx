@@ -10,6 +10,7 @@ interface CutoffEntry {
 
 interface LeagueCutoffData {
   today: CutoffEntry[];
+  yesterday: CutoffEntry[];
   yesterdaySameTime: CutoffEntry[];
 }
 
@@ -17,24 +18,62 @@ type CutoffResponse = Record<string, LeagueCutoffData>;
 
 type TikkeWindow = {
   tikke?: {
-    league?: {
-      cutoffs: () => Promise<{ data?: unknown; error?: string }>;
-    };
+    league?: { cutoffs: () => Promise<{ data?: unknown; error?: string }> };
   };
 };
 
-const LEAGUE_TYPES = [
-  2000, 1900, 1800,
-  1500, 1400, 1300, 1200, 1100,
-  1000, 900, 800, 700, 600,
-  500, 400, 300, 200, 100,
-];
+// 리그별 표시 퍼센타일 설정
+// A: 1%, 10%(승급), 20%(유지), 60%(강등)
+// B: 1%, 10%(승급), 20%(유지), 70%(강등)
+// C: 10%(승급), 20%(유지), 80%(강등)
+// D: 10%(승급), 20%(유지)
+interface ColDef {
+  percentile: number;
+  label: string;
+  color: string;
+}
 
-const TIER_GROUPS = [
-  { name: "A리그", color: "#FFD700", bg: "rgba(255,215,0,0.06)", border: "rgba(255,215,0,0.2)", classTypes: [2000, 1900, 1800] },
-  { name: "B리그", color: "#A78BFA", bg: "rgba(167,139,250,0.06)", border: "rgba(167,139,250,0.2)", classTypes: [1500, 1400, 1300, 1200, 1100] },
-  { name: "C리그", color: "#60A5FA", bg: "rgba(96,165,250,0.06)", border: "rgba(96,165,250,0.2)", classTypes: [1000, 900, 800, 700, 600] },
-  { name: "D리그", color: "#34D399", bg: "rgba(52,211,153,0.06)", border: "rgba(52,211,153,0.2)", classTypes: [500, 400, 300, 200, 100] },
+interface TierGroup {
+  name: string;
+  color: string;
+  bg: string;
+  border: string;
+  classTypes: number[];
+  cols: ColDef[];
+}
+
+const COL_1PCT:  ColDef = { percentile: 1,  label: "상위 1%",        color: "#FFD700" };
+const COL_10PCT: ColDef = { percentile: 10, label: "상위 10% 승급",   color: "#A78BFA" };
+const COL_20PCT: ColDef = { percentile: 20, label: "상위 20% 유지",   color: "#60A5FA" };
+const COL_60PCT: ColDef = { percentile: 60, label: "상위 60% 강등방어", color: "#F97316" };
+const COL_70PCT: ColDef = { percentile: 70, label: "상위 70% 강등방어", color: "#F97316" };
+const COL_80PCT: ColDef = { percentile: 80, label: "상위 80% 강등방어", color: "#F97316" };
+
+const TIER_GROUPS: TierGroup[] = [
+  {
+    name: "A리그", color: "#FFD700",
+    bg: "rgba(255,215,0,0.06)", border: "rgba(255,215,0,0.2)",
+    classTypes: [2000, 1900, 1800],
+    cols: [COL_1PCT, COL_10PCT, COL_20PCT, COL_60PCT],
+  },
+  {
+    name: "B리그", color: "#A78BFA",
+    bg: "rgba(167,139,250,0.06)", border: "rgba(167,139,250,0.2)",
+    classTypes: [1500, 1400, 1300, 1200, 1100],
+    cols: [COL_1PCT, COL_10PCT, COL_20PCT, COL_70PCT],
+  },
+  {
+    name: "C리그", color: "#60A5FA",
+    bg: "rgba(96,165,250,0.06)", border: "rgba(96,165,250,0.2)",
+    classTypes: [1000, 900, 800, 700, 600],
+    cols: [COL_10PCT, COL_20PCT, COL_80PCT],
+  },
+  {
+    name: "D리그", color: "#34D399",
+    bg: "rgba(52,211,153,0.06)", border: "rgba(52,211,153,0.2)",
+    classTypes: [500, 400, 300, 200, 100],
+    cols: [COL_10PCT, COL_20PCT],
+  },
 ];
 
 function getScore(entries: CutoffEntry[], percentile: number): number | null {
@@ -43,20 +82,133 @@ function getScore(entries: CutoffEntry[], percentile: number): number | null {
 
 function formatScore(score: number | null): string {
   if (score === null) return "—";
-  if (score >= 100000000) return `${(score / 100000000).toFixed(1)}억`;
-  if (score >= 10000) return `${(score / 10000).toFixed(1)}만`;
+  if (score >= 100_000_000) return `${(score / 100_000_000).toFixed(1)}억`;
+  if (score >= 10_000) return `${(score / 10_000).toFixed(1)}만`;
   return score.toLocaleString();
 }
 
-function DiffBadge({ today, compare }: { today: number | null; compare: number | null }): React.ReactElement | null {
-  if (today === null || compare === null) return null;
-  const diff = today - compare;
-  if (diff === 0) return <span style={{ fontSize: 10, color: "var(--text-muted)" }}>±0</span>;
-  const up = diff > 0;
+function diffColor(diff: number): string {
+  return diff > 0 ? "#f87171" : "#34D399";
+}
+
+// 점수 셀: 오늘 + 어제동시간 diff(실시간) + 어제최종
+function ScoreCell({
+  todayScore, sameTimeScore, finalScore, color,
+}: {
+  todayScore: number | null;
+  sameTimeScore: number | null;
+  finalScore: number | null;
+  color: string;
+}): React.ReactElement {
+  if (todayScore === null) {
+    return <div style={{ color: "var(--text-muted)", fontSize: 12 }}>—</div>;
+  }
+  const stDiff = sameTimeScore !== null ? todayScore - sameTimeScore : null;
+  const finDiff = finalScore !== null ? todayScore - finalScore : null;
+
   return (
-    <span style={{ fontSize: 10, color: up ? "#f87171" : "#34D399", marginLeft: 4 }}>
-      {up ? "▲" : "▼"}{formatScore(Math.abs(diff))}
-    </span>
+    <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
+      {/* 오늘 점수 + 실시간 비교 (동시간 대비) */}
+      <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
+        <span style={{ fontWeight: 700, color, fontSize: 13 }}>{formatScore(todayScore)}</span>
+        {stDiff !== null && stDiff !== 0 && (
+          <span style={{ fontSize: 10, fontWeight: 600, color: diffColor(stDiff) }}>
+            {stDiff > 0 ? "▲" : "▼"}{formatScore(Math.abs(stDiff))}
+          </span>
+        )}
+      </div>
+      {/* 어제 최종 */}
+      {finalScore !== null && (
+        <div style={{ display: "flex", alignItems: "center", gap: 3 }}>
+          <span style={{ fontSize: 10, color: "rgba(255,255,255,0.3)" }}>어제</span>
+          <span style={{ fontSize: 10, color: "var(--text-muted)" }}>{formatScore(finalScore)}</span>
+          {finDiff !== null && finDiff !== 0 && (
+            <span style={{ fontSize: 9, color: diffColor(finDiff) }}>
+              ({finDiff > 0 ? "+" : ""}{formatScore(finDiff)})
+            </span>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function LeagueGroup({ group, data }: { group: TierGroup; data: CutoffResponse }): React.ReactElement {
+  const colCount = group.cols.length + 1; // +1 for tier badge
+  const gridCols = `70px ${group.cols.map(() => "1fr").join(" ")}`;
+
+  return (
+    <div>
+      <div style={{
+        fontSize: 12, fontWeight: 700, color: group.color,
+        textTransform: "uppercase", letterSpacing: 0.6,
+        marginBottom: 8, paddingLeft: 2,
+      }}>
+        {group.name}
+      </div>
+      <div style={{
+        background: "var(--surface)",
+        border: `1px solid ${group.border}`,
+        borderRadius: 10, overflow: "hidden",
+      }}>
+        {/* 헤더 */}
+        <div style={{
+          display: "grid", gridTemplateColumns: gridCols,
+          padding: "8px 14px", gap: 8,
+          background: group.bg,
+          borderBottom: `1px solid ${group.border}`,
+          fontSize: 10, fontWeight: 700,
+        }}>
+          <div style={{ color: "var(--text-muted)" }}>리그</div>
+          {group.cols.map((col) => (
+            <div key={col.percentile} style={{ color: col.color }}>{col.label}</div>
+          ))}
+        </div>
+
+        {/* 데이터 행 */}
+        {group.classTypes.map((ct, idx) => {
+          const entry = data[String(ct)];
+          if (!entry) return null;
+          const { today, yesterday, yesterdaySameTime } = entry;
+          const tierId = today[0]?.league_tier_id ?? String(ct);
+
+          return (
+            <div
+              key={ct}
+              style={{
+                display: "grid", gridTemplateColumns: gridCols,
+                padding: "10px 14px", gap: 8, alignItems: "start",
+                borderBottom: idx < group.classTypes.length - 1
+                  ? "1px solid var(--border)" : "none",
+              }}
+            >
+              {/* 리그 배지 */}
+              <div>
+                <span style={{
+                  display: "inline-block",
+                  padding: "3px 9px", borderRadius: 6,
+                  background: group.bg, border: `1px solid ${group.border}`,
+                  color: group.color, fontWeight: 800, fontSize: 13,
+                }}>
+                  {tierId}
+                </span>
+              </div>
+
+              {/* 점수 셀 */}
+              {group.cols.map((col) => (
+                <ScoreCell
+                  key={col.percentile}
+                  todayScore={getScore(today, col.percentile)}
+                  sameTimeScore={getScore(yesterdaySameTime, col.percentile)}
+                  finalScore={getScore(yesterday, col.percentile)}
+                  color={col.color}
+                />
+              ))}
+            </div>
+          );
+        })}
+      </div>
+    </div>
   );
 }
 
@@ -68,7 +220,9 @@ export function LeagueCutoffs(): React.ReactElement {
 
   const fetchData = useCallback(async (): Promise<void> => {
     const tikke = (window as unknown as TikkeWindow).tikke;
-    if (!tikke?.league?.cutoffs) { setError("API 사용 불가"); setLoading(false); return; }
+    if (!tikke?.league?.cutoffs) {
+      setError("API 사용 불가"); setLoading(false); return;
+    }
     try {
       const result = await tikke.league.cutoffs();
       if (result.error) { setError(result.error); return; }
@@ -93,12 +247,12 @@ export function LeagueCutoffs(): React.ReactElement {
 
   return (
     <div style={{ padding: 24, overflowY: "auto", flex: 1, display: "flex", flexDirection: "column", gap: 16 }}>
-      {/* Header */}
+      {/* 헤더 */}
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 8 }}>
         <div>
           <h1 style={{ fontSize: 22, fontWeight: 700, marginBottom: 2 }}>리그 조각컷</h1>
           <p style={{ color: "var(--text-muted)", fontSize: 13 }}>
-            TikTok LIVE 리그별 실시간 승급·유지 기준 점수
+            TikTok LIVE 리그별 실시간 승급·유지·강등 기준 점수
           </p>
         </div>
         <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
@@ -121,20 +275,26 @@ export function LeagueCutoffs(): React.ReactElement {
         </div>
       </div>
 
-      {/* Legend */}
-      <div style={{ display: "flex", gap: 16, flexWrap: "wrap" }}>
+      {/* 범례 */}
+      <div style={{
+        display: "flex", gap: 16, flexWrap: "wrap",
+        padding: "8px 12px",
+        background: "var(--surface)", border: "1px solid var(--border)", borderRadius: 8,
+      }}>
         {[
-          { label: "상위 1%", color: "#FFD700" },
-          { label: "상위 10% 승급선", color: "#A78BFA" },
-          { label: "상위 20% 유지선", color: "#60A5FA" },
+          { label: "상위 1% (엘리트)",     color: "#FFD700" },
+          { label: "상위 10% (승급선)",    color: "#A78BFA" },
+          { label: "상위 20% (유지선)",    color: "#60A5FA" },
+          { label: "상위 60-80% (강등방어)", color: "#F97316" },
         ].map((l) => (
           <div key={l.label} style={{ display: "flex", alignItems: "center", gap: 5, fontSize: 11, color: "var(--text-muted)" }}>
-            <div style={{ width: 8, height: 8, borderRadius: 2, background: l.color }} />
+            <div style={{ width: 8, height: 8, borderRadius: 2, background: l.color, flexShrink: 0 }} />
             {l.label}
           </div>
         ))}
-        <div style={{ fontSize: 11, color: "var(--text-muted)" }}>
-          ▲▼ = 어제 동시간 대비
+        <div style={{ fontSize: 11, color: "var(--text-muted)", display: "flex", alignItems: "center", gap: 4, marginLeft: "auto" }}>
+          <span style={{ color: "#f87171" }}>▲</span>/<span style={{ color: "#34D399" }}>▼</span>
+          = 어제 동시간 실시간 비교 &nbsp;·&nbsp; 아래 작은 글씨 = 어제 최종
         </div>
       </div>
 
@@ -151,117 +311,7 @@ export function LeagueCutoffs(): React.ReactElement {
       )}
 
       {data && TIER_GROUPS.map((group) => (
-        <div key={group.name}>
-          {/* Group header */}
-          <div style={{
-            fontSize: 12, fontWeight: 700, color: group.color,
-            textTransform: "uppercase", letterSpacing: 0.5,
-            marginBottom: 8, paddingLeft: 2,
-          }}>
-            {group.name}
-          </div>
-
-          {/* Table */}
-          <div style={{
-            background: "var(--surface)",
-            border: `1px solid ${group.border}`,
-            borderRadius: 10,
-            overflow: "hidden",
-          }}>
-            {/* Table header */}
-            <div style={{
-              display: "grid",
-              gridTemplateColumns: "80px 1fr 1fr 1fr",
-              padding: "8px 16px",
-              background: group.bg,
-              borderBottom: `1px solid ${group.border}`,
-              fontSize: 11, fontWeight: 700, color: "var(--text-muted)",
-              gap: 8,
-            }}>
-              <div>리그</div>
-              <div style={{ color: "#FFD700" }}>상위 1%</div>
-              <div style={{ color: "#A78BFA" }}>상위 10% 승급</div>
-              <div style={{ color: "#60A5FA" }}>상위 20% 유지</div>
-            </div>
-
-            {/* Rows */}
-            {group.classTypes.map((ct, idx) => {
-              const entry = data[String(ct)];
-              if (!entry) return null;
-              const today = entry.today;
-              const cmp = entry.yesterdaySameTime;
-
-              const s1 = getScore(today, 1);
-              const s10 = getScore(today, 10);
-              const s20 = getScore(today, 20);
-              const c1 = getScore(cmp, 1);
-              const c10 = getScore(cmp, 10);
-              const c20 = getScore(cmp, 20);
-              const tierId = today[0]?.league_tier_id ?? String(ct);
-
-              return (
-                <div
-                  key={ct}
-                  style={{
-                    display: "grid",
-                    gridTemplateColumns: "80px 1fr 1fr 1fr",
-                    padding: "10px 16px",
-                    borderBottom: idx < group.classTypes.length - 1 ? "1px solid var(--border)" : "none",
-                    gap: 8,
-                    alignItems: "center",
-                    fontSize: 13,
-                  }}
-                >
-                  {/* Tier badge */}
-                  <div>
-                    <span style={{
-                      display: "inline-block",
-                      padding: "3px 10px",
-                      borderRadius: 6,
-                      background: group.bg,
-                      border: `1px solid ${group.border}`,
-                      color: group.color,
-                      fontWeight: 800,
-                      fontSize: 13,
-                    }}>
-                      {tierId}
-                    </span>
-                  </div>
-
-                  {/* Top 1% */}
-                  <div style={{ color: "var(--text)", fontWeight: 600 }}>
-                    {s1 !== null ? (
-                      <>
-                        <span>{formatScore(s1)}</span>
-                        <DiffBadge today={s1} compare={c1} />
-                      </>
-                    ) : <span style={{ color: "var(--text-muted)" }}>—</span>}
-                  </div>
-
-                  {/* Top 10% */}
-                  <div style={{ fontWeight: 700 }}>
-                    {s10 !== null ? (
-                      <>
-                        <span style={{ color: "#A78BFA" }}>{formatScore(s10)}</span>
-                        <DiffBadge today={s10} compare={c10} />
-                      </>
-                    ) : <span style={{ color: "var(--text-muted)" }}>—</span>}
-                  </div>
-
-                  {/* Top 20% */}
-                  <div>
-                    {s20 !== null ? (
-                      <>
-                        <span style={{ color: "#60A5FA" }}>{formatScore(s20)}</span>
-                        <DiffBadge today={s20} compare={c20} />
-                      </>
-                    ) : <span style={{ color: "var(--text-muted)" }}>—</span>}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </div>
+        <LeagueGroup key={group.name} group={group} data={data} />
       ))}
 
       <div style={{ fontSize: 11, color: "var(--text-muted)", textAlign: "center", paddingBottom: 8 }}>
