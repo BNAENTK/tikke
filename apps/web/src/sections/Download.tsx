@@ -1,6 +1,6 @@
 import React from "react";
 
-const GITHUB = "https://github.com/BNAENTK/tikke";
+const GITHUB = "https://github.com/BNAENTK/tikke-download";
 // Worker가 GitHub API에서 최신 릴리즈를 조회해 자동 리다이렉트
 const DOWNLOAD_URL = "https://tikke-worker.logoros11.workers.dev/download";
 
