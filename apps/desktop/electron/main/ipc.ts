@@ -1,4 +1,4 @@
-import { ipcMain, IpcMainInvokeEvent, BrowserWindow, shell, dialog, app, clipboard, net } from "electron";
+import { ipcMain, IpcMainInvokeEvent, BrowserWindow, shell, dialog, app, clipboard, net, session } from "electron";
 import { randomUUID, randomBytes, createHash } from "crypto";
 import WebSocket from "ws";
 import { readFileSync, existsSync } from "fs";
@@ -387,17 +387,6 @@ export function registerIpcHandlers(
     return openTikTokLoginWindow(BrowserWindow.fromWebContents(e.sender));
   });
 
-  ipcMain.handle("tikke:tts:typecastActors", async () => {
-    try {
-      const res = await browserFetch("https://typecast.ai/api/actor/noauth?role=prosody");
-      if (!res.ok) return { error: `HTTP ${res.status}` };
-      const json = await res.json() as { result?: { actor_id: string; name: { en?: string; ko?: string } }[] };
-      return { actors: json.result ?? [] };
-    } catch (e) {
-      return { error: String(e) };
-    }
-  });
-
   // ── Cloud Overlay ─────────────────────────────────────────────────────────
   ipcMain.handle("tikke:cloudOverlay:getUrls", () => cloudOverlayService.getUrls());
   ipcMain.handle("tikke:cloudOverlay:getRoomKey", () => cloudOverlayService.getRoomKey());
@@ -619,8 +608,6 @@ interface SynthesizeRequest {
   naverClientSecret?: string;
   naverSpeaker?: string;
   edgeVoiceName?: string;
-  typecastApiKey?: string;
-  typecastActorId?: string;
 }
 
 async function synthesizeExternalTTS(req: unknown): Promise<{ audioBase64?: string; error?: string }> {
@@ -632,7 +619,6 @@ async function synthesizeExternalTTS(req: unknown): Promise<{ audioBase64?: stri
     if (r.provider === "tiktok") return await synthesizeTikTok(r);
     if (r.provider === "naver") return await synthesizeNaver(r);
     if (r.provider === "edge") return await synthesizeEdge(r);
-    if (r.provider === "typecast") return await synthesizeTypecast(r);
     return { error: "Unknown provider" };
   } catch (e) {
     return { error: String(e) };
@@ -647,8 +633,14 @@ const TIKTOK_SINGING_VOICES = [
 ];
 
 const TIKTOK_VOICE_ALIAS: Record<string, string> = {
-  "en_random_singing": "", // resolved at runtime by resolveTikTokVoiceId
+  "en_random_singing": "", // resolveTikTokVoiceId에서 런타임 처리
 };
+
+// TikTok TTS 엔드포인트 우선순위 목록 (앞에서부터 시도)
+const TIKTOK_TTS_ENDPOINTS = [
+  "https://api16-normal-v6.tiktokv.com",
+  "https://api19-core-c-useast1a.tiktokv.com",
+];
 
 function resolveTikTokVoiceId(raw: string): string {
   if (raw === "en_random_singing") {
@@ -657,32 +649,150 @@ function resolveTikTokVoiceId(raw: string): string {
   return TIKTOK_VOICE_ALIAS[raw] ?? raw;
 }
 
-async function synthesizeTikTok(r: SynthesizeRequest): Promise<{ audioBase64?: string; error?: string }> {
-  if (!r.tiktokSessionId) return { error: "TikTok Session ID가 없습니다. 브라우저 쿠키에서 sessionid 값을 복사하세요." };
-  const voiceId = resolveTikTokVoiceId(r.tiktokVoiceId ?? "default");
+interface TikTokTTSResponse {
+  status_code?: number;
+  message?: string;
+  data?: { v_str?: string };
+}
 
-  // TikTok TTS는 요청당 최대 ~300자이므로 청크 분할 후 병합
+async function fetchTikTokTTSChunk(
+  chunk: string,
+  voiceId: string,
+  cookieStr: string,
+): Promise<{ data?: TikTokTTSResponse; error?: string }> {
+  const encoded = encodeURIComponent(chunk);
+  const path = `/media/api/text/speech/invoke/?text_speaker=${voiceId}&req_text=${encoded}&speaker_map_type=0&aid=1233`;
+  const headers = {
+    "User-Agent": "com.zhiliaoapp.musically/2022600030 (Linux; U; Android 7.1.2; es_ES; SM-G988N; Build/NRD90M;tt-ok/3.12.13.1)",
+    "Cookie": cookieStr,
+  };
+
+  for (const base of TIKTOK_TTS_ENDPOINTS) {
+    try {
+      const res = await fetch(base + path, { method: "POST", headers });
+      if (!res.ok) continue;
+      const json = await res.json() as TikTokTTSResponse;
+      if (json.status_code === 4) return { data: json };
+      if (json.status_code === 0 && json.data?.v_str) return { data: json };
+    } catch {
+      // 연결 실패 — 다음 엔드포인트로
+    }
+  }
+  return { error: "모든 TikTok TTS 엔드포인트 실패" };
+}
+
+async function buildTikTokCookieStr(fallbackSessionId: string): Promise<string> {
+  try {
+    // persist:tiktok-tts 세션에 로그인 시 저장된 전체 쿠키 수집
+    // (msToken, s_v_web_id, tt_csrf_token 등 포함 — sessionid만으론 code 4 발생)
+    const ses = session.fromPartition("persist:tiktok-tts");
+    const cookies = await ses.cookies.get({ domain: ".tiktok.com" });
+    if (cookies.length > 0) {
+      return cookies.map((c) => `${c.name}=${c.value}`).join("; ");
+    }
+  } catch { /* 세션 접근 실패 시 폴백 */ }
+  return `sessionid=${fallbackSessionId}`;
+}
+
+// Tikfinity 소스 분석: default/google_female/google_male → Google Speech API v2 사용
+const GOOGLE_VOICE_GENDER: Record<string, "female" | "male" | undefined> = {
+  "default": undefined,
+  "google_female": "female",
+  "google_male": "male",
+};
+// Tikfinity JS에 공개 노출된 Google Speech API v2 키
+const GOOGLE_SPEECH_V2_KEY = "AIzaSyBOti4mM-6x9WDnZIjIeyEU21OpBXqWBgw";
+
+async function synthesizeGoogleSpeechV2(
+  text: string,
+  gender: "female" | "male" | undefined,
+): Promise<{ audioBase64?: string; error?: string }> {
+  const chunks = chunkText(text, 180);
+  const buffers: Buffer[] = [];
+  for (const chunk of chunks) {
+    const params = new URLSearchParams({
+      enc: "mpeg",
+      lang: "ko",
+      key: GOOGLE_SPEECH_V2_KEY,
+      text: chunk,
+      speed: "1.00",
+      pitch: "1.00",
+      rate: "48000",
+    });
+    if (gender) params.set("gender", gender);
+    const res = await browserFetch(`https://www.google.com/speech-api/v2/synthesize?${params}`);
+    if (!res.ok) return { error: `Google TTS 오류 (${res.status})` };
+    const buf = Buffer.from(await res.arrayBuffer());
+    if (buf.length === 0) return { error: "Google TTS: 오디오 없음" };
+    buffers.push(buf);
+  }
+  return { audioBase64: Buffer.concat(buffers).toString("base64") };
+}
+
+async function synthesizeTikTokViaProxy(
+  text: string,
+  voiceId: string,
+): Promise<{ audioBase64?: string; error?: string } | null> {
+  const workerUrl = process.env.CLOUDFLARE_API_BASE_URL?.replace(/\/$/, "");
+  if (!workerUrl) return null; // 프록시 미설정 → 직접 API로 폴백
+
+  const chunks = chunkText(text, 280);
+  const buffers: Buffer[] = [];
+
+  for (const chunk of chunks) {
+    const url = `${workerUrl}/api/tts?${new URLSearchParams({ voice: voiceId, text: chunk })}`;
+    try {
+      const res = await browserFetch(url);
+      if (!res.ok) {
+        // Worker가 JSON 에러 반환 시 직접 API로 폴백
+        return null;
+      }
+      const ct = res.headers.get("content-type") ?? "";
+      if (!ct.includes("audio")) return null;
+      buffers.push(Buffer.from(await res.arrayBuffer()));
+    } catch {
+      return null;
+    }
+  }
+
+  return { audioBase64: Buffer.concat(buffers).toString("base64") };
+}
+
+async function synthesizeTikTok(r: SynthesizeRequest): Promise<{ audioBase64?: string; error?: string }> {
+  const rawVoiceId = r.tiktokVoiceId ?? "kr_002";
+
+  // default / google_female / google_male → Google Speech API v2
+  if (rawVoiceId in GOOGLE_VOICE_GENDER) {
+    return synthesizeGoogleSpeechV2(r.text, GOOGLE_VOICE_GENDER[rawVoiceId]);
+  }
+
+  const voiceId = resolveTikTokVoiceId(rawVoiceId);
+
+  // 프록시 서버 우선 시도 (CLOUDFLARE_API_BASE_URL 설정 시)
+  const proxyResult = await synthesizeTikTokViaProxy(r.text, voiceId);
+  if (proxyResult) return proxyResult;
+
+  // 프록시 미설정 or 실패 → 직접 TikTok API
+  if (!r.tiktokSessionId) return { error: "TikTok Session ID가 없습니다. TTS 설정에서 로그인하세요." };
+  const cookieStr = await buildTikTokCookieStr(r.tiktokSessionId);
+
   const chunks = chunkText(r.text, 280);
   const buffers: Buffer[] = [];
 
   for (const chunk of chunks) {
-    const encoded = encodeURIComponent(chunk);
-    const url = `https://api16-normal-v6.tiktokv.com/media/api/text/speech/invoke/?text_speaker=${voiceId}&req_text=${encoded}&speaker_map_type=0&aid=1233`;
+    const result = await fetchTikTokTTSChunk(chunk, voiceId, cookieStr);
+    if (result.error) return { error: result.error };
 
-    const res = await fetch(url, {
-      method: "POST",
-      headers: {
-        "User-Agent": "com.zhiliaoapp.musically/2022600030 (Linux; U; Android 7.1.2; es_ES; SM-G988N; Build/NRD90M;tt-ok/3.12.13.1)",
-        "Cookie": `sessionid=${r.tiktokSessionId}`,
-      },
-    });
-
-    if (!res.ok) {
-      const err = await res.text().catch(() => res.statusText);
-      return { error: `TikTok TTS 오류 (${res.status}): ${err}` };
+    const json = result.data!;
+    if (json.status_code === 4) {
+      return {
+        error: `음성 '${r.tiktokVoiceId}' 사용 불가 (code: 4). ` +
+          "TTS 설정에서 재로그인 후 다시 시도하세요. 로그인해도 안 되면 계정 타입 제한일 수 있습니다.",
+      };
     }
-
-    const json = await res.json() as { status_code?: number; message?: string; data?: { v_str?: string } };
+    if (json.status_code === 5) {
+      return { error: "TikTok 세션 만료. TTS 설정에서 재로그인하세요." };
+    }
     if (json.status_code !== 0 || !json.data?.v_str) {
       return { error: `TikTok TTS 실패: ${json.message ?? "알 수 없는 오류"} (code: ${json.status_code ?? "?"})` };
     }
@@ -690,8 +800,7 @@ async function synthesizeTikTok(r: SynthesizeRequest): Promise<{ audioBase64?: s
     buffers.push(Buffer.from(json.data.v_str, "base64"));
   }
 
-  const merged = Buffer.concat(buffers);
-  return { audioBase64: merged.toString("base64") };
+  return { audioBase64: Buffer.concat(buffers).toString("base64") };
 }
 
 async function synthesizeNaver(r: SynthesizeRequest): Promise<{ audioBase64?: string; error?: string }> {
@@ -871,161 +980,6 @@ async function synthesizeEdgeChunk(
     });
     setTimeout(() => { if (!resolved) { ws.terminate(); done({ error: "Edge TTS 시간 초과" }); } }, 15000);
   });
-}
-
-// ── Typecast TTS (익명 무료 — API 키 불필요) ─────────────────────────────────
-// 플로우: POST /api/auth-fb/v3/signup/anonymous → JWT →
-//          POST /api/speak/batch/post → speak URLs →
-//          POST /api/speak/batch/get 폴링 → audio.high.url → 다운로드
-
-// Firebase Web API Key (public — typecast.ai 웹앱 번들에 내장)
-const TYPECAST_FB_API_KEY = "AIzaSyBJN3ZYdzTmjyQJ-9TdpikbsZDT9JUAYFk";
-
-let typecastIdToken: string | null = null;
-let typecastIdExpiry = 0;
-let typecastRefreshToken: string | null = null;
-
-async function getTypecastAnonToken(): Promise<string> {
-  // ID 토큰 유효하면 바로 반환
-  if (typecastIdToken && Date.now() < typecastIdExpiry - 60_000) return typecastIdToken;
-
-  // Refresh Token 있으면 갱신
-  if (typecastRefreshToken) {
-    try {
-      const r = await fetch(
-        `https://securetoken.googleapis.com/v1/token?key=${TYPECAST_FB_API_KEY}`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/x-www-form-urlencoded" },
-          body: `grant_type=refresh_token&refresh_token=${encodeURIComponent(typecastRefreshToken)}`,
-        }
-      );
-      if (r.ok) {
-        const j = await r.json() as { id_token?: string; refresh_token?: string; expires_in?: string };
-        if (j.id_token) {
-          typecastIdToken = j.id_token;
-          typecastIdExpiry = Date.now() + Number(j.expires_in ?? 3600) * 1000;
-          if (j.refresh_token) typecastRefreshToken = j.refresh_token;
-          return typecastIdToken;
-        }
-      }
-    } catch { /* fall through to full re-auth */ }
-  }
-
-  // 1. 익명 Custom Token 발급
-  const anonRes = await browserFetch("https://typecast.ai/api/auth-fb/v3/signup/anonymous", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ language: "ko" }),
-  });
-  if (!anonRes.ok) throw new Error(`Typecast 익명 인증 실패 (${anonRes.status})`);
-  const anonJson = await anonRes.json() as { result?: { access_token?: string } };
-  const customToken = anonJson.result?.access_token;
-  if (!customToken) throw new Error("Typecast: custom token 없음");
-
-  // 2. Custom Token → Firebase ID Token 교환
-  const exchRes = await fetch(
-    `https://identitytoolkit.googleapis.com/v1/accounts:signInWithCustomToken?key=${TYPECAST_FB_API_KEY}`,
-    {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ token: customToken, returnSecureToken: true }),
-    }
-  );
-  if (!exchRes.ok) throw new Error(`Firebase 토큰 교환 실패 (${exchRes.status})`);
-  const exchJson = await exchRes.json() as { idToken?: string; refreshToken?: string; expiresIn?: string };
-  if (!exchJson.idToken) throw new Error("Typecast: idToken 없음");
-
-  typecastIdToken = exchJson.idToken;
-  typecastIdExpiry = Date.now() + Number(exchJson.expiresIn ?? 3600) * 1000;
-  typecastRefreshToken = exchJson.refreshToken ?? null;
-  return typecastIdToken;
-}
-
-async function synthesizeTypecast(r: SynthesizeRequest): Promise<{ audioBase64?: string; error?: string }> {
-  const actorId = r.typecastActorId?.trim();
-  if (!actorId) return { error: "Typecast 캐릭터가 없습니다. TTS 설정에서 캐릭터를 선택하세요." };
-
-  const chunks = chunkText(r.text, 300);
-  const buffers: Buffer[] = [];
-
-  try {
-    const token = await getTypecastAnonToken();
-
-    // 1. batch/post — 모든 청크를 한 번에 요청
-    const batchBody = chunks.map((text) => ({
-      actor_id: actorId,
-      text,
-      lang: "auto",
-      force_length: "0",
-      max_seconds: 60,
-      naturalness: 0.8,
-      speed_x: 1,
-      gid: randomBytes(8).toString("hex"),
-      tempo: 1,
-      pitch: 0,
-      last_pitch: null,
-      mode: "one-vocoder",
-      style_label: "normal-1",
-      style_label_version: "v3",
-    }));
-
-    const postRes = await browserFetch("https://typecast.ai/api/speak/batch/post", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "Authorization": `Bearer ${token}`,
-      },
-      body: JSON.stringify(batchBody),
-    });
-    if (!postRes.ok) {
-      const body = await postRes.text().catch(() => "");
-      return { error: `Typecast 요청 실패 (${postRes.status}): ${body}` };
-    }
-    const postJson = await postRes.json() as { result?: { speak_urls?: string[] } };
-    const speakUrls = postJson.result?.speak_urls ?? [];
-    if (!speakUrls.length) return { error: "Typecast: speak_urls 없음" };
-
-    // 2. batch/get 폴링 — 최대 30초
-    const POLL_INTERVAL = 600;
-    const TIMEOUT = 30_000;
-    const started = Date.now();
-    type BatchItem = { status?: string; audio?: { high?: { url?: string }; url?: string } };
-
-    while (Date.now() - started < TIMEOUT) {
-      await new Promise<void>((res) => setTimeout(res, POLL_INTERVAL));
-      const getRes = await browserFetch("https://typecast.ai/api/speak/batch/get", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "Authorization": `Bearer ${token}`,
-        },
-        body: JSON.stringify(speakUrls),
-      });
-      if (!getRes.ok) return { error: `Typecast 폴링 실패 (${getRes.status})` };
-      const getJson = await getRes.json() as { result?: BatchItem[] };
-      const results = getJson.result ?? [];
-      if (results.every((r) => r.status === "done")) {
-        for (const item of results) {
-          const audioUrl = item.audio?.high?.url ?? item.audio?.url;
-          if (!audioUrl) return { error: "Typecast: 오디오 URL 없음" };
-          // browserFetch의 부가 헤더 없이 Authorization만 단독 전송
-          const audioRes = await net.fetch(audioUrl, {
-            headers: {
-              "Authorization": `Bearer ${token}`,
-              "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/136.0.0.0 Safari/537.36",
-            },
-          });
-          if (!audioRes.ok) return { error: `Typecast 오디오 다운로드 실패 (${audioRes.status})` };
-          buffers.push(Buffer.from(await audioRes.arrayBuffer()));
-        }
-        return { audioBase64: Buffer.concat(buffers).toString("base64") };
-      }
-    }
-    return { error: "Typecast 시간 초과" };
-  } catch (e) {
-    return { error: `Typecast 오류: ${String(e)}` };
-  }
 }
 
 function chunkText(text: string, maxLen: number): string[] {

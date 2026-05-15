@@ -2,8 +2,6 @@ import React, { useState, useEffect, useCallback } from "react";
 import { useTTSStore, type TTSConfig, type TTSProvider } from "../stores/ttsStore";
 import { stopTTS } from "../hooks/useTTSEngine";
 
-type TypecastActor = { actor_id: string; name: { en?: string; ko?: string } };
-
 type TikkeWindow = {
   tikke?: {
     settings?: {
@@ -11,7 +9,6 @@ type TikkeWindow = {
     };
     tts?: {
       synthesize: (req: Record<string, unknown>) => Promise<{ audioBase64?: string; error?: string }>;
-      typecastActors: () => Promise<{ actors?: TypecastActor[]; error?: string }>;
     };
   };
 };
@@ -58,15 +55,20 @@ const CONFIG_KEY_MAP: Record<keyof TTSConfig, string> = {
   mvpUsersList: "ttsMvpUsersList",
   edgeVoiceName: "ttsEdgeVoiceName",
   mvpEdgeVoiceName: "ttsMvpEdgeVoiceName",
-  typecastApiKey: "ttsTypecastApiKey",
-  typecastActorId: "ttsTypecastActorId",
-  mvpTypecastActorId: "ttsMvpTypecastActorId",
   mvpRate: "ttsMvpRate",
   mvpPitch: "ttsMvpPitch",
   mvpVolume: "ttsMvpVolume",
 };
 
 const TIKTOK_VOICES: { group: string; voices: { value: string; label: string }[] }[] = [
+  {
+    group: "기본 (브라우저 TTS)",
+    voices: [
+      { value: "default", label: "default — 기본 음성 (브라우저 자동 선택)" },
+      { value: "google_female", label: "google_female — 여성 음성 (브라우저 TTS)" },
+      { value: "google_male", label: "google_male — 남성 음성 (브라우저 TTS)" },
+    ],
+  },
   {
     group: "한국어",
     voices: [
@@ -93,24 +95,38 @@ const TIKTOK_VOICES: { group: string; voices: { value: string; label: string }[]
   {
     group: "영어 (캐릭터/특수)",
     voices: [
-      { value: "en_male_funny", label: "en_male_funny — Funny Guy" },
+      { value: "en_male_funny", label: "en_male_funny — Wacky" },
       { value: "en_female_emotional", label: "en_female_emotional — Peaceful" },
       { value: "en_male_narration", label: "en_male_narration — Narrator" },
-      { value: "en_us_ghostface", label: "en_us_ghostface — Ghostface (Scream)" },
+      { value: "en_male_cody", label: "en_male_cody — Serious" },
+    ],
+  },
+  {
+    group: "영어 (Disney/특수 캐릭터)",
+    voices: [
+      { value: "en_us_ghostface", label: "en_us_ghostface — Ghost Face" },
+      { value: "en_us_chewbacca", label: "en_us_chewbacca — Chewbacca" },
       { value: "en_us_c3po", label: "en_us_c3po — C-3PO" },
       { value: "en_us_stitch", label: "en_us_stitch — Stitch" },
       { value: "en_us_stormtrooper", label: "en_us_stormtrooper — Stormtrooper" },
       { value: "en_us_rocket", label: "en_us_rocket — Rocket" },
+      { value: "en_female_madam_leota", label: "en_female_madam_leota — Madame Leota" },
+      { value: "en_male_ghosthost", label: "en_male_ghosthost — Ghost Host" },
+      { value: "en_male_pirate", label: "en_male_pirate — Pirate" },
     ],
   },
   {
-    group: "노래",
+    group: "노래 (보컬)",
     voices: [
-      { value: "en_random_singing", label: "en_random_singing — 랜덤 노래" },
-      { value: "en_female_f08_salut_damour", label: "en_female_f08_salut_damour — Salut d'amour" },
-      { value: "en_male_m03_lobby", label: "en_male_m03_lobby — Lobby" },
-      { value: "en_female_f08_warmy_breeze", label: "en_female_f08_warmy_breeze — Warmy Breeze" },
+      { value: "en_random_singing", label: "en_random_singing — Random Singing" },
+      { value: "en_female_f08_salut_damour", label: "en_female_f08_salut_damour — Alto" },
+      { value: "en_male_m03_lobby", label: "en_male_m03_lobby — Tenor" },
       { value: "en_male_m03_sunshine_soon", label: "en_male_m03_sunshine_soon — Sunshine Soon" },
+      { value: "en_female_f08_warmy_breeze", label: "en_female_f08_warmy_breeze — Warmy Breeze" },
+      { value: "en_female_ht_f08_glorious", label: "en_female_ht_f08_glorious — Glorious" },
+      { value: "en_male_sing_funny_it_goes_up", label: "en_male_sing_funny_it_goes_up — It Goes Up" },
+      { value: "en_male_m2_xhxs_m03_silly", label: "en_male_m2_xhxs_m03_silly — Chipmunk" },
+      { value: "en_female_ht_f08_wonderful_world", label: "en_female_ht_f08_wonderful_world — Dramatic" },
     ],
   },
   {
@@ -131,8 +147,9 @@ const TIKTOK_VOICES: { group: string; voices: { value: string; label: string }[]
       { value: "de_002", label: "de_002 — 독일어 남성" },
       { value: "es_002", label: "es_002 — 스페인어 남성" },
       { value: "es_mx_002", label: "es_mx_002 — 멕시코 스페인어 남성" },
-      { value: "br_003", label: "br_003 — 포르투갈어 BR 여성 1" },
-      { value: "br_004", label: "br_004 — 포르투갈어 BR 여성 2" },
+      { value: "br_001", label: "br_001 — 포르투갈어 BR 여성 1" },
+      { value: "br_003", label: "br_003 — 포르투갈어 BR 여성 2" },
+      { value: "br_004", label: "br_004 — 포르투갈어 BR 여성 3" },
       { value: "br_005", label: "br_005 — 포르투갈어 BR 남성" },
       { value: "id_001", label: "id_001 — 인도네시아어 여성" },
     ],
@@ -411,9 +428,6 @@ export function TTSSettings(): React.ReactElement {
   const [testError, setTestError] = useState("");
   const [mvpTestError, setMvpTestError] = useState("");
   const [mvpUserInput, setMvpUserInput] = useState("");
-  const [typecastActors, setTypecastActors] = useState<TypecastActor[]>([]);
-  const [typecastLoading, setTypecastLoading] = useState(false);
-  const [typecastActorError, setTypecastActorError] = useState("");
   const [saveStatus, setSaveStatus] = useState<"idle" | "saving" | "saved">("idle");
 
   const loadVoices = useCallback(() => {
@@ -426,23 +440,6 @@ export function TTSSettings(): React.ReactElement {
     speechSynthesis.addEventListener("voiceschanged", loadVoices);
     return () => speechSynthesis.removeEventListener("voiceschanged", loadVoices);
   }, [loadVoices]);
-
-  const loadTypecastActors = useCallback(async () => {
-    if (typecastLoading || typecastActors.length > 0) return;
-    setTypecastLoading(true);
-    setTypecastActorError("");
-    const tikke = (window as unknown as TikkeWindow).tikke;
-    const res = await tikke?.tts?.typecastActors();
-    setTypecastLoading(false);
-    if (res?.error) { setTypecastActorError(res.error); return; }
-    setTypecastActors(res?.actors ?? []);
-  }, [typecastLoading, typecastActors.length]);
-
-  useEffect(() => {
-    if (config.provider === "typecast" || config.mvpProvider === "typecast") {
-      void loadTypecastActors();
-    }
-  }, [config.provider, config.mvpProvider, loadTypecastActors]);
 
   async function update<K extends keyof TTSConfig>(key: K, value: TTSConfig[K]): Promise<void> {
     setConfig({ [key]: value });
@@ -484,7 +481,6 @@ export function TTSSettings(): React.ReactElement {
         naverClientSecret: config.naverClientSecret,
         naverSpeaker: config.naverSpeaker,
         edgeVoiceName: config.edgeVoiceName,
-        typecastActorId: config.typecastActorId,
       });
       if (result.error) { setTestError(result.error); return; }
       if (result.audioBase64) {
@@ -535,7 +531,6 @@ export function TTSSettings(): React.ReactElement {
         naverClientSecret: config.mvpNaverClientSecret || config.naverClientSecret,
         naverSpeaker: config.mvpNaverSpeaker || config.naverSpeaker,
         edgeVoiceName: config.mvpEdgeVoiceName || config.edgeVoiceName,
-        typecastActorId: config.mvpTypecastActorId || config.typecastActorId,
       });
       if (result.error) { setMvpTestError(result.error); return; }
       if (result.audioBase64) {
@@ -670,7 +665,6 @@ export function TTSSettings(): React.ReactElement {
             <option value="tiktok">🎵 TikTok TTS (틱톡 내장 음성)</option>
             <option value="naver">🟢 네이버 CLOVA Voice</option>
             <option value="edge">🔵 Microsoft Edge TTS (Neural, 무료)</option>
-            <option value="typecast">🎙 Typecast TTS (감정 표현 AI)</option>
           </select>
         </div>
 
@@ -750,23 +744,13 @@ export function TTSSettings(): React.ReactElement {
               <select value={config.naverSpeaker}
                 onChange={(e) => { setConfig({ naverSpeaker: e.target.value }); void update("naverSpeaker", e.target.value); }}
                 style={{ ...inputStyle, width: "100%" }}>
-                <optgroup label="한국어 여성 (감성 지원)">
-                  <option value="vara">vara — 새벽 ✨</option>
-                  <option value="vmikyung">vmikyung — 미경 ✨</option>
-                  <option value="vdain">vdain — 다인 ✨</option>
-                  <option value="vyuna">vyuna — 유나 ✨</option>
-                  <option value="vgoeun">vgoeun — 고은 ✨</option>
-                </optgroup>
-                <optgroup label="한국어 남성 (감성 지원)">
-                  <option value="vdaeseong">vdaeseong — 대성 ✨</option>
-                </optgroup>
                 <optgroup label="한국어 여성">
                   <option value="nara">nara — 나라 (기본)</option>
                   <option value="njihyun">njihyun — 지현</option>
                   <option value="nnarae">nnarae — 나래</option>
                   <option value="njiyun">njiyun — 지윤</option>
-                  <option value="nsoyeon">nsoyeon — 소연</option>
-                  <option value="nsunhee">nsunhee — 순희</option>
+                  <option value="nsoyeon">nsoyeon — 소연 (감성)</option>
+                  <option value="nsunhee">nsunhee — 순희 (어른)</option>
                   <option value="nkyunglee">nkyunglee — 경리</option>
                   <option value="nsujin">nsujin — 수진</option>
                   <option value="njooah">njooah — 주아</option>
@@ -782,77 +766,7 @@ export function TTSSettings(): React.ReactElement {
                   <option value="nmamman">nmamman — 맘만</option>
                   <option value="nhajun">nhajun — 하준</option>
                 </optgroup>
-                <optgroup label="영어">
-                  <option value="clara">clara — 클라라 (여성)</option>
-                  <option value="matt">matt — 매트 (남성)</option>
-                </optgroup>
-                <optgroup label="중국어">
-                  <option value="meimei">meimei — 메이메이 (여성)</option>
-                  <option value="liangliang">liangliang — 량량 (남성)</option>
-                  <option value="chiahua">chiahua — 치아화 (대만 여성)</option>
-                  <option value="kuanlin">kuanlin — 관린 (대만 남성)</option>
-                </optgroup>
-                <optgroup label="스페인어">
-                  <option value="carmen">carmen — 카르멘 (여성)</option>
-                  <option value="jose">jose — 호세 (남성)</option>
-                </optgroup>
               </select>
-            </div>
-          </div>
-        )}
-
-        {config.provider === "typecast" && (
-          <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-            <div style={{ fontSize: 12, color: "var(--text-muted)", lineHeight: 1.6, padding: "8px 10px", background: "rgba(167,139,250,0.05)", borderRadius: 6, border: "1px solid rgba(167,139,250,0.15)" }}>
-              API 키 불필요. 익명 무료 계정으로 자동 연결. 캐릭터를 선택하세요.
-            </div>
-            <div style={{ display: "flex", gap: 6 }}>
-              <button
-                onClick={async () => {
-                  setTypecastLoading(true);
-                  setTypecastActorError("");
-                  const tikke = (window as unknown as TikkeWindow).tikke;
-                  const res = await tikke?.tts?.typecastActors();
-                  setTypecastLoading(false);
-                  if (res?.error) { setTypecastActorError(res.error); return; }
-                  setTypecastActors(res?.actors ?? []);
-                }}
-                disabled={typecastLoading}
-                style={{
-                  padding: "6px 14px", fontSize: 12, fontWeight: 700, borderRadius: 5,
-                  cursor: typecastLoading ? "not-allowed" : "pointer",
-                  background: "rgba(167,139,250,0.12)", border: "1px solid rgba(167,139,250,0.3)", color: "#A78BFA",
-                }}
-              >
-                {typecastLoading ? "로딩 중..." : "캐릭터 목록 불러오기"}
-              </button>
-              {typecastActors.length > 0 && (
-                <span style={{ fontSize: 11, color: "var(--text-muted)", alignSelf: "center" }}>{typecastActors.length}개</span>
-              )}
-            </div>
-            {typecastActorError && (
-              <div style={{ fontSize: 11, color: "#f87171", padding: "5px 10px", background: "rgba(248,113,113,0.08)", border: "1px solid rgba(248,113,113,0.2)", borderRadius: 5 }}>{typecastActorError}</div>
-            )}
-            <div>
-              <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>캐릭터 선택</div>
-              {typecastActors.length > 0 ? (
-                <select
-                  value={config.typecastActorId}
-                  onChange={(e) => { setConfig({ typecastActorId: e.target.value }); void update("typecastActorId", e.target.value); }}
-                  style={{ ...inputStyle, width: "100%" }}
-                >
-                  <option value="">캐릭터 선택...</option>
-                  {typecastActors.map((a) => (
-                    <option key={a.actor_id} value={a.actor_id}>{a.name.ko ?? a.name.en ?? a.actor_id}</option>
-                  ))}
-                </select>
-              ) : (
-                <div style={{ fontSize: 11, color: config.typecastActorId ? "var(--primary)" : "var(--text-dim)", padding: "6px 0" }}>
-                  {config.typecastActorId
-                    ? `✓ 저장됨: ${config.typecastActorId} (목록 불러오면 이름 표시)`
-                    : "목록을 불러온 후 캐릭터를 선택하세요."}
-                </div>
-              )}
             </div>
           </div>
         )}
@@ -1029,7 +943,6 @@ export function TTSSettings(): React.ReactElement {
                   <option value="tiktok">🎵 TikTok TTS</option>
                   <option value="naver">🟢 네이버 CLOVA Voice</option>
                   <option value="edge">🔵 Microsoft Edge TTS</option>
-                  <option value="typecast">🎙 Typecast TTS</option>
                 </select>
               </div>
 
@@ -1079,16 +992,6 @@ export function TTSSettings(): React.ReactElement {
                     <select value={config.mvpNaverSpeaker}
                       onChange={(e) => { setConfig({ mvpNaverSpeaker: e.target.value }); void update("mvpNaverSpeaker", e.target.value); }}
                       style={{ ...inputStyle, width: "100%" }}>
-                      <optgroup label="한국어 여성 (감성 지원)">
-                        <option value="vara">vara — 새벽 ✨</option>
-                        <option value="vmikyung">vmikyung — 미경 ✨</option>
-                        <option value="vdain">vdain — 다인 ✨</option>
-                        <option value="vyuna">vyuna — 유나 ✨</option>
-                        <option value="vgoeun">vgoeun — 고은 ✨</option>
-                      </optgroup>
-                      <optgroup label="한국어 남성 (감성 지원)">
-                        <option value="vdaeseong">vdaeseong — 대성 ✨</option>
-                      </optgroup>
                       <optgroup label="한국어 여성">
                         <option value="nara">nara — 나라</option>
                         <option value="njihyun">njihyun — 지현</option>
@@ -1103,20 +1006,6 @@ export function TTSSettings(): React.ReactElement {
                         <option value="nminsang">nminsang — 민상</option>
                         <option value="ntaejin">ntaejin — 태진</option>
                         <option value="ndonghyun">ndonghyun — 동현</option>
-                      </optgroup>
-                      <optgroup label="영어">
-                        <option value="clara">clara — 클라라 (여성)</option>
-                        <option value="matt">matt — 매트 (남성)</option>
-                      </optgroup>
-                      <optgroup label="중국어">
-                        <option value="meimei">meimei — 메이메이 (여성)</option>
-                        <option value="liangliang">liangliang — 량량 (남성)</option>
-                        <option value="chiahua">chiahua — 치아화 (대만 여성)</option>
-                        <option value="kuanlin">kuanlin — 관린 (대만 남성)</option>
-                      </optgroup>
-                      <optgroup label="스페인어">
-                        <option value="carmen">carmen — 카르멘 (여성)</option>
-                        <option value="jose">jose — 호세 (남성)</option>
                       </optgroup>
                     </select>
                   </div>
@@ -1137,31 +1026,6 @@ export function TTSSettings(): React.ReactElement {
                       </optgroup>
                     ))}
                   </select>
-                </div>
-              )}
-
-              {config.mvpProvider === "typecast" && (
-                <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-                  <div style={{ fontSize: 11, color: "var(--text-muted)" }}>
-                    API 키는 기본 TTS 엔진 설정과 공유됩니다. 캐릭터만 별도 선택하세요.
-                  </div>
-                  {typecastActors.length > 0 ? (
-                    <div>
-                      <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>MVP 캐릭터</div>
-                      <select
-                        value={config.mvpTypecastActorId}
-                        onChange={(e) => { setConfig({ mvpTypecastActorId: e.target.value }); void update("mvpTypecastActorId", e.target.value); }}
-                        style={{ ...inputStyle, width: "100%" }}
-                      >
-                        <option value="">기본 캐릭터 사용</option>
-                        {typecastActors.map((a) => (
-                          <option key={a.actor_id} value={a.actor_id}>{a.name.ko ?? a.name.en ?? a.actor_id}</option>
-                        ))}
-                      </select>
-                    </div>
-                  ) : (
-                    <div style={{ fontSize: 11, color: "var(--text-dim)" }}>기본 엔진 탭에서 캐릭터 목록을 먼저 불러오세요.</div>
-                  )}
                 </div>
               )}
 

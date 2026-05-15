@@ -10,6 +10,7 @@ export interface Env {
   SUPABASE_URL: string;
   SUPABASE_ANON_KEY: string;
   TIKKE_APP_VERSION: string;
+  TIKTOK_SESSION_ID: string; // wrangler secret put TIKTOK_SESSION_ID
 }
 
 // Verify Supabase JWT by calling the Supabase Auth API.
