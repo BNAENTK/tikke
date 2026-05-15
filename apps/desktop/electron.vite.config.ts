@@ -1,6 +1,6 @@
 import { defineConfig, externalizeDepsPlugin } from "electron-vite";
 import react from "@vitejs/plugin-react";
-import obfuscatorPlugin from "vite-plugin-obfuscator";
+import { viteObfuscateFile } from "vite-plugin-obfuscator";
 import { resolve } from "path";
 import { loadEnv } from "vite";
 
@@ -42,25 +42,23 @@ export default defineConfig(({ mode }) => {
     renderer: {
       plugins: [
         react(),
-        obfuscatorPlugin({
-          options: {
-            compact: true,
-            controlFlowFlattening: false,
-            deadCodeInjection: false,
-            debugProtection: false,
-            disableConsoleOutput: true,
-            identifierNamesGenerator: "hexadecimal",
-            renameGlobals: false,
-            rotateStringArray: true,
-            selfDefending: false,
-            shuffleStringArray: true,
-            splitStrings: false,
-            stringArray: true,
-            stringArrayEncoding: ["base64"],
-            stringArrayThreshold: 0.75,
-            unicodeEscapeSequence: false,
-          },
-        }),
+        ...(mode === "production" ? [viteObfuscateFile({
+          compact: true,
+          controlFlowFlattening: false,
+          deadCodeInjection: false,
+          debugProtection: false,
+          disableConsoleOutput: true,
+          identifierNamesGenerator: "hexadecimal",
+          renameGlobals: false,
+          rotateStringArray: true,
+          selfDefending: false,
+          shuffleStringArray: true,
+          splitStrings: false,
+          stringArray: true,
+          stringArrayEncoding: ["base64"],
+          stringArrayThreshold: 0.75,
+          unicodeEscapeSequence: false,
+        })] : []),
       ],
       root: ".",
       envDir: monorepoRoot,
