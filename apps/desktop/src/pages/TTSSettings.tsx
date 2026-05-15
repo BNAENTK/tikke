@@ -11,7 +11,7 @@ type TikkeWindow = {
     };
     tts?: {
       synthesize: (req: Record<string, unknown>) => Promise<{ audioBase64?: string; error?: string }>;
-      typecastActors: (apiKey: string) => Promise<{ actors?: TypecastActor[]; error?: string }>;
+      typecastActors: () => Promise<{ actors?: TypecastActor[]; error?: string }>;
     };
   };
 };
@@ -761,31 +761,23 @@ export function TTSSettings(): React.ReactElement {
         {config.provider === "typecast" && (
           <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
             <div style={{ fontSize: 12, color: "var(--text-muted)", lineHeight: 1.6, padding: "8px 10px", background: "rgba(167,139,250,0.05)", borderRadius: 6, border: "1px solid rgba(167,139,250,0.15)" }}>
-              typecast.ai → 계정 → API 키를 발급받아 입력하세요. 감정 표현 AI 음성 지원.
-            </div>
-            <div>
-              <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>API 키</div>
-              <input type="password" value={config.typecastApiKey} placeholder="Typecast API 키"
-                onChange={(e) => setConfig({ typecastApiKey: e.target.value })}
-                onBlur={(e) => void update("typecastApiKey", e.target.value)}
-                style={{ ...inputStyle, width: "100%" }} />
+              API 키 불필요. 익명 무료 계정으로 자동 연결. 캐릭터를 선택하세요.
             </div>
             <div style={{ display: "flex", gap: 6 }}>
               <button
                 onClick={async () => {
-                  if (!config.typecastApiKey.trim()) return;
                   setTypecastLoading(true);
                   setTypecastActorError("");
                   const tikke = (window as unknown as TikkeWindow).tikke;
-                  const res = await tikke?.tts?.typecastActors(config.typecastApiKey);
+                  const res = await tikke?.tts?.typecastActors();
                   setTypecastLoading(false);
                   if (res?.error) { setTypecastActorError(res.error); return; }
                   setTypecastActors(res?.actors ?? []);
                 }}
-                disabled={!config.typecastApiKey.trim() || typecastLoading}
+                disabled={typecastLoading}
                 style={{
                   padding: "6px 14px", fontSize: 12, fontWeight: 700, borderRadius: 5,
-                  cursor: config.typecastApiKey.trim() && !typecastLoading ? "pointer" : "not-allowed",
+                  cursor: typecastLoading ? "not-allowed" : "pointer",
                   background: "rgba(167,139,250,0.12)", border: "1px solid rgba(167,139,250,0.3)", color: "#A78BFA",
                 }}
               >
@@ -811,15 +803,6 @@ export function TTSSettings(): React.ReactElement {
                     <option key={a.actor_id} value={a.actor_id}>{a.name.ko ?? a.name.en ?? a.actor_id}</option>
                   ))}
                 </select>
-              </div>
-            )}
-            {typecastActors.length === 0 && config.typecastActorId && (
-              <div>
-                <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>캐릭터 ID (직접 입력)</div>
-                <input type="text" value={config.typecastActorId} placeholder="24자리 Actor ID"
-                  onChange={(e) => setConfig({ typecastActorId: e.target.value })}
-                  onBlur={(e) => void update("typecastActorId", e.target.value)}
-                  style={{ ...inputStyle, width: "100%", fontFamily: "monospace" }} />
               </div>
             )}
           </div>

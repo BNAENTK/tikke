@@ -387,12 +387,9 @@ export function registerIpcHandlers(
     return openTikTokLoginWindow(BrowserWindow.fromWebContents(e.sender));
   });
 
-  ipcMain.handle("tikke:tts:typecastActors", async (_e: IpcMainInvokeEvent, apiKey: unknown) => {
-    if (typeof apiKey !== "string" || !apiKey.trim()) return { error: "API 키가 없습니다." };
+  ipcMain.handle("tikke:tts:typecastActors", async () => {
     try {
-      const res = await browserFetch("https://typecast.ai/api/actor", {
-        headers: { "Authorization": `Bearer ${apiKey.trim()}` },
-      });
+      const res = await browserFetch("https://typecast.ai/api/actor/noauth?role=prosody");
       if (!res.ok) return { error: `HTTP ${res.status}` };
       const json = await res.json() as { result?: { actor_id: string; name: { en?: string; ko?: string } }[] };
       return { actors: json.result ?? [] };
@@ -876,80 +873,114 @@ async function synthesizeEdgeChunk(
   });
 }
 
-// ── Typecast TTS ──────────────────────────────────────────────────────────────
+// ── Typecast TTS (익명 무료 — API 키 불필요) ─────────────────────────────────
+// 플로우: POST /api/auth-fb/v3/signup/anonymous → JWT →
+//          POST /api/speak/batch/post → speak URLs →
+//          POST /api/speak/batch/get 폴링 → audio.high.url → 다운로드
 
-async function synthesizeTypecast(r: SynthesizeRequest): Promise<{ audioBase64?: string; error?: string }> {
-  const apiKey = r.typecastApiKey?.trim();
-  const actorId = r.typecastActorId?.trim();
-  if (!apiKey) return { error: "Typecast API 키가 없습니다. TTS 설정에서 입력하세요." };
-  if (!actorId) return { error: "Typecast Actor ID가 없습니다. TTS 설정에서 캐릭터를 선택하세요." };
+let typecastAnonToken: string | null = null;
+let typecastAnonExpiry = 0;
 
-  const chunks = chunkText(r.text, 340);
-  const buffers: Buffer[] = [];
-
-  for (const chunk of chunks) {
-    const result = await synthesizeTypecastChunk(chunk, apiKey, actorId);
-    if (result.error) return result;
-    if (result.audioBase64) buffers.push(Buffer.from(result.audioBase64, "base64"));
+async function getTypecastAnonToken(): Promise<string> {
+  if (typecastAnonToken && Date.now() < typecastAnonExpiry - 60_000) return typecastAnonToken;
+  const res = await browserFetch("https://typecast.ai/api/auth-fb/v3/signup/anonymous", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ language: "ko" }),
+  });
+  if (!res.ok) throw new Error(`Typecast 익명 인증 실패 (${res.status})`);
+  const json = await res.json() as { result?: { access_token?: string } };
+  const token = json.result?.access_token;
+  if (!token) throw new Error("Typecast: access_token 없음");
+  // JWT exp 파싱 (base64url 두 번째 파트)
+  try {
+    const payload = JSON.parse(Buffer.from(token.split(".")[1], "base64url").toString()) as { exp?: number };
+    typecastAnonExpiry = (payload.exp ?? 0) * 1000;
+  } catch {
+    typecastAnonExpiry = Date.now() + 3_600_000;
   }
-
-  return { audioBase64: Buffer.concat(buffers).toString("base64") };
+  typecastAnonToken = token;
+  return token;
 }
 
-async function synthesizeTypecastChunk(
-  text: string,
-  apiKey: string,
-  actorId: string,
-): Promise<{ audioBase64?: string; error?: string }> {
-  // 1. 합성 요청
-  const speakRes = await browserFetch("https://typecast.ai/api/speak", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      "Authorization": `Bearer ${apiKey}`,
-    },
-    body: JSON.stringify({
-      text,
-      tts_mode: "actor",
+async function synthesizeTypecast(r: SynthesizeRequest): Promise<{ audioBase64?: string; error?: string }> {
+  const actorId = r.typecastActorId?.trim();
+  if (!actorId) return { error: "Typecast 캐릭터가 없습니다. TTS 설정에서 캐릭터를 선택하세요." };
+
+  const chunks = chunkText(r.text, 300);
+  const buffers: Buffer[] = [];
+
+  try {
+    const token = await getTypecastAnonToken();
+
+    // 1. batch/post — 모든 청크를 한 번에 요청
+    const batchBody = chunks.map((text) => ({
       actor_id: actorId,
+      text,
       lang: "auto",
-      xapi_hd: true,
-      xapi_audio_format: "mp3",
-      model_version: "latest",
-    }),
-  });
-  if (!speakRes.ok) {
-    const body = await speakRes.text().catch(() => "");
-    return { error: `Typecast 요청 실패 (${speakRes.status}): ${body}` };
-  }
-  const speakJson = await speakRes.json() as { result?: { speak_v2_url?: string } };
-  const pollUrl = speakJson.result?.speak_v2_url;
-  if (!pollUrl) return { error: "Typecast: speak_v2_url 없음" };
+      force_length: "0",
+      max_seconds: 60,
+      naturalness: 0.8,
+      speed_x: 1,
+      gid: randomBytes(8).toString("hex"),
+      tempo: 1,
+      pitch: 0,
+      last_pitch: null,
+      mode: "one-vocoder",
+      style_label: "normal-1",
+      style_label_version: "v3",
+    }));
 
-  // 2. 폴링 — 최대 30초
-  const POLL_INTERVAL = 600;
-  const TIMEOUT = 30_000;
-  const started = Date.now();
-
-  while (Date.now() - started < TIMEOUT) {
-    await new Promise<void>((r) => setTimeout(r, POLL_INTERVAL));
-    const pollRes = await browserFetch(pollUrl, {
-      headers: { "Authorization": `Bearer ${apiKey}` },
+    const postRes = await browserFetch("https://typecast.ai/api/speak/batch/post", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Authorization": `Bearer ${token}`,
+      },
+      body: JSON.stringify(batchBody),
     });
-    if (!pollRes.ok) return { error: `Typecast 폴링 실패 (${pollRes.status})` };
-    const pollJson = await pollRes.json() as { result?: { status?: string; audio_download_url?: string } };
-    const status = pollJson.result?.status;
-    const audioUrl = pollJson.result?.audio_download_url;
-    if (status === "done" && audioUrl) {
-      // 3. 오디오 다운로드
-      const audioRes = await browserFetch(audioUrl);
-      if (!audioRes.ok) return { error: `Typecast 오디오 다운로드 실패 (${audioRes.status})` };
-      const arrayBuf = await audioRes.arrayBuffer();
-      return { audioBase64: Buffer.from(arrayBuf).toString("base64") };
+    if (!postRes.ok) {
+      const body = await postRes.text().catch(() => "");
+      return { error: `Typecast 요청 실패 (${postRes.status}): ${body}` };
     }
-  }
+    const postJson = await postRes.json() as { result?: { speak_url: string }[] };
+    const speakUrls = (postJson.result ?? []).map((r) => r.speak_url).filter(Boolean);
+    if (!speakUrls.length) return { error: "Typecast: speak_url 없음" };
 
-  return { error: "Typecast 시간 초과" };
+    // 2. batch/get 폴링 — 최대 30초
+    const POLL_INTERVAL = 600;
+    const TIMEOUT = 30_000;
+    const started = Date.now();
+    type BatchItem = { status?: string; audio?: { high?: { url?: string }; url?: string } };
+
+    while (Date.now() - started < TIMEOUT) {
+      await new Promise<void>((res) => setTimeout(res, POLL_INTERVAL));
+      const getRes = await browserFetch("https://typecast.ai/api/speak/batch/get", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Authorization": `Bearer ${token}`,
+        },
+        body: JSON.stringify(speakUrls),
+      });
+      if (!getRes.ok) return { error: `Typecast 폴링 실패 (${getRes.status})` };
+      const getJson = await getRes.json() as { result?: BatchItem[] };
+      const results = getJson.result ?? [];
+      if (results.every((r) => r.status === "done")) {
+        for (const item of results) {
+          const audioUrl = item.audio?.high?.url ?? item.audio?.url;
+          if (!audioUrl) return { error: "Typecast: 오디오 URL 없음" };
+          const audioRes = await browserFetch(audioUrl);
+          if (!audioRes.ok) return { error: `Typecast 오디오 다운로드 실패 (${audioRes.status})` };
+          buffers.push(Buffer.from(await audioRes.arrayBuffer()));
+        }
+        return { audioBase64: Buffer.concat(buffers).toString("base64") };
+      }
+    }
+    return { error: "Typecast 시간 초과" };
+  } catch (e) {
+    return { error: `Typecast 오류: ${String(e)}` };
+  }
 }
 
 function chunkText(text: string, maxLen: number): string[] {

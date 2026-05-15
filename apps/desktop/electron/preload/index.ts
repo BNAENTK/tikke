@@ -191,8 +191,8 @@ contextBridge.exposeInMainWorld("tikke", {
       edgeVoiceName?: string;
     }): Promise<{ audioBase64?: string; error?: string }> =>
       ipcRenderer.invoke("tikke:tts:synthesize", req),
-    typecastActors: (apiKey: string): Promise<{ actors?: { actor_id: string; name: { en?: string; ko?: string } }[]; error?: string }> =>
-      ipcRenderer.invoke("tikke:tts:typecastActors", apiKey),
+    typecastActors: (): Promise<{ actors?: { actor_id: string; name: { en?: string; ko?: string } }[]; error?: string }> =>
+      ipcRenderer.invoke("tikke:tts:typecastActors"),
   },
   cloudOverlay: {
     getUrls: (): Promise<Record<string, string>> =>
