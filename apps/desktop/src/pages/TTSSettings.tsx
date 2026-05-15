@@ -427,6 +427,23 @@ export function TTSSettings(): React.ReactElement {
     return () => speechSynthesis.removeEventListener("voiceschanged", loadVoices);
   }, [loadVoices]);
 
+  const loadTypecastActors = useCallback(async () => {
+    if (typecastLoading || typecastActors.length > 0) return;
+    setTypecastLoading(true);
+    setTypecastActorError("");
+    const tikke = (window as unknown as TikkeWindow).tikke;
+    const res = await tikke?.tts?.typecastActors();
+    setTypecastLoading(false);
+    if (res?.error) { setTypecastActorError(res.error); return; }
+    setTypecastActors(res?.actors ?? []);
+  }, [typecastLoading, typecastActors.length]);
+
+  useEffect(() => {
+    if (config.provider === "typecast" || config.mvpProvider === "typecast") {
+      void loadTypecastActors();
+    }
+  }, [config.provider, config.mvpProvider, loadTypecastActors]);
+
   async function update<K extends keyof TTSConfig>(key: K, value: TTSConfig[K]): Promise<void> {
     setConfig({ [key]: value });
     await saveSetting(key, value);
@@ -467,6 +484,7 @@ export function TTSSettings(): React.ReactElement {
         naverClientSecret: config.naverClientSecret,
         naverSpeaker: config.naverSpeaker,
         edgeVoiceName: config.edgeVoiceName,
+        typecastActorId: config.typecastActorId,
       });
       if (result.error) { setTestError(result.error); return; }
       if (result.audioBase64) {
@@ -517,6 +535,7 @@ export function TTSSettings(): React.ReactElement {
         naverClientSecret: config.mvpNaverClientSecret || config.naverClientSecret,
         naverSpeaker: config.mvpNaverSpeaker || config.naverSpeaker,
         edgeVoiceName: config.mvpEdgeVoiceName || config.edgeVoiceName,
+        typecastActorId: config.mvpTypecastActorId || config.typecastActorId,
       });
       if (result.error) { setMvpTestError(result.error); return; }
       if (result.audioBase64) {
@@ -790,9 +809,9 @@ export function TTSSettings(): React.ReactElement {
             {typecastActorError && (
               <div style={{ fontSize: 11, color: "#f87171", padding: "5px 10px", background: "rgba(248,113,113,0.08)", border: "1px solid rgba(248,113,113,0.2)", borderRadius: 5 }}>{typecastActorError}</div>
             )}
-            {typecastActors.length > 0 && (
-              <div>
-                <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>캐릭터 선택</div>
+            <div>
+              <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>캐릭터 선택</div>
+              {typecastActors.length > 0 ? (
                 <select
                   value={config.typecastActorId}
                   onChange={(e) => { setConfig({ typecastActorId: e.target.value }); void update("typecastActorId", e.target.value); }}
@@ -803,8 +822,14 @@ export function TTSSettings(): React.ReactElement {
                     <option key={a.actor_id} value={a.actor_id}>{a.name.ko ?? a.name.en ?? a.actor_id}</option>
                   ))}
                 </select>
-              </div>
-            )}
+              ) : (
+                <div style={{ fontSize: 11, color: config.typecastActorId ? "var(--primary)" : "var(--text-dim)", padding: "6px 0" }}>
+                  {config.typecastActorId
+                    ? `✓ 저장됨: ${config.typecastActorId} (목록 불러오면 이름 표시)`
+                    : "목록을 불러온 후 캐릭터를 선택하세요."}
+                </div>
+              )}
+            </div>
           </div>
         )}
       </div>
