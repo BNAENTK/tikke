@@ -1009,8 +1009,12 @@ async function synthesizeTypecast(r: SynthesizeRequest): Promise<{ audioBase64?:
         for (const item of results) {
           const audioUrl = item.audio?.high?.url ?? item.audio?.url;
           if (!audioUrl) return { error: "Typecast: 오디오 URL 없음" };
-          const audioRes = await browserFetch(audioUrl, {
-            headers: { "Authorization": `Bearer ${token}` },
+          // browserFetch의 부가 헤더 없이 Authorization만 단독 전송
+          const audioRes = await net.fetch(audioUrl, {
+            headers: {
+              "Authorization": `Bearer ${token}`,
+              "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/136.0.0.0 Safari/537.36",
+            },
           });
           if (!audioRes.ok) return { error: `Typecast 오디오 다운로드 실패 (${audioRes.status})` };
           buffers.push(Buffer.from(await audioRes.arrayBuffer()));
