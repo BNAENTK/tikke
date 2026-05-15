@@ -750,13 +750,23 @@ export function TTSSettings(): React.ReactElement {
               <select value={config.naverSpeaker}
                 onChange={(e) => { setConfig({ naverSpeaker: e.target.value }); void update("naverSpeaker", e.target.value); }}
                 style={{ ...inputStyle, width: "100%" }}>
+                <optgroup label="한국어 여성 (감성 지원)">
+                  <option value="vara">vara — 새벽 ✨</option>
+                  <option value="vmikyung">vmikyung — 미경 ✨</option>
+                  <option value="vdain">vdain — 다인 ✨</option>
+                  <option value="vyuna">vyuna — 유나 ✨</option>
+                  <option value="vgoeun">vgoeun — 고은 ✨</option>
+                </optgroup>
+                <optgroup label="한국어 남성 (감성 지원)">
+                  <option value="vdaeseong">vdaeseong — 대성 ✨</option>
+                </optgroup>
                 <optgroup label="한국어 여성">
                   <option value="nara">nara — 나라 (기본)</option>
                   <option value="njihyun">njihyun — 지현</option>
                   <option value="nnarae">nnarae — 나래</option>
                   <option value="njiyun">njiyun — 지윤</option>
-                  <option value="nsoyeon">nsoyeon — 소연 (감성)</option>
-                  <option value="nsunhee">nsunhee — 순희 (어른)</option>
+                  <option value="nsoyeon">nsoyeon — 소연</option>
+                  <option value="nsunhee">nsunhee — 순희</option>
                   <option value="nkyunglee">nkyunglee — 경리</option>
                   <option value="nsujin">nsujin — 수진</option>
                   <option value="njooah">njooah — 주아</option>
@@ -771,6 +781,20 @@ export function TTSSettings(): React.ReactElement {
                 <optgroup label="한국어 어린이">
                   <option value="nmamman">nmamman — 맘만</option>
                   <option value="nhajun">nhajun — 하준</option>
+                </optgroup>
+                <optgroup label="영어">
+                  <option value="clara">clara — 클라라 (여성)</option>
+                  <option value="matt">matt — 매트 (남성)</option>
+                </optgroup>
+                <optgroup label="중국어">
+                  <option value="meimei">meimei — 메이메이 (여성)</option>
+                  <option value="liangliang">liangliang — 량량 (남성)</option>
+                  <option value="chiahua">chiahua — 치아화 (대만 여성)</option>
+                  <option value="kuanlin">kuanlin — 관린 (대만 남성)</option>
+                </optgroup>
+                <optgroup label="스페인어">
+                  <option value="carmen">carmen — 카르멘 (여성)</option>
+                  <option value="jose">jose — 호세 (남성)</option>
                 </optgroup>
               </select>
             </div>
@@ -1055,6 +1079,16 @@ export function TTSSettings(): React.ReactElement {
                     <select value={config.mvpNaverSpeaker}
                       onChange={(e) => { setConfig({ mvpNaverSpeaker: e.target.value }); void update("mvpNaverSpeaker", e.target.value); }}
                       style={{ ...inputStyle, width: "100%" }}>
+                      <optgroup label="한국어 여성 (감성 지원)">
+                        <option value="vara">vara — 새벽 ✨</option>
+                        <option value="vmikyung">vmikyung — 미경 ✨</option>
+                        <option value="vdain">vdain — 다인 ✨</option>
+                        <option value="vyuna">vyuna — 유나 ✨</option>
+                        <option value="vgoeun">vgoeun — 고은 ✨</option>
+                      </optgroup>
+                      <optgroup label="한국어 남성 (감성 지원)">
+                        <option value="vdaeseong">vdaeseong — 대성 ✨</option>
+                      </optgroup>
                       <optgroup label="한국어 여성">
                         <option value="nara">nara — 나라</option>
                         <option value="njihyun">njihyun — 지현</option>
@@ -1069,6 +1103,20 @@ export function TTSSettings(): React.ReactElement {
                         <option value="nminsang">nminsang — 민상</option>
                         <option value="ntaejin">ntaejin — 태진</option>
                         <option value="ndonghyun">ndonghyun — 동현</option>
+                      </optgroup>
+                      <optgroup label="영어">
+                        <option value="clara">clara — 클라라 (여성)</option>
+                        <option value="matt">matt — 매트 (남성)</option>
+                      </optgroup>
+                      <optgroup label="중국어">
+                        <option value="meimei">meimei — 메이메이 (여성)</option>
+                        <option value="liangliang">liangliang — 량량 (남성)</option>
+                        <option value="chiahua">chiahua — 치아화 (대만 여성)</option>
+                        <option value="kuanlin">kuanlin — 관린 (대만 남성)</option>
+                      </optgroup>
+                      <optgroup label="스페인어">
+                        <option value="carmen">carmen — 카르멘 (여성)</option>
+                        <option value="jose">jose — 호세 (남성)</option>
                       </optgroup>
                     </select>
                   </div>
