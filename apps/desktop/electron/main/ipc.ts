@@ -982,9 +982,9 @@ async function synthesizeTypecast(r: SynthesizeRequest): Promise<{ audioBase64?:
       const body = await postRes.text().catch(() => "");
       return { error: `Typecast 요청 실패 (${postRes.status}): ${body}` };
     }
-    const postJson = await postRes.json() as { result?: { speak_url: string }[] };
-    const speakUrls = (postJson.result ?? []).map((r) => r.speak_url).filter(Boolean);
-    if (!speakUrls.length) return { error: "Typecast: speak_url 없음" };
+    const postJson = await postRes.json() as { result?: { speak_urls?: string[] } };
+    const speakUrls = postJson.result?.speak_urls ?? [];
+    if (!speakUrls.length) return { error: "Typecast: speak_urls 없음" };
 
     // 2. batch/get 폴링 — 최대 30초
     const POLL_INTERVAL = 600;
