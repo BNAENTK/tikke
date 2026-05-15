@@ -2,6 +2,8 @@ import React, { useState, useEffect, useCallback } from "react";
 import { useTTSStore, type TTSConfig, type TTSProvider } from "../stores/ttsStore";
 import { stopTTS } from "../hooks/useTTSEngine";
 
+type TypecastActor = { actor_id: string; name: { en?: string; ko?: string } };
+
 type TikkeWindow = {
   tikke?: {
     settings?: {
@@ -9,6 +11,7 @@ type TikkeWindow = {
     };
     tts?: {
       synthesize: (req: Record<string, unknown>) => Promise<{ audioBase64?: string; error?: string }>;
+      typecastActors: (apiKey: string) => Promise<{ actors?: TypecastActor[]; error?: string }>;
     };
   };
 };
@@ -55,6 +58,9 @@ const CONFIG_KEY_MAP: Record<keyof TTSConfig, string> = {
   mvpUsersList: "ttsMvpUsersList",
   edgeVoiceName: "ttsEdgeVoiceName",
   mvpEdgeVoiceName: "ttsMvpEdgeVoiceName",
+  typecastApiKey: "ttsTypecastApiKey",
+  typecastActorId: "ttsTypecastActorId",
+  mvpTypecastActorId: "ttsMvpTypecastActorId",
   mvpRate: "ttsMvpRate",
   mvpPitch: "ttsMvpPitch",
   mvpVolume: "ttsMvpVolume",
@@ -405,6 +411,9 @@ export function TTSSettings(): React.ReactElement {
   const [testError, setTestError] = useState("");
   const [mvpTestError, setMvpTestError] = useState("");
   const [mvpUserInput, setMvpUserInput] = useState("");
+  const [typecastActors, setTypecastActors] = useState<TypecastActor[]>([]);
+  const [typecastLoading, setTypecastLoading] = useState(false);
+  const [typecastActorError, setTypecastActorError] = useState("");
   const [saveStatus, setSaveStatus] = useState<"idle" | "saving" | "saved">("idle");
 
   const loadVoices = useCallback(() => {
@@ -642,6 +651,7 @@ export function TTSSettings(): React.ReactElement {
             <option value="tiktok">🎵 TikTok TTS (틱톡 내장 음성)</option>
             <option value="naver">🟢 네이버 CLOVA Voice</option>
             <option value="edge">🔵 Microsoft Edge TTS (Neural, 무료)</option>
+            <option value="typecast">🎙 Typecast TTS (감정 표현 AI)</option>
           </select>
         </div>
 
@@ -745,6 +755,73 @@ export function TTSSettings(): React.ReactElement {
                 </optgroup>
               </select>
             </div>
+          </div>
+        )}
+
+        {config.provider === "typecast" && (
+          <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+            <div style={{ fontSize: 12, color: "var(--text-muted)", lineHeight: 1.6, padding: "8px 10px", background: "rgba(167,139,250,0.05)", borderRadius: 6, border: "1px solid rgba(167,139,250,0.15)" }}>
+              typecast.ai → 계정 → API 키를 발급받아 입력하세요. 감정 표현 AI 음성 지원.
+            </div>
+            <div>
+              <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>API 키</div>
+              <input type="password" value={config.typecastApiKey} placeholder="Typecast API 키"
+                onChange={(e) => setConfig({ typecastApiKey: e.target.value })}
+                onBlur={(e) => void update("typecastApiKey", e.target.value)}
+                style={{ ...inputStyle, width: "100%" }} />
+            </div>
+            <div style={{ display: "flex", gap: 6 }}>
+              <button
+                onClick={async () => {
+                  if (!config.typecastApiKey.trim()) return;
+                  setTypecastLoading(true);
+                  setTypecastActorError("");
+                  const tikke = (window as unknown as TikkeWindow).tikke;
+                  const res = await tikke?.tts?.typecastActors(config.typecastApiKey);
+                  setTypecastLoading(false);
+                  if (res?.error) { setTypecastActorError(res.error); return; }
+                  setTypecastActors(res?.actors ?? []);
+                }}
+                disabled={!config.typecastApiKey.trim() || typecastLoading}
+                style={{
+                  padding: "6px 14px", fontSize: 12, fontWeight: 700, borderRadius: 5,
+                  cursor: config.typecastApiKey.trim() && !typecastLoading ? "pointer" : "not-allowed",
+                  background: "rgba(167,139,250,0.12)", border: "1px solid rgba(167,139,250,0.3)", color: "#A78BFA",
+                }}
+              >
+                {typecastLoading ? "로딩 중..." : "캐릭터 목록 불러오기"}
+              </button>
+              {typecastActors.length > 0 && (
+                <span style={{ fontSize: 11, color: "var(--text-muted)", alignSelf: "center" }}>{typecastActors.length}개</span>
+              )}
+            </div>
+            {typecastActorError && (
+              <div style={{ fontSize: 11, color: "#f87171", padding: "5px 10px", background: "rgba(248,113,113,0.08)", border: "1px solid rgba(248,113,113,0.2)", borderRadius: 5 }}>{typecastActorError}</div>
+            )}
+            {typecastActors.length > 0 && (
+              <div>
+                <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>캐릭터 선택</div>
+                <select
+                  value={config.typecastActorId}
+                  onChange={(e) => { setConfig({ typecastActorId: e.target.value }); void update("typecastActorId", e.target.value); }}
+                  style={{ ...inputStyle, width: "100%" }}
+                >
+                  <option value="">캐릭터 선택...</option>
+                  {typecastActors.map((a) => (
+                    <option key={a.actor_id} value={a.actor_id}>{a.name.ko ?? a.name.en ?? a.actor_id}</option>
+                  ))}
+                </select>
+              </div>
+            )}
+            {typecastActors.length === 0 && config.typecastActorId && (
+              <div>
+                <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>캐릭터 ID (직접 입력)</div>
+                <input type="text" value={config.typecastActorId} placeholder="24자리 Actor ID"
+                  onChange={(e) => setConfig({ typecastActorId: e.target.value })}
+                  onBlur={(e) => void update("typecastActorId", e.target.value)}
+                  style={{ ...inputStyle, width: "100%", fontFamily: "monospace" }} />
+              </div>
+            )}
           </div>
         )}
       </div>
@@ -920,6 +997,7 @@ export function TTSSettings(): React.ReactElement {
                   <option value="tiktok">🎵 TikTok TTS</option>
                   <option value="naver">🟢 네이버 CLOVA Voice</option>
                   <option value="edge">🔵 Microsoft Edge TTS</option>
+                  <option value="typecast">🎙 Typecast TTS</option>
                 </select>
               </div>
 
@@ -1003,6 +1081,31 @@ export function TTSSettings(): React.ReactElement {
                       </optgroup>
                     ))}
                   </select>
+                </div>
+              )}
+
+              {config.mvpProvider === "typecast" && (
+                <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                  <div style={{ fontSize: 11, color: "var(--text-muted)" }}>
+                    API 키는 기본 TTS 엔진 설정과 공유됩니다. 캐릭터만 별도 선택하세요.
+                  </div>
+                  {typecastActors.length > 0 ? (
+                    <div>
+                      <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>MVP 캐릭터</div>
+                      <select
+                        value={config.mvpTypecastActorId}
+                        onChange={(e) => { setConfig({ mvpTypecastActorId: e.target.value }); void update("mvpTypecastActorId", e.target.value); }}
+                        style={{ ...inputStyle, width: "100%" }}
+                      >
+                        <option value="">기본 캐릭터 사용</option>
+                        {typecastActors.map((a) => (
+                          <option key={a.actor_id} value={a.actor_id}>{a.name.ko ?? a.name.en ?? a.actor_id}</option>
+                        ))}
+                      </select>
+                    </div>
+                  ) : (
+                    <div style={{ fontSize: 11, color: "var(--text-dim)" }}>기본 엔진 탭에서 캐릭터 목록을 먼저 불러오세요.</div>
+                  )}
                 </div>
               )}
 

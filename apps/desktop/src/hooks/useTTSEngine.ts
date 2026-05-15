@@ -21,6 +21,8 @@ type TikkeWindow = {
         naverClientSecret?: string;
         naverSpeaker?: string;
         edgeVoiceName?: string;
+        typecastApiKey?: string;
+        typecastActorId?: string;
       }) => Promise<{ audioBase64?: string; error?: string }>;
     };
   };
@@ -203,6 +205,7 @@ export function useTTSEngine(): void {
           naverClientSecret: cfg.mvpNaverClientSecret || cfg.naverClientSecret,
           naverSpeaker: cfg.mvpNaverSpeaker || cfg.naverSpeaker,
           edgeVoiceName: cfg.mvpEdgeVoiceName || cfg.edgeVoiceName,
+          typecastActorId: cfg.mvpTypecastActorId || cfg.typecastActorId,
           rate: cfg.mvpRate ?? cfg.rate,
           pitch: cfg.mvpPitch ?? cfg.pitch,
           volume: cfg.mvpVolume ?? cfg.volume,
@@ -303,6 +306,9 @@ export function useTTSEngine(): void {
         mvpNaverSpeaker: String(all["ttsMvpNaverSpeaker"] ?? "nara"),
         edgeVoiceName: String(all["ttsEdgeVoiceName"] ?? "ko-KR-SunHiNeural"),
         mvpEdgeVoiceName: String(all["ttsMvpEdgeVoiceName"] ?? ""),
+        typecastApiKey: String(all["ttsTypecastApiKey"] ?? ""),
+        typecastActorId: String(all["ttsTypecastActorId"] ?? ""),
+        mvpTypecastActorId: String(all["ttsMvpTypecastActorId"] ?? ""),
         mvpRate: Number(all["ttsMvpRate"] ?? 1.0),
         mvpPitch: Number(all["ttsMvpPitch"] ?? 1.0),
         mvpVolume: Number(all["ttsMvpVolume"] ?? 1.0),
@@ -409,6 +415,8 @@ async function speakExternal(
     naverClientSecret: cfg.naverClientSecret,
     naverSpeaker: cfg.naverSpeaker,
     edgeVoiceName: cfg.edgeVoiceName,
+    typecastApiKey: cfg.typecastApiKey,
+    typecastActorId: cfg.typecastActorId,
   });
 
   if (result.error || !result.audioBase64) {
