@@ -1009,7 +1009,9 @@ async function synthesizeTypecast(r: SynthesizeRequest): Promise<{ audioBase64?:
         for (const item of results) {
           const audioUrl = item.audio?.high?.url ?? item.audio?.url;
           if (!audioUrl) return { error: "Typecast: 오디오 URL 없음" };
-          const audioRes = await browserFetch(audioUrl);
+          const audioRes = await browserFetch(audioUrl, {
+            headers: { "Authorization": `Bearer ${token}` },
+          });
           if (!audioRes.ok) return { error: `Typecast 오디오 다운로드 실패 (${audioRes.status})` };
           buffers.push(Buffer.from(await audioRes.arrayBuffer()));
         }
