@@ -878,29 +878,68 @@ async function synthesizeEdgeChunk(
 //          POST /api/speak/batch/post → speak URLs →
 //          POST /api/speak/batch/get 폴링 → audio.high.url → 다운로드
 
-let typecastAnonToken: string | null = null;
-let typecastAnonExpiry = 0;
+// Firebase Web API Key (public — typecast.ai 웹앱 번들에 내장)
+const TYPECAST_FB_API_KEY = "AIzaSyBJN3ZYdzTmjyQJ-9TdpikbsZDT9JUAYFk";
+
+let typecastIdToken: string | null = null;
+let typecastIdExpiry = 0;
+let typecastRefreshToken: string | null = null;
 
 async function getTypecastAnonToken(): Promise<string> {
-  if (typecastAnonToken && Date.now() < typecastAnonExpiry - 60_000) return typecastAnonToken;
-  const res = await browserFetch("https://typecast.ai/api/auth-fb/v3/signup/anonymous", {
+  // ID 토큰 유효하면 바로 반환
+  if (typecastIdToken && Date.now() < typecastIdExpiry - 60_000) return typecastIdToken;
+
+  // Refresh Token 있으면 갱신
+  if (typecastRefreshToken) {
+    try {
+      const r = await fetch(
+        `https://securetoken.googleapis.com/v1/token?key=${TYPECAST_FB_API_KEY}`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/x-www-form-urlencoded" },
+          body: `grant_type=refresh_token&refresh_token=${encodeURIComponent(typecastRefreshToken)}`,
+        }
+      );
+      if (r.ok) {
+        const j = await r.json() as { id_token?: string; refresh_token?: string; expires_in?: string };
+        if (j.id_token) {
+          typecastIdToken = j.id_token;
+          typecastIdExpiry = Date.now() + Number(j.expires_in ?? 3600) * 1000;
+          if (j.refresh_token) typecastRefreshToken = j.refresh_token;
+          return typecastIdToken;
+        }
+      }
+    } catch { /* fall through to full re-auth */ }
+  }
+
+  // 1. 익명 Custom Token 발급
+  const anonRes = await browserFetch("https://typecast.ai/api/auth-fb/v3/signup/anonymous", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ language: "ko" }),
   });
-  if (!res.ok) throw new Error(`Typecast 익명 인증 실패 (${res.status})`);
-  const json = await res.json() as { result?: { access_token?: string } };
-  const token = json.result?.access_token;
-  if (!token) throw new Error("Typecast: access_token 없음");
-  // JWT exp 파싱 (base64url 두 번째 파트)
-  try {
-    const payload = JSON.parse(Buffer.from(token.split(".")[1], "base64url").toString()) as { exp?: number };
-    typecastAnonExpiry = (payload.exp ?? 0) * 1000;
-  } catch {
-    typecastAnonExpiry = Date.now() + 3_600_000;
-  }
-  typecastAnonToken = token;
-  return token;
+  if (!anonRes.ok) throw new Error(`Typecast 익명 인증 실패 (${anonRes.status})`);
+  const anonJson = await anonRes.json() as { result?: { access_token?: string } };
+  const customToken = anonJson.result?.access_token;
+  if (!customToken) throw new Error("Typecast: custom token 없음");
+
+  // 2. Custom Token → Firebase ID Token 교환
+  const exchRes = await fetch(
+    `https://identitytoolkit.googleapis.com/v1/accounts:signInWithCustomToken?key=${TYPECAST_FB_API_KEY}`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ token: customToken, returnSecureToken: true }),
+    }
+  );
+  if (!exchRes.ok) throw new Error(`Firebase 토큰 교환 실패 (${exchRes.status})`);
+  const exchJson = await exchRes.json() as { idToken?: string; refreshToken?: string; expiresIn?: string };
+  if (!exchJson.idToken) throw new Error("Typecast: idToken 없음");
+
+  typecastIdToken = exchJson.idToken;
+  typecastIdExpiry = Date.now() + Number(exchJson.expiresIn ?? 3600) * 1000;
+  typecastRefreshToken = exchJson.refreshToken ?? null;
+  return typecastIdToken;
 }
 
 async function synthesizeTypecast(r: SynthesizeRequest): Promise<{ audioBase64?: string; error?: string }> {
