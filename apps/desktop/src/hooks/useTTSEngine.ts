@@ -53,11 +53,10 @@ function isUserAllowed(event: TikkeEvent, config: TTSConfig): boolean {
   const user = e["user"] as Record<string, unknown> | undefined;
   const uniqueId = String(user?.["uniqueId"] ?? "").toLowerCase();
 
-  // MVP 전용 모드: 목록에 있는 사용자만 허용, 다른 그룹 허용 설정 무시
-  if (config.allowMvpUsers) {
-    if (!config.mvpUsersList.trim()) return false;
+  // MVP 목록에 있으면 항상 허용 (독립 엔진 사용)
+  if (config.allowMvpUsers && config.mvpUsersList.trim()) {
     const list = config.mvpUsersList.split(",").map((u) => u.trim().toLowerCase()).filter(Boolean);
-    return list.includes(uniqueId);
+    if (list.includes(uniqueId)) return true;
   }
 
   const followRole = Number(raw?.["followRole"] ?? 0);
@@ -124,10 +123,16 @@ function formatEventText(event: TikkeEvent, config: TTSConfig): string | null {
 // ── Hook ──────────────────────────────────────────────────────────────────────
 
 export function useTTSEngine(): void {
+  // 일반 큐 처리용
   const isSpeakingRef = useRef(false);
-  const configRef = useRef<TTSConfig>(useTTSStore.getState().config);
   const utteranceRef = useRef<SpeechSynthesisUtterance | null>(null);
   const stopAudioRef = useRef<(() => void) | null>(null);
+  // MVP 독립 큐 처리용
+  const isMvpSpeakingRef = useRef(false);
+  const mvpUtteranceRef = useRef<SpeechSynthesisUtterance | null>(null);
+  const mvpStopAudioRef = useRef<(() => void) | null>(null);
+
+  const configRef = useRef<TTSConfig>(useTTSStore.getState().config);
 
   useEffect(() => {
     return useTTSStore.subscribe((state) => {
@@ -155,8 +160,40 @@ export function useTTSEngine(): void {
     let text = item.text;
     if (cfg.profanityFilter) text = applyProfanityFilter(text);
 
-    // MVP 유저는 전용 엔진 적용 (설정된 경우)
-    const effectiveCfg: TTSConfig = (item.isMvp && cfg.mvpProvider)
+    if (cfg.provider === "webspeech") {
+      speakWebSpeech(text, cfg, utteranceRef, isSpeakingRef, () => {
+        useTTSStore.getState().setCurrentItem(null);
+        processQueue();
+      });
+    } else {
+      void speakExternal(text, cfg, stopAudioRef, isSpeakingRef, () => {
+        useTTSStore.getState().setCurrentItem(null);
+        processQueue();
+      });
+    }
+  }, []);
+
+  const processMvpQueue = useCallback((): void => {
+    if (isMvpSpeakingRef.current) return;
+    const state = useTTSStore.getState();
+    if (state.mvpQueue.length === 0) {
+      state.setMvpSpeaking(false);
+      state.setMvpCurrentItem(null);
+      return;
+    }
+
+    const item = state.dequeueMvp();
+    if (!item) return;
+
+    isMvpSpeakingRef.current = true;
+    state.setMvpSpeaking(true);
+    state.setMvpCurrentItem(item);
+
+    const cfg = configRef.current;
+    let text = item.text;
+    if (cfg.profanityFilter) text = applyProfanityFilter(text);
+
+    const mvpCfg: TTSConfig = cfg.mvpProvider
       ? {
           ...cfg,
           provider: cfg.mvpProvider as TTSConfig["provider"],
@@ -172,16 +209,15 @@ export function useTTSEngine(): void {
         }
       : cfg;
 
-    if (effectiveCfg.provider === "webspeech") {
-      speakWebSpeech(text, effectiveCfg, utteranceRef, isSpeakingRef, () => {
-        useTTSStore.getState().setCurrentItem(null);
-        processQueue();
+    if (mvpCfg.provider === "webspeech") {
+      speakWebSpeech(text, mvpCfg, mvpUtteranceRef, isMvpSpeakingRef, () => {
+        useTTSStore.getState().setMvpCurrentItem(null);
+        processMvpQueue();
       });
     } else {
-      // tiktok, naver, edge 모두 IPC 경로 — edge는 main process hidden window에서 처리
-      void speakExternal(text, effectiveCfg, stopAudioRef, isSpeakingRef, () => {
-        useTTSStore.getState().setCurrentItem(null);
-        processQueue();
+      void speakExternal(text, mvpCfg, mvpStopAudioRef, isMvpSpeakingRef, () => {
+        useTTSStore.getState().setMvpCurrentItem(null);
+        processMvpQueue();
       });
     }
   }, []);
@@ -198,15 +234,22 @@ export function useTTSEngine(): void {
       const text = formatEventText(event, cfg);
       if (!text) return;
 
+      const isMvp = isUserMvp(event, cfg);
       const item: TTSQueueItem = {
         id: event.id,
         text,
         eventType: event.type,
         timestamp: event.timestamp,
-        isMvp: isUserMvp(event, cfg),
+        isMvp,
       };
-      useTTSStore.getState().enqueue(item);
-      processQueue();
+
+      if (isMvp) {
+        useTTSStore.getState().enqueueMvp(item);
+        processMvpQueue();
+      } else {
+        useTTSStore.getState().enqueue(item);
+        processQueue();
+      }
     });
   }, [processQueue]);
 
@@ -292,16 +335,19 @@ export function useTTSEngine(): void {
   useEffect(() => {
     const handler = (): void => {
       speechSynthesis.cancel();
-      if (stopAudioRef.current) {
-        stopAudioRef.current();
-        stopAudioRef.current = null;
-      }
+      if (stopAudioRef.current) { stopAudioRef.current(); stopAudioRef.current = null; }
+      if (mvpStopAudioRef.current) { mvpStopAudioRef.current(); mvpStopAudioRef.current = null; }
       isSpeakingRef.current = false;
+      isMvpSpeakingRef.current = false;
       utteranceRef.current = null;
+      mvpUtteranceRef.current = null;
       const state = useTTSStore.getState();
       state.clearQueue();
       state.setSpeaking(false);
       state.setCurrentItem(null);
+      state.clearMvpQueue();
+      state.setMvpSpeaking(false);
+      state.setMvpCurrentItem(null);
     };
     window.addEventListener("tikke:tts:stop", handler);
     return () => window.removeEventListener("tikke:tts:stop", handler);

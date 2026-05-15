@@ -399,11 +399,12 @@ function TikTokLoginPanel({ config, update, inputStyle }: TikTokLoginPanelProps)
 // ── Main Page ─────────────────────────────────────────────────────────────────
 
 export function TTSSettings(): React.ReactElement {
-  const { config, queue, speaking, currentItem, setConfig, clearQueue } = useTTSStore();
+  const { config, queue, speaking, currentItem, setConfig, clearQueue, mvpQueue, mvpSpeaking, mvpCurrentItem, clearMvpQueue } = useTTSStore();
   const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
   const [testText, setTestText] = useState("안녕하세요! TTS 테스트입니다.");
   const [testError, setTestError] = useState("");
   const [mvpTestError, setMvpTestError] = useState("");
+  const [mvpUserInput, setMvpUserInput] = useState("");
   const [saveStatus, setSaveStatus] = useState<"idle" | "saving" | "saved">("idle");
 
   const loadVoices = useCallback(() => {
@@ -539,6 +540,7 @@ export function TTSSettings(): React.ReactElement {
   function handleClear(): void {
     stopTTS();
     clearQueue();
+    clearMvpQueue();
   }
 
   const sectionTitle = (title: string): React.ReactElement => (
@@ -566,7 +568,7 @@ export function TTSSettings(): React.ReactElement {
           </p>
         </div>
         <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-          {(speaking || queue.length > 0) && (
+          {(speaking || queue.length > 0 || mvpSpeaking || mvpQueue.length > 0) && (
             <button
               onClick={handleClear}
               style={{ padding: "7px 14px", background: "rgba(255,0,80,0.1)", border: "1px solid rgba(255,0,80,0.25)", borderRadius: 6, color: "var(--secondary)", cursor: "pointer", fontSize: 12, fontWeight: 600 }}
@@ -593,16 +595,25 @@ export function TTSSettings(): React.ReactElement {
       </div>
 
       {/* Now speaking */}
-      {(speaking || queue.length > 0) && (
+      {(speaking || queue.length > 0 || mvpSpeaking || mvpQueue.length > 0) && (
         <div style={{ padding: "10px 14px", background: "rgba(167,139,250,0.08)", border: "1px solid rgba(167,139,250,0.2)", borderRadius: 8, display: "flex", flexDirection: "column", gap: 4 }}>
           {currentItem && (
             <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-              <span style={{ fontSize: 11, fontWeight: 700, color: "#A78BFA", flexShrink: 0 }}>▶ 읽는 중</span>
+              <span style={{ fontSize: 11, fontWeight: 700, color: "#A78BFA", flexShrink: 0 }}>▶ 일반</span>
               <span style={{ fontSize: 12, color: "var(--text)", flex: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{currentItem.text}</span>
             </div>
           )}
           {queue.length > 0 && (
-            <div style={{ fontSize: 11, color: "var(--text-muted)" }}>대기 {queue.length}개</div>
+            <div style={{ fontSize: 11, color: "var(--text-muted)" }}>일반 대기 {queue.length}개</div>
+          )}
+          {mvpCurrentItem && (
+            <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+              <span style={{ fontSize: 11, fontWeight: 700, color: "var(--primary)", flexShrink: 0 }}>▶ MVP</span>
+              <span style={{ fontSize: 12, color: "var(--text)", flex: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{mvpCurrentItem.text}</span>
+            </div>
+          )}
+          {mvpQueue.length > 0 && (
+            <div style={{ fontSize: 11, color: "var(--text-muted)" }}>MVP 대기 {mvpQueue.length}개</div>
           )}
         </div>
       )}
@@ -814,52 +825,84 @@ export function TTSSettings(): React.ReactElement {
 
       {/* Allowed Users */}
       {sectionTitle("허용된 사용자 (Allowed Users)")}
-      <Toggle label="일반 시청자 (Normal)" value={config.allowNormal} onChange={(v) => void update("allowNormal", v)} description="팔로우/구독 없는 일반 시청자" />
-      <Toggle label="팔로워 (Followers)" value={config.allowFollowers} onChange={(v) => void update("allowFollowers", v)} />
-      <Toggle label="구독자 (Subscribers)" value={config.allowSubscribers} onChange={(v) => void update("allowSubscribers", v)} />
-      <Toggle label="모더레이터 (Moderators)" value={config.allowModerators} onChange={(v) => void update("allowModerators", v)} />
-      <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-        <Toggle label="팀 멤버 (Team Members)" value={config.allowTeamMembers} onChange={(v) => void update("allowTeamMembers", v)} />
-        {config.allowTeamMembers && (
-          <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "8px 14px", background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: 8, marginLeft: 12 }}>
-            <span style={{ fontSize: 12, color: "var(--text-muted)", flex: 1 }}>Min. Level</span>
-            <input
-              type="number" min={1} max={99}
-              value={config.teamMembersMinLevel}
-              onChange={(e) => void update("teamMembersMinLevel", parseInt(e.target.value, 10) || 1)}
-              style={{ ...inputStyle, width: 60, textAlign: "center" }}
-            />
-          </div>
-        )}
-      </div>
-      <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-        <Toggle label="상위 선물러 (Top Gifters)" value={config.allowTopGifters} onChange={(v) => void update("allowTopGifters", v)} />
-        {config.allowTopGifters && (
-          <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "8px 14px", background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: 8, marginLeft: 12 }}>
-            <span style={{ fontSize: 12, color: "var(--text-muted)", flex: 1 }}>Top N</span>
-            <input
-              type="number" min={1} max={100}
-              value={config.topGiftersTopN}
-              onChange={(e) => void update("topGiftersTopN", parseInt(e.target.value, 10) || 3)}
-              style={{ ...inputStyle, width: 60, textAlign: "center" }}
-            />
-          </div>
-        )}
-      </div>
       <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
         <Toggle label="MVP 사용자 (MVP Users)" value={config.allowMvpUsers} onChange={(v) => void update("allowMvpUsers", v)} description="목록에 있는 사용자만 허용" />
         {config.allowMvpUsers && (
           <div style={{ display: "flex", flexDirection: "column", gap: 8, marginLeft: 12 }}>
             {/* 유저 목록 */}
-            <div style={{ padding: "10px 14px", background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: 8 }}>
-              <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 6 }}>사용자 목록 (쉼표로 구분, @없이 uniqueId 입력)</div>
-              <textarea
-                value={config.mvpUsersList}
-                onChange={(e) => void update("mvpUsersList", e.target.value)}
-                placeholder="user1, user2, user3"
-                rows={3}
-                style={{ ...inputStyle, width: "100%", resize: "vertical", fontFamily: "monospace" }}
-              />
+            <div style={{ padding: "10px 14px", background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: 8, display: "flex", flexDirection: "column", gap: 8 }}>
+              <div style={{ fontSize: 11, color: "var(--text-muted)" }}>MVP 사용자 목록 (@없이 uniqueId 입력)</div>
+              {/* 입력 + 추가 버튼 */}
+              <div style={{ display: "flex", gap: 6 }}>
+                <input
+                  type="text"
+                  value={mvpUserInput}
+                  onChange={(e) => setMvpUserInput(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === ",") {
+                      e.preventDefault();
+                      const id = mvpUserInput.trim().replace(/^@/, "").toLowerCase();
+                      if (!id) return;
+                      const list = config.mvpUsersList.split(",").map((u) => u.trim().toLowerCase()).filter(Boolean);
+                      if (!list.includes(id)) {
+                        void update("mvpUsersList", [...list, id].join(","));
+                      }
+                      setMvpUserInput("");
+                    }
+                  }}
+                  placeholder="uniqueId 입력 후 Enter"
+                  style={{ ...inputStyle, flex: 1 }}
+                />
+                <button
+                  onClick={() => {
+                    const id = mvpUserInput.trim().replace(/^@/, "").toLowerCase();
+                    if (!id) return;
+                    const list = config.mvpUsersList.split(",").map((u) => u.trim().toLowerCase()).filter(Boolean);
+                    if (!list.includes(id)) {
+                      void update("mvpUsersList", [...list, id].join(","));
+                    }
+                    setMvpUserInput("");
+                  }}
+                  disabled={!mvpUserInput.trim()}
+                  style={{
+                    padding: "6px 14px", fontSize: 12, fontWeight: 700, borderRadius: 5,
+                    cursor: mvpUserInput.trim() ? "pointer" : "not-allowed",
+                    background: mvpUserInput.trim() ? "rgba(0,242,234,0.12)" : "rgba(0,242,234,0.04)",
+                    border: "1px solid rgba(0,242,234,0.3)",
+                    color: mvpUserInput.trim() ? "var(--primary)" : "rgba(0,242,234,0.3)",
+                    flexShrink: 0,
+                  }}
+                >
+                  추가
+                </button>
+              </div>
+              {/* 태그 목록 */}
+              {config.mvpUsersList.trim() && (
+                <div style={{ display: "flex", flexWrap: "wrap", gap: 5 }}>
+                  {config.mvpUsersList.split(",").map((u) => u.trim().toLowerCase()).filter(Boolean).map((id) => (
+                    <div key={id} style={{
+                      display: "inline-flex", alignItems: "center", gap: 5,
+                      padding: "3px 8px 3px 10px",
+                      background: "rgba(0,242,234,0.08)", border: "1px solid rgba(0,242,234,0.25)",
+                      borderRadius: 99, fontSize: 12, color: "var(--primary)", fontFamily: "monospace",
+                    }}>
+                      @{id}
+                      <button
+                        onClick={() => {
+                          const next = config.mvpUsersList.split(",").map((u) => u.trim().toLowerCase()).filter((u) => u && u !== id);
+                          void update("mvpUsersList", next.join(","));
+                        }}
+                        style={{ background: "none", border: "none", color: "rgba(0,242,234,0.5)", cursor: "pointer", padding: "0 2px", fontSize: 13, lineHeight: 1, display: "flex", alignItems: "center" }}
+                      >
+                        ×
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+              {!config.mvpUsersList.trim() && (
+                <div style={{ fontSize: 11, color: "var(--text-dim)" }}>추가된 사용자 없음</div>
+              )}
             </div>
 
             {/* MVP 전용 TTS 엔진 */}
@@ -1023,6 +1066,38 @@ export function TTSSettings(): React.ReactElement {
                 )}
               </div>
             </div>
+          </div>
+        )}
+      </div>
+      <Toggle label="일반 시청자 (Normal)" value={config.allowNormal} onChange={(v) => void update("allowNormal", v)} description="팔로우/구독 없는 일반 시청자" />
+      <Toggle label="팔로워 (Followers)" value={config.allowFollowers} onChange={(v) => void update("allowFollowers", v)} />
+      <Toggle label="구독자 (Subscribers)" value={config.allowSubscribers} onChange={(v) => void update("allowSubscribers", v)} />
+      <Toggle label="모더레이터 (Moderators)" value={config.allowModerators} onChange={(v) => void update("allowModerators", v)} />
+      <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+        <Toggle label="팀 멤버 (Team Members)" value={config.allowTeamMembers} onChange={(v) => void update("allowTeamMembers", v)} />
+        {config.allowTeamMembers && (
+          <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "8px 14px", background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: 8, marginLeft: 12 }}>
+            <span style={{ fontSize: 12, color: "var(--text-muted)", flex: 1 }}>Min. Level</span>
+            <input
+              type="number" min={1} max={99}
+              value={config.teamMembersMinLevel}
+              onChange={(e) => void update("teamMembersMinLevel", parseInt(e.target.value, 10) || 1)}
+              style={{ ...inputStyle, width: 60, textAlign: "center" }}
+            />
+          </div>
+        )}
+      </div>
+      <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+        <Toggle label="상위 선물러 (Top Gifters)" value={config.allowTopGifters} onChange={(v) => void update("allowTopGifters", v)} />
+        {config.allowTopGifters && (
+          <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "8px 14px", background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: 8, marginLeft: 12 }}>
+            <span style={{ fontSize: 12, color: "var(--text-muted)", flex: 1 }}>Top N</span>
+            <input
+              type="number" min={1} max={100}
+              value={config.topGiftersTopN}
+              onChange={(e) => void update("topGiftersTopN", parseInt(e.target.value, 10) || 3)}
+              style={{ ...inputStyle, width: 60, textAlign: "center" }}
+            />
           </div>
         )}
       </div>
