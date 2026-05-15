@@ -644,6 +644,7 @@ function MenuBoardTab(): React.ReactElement {
                           fontSize: Math.min(cell.fontSize, board.cellSize * 0.12),
                           fontWeight: cell.fontWeight,
                           color: cell.textColor,
+                          fontFamily: board.fontFamily,
                           textAlign: "center", lineHeight: 1.2, padding: "0 4px",
                           overflow: "hidden", wordBreak: "break-all",
                           display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical",

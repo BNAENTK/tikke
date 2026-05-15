@@ -49,6 +49,9 @@ export interface TTSConfig {
   mvpNaverClientSecret: string;
   mvpNaverSpeaker: string;
   mvpEdgeVoiceName: string;
+  mvpRate: number;
+  mvpPitch: number;
+  mvpVolume: number;
 }
 
 export interface TTSQueueItem {
@@ -99,6 +102,9 @@ export const TTS_CONFIG_DEFAULTS: TTSConfig = {
   mvpNaverClientSecret: "",
   mvpNaverSpeaker: "nara",
   mvpEdgeVoiceName: "",
+  mvpRate: 1.0,
+  mvpPitch: 1.0,
+  mvpVolume: 1.0,
 };
 
 const MAX_QUEUE_SIZE = 30;

@@ -49,6 +49,7 @@ export const DEFAULT_CELL_STYLE = {
 
 export const FONT_OPTIONS = [
   { label: "기본 (맑은 고딕)", value: '"Malgun Gothic","Apple SD Gothic Neo",sans-serif' },
+  { label: "Pretendard", value: '"Pretendard",sans-serif' },
   { label: "블랙한산스", value: '"Black Han Sans",cursive' },
   { label: "나눔고딕", value: '"Nanum Gothic",sans-serif' },
   { label: "노토산스 KR", value: '"Noto Sans KR",sans-serif' },

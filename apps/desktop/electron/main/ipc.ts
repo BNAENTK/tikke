@@ -426,9 +426,7 @@ export function registerIpcHandlers(
       url.searchParams.set("tl", target);
       url.searchParams.set("dt", "t");
       url.searchParams.set("q", text);
-      const res = await net.fetch(url.toString(), {
-        headers: { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36" },
-      });
+      const res = await browserFetch(url.toString());
       if (!res.ok) return { text: "", error: `HTTP ${res.status}` };
       const data = (await res.json()) as [string, ...unknown[]][][][];
       const translated = data[0].map((s) => String(s[0] ?? "")).join("").trim();
@@ -442,14 +440,8 @@ export function registerIpcHandlers(
   ipcMain.handle("tikke:league:cutoffs", async () => {
     const url = "https://tikdo.kr/api/league/cutoffs/compare?leagues=2000,1900,1800,1500,1400,1300,1200,1100,1000,900,800,700,600,500,400,300,200,100";
     try {
-      const res = await net.fetch(url, {
-        headers: {
-          "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
-          "Referer": "https://tikdo.kr/league/cutoffs",
-          "Accept": "application/json",
-        },
-      });
-      if (!res.ok) return { error: `HTTP ${res.status}` };
+      const res = await browserFetch(url);
+      if (!res.ok) return { error: `HTTP ${res.status}: ${await res.text().catch(() => "")}` };
       const data = await res.json();
       return { data };
     } catch (err) {
@@ -513,6 +505,30 @@ export function registerIpcHandlers(
 
   ipcMain.handle("tikke:window:close", (e: IpcMainInvokeEvent) => {
     BrowserWindow.fromWebContents(e.sender)?.close();
+  });
+}
+
+// ── Browser-like external fetch ──────────────────────────────────────────────
+// 외부 API 호출 시 WAF/봇 차단 방지용 공통 헬퍼.
+// net.fetch 직접 사용 금지 — 반드시 이 함수 사용.
+function browserFetch(url: string, extra: RequestInit = {}): ReturnType<typeof net.fetch> {
+  const origin = (() => { try { const u = new URL(url); return u.origin; } catch { return ""; } })();
+  return net.fetch(url, {
+    ...extra,
+    headers: {
+      "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/136.0.0.0 Safari/537.36",
+      "Origin": origin,
+      "Referer": origin + "/",
+      "Accept": "application/json, */*;q=0.9",
+      "Accept-Language": "ko-KR,ko;q=0.9,en-US;q=0.8,en;q=0.7",
+      "Accept-Encoding": "gzip, deflate, br",
+      "sec-fetch-dest": "empty",
+      "sec-fetch-mode": "cors",
+      "sec-fetch-site": "same-origin",
+      "Cache-Control": "no-cache",
+      "Pragma": "no-cache",
+      ...(extra.headers ?? {}),
+    },
   });
 }
 
@@ -737,7 +753,12 @@ async function synthesizeEdge(r: SynthesizeRequest): Promise<{ audioBase64?: str
   const chunks = chunkText(r.text, 900);
   const buffers: Buffer[] = [];
   for (const chunk of chunks) {
-    const result = await synthesizeEdgeChunk(chunk, voice);
+    let result: { audioBase64?: string; error?: string } = { error: "미시도" };
+    for (let attempt = 0; attempt < 3; attempt++) {
+      if (attempt > 0) await new Promise<void>((res) => setTimeout(res, 600 * attempt));
+      result = await synthesizeEdgeChunk(chunk, voice);
+      if (result.audioBase64) break;
+    }
     if (result.error) return result;
     if (result.audioBase64) buffers.push(Buffer.from(result.audioBase64, "base64"));
   }
@@ -776,6 +797,7 @@ async function synthesizeEdgeChunk(
 
     const audioChunks: Buffer[] = [];
     const msVoice = edgeVoiceToMsFormat(voiceName);
+    let serverError: string | undefined;
 
     ws.on("open", () => {
       const ts = edgeTimestamp();
@@ -797,26 +819,41 @@ async function synthesizeEdgeChunk(
         const data = Buffer.isBuffer(rawData) ? rawData : Buffer.from(rawData as ArrayBuffer);
         if (data.length < 2) return;
         const headerLen = data.readUInt16BE(0);
+        if (headerLen > data.length - 2) return;
         const header = data.slice(2, 2 + headerLen).toString();
         if (header.includes("Path:audio")) audioChunks.push(data.slice(2 + headerLen));
       } else {
         const msg = Buffer.isBuffer(rawData) ? rawData.toString() : String(rawData);
+        if (msg.includes("Path:response")) {
+          try {
+            const body = msg.split("\r\n\r\n").slice(1).join("\r\n\r\n").trim();
+            if (body) {
+              const json = JSON.parse(body) as Record<string, unknown>;
+              const err = json["error"] as Record<string, unknown> | undefined;
+              if (err) serverError = `Edge TTS 서버 거부: ${(err["message"] as string) ?? JSON.stringify(err)}`;
+            }
+          } catch { /* ignore parse errors */ }
+        }
         if (msg.includes("Path:turn.end")) {
-          ws.close();
           const merged = Buffer.concat(audioChunks);
+          ws.close();
           done(merged.length > 0
             ? { audioBase64: merged.toString("base64") }
-            : { error: "Edge TTS: 오디오 데이터 없음" });
+            : { error: serverError ?? `Edge TTS: 음성 '${voiceName}' 오디오 없음 (지원하지 않는 음성일 수 있습니다)` });
         }
       }
     });
 
     ws.on("error", (err: Error) => done({ error: `Edge TTS 오류: ${err.message}` }));
-    ws.on("close", () => {
+    ws.on("close", (code: number, reason: Buffer) => {
       const merged = Buffer.concat(audioChunks);
-      done(merged.length > 0
-        ? { audioBase64: merged.toString("base64") }
-        : { error: "Edge TTS 연결 종료 (오디오 없음)" });
+      if (merged.length > 0) {
+        done({ audioBase64: merged.toString("base64") });
+      } else {
+        const reasonStr = reason?.length ? ` (${reason.toString()})` : "";
+        const codeStr = code !== 1000 ? ` [WS ${code}${reasonStr}]` : "";
+        done({ error: serverError ?? `Edge TTS 연결 종료 (오디오 없음)${codeStr}` });
+      }
     });
     setTimeout(() => { if (!resolved) { ws.terminate(); done({ error: "Edge TTS 시간 초과" }); } }, 15000);
   });

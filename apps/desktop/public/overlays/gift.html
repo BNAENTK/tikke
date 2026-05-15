@@ -56,9 +56,9 @@ let ws, retryTimer;
 function connect() {
   clearTimeout(retryTimer);
   ws = new WebSocket(`ws://${window.location.hostname}:18182`);
-  ws.onopen = () => statusDot.classList.add('on');
+  ws.onopen = () => { statusDot.classList.add('on'); try { window.parent.postMessage({ type: '__tikke_ws', open: true }, '*'); } catch {} };
   ws.onmessage = e => { try { handleMessage(JSON.parse(e.data)); } catch {} };
-  ws.onclose = () => { statusDot.classList.remove('on'); retryTimer = setTimeout(connect, 2000); };
+  ws.onclose = () => { statusDot.classList.remove('on'); retryTimer = setTimeout(connect, 2000); try { window.parent.postMessage({ type: '__tikke_ws', open: false }, '*'); } catch {} };
   ws.onerror = () => ws.close();
 }
 connect();

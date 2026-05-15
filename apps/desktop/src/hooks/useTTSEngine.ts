@@ -53,10 +53,11 @@ function isUserAllowed(event: TikkeEvent, config: TTSConfig): boolean {
   const user = e["user"] as Record<string, unknown> | undefined;
   const uniqueId = String(user?.["uniqueId"] ?? "").toLowerCase();
 
-  // MVP users list takes priority when enabled
-  if (config.allowMvpUsers && config.mvpUsersList.trim()) {
+  // MVP 전용 모드: 목록에 있는 사용자만 허용, 다른 그룹 허용 설정 무시
+  if (config.allowMvpUsers) {
+    if (!config.mvpUsersList.trim()) return false;
     const list = config.mvpUsersList.split(",").map((u) => u.trim().toLowerCase()).filter(Boolean);
-    if (list.includes(uniqueId)) return true;
+    return list.includes(uniqueId);
   }
 
   const followRole = Number(raw?.["followRole"] ?? 0);
@@ -165,6 +166,9 @@ export function useTTSEngine(): void {
           naverClientSecret: cfg.mvpNaverClientSecret || cfg.naverClientSecret,
           naverSpeaker: cfg.mvpNaverSpeaker || cfg.naverSpeaker,
           edgeVoiceName: cfg.mvpEdgeVoiceName || cfg.edgeVoiceName,
+          rate: cfg.mvpRate ?? cfg.rate,
+          pitch: cfg.mvpPitch ?? cfg.pitch,
+          volume: cfg.mvpVolume ?? cfg.volume,
         }
       : cfg;
 
@@ -256,6 +260,9 @@ export function useTTSEngine(): void {
         mvpNaverSpeaker: String(all["ttsMvpNaverSpeaker"] ?? "nara"),
         edgeVoiceName: String(all["ttsEdgeVoiceName"] ?? "ko-KR-SunHiNeural"),
         mvpEdgeVoiceName: String(all["ttsMvpEdgeVoiceName"] ?? ""),
+        mvpRate: Number(all["ttsMvpRate"] ?? 1.0),
+        mvpPitch: Number(all["ttsMvpPitch"] ?? 1.0),
+        mvpVolume: Number(all["ttsMvpVolume"] ?? 1.0),
       });
       s.setLoaded(true);
     }).catch(() => {

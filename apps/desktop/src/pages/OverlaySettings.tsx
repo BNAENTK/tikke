@@ -492,7 +492,7 @@ export function OverlaySettings(): React.ReactElement {
           ) : (
             <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
               {Object.entries(cloudUrls)
-                .filter(([label]) => label !== "번역 자막")
+                .filter(([label]) => !["번역 자막", "채팅", "dB 측정기", "메뉴판"].includes(label))
                 .map(([label, url]) => {
                   const dKey = CLOUD_DURATION_KEY[label];
                   const ms = dKey ? durations[dKey] : 0;
@@ -598,7 +598,7 @@ export function OverlaySettings(): React.ReactElement {
       {sectionTitle("오버레이 URL")}
       <div style={{ display: "flex", flexDirection: "column", gap: 5 }}>
         {Object.entries(urls)
-          .filter(([key]) => key !== "translation")
+          .filter(([key]) => !["translation", "chat"].includes(key))
           .map(([key, url]) => {
             const dKey = LOCAL_DURATION_KEY[key];
             const ms = dKey ? durations[dKey] : 0;

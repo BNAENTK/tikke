@@ -55,6 +55,9 @@ const CONFIG_KEY_MAP: Record<keyof TTSConfig, string> = {
   mvpUsersList: "ttsMvpUsersList",
   edgeVoiceName: "ttsEdgeVoiceName",
   mvpEdgeVoiceName: "ttsMvpEdgeVoiceName",
+  mvpRate: "ttsMvpRate",
+  mvpPitch: "ttsMvpPitch",
+  mvpVolume: "ttsMvpVolume",
 };
 
 const TIKTOK_VOICES: { group: string; voices: { value: string; label: string }[] }[] = [
@@ -400,6 +403,7 @@ export function TTSSettings(): React.ReactElement {
   const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
   const [testText, setTestText] = useState("안녕하세요! TTS 테스트입니다.");
   const [testError, setTestError] = useState("");
+  const [mvpTestError, setMvpTestError] = useState("");
   const [saveStatus, setSaveStatus] = useState<"idle" | "saving" | "saved">("idle");
 
   const loadVoices = useCallback(() => {
@@ -463,6 +467,56 @@ export function TTSSettings(): React.ReactElement {
         }
       } else {
         setTestError("오디오 데이터를 받지 못했습니다.");
+      }
+    }
+  }
+
+  async function handleMvpTestSpeak(): Promise<void> {
+    if (!testText.trim()) return;
+    setMvpTestError("");
+    const effectiveProvider = config.mvpProvider || config.provider;
+    const mvpRate = config.mvpRate ?? config.rate;
+    const mvpPitch = config.mvpPitch ?? config.pitch;
+    const mvpVolume = config.mvpVolume ?? config.volume;
+
+    if (effectiveProvider === "webspeech") {
+      speechSynthesis.cancel();
+      const utterance = new SpeechSynthesisUtterance(testText);
+      utterance.rate = mvpRate;
+      utterance.pitch = mvpPitch;
+      utterance.volume = mvpVolume;
+      const allVoices = speechSynthesis.getVoices();
+      const voiceName = config.mvpVoiceName || config.voiceName;
+      if (voiceName) {
+        const voice = allVoices.find((v) => v.name === voiceName);
+        if (voice) utterance.voice = voice;
+        else utterance.lang = "ko-KR";
+      } else {
+        utterance.lang = "ko-KR";
+      }
+      speechSynthesis.speak(utterance);
+    } else {
+      const tikke = (window as unknown as TikkeWindow).tikke;
+      if (!tikke?.tts?.synthesize) return;
+      const result = await tikke.tts.synthesize({
+        provider: effectiveProvider,
+        text: testText,
+        tiktokSessionId: config.tiktokSessionId,
+        tiktokVoiceId: config.mvpTiktokVoiceId || config.tiktokVoiceId,
+        naverClientId: config.mvpNaverClientId || config.naverClientId,
+        naverClientSecret: config.mvpNaverClientSecret || config.naverClientSecret,
+        naverSpeaker: config.mvpNaverSpeaker || config.naverSpeaker,
+        edgeVoiceName: config.mvpEdgeVoiceName || config.edgeVoiceName,
+      });
+      if (result.error) { setMvpTestError(result.error); return; }
+      if (result.audioBase64) {
+        try {
+          await playBase64Audio(result.audioBase64, mvpVolume, mvpRate, mvpPitch);
+        } catch (err) {
+          setMvpTestError(`오디오 재생 실패: ${String(err)}`);
+        }
+      } else {
+        setMvpTestError("오디오 데이터를 받지 못했습니다.");
       }
     }
   }
@@ -908,6 +962,66 @@ export function TTSSettings(): React.ReactElement {
                   </select>
                 </div>
               )}
+
+              {/* MVP 속도/음높이/볼륨 슬라이더 */}
+              <div style={{ display: "flex", flexDirection: "column", gap: 6, borderTop: "1px solid var(--border)", paddingTop: 10 }}>
+                <SliderRow
+                  label="속도"
+                  value={config.mvpRate ?? 1.0}
+                  min={0.5} max={2.0} step={0.05}
+                  displayValue={(config.mvpRate ?? 1.0).toFixed(2)}
+                  onChange={(v) => setConfig({ mvpRate: v })}
+                  onCommit={(v) => void update("mvpRate", v)}
+                />
+                <SliderRow
+                  label="음높이"
+                  value={config.mvpPitch ?? 1.0}
+                  min={0} max={2.0} step={0.05}
+                  displayValue={(config.mvpPitch ?? 1.0).toFixed(2)}
+                  onChange={(v) => setConfig({ mvpPitch: v })}
+                  onCommit={(v) => void update("mvpPitch", v)}
+                />
+                <SliderRow
+                  label="볼륨"
+                  value={config.mvpVolume ?? 1.0}
+                  min={0} max={1.0} step={0.01}
+                  displayValue={`${Math.round((config.mvpVolume ?? 1.0) * 100)}%`}
+                  onChange={(v) => setConfig({ mvpVolume: v })}
+                  onCommit={(v) => void update("mvpVolume", v)}
+                />
+              </div>
+
+              {/* MVP TTS 테스트 */}
+              <div style={{ display: "flex", flexDirection: "column", gap: 6, borderTop: "1px solid var(--border)", paddingTop: 10 }}>
+                <div style={{ fontSize: 11, color: "var(--text-muted)" }}>위 테스트 텍스트로 MVP 엔진 테스트</div>
+                <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+                  <button
+                    onClick={() => void handleMvpTestSpeak()}
+                    disabled={!testText.trim() || !config.mvpProvider}
+                    style={{
+                      padding: "6px 16px",
+                      background: (testText.trim() && config.mvpProvider) ? "rgba(0,242,234,0.12)" : "rgba(0,242,234,0.04)",
+                      border: "1px solid rgba(0,242,234,0.3)",
+                      borderRadius: 6,
+                      color: (testText.trim() && config.mvpProvider) ? "var(--primary)" : "rgba(0,242,234,0.3)",
+                      cursor: (testText.trim() && config.mvpProvider) ? "pointer" : "not-allowed",
+                      fontSize: 12,
+                      fontWeight: 600,
+                      flexShrink: 0,
+                    }}
+                  >
+                    ▷ MVP 테스트
+                  </button>
+                  {!config.mvpProvider && (
+                    <span style={{ fontSize: 11, color: "var(--text-muted)" }}>엔진 선택 후 사용 가능</span>
+                  )}
+                </div>
+                {mvpTestError && (
+                  <div style={{ fontSize: 11, color: "#f87171", padding: "5px 10px", background: "rgba(248,113,113,0.08)", border: "1px solid rgba(248,113,113,0.2)", borderRadius: 5 }}>
+                    {mvpTestError}
+                  </div>
+                )}
+              </div>
             </div>
           </div>
         )}
