@@ -31,7 +31,6 @@ jobs:
       - name: Build & Package
         run: pnpm --filter @tikke/desktop dist:win
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
           VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
 
@@ -68,23 +67,32 @@ jobs:
             Write-Host "v$current is not the highest — skipping latest mark"
           }
 
-      - name: Deploy installer to tikke-download (exe only, no source)
+      - name: Deploy installer to tikke-download (exe + latest.yml + blockmap)
         env:
           GH_TOKEN: ${{ secrets.DOWNLOAD_REPO_TOKEN }}
         shell: pwsh
         run: |
           $version = "${{ steps.version.outputs.VERSION }}"
-          $exe = Get-Item "apps/desktop/release/Tikke-Setup.exe" -ErrorAction SilentlyContinue
+          $releaseDir = "apps/desktop/release"
+
+          $exe = Get-Item "$releaseDir/Tikke-Setup-*.exe" -ErrorAction SilentlyContinue
           if (-not $exe) {
-            $exe = Get-Item "apps/desktop/release/*.exe" | Where-Object { $_.Name -notlike "*.blockmap" } | Select-Object -First 1
+            $exe = Get-Item "$releaseDir/*.exe" | Where-Object { $_.Name -notlike "*.blockmap" } | Select-Object -First 1
           }
           if (-not $exe) { Write-Host "No exe found"; exit 1 }
-          Write-Host "Uploading $($exe.Name) to BNAENTK/tikke-download"
-          # Delete existing release if any (ignore errors)
+
+          $latestYml  = Get-Item "$releaseDir/latest.yml" -ErrorAction SilentlyContinue
+          $blockmap   = Get-Item "$releaseDir/*.exe.blockmap" | Select-Object -First 1
+
+          $files = @($exe.FullName)
+          if ($latestYml)  { $files += $latestYml.FullName }
+          if ($blockmap)   { $files += $blockmap.FullName }
+
+          Write-Host "Uploading to BNAENTK/tikke-download: $($files -join ', ')"
           gh release delete "v$version" --repo BNAENTK/tikke-download --yes 2>$null
           gh release create "v$version" `
             --repo BNAENTK/tikke-download `
             --title "Tikke v$version" `
             --notes "Tikke v$version 설치 파일입니다." `
             --latest `
-            "$($exe.FullName)"
+            @files
