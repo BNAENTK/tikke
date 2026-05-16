@@ -58,6 +58,9 @@ function isUserAllowed(event: TikkeEvent, config: TTSConfig): boolean {
   const user = e["user"] as Record<string, unknown> | undefined;
   const uniqueId = String(user?.["uniqueId"] ?? "").toLowerCase();
 
+  // 차단 목록에 있으면 항상 거부
+  if (config.blockedUsers?.some((u) => u.toLowerCase() === uniqueId)) return false;
+
   // MVP 목록에 있으면 항상 허용 (독립 엔진 사용)
   if (config.allowMvpUsers && config.mvpUsers.some((u) => u.uniqueId.toLowerCase() === uniqueId)) return true;
 
@@ -366,6 +369,10 @@ export function useTTSEngine(): void {
         googleSpeechV2Pitch: Number(all["ttsGoogleSpeechV2Pitch"] ?? 0.50),
         mvpUsers: (() => {
           try { return JSON.parse(String(all["ttsMvpUsers"] ?? "[]")) as import("../stores/ttsStore").MvpUser[]; }
+          catch { return []; }
+        })(),
+        blockedUsers: (() => {
+          try { return JSON.parse(String(all["ttsBlockedUsers"] ?? "[]")) as string[]; }
           catch { return []; }
         })(),
       });

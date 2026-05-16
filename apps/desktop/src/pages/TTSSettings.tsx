@@ -44,6 +44,7 @@ const CONFIG_KEY_MAP: Record<keyof TTSConfig, string> = {
   topGiftersTopN: "ttsTopGiftersTopN",
   allowMvpUsers: "ttsAllowMvpUsers",
   mvpUsers: "ttsMvpUsers",
+  blockedUsers: "ttsBlockedUsers",
   edgeVoiceName: "ttsEdgeVoiceName",
   googleSpeechV2Key: "ttsGoogleSpeechV2Key",
   googleSpeechV2Lang: "ttsGoogleSpeechV2Lang",
@@ -502,6 +503,7 @@ export function TTSSettings(): React.ReactElement {
   const [testText, setTestText] = useState("안녕하세요! TTS 테스트입니다.");
   const [testError, setTestError] = useState("");
   const [mvpUserInput, setMvpUserInput] = useState("");
+  const [blockedUserInput, setBlockedUserInput] = useState("");
   const [expandedMvpId, setExpandedMvpId] = useState<string | null>(null);
   const [saveStatus, setSaveStatus] = useState<"idle" | "saving" | "saved">("idle");
 
@@ -989,6 +991,56 @@ export function TTSSettings(): React.ReactElement {
           </div>
         )}
       </div>
+      {/* 차단 시청자 */}
+      <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+        <div style={{ fontSize: 12, fontWeight: 700, color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: 0.5, marginTop: 8 }}>TTS 차단 시청자</div>
+        <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 2 }}>
+          목록에 추가된 시청자는 TTS가 읽히지 않습니다.
+        </div>
+        <div style={{ display: "flex", gap: 6 }}>
+          <input
+            type="text"
+            value={blockedUserInput}
+            onChange={(e) => setBlockedUserInput(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key !== "Enter") return;
+              e.preventDefault();
+              const id = blockedUserInput.trim().replace(/^@/, "");
+              if (!id || (config.blockedUsers ?? []).some((u) => u.toLowerCase() === id.toLowerCase())) return;
+              void update("blockedUsers", [...(config.blockedUsers ?? []), id]);
+              setBlockedUserInput("");
+            }}
+            placeholder="uniqueId 입력 후 Enter"
+            style={{ ...inputStyle, flex: 1 }}
+          />
+          <button
+            onClick={() => {
+              const id = blockedUserInput.trim().replace(/^@/, "");
+              if (!id || (config.blockedUsers ?? []).some((u) => u.toLowerCase() === id.toLowerCase())) return;
+              void update("blockedUsers", [...(config.blockedUsers ?? []), id]);
+              setBlockedUserInput("");
+            }}
+            disabled={!blockedUserInput.trim()}
+            style={{ padding: "6px 14px", fontSize: 12, fontWeight: 700, borderRadius: 5, cursor: blockedUserInput.trim() ? "pointer" : "not-allowed", background: "rgba(248,113,113,0.12)", border: "1px solid rgba(248,113,113,0.3)", color: "#f87171", flexShrink: 0 }}
+          >차단 추가</button>
+        </div>
+        {(config.blockedUsers ?? []).length === 0 ? (
+          <div style={{ fontSize: 11, color: "var(--text-dim)", padding: "4px 0" }}>차단된 시청자 없음</div>
+        ) : (
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+            {(config.blockedUsers ?? []).map((uid) => (
+              <div key={uid} style={{ display: "flex", alignItems: "center", gap: 4, padding: "3px 8px", background: "rgba(248,113,113,0.08)", border: "1px solid rgba(248,113,113,0.2)", borderRadius: 99, fontSize: 11 }}>
+                <span style={{ color: "#f87171", fontFamily: "monospace" }}>@{uid}</span>
+                <button
+                  onClick={() => void update("blockedUsers", (config.blockedUsers ?? []).filter((u) => u !== uid))}
+                  style={{ background: "none", border: "none", color: "rgba(248,113,113,0.6)", cursor: "pointer", fontSize: 13, padding: "0 2px", lineHeight: 1 }}
+                >✕</button>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
       <Toggle label="일반 시청자 (Normal)" value={config.allowNormal} onChange={(v) => void update("allowNormal", v)} description="팔로우/구독 없는 일반 시청자" />
       <Toggle label="팔로워 (Followers)" value={config.allowFollowers} onChange={(v) => void update("allowFollowers", v)} />
       <Toggle label="구독자 (Subscribers)" value={config.allowSubscribers} onChange={(v) => void update("allowSubscribers", v)} />

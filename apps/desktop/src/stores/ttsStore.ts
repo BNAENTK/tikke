@@ -66,6 +66,8 @@ export interface TTSConfig {
   allowMvpUsers: boolean;
   // MVP 사용자별 개별 설정
   mvpUsers: MvpUser[];
+  // TTS 차단 시청자
+  blockedUsers: string[];
 }
 
 export interface TTSQueueItem {
@@ -112,6 +114,7 @@ export const TTS_CONFIG_DEFAULTS: TTSConfig = {
   topGiftersTopN: 3,
   allowMvpUsers: false,
   mvpUsers: [],
+  blockedUsers: [],
 };
 
 const MAX_QUEUE_SIZE = 30;
