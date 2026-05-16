@@ -882,23 +882,32 @@ function edgeTimestamp(): string {
 }
 
 async function synthesizeGoogleCloud(r: SynthesizeRequest): Promise<{ audioBase64?: string; audioUrl?: string; error?: string }> {
-  const workerUrl = process.env.CLOUDFLARE_API_BASE_URL?.replace(/\/$/, "");
-  if (!workerUrl) return { error: "CLOUDFLARE_API_BASE_URL 미설정" };
+  const apiKey = process.env.GOOGLE_TTS_API_KEY?.trim();
+  if (!apiKey) return { error: "GOOGLE_TTS_API_KEY 미설정 (.env에 추가 필요)" };
 
-  const voice = r.googleCloudVoice?.trim() || "ko-KR-Neural2-A";
-  const lang = voice.startsWith("ko") ? "ko-KR" : voice.slice(0, 5);
+  const voice = r.googleCloudVoice?.trim() || "ko-KR-Wavenet-A";
+  const lang = voice.slice(0, 5);
   const chunks = chunkText(r.text, 1000);
   const buffers: Buffer[] = [];
 
   for (const chunk of chunks) {
-    const url = `${workerUrl}/api/tts/google?${new URLSearchParams({ text: chunk, voice, lang })}`;
+    const body = {
+      input: { text: chunk },
+      voice: { languageCode: lang, name: voice },
+      audioConfig: { audioEncoding: "MP3", speakingRate: 1.0, pitch: 0 },
+    };
     try {
-      const res = await browserFetch(url);
+      const res = await browserFetch(
+        `https://texttospeech.googleapis.com/v1/text:synthesize?key=${apiKey}`,
+        { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) },
+      );
       if (!res.ok) {
         const err = await res.text();
         return { error: `Google Cloud TTS 실패: ${err}` };
       }
-      buffers.push(Buffer.from(await res.arrayBuffer()));
+      const data = await res.json() as { audioContent?: string };
+      if (!data.audioContent) return { error: "Google Cloud TTS 응답에 오디오 없음" };
+      buffers.push(Buffer.from(data.audioContent, "base64"));
     } catch (e) {
       return { error: `Google Cloud TTS 오류: ${String(e)}` };
     }
