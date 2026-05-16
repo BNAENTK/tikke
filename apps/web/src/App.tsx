@@ -5,6 +5,7 @@ import { HowItWorks } from "./sections/HowItWorks";
 import { Download } from "./sections/Download";
 import { Footer } from "./sections/Footer";
 import { LeagueCutoffs } from "./pages/LeagueCutoffs";
+import { OverlayCatalog } from "./pages/OverlayCatalog";
 
 function usePath(): string {
   const [path, setPath] = useState(() => window.location.pathname);
@@ -19,9 +20,8 @@ function usePath(): string {
 export function App(): React.ReactElement {
   const path = usePath();
 
-  if (path === "/cutoffs") {
-    return <LeagueCutoffs />;
-  }
+  if (path === "/cutoffs") return <LeagueCutoffs />;
+  if (path === "/overlays") return <OverlayCatalog />;
 
   return (
     <div style={{ minHeight: "100vh", display: "flex", flexDirection: "column" }}>
@@ -57,7 +57,7 @@ function Nav(): React.ReactElement {
         <span style={{ fontWeight: 800, fontSize: 18, letterSpacing: "-0.5px" }}>Tikke</span>
       </div>
       <div style={{ display: "flex", gap: 24, alignItems: "center" }}>
-        {[["기능", "#features"], ["설치 방법", "#how-it-works"], ["다운로드", "#download"]].map(([label, href]) => (
+        {[["기능", "#features"], ["오버레이", "/overlays"], ["설치 방법", "#how-it-works"], ["다운로드", "#download"]].map(([label, href]) => (
           <a key={href} href={href} style={{ fontSize: 14, color: "var(--text-muted)", fontWeight: 500 }}
             onMouseEnter={(e) => (e.currentTarget.style.color = "var(--text)")}
             onMouseLeave={(e) => (e.currentTarget.style.color = "var(--text-muted)")}
