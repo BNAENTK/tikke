@@ -28,73 +28,19 @@ interface TestAction {
   send: unknown;
 }
 
-const OVERLAYS: OverlayCard[] = [
-  {
-    id: "slot-machine",
-    name: "🎰 벌칙머신",
-    description: "선물 수신 시 랜덤 벌칙/보상 슬롯 애니메이션. 항목·확률·메시지 설정 가능.",
-    path: "/overlay/slot-machine",
-    testQuery: "?test=true",
-    tags: ["선물", "게임", "인터랙티브"],
-    testActions: [
-      { label: "스핀", color: "#FF0050", send: { type: "slotmachine" } },
-    ],
-  },
-  {
-    id: "chat",
-    name: "💬 채팅 오버레이",
-    description: "실시간 채팅 메시지를 OBS 화면에 표시.",
-    path: "/overlay/chat",
-    tags: ["채팅"],
-  },
-  {
-    id: "gift",
-    name: "🎁 선물 오버레이",
-    description: "선물 수신 시 팝업 알림 표시.",
-    path: "/overlay/gift",
-    tags: ["선물"],
-  },
-  {
-    id: "marquee",
-    name: "📜 자막 롤",
-    description: "가로 스크롤 자막 텍스트. 공지·이벤트 안내에 활용.",
-    path: "/overlay/marquee",
-    tags: ["텍스트"],
-    testActions: [
-      { label: "테스트 자막", color: "#00F2EA", send: { type: "marquee", text: "테스트 자막입니다! 🎉", durationMs: 6000 } },
-    ],
-  },
-  {
-    id: "fireworks",
-    name: "🎆 불꽃 효과",
-    description: "구독·선물 등 특별 이벤트 시 불꽃 파티클 연출.",
-    path: "/overlay/fireworks",
-    tags: ["효과"],
-    testActions: [
-      { label: "불꽃 발사", color: "#FB923C", send: { type: "fireworks", intensity: 5, durationMs: 4000 } },
-    ],
-  },
-  {
-    id: "translation",
-    name: "🌐 번역 자막",
-    description: "STT로 실시간 음성 인식 후 번역 자막 표시.",
-    path: "/overlay/translation",
-    tags: ["번역", "자막"],
-  },
-  {
-    id: "menu-board",
-    name: "🎛 메뉴판",
-    description: "선물 수신 시 해당 셀 하이라이트되는 인터랙티브 그리드.",
-    path: "/overlay/menu-board",
-    tags: ["선물", "게임"],
-  },
-  {
-    id: "timer",
-    name: "⏱ 타이머",
-    description: "카운트다운/스톱워치 오버레이.",
-    path: "/overlay/timer",
-    tags: ["유틸"],
-  },
+const WORKER_URL = "https://tikke-worker.logoros11.workers.dev";
+const CACHE_KEY  = "tikke:overlay:catalog";
+
+// 로컬 fallback — Worker 응답 없을 때 사용
+const OVERLAYS_FALLBACK: OverlayCard[] = [
+  { id: "slot-machine", name: "🎰 벌칙머신", description: "선물 수신 시 랜덤 벌칙/보상 슬롯.", path: "/overlay/slot-machine.html", testQuery: "?test=true", tags: ["선물","게임"], testActions: [{ label: "스핀", color: "#FF0050", send: { type: "slotmachine" } }] },
+  { id: "chat",        name: "💬 채팅",      description: "실시간 채팅 OBS 표시.",               path: "/overlay/chat.html",         tags: ["채팅"] },
+  { id: "gift",        name: "🎁 선물",      description: "선물 수신 팝업 알림.",                path: "/overlay/gift.html",         tags: ["선물"] },
+  { id: "marquee",     name: "📜 자막 롤",   description: "가로 스크롤 자막.",                   path: "/overlay/marquee.html",      tags: ["텍스트"], testActions: [{ label: "테스트", color: "#00F2EA", send: { type: "marquee", text: "테스트 자막 🎉", durationMs: 6000 } }] },
+  { id: "fireworks",   name: "🎆 불꽃",      description: "불꽃 파티클 이펙트.",                 path: "/overlay/fireworks.html",    tags: ["효과"], testActions: [{ label: "발사", color: "#FB923C", send: { type: "fireworks", intensity: 5, durationMs: 4000 } }] },
+  { id: "translation", name: "🌐 번역 자막", description: "STT 실시간 번역 자막.",               path: "/overlay/translation.html",  tags: ["번역"] },
+  { id: "menu-board",  name: "🎛 메뉴판",    description: "선물 트리거 인터랙티브 그리드.",      path: "/overlay/menu-board.html",   tags: ["선물","게임"] },
+  { id: "timer",       name: "⏱ 타이머",    description: "카운트다운/스톱워치.",                path: "/overlay/timer.html",        tags: ["유틸"] },
 ];
 
 const TAG_COLOR: Record<string, string> = {
@@ -104,6 +50,14 @@ const TAG_COLOR: Record<string, string> = {
 };
 
 export function EventOverlay(): React.ReactElement {
+  const [overlays, setOverlays] = useState<OverlayCard[]>(() => {
+    // localStorage 캐시 → 오프라인 즉시 표시
+    try {
+      const cached = localStorage.getItem(CACHE_KEY);
+      if (cached) return JSON.parse(cached) as OverlayCard[];
+    } catch {}
+    return OVERLAYS_FALLBACK;
+  });
   const [cloudUrls, setCloudUrls] = useState<Record<string, string>>({});
   const [httpPort, setHttpPort] = useState(18181);
   const [copied, setCopied] = useState<string | null>(null);
@@ -114,6 +68,17 @@ export function EventOverlay(): React.ReactElement {
     const tikke = (window as unknown as TikkeWindow).tikke;
     tikke?.cloudOverlay?.getUrls().then(setCloudUrls).catch(() => {});
     tikke?.overlay?.getStatus().then((s) => setHttpPort(s.httpPort ?? 18181)).catch(() => {});
+
+    // Worker API에서 카탈로그 fetch
+    fetch(`${WORKER_URL}/overlays`)
+      .then((r) => r.ok ? r.json() : Promise.reject(r.status))
+      .then((data: OverlayCard[]) => {
+        setOverlays(data);
+        localStorage.setItem(CACHE_KEY, JSON.stringify(data));
+      })
+      .catch(() => {
+        // 네트워크 실패 → fallback 유지
+      });
   }, []);
 
   const ID_TO_LABEL: Record<string, string> = {
@@ -138,8 +103,10 @@ export function EventOverlay(): React.ReactElement {
   }
 
   // 미리보기 = 로컬 URL (window.tikke 접근 가능)
+  // Worker path는 .html 포함 (/overlay/slot-machine.html) → 로컬은 .html 없이도 동작
   function previewUrl(card: OverlayCard): string {
-    const base = `http://localhost:${httpPort}${card.path}`;
+    const localPath = card.path.replace(/\.html$/, "");
+    const base = `http://localhost:${httpPort}${localPath}`;
     if (card.testQuery) return base + card.testQuery;
     return base;
   }
@@ -186,7 +153,7 @@ export function EventOverlay(): React.ReactElement {
 
       {/* 카드 그리드 */}
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(340px, 1fr))", gap: 16 }}>
-        {OVERLAYS.map((card) => {
+        {overlays.map((card) => {
           const isPreviewing = previewing === card.id;
           return (
             <div
