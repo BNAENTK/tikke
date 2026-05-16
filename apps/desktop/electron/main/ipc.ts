@@ -9,6 +9,12 @@ import { gtaPost } from "../services/gta-bridge";
 import { pushSettingsToCloud, pullSettingsFromCloud } from "../services/cloud-sync";
 import { cloudOverlayService } from "../services/cloud-overlay";
 import { getSetting, setSetting, getAllSettings } from "../services/settings";
+import {
+  initCloudRelay, getRelayStatus,
+  testGift as relayTestGift, testChat as relayTestChat,
+  regenerateRoom, checkRelayConnection,
+  publishEvent as relayPublishEvent,
+} from "../services/cloud-relay-publisher";
 import { getDb } from "../services/db";
 import {
   signInWithGoogle,
@@ -463,6 +469,17 @@ export function registerIpcHandlers(
       return { error: err instanceof Error ? err.message : String(err) };
     }
   });
+
+  // ── Cloud Relay ──────────────────────────────────────────────────────────
+  ipcMain.handle("tikke:relay:init",   async () => { await initCloudRelay(); return getRelayStatus(); });
+  ipcMain.handle("tikke:relay:status", () => getRelayStatus());
+  ipcMain.handle("tikke:relay:testGift",   async () => relayTestGift());
+  ipcMain.handle("tikke:relay:testChat",   async () => relayTestChat());
+  ipcMain.handle("tikke:relay:regenerate", async () => regenerateRoom());
+  ipcMain.handle("tikke:relay:checkConnection", async () => checkRelayConnection());
+  ipcMain.handle("tikke:relay:publish", async (_e: IpcMainInvokeEvent, type: unknown, payload: unknown) =>
+    relayPublishEvent(String(type), payload),
+  );
 
   // ── Minecraft RCON ────────────────────────────────────────────────────────
   ipcMain.handle("tikke:minecraft:test", async (_e: IpcMainInvokeEvent) => {

@@ -18,7 +18,8 @@ export type SidebarPage =
   | "timer"
   | "dbmeter"
   | "buildinfo"
-  | "leaguecutoffs";
+  | "leaguecutoffs"
+  | "cloudrelay";
 
 interface NavItem {
   id: SidebarPage;
@@ -64,6 +65,7 @@ const NAV_SECTIONS: NavSection[] = [
   {
     title: "시스템",
     items: [
+      { id: "cloudrelay", label: "클라우드 릴레이", icon: "☁" },
       { id: "integrations", label: "연동", icon: "⇌" },
       { id: "settings", label: "설정", icon: "⚙" },
       { id: "buildinfo", label: "업데이트", icon: "◉" },
