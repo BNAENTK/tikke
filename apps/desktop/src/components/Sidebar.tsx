@@ -34,39 +34,39 @@ interface NavSection {
 const NAV_SECTIONS: NavSection[] = [
   {
     items: [
-      { id: "dashboard", label: "대시보드", icon: "⬡" },
-      { id: "connection", label: "TikTok 연결", icon: "◎" },
+      { id: "dashboard", label: "대시보드", icon: "📊" },
+      { id: "connection", label: "TikTok 연결", icon: "📡" },
     ],
   },
   {
     title: "라이브",
     items: [
-      { id: "eventlog", label: "이벤트 로그", icon: "≡" },
-      { id: "chat", label: "채팅", icon: "✦" },
-      { id: "gifts", label: "선물", icon: "◈" },
+      { id: "eventlog", label: "이벤트 로그", icon: "📋" },
+      { id: "chat", label: "채팅 로그", icon: "💬" },
+      { id: "gifts", label: "선물 로그", icon: "🎀" },
       { id: "giftbrowser", label: "선물 브라우저", icon: "🎁" },
+      { id: "eventoverlay", label: "이벤트 오버레이", icon: "🎬" },
       { id: "leaguecutoffs", label: "리그 조각컷", icon: "🏆" },
-      { id: "eventoverlay", label: "이벤트 오버레이", icon: "▣" },
     ],
   },
   {
     title: "미디어",
     items: [
-      { id: "sounds", label: "사운드", icon: "♫" },
-      { id: "timer", label: "타이머", icon: "⏱" },
-      { id: "tts", label: "TTS", icon: "◐" },
-      { id: "translation", label: "번역 자막", icon: "⊕" },
-      { id: "dbmeter",    label: "dB 측정기", icon: "◈" },
-      { id: "overlays", label: "오버레이 URL 설정", icon: "⬜" },
-      { id: "commands", label: "명령어", icon: "⌘" },
+      { id: "sounds", label: "사운드", icon: "🔊" },
+      { id: "timer", label: "타이머", icon: "⏱️" },
+      { id: "tts", label: "TTS", icon: "🗣️" },
+      { id: "translation", label: "번역 자막", icon: "🌐" },
+      { id: "dbmeter",    label: "dB 측정기", icon: "🎚️" },
+      { id: "overlays", label: "오버레이 URL 설정", icon: "🔧" },
+      { id: "commands", label: "명령어", icon: "⌨️" },
     ],
   },
   {
     title: "시스템",
     items: [
-      { id: "integrations", label: "연동", icon: "⇌" },
-      { id: "settings", label: "설정", icon: "⚙" },
-      { id: "buildinfo", label: "업데이트", icon: "◉" },
+      { id: "integrations", label: "연동", icon: "🔗" },
+      { id: "settings", label: "설정", icon: "⚙️" },
+      { id: "buildinfo", label: "업데이트", icon: "🔄" },
     ],
   },
 ];

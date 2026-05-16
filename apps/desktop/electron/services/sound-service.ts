@@ -39,6 +39,10 @@ export interface SoundPlayPayload {
 
 const ALLOWED_EXTENSIONS = new Set([".mp3", ".wav", ".ogg", ".m4a", ".flac"]);
 
+function isRemoteUrl(filePath: string): boolean {
+  return filePath.startsWith("https://") || filePath.startsWith("http://");
+}
+
 function rowToFile(row: SoundFileRow): SoundFile {
   return {
     id: row.id,
@@ -110,7 +114,7 @@ class SoundService {
 
       const file = this.files.get(rule.soundId);
       if (!file) continue;
-      if (!existsSync(file.filePath)) {
+      if (!isRemoteUrl(file.filePath) && !existsSync(file.filePath)) {
         console.warn(`[sound] File not found: ${file.filePath}`);
         continue;
       }
@@ -122,11 +126,8 @@ class SoundService {
 
   playFile(id: string): void {
     const file = this.files.get(id);
-    if (!file) {
-      console.warn(`[sound] playFile: id not in library: ${id}`);
-      return;
-    }
-    if (!existsSync(file.filePath)) {
+    if (!file) { console.warn(`[sound] playFile: id not in library: ${id}`); return; }
+    if (!isRemoteUrl(file.filePath) && !existsSync(file.filePath)) {
       console.warn(`[sound] playFile: file not on disk: ${file.filePath}`);
       return;
     }
@@ -135,11 +136,8 @@ class SoundService {
 
   playFileWithVolume(id: string, volume: number): void {
     const file = this.files.get(id);
-    if (!file) {
-      console.warn(`[sound] playFileWithVolume: id not in library: ${id}`);
-      return;
-    }
-    if (!existsSync(file.filePath)) {
+    if (!file) { console.warn(`[sound] playFileWithVolume: id not in library: ${id}`); return; }
+    if (!isRemoteUrl(file.filePath) && !existsSync(file.filePath)) {
       console.warn(`[sound] playFileWithVolume: file not on disk: ${file.filePath}`);
       return;
     }
@@ -152,9 +150,9 @@ class SoundService {
   }
 
   private pushPlay(ruleId: string, file: SoundFile): void {
-    // tikke-sound://x/<path> — encode each segment to preserve slashes in URL path
-    const segments = file.filePath.replace(/\\/g, "/").split("/").map(encodeURIComponent).join("/");
-    const url = `tikke-sound://x/${segments}`;
+    const url = isRemoteUrl(file.filePath)
+      ? file.filePath
+      : `tikke-sound://x/${file.filePath.replace(/\\/g, "/").split("/").map(encodeURIComponent).join("/")}`;
     const payload: SoundPlayPayload = {
       ruleId,
       fileId: file.id,
@@ -172,11 +170,13 @@ class SoundService {
   }
 
   addFile(file: SoundFile): { error?: string } {
-    if (!isAllowedExtension(file.filePath)) {
-      return { error: "지원하지 않는 파일 형식입니다. (mp3, wav, ogg, m4a, flac)" };
-    }
-    if (!existsSync(file.filePath)) {
-      return { error: "파일을 찾을 수 없습니다." };
+    if (!isRemoteUrl(file.filePath)) {
+      if (!isAllowedExtension(file.filePath)) {
+        return { error: "지원하지 않는 파일 형식입니다. (mp3, wav, ogg, m4a, flac)" };
+      }
+      if (!existsSync(file.filePath)) {
+        return { error: "파일을 찾을 수 없습니다." };
+      }
     }
     getDb().addSoundFile({
       id: file.id,

@@ -7,6 +7,17 @@ import { useMenuBoardStore, type MenuCell, DEFAULT_CELL_STYLE, FONT_OPTIONS } fr
 import { useEventStore } from "../stores/eventStore";
 import type { GiftEvent } from "@tikke/shared";
 
+interface GiftSoundFile {
+  id: string; name: string; filePath: string; volume: number;
+}
+interface GiftSoundCondition {
+  giftId?: number; giftName?: string; minDiamonds?: number;
+}
+interface GiftSoundRule {
+  id: string; eventType: string; condition: GiftSoundCondition;
+  soundId: string; enabled: boolean; createdAt: number;
+}
+
 type TikkeWindow = {
   tikke?: {
     overlay?: {
@@ -20,6 +31,15 @@ type TikkeWindow = {
     settings?: {
       get: (key: string) => Promise<unknown>;
       set: (key: string, value: unknown) => Promise<void>;
+    };
+    sound?: {
+      listFiles: () => Promise<GiftSoundFile[]>;
+      listRules: () => Promise<GiftSoundRule[]>;
+      addRule: (rule: GiftSoundRule) => Promise<{ error?: string }>;
+      deleteRule: (id: string) => Promise<void>;
+      toggleRule: (id: string, enabled: boolean) => Promise<void>;
+      newId: () => Promise<string>;
+      playFile: (id: string) => Promise<void>;
     };
   };
 };
@@ -243,6 +263,227 @@ function GiftPicker({ onSelect, onClose }: GiftPickerProps): React.ReactElement 
           })}
         </div>
       </div>
+    </div>
+  );
+}
+
+// ── 선물 사운드 탭 ────────────────────────────────────────────────────────────
+
+function GiftSoundTab(): React.ReactElement {
+  const runtimeImages = useGiftImageStore((s) => s.images);
+  const [soundFiles, setSoundFiles] = useState<GiftSoundFile[]>([]);
+  const [rules, setRules] = useState<GiftSoundRule[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [showForm, setShowForm] = useState(false);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [selGift, setSelGift] = useState<{ id: number; name: string; image: string } | null>(null);
+  const [selSoundId, setSelSoundId] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const sound = (window as unknown as TikkeWindow).tikke?.sound;
+    if (!sound) { setLoading(false); return; }
+    Promise.all([sound.listFiles(), sound.listRules()])
+      .then(([files, allRules]) => {
+        setSoundFiles(files);
+        setRules(allRules.filter((r) => r.eventType === "gift"));
+        if (files[0]) setSelSoundId(files[0].id);
+      })
+      .catch(() => {})
+      .finally(() => setLoading(false));
+  }, []);
+
+  function getGiftInfo(giftId?: number) {
+    if (giftId == null) return null;
+    const g = TIKTOK_GIFTS.find((x) => x.id === giftId);
+    const img = runtimeImages.get(giftId) ?? g?.image ?? "";
+    return g ? { name: g.name, image: img, diamonds: g.diamondCount } : null;
+  }
+
+  async function handleAdd(): Promise<void> {
+    if (!selGift || !selSoundId) return;
+    const sound = (window as unknown as TikkeWindow).tikke?.sound;
+    if (!sound) return;
+    setSaving(true);
+    setError(null);
+    const id = await sound.newId();
+    const rule: GiftSoundRule = {
+      id,
+      eventType: "gift",
+      condition: { giftId: selGift.id, giftName: selGift.name },
+      soundId: selSoundId,
+      enabled: true,
+      createdAt: Date.now(),
+    };
+    const res = await sound.addRule(rule);
+    if (res?.error) { setError(res.error); setSaving(false); return; }
+    setRules((prev) => [...prev, rule]);
+    setSelGift(null);
+    setSelSoundId(soundFiles[0]?.id ?? "");
+    setShowForm(false);
+    setSaving(false);
+  }
+
+  async function handleDelete(id: string): Promise<void> {
+    await (window as unknown as TikkeWindow).tikke?.sound?.deleteRule(id);
+    setRules((prev) => prev.filter((r) => r.id !== id));
+  }
+
+  async function handleToggle(id: string, enabled: boolean): Promise<void> {
+    await (window as unknown as TikkeWindow).tikke?.sound?.toggleRule(id, enabled);
+    setRules((prev) => prev.map((r) => r.id === id ? { ...r, enabled } : r));
+  }
+
+  const rowStyle: React.CSSProperties = {
+    display: "flex", alignItems: "center", gap: 10,
+    padding: "10px 14px", background: "var(--surface-2)",
+    border: "1px solid var(--border)", borderRadius: 8,
+  };
+
+  const inpStyle: React.CSSProperties = {
+    background: "var(--surface)", border: "1px solid var(--border)",
+    borderRadius: 5, padding: "6px 10px", color: "var(--text)", fontSize: 12, outline: "none",
+  };
+
+  if (loading) return <div style={{ padding: 40, textAlign: "center", color: "var(--text-muted)" }}>로딩 중...</div>;
+
+  return (
+    <div style={{ display: "flex", flexDirection: "column", flex: 1, overflow: "hidden" }}>
+      {/* 헤더 */}
+      <div style={{ padding: "10px 16px", borderBottom: "1px solid var(--border)", flexShrink: 0, display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+        <span style={{ fontSize: 12, color: "var(--text-muted)" }}>
+          선물 수신 시 지정한 사운드를 자동 재생합니다.
+        </span>
+        <button
+          onClick={() => { setShowForm((v) => !v); setError(null); }}
+          style={{ padding: "6px 14px", fontSize: 12, fontWeight: 700, borderRadius: 6, cursor: "pointer", background: "rgba(0,242,234,0.1)", border: "1px solid rgba(0,242,234,0.3)", color: "var(--primary)" }}
+        >
+          + 추가
+        </button>
+      </div>
+
+      <div style={{ flex: 1, overflowY: "auto", padding: 14, display: "flex", flexDirection: "column", gap: 8 }}>
+        {/* 추가 폼 */}
+        {showForm && (
+          <div style={{ padding: 14, background: "rgba(0,242,234,0.04)", border: "1px solid rgba(0,242,234,0.2)", borderRadius: 8, display: "flex", flexDirection: "column", gap: 10 }}>
+            <div style={{ fontSize: 12, fontWeight: 700, color: "var(--primary)" }}>선물 → 사운드 매핑 추가</div>
+
+            {error && <div style={{ fontSize: 11, color: "var(--secondary)", padding: "4px 8px", background: "rgba(255,0,80,0.08)", borderRadius: 5 }}>{error}</div>}
+
+            {soundFiles.length === 0 && (
+              <div style={{ fontSize: 12, color: "var(--secondary)" }}>먼저 사운드 라이브러리에서 사운드를 추가하세요.</div>
+            )}
+
+            {soundFiles.length > 0 && (
+              <>
+                {/* 선물 선택 */}
+                <div>
+                  <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 6 }}>1. 선물 선택</div>
+                  {selGift ? (
+                    <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "8px 10px", background: "var(--surface)", border: "1px solid rgba(0,242,234,0.3)", borderRadius: 7 }}>
+                      <img src={selGift.image} alt={selGift.name} style={{ width: 36, height: 36, objectFit: "contain" }} />
+                      <span style={{ fontSize: 13, fontWeight: 600, flex: 1 }}>{selGift.name}</span>
+                      <button onClick={() => setPickerOpen(true)} style={{ padding: "3px 10px", fontSize: 11, borderRadius: 5, cursor: "pointer", background: "var(--surface-2)", border: "1px solid var(--border)", color: "var(--text-muted)" }}>변경</button>
+                    </div>
+                  ) : (
+                    <button onClick={() => setPickerOpen(true)} style={{ padding: "8px 16px", width: "100%", fontSize: 12, fontWeight: 700, borderRadius: 7, cursor: "pointer", background: "rgba(255,0,80,0.08)", border: "1px dashed rgba(255,0,80,0.3)", color: "#FF0050" }}>
+                      🎁 선물 선택...
+                    </button>
+                  )}
+                </div>
+
+                {/* 사운드 선택 */}
+                <div>
+                  <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 6 }}>2. 사운드 선택</div>
+                  <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
+                    <select value={selSoundId} onChange={(e) => setSelSoundId(e.target.value)} style={{ ...inpStyle, flex: 1 }}>
+                      {soundFiles.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}
+                    </select>
+                    <button onClick={() => { const sound = (window as unknown as TikkeWindow).tikke?.sound; if (selSoundId) void sound?.playFile(selSoundId); }}
+                      title="미리 듣기"
+                      style={{ padding: "6px 10px", fontSize: 12, borderRadius: 5, cursor: "pointer", background: "rgba(0,242,234,0.1)", border: "1px solid rgba(0,242,234,0.25)", color: "var(--primary)" }}>▷</button>
+                  </div>
+                </div>
+
+                {/* 버튼 */}
+                <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
+                  <button onClick={() => { setShowForm(false); setSelGift(null); setError(null); }}
+                    style={{ padding: "6px 14px", background: "transparent", border: "1px solid var(--border)", borderRadius: 5, color: "var(--text-muted)", cursor: "pointer", fontSize: 12 }}>취소</button>
+                  <button onClick={() => void handleAdd()} disabled={!selGift || !selSoundId || saving}
+                    style={{ padding: "6px 14px", background: selGift && selSoundId ? "var(--primary)" : "rgba(0,242,234,0.15)", color: selGift && selSoundId ? "#000" : "rgba(0,242,234,0.4)", border: "none", borderRadius: 5, cursor: selGift && selSoundId ? "pointer" : "not-allowed", fontSize: 12, fontWeight: 700 }}>
+                    {saving ? "저장 중..." : "추가"}
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
+        )}
+
+        {/* 기존 매핑 목록 */}
+        {rules.length === 0 && !showForm ? (
+          <div style={{ padding: "40px 0", textAlign: "center", color: "var(--text-muted)", fontSize: 13 }}>
+            아직 선물 사운드가 없습니다.<br />
+            <span style={{ fontSize: 12 }}>위의 + 추가 버튼으로 선물마다 사운드를 지정하세요.</span>
+          </div>
+        ) : (
+          rules.map((rule) => {
+            const giftInfo = getGiftInfo(rule.condition.giftId);
+            const soundFile = soundFiles.find((f) => f.id === rule.soundId);
+            return (
+              <div key={rule.id} style={{ ...rowStyle, opacity: rule.enabled ? 1 : 0.45 }}>
+                {/* 선물 */}
+                {giftInfo ? (
+                  <>
+                    <img src={giftInfo.image} alt={giftInfo.name} style={{ width: 36, height: 36, objectFit: "contain", flexShrink: 0 }} onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = "none"; }} />
+                    <div style={{ minWidth: 0, flexShrink: 0 }}>
+                      <div style={{ fontSize: 12, fontWeight: 600, color: "var(--text)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", maxWidth: 120 }}>{giftInfo.name}</div>
+                      <div style={{ fontSize: 10, color: diamondColor(giftInfo.diamonds), fontWeight: 700 }}>◈ {giftInfo.diamonds.toLocaleString()}</div>
+                    </div>
+                  </>
+                ) : (
+                  <div style={{ fontSize: 12, color: "var(--text-muted)", flexShrink: 0 }}>
+                    {rule.condition.giftName ?? `giftId=${rule.condition.giftId ?? "?"}`}
+                  </div>
+                )}
+
+                {/* 화살표 */}
+                <span style={{ fontSize: 16, color: "var(--text-dim)", flexShrink: 0 }}>→</span>
+
+                {/* 사운드 */}
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ fontSize: 12, color: soundFile ? "var(--text)" : "var(--secondary)", fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                    🔊 {soundFile?.name ?? "(삭제된 파일)"}
+                  </div>
+                </div>
+
+                {/* 토글 */}
+                <button onClick={() => void handleToggle(rule.id, !rule.enabled)}
+                  style={{ padding: "4px 10px", fontSize: 11, fontWeight: 700, borderRadius: 5, cursor: "pointer", flexShrink: 0,
+                    background: rule.enabled ? "rgba(52,211,153,0.12)" : "rgba(255,255,255,0.05)",
+                    border: `1px solid ${rule.enabled ? "rgba(52,211,153,0.3)" : "var(--border)"}`,
+                    color: rule.enabled ? "#34D399" : "var(--text-muted)" }}>
+                  {rule.enabled ? "ON" : "OFF"}
+                </button>
+
+                {/* 삭제 */}
+                <button onClick={() => void handleDelete(rule.id)}
+                  style={{ padding: "4px 10px", fontSize: 12, borderRadius: 5, cursor: "pointer", flexShrink: 0, background: "rgba(255,0,80,0.08)", border: "1px solid rgba(255,0,80,0.2)", color: "var(--secondary)" }}>
+                  ✕
+                </button>
+              </div>
+            );
+          })
+        )}
+      </div>
+
+      {/* 선물 선택 모달 */}
+      {pickerOpen && (
+        <GiftPicker
+          onSelect={(id, name, image) => { setSelGift({ id, name, image }); setPickerOpen(false); }}
+          onClose={() => setPickerOpen(false)}
+        />
+      )}
     </div>
   );
 }
@@ -821,9 +1062,9 @@ function MenuBoardTab(): React.ReactElement {
 // ── 메인 컴포넌트 ─────────────────────────────────────────────────────────────
 
 export function GiftBrowser(): React.ReactElement {
-  const [tab, setTab] = useState<"list" | "board">("list");
+  const [tab, setTab] = useState<"list" | "sound" | "board">("list");
 
-  const tabBtn = (id: "list" | "board", label: string): React.ReactElement => (
+  const tabBtn = (id: "list" | "sound" | "board", label: string): React.ReactElement => (
     <button onClick={() => setTab(id)} style={{
       padding: "6px 16px", fontSize: 12, fontWeight: 700, borderRadius: 6, cursor: "pointer",
       background: tab === id ? "rgba(0,242,234,0.12)" : "transparent",
@@ -838,10 +1079,11 @@ export function GiftBrowser(): React.ReactElement {
       <div style={{ padding: "10px 16px 0", borderBottom: "1px solid var(--border)", flexShrink: 0, display: "flex", alignItems: "center", gap: 4 }}>
         <h1 style={{ fontSize: 15, fontWeight: 700, marginRight: 12 }}>선물 브라우저</h1>
         {tabBtn("list", "선물 목록")}
+        {tabBtn("sound", "🔊 선물 사운드")}
         {tabBtn("board", "🎛 메뉴판 설정")}
       </div>
 
-      {tab === "list" ? <GiftListTab /> : <MenuBoardTab />}
+      {tab === "list" ? <GiftListTab /> : tab === "sound" ? <GiftSoundTab /> : <MenuBoardTab />}
     </div>
   );
 }
