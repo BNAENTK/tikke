@@ -102,6 +102,7 @@
       boardEl.style.fontFamily = fontFamily || '"Malgun Gothic","Apple SD Gothic Neo",sans-serif';
       boardEl.innerHTML = '';
 
+      const textImgGap = typeof board.textImgGap === 'number' ? board.textImgGap : 4;
       const strokeW = typeof board.strokeWidth === 'number' ? board.strokeWidth : 0;
       const shadowB = typeof board.shadowBlur === 'number' ? board.shadowBlur : 0;
       const shadowC = board.shadowColor || '#000000';
@@ -129,8 +130,8 @@
             const fontSize = cell.fontSize || 13;
             div.innerHTML = imgUrl
               ? `<div class="cell-img-wrap"><img class="cell-img" src="${esc(imgUrl)}" width="${imgSize}" height="${imgSize}" /></div>
-                 <span class="cell-label" style="font-size:${fontSize}px;color:${esc(cell.textColor||'#fff')};${textEffect}">${esc(cell.title||'')}</span>`
-              : `<span class="cell-label" style="font-size:${fontSize}px;color:${esc(cell.textColor||'#fff')};${textEffect}">${esc(cell.title||'')}</span>`;
+                 <span class="cell-label" style="font-size:${fontSize}px;color:${esc(cell.textColor||'#fff')};padding-bottom:${textImgGap}px;${textEffect}">${esc(cell.title||'')}</span>`
+              : `<span class="cell-label" style="font-size:${fontSize}px;color:${esc(cell.textColor||'#fff')};padding-bottom:${textImgGap}px;${textEffect}">${esc(cell.title||'')}</span>`;
           }
           boardEl.appendChild(div);
         }
