@@ -9,12 +9,6 @@ import { gtaPost } from "../services/gta-bridge";
 import { pushSettingsToCloud, pullSettingsFromCloud } from "../services/cloud-sync";
 import { cloudOverlayService } from "../services/cloud-overlay";
 import { getSetting, setSetting, getAllSettings } from "../services/settings";
-import {
-  initCloudRelay, getRelayStatus,
-  testGift as relayTestGift, testChat as relayTestChat,
-  regenerateRoom, checkRelayConnection,
-  publishEvent as relayPublishEvent,
-} from "../services/cloud-relay-publisher";
 import { getDb } from "../services/db";
 import {
   signInWithGoogle,
@@ -470,16 +464,87 @@ export function registerIpcHandlers(
     }
   });
 
-  // ── Cloud Relay ──────────────────────────────────────────────────────────
-  ipcMain.handle("tikke:relay:init",   async () => { await initCloudRelay(); return getRelayStatus(); });
-  ipcMain.handle("tikke:relay:status", () => getRelayStatus());
-  ipcMain.handle("tikke:relay:testGift",   async () => relayTestGift());
-  ipcMain.handle("tikke:relay:testChat",   async () => relayTestChat());
-  ipcMain.handle("tikke:relay:regenerate", async () => regenerateRoom());
-  ipcMain.handle("tikke:relay:checkConnection", async () => checkRelayConnection());
-  ipcMain.handle("tikke:relay:publish", async (_e: IpcMainInvokeEvent, type: unknown, payload: unknown) =>
-    relayPublishEvent(String(type), payload),
-  );
+  // ── Cloud Relay (browserFetch 사용 — net.fetch 세션 필요) ─────────────────
+  const RELAY_ROOMS_PATH = "/api/relay/rooms";
+  const RELAY_PUBLISH_PATH = "/api/relay/publish";
+
+  async function relayCallWorker(method: string, path: string, token: string | null, body: unknown): Promise<{ ok: boolean; data?: unknown; error?: string }> {
+    const relayUrl = getSetting("cloudRelayUrl");
+    const url = relayUrl + path;
+    const headers: Record<string, string> = { "Content-Type": "application/json" };
+    if (token) headers["Authorization"] = `Bearer ${token}`;
+    try {
+      const res = await browserFetch(url, { method, headers, body: JSON.stringify(body ?? {}) });
+      const text = await res.text();
+      let data: unknown;
+      try { data = JSON.parse(text); } catch { data = text; }
+      if (!res.ok) return { ok: false, error: (data as { error?: string })?.error ?? `HTTP ${res.status}` };
+      return { ok: true, data };
+    } catch (e) { return { ok: false, error: String(e) }; }
+  }
+
+  ipcMain.handle("tikke:relay:init", async () => {
+    let roomId = getSetting("cloudRelayRoomId");
+    let writerToken = getSetting("cloudRelayWriterToken");
+    if (!roomId || !writerToken) {
+      const result = await relayCallWorker("POST", RELAY_ROOMS_PATH, null, {});
+      if (result.ok && result.data) {
+        const d = result.data as { roomId: string; writerToken: string };
+        roomId = d.roomId; writerToken = d.writerToken;
+        setSetting("cloudRelayRoomId", roomId);
+        setSetting("cloudRelayWriterToken", writerToken);
+        console.log("[relay] 새 roomId 생성:", roomId);
+      } else { console.error("[relay] 생성 실패:", result.error); }
+    }
+    return { relayUrl: getSetting("cloudRelayUrl"), roomId, hasToken: !!writerToken, lastSuccessAt: null, lastErrorAt: null, lastError: null, sending: false };
+  });
+
+  ipcMain.handle("tikke:relay:status", () => ({
+    relayUrl: getSetting("cloudRelayUrl"),
+    roomId: getSetting("cloudRelayRoomId"),
+    hasToken: !!getSetting("cloudRelayWriterToken"),
+    lastSuccessAt: null, lastErrorAt: null, lastError: null, sending: false,
+  }));
+
+  ipcMain.handle("tikke:relay:testGift", async () => {
+    const token = getSetting("cloudRelayWriterToken");
+    if (!token) return { ok: false, error: "writerToken 없음 — 초기화 필요" };
+    return relayCallWorker("POST", RELAY_PUBLISH_PATH, token, { type: "gift", payload: { nickname: "테스트 시청자", giftName: "장미", giftId: 5655, diamondCount: 1, repeatCount: 1, timestamp: Date.now() } });
+  });
+
+  ipcMain.handle("tikke:relay:testChat", async () => {
+    const token = getSetting("cloudRelayWriterToken");
+    if (!token) return { ok: false, error: "writerToken 없음 — 초기화 필요" };
+    return relayCallWorker("POST", RELAY_PUBLISH_PATH, token, { type: "chat", payload: { nickname: "테스트 시청자", message: "안녕하세요! 테스트 채팅입니다 🎉", timestamp: Date.now() } });
+  });
+
+  ipcMain.handle("tikke:relay:regenerate", async () => {
+    const oldToken = getSetting("cloudRelayWriterToken");
+    if (oldToken) { try { await relayCallWorker("DELETE", RELAY_ROOMS_PATH, oldToken, {}); } catch {} }
+    const result = await relayCallWorker("POST", RELAY_ROOMS_PATH, null, {});
+    if (result.ok && result.data) {
+      const d = result.data as { roomId: string; writerToken: string };
+      setSetting("cloudRelayRoomId", d.roomId);
+      setSetting("cloudRelayWriterToken", d.writerToken);
+      return { ok: true, roomId: d.roomId };
+    }
+    return { ok: false, error: (result as { error?: string }).error };
+  });
+
+  ipcMain.handle("tikke:relay:checkConnection", async () => {
+    const token = getSetting("cloudRelayWriterToken");
+    const roomId = getSetting("cloudRelayRoomId");
+    if (!token || !roomId) return { ok: false, error: "릴레이 미설정 — 초기화 필요" };
+    const result = await relayCallWorker("GET", `/api/relay/rooms/${roomId}/info`, token, null);
+    if (result.ok) return { ok: true, clientCount: (result.data as { clientCount?: number })?.clientCount ?? 0 };
+    return { ok: false, error: (result as { error?: string }).error };
+  });
+
+  ipcMain.handle("tikke:relay:publish", async (_e: IpcMainInvokeEvent, type: unknown, payload: unknown) => {
+    const token = getSetting("cloudRelayWriterToken");
+    if (!token) return { ok: false, error: "writerToken 없음" };
+    return relayCallWorker("POST", RELAY_PUBLISH_PATH, token, { type: String(type), payload, timestamp: Date.now() });
+  });
 
   // ── Minecraft RCON ────────────────────────────────────────────────────────
   ipcMain.handle("tikke:minecraft:test", async (_e: IpcMainInvokeEvent) => {

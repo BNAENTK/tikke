@@ -194,8 +194,7 @@ app.whenReady().then(async () => {
   // Restore persisted cloud overlay room key
   cloudOverlayService.init();
 
-  // Cloud Relay 초기화 (roomId/writerToken 없으면 자동 생성)
-  void initCloudRelay();
+
 
   // Restore session before creating window so renderer can call getSession()
   // synchronously on mount and receive the already-set session.

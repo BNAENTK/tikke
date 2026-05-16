@@ -1,6 +1,5 @@
 // 클라우드 릴레이 퍼블리셔 — TikTok LIVE 이벤트를 Cloudflare Worker로 전송
 // writerToken은 이 파일 내부에서만 사용. 오버레이 URL에 절대 포함하지 않음.
-import { net } from "electron";
 import { getSetting, setSetting } from "./settings";
 
 const WORKER_ROOMS_ENDPOINT = "/api/relay/rooms";
@@ -29,14 +28,18 @@ let _status: RelayStatus = {
 // ── 초기화 ─────────────────────────────────────────────────────────────────
 
 export async function initCloudRelay(): Promise<void> {
+  console.log("[relay] initCloudRelay 시작");
   const relayUrl = getSetting("cloudRelayUrl");
   let roomId = getSetting("cloudRelayRoomId");
   let writerToken = getSetting("cloudRelayWriterToken");
+  console.log("[relay] relayUrl:", relayUrl, "roomId:", roomId || "(없음)");
 
   // roomId/writerToken 없으면 Worker에서 자동 생성
   if (!roomId || !writerToken) {
     try {
-      const result = await callWorker("POST", `${relayUrl}${WORKER_ROOMS_ENDPOINT}`, null, null);
+      console.log("[relay] callWorker 호출...");
+      const result = await callWorker("POST", `${relayUrl}${WORKER_ROOMS_ENDPOINT}`, null, {});
+      console.log("[relay] callWorker 결과:", JSON.stringify(result).slice(0, 80));
       if (result.ok && result.data) {
         const data = result.data as { roomId: string; writerToken: string };
         roomId = data.roomId;
@@ -163,7 +166,7 @@ export async function regenerateRoom(): Promise<{ ok: boolean; roomId?: string; 
   }
 
   // 새 room 생성
-  const result = await callWorker("POST", `${relayUrl}${WORKER_ROOMS_ENDPOINT}`, null, null);
+  const result = await callWorker("POST", `${relayUrl}${WORKER_ROOMS_ENDPOINT}`, null, {});
   if (result.ok && result.data) {
     const data = result.data as { roomId: string; writerToken: string };
     setSetting("cloudRelayRoomId", data.roomId);
@@ -193,6 +196,7 @@ export async function checkRelayConnection(): Promise<{ ok: boolean; clientCount
 
 // ── HTTP 헬퍼 ─────────────────────────────────────────────────────────────
 
+// cloudOverlayService와 동일한 패턴 — bare fetch + 항상 JSON body
 async function callWorker(
   method: string,
   url: string,
@@ -204,21 +208,15 @@ async function callWorker(
     "User-Agent": "Tikke-Desktop/1.0",
   };
   if (token) headers["Authorization"] = `Bearer ${token}`;
+  const bodyStr = JSON.stringify(body ?? {});
 
   try {
-    const res = await net.fetch(url, {
-      method,
-      headers,
-      body: body != null ? JSON.stringify(body) : undefined,
-    });
-
+    const res = await fetch(url, { method, headers, body: bodyStr });
     const text = await res.text();
     let data: unknown;
     try { data = JSON.parse(text); } catch { data = text; }
-
     if (!res.ok) {
-      const msg = (data as { error?: string })?.error ?? `HTTP ${res.status}`;
-      return { ok: false, error: msg };
+      return { ok: false, error: (data as { error?: string })?.error ?? `HTTP ${res.status}` };
     }
     return { ok: true, data };
   } catch (e) {

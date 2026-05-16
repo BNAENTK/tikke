@@ -179,6 +179,17 @@ export function App(): React.ReactElement {
   useTTSEngine();
   useDbMeter();
 
+  // 앱 마운트 시 클라우드 릴레이 자동 초기화 (renderer IPC 컨텍스트에서 browserFetch 작동)
+  useEffect(() => {
+    const tikke = (window as unknown as { tikke?: { relay?: { init: () => Promise<unknown> } } }).tikke;
+    if (tikke?.relay?.init) {
+      void tikke.relay.init().then((s) => {
+        const status = s as { roomId?: string } | null;
+        if (status?.roomId) console.log("[relay] 자동 초기화 완료:", status.roomId);
+      }).catch(() => {});
+    }
+  }, []);
+
   const mergeGiftImages = useGiftImageStore((s) => s.merge);
   useEffect(() => {
     const tikke = (window as unknown as { tikke?: { live?: { onGiftImages?: (cb: (map: Record<number, string>) => void) => () => void } } }).tikke;
