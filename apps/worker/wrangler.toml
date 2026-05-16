@@ -10,13 +10,6 @@ binding = "TIKKE_SETTINGS"
 id = "2157131587074eafbade50f7ce12f8af"
 preview_id = "c4a7022104614e5a8068ba542a0ba60f"
 
-# KV namespace for relay writerToken → roomId mapping
-# create with: wrangler kv namespace create TIKKE_RELAY_TOKENS
-[[kv_namespaces]]
-binding = "TIKKE_RELAY_TOKENS"
-id = "ab90d3a90e1a46208f91d120e8b7c41b"
-preview_id = "2d8b12ece6e845cabe9e9c1752d9b824"
-
 # Durable Objects for stateful WebSocket overlay rooms
 [[durable_objects.bindings]]
 name = "TIKKE_OVERLAY"

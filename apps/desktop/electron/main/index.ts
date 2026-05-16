@@ -15,7 +15,6 @@ import { overlayRulesService } from "../services/overlay-rules-service";
 import { commandService } from "../services/command-service";
 import { initUpdater, checkForUpdates } from "../services/updater";
 import { cloudOverlayService } from "../services/cloud-overlay";
-import { initCloudRelay } from "../services/cloud-relay-publisher";
 import { getSetting } from "../services/settings";
 import { initTelegram } from "../services/telegram";
 import { initMinecraft } from "../services/minecraft";
@@ -193,8 +192,6 @@ app.whenReady().then(async () => {
 
   // Restore persisted cloud overlay room key
   cloudOverlayService.init();
-
-
 
   // Restore session before creating window so renderer can call getSession()
   // synchronously on mount and receive the already-set session.

@@ -7,7 +7,6 @@ export interface AuthUser {
 export interface Env {
   TIKKE_SETTINGS: KVNamespace;
   TIKKE_OVERLAY: DurableObjectNamespace;
-  TIKKE_RELAY_TOKENS: KVNamespace; // writerToken → roomId 매핑
   SUPABASE_URL: string;
   SUPABASE_ANON_KEY: string;
   TIKKE_APP_VERSION: string;

@@ -229,15 +229,6 @@ contextBridge.exposeInMainWorld("tikke", {
     pull: (): Promise<{ ok: boolean; error?: string; count?: number }> =>
       ipcRenderer.invoke("tikke:cloud:pull"),
   },
-  relay: {
-    init:            (): Promise<unknown>  => ipcRenderer.invoke("tikke:relay:init"),
-    status:          (): Promise<unknown>  => ipcRenderer.invoke("tikke:relay:status"),
-    testGift:        (): Promise<{ ok: boolean; error?: string }> => ipcRenderer.invoke("tikke:relay:testGift"),
-    testChat:        (): Promise<{ ok: boolean; error?: string }> => ipcRenderer.invoke("tikke:relay:testChat"),
-    regenerate:      (): Promise<{ ok: boolean; roomId?: string; error?: string }> => ipcRenderer.invoke("tikke:relay:regenerate"),
-    checkConnection: (): Promise<{ ok: boolean; clientCount?: number; error?: string }> => ipcRenderer.invoke("tikke:relay:checkConnection"),
-    publish:         (type: string, payload: unknown): Promise<{ ok: boolean; error?: string }> => ipcRenderer.invoke("tikke:relay:publish", type, payload),
-  },
   clipboard: {
     write: (text: string): Promise<void> =>
       ipcRenderer.invoke("tikke:clipboard:write", text),

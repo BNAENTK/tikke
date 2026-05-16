@@ -121,12 +121,6 @@ export interface AppSettings {
   gtaOnSubscribe: boolean;
   gtaGiftMinDiamonds: number;
   menuBoardData: string;
-
-  // Cloud Relay (TikTok LIVE Studio 호환 오버레이)
-  cloudRelayUrl: string;
-  cloudRelayRoomId: string;
-  cloudRelayWriterToken: string; // 앱 내부 전용 — 절대 URL에 포함 금지
-
   // MVP 전용 TTS
   ttsMvpProvider: string;
   ttsMvpVoiceName: string;
@@ -233,11 +227,6 @@ const DEFAULTS: AppSettings = {
   gtaOnSubscribe: true,
   gtaGiftMinDiamonds: 0,
   menuBoardData: "",
-
-  cloudRelayUrl: "https://tikke-worker.logoros11.workers.dev",
-  cloudRelayRoomId: "",
-  cloudRelayWriterToken: "",
-
   ttsMvpProvider: "",
   ttsMvpVoiceName: "",
   ttsMvpTiktokVoiceId: "kr_002",
