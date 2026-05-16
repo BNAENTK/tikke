@@ -133,10 +133,11 @@
             const imgSize = imgPx;
             const fontSize = cell.fontSize || 13;
 
+            const labelStyle = `position:absolute;bottom:${textImgGap}px;left:0;right:0;font-size:${fontSize}px;color:${esc(cell.textColor||'#fff')};${textEffect}`;
             div.innerHTML = imgUrl
               ? `<div class="cell-img-wrap"><img class="cell-img" src="${esc(imgUrl)}" width="${imgSize}" height="${imgSize}" /></div>
-                 <span class="cell-label" style="font-size:${fontSize}px;color:${esc(cell.textColor||'#fff')};padding-bottom:${textImgGap}px;${textEffect}">${esc(cell.title||'')}</span>`
-              : `<span class="cell-label" style="font-size:${fontSize}px;color:${esc(cell.textColor||'#fff')};padding-bottom:${textImgGap}px;${textEffect}">${esc(cell.title||'')}</span>`;
+                 <span class="cell-label" style="${labelStyle}">${esc(cell.title||'')}</span>`
+              : `<span class="cell-label" style="${labelStyle}">${esc(cell.title||'')}</span>`;
           }
 
           boardEl.appendChild(div);
