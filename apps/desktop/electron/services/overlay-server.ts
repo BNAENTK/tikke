@@ -118,7 +118,9 @@ class OverlayServer {
       res.writeHead(200, {
         "Content-Type": mime,
         "Access-Control-Allow-Origin": "*",
-        "Cache-Control": "no-cache",
+        "Cache-Control": "no-cache, no-store, must-revalidate",
+        "Pragma": "no-cache",
+        "Expires": "0",
       });
       res.end(readFileSync(filePath));
     });
