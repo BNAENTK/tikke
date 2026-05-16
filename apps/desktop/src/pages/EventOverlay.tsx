@@ -180,13 +180,16 @@ export function EventOverlay(): React.ReactElement {
   }
 
   function sendTest(cardId: string, action: TestAction): void {
+    // 항상 WS + 클라우드 릴레이 → TikTok LIVE Studio 오버레이도 동기화
+    const tikke = (window as unknown as TikkeWindow).tikke;
+    void tikke?.overlay?.send(action.send);
+
+    // 앱 내 preview iframe에도 postMessage
     const iframe = iframeRefs.current[cardId];
     if (previewing === cardId && iframe?.contentWindow) {
-      // preview 열려있고 iframe 로드 완료 → 즉시 postMessage
       iframe.contentWindow.postMessage(action.send, "*");
       return;
     }
-    // preview 닫혀있거나 iframe 미로드 → preview 열고 onLoad 후 실행 예약
     pendingActionRef.current[cardId] = action;
     setPreviewing(cardId);
   }
