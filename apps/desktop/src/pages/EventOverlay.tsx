@@ -46,6 +46,9 @@ const OVERLAYS: OverlayCard[] = [
     description: "실시간 채팅 메시지를 OBS 화면에 표시.",
     path: "/overlay/chat",
     tags: ["채팅"],
+    testActions: [
+      { label: "채팅 전송", color: "#00F2EA", send: { type: "chat", payload: { user: { nickname: "테스터", uniqueId: "tester" }, message: "안녕하세요! 테스트 채팅입니다 💬", type: "chat", id: "tc1", timestamp: 1000000 } } },
+    ],
   },
   {
     id: "gift",
@@ -53,6 +56,9 @@ const OVERLAYS: OverlayCard[] = [
     description: "선물 수신 시 팝업 알림 표시.",
     path: "/overlay/gift",
     tags: ["선물"],
+    testActions: [
+      { label: "선물 표시", color: "#FF0050", send: { type: "gift", payload: { user: { nickname: "테스터", uniqueId: "tester" }, giftName: "장미", repeatCount: 10, diamondCount: 1, type: "gift", id: "tg1", timestamp: 1000000 } } },
+    ],
   },
   {
     id: "marquee",
@@ -80,6 +86,9 @@ const OVERLAYS: OverlayCard[] = [
     description: "STT로 실시간 음성 인식 후 번역 자막 표시.",
     path: "/overlay/translation",
     tags: ["번역", "자막"],
+    testActions: [
+      { label: "자막 표시", color: "#34D399", send: { type: "translation", payload: { subtitle: { original: "안녕하세요 테스트입니다", translations: { en: "Hello, this is a test." } } } } },
+    ],
   },
   {
     id: "menu-board",
@@ -87,6 +96,17 @@ const OVERLAYS: OverlayCard[] = [
     description: "선물 수신 시 해당 셀 하이라이트되는 인터랙티브 그리드.",
     path: "/overlay/menu-board",
     tags: ["선물", "게임"],
+    testActions: [
+      { label: "보드 표시", color: "#A78BFA", send: { type: "menu_board_sync", payload: { rows: 2, cols: 3, cellSize: 100, cells: [
+        { row: 0, col: 0, title: "선물 1", giftId: 1, backgroundColor: "rgba(255,0,80,0.35)", textColor: "#fff", fontSize: 13 },
+        { row: 0, col: 1, title: "선물 2", giftId: 2, backgroundColor: "rgba(0,242,234,0.35)", textColor: "#fff", fontSize: 13 },
+        { row: 0, col: 2, title: "선물 3", giftId: 3, backgroundColor: "rgba(167,139,250,0.35)", textColor: "#fff", fontSize: 13 },
+        { row: 1, col: 0, title: "선물 4", giftId: 4, backgroundColor: "rgba(251,191,36,0.35)", textColor: "#fff", fontSize: 13 },
+        { row: 1, col: 1, title: "선물 5", giftId: 5, backgroundColor: "rgba(52,211,153,0.35)", textColor: "#fff", fontSize: 13 },
+        { row: 1, col: 2, title: "선물 6", giftId: 6, backgroundColor: "rgba(96,165,250,0.35)", textColor: "#fff", fontSize: 13 },
+      ] } } },
+      { label: "셀 하이라이트", color: "#FBBF24", send: { type: "gift", payload: { giftId: 1 } } },
+    ],
   },
   {
     id: "timer",
@@ -94,6 +114,9 @@ const OVERLAYS: OverlayCard[] = [
     description: "카운트다운/스톱워치 오버레이.",
     path: "/overlay/timer",
     tags: ["유틸"],
+    testActions: [
+      { label: "60초 카운트다운", color: "#FBBF24", send: { type: "timer_sync", payload: { mode: "countdown", targetMs: 60000, elapsedMs: 0, isRunning: true, color: "#00F2EA", fontSize: 80, bgOpacity: 0, bgColor: "#000000", align: "center", showMs: false } } },
+    ],
   },
 ];
 
@@ -109,6 +132,8 @@ export function EventOverlay(): React.ReactElement {
   const [copied, setCopied] = useState<string | null>(null);
   const [previewing, setPreviewing] = useState<string | null>(null);
   const iframeRefs = useRef<Record<string, HTMLIFrameElement | null>>({});
+  // pendingAction: preview 열리는 중일 때 onLoad 후 실행할 액션 저장
+  const pendingActionRef = useRef<Record<string, TestAction | null>>({});
 
   useEffect(() => {
     const tikke = (window as unknown as TikkeWindow).tikke;
@@ -155,16 +180,15 @@ export function EventOverlay(): React.ReactElement {
   }
 
   function sendTest(cardId: string, action: TestAction): void {
-    // iframe contentWindow에 직접 호출 (test mode는 WS 미연결)
     const iframe = iframeRefs.current[cardId];
-    const cw = iframe?.contentWindow as (Window & { triggerSpin?: (o: unknown) => void }) | null;
-    if (cw?.triggerSpin) {
-      cw.triggerSpin({});
+    if (previewing === cardId && iframe?.contentWindow) {
+      // preview 열려있고 iframe 로드 완료 → 즉시 postMessage
+      iframe.contentWindow.postMessage(action.send, "*");
       return;
     }
-    // fallback: WS 브로드캐스트
-    const tikke = (window as unknown as TikkeWindow).tikke;
-    void tikke?.overlay?.send(action.send);
+    // preview 닫혀있거나 iframe 미로드 → preview 열고 onLoad 후 실행 예약
+    pendingActionRef.current[cardId] = action;
+    setPreviewing(cardId);
   }
 
   const inputStyle: React.CSSProperties = {
@@ -222,6 +246,14 @@ export function EventOverlay(): React.ReactElement {
                     src={previewUrl(card)}
                     style={{ width: "100%", height: "100%", border: "none", background: "transparent" }}
                     title={card.name}
+                    onLoad={() => {
+                      const pending = pendingActionRef.current[card.id];
+                      if (!pending) return;
+                      pendingActionRef.current[card.id] = null;
+                      const cw = iframeRefs.current[card.id]?.contentWindow;
+                      // 300ms: inline script 초기화 완료 대기
+                      if (cw) setTimeout(() => cw.postMessage(pending.send, "*"), 300);
+                    }}
                   />
                 ) : (
                   <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 8, color: "var(--text-muted)" }}>

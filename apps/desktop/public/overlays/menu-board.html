@@ -185,6 +185,25 @@
     }
 
     connectWS();
+
+    window.addEventListener('message', function(e) {
+      try {
+        const msg = typeof e.data === 'string' ? JSON.parse(e.data) : e.data;
+        if (!msg) return;
+        if (msg.type === 'menu_board_sync' && msg.payload) {
+          board = msg.payload;
+          renderBoard();
+        } else if (msg.type === 'gift' && msg.payload) {
+          const giftId = msg.payload.giftId;
+          if (giftId != null && board?.cells?.some(function(c) { return c.giftId === giftId; })) {
+            activateGift(giftId);
+          }
+        } else if (msg.type === 'clear') {
+          board = null;
+          renderBoard();
+        }
+      } catch {}
+    });
   </script>
 </body>
 </html>

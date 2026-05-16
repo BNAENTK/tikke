@@ -94,6 +94,13 @@ function connect() {
   ws.onerror = () => ws.close();
 }
 connect();
+
+window.addEventListener('message', function(e) {
+  try {
+    const msg = typeof e.data === 'string' ? JSON.parse(e.data) : e.data;
+    if (msg) handleMessage(msg);
+  } catch {}
+});
 </script>
 </body>
 </html>

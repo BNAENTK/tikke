@@ -6,6 +6,8 @@
   <style>
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
     html, body { background: transparent !important; overflow: hidden; width: 100vw; height: 100vh; }
+    #_tb{position:fixed;bottom:6px;right:6px;display:flex;align-items:center;gap:4px;background:rgba(0,0,0,0.55);border:1px solid rgba(255,255,255,0.1);border-radius:99px;padding:3px 8px 3px 6px;font-family:sans-serif;font-size:9px;font-weight:700;color:rgba(255,255,255,0.55);pointer-events:none;transition:opacity 0.5s}
+    #_tb._h{opacity:0}#_td{width:6px;height:6px;border-radius:50%;background:#FF0050;flex-shrink:0;transition:background 0.3s}#_td._on{background:#34D399}
     #wrap {
       position: fixed; inset: 0;
       display: flex; align-items: center; justify-content: center;
@@ -31,6 +33,7 @@
   </style>
 </head>
 <body>
+  <div id="_tb"><div id="_td"></div>TIKKE</div>
   <div id="wrap">
     <div id="timer-box">
       <div id="time">00:00</div>
@@ -117,6 +120,10 @@
       else if (msg.type === 'clear') { state = null; if(timeEl) timeEl.textContent = ''; }
     }
 
+    const _tb=document.getElementById('_tb'),_td=document.getElementById('_td');
+    let _ht;
+    function _setConn(ok){_td.classList.toggle('_on',ok);_tb.classList.remove('_h');clearTimeout(_ht);if(ok)_ht=setTimeout(()=>_tb.classList.add('_h'),5000);}
+
     // 로컬 WS — 앱과 같은 기기
     function connectLocal() {
       const lws = new WebSocket('ws://localhost:18182');
@@ -133,8 +140,8 @@
       const room=new URLSearchParams(location.search).get('room')||'';
       if(!room){retryTimer=setTimeout(connect,3000);return;}
       try { ws = new WebSocket('wss://tikke-worker.logoros11.workers.dev/overlay/rooms/'+room+'/ws'); } catch { retryTimer = setTimeout(connect, 3000); return; }
-      ws.onopen = () => { setInterval(()=>{try{ws.send("ping");}catch{}},25000); };
-      ws.onclose = () => { retryTimer = setTimeout(connect, 2000); };
+      ws.onopen = () => { _setConn(true); setInterval(()=>{try{ws.send("ping");}catch{}},25000); };
+      ws.onclose = () => { _setConn(false); retryTimer = setTimeout(connect, 2000); };
       ws.onerror = () => ws.close();
       ws.onmessage = (e) => {
         try {

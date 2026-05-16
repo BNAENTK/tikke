@@ -499,6 +499,25 @@
       document.getElementById("editPanel").classList.remove("open");
     };
 
+    // ── postMessage (미리보기 모드) ─────────────────────────────────────────
+    window.addEventListener("message", function (e) {
+      try {
+        const msg = typeof e.data === "string" ? JSON.parse(e.data) : e.data;
+        if (!msg || msg.type !== "slotmachine") return;
+        if (Array.isArray(msg.slotItems) && msg.slotItems.length > 0) {
+          ITEMS = msg.slotItems;
+          buildReel();
+        }
+        if (msg.title) document.getElementById("slotTitle").textContent = "🎰 " + msg.title;
+        window.triggerSpin({
+          itemIndex:      msg.itemIndex,
+          spinDurationMs: msg.spinDurationMs,
+          showMs:         msg.showMs,
+          highlight:      msg.highlight !== false,
+        });
+      } catch (err) { console.error("[slot] postMessage error:", err); }
+    });
+
     // ── WebSocket (OBS 모드) ───────────────────────────────────────────────
     // ?room=KEY → 클라우드 Durable Object WS, 없으면 로컬 WS
     const ROOM_KEY = params.get("room");

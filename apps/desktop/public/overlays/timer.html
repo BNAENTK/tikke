@@ -129,6 +129,15 @@
       };
     }
     connect();
+
+    window.addEventListener('message', function(e) {
+      try {
+        const msg = typeof e.data === 'string' ? JSON.parse(e.data) : e.data;
+        if (!msg) return;
+        if (msg.type === 'timer_sync' && msg.payload) applyState(msg.payload);
+        else if (msg.type === 'clear') { state = null; if (timeEl) timeEl.textContent = ''; }
+      } catch {}
+    });
   </script>
 </body>
 </html>

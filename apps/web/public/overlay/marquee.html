@@ -6,6 +6,8 @@
 <style>
 *{margin:0;padding:0;box-sizing:border-box}
 html,body{background:transparent;overflow:hidden;width:100%;height:100%;font-family:'Segoe UI',sans-serif}
+#_tb{position:fixed;bottom:6px;right:6px;display:flex;align-items:center;gap:4px;background:rgba(0,0,0,0.55);border:1px solid rgba(255,255,255,0.1);border-radius:99px;padding:3px 8px 3px 6px;font-family:sans-serif;font-size:9px;font-weight:700;color:rgba(255,255,255,0.55);pointer-events:none;transition:opacity 0.5s}
+#_tb._h{opacity:0}#_td{width:6px;height:6px;border-radius:50%;background:#FF0050;flex-shrink:0;transition:background 0.3s}#_td._on{background:#34D399}
 #marquee-wrap{position:fixed;bottom:0;left:0;right:0;overflow:hidden;height:48px;display:flex;align-items:center}
 #marquee-track{display:flex;white-space:nowrap;will-change:transform}
 .marquee-item{font-size:20px;font-weight:700;color:#fff;text-shadow:0 1px 4px rgba(0,0,0,.8);padding:0 60px}
@@ -13,6 +15,7 @@ html,body{background:transparent;overflow:hidden;width:100%;height:100%;font-fam
 </head>
 <body>
 <div id="marquee-wrap"><div id="marquee-track"></div></div>
+<div id="_tb"><div id="_td"></div>TIKKE</div>
 <script>
 const params=new URLSearchParams(location.search);
 const room=params.get('room')||'';
@@ -23,15 +26,19 @@ const WORKER='wss://tikke-worker.logoros11.workers.dev';
 const track=document.getElementById('marquee-track');
 let anim,texts=[],pos=0;
 
+const _tb=document.getElementById('_tb'),_td=document.getElementById('_td');
+let _ht;
+function _setConn(ok){_td.classList.toggle('_on',ok);_tb.classList.remove('_h');clearTimeout(_ht);if(ok)_ht=setTimeout(()=>_tb.classList.add('_h'),5000);}
+
 let pingTimer;
 function connect(){
   if(!room)return;
   const ws=new WebSocket(`${WORKER}/overlay/rooms/${room}/ws`);
-  ws.onopen=()=>{clearInterval(pingTimer);pingTimer=setInterval(()=>{if(ws.readyState===1)ws.send('{"type":"ping"}')},25000);};
+  ws.onopen=()=>{_setConn(true);clearInterval(pingTimer);pingTimer=setInterval(()=>{if(ws.readyState===1)ws.send('{"type":"ping"}')},25000);};
   ws.onmessage=e=>{
     try{const d=JSON.parse(e.data);if(d.type==='events')d.events.forEach(handleEvent)}catch{}
   };
-  ws.onclose=()=>{clearInterval(pingTimer);setTimeout(connect,3000)};
+  ws.onclose=()=>{_setConn(false);clearInterval(pingTimer);setTimeout(connect,3000)};
   ws.onerror=()=>ws.close();
 }
 

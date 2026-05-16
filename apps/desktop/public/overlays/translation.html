@@ -384,6 +384,24 @@
     }
 
     connectWS();
+
+    window.addEventListener('message', function(e) {
+      try {
+        const msg = typeof e.data === 'string' ? JSON.parse(e.data) : e.data;
+        if (!msg) return;
+        if (msg.type === 'translation_config' && (msg.style || msg.payload)) {
+          style = Object.assign({}, style, msg.style || msg.payload);
+          applyTextAlign();
+        } else if (msg.type === 'translation' && msg.payload) {
+          const sub = msg.payload.subtitle;
+          if (msg.payload.style) style = Object.assign({}, style, msg.payload.style);
+          showSubtitle(sub && sub.original, sub && sub.translations);
+        } else if (msg.type === 'clear') {
+          clearSubtitles();
+        }
+      } catch {}
+    });
+
     if (STT_ENABLED && AUTO_START) { setTimeout(startRecognition, 800); }
     if (!STT_ENABLED) {
       document.getElementById('start-btn').classList.add('hidden');
