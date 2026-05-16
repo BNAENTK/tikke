@@ -18,7 +18,11 @@ type CutoffResponse = Record<string, LeagueCutoffData>;
 
 type TikkeWindow = {
   tikke?: {
-    league?: { cutoffs: () => Promise<{ data?: unknown; error?: string }> };
+    league?: {
+      cutoffs: () => Promise<{ data?: unknown; error?: string }>;
+      userTier: (username: string) => Promise<{ classType?: number; error?: string }>;
+    };
+    live?: { getStatus: () => Promise<{ status: string; username: string | null }> };
   };
 };
 
@@ -132,7 +136,7 @@ function ScoreCell({
   );
 }
 
-function LeagueGroup({ group, data }: { group: TierGroup; data: CutoffResponse }): React.ReactElement {
+function LeagueGroup({ group, data, myClassType }: { group: TierGroup; data: CutoffResponse; myClassType: number | null }): React.ReactElement {
   const colCount = group.cols.length + 1; // +1 for tier badge
   const gridCols = `70px ${group.cols.map(() => "1fr").join(" ")}`;
 
@@ -170,6 +174,7 @@ function LeagueGroup({ group, data }: { group: TierGroup; data: CutoffResponse }
           if (!entry) return null;
           const { today, yesterday, yesterdaySameTime } = entry;
           const tierId = today[0]?.league_tier_id ?? String(ct);
+          const isMyLeague = myClassType === ct;
 
           return (
             <div
@@ -179,6 +184,11 @@ function LeagueGroup({ group, data }: { group: TierGroup; data: CutoffResponse }
                 padding: "10px 14px", gap: 8, alignItems: "start",
                 borderBottom: idx < group.classTypes.length - 1
                   ? "1px solid var(--border)" : "none",
+                ...(isMyLeague ? {
+                  outline: "2px solid #FF0050",
+                  outlineOffset: "-2px",
+                  background: "rgba(255,0,80,0.06)",
+                } : {}),
               }}
             >
               {/* 리그 배지 */}
@@ -215,31 +225,74 @@ export function LeagueCutoffs(): React.ReactElement {
   const [data, setData] = useState<CutoffResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [tempWarn, setTempWarn] = useState<string | null>(null);
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
+  const [myClassType, setMyClassType] = useState<number | null>(null);
+  const [connectedUsername, setConnectedUsername] = useState<string | null>(null);
+  const retryTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const fetchData = useCallback(async (): Promise<void> => {
+  const fetchData = useCallback(async (isRetry = false): Promise<void> => {
     const tikke = (window as unknown as TikkeWindow).tikke;
     if (!tikke?.league?.cutoffs) {
       setError("API 사용 불가"); setLoading(false); return;
     }
     try {
       const result = await tikke.league.cutoffs();
-      if (result.error) { setError(result.error); return; }
+      if (result.error) {
+        const is403 = result.error.includes("403") || result.error.includes("Access denied");
+        if (is403 && data) {
+          // 기존 데이터 유지 — 작은 경고만 표시, 60초 후 자동 재시도
+          setTempWarn("일시적 접근 제한 (자동 재시도 중...)");
+          if (!isRetry) {
+            retryTimerRef.current = setTimeout(() => void fetchData(true), 60_000);
+          }
+        } else {
+          setError(result.error);
+        }
+        return;
+      }
       setData(result.data as CutoffResponse);
       setLastUpdated(new Date());
       setError(null);
+      setTempWarn(null);
     } catch (e) {
-      setError(String(e));
+      if (data) { setTempWarn("일시적 오류 — 다음 갱신 시 재시도"); }
+      else { setError(String(e)); }
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [data]);
 
   useEffect(() => {
     void fetchData();
     const t = setInterval(() => void fetchData(), 5 * 60 * 1000);
-    return () => clearInterval(t);
+    return () => {
+      clearInterval(t);
+      if (retryTimerRef.current) clearTimeout(retryTimerRef.current);
+    };
   }, [fetchData]);
+
+  // 연결 계정 감지 → tikdo.kr에서 리그 tier 조회
+  useEffect(() => {
+    const tikke = (window as unknown as TikkeWindow).tikke;
+    if (!tikke?.live?.getStatus) return;
+
+    async function detectLeague(): Promise<void> {
+      const status = await tikke!.live!.getStatus();
+      const username = status.username;
+      if (!username) { setConnectedUsername(null); return; }
+      setConnectedUsername(username);
+
+      if (!tikke!.league?.userTier) return;
+      const result = await tikke!.league!.userTier(username);
+      if (result.classType != null) setMyClassType(result.classType);
+    }
+
+    void detectLeague();
+    // 연결 상태 변화 감지: 30초마다 체크
+    const t = setInterval(() => void detectLeague(), 30_000);
+    return () => clearInterval(t);
+  }, []);
 
   const fmtTime = (d: Date): string =>
     d.toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
@@ -297,6 +350,11 @@ export function LeagueCutoffs(): React.ReactElement {
         </div>
       </div>
 
+      {tempWarn && (
+        <div style={{ padding: "6px 12px", background: "rgba(251,191,36,0.06)", border: "1px solid rgba(251,191,36,0.2)", borderRadius: 6, fontSize: 11, color: "#FBBF24" }}>
+          ⚠ {tempWarn}
+        </div>
+      )}
       {error && (
         <div style={{ padding: "10px 14px", background: "rgba(255,0,80,0.08)", border: "1px solid rgba(255,0,80,0.2)", borderRadius: 8, fontSize: 13, color: "#f87171" }}>
           오류: {error}
@@ -309,8 +367,34 @@ export function LeagueCutoffs(): React.ReactElement {
         </div>
       )}
 
+      {/* 내 리그 선택 */}
+      <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 12px", background: "var(--surface)", border: "1px solid var(--border)", borderRadius: 8 }}>
+        <span style={{ fontSize: 12, color: "var(--text-muted)", flexShrink: 0 }}>내 리그</span>
+        {connectedUsername && (
+          <span style={{ fontSize: 11, color: "var(--primary)", fontFamily: "monospace" }}>@{connectedUsername}</span>
+        )}
+        <select
+          value={myClassType ?? ""}
+          onChange={(e) => setMyClassType(e.target.value ? Number(e.target.value) : null)}
+          style={{ background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: 5, padding: "3px 8px", color: "var(--text)", fontSize: 12, outline: "none" }}
+        >
+          <option value="">선택 안 함</option>
+          {TIER_GROUPS.map((g) => (
+            <optgroup key={g.name} label={g.name}>
+              {g.classTypes.map((ct) => {
+                const tierId = data ? (data[String(ct)]?.today[0]?.league_tier_id ?? String(ct)) : String(ct);
+                return <option key={ct} value={ct}>{tierId}</option>;
+              })}
+            </optgroup>
+          ))}
+        </select>
+        {myClassType && (
+          <button onClick={() => setMyClassType(null)} style={{ background: "none", border: "none", color: "var(--text-muted)", cursor: "pointer", fontSize: 12 }}>✕</button>
+        )}
+      </div>
+
       {data && TIER_GROUPS.map((group) => (
-        <LeagueGroup key={group.name} group={group} data={data} />
+        <LeagueGroup key={group.name} group={group} data={data} myClassType={myClassType} />
       ))}
 
       <div style={{ fontSize: 11, color: "var(--text-muted)", textAlign: "center", paddingBottom: 8 }}>

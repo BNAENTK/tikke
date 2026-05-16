@@ -1,6 +1,6 @@
 import { create } from "zustand";
 
-export type TTSProvider = "webspeech" | "tiktok" | "naver" | "edge" | "google-cloud";
+export type TTSProvider = "webspeech" | "tiktok" | "edge";
 
 // MVP 사용자별 개별 TTS 설정
 export interface MvpUser {
@@ -9,8 +9,6 @@ export interface MvpUser {
   voiceName: string;
   edgeVoiceName: string;
   tiktokVoiceId: string;
-  naverSpeaker: string;
-  googleCloudVoice: string;
   rate: number;
   pitch: number;
   volume: number;
@@ -20,9 +18,7 @@ export const DEFAULT_MVP_USER: Omit<MvpUser, "uniqueId"> = {
   provider: "",
   voiceName: "",
   edgeVoiceName: "ko-KR-SunHiNeural",
-  tiktokVoiceId: "kr_002",
-  naverSpeaker: "nara",
-  googleCloudVoice: "ko-KR-Wavenet-A",
+  tiktokVoiceId: "gspeech:ko-KR:female",
   rate: 1.0,
   pitch: 1.0,
   volume: 1.0,
@@ -39,14 +35,14 @@ export interface TTSConfig {
   // TikTok TTS
   tiktokSessionId: string;
   tiktokVoiceId: string;
-  // Naver CLOVA Voice
-  naverClientId: string;
-  naverClientSecret: string;
-  naverSpeaker: string;
   // Microsoft Edge TTS
   edgeVoiceName: string;
-  // Google Cloud TTS
-  googleCloudVoice: string;
+  // Google Speech API v2
+  googleSpeechV2Key: string;
+  googleSpeechV2Lang: string;
+  googleSpeechV2Gender: "female" | "male";
+  googleSpeechV2Speed: number;
+  googleSpeechV2Pitch: number;
   // Common
   readUsername: boolean;
   eventChat: boolean;
@@ -89,12 +85,13 @@ export const TTS_CONFIG_DEFAULTS: TTSConfig = {
   pitch: 1.0,
   volume: 1.0,
   tiktokSessionId: "",
-  tiktokVoiceId: "kr_002",
-  naverClientId: "",
-  naverClientSecret: "",
-  naverSpeaker: "nara",
+  tiktokVoiceId: "gspeech:ko-KR:female",
   edgeVoiceName: "ko-KR-SunHiNeural",
-  googleCloudVoice: "ko-KR-Wavenet-A",
+  googleSpeechV2Key: "",
+  googleSpeechV2Lang: "ko-KR",
+  googleSpeechV2Gender: "female",
+  googleSpeechV2Speed: 0.50,
+  googleSpeechV2Pitch: 0.50,
   readUsername: true,
   eventChat: true,
   eventGift: true,

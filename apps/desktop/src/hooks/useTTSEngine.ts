@@ -17,11 +17,12 @@ type TikkeWindow = {
         text: string;
         tiktokSessionId?: string;
         tiktokVoiceId?: string;
-        naverClientId?: string;
-        naverClientSecret?: string;
-        naverSpeaker?: string;
         edgeVoiceName?: string;
-        googleCloudVoice?: string;
+        googleSpeechV2Key?: string;
+        googleSpeechV2Lang?: string;
+        googleSpeechV2Gender?: string;
+        googleSpeechV2Speed?: number;
+        googleSpeechV2Pitch?: number;
       }) => Promise<{ audioBase64?: string; audioUrl?: string; useWebSpeech?: boolean; wsVoiceName?: string; error?: string }>;
     };
   };
@@ -253,9 +254,7 @@ export function useTTSEngine(): void {
           provider: mvpUser.provider as TTSConfig["provider"],
           voiceName: mvpUser.voiceName || cfg.voiceName,
           tiktokVoiceId: mvpUser.tiktokVoiceId || cfg.tiktokVoiceId,
-          naverSpeaker: mvpUser.naverSpeaker || cfg.naverSpeaker,
           edgeVoiceName: mvpUser.edgeVoiceName || cfg.edgeVoiceName,
-          googleCloudVoice: mvpUser.googleCloudVoice || cfg.googleCloudVoice,
           rate: mvpUser.rate ?? cfg.rate,
           pitch: mvpUser.pitch ?? cfg.pitch,
           volume: mvpUser.volume ?? cfg.volume,
@@ -339,10 +338,7 @@ export function useTTSEngine(): void {
         pitch: Number(all["ttsPitch"] ?? 1.0),
         volume: Number(all["ttsVolume"] ?? 1.0),
         tiktokSessionId: String(all["ttsTiktokSessionId"] ?? ""),
-        tiktokVoiceId: String(all["ttsTiktokVoiceId"] ?? "kr_002"),
-        naverClientId: String(all["ttsNaverClientId"] ?? ""),
-        naverClientSecret: String(all["ttsNaverClientSecret"] ?? ""),
-        naverSpeaker: String(all["ttsNaverSpeaker"] ?? "nara"),
+        tiktokVoiceId: String(all["ttsTiktokVoiceId"] ?? "gspeech:ko-KR:female"),
         readUsername: Boolean(all["ttsReadUsername"] ?? true),
         eventChat: Boolean(all["ttsEventChat"] ?? true),
         eventGift: Boolean(all["ttsEventGift"] ?? true),
@@ -363,7 +359,11 @@ export function useTTSEngine(): void {
         topGiftersTopN: Number(all["ttsTopGiftersTopN"] ?? 3),
         allowMvpUsers: Boolean(all["ttsAllowMvpUsers"] ?? false),
         edgeVoiceName: String(all["ttsEdgeVoiceName"] ?? "ko-KR-SunHiNeural"),
-        googleCloudVoice: String(all["ttsGoogleCloudVoice"] ?? "ko-KR-Wavenet-A"),
+        googleSpeechV2Key: String(all["ttsGoogleSpeechV2Key"] ?? ""),
+        googleSpeechV2Lang: String(all["ttsGoogleSpeechV2Lang"] ?? "ko-KR"),
+        googleSpeechV2Gender: (String(all["ttsGoogleSpeechV2Gender"] ?? "female")) as "female" | "male",
+        googleSpeechV2Speed: Number(all["ttsGoogleSpeechV2Speed"] ?? 0.50),
+        googleSpeechV2Pitch: Number(all["ttsGoogleSpeechV2Pitch"] ?? 0.50),
         mvpUsers: (() => {
           try { return JSON.parse(String(all["ttsMvpUsers"] ?? "[]")) as import("../stores/ttsStore").MvpUser[]; }
           catch { return []; }
@@ -481,11 +481,12 @@ async function speakExternal(
     text,
     tiktokSessionId: cfg.tiktokSessionId,
     tiktokVoiceId: cfg.tiktokVoiceId,
-    naverClientId: cfg.naverClientId,
-    naverClientSecret: cfg.naverClientSecret,
-    naverSpeaker: cfg.naverSpeaker,
     edgeVoiceName: cfg.edgeVoiceName,
-    googleCloudVoice: cfg.googleCloudVoice,
+    googleSpeechV2Key: cfg.googleSpeechV2Key,
+    googleSpeechV2Lang: cfg.googleSpeechV2Lang,
+    googleSpeechV2Gender: cfg.googleSpeechV2Gender,
+    googleSpeechV2Speed: cfg.googleSpeechV2Speed,
+    googleSpeechV2Pitch: cfg.googleSpeechV2Pitch,
   });
 
   // useWebSpeech: google_female 또는 webspeech:* — Web Speech API로 재생

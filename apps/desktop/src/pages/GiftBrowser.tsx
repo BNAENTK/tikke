@@ -248,12 +248,14 @@ function GiftPicker({ onSelect, onClose }: GiftPickerProps): React.ReactElement 
 }
 
 function MenuBoardTab(): React.ReactElement {
-  const { boards, activeId, activatedCells, addBoard, updateBoard, removeBoard, setActive, getActive, upsertCell, removeCell, applyColorToAll, applyFontSizeToAll, swapCells } = useMenuBoardStore();
+  const { boards, activeId, activatedCells, addBoard, updateBoard, removeBoard, setActive, getActive, upsertCell, removeCell, applyColorToAll, applyFontSizeToAll, applyFontWeightToAll, swapCells } = useMenuBoardStore();
   const [dragSrc, setDragSrc] = useState<{ row: number; col: number } | null>(null);
   const [pickerCell, setPickerCell] = useState<{ row: number; col: number } | null>(null);
   const [bulkBgColor, setBulkBgColor] = useState("#1E293B");
   const [bulkTextColor, setBulkTextColor] = useState("#FFFFFF");
   const [bulkFontSize, setBulkFontSize] = useState(14);
+  const [bulkFontWeight, setBulkFontWeight] = useState(700);
+  const [bulkThickness, setBulkThickness] = useState(7);
   const [editCell, setEditCell] = useState<MenuCell | null>(null);
   const [overlayUrl, setOverlayUrl] = useState("");
   const [copyStatus, setCopyStatus] = useState<"idle" | "copied">("idle");
@@ -575,6 +577,26 @@ function MenuBoardTab(): React.ReactElement {
               <button onClick={() => applyFontSizeToAll(board.id, bulkFontSize)}
                 style={{ padding: "3px 9px", fontSize: 11, fontWeight: 700, borderRadius: 4, cursor: "pointer", background: "rgba(0,242,234,0.1)", border: "1px solid rgba(0,242,234,0.3)", color: "var(--primary)" }}>적용</button>
             </div>
+            <div style={{ display: "flex", alignItems: "center", gap: 5 }}>
+              <span style={{ fontSize: 11, color: "var(--text-muted)" }}>두께</span>
+              <input type="range" min={1} max={20} step={1} value={bulkThickness}
+                onChange={(e) => {
+                  const lv = Number(e.target.value);
+                  setBulkThickness(lv);
+                  const fw = Math.min(900, lv * 100);
+                  const sw = Math.max(0, lv - 9);
+                  applyFontWeightToAll(board.id, fw);
+                  updateBoard({ ...board, strokeWidth: sw });
+                }}
+                style={{ width: 70, accentColor: "var(--primary)" }} />
+              <span style={{ fontSize: 11, color: "var(--text-dim)", minWidth: 28 }}>{bulkThickness}</span>
+              <button onClick={() => {
+                const fw = Math.min(900, bulkThickness * 100);
+                const sw = Math.max(0, bulkThickness - 9);
+                applyFontWeightToAll(board.id, fw);
+                updateBoard({ ...board, strokeWidth: sw });
+              }} style={{ padding: "3px 9px", fontSize: 11, fontWeight: 700, borderRadius: 4, cursor: "pointer", background: "rgba(0,242,234,0.1)", border: "1px solid rgba(0,242,234,0.3)", color: "var(--primary)" }}>적용</button>
+            </div>
           </div>
 
           {/* 텍스트 스타일 — 외곽선·그림자 */}
@@ -675,7 +697,7 @@ function MenuBoardTab(): React.ReactElement {
                         pointerEvents: "none",
                       }}>
                         <span style={{
-                          fontSize: Math.min(cell.fontSize, board.cellSize * 0.12),
+                          fontSize: cell.fontSize,
                           fontWeight: cell.fontWeight,
                           color: cell.textColor,
                           fontFamily: board.fontFamily,
@@ -683,6 +705,8 @@ function MenuBoardTab(): React.ReactElement {
                           overflow: "hidden", wordBreak: "break-all",
                           whiteSpace: "pre-line",
                           display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical",
+                          ...(board.strokeWidth ? { WebkitTextStroke: `${board.strokeWidth}px ${board.shadowColor ?? "#000000"}` } : {}),
+                          ...(board.shadowBlur ? { textShadow: `0 0 ${board.shadowBlur}px ${board.shadowColor ?? "#000000"}` } : {}),
                         }}>
                           {cell.title}
                         </span>
@@ -752,6 +776,22 @@ function MenuBoardTab(): React.ReactElement {
               <input type="range" min={4} max={60} value={editCell.fontSize} onChange={(e) => setEditCell({ ...editCell, fontSize: Number(e.target.value) })}
                 style={{ flex: 1, accentColor: "var(--primary)" }} />
               <span style={{ fontSize: 11, color: "var(--text-dim)", minWidth: 28 }}>{editCell.fontSize}px</span>
+            </div>
+            <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+              <span style={{ fontSize: 11, color: "var(--text-muted)", minWidth: 48 }}>두께</span>
+              <input type="range" min={1} max={20} step={1}
+                value={Math.min(20, editCell.fontWeight > 900 ? 20 : Math.round(editCell.fontWeight / 100) + Math.max(0, board.strokeWidth ?? 0))}
+                onChange={(e) => {
+                  const lv = Number(e.target.value);
+                  const fw = Math.min(900, lv * 100);
+                  const sw = Math.max(0, lv - 9);
+                  setEditCell({ ...editCell, fontWeight: fw });
+                  updateBoard({ ...board, strokeWidth: sw });
+                }}
+                style={{ flex: 1, accentColor: "var(--primary)" }} />
+              <span style={{ fontSize: 11, color: "var(--text-dim)", minWidth: 28 }}>
+                {Math.min(20, Math.round(editCell.fontWeight / 100) + Math.max(0, board.strokeWidth ?? 0))}
+              </span>
             </div>
 
             <div style={{ display: "flex", gap: 8, marginTop: 4 }}>

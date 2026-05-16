@@ -156,8 +156,8 @@ export function EventFeed(): React.ReactElement {
             <span style={{ fontSize: 12 }}>이벤트 대기 중...</span>
           </div>
         ) : (
-          events.map((event, idx) => (
-            <EventRow key={event.id} event={event} isNew={idx === events.length - 1} />
+          events.filter((e) => e.type !== "roomUser").map((event, idx, arr) => (
+            <EventRow key={event.id} event={event} isNew={idx === arr.length - 1} />
           ))
         )}
         <div ref={bottomRef} />

@@ -3,8 +3,22 @@ import { useEventStore } from "../stores/eventStore";
 import type { TikkeEvent } from "@tikke/shared";
 
 const EVENT_TYPES = [
-  "all", "chat", "gift", "like", "follow", "member", "share", "subscribe", "roomUser", "streamEnd",
+  "all", "chat", "gift", "like", "follow", "member", "share", "subscribe", "streamEnd",
 ] as const;
+
+const TYPE_LABEL: Record<string, string> = {
+  all: "전체",
+  chat: "채팅",
+  gift: "선물",
+  like: "좋아요",
+  follow: "팔로우",
+  member: "입장",
+  share: "공유",
+  subscribe: "구독",
+  streamEnd: "방송종료",
+  command: "명령어",
+  system: "시스템",
+};
 
 const TYPE_COLOR: Record<string, string> = {
   all: "#00F2EA",
@@ -59,6 +73,7 @@ export function EventLog(): React.ReactElement {
     .slice()
     .reverse()
     .filter((e) => {
+      if (e.type === "roomUser") return false;
       if (filter !== "all" && e.type !== filter) return false;
       if (search) {
         const q = search.toLowerCase();
@@ -137,7 +152,7 @@ export function EventLog(): React.ReactElement {
                   transition: "all 0.1s",
                 }}
               >
-                {type === "all" ? "전체" : type}
+                {TYPE_LABEL[type] ?? type}
               </button>
             );
           })}
@@ -186,7 +201,7 @@ function EventRow({ event }: { event: TikkeEvent }): React.ReactElement {
           textAlign: "center",
         }}
       >
-        {event.type}
+        {TYPE_LABEL[event.type] ?? event.type}
       </span>
       <span style={{ flexShrink: 0, color: "var(--text-muted)", fontSize: 11, minWidth: 68 }}>
         {formatTime(event.timestamp)}

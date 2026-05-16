@@ -206,6 +206,8 @@ contextBridge.exposeInMainWorld("tikke", {
   league: {
     cutoffs: (): Promise<{ data?: unknown; error?: string }> =>
       ipcRenderer.invoke("tikke:league:cutoffs"),
+    userTier: (username: string): Promise<{ classType?: number; error?: string }> =>
+      ipcRenderer.invoke("tikke:league:userTier", username),
   },
   openExternal: (url: string): Promise<void> =>
     ipcRenderer.invoke("tikke:shell:openExternal", url),

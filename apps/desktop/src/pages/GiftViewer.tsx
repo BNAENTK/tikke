@@ -2,7 +2,7 @@ import React, { useState } from "react";
 import { useEventStore } from "../stores/eventStore";
 import { useGiftImageStore } from "../stores/giftImageStore";
 import type { GiftEvent } from "@tikke/shared";
-import { TIKTOK_GIFT_IMAGES } from "../data/tiktokGiftImages";
+import { TIKTOK_GIFTS } from "../data/tiktokGifts";
 
 function formatTime(ts: number): string {
   const d = new Date(ts);
@@ -137,9 +137,7 @@ export function GiftViewer(): React.ReactElement {
                 <div style={{
                   width: 36, height: 36,
                   borderRadius: 8,
-                  background: isLarge
-                    ? "linear-gradient(135deg, #FF0050, #FF6B00)"
-                    : "linear-gradient(135deg, var(--primary), var(--secondary))",
+                  background: "transparent",
                   flexShrink: 0,
                   display: "flex", alignItems: "center", justifyContent: "center",
                   fontSize: 18,
@@ -150,7 +148,7 @@ export function GiftViewer(): React.ReactElement {
                     const imgUrl =
                       (raw?.giftPictureUrl as string | undefined) ??
                       (e.giftId != null ? runtimeImages.get(e.giftId) : undefined) ??
-                      (e.giftId != null ? TIKTOK_GIFT_IMAGES.get(e.giftId) : undefined);
+                      (e.giftId != null ? TIKTOK_GIFTS.find((g) => g.id === e.giftId)?.image : undefined);
                     return imgUrl ? (
                       <img
                         src={imgUrl}
@@ -165,7 +163,7 @@ export function GiftViewer(): React.ReactElement {
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 3 }}>
                     <span style={{ fontSize: 13, fontWeight: 700, color: "var(--text)" }}>
-                      {e.giftName ?? `Gift #${e.giftId ?? "?"}`}
+                      {(e.giftId != null ? TIKTOK_GIFTS.find((g) => g.id === e.giftId)?.name : undefined) ?? e.giftName ?? `Gift #${e.giftId ?? "?"}`}
                     </span>
                     {(e.repeatCount ?? 1) > 1 && (
                       <span style={{

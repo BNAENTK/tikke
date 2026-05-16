@@ -24,9 +24,6 @@ const CONFIG_KEY_MAP: Record<keyof TTSConfig, string> = {
   volume: "ttsVolume",
   tiktokSessionId: "ttsTiktokSessionId",
   tiktokVoiceId: "ttsTiktokVoiceId",
-  naverClientId: "ttsNaverClientId",
-  naverClientSecret: "ttsNaverClientSecret",
-  naverSpeaker: "ttsNaverSpeaker",
   readUsername: "ttsReadUsername",
   eventChat: "ttsEventChat",
   eventGift: "ttsEventGift",
@@ -48,10 +45,25 @@ const CONFIG_KEY_MAP: Record<keyof TTSConfig, string> = {
   allowMvpUsers: "ttsAllowMvpUsers",
   mvpUsers: "ttsMvpUsers",
   edgeVoiceName: "ttsEdgeVoiceName",
-  googleCloudVoice: "ttsGoogleCloudVoice",
+  googleSpeechV2Key: "ttsGoogleSpeechV2Key",
+  googleSpeechV2Lang: "ttsGoogleSpeechV2Lang",
+  googleSpeechV2Gender: "ttsGoogleSpeechV2Gender",
+  googleSpeechV2Speed: "ttsGoogleSpeechV2Speed",
+  googleSpeechV2Pitch: "ttsGoogleSpeechV2Pitch",
 };
 
 const TIKTOK_VOICES: { group: string; voices: { value: string; label: string }[] }[] = [
+  {
+    group: "Google Speech API v2",
+    voices: [
+      { value: "gspeech:ko-KR:female", label: "한국어 여성" },
+      { value: "gspeech:ko-KR:male",   label: "한국어 남성" },
+      { value: "gspeech:en-US:female", label: "English (US) Female" },
+      { value: "gspeech:en-US:male",   label: "English (US) Male" },
+      { value: "gspeech:ja-JP:female", label: "日本語 Female" },
+      { value: "gspeech:zh-CN:female", label: "中文 Female" },
+    ],
+  },
   {
     group: "Google TTS",
     voices: [
@@ -200,21 +212,6 @@ const EDGE_VOICES: { group: string; voices: { value: string; label: string }[] }
   },
 ];
 
-const GOOGLE_CLOUD_VOICES: { group: string; voices: { value: string; label: string }[] }[] = [
-  {
-    group: "한국어",
-    voices: [
-      { value: "ko-KR-Wavenet-A", label: "Wavenet-A — 여성" },
-      { value: "ko-KR-Wavenet-B", label: "Wavenet-B — 여성 2" },
-      { value: "ko-KR-Wavenet-C", label: "Wavenet-C — 남성" },
-      { value: "ko-KR-Wavenet-D", label: "Wavenet-D — 남성 2" },
-      { value: "ko-KR-Neural2-A", label: "Neural2-A — 여성" },
-      { value: "ko-KR-Neural2-B", label: "Neural2-B — 여성 2" },
-      { value: "ko-KR-Neural2-C", label: "Neural2-C — 남성" },
-      { value: "ko-KR-Neural2-D", label: "Neural2-D — 여성 3" },
-    ],
-  },
-];
 
 async function playBase64Audio(base64: string, volume: number, rate: number, pitch: number): Promise<void> {
   const binary = atob(base64);
@@ -265,11 +262,7 @@ function MvpTestButton({ mvpUser, testText, config }: { mvpUser: MvpUser; testTe
           text: testText,
           tiktokSessionId: config.tiktokSessionId,
           tiktokVoiceId: mvpUser.tiktokVoiceId || config.tiktokVoiceId,
-          naverClientId: config.naverClientId,
-          naverClientSecret: config.naverClientSecret,
-          naverSpeaker: mvpUser.naverSpeaker || config.naverSpeaker,
           edgeVoiceName: mvpUser.edgeVoiceName || config.edgeVoiceName,
-          googleCloudVoice: mvpUser.googleCloudVoice || config.googleCloudVoice,
         });
         if (result.error) { setErr(result.error); return; }
         if (result.audioBase64) await playBase64Audio(result.audioBase64, mvpUser.volume, mvpUser.rate, mvpUser.pitch);
@@ -559,11 +552,12 @@ export function TTSSettings(): React.ReactElement {
         text: testText,
         tiktokSessionId: config.tiktokSessionId,
         tiktokVoiceId: config.tiktokVoiceId,
-        naverClientId: config.naverClientId,
-        naverClientSecret: config.naverClientSecret,
-        naverSpeaker: config.naverSpeaker,
         edgeVoiceName: config.edgeVoiceName,
-        googleCloudVoice: config.googleCloudVoice,
+        googleSpeechV2Key: config.googleSpeechV2Key,
+        googleSpeechV2Lang: config.googleSpeechV2Lang,
+        googleSpeechV2Gender: config.googleSpeechV2Gender,
+        googleSpeechV2Speed: config.googleSpeechV2Speed,
+        googleSpeechV2Pitch: config.googleSpeechV2Pitch,
       });
       if (result.error) { setTestError(result.error); return; }
       if (result.useWebSpeech) {
@@ -722,9 +716,7 @@ export function TTSSettings(): React.ReactElement {
           >
             <option value="webspeech">🌐 웹 브라우저 (Web Speech API)</option>
             <option value="tiktok">🎵 TikTok TTS (틱톡 내장 음성)</option>
-            <option value="naver">🟢 네이버 CLOVA Voice</option>
             <option value="edge">🔵 Microsoft Edge TTS (Neural, 무료)</option>
-            <option value="google-cloud">🔴 Google Cloud TTS</option>
           </select>
         </div>
 
@@ -756,7 +748,6 @@ export function TTSSettings(): React.ReactElement {
           <TikTokLoginPanel config={config} update={update} inputStyle={inputStyle} webSpeechVoices={voices} />
         )}
 
-        {/* Naver CLOVA Voice */}
         {/* Microsoft Edge TTS */}
         {config.provider === "edge" && (
           <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
@@ -780,76 +771,7 @@ export function TTSSettings(): React.ReactElement {
           </div>
         )}
 
-        {/* Google Cloud TTS */}
-        {config.provider === "google-cloud" && (
-          <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-            <div>
-              <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>음성 선택</div>
-              <select
-                value={config.googleCloudVoice || "ko-KR-Wavenet-A"}
-                onChange={(e) => { setConfig({ googleCloudVoice: e.target.value }); void update("googleCloudVoice", e.target.value); }}
-                style={{ ...inputStyle, width: "100%" }}
-              >
-                {GOOGLE_CLOUD_VOICES.map((g) => (
-                  <optgroup key={g.group} label={g.group}>
-                    {g.voices.map((v) => <option key={v.value} value={v.value}>{v.label}</option>)}
-                  </optgroup>
-                ))}
-              </select>
-            </div>
-          </div>
-        )}
 
-        {config.provider === "naver" && (
-          <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-            <div style={{ fontSize: 12, color: "var(--text-muted)", lineHeight: 1.6, padding: "8px 10px", background: "rgba(0,242,234,0.05)", borderRadius: 6, border: "1px solid rgba(0,242,234,0.15)" }}>
-              네이버 클라우드 플랫폼 → CLOVA Voice API에서 Client ID와 Client Secret을 발급받아 입력하세요.
-            </div>
-            <div>
-              <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>Client ID</div>
-              <input type="text" value={config.naverClientId} placeholder="네이버 Client ID"
-                onChange={(e) => setConfig({ naverClientId: e.target.value })}
-                onBlur={(e) => void update("naverClientId", e.target.value)}
-                style={{ ...inputStyle, width: "100%" }} />
-            </div>
-            <div>
-              <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>Client Secret</div>
-              <input type="password" value={config.naverClientSecret} placeholder="네이버 Client Secret"
-                onChange={(e) => setConfig({ naverClientSecret: e.target.value })}
-                onBlur={(e) => void update("naverClientSecret", e.target.value)}
-                style={{ ...inputStyle, width: "100%" }} />
-            </div>
-            <div>
-              <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>음성 (Speaker)</div>
-              <select value={config.naverSpeaker}
-                onChange={(e) => { setConfig({ naverSpeaker: e.target.value }); void update("naverSpeaker", e.target.value); }}
-                style={{ ...inputStyle, width: "100%" }}>
-                <optgroup label="한국어 여성">
-                  <option value="nara">nara — 나라 (기본)</option>
-                  <option value="njihyun">njihyun — 지현</option>
-                  <option value="nnarae">nnarae — 나래</option>
-                  <option value="njiyun">njiyun — 지윤</option>
-                  <option value="nsoyeon">nsoyeon — 소연 (감성)</option>
-                  <option value="nsunhee">nsunhee — 순희 (어른)</option>
-                  <option value="nkyunglee">nkyunglee — 경리</option>
-                  <option value="nsujin">nsujin — 수진</option>
-                  <option value="njooah">njooah — 주아</option>
-                  <option value="napple">napple — 애플</option>
-                  <option value="nara_call">nara_call — 나라 (상담원)</option>
-                </optgroup>
-                <optgroup label="한국어 남성">
-                  <option value="nminsang">nminsang — 민상</option>
-                  <option value="ntaejin">ntaejin — 태진</option>
-                  <option value="ndonghyun">ndonghyun — 동현</option>
-                </optgroup>
-                <optgroup label="한국어 어린이">
-                  <option value="nmamman">nmamman — 맘만</option>
-                  <option value="nhajun">nhajun — 하준</option>
-                </optgroup>
-              </select>
-            </div>
-          </div>
-        )}
       </div>
 
       <SliderRow
@@ -997,9 +919,9 @@ export function TTSSettings(): React.ReactElement {
                         <select value={mvpUser.provider} onChange={(e) => updateMvpUser(mvpUser.uniqueId, { provider: e.target.value as TTSProvider | "" })} style={{ ...inputStyle, width: "100%" }}>
                           <option value="">기본 엔진 사용</option>
                           <option value="edge">🔵 Microsoft Edge TTS</option>
+                          <option value="google-translate">🌐 Google Translate TTS</option>
                           <option value="google-cloud">🔴 Google Cloud TTS</option>
                           <option value="tiktok">🎵 TikTok TTS</option>
-                          <option value="naver">🟢 네이버 CLOVA Voice</option>
                           <option value="webspeech">🌐 Web Speech API</option>
                         </select>
                       </div>
@@ -1017,18 +939,6 @@ export function TTSSettings(): React.ReactElement {
                           </select>
                         </div>
                       )}
-                      {mvpUser.provider === "google-cloud" && (
-                        <div>
-                          <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>음성</div>
-                          <select value={mvpUser.googleCloudVoice || "ko-KR-Wavenet-A"} onChange={(e) => updateMvpUser(mvpUser.uniqueId, { googleCloudVoice: e.target.value })} style={{ ...inputStyle, width: "100%" }}>
-                            {GOOGLE_CLOUD_VOICES.map((g) => (
-                              <optgroup key={g.group} label={g.group}>
-                                {g.voices.map((v) => <option key={v.value} value={v.value}>{v.label}</option>)}
-                              </optgroup>
-                            ))}
-                          </select>
-                        </div>
-                      )}
                       {mvpUser.provider === "tiktok" && (
                         <div>
                           <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>음성</div>
@@ -1038,23 +948,6 @@ export function TTSSettings(): React.ReactElement {
                                 {g.voices.map((v) => <option key={v.value} value={v.value}>{v.label}</option>)}
                               </optgroup>
                             ))}
-                          </select>
-                        </div>
-                      )}
-                      {mvpUser.provider === "naver" && (
-                        <div>
-                          <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>음성 (Speaker)</div>
-                          <select value={mvpUser.naverSpeaker || "nara"} onChange={(e) => updateMvpUser(mvpUser.uniqueId, { naverSpeaker: e.target.value })} style={{ ...inputStyle, width: "100%" }}>
-                            <optgroup label="한국어 여성">
-                              <option value="nara">nara — 나라</option>
-                              <option value="njihyun">njihyun — 지현</option>
-                              <option value="nnarae">nnarae — 나래</option>
-                              <option value="njiyun">njiyun — 지윤</option>
-                            </optgroup>
-                            <optgroup label="한국어 남성">
-                              <option value="nminsang">nminsang — 민상</option>
-                              <option value="ntaejin">ntaejin — 태진</option>
-                            </optgroup>
                           </select>
                         </div>
                       )}

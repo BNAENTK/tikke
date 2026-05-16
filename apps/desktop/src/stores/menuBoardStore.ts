@@ -89,6 +89,7 @@ interface MenuBoardStore {
   activateGift: (giftId: number) => void;
   applyColorToAll: (boardId: string, field: "backgroundColor" | "textColor", color: string) => void;
   applyFontSizeToAll: (boardId: string, fontSize: number) => void;
+  applyFontWeightToAll: (boardId: string, fontWeight: number) => void;
   swapCells: (boardId: string, src: { row: number; col: number }, dst: { row: number; col: number }) => void;
 }
 
@@ -189,6 +190,17 @@ export const useMenuBoardStore = create<MenuBoardStore>((set, get) => ({
         b.id !== boardId ? b : {
           ...b,
           cells: b.cells.map((c) => ({ ...c, fontSize })),
+          updatedAt: new Date().toISOString(),
+        }
+      ),
+    })),
+
+  applyFontWeightToAll: (boardId, fontWeight) =>
+    set((s) => ({
+      boards: s.boards.map((b) =>
+        b.id !== boardId ? b : {
+          ...b,
+          cells: b.cells.map((c) => ({ ...c, fontWeight })),
           updatedAt: new Date().toISOString(),
         }
       ),

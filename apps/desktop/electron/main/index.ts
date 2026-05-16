@@ -151,6 +151,7 @@ function setupEventPipeline(): void {
 }
 
 function enqueueEvent(event: TikkeEvent): void {
+  if (event.type === "roomUser") return;
   eventQueue.enqueue(event);
 }
 
