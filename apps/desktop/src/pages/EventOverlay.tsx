@@ -1,5 +1,5 @@
-// 이벤트 오버레이 갤러리 — 미리보기 + URL 복사 + 테스트
-import React, { useState, useEffect, useRef } from "react";
+// 이벤트 오버레이 갤러리 — 미리보기 + URL 복사 + 테스트 + 설정
+import React, { useState, useEffect, useRef, useCallback } from "react";
 
 type TikkeWindow = {
   tikke?: {
@@ -9,6 +9,10 @@ type TikkeWindow = {
     };
     cloudOverlay?: { getUrls: () => Promise<Record<string, string>> };
     clipboard?: { write: (text: string) => Promise<void> };
+    settings?: {
+      getAll: () => Promise<Record<string, unknown>>;
+      set: (key: string, value: unknown) => Promise<void>;
+    };
   };
 };
 
@@ -16,8 +20,8 @@ interface OverlayCard {
   id: string;
   name: string;
   description: string;
-  path: string;           // /overlay/xxx
-  testQuery?: string;     // ?test=true 등
+  path: string;
+  testQuery?: string;
   tags: string[];
   testActions?: TestAction[];
 }
@@ -27,6 +31,17 @@ interface TestAction {
   color: string;
   send: unknown;
 }
+
+// 오버레이별 duration 설정 키 + 기본값
+const DURATION_CONFIG: Record<string, { key: string; label: string; default: number }> = {
+  chat:      { key: "overlayChatDurationMs",      label: "표시 시간 (0=자동 유지)", default: 0    },
+  gift:      { key: "overlayGiftDurationMs",       label: "팝업 유지 시간",          default: 6000 },
+  marquee:   { key: "overlayMarqueeDurationMs",    label: "자막 지속 시간",          default: 8000 },
+  fireworks: { key: "overlayFireworksDurationMs",  label: "불꽃 지속 시간",          default: 3000 },
+};
+
+// 미리보기 없이 카드만 표시할 오버레이
+const NO_PREVIEW = new Set(["chat", "translation", "menu-board", "timer"]);
 
 const OVERLAYS: OverlayCard[] = [
   {
@@ -38,16 +53,6 @@ const OVERLAYS: OverlayCard[] = [
     tags: ["선물", "게임", "인터랙티브"],
     testActions: [
       { label: "스핀", color: "#FF0050", send: { type: "slotmachine" } },
-    ],
-  },
-  {
-    id: "chat",
-    name: "💬 채팅 오버레이",
-    description: "실시간 채팅 메시지를 OBS 화면에 표시.",
-    path: "/overlay/chat",
-    tags: ["채팅"],
-    testActions: [
-      { label: "채팅 전송", color: "#00F2EA", send: { type: "chat", payload: { user: { nickname: "테스터", uniqueId: "tester" }, message: "안녕하세요! 테스트 채팅입니다 💬", type: "chat", id: "tc1", timestamp: 1000000 } } },
     ],
   },
   {
@@ -78,6 +83,16 @@ const OVERLAYS: OverlayCard[] = [
     tags: ["효과"],
     testActions: [
       { label: "불꽃 발사", color: "#FB923C", send: { type: "fireworks", intensity: 5, durationMs: 4000 } },
+    ],
+  },
+  {
+    id: "chat",
+    name: "💬 채팅 오버레이",
+    description: "실시간 채팅 메시지를 OBS 화면에 표시.",
+    path: "/overlay/chat",
+    tags: ["채팅"],
+    testActions: [
+      { label: "채팅 전송", color: "#00F2EA", send: { type: "chat", payload: { user: { nickname: "테스터", uniqueId: "tester" }, message: "안녕하세요! 테스트 채팅입니다 💬", type: "chat", id: "tc1", timestamp: 1000000 } } },
     ],
   },
   {
@@ -126,19 +141,40 @@ const TAG_COLOR: Record<string, string> = {
   자막: "#34D399", 인터랙티브: "#FBBF24", 유틸: "#94A3B8",
 };
 
+// 슬롯머신 항목 파싱 ("라벨 (가중치)" 형식)
+function parseSlotItems(raw: string): Array<{ label: string; weight: number }> {
+  return raw.split("\n").map(s => s.trim()).filter(Boolean).map(line => {
+    const wMatch = line.match(/\((\d+)\)\s*$/);
+    const weight = wMatch ? parseInt(wMatch[1]) : 10;
+    const label = line.replace(/\s*\(\d+\)\s*$/, "").trim();
+    return { label, weight };
+  });
+}
+
 export function EventOverlay(): React.ReactElement {
   const [cloudUrls, setCloudUrls] = useState<Record<string, string>>({});
   const [httpPort, setHttpPort] = useState(18181);
   const [copied, setCopied] = useState<string | null>(null);
   const [previewing, setPreviewing] = useState<string | null>(null);
+  const [settingsOpen, setSettingsOpen] = useState<string | null>(null);
+  const [config, setConfig] = useState<Record<string, unknown>>({});
+  const [savedKey, setSavedKey] = useState<string | null>(null);
   const iframeRefs = useRef<Record<string, HTMLIFrameElement | null>>({});
-  // pendingAction: preview 열리는 중일 때 onLoad 후 실행할 액션 저장
   const pendingActionRef = useRef<Record<string, TestAction | null>>({});
 
   useEffect(() => {
     const tikke = (window as unknown as TikkeWindow).tikke;
     tikke?.cloudOverlay?.getUrls().then(setCloudUrls).catch(() => {});
     tikke?.overlay?.getStatus().then((s) => setHttpPort(s.httpPort ?? 18181)).catch(() => {});
+    tikke?.settings?.getAll().then(setConfig).catch(() => {});
+  }, []);
+
+  const saveSetting = useCallback(async (key: string, value: unknown) => {
+    const tikke = (window as unknown as TikkeWindow).tikke;
+    await tikke?.settings?.set(key, value);
+    setConfig(prev => ({ ...prev, [key]: value }));
+    setSavedKey(key);
+    setTimeout(() => setSavedKey(null), 1500);
   }, []);
 
   const ID_TO_LABEL: Record<string, string> = {
@@ -148,25 +184,30 @@ export function EventOverlay(): React.ReactElement {
     "menu-board": "메뉴판", "timer": "타이머", "video": "영상",
   };
 
-  // OBS 복사용 = 클라우드 URL
-  // getUrls()에 없는 항목은 room key로 직접 생성
-  function cloudUrl(card: OverlayCard): string {
+  function getBaseCloudUrl(card: OverlayCard): string {
     const label = ID_TO_LABEL[card.id];
     if (label && cloudUrls[label]) return cloudUrls[label];
-    // fallback: 다른 URL에서 room key 추출해 직접 생성
     const anyUrl = Object.values(cloudUrls)[0] ?? "";
     const roomMatch = anyUrl.match(/[?&]room=([^&]+)/);
-    if (roomMatch) {
-      return `https://tikke-web.pages.dev/overlay/${card.id}.html?room=${roomMatch[1]}`;
-    }
+    if (roomMatch) return `https://tikke-web.pages.dev/overlay/${card.id}.html?room=${roomMatch[1]}`;
     return Object.keys(cloudUrls).length === 0 ? "로딩 중..." : "URL 없음";
   }
 
-  // 미리보기 = 로컬 URL (window.tikke 접근 가능)
+  function cloudUrl(card: OverlayCard): string {
+    const base = getBaseCloudUrl(card);
+    if (base === "로딩 중..." || base === "URL 없음") return base;
+    const dc = DURATION_CONFIG[card.id];
+    if (!dc) return base;
+    const ms = Number(config[dc.key] ?? dc.default);
+    if (ms <= 0 && card.id !== "chat") return base;
+    const sep = base.includes("?") ? "&" : "?";
+    return `${base}${sep}duration=${ms}`;
+  }
+
   function previewUrl(card: OverlayCard): string {
     const base = `http://localhost:${httpPort}${card.path}`;
-    if (card.testQuery) return base + card.testQuery;
-    return base;
+    const query = card.testQuery ? card.testQuery + "&mute=1" : "?mute=1";
+    return base + query;
   }
 
   function copyUrl(card: OverlayCard): void {
@@ -179,31 +220,129 @@ export function EventOverlay(): React.ReactElement {
     }).catch(() => {});
   }
 
-  function sendTest(cardId: string, action: TestAction): void {
-    // 항상 WS + 클라우드 릴레이 → TikTok LIVE Studio 오버레이도 동기화
-    const tikke = (window as unknown as TikkeWindow).tikke;
-    void tikke?.overlay?.send(action.send);
+  // 슬롯머신은 저장된 설정을 send 페이로드에 반영
+  function buildSend(card: OverlayCard, action: TestAction): unknown {
+    if (card.id !== "slot-machine") return action.send;
+    const itemsRaw = String(config.slotMachineItems ?? "");
+    const title = String(config.slotMachineTitle ?? "");
+    const spinMs = Number(config.slotMachineSpinMs ?? 2400);
+    const extra: Record<string, unknown> = {};
+    if (itemsRaw.trim()) extra.slotItems = parseSlotItems(itemsRaw);
+    if (title.trim()) extra.title = title;
+    if (spinMs) extra.spinDurationMs = spinMs;
+    return { ...(action.send as object), ...extra };
+  }
 
-    // 앱 내 preview iframe에도 postMessage
+  function sendTest(cardId: string, action: TestAction): void {
+    const send = buildSend(OVERLAYS.find(c => c.id === cardId)!, action);
+    const tikke = (window as unknown as TikkeWindow).tikke;
+    void tikke?.overlay?.send(send);
+
     const iframe = iframeRefs.current[cardId];
     if (previewing === cardId && iframe?.contentWindow) {
-      iframe.contentWindow.postMessage(action.send, "*");
+      iframe.contentWindow.postMessage(send, "*");
       return;
     }
-    pendingActionRef.current[cardId] = action;
+    pendingActionRef.current[cardId] = { ...action, send };
     setPreviewing(cardId);
   }
 
-  const inputStyle: React.CSSProperties = {
+  const baseInput: React.CSSProperties = {
+    background: "var(--surface)", border: "1px solid var(--border)",
+    borderRadius: 5, padding: "5px 8px", color: "var(--text)",
+    fontSize: 12, outline: "none", width: "100%",
+  };
+
+  const urlInput: React.CSSProperties = {
     background: "var(--surface-2)", border: "1px solid var(--border)",
     borderRadius: 5, padding: "4px 8px", color: "var(--text-muted)",
     fontSize: 11, outline: "none", flex: 1, overflow: "hidden",
     textOverflow: "ellipsis", whiteSpace: "nowrap",
   };
 
+  function renderSettingsPanel(card: OverlayCard): React.ReactElement | null {
+    if (settingsOpen !== card.id) return null;
+
+    const dc = DURATION_CONFIG[card.id];
+
+    return (
+      <div style={{ borderTop: "1px solid var(--border)", padding: "12px 16px", background: "rgba(0,0,0,0.2)", display: "flex", flexDirection: "column", gap: 10 }}>
+        {/* Duration 설정 (chat/gift/marquee/fireworks) */}
+        {dc && (
+          <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+            <label style={{ fontSize: 11, color: "var(--text-muted)" }}>{dc.label} (ms)</label>
+            <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
+              <input
+                type="number"
+                min={0}
+                step={500}
+                value={Number(config[dc.key] ?? dc.default)}
+                onChange={(e) => setConfig(prev => ({ ...prev, [dc.key]: Number(e.target.value) }))}
+                onBlur={(e) => void saveSetting(dc.key, Number(e.target.value))}
+                style={{ ...baseInput, width: 100 }}
+              />
+              <span style={{ fontSize: 11, color: "var(--text-muted)" }}>ms</span>
+              {savedKey === dc.key && <span style={{ fontSize: 11, color: "#34D399" }}>✓ 저장됨</span>}
+            </div>
+            {card.id === "chat" && <span style={{ fontSize: 10, color: "var(--text-dim)" }}>0 = 자동 숨김 없음</span>}
+          </div>
+        )}
+
+        {/* 슬롯머신 설정 */}
+        {card.id === "slot-machine" && (
+          <>
+            <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+              <label style={{ fontSize: 11, color: "var(--text-muted)" }}>제목</label>
+              <input
+                type="text"
+                value={String(config.slotMachineTitle ?? "")}
+                onChange={(e) => setConfig(prev => ({ ...prev, slotMachineTitle: e.target.value }))}
+                onBlur={(e) => void saveSetting("slotMachineTitle", e.target.value)}
+                style={baseInput}
+                placeholder="🎰 벌칙머신"
+              />
+            </div>
+            <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+              <label style={{ fontSize: 11, color: "var(--text-muted)" }}>항목 목록 (한 줄에 하나, 가중치는 뒤에 (숫자) 형식)</label>
+              <textarea
+                rows={5}
+                value={String(config.slotMachineItems ?? "😈 벌칙 1 (30)\n🔥 벌칙 2 (25)\n💀 벌칙 3 (20)\n🍀 행운 (15)\n✨ 면제 (10)")}
+                onChange={(e) => setConfig(prev => ({ ...prev, slotMachineItems: e.target.value }))}
+                onBlur={(e) => void saveSetting("slotMachineItems", e.target.value)}
+                style={{ ...baseInput, resize: "none", lineHeight: 1.6, fontFamily: "inherit" }}
+              />
+            </div>
+            <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
+              <label style={{ fontSize: 11, color: "var(--text-muted)", flexShrink: 0 }}>스핀 시간</label>
+              <input
+                type="number"
+                min={500}
+                step={200}
+                value={Number(config.slotMachineSpinMs ?? 2400)}
+                onChange={(e) => setConfig(prev => ({ ...prev, slotMachineSpinMs: Number(e.target.value) }))}
+                onBlur={(e) => void saveSetting("slotMachineSpinMs", Number(e.target.value))}
+                style={{ ...baseInput, width: 80 }}
+              />
+              <span style={{ fontSize: 11, color: "var(--text-muted)" }}>ms</span>
+              {savedKey === "slotMachineSpinMs" && <span style={{ fontSize: 11, color: "#34D399" }}>✓</span>}
+            </div>
+          </>
+        )}
+
+        {/* 설정 없는 오버레이 */}
+        {!dc && card.id !== "slot-machine" && (
+          <p style={{ fontSize: 12, color: "var(--text-muted)", margin: 0, lineHeight: 1.6 }}>
+            {card.id === "translation" && "번역 자막 페이지에서 세부 설정을 변경할 수 있습니다."}
+            {card.id === "menu-board" && "선물 브라우저 → 메뉴판 탭에서 설정합니다."}
+            {card.id === "timer" && "타이머 탭에서 설정합니다."}
+          </p>
+        )}
+      </div>
+    );
+  }
+
   return (
     <div style={{ padding: 24, overflowY: "auto", flex: 1, display: "flex", flexDirection: "column", gap: 20 }}>
-      {/* 헤더 */}
       <div>
         <h1 style={{ fontSize: 22, fontWeight: 700, marginBottom: 4 }}>이벤트 오버레이</h1>
         <p style={{ fontSize: 13, color: "var(--text-muted)" }}>
@@ -211,35 +350,32 @@ export function EventOverlay(): React.ReactElement {
         </p>
       </div>
 
-      {/* 카드 그리드 */}
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(340px, 1fr))", gap: 16 }}>
         {OVERLAYS.map((card) => {
           const isPreviewing = previewing === card.id;
+          const isSettingsOpen = settingsOpen === card.id;
+          const hasPreview = !NO_PREVIEW.has(card.id);
           return (
             <div
               key={card.id}
               style={{
                 background: "var(--surface)",
-                border: "1px solid var(--border)",
+                border: `1px solid ${isSettingsOpen ? "rgba(167,139,250,0.4)" : "var(--border)"}`,
                 borderRadius: 14,
                 overflow: "hidden",
                 display: "flex",
                 flexDirection: "column",
                 transition: "border-color 0.15s",
               }}
-              onMouseEnter={(e) => { e.currentTarget.style.borderColor = "rgba(0,242,234,0.3)"; }}
-              onMouseLeave={(e) => { e.currentTarget.style.borderColor = "var(--border)"; }}
+              onMouseEnter={(e) => { if (!isSettingsOpen) e.currentTarget.style.borderColor = "rgba(0,242,234,0.3)"; }}
+              onMouseLeave={(e) => { if (!isSettingsOpen) e.currentTarget.style.borderColor = "var(--border)"; }}
             >
-              {/* 미리보기 영역 */}
+              {/* 미리보기 영역 (일부 카드만) */}
+              {hasPreview && (
               <div style={{
-                height: 180,
-                background: "rgba(0,0,0,0.6)",
-                position: "relative",
-                overflow: "hidden",
-                cursor: "pointer",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
+                height: 180, background: "rgba(0,0,0,0.6)", position: "relative",
+                overflow: "hidden", cursor: "pointer", display: "flex",
+                alignItems: "center", justifyContent: "center",
               }}
                 onClick={() => setPreviewing(isPreviewing ? null : card.id)}
               >
@@ -254,7 +390,6 @@ export function EventOverlay(): React.ReactElement {
                       if (!pending) return;
                       pendingActionRef.current[card.id] = null;
                       const cw = iframeRefs.current[card.id]?.contentWindow;
-                      // 300ms: inline script 초기화 완료 대기
                       if (cw) setTimeout(() => cw.postMessage(pending.send, "*"), 300);
                     }}
                   />
@@ -264,33 +399,46 @@ export function EventOverlay(): React.ReactElement {
                     <span style={{ fontSize: 12 }}>클릭하여 미리보기</span>
                   </div>
                 )}
-                {/* 미리보기 배지 */}
                 {isPreviewing && (
                   <div style={{
-                    position: "absolute", top: 8, right: 8,
-                    padding: "2px 8px", borderRadius: 4,
+                    position: "absolute", top: 8, right: 8, padding: "2px 8px", borderRadius: 4,
                     background: "rgba(0,242,234,0.15)", border: "1px solid rgba(0,242,234,0.3)",
                     color: "var(--primary)", fontSize: 10, fontWeight: 700,
-                  }}>
-                    LIVE
-                  </div>
+                  }}>LIVE</div>
                 )}
               </div>
+              )}
 
               {/* 카드 내용 */}
               <div style={{ padding: "14px 16px", display: "flex", flexDirection: "column", gap: 10, flex: 1 }}>
-                {/* 이름 + 태그 */}
+                {/* 이름 + 설정 버튼 + 태그 */}
                 <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 8 }}>
                   <span style={{ fontSize: 14, fontWeight: 700, color: "var(--text)" }}>{card.name}</span>
-                  <div style={{ display: "flex", gap: 4, flexWrap: "wrap", justifyContent: "flex-end" }}>
-                    {card.tags.map(tag => (
-                      <span key={tag} style={{
-                        fontSize: 9, fontWeight: 700, padding: "1px 6px", borderRadius: 99,
-                        background: `${TAG_COLOR[tag] ?? "#94A3B8"}18`,
-                        color: TAG_COLOR[tag] ?? "#94A3B8",
-                        border: `1px solid ${TAG_COLOR[tag] ?? "#94A3B8"}33`,
-                      }}>{tag}</span>
-                    ))}
+                  <div style={{ display: "flex", alignItems: "center", gap: 4, flexShrink: 0 }}>
+                    {/* 설정 버튼 */}
+                    <button
+                      onClick={() => setSettingsOpen(isSettingsOpen ? null : card.id)}
+                      title="설정"
+                      style={{
+                        width: 22, height: 22, borderRadius: 5, cursor: "pointer",
+                        background: isSettingsOpen ? "rgba(167,139,250,0.15)" : "transparent",
+                        border: `1px solid ${isSettingsOpen ? "rgba(167,139,250,0.4)" : "rgba(255,255,255,0.08)"}`,
+                        color: isSettingsOpen ? "#A78BFA" : "var(--text-muted)",
+                        fontSize: 12, display: "flex", alignItems: "center", justifyContent: "center",
+                        transition: "all 0.15s",
+                      }}
+                    >⚙</button>
+                    {/* 태그 */}
+                    <div style={{ display: "flex", gap: 4, flexWrap: "wrap", justifyContent: "flex-end" }}>
+                      {card.tags.map(tag => (
+                        <span key={tag} style={{
+                          fontSize: 9, fontWeight: 700, padding: "1px 6px", borderRadius: 99,
+                          background: `${TAG_COLOR[tag] ?? "#94A3B8"}18`,
+                          color: TAG_COLOR[tag] ?? "#94A3B8",
+                          border: `1px solid ${TAG_COLOR[tag] ?? "#94A3B8"}33`,
+                        }}>{tag}</span>
+                      ))}
+                    </div>
                   </div>
                 </div>
 
@@ -301,7 +449,7 @@ export function EventOverlay(): React.ReactElement {
 
                 {/* URL 복사 */}
                 <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
-                  <input readOnly value={cloudUrl(card)} style={inputStyle} />
+                  <input readOnly value={cloudUrl(card)} style={urlInput} />
                   <button
                     onClick={() => copyUrl(card)}
                     style={{
@@ -329,20 +477,21 @@ export function EventOverlay(): React.ReactElement {
                           border: `1px solid ${action.color}40`,
                           color: action.color,
                         }}
-                      >
-                        ▷ {action.label}
-                      </button>
+                      >▷ {action.label}</button>
                     ))}
                   </div>
                 )}
               </div>
+
+              {/* 설정 패널 */}
+              {renderSettingsPanel(card)}
             </div>
           );
         })}
       </div>
 
       <div style={{ fontSize: 11, color: "var(--text-muted)", textAlign: "center", paddingBottom: 8 }}>
-        카드 클릭 → 미리보기 · URL 복사 → OBS Browser Source에 붙여넣기
+        카드 클릭 → 미리보기 · ⚙ 설정 · URL 복사 → OBS Browser Source에 붙여넣기
       </div>
     </div>
   );

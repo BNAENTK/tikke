@@ -30,52 +30,6 @@ interface OverlayRule {
   createdAt: number;
 }
 
-interface DurationSettings {
-  overlayChatDurationMs: number;
-  overlayGiftDurationMs: number;
-  overlayFireworksDurationMs: number;
-  overlayMarqueeDurationMs: number;
-  overlayTranslationDurationMs: number;
-}
-
-const DURATION_DEFAULTS: DurationSettings = {
-  overlayChatDurationMs: 0,
-  overlayGiftDurationMs: 6000,
-  overlayFireworksDurationMs: 3000,
-  overlayMarqueeDurationMs: 8000,
-  overlayTranslationDurationMs: 10000,
-};
-
-// Local URL key → duration setting key
-const LOCAL_DURATION_KEY: Record<string, keyof DurationSettings> = {
-  chat:      "overlayChatDurationMs",
-  gift:      "overlayGiftDurationMs",
-  fireworks: "overlayFireworksDurationMs",
-  marquee:   "overlayMarqueeDurationMs",
-};
-
-// Cloud URL label → duration setting key
-const CLOUD_DURATION_KEY: Record<string, keyof DurationSettings> = {
-  "채팅":      "overlayChatDurationMs",
-  "선물":      "overlayGiftDurationMs",
-  "불꽃":      "overlayFireworksDurationMs",
-  "자막 롤":   "overlayMarqueeDurationMs",
-  "번역 자막": "overlayTranslationDurationMs",
-};
-
-const DURATION_LABELS: Record<keyof DurationSettings, string> = {
-  overlayChatDurationMs:        "채팅 표시 시간 (0=유지)",
-  overlayGiftDurationMs:        "선물 팝업 시간",
-  overlayFireworksDurationMs:   "불꽃 지속 시간",
-  overlayMarqueeDurationMs:     "자막 롤 지속 시간",
-  overlayTranslationDurationMs: "번역 자막 표시 시간",
-};
-
-function withDuration(url: string, ms: number): string {
-  if (ms <= 0 && url.includes("?")) return `${url}&duration=0`;
-  if (ms <= 0) return `${url}?duration=0`;
-  return url.includes("?") ? `${url}&duration=${ms}` : `${url}?duration=${ms}`;
-}
 
 type TikkeWindow = {
   tikke?: {
@@ -346,12 +300,9 @@ function RulesList(): React.ReactElement {
 export function OverlaySettings(): React.ReactElement {
   const [status, setStatus] = useState<OverlayStatus | null>(null);
   const [urls, setUrls] = useState<Record<string, string>>({});
-  const [cloudUrls, setCloudUrls] = useState<Record<string, string>>({});
-  const [durations, setDurations] = useState<DurationSettings>(DURATION_DEFAULTS);
   const [roomKey, setRoomKey] = useState("");
   const [roomKeyInput, setRoomKeyInput] = useState("");
   const [roomKeySaved, setRoomKeySaved] = useState(false);
-  const [marqueeText, setMarqueeText] = useState("안녕하세요! Tikke 오버레이 테스트입니다 🎉");
   const [error, setError] = useState<string | null>(null);
   const [tab, setTab] = useState<"server" | "rules" | "cloud">("cloud");
 
@@ -364,23 +315,12 @@ export function OverlaySettings(): React.ReactElement {
         setUrls(u);
       }
       if (tikke?.cloudOverlay) {
-        const [cu, rk] = await Promise.all([
+        const [, rk] = await Promise.all([
           tikke.cloudOverlay.getUrls(),
           tikke.cloudOverlay.getRoomKey(),
         ]);
-        setCloudUrls(cu);
         setRoomKey(rk);
         setRoomKeyInput(rk);
-      }
-      if (tikke?.settings) {
-        const all = await tikke.settings.getAll();
-        setDurations({
-          overlayChatDurationMs:        Number(all.overlayChatDurationMs        ?? DURATION_DEFAULTS.overlayChatDurationMs),
-          overlayGiftDurationMs:        Number(all.overlayGiftDurationMs        ?? DURATION_DEFAULTS.overlayGiftDurationMs),
-          overlayFireworksDurationMs:   Number(all.overlayFireworksDurationMs   ?? DURATION_DEFAULTS.overlayFireworksDurationMs),
-          overlayMarqueeDurationMs:     Number(all.overlayMarqueeDurationMs     ?? DURATION_DEFAULTS.overlayMarqueeDurationMs),
-          overlayTranslationDurationMs: Number(all.overlayTranslationDurationMs ?? DURATION_DEFAULTS.overlayTranslationDurationMs),
-        });
       }
     } catch (err) {
       console.error("[overlay-settings] load error:", err);
@@ -396,17 +336,7 @@ export function OverlaySettings(): React.ReactElement {
     setRoomKeyInput(k);
     setRoomKeySaved(true);
     setTimeout(() => setRoomKeySaved(false), 2000);
-    // Reload URLs with new key
-    if (tikke?.cloudOverlay) {
-      const cu = await tikke.cloudOverlay.getUrls();
-      setCloudUrls(cu);
-    }
-  }
-
-  async function handleDurationSet(key: keyof DurationSettings, value: number): Promise<void> {
-    const tikke = (window as unknown as TikkeWindow).tikke;
-    await tikke?.settings?.set(key, value);
-    setDurations((prev) => ({ ...prev, [key]: value }));
+    // URLs now managed in EventOverlay; no reload needed here
   }
 
   useEffect(() => {
@@ -414,56 +344,6 @@ export function OverlaySettings(): React.ReactElement {
     const timer = setInterval(() => void load(), 5000);
     return () => clearInterval(timer);
   }, [load]);
-
-  async function send(msg: OverlayMessage): Promise<void> {
-    const o = getOverlay();
-    if (!o) { setError("오버레이 API를 찾을 수 없습니다."); return; }
-    const res = (await o.send(msg)) as { error?: string } | undefined;
-    if (res && res.error) setError(res.error);
-  }
-
-  async function sendTestChat(): Promise<void> {
-    await send({
-      type: "chat",
-      payload: {
-        id: "test_" + Date.now(),
-        type: "chat",
-        timestamp: Date.now(),
-        user: { uniqueId: "tikke_test", nickname: "테스트유저" },
-        message: "안녕하세요! 오버레이 테스트 채팅입니다 😊",
-      },
-    });
-  }
-
-  async function sendTestGift(): Promise<void> {
-    await send({
-      type: "gift",
-      payload: {
-        id: "test_" + Date.now(),
-        type: "gift",
-        timestamp: Date.now(),
-        user: { uniqueId: "tikke_test", nickname: "선물러" },
-        giftId: 5655,
-        giftName: "Rose",
-        repeatCount: 5,
-        diamondCount: 1,
-        isStreakEnd: true,
-      },
-    });
-  }
-
-  async function sendMarquee(): Promise<void> {
-    if (!marqueeText.trim()) return;
-    await send({ type: "marquee", text: marqueeText, durationMs: 8000 });
-  }
-
-  async function sendFireworks(): Promise<void> {
-    await send({ type: "fireworks", intensity: 5, durationMs: 4000 });
-  }
-
-  async function sendClear(): Promise<void> {
-    await send({ type: "clear" });
-  }
 
   const sectionTitle = (title: string): React.ReactElement => (
     <div style={{ fontSize: 12, fontWeight: 700, color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: 0.5, marginTop: 8 }}>{title}</div>
@@ -543,82 +423,8 @@ export function OverlaySettings(): React.ReactElement {
             )}
           </div>
 
-          {Object.entries(cloudUrls).length === 0 ? (
-            <div style={{ fontSize: 12, color: "var(--text-muted)", padding: "16px 0", textAlign: "center" }}>URL 로딩 중...</div>
-          ) : (
-            <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-              {Object.entries(cloudUrls)
-                .filter(([label]) => !["번역 자막", "채팅", "dB 측정기", "메뉴판"].includes(label))
-                .map(([label, url]) => {
-                  const dKey = CLOUD_DURATION_KEY[label];
-                  const ms = dKey ? durations[dKey] : 0;
-                  return <UrlRow key={label} label={label} url={withDuration(url, ms)} />;
-                })}
-            </div>
-          )}
-
-          {/* Test buttons for cloud */}
-          {sectionTitle("테스트 전송")}
-          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-            <TestBtn label="채팅 테스트"   onClick={sendTestChat}   color="var(--primary)" />
-            <TestBtn label="선물 테스트"   onClick={sendTestGift}   color="#FF0050" />
-            <TestBtn label="불꽃 테스트"   onClick={sendFireworks}  color="#FB923C" />
-            <TestBtn label="전체 지우기"   onClick={sendClear}      color="var(--text-muted)" />
-          </div>
-
-          {sectionTitle("자막 롤 텍스트")}
-          <div style={{ display: "flex", gap: 8 }}>
-            <input
-              type="text"
-              value={marqueeText}
-              onChange={(e) => setMarqueeText(e.target.value)}
-              onKeyDown={(e) => { if (e.key === "Enter") void sendMarquee(); }}
-              style={inputStyle}
-              placeholder="자막 롤에 표시할 텍스트..."
-            />
-            <button
-              onClick={() => void sendMarquee()}
-              disabled={!marqueeText.trim()}
-              style={{
-                padding: "7px 16px",
-                background: marqueeText.trim() ? "var(--primary)" : "rgba(0,242,234,0.1)",
-                color: marqueeText.trim() ? "#000" : "rgba(0,242,234,0.3)",
-                border: "none",
-                borderRadius: 6,
-                cursor: marqueeText.trim() ? "pointer" : "not-allowed",
-                fontSize: 12,
-                fontWeight: 700,
-                flexShrink: 0,
-              }}
-            >
-              전송
-            </button>
-          </div>
-
-          {sectionTitle("오버레이 표시 시간")}
-          <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-            {(Object.keys(DURATION_LABELS) as Array<keyof DurationSettings>)
-              .filter((key) => key !== "overlayTranslationDurationMs")
-              .map((key) => (
-              <div key={key} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "6px 0", borderBottom: "1px solid var(--border)" }}>
-                <div style={{ fontSize: 12, color: "var(--text)" }}>{DURATION_LABELS[key]}</div>
-                <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-                  <input
-                    type="number"
-                    value={durations[key]}
-                    min={0}
-                    step={500}
-                    onChange={(e) => void handleDurationSet(key, Number(e.target.value))}
-                    style={{ width: 80, ...inputStyle, fontSize: 12, textAlign: "right" as const }}
-                  />
-                  <span style={{ fontSize: 11, color: "var(--text-dim)" }}>ms</span>
-                </div>
-              </div>
-            ))}
-          </div>
-
           <div style={{ fontSize: 11, color: "var(--text-muted)", padding: "8px 12px", background: "var(--surface-2)", borderRadius: 6, lineHeight: 1.6 }}>
-            💡 TikTok LIVE Studio → 레이어 추가 → 링크 소스 → URL 붙여넣기
+            💡 이벤트 오버레이 탭에서 URL 복사 · 테스트 전송 · 카드별 설정(⚙)을 이용하세요.
           </div>
         </div>
       )}
@@ -655,11 +461,9 @@ export function OverlaySettings(): React.ReactElement {
       <div style={{ display: "flex", flexDirection: "column", gap: 5 }}>
         {Object.entries(urls)
           .filter(([key]) => !["translation", "chat"].includes(key))
-          .map(([key, url]) => {
-            const dKey = LOCAL_DURATION_KEY[key];
-            const ms = dKey ? durations[dKey] : 0;
-            return <UrlRow key={key} label={LOCAL_LABELS[key] ?? key} url={withDuration(url, ms)} />;
-          })}
+          .map(([key, url]) => (
+            <UrlRow key={key} label={LOCAL_LABELS[key] ?? key} url={url} />
+          ))}
         {Object.keys(urls).length === 0 && (
           <div style={{ fontSize: 12, color: "var(--text-muted)", padding: "8px 0" }}>서버 시작 대기 중...</div>
         )}
@@ -669,68 +473,8 @@ export function OverlaySettings(): React.ReactElement {
         동작하지 않으면 <b style={{ color: "var(--primary)" }}>☁ 클라우드 탭</b>의 HTTPS URL을 사용하세요.
       </div>
 
-      {/* Test Buttons */}
-      {sectionTitle("테스트 전송")}
-      <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-        <TestBtn label="채팅 테스트" onClick={sendTestChat} color="var(--primary)" />
-        <TestBtn label="선물 테스트" onClick={sendTestGift} color="#FF0050" />
-        <TestBtn label="불꽃 테스트" onClick={sendFireworks} color="#FB923C" />
-        <TestBtn label="전체 지우기" onClick={sendClear} color="var(--text-muted)" />
-      </div>
-
-      {/* Marquee */}
-      {sectionTitle("마퀴 텍스트")}
-      <div style={{ display: "flex", gap: 8 }}>
-        <input
-          type="text"
-          value={marqueeText}
-          onChange={(e) => setMarqueeText(e.target.value)}
-          onKeyDown={(e) => { if (e.key === "Enter") void sendMarquee(); }}
-          style={inputStyle}
-          placeholder="마퀴에 표시할 텍스트..."
-        />
-        <button
-          onClick={() => void sendMarquee()}
-          disabled={!marqueeText.trim()}
-          style={{
-            padding: "7px 16px",
-            background: marqueeText.trim() ? "var(--primary)" : "rgba(0,242,234,0.1)",
-            color: marqueeText.trim() ? "#000" : "rgba(0,242,234,0.3)",
-            border: "none",
-            borderRadius: 6,
-            cursor: marqueeText.trim() ? "pointer" : "not-allowed",
-            fontSize: 12,
-            fontWeight: 700,
-            flexShrink: 0,
-          }}
-        >
-          전송
-        </button>
-      </div>
-
-      {sectionTitle("오버레이 표시 시간")}
-      <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-        {(Object.keys(DURATION_LABELS) as Array<keyof DurationSettings>)
-          .filter((key) => key !== "overlayTranslationDurationMs")
-          .map((key) => (
-          <div key={key} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "6px 0", borderBottom: "1px solid var(--border)" }}>
-            <div style={{ fontSize: 12, color: "var(--text)" }}>{DURATION_LABELS[key]}</div>
-            <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-              <input
-                type="number"
-                value={durations[key]}
-                min={0}
-                step={500}
-                onChange={(e) => void handleDurationSet(key, Number(e.target.value))}
-                style={{ width: 80, ...inputStyle, fontSize: 12, textAlign: "right" as const }}
-              />
-              <span style={{ fontSize: 11, color: "var(--text-dim)" }}>ms</span>
-            </div>
-          </div>
-        ))}
-        <div style={{ fontSize: 11, color: "var(--text-dim)", marginTop: 4 }}>
-          설정 변경 후 OBS URL을 다시 복사하세요. 채팅 0ms = 자동 숨김 없음.
-        </div>
+      <div style={{ fontSize: 11, color: "var(--text-muted)", padding: "8px 12px", background: "var(--surface-2)", borderRadius: 6, lineHeight: 1.6, marginTop: 4 }}>
+        💡 이벤트 오버레이 탭에서 테스트 전송·카드별 설정(⚙)을 이용하세요.
       </div>
 
       </>}
