@@ -28,7 +28,7 @@
       align-items: center;
       justify-content: center;
       border-radius: 12px;
-      background: rgba(0,0,0,0.55);
+      background: transparent;
       overflow: hidden;
       position: relative;
       transition: transform 0.15s ease, box-shadow 0.15s ease;
@@ -121,7 +121,7 @@
           div.style.marginTop = (gapY / 2) + 'px';
           div.style.marginBottom = (gapY / 2) + 'px';
           div.style.borderRadius = (typeof board.cellBorderRadius === 'number' ? board.cellBorderRadius : 12) + 'px';
-          if (cell) div.style.background = cell.backgroundColor || 'rgba(0,0,0,0.55)';
+          div.style.background = cell ? (cell.backgroundColor || 'rgba(0,0,0,0.55)') : 'transparent';
           if (cell) {
             div.dataset.giftId = String(cell.giftId ?? '');
             const imgUrl = cell.giftImageUrl || '';

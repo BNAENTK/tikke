@@ -1,5 +1,5 @@
 // 틱톡 선물 브라우저 — 선물 탐색/다운로드 + 메뉴판 설정
-import React, { useState, useMemo, useCallback, useEffect } from "react";
+import React, { useState, useMemo, useCallback, useEffect, useLayoutEffect, useRef } from "react";
 import JSZip from "jszip";
 import { TIKTOK_GIFTS } from "../data/tiktokGifts";
 import { useGiftImageStore } from "../stores/giftImageStore";
@@ -500,9 +500,12 @@ function MenuBoardTab(): React.ReactElement {
   const [editCell, setEditCell] = useState<MenuCell | null>(null);
   const [overlayUrl, setOverlayUrl] = useState("");
   const [copyStatus, setCopyStatus] = useState<"idle" | "copied">("idle");
-  const [syncStatus, setSyncStatus] = useState<"idle" | "synced">("idle");
+  const [syncStatus, setSyncStatus] = useState<"idle" | "syncing" | "synced">("idle");
   const [importStatus, setImportStatus] = useState<"idle" | "ok" | "err">("idle");
-  const [saveStatus, setSaveStatus] = useState<"idle" | "saving" | "saved">("idle");
+  const syncTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const previewRef = useRef<HTMLDivElement>(null);
+  const [gridZoom, setGridZoom] = useState(1);
   const runtimeImages = useGiftImageStore((s) => s.images);
   const events = useEventStore((s) => s.events);
   const activateGift = useMenuBoardStore((s) => s.activateGift);
@@ -528,13 +531,32 @@ function MenuBoardTab(): React.ReactElement {
     }).catch(() => {});
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // boards 변경 시 SQLite 자동 저장
+  // boards 변경 시 오버레이 자동 동기화 (300ms debounce → 슬라이더 드래그 중 과부하 방지)
+  useEffect(() => {
+    const board = getActive();
+    if (!board) return;
+    const tikke = (window as unknown as TikkeWindow).tikke;
+    setSyncStatus("syncing");
+    if (syncTimerRef.current) clearTimeout(syncTimerRef.current);
+    syncTimerRef.current = setTimeout(() => {
+      void tikke?.overlay?.send({ type: "menu_board_sync", payload: board });
+      setSyncStatus("synced");
+      setTimeout(() => setSyncStatus("idle"), 1500);
+    }, 300);
+    return () => { if (syncTimerRef.current) clearTimeout(syncTimerRef.current); };
+  }, [boards, activeId]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // boards 변경 시 SQLite 자동 저장 (1000ms debounce)
   useEffect(() => {
     const tikke = (window as unknown as TikkeWindow).tikke;
     if (!tikke?.settings) return;
-    const { boards: b, activeId: a } = useMenuBoardStore.getState();
-    void tikke.settings.set("menuBoardData", JSON.stringify({ boards: b, activeId: a }));
-  }, [boards, activeId]);
+    if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
+    saveTimerRef.current = setTimeout(() => {
+      const { boards: b, activeId: a } = useMenuBoardStore.getState();
+      void tikke?.settings?.set("menuBoardData", JSON.stringify({ boards: b, activeId: a }));
+    }, 1000);
+    return () => { if (saveTimerRef.current) clearTimeout(saveTimerRef.current); };
+  }, [boards, activeId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // JSON 내보내기
   function handleExport(): void {
@@ -582,34 +604,14 @@ function MenuBoardTab(): React.ReactElement {
     });
   }
 
-  function handleSync(): void {
-    const board = getActive();
-    if (!board) return;
-    const tikke = (window as unknown as TikkeWindow).tikke;
-    void tikke?.overlay?.send({ type: "menu_board_sync", payload: board });
-    setSyncStatus("synced");
-    setTimeout(() => setSyncStatus("idle"), 2000);
-  }
 
-  async function handleSave(): Promise<void> {
-    setSaveStatus("saving");
-    const tikke = (window as unknown as TikkeWindow).tikke;
-    const { boards: b, activeId: a } = useMenuBoardStore.getState();
-    await tikke?.settings?.set("menuBoardData", JSON.stringify({ boards: b, activeId: a }));
-    // 저장 후 오버레이에도 즉시 동기화
-    const board = getActive();
-    if (board) void tikke?.overlay?.send({ type: "menu_board_sync", payload: board });
-    setSaveStatus("saved");
-    setTimeout(() => setSaveStatus("idle"), 2000);
-  }
-
-  // 보드 변경 시 오버레이 자동 동기화
-  useEffect(() => {
-    const board = getActive();
-    if (!board) return;
-    const tikke = (window as unknown as TikkeWindow).tikke;
-    void tikke?.overlay?.send({ type: "menu_board_sync", payload: board });
-  }, [boards, activeId]); // eslint-disable-line react-hooks/exhaustive-deps
+  // 미리보기 컨테이너 폭 기준으로 그리드 zoom 계산 (열이 잘리지 않게)
+  useLayoutEffect(() => {
+    if (!previewRef.current || !board) return;
+    const available = previewRef.current.clientWidth - 32;
+    const gridWidth = board.cols * (board.cellSize + (board.gapX ?? 8));
+    setGridZoom(available > 0 && gridWidth > available ? available / gridWidth : 1);
+  }); // 매 렌더마다 재계산 (cols/cellSize/gapX 변경 즉시 반영)
 
   // 선물 이벤트 수신 시 셀 활성화
   useEffect(() => {
@@ -673,20 +675,7 @@ function MenuBoardTab(): React.ReactElement {
           }}>{copyStatus === "copied" ? "✓ 복사됨" : "URL 복사"}</button>
         </div>
         {/* 버튼 행 */}
-        <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-          {/* 저장 버튼 (명시적) */}
-          <button onClick={() => void handleSave()} disabled={saveStatus === "saving"} style={{
-            padding: "6px 16px", fontSize: 12, fontWeight: 800, borderRadius: 6, cursor: saveStatus === "saving" ? "not-allowed" : "pointer", whiteSpace: "nowrap",
-            background: saveStatus === "saved" ? "rgba(52,211,153,0.15)" : "rgba(0,242,234,0.12)",
-            border: `2px solid ${saveStatus === "saved" ? "rgba(52,211,153,0.5)" : "rgba(0,242,234,0.4)"}`,
-            color: saveStatus === "saved" ? "#34D399" : "var(--primary)",
-          }}>{saveStatus === "saving" ? "저장 중..." : saveStatus === "saved" ? "✓ 저장됨" : "💾 저장 + 오버레이 적용"}</button>
-          <button onClick={handleSync} disabled={!getActive()} style={{
-            padding: "5px 12px", fontSize: 11, fontWeight: 700, borderRadius: 5, cursor: getActive() ? "pointer" : "not-allowed", whiteSpace: "nowrap",
-            background: syncStatus === "synced" ? "rgba(52,211,153,0.12)" : "rgba(167,139,250,0.1)",
-            border: `1px solid ${syncStatus === "synced" ? "rgba(52,211,153,0.4)" : "rgba(167,139,250,0.3)"}`,
-            color: syncStatus === "synced" ? "#34D399" : "#A78BFA",
-          }}>{syncStatus === "synced" ? "✓ 동기화됨" : "▷ 오버레이만 적용"}</button>
+        <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
           <button onClick={handleExport} style={{ padding: "5px 10px", fontSize: 11, fontWeight: 700, borderRadius: 5, cursor: "pointer", background: "rgba(251,191,36,0.1)", border: "1px solid rgba(251,191,36,0.3)", color: "#FBBF24" }}>⬇ 내보내기</button>
           <button onClick={handleImport} style={{
             padding: "5px 10px", fontSize: 11, fontWeight: 700, borderRadius: 5, cursor: "pointer",
@@ -694,6 +683,17 @@ function MenuBoardTab(): React.ReactElement {
             border: `1px solid ${importStatus === "ok" ? "rgba(52,211,153,0.4)" : importStatus === "err" ? "rgba(255,0,80,0.3)" : "rgba(167,139,250,0.3)"}`,
             color: importStatus === "ok" ? "#34D399" : importStatus === "err" ? "var(--secondary)" : "#A78BFA",
           }}>{importStatus === "ok" ? "✓ 불러옴" : importStatus === "err" ? "✕ 오류" : "⬆ 불러오기"}</button>
+          {/* 자동 동기화 상태 */}
+          <div style={{ marginLeft: "auto", display: "flex", alignItems: "center", gap: 5 }}>
+            <div style={{
+              width: 7, height: 7, borderRadius: "50%", flexShrink: 0, transition: "all 0.3s",
+              background: syncStatus === "syncing" ? "#FBBF24" : syncStatus === "synced" ? "#34D399" : "rgba(52,211,153,0.35)",
+              boxShadow: syncStatus !== "idle" ? `0 0 6px ${syncStatus === "syncing" ? "#FBBF24" : "#34D399"}` : "none",
+            }} />
+            <span style={{ fontSize: 11, color: "var(--text-muted)", whiteSpace: "nowrap" }}>
+              {syncStatus === "syncing" ? "동기화 중..." : syncStatus === "synced" ? "동기화됨" : "자동 동기화"}
+            </span>
+          </div>
         </div>
       </div>
 
@@ -864,13 +864,19 @@ function MenuBoardTab(): React.ReactElement {
             </div>
           </div>
 
-          {/* 그리드 — flex + margin 방식 (음수 gap 지원) */}
+          {/* 오버레이 미리보기 */}
+          <div ref={previewRef} style={{
+            width: "100%", overflow: "hidden",
+            background: "rgba(0,0,0,0.45)", borderRadius: 10,
+            border: "1px solid var(--border)", padding: "16px",
+            minHeight: 220,
+          }}>
           <div style={{
             display: "flex",
             flexWrap: "wrap",
             alignContent: "flex-start",
             width: board.cols * (board.cellSize + (board.gapX ?? 8)),
-            overflowX: "auto",
+            zoom: gridZoom,
           }}>
             {Array.from({ length: board.rows }, (_, row) =>
               Array.from({ length: board.cols }, (_, col) => {
@@ -964,6 +970,7 @@ function MenuBoardTab(): React.ReactElement {
                 );
               })
             )}
+          </div>
           </div>
 
           <div style={{ fontSize: 11, color: "var(--text-muted)" }}>
