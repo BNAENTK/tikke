@@ -51,14 +51,14 @@ export function OverlayCatalog(): React.ReactElement {
         background: "linear-gradient(180deg, rgba(0,242,234,0.04) 0%, transparent 100%)",
       }}>
         <div style={{ fontSize: 12, fontWeight: 700, color: "var(--primary)", letterSpacing: 2, marginBottom: 12, textTransform: "uppercase" }}>
-          OBS Overlays
+          TikTok Overlays
         </div>
         <h1 style={{ fontSize: "clamp(28px,5vw,48px)", fontWeight: 900, marginBottom: 16, lineHeight: 1.2 }}>
           이벤트 오버레이 카탈로그
         </h1>
         <p style={{ fontSize: 16, color: "var(--text-muted)", maxWidth: 520, margin: "0 auto 24px" }}>
-          TikTok LIVE 이벤트에 반응하는 OBS 오버레이 모음.<br />
-          Tikke 앱에서 방 키를 발급받아 OBS Browser Source에 추가하세요.
+          TikTok LIVE 이벤트에 반응하는 TikTok 오버레이 모음.<br />
+          Tikke 앱에서 방 키를 발급받아 TikTok LIVE Studio에 추가하세요.
         </p>
         <a href="/#download" style={{
           display: "inline-block", padding: "10px 24px",
@@ -172,7 +172,7 @@ export function OverlayCatalog(): React.ReactElement {
                     color: copied === item.id ? "#34D399" : "var(--primary)",
                     transition: "all 0.15s",
                   }}>
-                    {copied === item.id ? "✓ 복사됨" : "OBS URL 복사"}
+                    {copied === item.id ? "✓ 복사됨" : "TikTok URL 복사"}
                   </button>
                 </div>
               </div>
@@ -192,7 +192,7 @@ export function OverlayCatalog(): React.ReactElement {
                 ["1", "앱 설치", "Tikke 앱을 다운로드하고 실행하세요."],
                 ["2", "방 키 발급", "앱 → 이벤트 오버레이 탭에서 자동 발급됩니다."],
                 ["3", "URL 복사", "원하는 오버레이의 URL을 복사하세요."],
-                ["4", "OBS 추가", "OBS → Browser Source → URL 붙여넣기"],
+                ["4", "TikTok 추가", "TikTok LIVE Studio → 소스 추가 → URL 붙여넣기"],
               ].map(([num, title, desc]) => (
                 <div key={num} style={{ display: "flex", gap: 12 }}>
                   <div style={{

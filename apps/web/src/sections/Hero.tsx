@@ -29,7 +29,7 @@ export function Hero(): React.ReactElement {
         </h1>
 
         <p style={{ fontSize: "clamp(16px, 2vw, 20px)", color: "var(--text-muted)", maxWidth: 560, margin: "0 auto 40px", lineHeight: 1.7 }}>
-          채팅, 선물, 사운드, TTS, OBS 오버레이를 하나의 앱에서. 설치 즉시 사용 가능한 TikTok LIVE 전용 방송 도구.
+          채팅, 선물, 사운드, TTS, TikTok 오버레이를 하나의 앱에서. 설치 즉시 사용 가능한 TikTok LIVE 전용 방송 도구.
         </p>
 
         <div style={{ display: "flex", gap: 12, justifyContent: "center", flexWrap: "wrap" }}>

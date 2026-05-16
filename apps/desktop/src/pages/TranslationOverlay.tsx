@@ -233,7 +233,7 @@ export function TranslationOverlay(): React.ReactElement {
           style: { showOriginal: true, enabledLangs: { en: true, ja: true, "zh-CN": true }, fontSizes: { ko: 28, en: 24, ja: 22, "zh-CN": 22 }, colors: { ko: "#fff", en: "#A7F3D0", ja: "#BAE6FD", "zh-CN": "#FDE68A" }, strokeWidth: 2, shadowBlur: 6, shadowColor: "#000", displayTimeoutMs: 8000 },
         },
       });
-      steps.push({ step: "② 오버레이 IPC 전송", ok: true, msg: "전송 성공 (OBS 연결 시 표시됨)" });
+      steps.push({ step: "② 오버레이 IPC 전송", ok: true, msg: "전송 성공 (TikTok LIVE Studio 연결 시 표시됨)" });
     } catch (err) {
       steps.push({ step: "② 오버레이 IPC 전송", ok: false, msg: `실패: ${err instanceof Error ? err.message : String(err)}` });
     }
@@ -268,8 +268,8 @@ export function TranslationOverlay(): React.ReactElement {
         <div>
           <h1 style={{ fontSize: 20, fontWeight: 800, letterSpacing: -0.5, marginBottom: 4 }}>번역 자막</h1>
           <p style={{ color: "var(--text-muted)", fontSize: 12 }}>
-            OBS Browser Source에서 한국어 음성을 실시간 번역해 자막으로 표시합니다.
-            음성 인식은 OBS Chrome 내장 Web Speech API를 사용합니다 (API 키 불필요).
+            TikTok LIVE Studio에서 한국어 음성을 실시간 번역해 자막으로 표시합니다.
+            음성 인식은 TikTok 내장 Web Speech API를 사용합니다 (API 키 불필요).
           </p>
         </div>
         <button

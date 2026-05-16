@@ -34,7 +34,7 @@ const CACHE_KEY  = "tikke:overlay:catalog";
 // 로컬 fallback — Worker 응답 없을 때 사용
 const OVERLAYS_FALLBACK: OverlayCard[] = [
   { id: "slot-machine", name: "🎰 벌칙머신", description: "선물 수신 시 랜덤 벌칙/보상 슬롯.", path: "/overlay/slot-machine.html", testQuery: "?test=true", tags: ["선물","게임"], testActions: [{ label: "스핀", color: "#FF0050", send: { type: "slotmachine" } }] },
-  { id: "chat",        name: "💬 채팅",      description: "실시간 채팅 OBS 표시.",               path: "/overlay/chat.html",         tags: ["채팅"] },
+  { id: "chat",        name: "💬 채팅",      description: "실시간 채팅 TikTok 표시.",               path: "/overlay/chat.html",         tags: ["채팅"] },
   { id: "gift",        name: "🎁 선물",      description: "선물 수신 팝업 알림.",                path: "/overlay/gift.html",         tags: ["선물"] },
   { id: "marquee",     name: "📜 자막 롤",   description: "가로 스크롤 자막.",                   path: "/overlay/marquee.html",      tags: ["텍스트"], testActions: [{ label: "테스트", color: "#00F2EA", send: { type: "marquee", text: "테스트 자막 🎉", durationMs: 6000 } }] },
   { id: "fireworks",   name: "🎆 불꽃",      description: "불꽃 파티클 이펙트.",                 path: "/overlay/fireworks.html",    tags: ["효과"], testActions: [{ label: "발사", color: "#FB923C", send: { type: "fireworks", intensity: 5, durationMs: 4000 } }] },
@@ -147,7 +147,7 @@ export function EventOverlay(): React.ReactElement {
       <div>
         <h1 style={{ fontSize: 22, fontWeight: 700, marginBottom: 4 }}>이벤트 오버레이</h1>
         <p style={{ fontSize: 13, color: "var(--text-muted)" }}>
-          OBS Browser Source에 추가할 클라우드 오버레이 URL을 복사하세요.
+          TikTok LIVE Studio에 추가할 클라우드 오버레이 URL을 복사하세요.
         </p>
       </div>
 
@@ -274,7 +274,7 @@ export function EventOverlay(): React.ReactElement {
       </div>
 
       <div style={{ fontSize: 11, color: "var(--text-muted)", textAlign: "center", paddingBottom: 8 }}>
-        카드 클릭 → 미리보기 · URL 복사 → OBS Browser Source에 붙여넣기
+        카드 클릭 → 미리보기 · URL 복사 → TikTok LIVE Studio에 붙여넣기
       </div>
     </div>
   );
