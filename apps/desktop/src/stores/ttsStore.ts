@@ -2,6 +2,32 @@ import { create } from "zustand";
 
 export type TTSProvider = "webspeech" | "tiktok" | "naver" | "edge" | "google-cloud";
 
+// MVP 사용자별 개별 TTS 설정
+export interface MvpUser {
+  uniqueId: string;
+  provider: TTSProvider | "";
+  voiceName: string;
+  edgeVoiceName: string;
+  tiktokVoiceId: string;
+  naverSpeaker: string;
+  googleCloudVoice: string;
+  rate: number;
+  pitch: number;
+  volume: number;
+}
+
+export const DEFAULT_MVP_USER: Omit<MvpUser, "uniqueId"> = {
+  provider: "",
+  voiceName: "",
+  edgeVoiceName: "ko-KR-SunHiNeural",
+  tiktokVoiceId: "kr_002",
+  naverSpeaker: "nara",
+  googleCloudVoice: "ko-KR-Wavenet-A",
+  rate: 1.0,
+  pitch: 1.0,
+  volume: 1.0,
+};
+
 export interface TTSConfig {
   enabled: boolean;
   provider: TTSProvider;
@@ -42,18 +68,8 @@ export interface TTSConfig {
   allowTopGifters: boolean;
   topGiftersTopN: number;
   allowMvpUsers: boolean;
-  mvpUsersList: string;
-  // MVP 전용 TTS 엔진
-  mvpProvider: TTSProvider | "";
-  mvpVoiceName: string;
-  mvpTiktokVoiceId: string;
-  mvpNaverClientId: string;
-  mvpNaverClientSecret: string;
-  mvpNaverSpeaker: string;
-  mvpEdgeVoiceName: string;
-  mvpRate: number;
-  mvpPitch: number;
-  mvpVolume: number;
+  // MVP 사용자별 개별 설정
+  mvpUsers: MvpUser[];
 }
 
 export interface TTSQueueItem {
@@ -62,6 +78,7 @@ export interface TTSQueueItem {
   eventType: string;
   timestamp: number;
   isMvp?: boolean;
+  mvpUniqueId?: string; // MVP 큐에서 어떤 사용자 설정을 쓸지
 }
 
 export const TTS_CONFIG_DEFAULTS: TTSConfig = {
@@ -97,17 +114,7 @@ export const TTS_CONFIG_DEFAULTS: TTSConfig = {
   allowTopGifters: true,
   topGiftersTopN: 3,
   allowMvpUsers: false,
-  mvpUsersList: "",
-  mvpProvider: "",
-  mvpVoiceName: "",
-  mvpTiktokVoiceId: "kr_002",
-  mvpNaverClientId: "",
-  mvpNaverClientSecret: "",
-  mvpNaverSpeaker: "nara",
-  mvpEdgeVoiceName: "",
-  mvpRate: 1.0,
-  mvpPitch: 1.0,
-  mvpVolume: 1.0,
+  mvpUsers: [],
 };
 
 const MAX_QUEUE_SIZE = 30;

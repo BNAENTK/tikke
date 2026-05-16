@@ -1,5 +1,5 @@
 import { useEffect, useRef, useCallback } from "react";
-import { useTTSStore, type TTSConfig, type TTSQueueItem } from "../stores/ttsStore";
+import { useTTSStore, type TTSConfig, type TTSQueueItem, type MvpUser } from "../stores/ttsStore";
 import type { TikkeEvent } from "@tikke/shared";
 
 type TikkeWindow = {
@@ -39,13 +39,16 @@ function applyProfanityFilter(text: string): string {
   return result;
 }
 
-function isUserMvp(event: TikkeEvent, config: TTSConfig): boolean {
-  if (!config.allowMvpUsers || !config.mvpUsersList.trim()) return false;
+function getMvpUser(event: TikkeEvent, config: TTSConfig): MvpUser | null {
+  if (!config.allowMvpUsers || config.mvpUsers.length === 0) return null;
   const e = event as unknown as Record<string, unknown>;
   const user = e["user"] as Record<string, unknown> | undefined;
   const uniqueId = String(user?.["uniqueId"] ?? "").toLowerCase();
-  const list = config.mvpUsersList.split(",").map((u) => u.trim().toLowerCase()).filter(Boolean);
-  return list.includes(uniqueId);
+  return config.mvpUsers.find((u) => u.uniqueId.toLowerCase() === uniqueId) ?? null;
+}
+
+function isUserMvp(event: TikkeEvent, config: TTSConfig): boolean {
+  return getMvpUser(event, config) !== null;
 }
 
 function isUserAllowed(event: TikkeEvent, config: TTSConfig): boolean {
@@ -55,10 +58,7 @@ function isUserAllowed(event: TikkeEvent, config: TTSConfig): boolean {
   const uniqueId = String(user?.["uniqueId"] ?? "").toLowerCase();
 
   // MVP 목록에 있으면 항상 허용 (독립 엔진 사용)
-  if (config.allowMvpUsers && config.mvpUsersList.trim()) {
-    const list = config.mvpUsersList.split(",").map((u) => u.trim().toLowerCase()).filter(Boolean);
-    if (list.includes(uniqueId)) return true;
-  }
+  if (config.allowMvpUsers && config.mvpUsers.some((u) => u.uniqueId.toLowerCase() === uniqueId)) return true;
 
   const followRole = Number(raw?.["followRole"] ?? 0);
   const isModerator = Boolean(raw?.["isModerator"]);
@@ -243,20 +243,22 @@ export function useTTSEngine(): void {
     let text = item.text;
     if (cfg.profanityFilter) text = applyProfanityFilter(text);
 
-    const mvpCfg: TTSConfig = cfg.mvpProvider
+    // 해당 사용자의 개별 MVP 설정 조회
+    const mvpUser = item.mvpUniqueId
+      ? cfg.mvpUsers.find((u) => u.uniqueId.toLowerCase() === item.mvpUniqueId!.toLowerCase())
+      : undefined;
+    const mvpCfg: TTSConfig = mvpUser?.provider
       ? {
           ...cfg,
-          provider: cfg.mvpProvider as TTSConfig["provider"],
-          voiceName: cfg.mvpVoiceName || cfg.voiceName,
-          tiktokVoiceId: cfg.mvpTiktokVoiceId || cfg.tiktokVoiceId,
-          naverClientId: cfg.mvpNaverClientId || cfg.naverClientId,
-          naverClientSecret: cfg.mvpNaverClientSecret || cfg.naverClientSecret,
-          naverSpeaker: cfg.mvpNaverSpeaker || cfg.naverSpeaker,
-          edgeVoiceName: cfg.mvpEdgeVoiceName || cfg.edgeVoiceName,
-          googleCloudVoice: cfg.googleCloudVoice,
-          rate: cfg.mvpRate ?? cfg.rate,
-          pitch: cfg.mvpPitch ?? cfg.pitch,
-          volume: cfg.mvpVolume ?? cfg.volume,
+          provider: mvpUser.provider as TTSConfig["provider"],
+          voiceName: mvpUser.voiceName || cfg.voiceName,
+          tiktokVoiceId: mvpUser.tiktokVoiceId || cfg.tiktokVoiceId,
+          naverSpeaker: mvpUser.naverSpeaker || cfg.naverSpeaker,
+          edgeVoiceName: mvpUser.edgeVoiceName || cfg.edgeVoiceName,
+          googleCloudVoice: mvpUser.googleCloudVoice || cfg.googleCloudVoice,
+          rate: mvpUser.rate ?? cfg.rate,
+          pitch: mvpUser.pitch ?? cfg.pitch,
+          volume: mvpUser.volume ?? cfg.volume,
         }
       : cfg;
 
@@ -296,13 +298,17 @@ export function useTTSEngine(): void {
       const text = formatEventText(event, cfg);
       if (!text) return;
 
-      const isMvp = isUserMvp(event, cfg);
+      const mvpUser = getMvpUser(event, cfg);
+      const isMvp = mvpUser !== null;
+      const e = event as unknown as Record<string, unknown>;
+      const userUniqueId = String((e["user"] as Record<string, unknown> | undefined)?.["uniqueId"] ?? "");
       const item: TTSQueueItem = {
         id: event.id,
         text,
         eventType: event.type,
         timestamp: event.timestamp,
         isMvp,
+        mvpUniqueId: isMvp ? userUniqueId : undefined,
       };
 
       if (isMvp) {
@@ -356,19 +362,12 @@ export function useTTSEngine(): void {
         allowTopGifters: Boolean(all["ttsAllowTopGifters"] ?? true),
         topGiftersTopN: Number(all["ttsTopGiftersTopN"] ?? 3),
         allowMvpUsers: Boolean(all["ttsAllowMvpUsers"] ?? false),
-        mvpUsersList: String(all["ttsMvpUsersList"] ?? ""),
-        mvpProvider: String(all["ttsMvpProvider"] ?? "") as TTSConfig["mvpProvider"],
-        mvpVoiceName: String(all["ttsMvpVoiceName"] ?? ""),
-        mvpTiktokVoiceId: String(all["ttsMvpTiktokVoiceId"] ?? "kr_002"),
-        mvpNaverClientId: String(all["ttsMvpNaverClientId"] ?? ""),
-        mvpNaverClientSecret: String(all["ttsMvpNaverClientSecret"] ?? ""),
-        mvpNaverSpeaker: String(all["ttsMvpNaverSpeaker"] ?? "nara"),
         edgeVoiceName: String(all["ttsEdgeVoiceName"] ?? "ko-KR-SunHiNeural"),
         googleCloudVoice: String(all["ttsGoogleCloudVoice"] ?? "ko-KR-Wavenet-A"),
-        mvpEdgeVoiceName: String(all["ttsMvpEdgeVoiceName"] ?? ""),
-        mvpRate: Number(all["ttsMvpRate"] ?? 1.0),
-        mvpPitch: Number(all["ttsMvpPitch"] ?? 1.0),
-        mvpVolume: Number(all["ttsMvpVolume"] ?? 1.0),
+        mvpUsers: (() => {
+          try { return JSON.parse(String(all["ttsMvpUsers"] ?? "[]")) as import("../stores/ttsStore").MvpUser[]; }
+          catch { return []; }
+        })(),
       });
       s.setLoaded(true);
     }).catch(() => {

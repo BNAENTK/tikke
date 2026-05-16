@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback } from "react";
-import { useTTSStore, type TTSConfig, type TTSProvider } from "../stores/ttsStore";
+import { useTTSStore, type TTSConfig, type TTSProvider, type MvpUser, DEFAULT_MVP_USER } from "../stores/ttsStore";
 import { stopTTS } from "../hooks/useTTSEngine";
 
 type TikkeWindow = {
@@ -27,12 +27,6 @@ const CONFIG_KEY_MAP: Record<keyof TTSConfig, string> = {
   naverClientId: "ttsNaverClientId",
   naverClientSecret: "ttsNaverClientSecret",
   naverSpeaker: "ttsNaverSpeaker",
-  mvpProvider: "ttsMvpProvider",
-  mvpVoiceName: "ttsMvpVoiceName",
-  mvpTiktokVoiceId: "ttsMvpTiktokVoiceId",
-  mvpNaverClientId: "ttsMvpNaverClientId",
-  mvpNaverClientSecret: "ttsMvpNaverClientSecret",
-  mvpNaverSpeaker: "ttsMvpNaverSpeaker",
   readUsername: "ttsReadUsername",
   eventChat: "ttsEventChat",
   eventGift: "ttsEventGift",
@@ -52,13 +46,9 @@ const CONFIG_KEY_MAP: Record<keyof TTSConfig, string> = {
   allowTopGifters: "ttsAllowTopGifters",
   topGiftersTopN: "ttsTopGiftersTopN",
   allowMvpUsers: "ttsAllowMvpUsers",
-  mvpUsersList: "ttsMvpUsersList",
+  mvpUsers: "ttsMvpUsers",
   edgeVoiceName: "ttsEdgeVoiceName",
   googleCloudVoice: "ttsGoogleCloudVoice",
-  mvpEdgeVoiceName: "ttsMvpEdgeVoiceName",
-  mvpRate: "ttsMvpRate",
-  mvpPitch: "ttsMvpPitch",
-  mvpVolume: "ttsMvpVolume",
 };
 
 const TIKTOK_VOICES: { group: string; voices: { value: string; label: string }[] }[] = [
@@ -251,9 +241,64 @@ async function playBase64Audio(base64: string, volume: number, rate: number, pit
   }
 }
 
+function MvpTestButton({ mvpUser, testText, config }: { mvpUser: MvpUser; testText: string; config: TTSConfig }): React.ReactElement {
+  const [err, setErr] = React.useState("");
+  const [busy, setBusy] = React.useState(false);
+
+  async function handleTest(): Promise<void> {
+    if (!testText.trim() || busy) return;
+    setErr(""); setBusy(true);
+    const effectiveProvider = (mvpUser.provider || config.provider) as string;
+    try {
+      if (effectiveProvider === "webspeech") {
+        speechSynthesis.cancel();
+        const u = new SpeechSynthesisUtterance(testText);
+        u.rate = mvpUser.rate; u.pitch = mvpUser.pitch; u.volume = mvpUser.volume; u.lang = "ko-KR";
+        const v = speechSynthesis.getVoices().find((v) => v.name === (mvpUser.voiceName || ""));
+        if (v) u.voice = v;
+        speechSynthesis.speak(u);
+      } else {
+        const tikke = (window as unknown as TikkeWindow).tikke;
+        if (!tikke?.tts?.synthesize) return;
+        const result = await tikke.tts.synthesize({
+          provider: effectiveProvider,
+          text: testText,
+          tiktokSessionId: config.tiktokSessionId,
+          tiktokVoiceId: mvpUser.tiktokVoiceId || config.tiktokVoiceId,
+          naverClientId: config.naverClientId,
+          naverClientSecret: config.naverClientSecret,
+          naverSpeaker: mvpUser.naverSpeaker || config.naverSpeaker,
+          edgeVoiceName: mvpUser.edgeVoiceName || config.edgeVoiceName,
+          googleCloudVoice: mvpUser.googleCloudVoice || config.googleCloudVoice,
+        });
+        if (result.error) { setErr(result.error); return; }
+        if (result.audioBase64) await playBase64Audio(result.audioBase64, mvpUser.volume, mvpUser.rate, mvpUser.pitch);
+      }
+    } catch (e) { setErr(String(e)); }
+    finally { setBusy(false); }
+  }
+
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+      <button
+        onClick={() => void handleTest()}
+        disabled={!testText.trim() || busy}
+        style={{
+          padding: "6px 14px", fontSize: 11, fontWeight: 700, borderRadius: 5,
+          cursor: busy ? "wait" : "pointer",
+          background: "rgba(0,242,234,0.1)", border: "1px solid rgba(0,242,234,0.3)",
+          color: "var(--primary)",
+        }}
+      >{busy ? "재생 중..." : "▷ 테스트"}</button>
+      {err && <div style={{ fontSize: 11, color: "#f87171" }}>{err}</div>}
+    </div>
+  );
+}
+
 async function saveSetting(key: keyof TTSConfig, value: unknown): Promise<void> {
   const tikke = (window as unknown as TikkeWindow).tikke;
-  await tikke?.settings?.set(CONFIG_KEY_MAP[key], value);
+  const stored = Array.isArray(value) ? JSON.stringify(value) : value;
+  await tikke?.settings?.set(CONFIG_KEY_MAP[key], stored);
 }
 
 function formatTime(ts: number): string {
@@ -463,8 +508,8 @@ export function TTSSettings(): React.ReactElement {
   const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
   const [testText, setTestText] = useState("안녕하세요! TTS 테스트입니다.");
   const [testError, setTestError] = useState("");
-  const [mvpTestError, setMvpTestError] = useState("");
   const [mvpUserInput, setMvpUserInput] = useState("");
+  const [expandedMvpId, setExpandedMvpId] = useState<string | null>(null);
   const [saveStatus, setSaveStatus] = useState<"idle" | "saving" | "saved">("idle");
 
   const loadVoices = useCallback(() => {
@@ -554,54 +599,9 @@ export function TTSSettings(): React.ReactElement {
     }
   }
 
-  async function handleMvpTestSpeak(): Promise<void> {
-    if (!testText.trim()) return;
-    setMvpTestError("");
-    const effectiveProvider = config.mvpProvider || config.provider;
-    const mvpRate = config.mvpRate ?? config.rate;
-    const mvpPitch = config.mvpPitch ?? config.pitch;
-    const mvpVolume = config.mvpVolume ?? config.volume;
-
-    if (effectiveProvider === "webspeech") {
-      speechSynthesis.cancel();
-      const utterance = new SpeechSynthesisUtterance(testText);
-      utterance.rate = mvpRate;
-      utterance.pitch = mvpPitch;
-      utterance.volume = mvpVolume;
-      const allVoices = speechSynthesis.getVoices();
-      const voiceName = config.mvpVoiceName || config.voiceName;
-      if (voiceName) {
-        const voice = allVoices.find((v) => v.name === voiceName);
-        if (voice) utterance.voice = voice;
-        else utterance.lang = "ko-KR";
-      } else {
-        utterance.lang = "ko-KR";
-      }
-      speechSynthesis.speak(utterance);
-    } else {
-      const tikke = (window as unknown as TikkeWindow).tikke;
-      if (!tikke?.tts?.synthesize) return;
-      const result = await tikke.tts.synthesize({
-        provider: effectiveProvider,
-        text: testText,
-        tiktokSessionId: config.tiktokSessionId,
-        tiktokVoiceId: config.mvpTiktokVoiceId || config.tiktokVoiceId,
-        naverClientId: config.mvpNaverClientId || config.naverClientId,
-        naverClientSecret: config.mvpNaverClientSecret || config.naverClientSecret,
-        naverSpeaker: config.mvpNaverSpeaker || config.naverSpeaker,
-        edgeVoiceName: config.mvpEdgeVoiceName || config.edgeVoiceName,
-      });
-      if (result.error) { setMvpTestError(result.error); return; }
-      if (result.audioBase64) {
-        try {
-          await playBase64Audio(result.audioBase64, mvpVolume, mvpRate, mvpPitch);
-        } catch (err) {
-          setMvpTestError(`오디오 재생 실패: ${String(err)}`);
-        }
-      } else {
-        setMvpTestError("오디오 데이터를 받지 못했습니다.");
-      }
-    }
+  function updateMvpUser(uniqueId: string, patch: Partial<MvpUser>): void {
+    const next = config.mvpUsers.map((u) => u.uniqueId === uniqueId ? { ...u, ...patch } : u);
+    void update("mvpUsers", next);
   }
 
   async function handleSaveAll(): Promise<void> {
@@ -929,246 +929,170 @@ export function TTSSettings(): React.ReactElement {
       {/* Allowed Users */}
       {sectionTitle("허용된 사용자 (Allowed Users)")}
       <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-        <Toggle label="MVP 사용자 (MVP Users)" value={config.allowMvpUsers} onChange={(v) => void update("allowMvpUsers", v)} description="목록에 있는 사용자만 허용" />
+        <Toggle label="MVP 사용자" value={config.allowMvpUsers} onChange={(v) => void update("allowMvpUsers", v)} description="사용자별 개별 TTS 엔진·음성 설정" />
         {config.allowMvpUsers && (
-          <div style={{ display: "flex", flexDirection: "column", gap: 8, marginLeft: 12 }}>
-            {/* 유저 목록 */}
-            <div style={{ padding: "10px 14px", background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: 8, display: "flex", flexDirection: "column", gap: 8 }}>
-              <div style={{ fontSize: 11, color: "var(--text-muted)" }}>MVP 사용자 목록 (@없이 uniqueId 입력)</div>
-              {/* 입력 + 추가 버튼 */}
-              <div style={{ display: "flex", gap: 6 }}>
-                <input
-                  type="text"
-                  value={mvpUserInput}
-                  onChange={(e) => setMvpUserInput(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" || e.key === ",") {
-                      e.preventDefault();
-                      const id = mvpUserInput.trim().replace(/^@/, "").toLowerCase();
-                      if (!id) return;
-                      const list = config.mvpUsersList.split(",").map((u) => u.trim().toLowerCase()).filter(Boolean);
-                      if (!list.includes(id)) {
-                        void update("mvpUsersList", [...list, id].join(","));
-                      }
-                      setMvpUserInput("");
-                    }
-                  }}
-                  placeholder="uniqueId 입력 후 Enter"
-                  style={{ ...inputStyle, flex: 1 }}
-                />
-                <button
-                  onClick={() => {
-                    const id = mvpUserInput.trim().replace(/^@/, "").toLowerCase();
-                    if (!id) return;
-                    const list = config.mvpUsersList.split(",").map((u) => u.trim().toLowerCase()).filter(Boolean);
-                    if (!list.includes(id)) {
-                      void update("mvpUsersList", [...list, id].join(","));
-                    }
-                    setMvpUserInput("");
-                  }}
-                  disabled={!mvpUserInput.trim()}
-                  style={{
-                    padding: "6px 14px", fontSize: 12, fontWeight: 700, borderRadius: 5,
-                    cursor: mvpUserInput.trim() ? "pointer" : "not-allowed",
-                    background: mvpUserInput.trim() ? "rgba(0,242,234,0.12)" : "rgba(0,242,234,0.04)",
-                    border: "1px solid rgba(0,242,234,0.3)",
-                    color: mvpUserInput.trim() ? "var(--primary)" : "rgba(0,242,234,0.3)",
-                    flexShrink: 0,
-                  }}
-                >
-                  추가
-                </button>
-              </div>
-              {/* 태그 목록 */}
-              {config.mvpUsersList.trim() && (
-                <div style={{ display: "flex", flexWrap: "wrap", gap: 5 }}>
-                  {config.mvpUsersList.split(",").map((u) => u.trim().toLowerCase()).filter(Boolean).map((id) => (
-                    <div key={id} style={{
-                      display: "inline-flex", alignItems: "center", gap: 5,
-                      padding: "3px 8px 3px 10px",
-                      background: "rgba(0,242,234,0.08)", border: "1px solid rgba(0,242,234,0.25)",
-                      borderRadius: 99, fontSize: 12, color: "var(--primary)", fontFamily: "monospace",
-                    }}>
-                      @{id}
-                      <button
-                        onClick={() => {
-                          const next = config.mvpUsersList.split(",").map((u) => u.trim().toLowerCase()).filter((u) => u && u !== id);
-                          void update("mvpUsersList", next.join(","));
-                        }}
-                        style={{ background: "none", border: "none", color: "rgba(0,242,234,0.5)", cursor: "pointer", padding: "0 2px", fontSize: 13, lineHeight: 1, display: "flex", alignItems: "center" }}
-                      >
-                        ×
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              )}
-              {!config.mvpUsersList.trim() && (
-                <div style={{ fontSize: 11, color: "var(--text-dim)" }}>추가된 사용자 없음</div>
-              )}
+          <div style={{ display: "flex", flexDirection: "column", gap: 6, marginLeft: 12 }}>
+            {/* 추가 입력 */}
+            <div style={{ display: "flex", gap: 6 }}>
+              <input
+                type="text"
+                value={mvpUserInput}
+                onChange={(e) => setMvpUserInput(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key !== "Enter") return;
+                  e.preventDefault();
+                  const id = mvpUserInput.trim().replace(/^@/, "");
+                  if (!id || config.mvpUsers.some((u) => u.uniqueId === id)) return;
+                  void update("mvpUsers", [...config.mvpUsers, { ...DEFAULT_MVP_USER, uniqueId: id }]);
+                  setMvpUserInput("");
+                }}
+                placeholder="uniqueId 입력 후 Enter"
+                style={{ ...inputStyle, flex: 1 }}
+              />
+              <button
+                onClick={() => {
+                  const id = mvpUserInput.trim().replace(/^@/, "");
+                  if (!id || config.mvpUsers.some((u) => u.uniqueId === id)) return;
+                  void update("mvpUsers", [...config.mvpUsers, { ...DEFAULT_MVP_USER, uniqueId: id }]);
+                  setMvpUserInput("");
+                }}
+                disabled={!mvpUserInput.trim()}
+                style={{ padding: "6px 14px", fontSize: 12, fontWeight: 700, borderRadius: 5, cursor: mvpUserInput.trim() ? "pointer" : "not-allowed", background: "rgba(0,242,234,0.12)", border: "1px solid rgba(0,242,234,0.3)", color: "var(--primary)", flexShrink: 0 }}
+              >추가</button>
             </div>
 
-            {/* MVP 전용 TTS 엔진 */}
-            <div style={{ padding: "10px 14px", background: "var(--surface-2)", border: "1px solid rgba(0,242,234,0.2)", borderRadius: 8, display: "flex", flexDirection: "column", gap: 10 }}>
-              <div style={{ fontSize: 12, fontWeight: 700, color: "var(--primary)" }}>MVP 전용 TTS 엔진</div>
-              <div>
-                <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>음성 엔진</div>
-                <select
-                  value={config.mvpProvider}
-                  onChange={(e) => void update("mvpProvider", e.target.value as "" | import("../stores/ttsStore").TTSProvider)}
-                  style={{ ...inputStyle, width: "100%" }}
-                >
-                  <option value="">기본 엔진 사용 (별도 설정 없음)</option>
-                  <option value="webspeech">🌐 웹 브라우저 (Web Speech API)</option>
-                  <option value="tiktok">🎵 TikTok TTS</option>
-                  <option value="naver">🟢 네이버 CLOVA Voice</option>
-                  <option value="edge">🔵 Microsoft Edge TTS</option>
-                </select>
-              </div>
+            {config.mvpUsers.length === 0 && (
+              <div style={{ fontSize: 11, color: "var(--text-dim)", padding: "8px 0" }}>추가된 MVP 사용자 없음</div>
+            )}
 
-              {config.mvpProvider === "webspeech" && (
-                <div>
-                  <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>음성 선택</div>
-                  <select value={config.mvpVoiceName} onChange={(e) => void update("mvpVoiceName", e.target.value)} style={{ ...inputStyle, width: "100%" }}>
-                    <option value="">기본 음성</option>
-                    {voices.filter((v) => v.lang.startsWith("ko") || v.lang.startsWith("en")).map((v) => (
-                      <option key={v.name} value={v.name}>{v.name} ({v.lang})</option>
-                    ))}
-                  </select>
-                </div>
-              )}
-
-              {config.mvpProvider === "tiktok" && (
-                <div>
-                  <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>TikTok 음성</div>
-                  <select value={config.mvpTiktokVoiceId} onChange={(e) => void update("mvpTiktokVoiceId", e.target.value)} style={{ ...inputStyle, width: "100%" }}>
-                    {TIKTOK_VOICES.map((g) => (
-                      <optgroup key={g.group} label={g.group}>
-                        {g.voices.map((v) => <option key={v.value} value={v.value}>{v.label}</option>)}
-                      </optgroup>
-                    ))}
-                  </select>
-                </div>
-              )}
-
-              {config.mvpProvider === "naver" && (
-                <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-                  <div>
-                    <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>Client ID</div>
-                    <input type="text" value={config.mvpNaverClientId} placeholder="네이버 Client ID"
-                      onChange={(e) => setConfig({ mvpNaverClientId: e.target.value })}
-                      onBlur={(e) => void update("mvpNaverClientId", e.target.value)}
-                      style={{ ...inputStyle, width: "100%" }} />
-                  </div>
-                  <div>
-                    <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>Client Secret</div>
-                    <input type="password" value={config.mvpNaverClientSecret} placeholder="네이버 Client Secret"
-                      onChange={(e) => setConfig({ mvpNaverClientSecret: e.target.value })}
-                      onBlur={(e) => void update("mvpNaverClientSecret", e.target.value)}
-                      style={{ ...inputStyle, width: "100%" }} />
-                  </div>
-                  <div>
-                    <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>음성 (Speaker)</div>
-                    <select value={config.mvpNaverSpeaker}
-                      onChange={(e) => { setConfig({ mvpNaverSpeaker: e.target.value }); void update("mvpNaverSpeaker", e.target.value); }}
-                      style={{ ...inputStyle, width: "100%" }}>
-                      <optgroup label="한국어 여성">
-                        <option value="nara">nara — 나라</option>
-                        <option value="njihyun">njihyun — 지현</option>
-                        <option value="nnarae">nnarae — 나래</option>
-                        <option value="njiyun">njiyun — 지윤</option>
-                        <option value="nsoyeon">nsoyeon — 소연</option>
-                        <option value="nsunhee">nsunhee — 순희</option>
-                        <option value="njooah">njooah — 주아</option>
-                        <option value="napple">napple — 애플</option>
-                      </optgroup>
-                      <optgroup label="한국어 남성">
-                        <option value="nminsang">nminsang — 민상</option>
-                        <option value="ntaejin">ntaejin — 태진</option>
-                        <option value="ndonghyun">ndonghyun — 동현</option>
-                      </optgroup>
-                    </select>
-                  </div>
-                </div>
-              )}
-
-              {config.mvpProvider === "edge" && (
-                <div>
-                  <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>음성 선택</div>
-                  <select
-                    value={config.mvpEdgeVoiceName || "ko-KR-SunHiNeural"}
-                    onChange={(e) => { setConfig({ mvpEdgeVoiceName: e.target.value }); void update("mvpEdgeVoiceName", e.target.value); }}
-                    style={{ ...inputStyle, width: "100%" }}
+            {/* 사용자별 카드 */}
+            {config.mvpUsers.map((mvpUser) => {
+              const isOpen = expandedMvpId === mvpUser.uniqueId;
+              return (
+                <div key={mvpUser.uniqueId} style={{ background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: 8, overflow: "hidden" }}>
+                  {/* 헤더 */}
+                  <div
+                    onClick={() => setExpandedMvpId(isOpen ? null : mvpUser.uniqueId)}
+                    style={{ display: "flex", alignItems: "center", gap: 8, padding: "8px 12px", cursor: "pointer", userSelect: "none" }}
                   >
-                    {EDGE_VOICES.map((g) => (
-                      <optgroup key={g.group} label={g.group}>
-                        {g.voices.map((v) => <option key={v.value} value={v.value}>{v.label}</option>)}
-                      </optgroup>
-                    ))}
-                  </select>
-                </div>
-              )}
+                    <span style={{ fontFamily: "monospace", fontSize: 12, color: "var(--primary)", flex: 1 }}>@{mvpUser.uniqueId}</span>
+                    {mvpUser.provider && (
+                      <span style={{ fontSize: 10, padding: "2px 6px", borderRadius: 4, background: "rgba(0,242,234,0.1)", color: "var(--primary)" }}>
+                        {mvpUser.provider}
+                      </span>
+                    )}
+                    <button
+                      onClick={(e) => { e.stopPropagation(); void update("mvpUsers", config.mvpUsers.filter((u) => u.uniqueId !== mvpUser.uniqueId)); }}
+                      style={{ background: "none", border: "none", color: "rgba(255,0,80,0.5)", cursor: "pointer", fontSize: 14, padding: "0 4px" }}
+                    >✕</button>
+                    <span style={{ fontSize: 12, color: "var(--text-muted)" }}>{isOpen ? "▲" : "▼"}</span>
+                  </div>
 
-              {/* MVP 속도/음높이/볼륨 슬라이더 */}
-              <div style={{ display: "flex", flexDirection: "column", gap: 6, borderTop: "1px solid var(--border)", paddingTop: 10 }}>
-                <SliderRow
-                  label="속도"
-                  value={config.mvpRate ?? 1.0}
-                  min={0.5} max={2.0} step={0.05}
-                  displayValue={(config.mvpRate ?? 1.0).toFixed(2)}
-                  onChange={(v) => setConfig({ mvpRate: v })}
-                  onCommit={(v) => void update("mvpRate", v)}
-                />
-                <SliderRow
-                  label="음높이"
-                  value={config.mvpPitch ?? 1.0}
-                  min={0} max={2.0} step={0.05}
-                  displayValue={(config.mvpPitch ?? 1.0).toFixed(2)}
-                  onChange={(v) => setConfig({ mvpPitch: v })}
-                  onCommit={(v) => void update("mvpPitch", v)}
-                />
-                <SliderRow
-                  label="볼륨"
-                  value={config.mvpVolume ?? 1.0}
-                  min={0} max={1.0} step={0.01}
-                  displayValue={`${Math.round((config.mvpVolume ?? 1.0) * 100)}%`}
-                  onChange={(v) => setConfig({ mvpVolume: v })}
-                  onCommit={(v) => void update("mvpVolume", v)}
-                />
-              </div>
+                  {/* 설정 패널 */}
+                  {isOpen && (
+                    <div style={{ padding: "10px 12px", borderTop: "1px solid var(--border)", display: "flex", flexDirection: "column", gap: 10 }}>
+                      {/* 엔진 */}
+                      <div>
+                        <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>음성 엔진</div>
+                        <select value={mvpUser.provider} onChange={(e) => updateMvpUser(mvpUser.uniqueId, { provider: e.target.value as TTSProvider | "" })} style={{ ...inputStyle, width: "100%" }}>
+                          <option value="">기본 엔진 사용</option>
+                          <option value="edge">🔵 Microsoft Edge TTS</option>
+                          <option value="google-cloud">🔴 Google Cloud TTS</option>
+                          <option value="tiktok">🎵 TikTok TTS</option>
+                          <option value="naver">🟢 네이버 CLOVA Voice</option>
+                          <option value="webspeech">🌐 Web Speech API</option>
+                        </select>
+                      </div>
 
-              {/* MVP TTS 테스트 */}
-              <div style={{ display: "flex", flexDirection: "column", gap: 6, borderTop: "1px solid var(--border)", paddingTop: 10 }}>
-                <div style={{ fontSize: 11, color: "var(--text-muted)" }}>위 테스트 텍스트로 MVP 엔진 테스트</div>
-                <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-                  <button
-                    onClick={() => void handleMvpTestSpeak()}
-                    disabled={!testText.trim() || !config.mvpProvider}
-                    style={{
-                      padding: "6px 16px",
-                      background: (testText.trim() && config.mvpProvider) ? "rgba(0,242,234,0.12)" : "rgba(0,242,234,0.04)",
-                      border: "1px solid rgba(0,242,234,0.3)",
-                      borderRadius: 6,
-                      color: (testText.trim() && config.mvpProvider) ? "var(--primary)" : "rgba(0,242,234,0.3)",
-                      cursor: (testText.trim() && config.mvpProvider) ? "pointer" : "not-allowed",
-                      fontSize: 12,
-                      fontWeight: 600,
-                      flexShrink: 0,
-                    }}
-                  >
-                    ▷ MVP 테스트
-                  </button>
-                  {!config.mvpProvider && (
-                    <span style={{ fontSize: 11, color: "var(--text-muted)" }}>엔진 선택 후 사용 가능</span>
+                      {/* 음성 선택 — 엔진별 */}
+                      {mvpUser.provider === "edge" && (
+                        <div>
+                          <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>음성</div>
+                          <select value={mvpUser.edgeVoiceName || "ko-KR-SunHiNeural"} onChange={(e) => updateMvpUser(mvpUser.uniqueId, { edgeVoiceName: e.target.value })} style={{ ...inputStyle, width: "100%" }}>
+                            {EDGE_VOICES.map((g) => (
+                              <optgroup key={g.group} label={g.group}>
+                                {g.voices.map((v) => <option key={v.value} value={v.value}>{v.label}</option>)}
+                              </optgroup>
+                            ))}
+                          </select>
+                        </div>
+                      )}
+                      {mvpUser.provider === "google-cloud" && (
+                        <div>
+                          <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>음성</div>
+                          <select value={mvpUser.googleCloudVoice || "ko-KR-Wavenet-A"} onChange={(e) => updateMvpUser(mvpUser.uniqueId, { googleCloudVoice: e.target.value })} style={{ ...inputStyle, width: "100%" }}>
+                            {GOOGLE_CLOUD_VOICES.map((g) => (
+                              <optgroup key={g.group} label={g.group}>
+                                {g.voices.map((v) => <option key={v.value} value={v.value}>{v.label}</option>)}
+                              </optgroup>
+                            ))}
+                          </select>
+                        </div>
+                      )}
+                      {mvpUser.provider === "tiktok" && (
+                        <div>
+                          <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>음성</div>
+                          <select value={mvpUser.tiktokVoiceId || "kr_002"} onChange={(e) => updateMvpUser(mvpUser.uniqueId, { tiktokVoiceId: e.target.value })} style={{ ...inputStyle, width: "100%" }}>
+                            {TIKTOK_VOICES.map((g) => (
+                              <optgroup key={g.group} label={g.group}>
+                                {g.voices.map((v) => <option key={v.value} value={v.value}>{v.label}</option>)}
+                              </optgroup>
+                            ))}
+                          </select>
+                        </div>
+                      )}
+                      {mvpUser.provider === "naver" && (
+                        <div>
+                          <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>음성 (Speaker)</div>
+                          <select value={mvpUser.naverSpeaker || "nara"} onChange={(e) => updateMvpUser(mvpUser.uniqueId, { naverSpeaker: e.target.value })} style={{ ...inputStyle, width: "100%" }}>
+                            <optgroup label="한국어 여성">
+                              <option value="nara">nara — 나라</option>
+                              <option value="njihyun">njihyun — 지현</option>
+                              <option value="nnarae">nnarae — 나래</option>
+                              <option value="njiyun">njiyun — 지윤</option>
+                            </optgroup>
+                            <optgroup label="한국어 남성">
+                              <option value="nminsang">nminsang — 민상</option>
+                              <option value="ntaejin">ntaejin — 태진</option>
+                            </optgroup>
+                          </select>
+                        </div>
+                      )}
+                      {mvpUser.provider === "webspeech" && (
+                        <div>
+                          <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>음성</div>
+                          <select value={mvpUser.voiceName} onChange={(e) => updateMvpUser(mvpUser.uniqueId, { voiceName: e.target.value })} style={{ ...inputStyle, width: "100%" }}>
+                            <option value="">기본 음성</option>
+                            {voices.filter((v) => v.lang.startsWith("ko")).map((v) => <option key={v.name} value={v.name}>{v.name}</option>)}
+                          </select>
+                        </div>
+                      )}
+
+                      {/* 속도·음높이·볼륨 */}
+                      <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
+                        {([
+                          { label: "속도", key: "rate" as const, min: 0.5, max: 2.0, step: 0.05, fmt: (v: number) => v.toFixed(2) },
+                          { label: "음높이", key: "pitch" as const, min: 0, max: 2.0, step: 0.05, fmt: (v: number) => v.toFixed(2) },
+                          { label: "볼륨", key: "volume" as const, min: 0, max: 1.0, step: 0.05, fmt: (v: number) => `${Math.round(v * 100)}%` },
+                        ]).map(({ label, key, min, max, step, fmt }) => (
+                          <div key={key} style={{ display: "flex", alignItems: "center", gap: 6, flex: 1, minWidth: 140 }}>
+                            <span style={{ fontSize: 11, color: "var(--text-muted)", minWidth: 36 }}>{label}</span>
+                            <input type="range" min={min} max={max} step={step} value={mvpUser[key]}
+                              onChange={(e) => updateMvpUser(mvpUser.uniqueId, { [key]: Number(e.target.value) })}
+                              style={{ flex: 1, accentColor: "var(--primary)" }} />
+                            <span style={{ fontSize: 11, color: "var(--text-dim)", minWidth: 32 }}>{fmt(mvpUser[key])}</span>
+                          </div>
+                        ))}
+                      </div>
+
+                      {/* 테스트 버튼 */}
+                      <MvpTestButton mvpUser={mvpUser} testText={testText} config={config} />
+                    </div>
                   )}
                 </div>
-                {mvpTestError && (
-                  <div style={{ fontSize: 11, color: "#f87171", padding: "5px 10px", background: "rgba(248,113,113,0.08)", border: "1px solid rgba(248,113,113,0.2)", borderRadius: 5 }}>
-                    {mvpTestError}
-                  </div>
-                )}
-              </div>
-            </div>
+              );
+            })}
+
           </div>
         )}
       </div>
