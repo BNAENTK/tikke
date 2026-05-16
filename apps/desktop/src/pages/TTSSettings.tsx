@@ -8,7 +8,7 @@ type TikkeWindow = {
       set: (key: string, value: unknown) => Promise<void>;
     };
     tts?: {
-      synthesize: (req: Record<string, unknown>) => Promise<{ audioBase64?: string; error?: string }>;
+      synthesize: (req: Record<string, unknown>) => Promise<{ audioBase64?: string; audioUrl?: string; useWebSpeech?: boolean; wsVoiceName?: string; error?: string }>;
     };
   };
 };
@@ -54,6 +54,7 @@ const CONFIG_KEY_MAP: Record<keyof TTSConfig, string> = {
   allowMvpUsers: "ttsAllowMvpUsers",
   mvpUsersList: "ttsMvpUsersList",
   edgeVoiceName: "ttsEdgeVoiceName",
+  googleCloudVoice: "ttsGoogleCloudVoice",
   mvpEdgeVoiceName: "ttsMvpEdgeVoiceName",
   mvpRate: "ttsMvpRate",
   mvpPitch: "ttsMvpPitch",
@@ -62,11 +63,27 @@ const CONFIG_KEY_MAP: Record<keyof TTSConfig, string> = {
 
 const TIKTOK_VOICES: { group: string; voices: { value: string; label: string }[] }[] = [
   {
-    group: "기본 (브라우저 TTS)",
+    group: "Google TTS",
     voices: [
-      { value: "default", label: "default — 기본 음성 (브라우저 자동 선택)" },
-      { value: "google_female", label: "google_female — 여성 음성 (브라우저 TTS)" },
-      { value: "google_male", label: "google_male — 남성 음성 (브라우저 TTS)" },
+      { value: "google:ko", label: "Google 한국어" },
+      { value: "google:en-US", label: "Google US English" },
+      { value: "google:en-GB", label: "Google UK English Female" },
+      { value: "google:en-GB-male", label: "Google UK English Male" },
+      { value: "google:de", label: "Google Deutsch" },
+      { value: "google:es", label: "Google español" },
+      { value: "google:es-US", label: "Google español de Estados Unidos" },
+      { value: "google:fr", label: "Google français" },
+      { value: "google:hi", label: "Google हिन्दी" },
+      { value: "google:id", label: "Google Bahasa Indonesia" },
+      { value: "google:it", label: "Google italiano" },
+      { value: "google:ja", label: "Google 日本語" },
+      { value: "google:nl", label: "Google Nederlands" },
+      { value: "google:pl", label: "Google polski" },
+      { value: "google:pt-BR", label: "Google português do Brasil" },
+      { value: "google:ru", label: "Google русский" },
+      { value: "google:zh-CN", label: "Google 普通话（中国大陆）" },
+      { value: "google:zh-HK", label: "Google 粤語（香港）" },
+      { value: "google:zh-TW", label: "Google 國語（臺灣）" },
     ],
   },
   {
@@ -162,13 +179,7 @@ const EDGE_VOICES: { group: string; voices: { value: string; label: string }[] }
     voices: [
       { value: "ko-KR-SunHiNeural", label: "SunHi — 여성 (기본)" },
       { value: "ko-KR-InJoonNeural", label: "InJoon — 남성" },
-      { value: "ko-KR-BongJinNeural", label: "BongJin — 남성 2" },
-      { value: "ko-KR-GookMinNeural", label: "GookMin — 남성 3" },
-      { value: "ko-KR-HyunsuNeural", label: "Hyunsu — 남성 4" },
-      { value: "ko-KR-JiMinNeural", label: "JiMin — 여성 2" },
-      { value: "ko-KR-SeoHyeonNeural", label: "SeoHyeon — 여성 3" },
-      { value: "ko-KR-SoonBokNeural", label: "SoonBok — 여성 4" },
-      { value: "ko-KR-YuJinNeural", label: "YuJin — 여성 5" },
+      { value: "ko-KR-HyunsuNeural", label: "Hyunsu — 남성 2" },
     ],
   },
   {
@@ -195,6 +206,22 @@ const EDGE_VOICES: { group: string; voices: { value: string; label: string }[] }
       { value: "zh-CN-XiaoxiaoNeural", label: "Xiaoxiao — 여성 (표준어)" },
       { value: "zh-CN-YunxiNeural", label: "Yunxi — 남성 (표준어)" },
       { value: "zh-TW-HsiaoChenNeural", label: "HsiaoChen — 여성 (번체)" },
+    ],
+  },
+];
+
+const GOOGLE_CLOUD_VOICES: { group: string; voices: { value: string; label: string }[] }[] = [
+  {
+    group: "한국어",
+    voices: [
+      { value: "ko-KR-Wavenet-A", label: "Wavenet-A — 여성" },
+      { value: "ko-KR-Wavenet-B", label: "Wavenet-B — 여성 2" },
+      { value: "ko-KR-Wavenet-C", label: "Wavenet-C — 남성" },
+      { value: "ko-KR-Wavenet-D", label: "Wavenet-D — 남성 2" },
+      { value: "ko-KR-Neural2-A", label: "Neural2-A — 여성" },
+      { value: "ko-KR-Neural2-B", label: "Neural2-B — 여성 2" },
+      { value: "ko-KR-Neural2-C", label: "Neural2-C — 남성" },
+      { value: "ko-KR-Neural2-D", label: "Neural2-D — 여성 3" },
     ],
   },
 ];
@@ -330,9 +357,10 @@ interface TikTokLoginPanelProps {
   config: TTSConfig;
   update: <K extends keyof TTSConfig>(key: K, value: TTSConfig[K]) => Promise<void>;
   inputStyle: React.CSSProperties;
+  webSpeechVoices: SpeechSynthesisVoice[];
 }
 
-function TikTokLoginPanel({ config, update, inputStyle }: TikTokLoginPanelProps): React.ReactElement {
+function TikTokLoginPanel({ config, update, inputStyle, webSpeechVoices }: TikTokLoginPanelProps): React.ReactElement {
   const [loginStatus, setLoginStatus] = useState<"idle" | "loading" | "ok" | "error">("idle");
   const [loginError, setLoginError] = useState("");
 
@@ -413,6 +441,15 @@ function TikTokLoginPanel({ config, update, inputStyle }: TikTokLoginPanelProps)
               ))}
             </optgroup>
           ))}
+          {webSpeechVoices.length > 0 && (
+            <optgroup label="🌐 Web Speech API (브라우저)">
+              {webSpeechVoices.map((v) => (
+                <option key={v.name} value={`webspeech:${v.name}`}>
+                  {v.name} ({v.lang})
+                </option>
+              ))}
+            </optgroup>
+          )}
         </select>
       </div>
     </div>
@@ -469,7 +506,7 @@ export function TTSSettings(): React.ReactElement {
       }
       speechSynthesis.speak(utterance);
     } else {
-      // tiktok, naver, edge 모두 IPC 경로 — edge는 main process hidden window에서 합성
+      // tiktok, naver, edge, google-cloud 모두 IPC 경로
       const tikke = (window as unknown as TikkeWindow).tikke;
       if (!tikke?.tts?.synthesize) return;
       const result = await tikke.tts.synthesize({
@@ -481,9 +518,31 @@ export function TTSSettings(): React.ReactElement {
         naverClientSecret: config.naverClientSecret,
         naverSpeaker: config.naverSpeaker,
         edgeVoiceName: config.edgeVoiceName,
+        googleCloudVoice: config.googleCloudVoice,
       });
       if (result.error) { setTestError(result.error); return; }
-      if (result.audioBase64) {
+      if (result.useWebSpeech) {
+        speechSynthesis.cancel();
+        const allVoices = speechSynthesis.getVoices();
+        const targetName = result.wsVoiceName
+          ?? allVoices.find((v) => v.name === "Google 한국어")?.name
+          ?? allVoices.find((v) => v.name.startsWith("Google") && v.lang.startsWith("ko"))?.name
+          ?? "";
+        const utterance = new SpeechSynthesisUtterance(testText);
+        utterance.volume = config.volume;
+        utterance.rate = config.rate;
+        utterance.pitch = config.pitch;
+        const voice = targetName ? allVoices.find((v) => v.name === targetName) : null;
+        if (voice) utterance.voice = voice;
+        else utterance.lang = "ko-KR";
+        speechSynthesis.speak(utterance);
+        return;
+      }
+      if (result.audioUrl) {
+        const audio = new Audio(result.audioUrl);
+        audio.volume = config.volume;
+        await audio.play().catch((e) => setTestError(`재생 실패: ${String(e)}`));
+      } else if (result.audioBase64) {
         try {
           await playBase64Audio(result.audioBase64, config.volume, config.rate, config.pitch);
         } catch (err) {
@@ -665,6 +724,7 @@ export function TTSSettings(): React.ReactElement {
             <option value="tiktok">🎵 TikTok TTS (틱톡 내장 음성)</option>
             <option value="naver">🟢 네이버 CLOVA Voice</option>
             <option value="edge">🔵 Microsoft Edge TTS (Neural, 무료)</option>
+            <option value="google-cloud">🔴 Google Cloud TTS</option>
           </select>
         </div>
 
@@ -693,7 +753,7 @@ export function TTSSettings(): React.ReactElement {
 
         {/* TikTok TTS */}
         {config.provider === "tiktok" && (
-          <TikTokLoginPanel config={config} update={update} inputStyle={inputStyle} />
+          <TikTokLoginPanel config={config} update={update} inputStyle={inputStyle} webSpeechVoices={voices} />
         )}
 
         {/* Naver CLOVA Voice */}
@@ -711,6 +771,26 @@ export function TTSSettings(): React.ReactElement {
                 style={{ ...inputStyle, width: "100%" }}
               >
                 {EDGE_VOICES.map((g) => (
+                  <optgroup key={g.group} label={g.group}>
+                    {g.voices.map((v) => <option key={v.value} value={v.value}>{v.label}</option>)}
+                  </optgroup>
+                ))}
+              </select>
+            </div>
+          </div>
+        )}
+
+        {/* Google Cloud TTS */}
+        {config.provider === "google-cloud" && (
+          <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+            <div>
+              <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>음성 선택</div>
+              <select
+                value={config.googleCloudVoice || "ko-KR-Wavenet-A"}
+                onChange={(e) => { setConfig({ googleCloudVoice: e.target.value }); void update("googleCloudVoice", e.target.value); }}
+                style={{ ...inputStyle, width: "100%" }}
+              >
+                {GOOGLE_CLOUD_VOICES.map((g) => (
                   <optgroup key={g.group} label={g.group}>
                     {g.voices.map((v) => <option key={v.value} value={v.value}>{v.label}</option>)}
                   </optgroup>

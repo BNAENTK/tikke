@@ -35,6 +35,7 @@ export interface MenuBoard {
   strokeWidth: number; // 텍스트 외곽선 두께 (0-8)
   shadowBlur: number;  // 텍스트 그림자 블러 (0-24)
   shadowColor: string; // 외곽선·그림자 색상
+  textImgGap: number;  // 폰트↔이미지 간격 (px)
   cells: MenuCell[];
   createdAt: string;
   updatedAt: string;
@@ -69,6 +70,7 @@ export const DEFAULT_BOARD: Omit<MenuBoard, "id" | "name" | "createdAt" | "updat
   strokeWidth: 0,
   shadowBlur: 4,
   shadowColor: "#000000",
+  textImgGap: 4,
   cells: [],
 };
 
@@ -87,6 +89,7 @@ interface MenuBoardStore {
   activateGift: (giftId: number) => void;
   applyColorToAll: (boardId: string, field: "backgroundColor" | "textColor", color: string) => void;
   applyFontSizeToAll: (boardId: string, fontSize: number) => void;
+  swapCells: (boardId: string, src: { row: number; col: number }, dst: { row: number; col: number }) => void;
 }
 
 export const useMenuBoardStore = create<MenuBoardStore>((set, get) => ({
@@ -189,5 +192,22 @@ export const useMenuBoardStore = create<MenuBoardStore>((set, get) => ({
           updatedAt: new Date().toISOString(),
         }
       ),
+    })),
+
+  swapCells: (boardId, src, dst) =>
+    set((s) => ({
+      boards: s.boards.map((b) => {
+        if (b.id !== boardId) return b;
+        const srcCell = b.cells.find((c) => c.row === src.row && c.col === src.col);
+        const dstCell = b.cells.find((c) => c.row === dst.row && c.col === dst.col);
+        const updated = b.cells.map((c) => {
+          if (c.row === src.row && c.col === src.col) return { ...c, row: dst.row, col: dst.col };
+          if (c.row === dst.row && c.col === dst.col) return { ...c, row: src.row, col: src.col };
+          return c;
+        });
+        if (!srcCell && !dstCell) return b;
+        if (srcCell && !dstCell) return { ...b, cells: updated, updatedAt: new Date().toISOString() };
+        return { ...b, cells: updated, updatedAt: new Date().toISOString() };
+      }),
     })),
 }));

@@ -1,6 +1,6 @@
 import { create } from "zustand";
 
-export type TTSProvider = "webspeech" | "tiktok" | "naver" | "edge";
+export type TTSProvider = "webspeech" | "tiktok" | "naver" | "edge" | "google-cloud";
 
 export interface TTSConfig {
   enabled: boolean;
@@ -17,8 +17,10 @@ export interface TTSConfig {
   naverClientId: string;
   naverClientSecret: string;
   naverSpeaker: string;
-  // Microsoft Edge TTS (iframe via chrome-extension:// origin)
+  // Microsoft Edge TTS
   edgeVoiceName: string;
+  // Google Cloud TTS
+  googleCloudVoice: string;
   // Common
   readUsername: boolean;
   eventChat: boolean;
@@ -75,6 +77,7 @@ export const TTS_CONFIG_DEFAULTS: TTSConfig = {
   naverClientSecret: "",
   naverSpeaker: "nara",
   edgeVoiceName: "ko-KR-SunHiNeural",
+  googleCloudVoice: "ko-KR-Wavenet-A",
   readUsername: true,
   eventChat: true,
   eventGift: true,

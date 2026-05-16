@@ -608,9 +608,10 @@ interface SynthesizeRequest {
   naverClientSecret?: string;
   naverSpeaker?: string;
   edgeVoiceName?: string;
+  googleCloudVoice?: string;
 }
 
-async function synthesizeExternalTTS(req: unknown): Promise<{ audioBase64?: string; error?: string }> {
+async function synthesizeExternalTTS(req: unknown): Promise<{ audioBase64?: string; audioUrl?: string; error?: string }> {
   if (!req || typeof req !== "object") return { error: "Invalid request" };
   const r = req as SynthesizeRequest;
   if (!r.text?.trim()) return { error: "Empty text" };
@@ -619,6 +620,7 @@ async function synthesizeExternalTTS(req: unknown): Promise<{ audioBase64?: stri
     if (r.provider === "tiktok") return await synthesizeTikTok(r);
     if (r.provider === "naver") return await synthesizeNaver(r);
     if (r.provider === "edge") return await synthesizeEdge(r);
+    if (r.provider === "google-cloud") return await synthesizeGoogleCloud(r);
     return { error: "Unknown provider" };
   } catch (e) {
     return { error: String(e) };
@@ -694,38 +696,37 @@ async function buildTikTokCookieStr(fallbackSessionId: string): Promise<string> 
   return `sessionid=${fallbackSessionId}`;
 }
 
-// Tikfinity 소스 분석: default/google_female/google_male → Google Speech API v2 사용
-const GOOGLE_VOICE_GENDER: Record<string, "female" | "male" | undefined> = {
-  "default": undefined,
-  "google_female": "female",
-  "google_male": "male",
-};
-// Tikfinity JS에 공개 노출된 Google Speech API v2 키
-const GOOGLE_SPEECH_V2_KEY = "AIzaSyBOti4mM-6x9WDnZIjIeyEU21OpBXqWBgw";
+// google:LANG 형식만 Google Translate TTS 경유 — google_female/default/google_male은 TikTok API voice ID
+const GOOGLE_TRANSLATE_VOICE_IDS = new Set<string>();
 
-async function synthesizeGoogleSpeechV2(
+// Google Translate 비공식 TTS API — 200자 청킹, MP3 base64 반환
+async function synthesizeGoogleTranslateTTS(
   text: string,
-  gender: "female" | "male" | undefined,
+  lang: string,
 ): Promise<{ audioBase64?: string; error?: string }> {
-  const chunks = chunkText(text, 180);
+  const chunks = chunkText(text, 200);
   const buffers: Buffer[] = [];
+
   for (const chunk of chunks) {
-    const params = new URLSearchParams({
-      enc: "mpeg",
-      lang: "ko",
-      key: GOOGLE_SPEECH_V2_KEY,
-      text: chunk,
-      speed: "1.00",
-      pitch: "1.00",
-      rate: "48000",
-    });
-    if (gender) params.set("gender", gender);
-    const res = await browserFetch(`https://www.google.com/speech-api/v2/synthesize?${params}`);
-    if (!res.ok) return { error: `Google TTS 오류 (${res.status})` };
-    const buf = Buffer.from(await res.arrayBuffer());
-    if (buf.length === 0) return { error: "Google TTS: 오디오 없음" };
-    buffers.push(buf);
+    const url = `https://translate.google.com/translate_tts?${new URLSearchParams({
+      ie: "UTF-8",
+      q: chunk,
+      tl: lang,
+      client: "tw-ob",
+      ttsspeed: "1",
+    })}`;
+
+    try {
+      const res = await browserFetch(url, {
+        headers: { Accept: "audio/mpeg, audio/*;q=0.9, */*;q=0.8" },
+      });
+      if (!res.ok) return { error: `Google Translate TTS 실패: HTTP ${res.status}` };
+      buffers.push(Buffer.from(await res.arrayBuffer()));
+    } catch (e) {
+      return { error: `Google Translate TTS 오류: ${String(e)}` };
+    }
   }
+
   return { audioBase64: Buffer.concat(buffers).toString("base64") };
 }
 
@@ -733,6 +734,8 @@ async function synthesizeTikTokViaProxy(
   text: string,
   voiceId: string,
 ): Promise<{ audioBase64?: string; error?: string } | null> {
+  // google:/webspeech: voice는 TikTok API 경유 불가
+  if (voiceId.startsWith("google:") || voiceId.startsWith("webspeech:")) return null;
   const workerUrl = process.env.CLOUDFLARE_API_BASE_URL?.replace(/\/$/, "");
   if (!workerUrl) return null; // 프록시 미설정 → 직접 API로 폴백
 
@@ -758,12 +761,19 @@ async function synthesizeTikTokViaProxy(
   return { audioBase64: Buffer.concat(buffers).toString("base64") };
 }
 
-async function synthesizeTikTok(r: SynthesizeRequest): Promise<{ audioBase64?: string; error?: string }> {
+async function synthesizeTikTok(r: SynthesizeRequest): Promise<{ audioBase64?: string; audioUrl?: string; error?: string }> {
   const rawVoiceId = r.tiktokVoiceId ?? "kr_002";
 
-  // default / google_female / google_male → Google Speech API v2
-  if (rawVoiceId in GOOGLE_VOICE_GENDER) {
-    return synthesizeGoogleSpeechV2(r.text, GOOGLE_VOICE_GENDER[rawVoiceId]);
+
+  // webspeech:* → 렌더러 Web Speech API 처리 신호
+  if (rawVoiceId.startsWith("webspeech:")) {
+    return { useWebSpeech: true, wsVoiceName: rawVoiceId.slice(10) } as unknown as { audioBase64?: string; audioUrl?: string; error?: string };
+  }
+
+  // google:LANG 또는 google_female/default/google_male → Google Translate 비공식 TTS
+  if (rawVoiceId.startsWith("google:") || GOOGLE_TRANSLATE_VOICE_IDS.has(rawVoiceId)) {
+    const lang = rawVoiceId.startsWith("google:") ? rawVoiceId.slice(7).replace(/-male$/, "") : "ko";
+    return synthesizeGoogleTranslateTTS(r.text, lang);
   }
 
   const voiceId = resolveTikTokVoiceId(rawVoiceId);
@@ -803,7 +813,7 @@ async function synthesizeTikTok(r: SynthesizeRequest): Promise<{ audioBase64?: s
   return { audioBase64: Buffer.concat(buffers).toString("base64") };
 }
 
-async function synthesizeNaver(r: SynthesizeRequest): Promise<{ audioBase64?: string; error?: string }> {
+async function synthesizeNaver(r: SynthesizeRequest): Promise<{ audioBase64?: string; audioUrl?: string; error?: string }> {
   if (!r.naverClientId || !r.naverClientSecret) {
     return { error: "네이버 Client ID / Client Secret이 없습니다. TTS 설정에서 입력하세요." };
   }
@@ -871,7 +881,33 @@ function edgeTimestamp(): string {
   return new Date().toUTCString().replace("GMT", "GMT+0000 (Coordinated Universal Time)");
 }
 
-async function synthesizeEdge(r: SynthesizeRequest): Promise<{ audioBase64?: string; error?: string }> {
+async function synthesizeGoogleCloud(r: SynthesizeRequest): Promise<{ audioBase64?: string; audioUrl?: string; error?: string }> {
+  const workerUrl = process.env.CLOUDFLARE_API_BASE_URL?.replace(/\/$/, "");
+  if (!workerUrl) return { error: "CLOUDFLARE_API_BASE_URL 미설정" };
+
+  const voice = r.googleCloudVoice?.trim() || "ko-KR-Neural2-A";
+  const lang = voice.startsWith("ko") ? "ko-KR" : voice.slice(0, 5);
+  const chunks = chunkText(r.text, 1000);
+  const buffers: Buffer[] = [];
+
+  for (const chunk of chunks) {
+    const url = `${workerUrl}/api/tts/google?${new URLSearchParams({ text: chunk, voice, lang })}`;
+    try {
+      const res = await browserFetch(url);
+      if (!res.ok) {
+        const err = await res.text();
+        return { error: `Google Cloud TTS 실패: ${err}` };
+      }
+      buffers.push(Buffer.from(await res.arrayBuffer()));
+    } catch (e) {
+      return { error: `Google Cloud TTS 오류: ${String(e)}` };
+    }
+  }
+
+  return { audioBase64: Buffer.concat(buffers).toString("base64") };
+}
+
+async function synthesizeEdge(r: SynthesizeRequest): Promise<{ audioBase64?: string; audioUrl?: string; error?: string }> {
   const voice = r.edgeVoiceName?.trim() || "ko-KR-SunHiNeural";
   const chunks = chunkText(r.text, 900);
   const buffers: Buffer[] = [];
@@ -891,7 +927,7 @@ async function synthesizeEdge(r: SynthesizeRequest): Promise<{ audioBase64?: str
 async function synthesizeEdgeChunk(
   text: string,
   voiceName: string,
-): Promise<{ audioBase64?: string; error?: string }> {
+): Promise<{ audioBase64?: string; audioUrl?: string; error?: string }> {
   const connId = randomBytes(16).toString("hex").toUpperCase();
   const wsUrl =
     `wss://speech.platform.bing.com/consumer/speech/synthesize/readaloud/edge/v1` +

@@ -21,7 +21,8 @@ type TikkeWindow = {
         naverClientSecret?: string;
         naverSpeaker?: string;
         edgeVoiceName?: string;
-      }) => Promise<{ audioBase64?: string; error?: string }>;
+        googleCloudVoice?: string;
+      }) => Promise<{ audioBase64?: string; audioUrl?: string; useWebSpeech?: boolean; wsVoiceName?: string; error?: string }>;
     };
   };
 };
@@ -120,6 +121,37 @@ function formatEventText(event: TikkeEvent, config: TTSConfig): string | null {
   }
 }
 
+// TikTok provider지만 Web Speech API로 처리할 voice ID
+const WEB_SPEECH_TIKTOK_IDS = new Set(["default", "google_female", "google_male"]);
+
+// 환경별 한국어 음성 우선순위 (Chromium → Edge Neural → Windows SAPI → macOS → 폴백)
+const KOREAN_VOICE_PRIORITY = [
+  "Google 한국어",
+  "Microsoft Seoyeon Online (Natural) - Korean (Korea)",
+  "Microsoft Heami Online (Natural) - Korean (Korea)",
+  "Microsoft SunHi Online - Korean (Korea)",
+  "Microsoft Seoyeon Desktop - Korean (Korea)",
+  "Microsoft Heami Desktop - Korean (Korea)",
+  "Yuna",
+  "Sora",
+];
+
+// MDN 패턴: Chrome은 voiceschanged 이벤트 전까지 getVoices() → [] 반환
+// speak 시점이 아닌 로딩 시점에 캐시해야 음성 누락 방지
+let cachedVoices: SpeechSynthesisVoice[] = [];
+
+function loadVoices(): void {
+  cachedVoices = speechSynthesis.getVoices();
+}
+
+function pickKoreanVoice(): SpeechSynthesisVoice | null {
+  for (const name of KOREAN_VOICE_PRIORITY) {
+    const v = cachedVoices.find((v) => v.name === name);
+    if (v) return v;
+  }
+  return cachedVoices.find((v) => v.lang.startsWith("ko")) ?? null;
+}
+
 // ── Hook ──────────────────────────────────────────────────────────────────────
 
 export function useTTSEngine(): void {
@@ -138,6 +170,13 @@ export function useTTSEngine(): void {
     return useTTSStore.subscribe((state) => {
       configRef.current = state.config;
     });
+  }, []);
+
+  // MDN 패턴: 즉시 + voiceschanged 이벤트 — Chrome은 비동기 로딩
+  useEffect(() => {
+    loadVoices();
+    speechSynthesis.addEventListener("voiceschanged", loadVoices);
+    return () => speechSynthesis.removeEventListener("voiceschanged", loadVoices);
   }, []);
 
   const processQueue = useCallback((): void => {
@@ -160,8 +199,19 @@ export function useTTSEngine(): void {
     let text = item.text;
     if (cfg.profanityFilter) text = applyProfanityFilter(text);
 
-    if (cfg.provider === "webspeech") {
-      speakWebSpeech(text, cfg, utteranceRef, isSpeakingRef, () => {
+    const isWebSpeechTiktok = cfg.provider === "tiktok" &&
+      (WEB_SPEECH_TIKTOK_IDS.has(cfg.tiktokVoiceId) || cfg.tiktokVoiceId.startsWith("webspeech:"));
+    const useWebSpeech = cfg.provider === "webspeech" || isWebSpeechTiktok;
+
+    if (useWebSpeech) {
+      let wsVoiceName = cfg.provider === "webspeech" ? cfg.voiceName : "";
+      if (isWebSpeechTiktok) {
+        wsVoiceName = cfg.tiktokVoiceId.startsWith("webspeech:")
+          ? cfg.tiktokVoiceId.slice(10)
+          : (pickKoreanVoice()?.name ?? "");
+      }
+      const overrideCfg = { ...cfg, provider: "webspeech" as const, voiceName: wsVoiceName };
+      speakWebSpeech(text, overrideCfg, utteranceRef, isSpeakingRef, () => {
         useTTSStore.getState().setCurrentItem(null);
         processQueue();
       });
@@ -203,14 +253,26 @@ export function useTTSEngine(): void {
           naverClientSecret: cfg.mvpNaverClientSecret || cfg.naverClientSecret,
           naverSpeaker: cfg.mvpNaverSpeaker || cfg.naverSpeaker,
           edgeVoiceName: cfg.mvpEdgeVoiceName || cfg.edgeVoiceName,
+          googleCloudVoice: cfg.googleCloudVoice,
           rate: cfg.mvpRate ?? cfg.rate,
           pitch: cfg.mvpPitch ?? cfg.pitch,
           volume: cfg.mvpVolume ?? cfg.volume,
         }
       : cfg;
 
-    if (mvpCfg.provider === "webspeech") {
-      speakWebSpeech(text, mvpCfg, mvpUtteranceRef, isMvpSpeakingRef, () => {
+    const isMvpWebSpeechTiktok = mvpCfg.provider === "tiktok" &&
+      (WEB_SPEECH_TIKTOK_IDS.has(mvpCfg.tiktokVoiceId) || mvpCfg.tiktokVoiceId.startsWith("webspeech:"));
+    const useMvpWebSpeech = mvpCfg.provider === "webspeech" || isMvpWebSpeechTiktok;
+
+    if (useMvpWebSpeech) {
+      let mvpWsVoiceName = mvpCfg.provider === "webspeech" ? mvpCfg.voiceName : "";
+      if (isMvpWebSpeechTiktok) {
+        mvpWsVoiceName = mvpCfg.tiktokVoiceId.startsWith("webspeech:")
+          ? mvpCfg.tiktokVoiceId.slice(10)
+          : (pickKoreanVoice()?.name ?? "");
+      }
+      const overrideMvpCfg = { ...mvpCfg, provider: "webspeech" as const, voiceName: mvpWsVoiceName };
+      speakWebSpeech(text, overrideMvpCfg, mvpUtteranceRef, isMvpSpeakingRef, () => {
         useTTSStore.getState().setMvpCurrentItem(null);
         processMvpQueue();
       });
@@ -265,7 +327,7 @@ export function useTTSEngine(): void {
       const s = useTTSStore.getState();
       s.setConfig({
         enabled: Boolean(all["ttsEnabled"] ?? true),
-        provider: (String(all["ttsProvider"] ?? "tiktok")) as import("../stores/ttsStore").TTSProvider,
+        provider: (String(all["ttsProvider"] ?? "edge")) as import("../stores/ttsStore").TTSProvider,
         voiceName: String(all["ttsVoiceName"] ?? ""),
         rate: Number(all["ttsRate"] ?? 1.0),
         pitch: Number(all["ttsPitch"] ?? 1.0),
@@ -302,6 +364,7 @@ export function useTTSEngine(): void {
         mvpNaverClientSecret: String(all["ttsMvpNaverClientSecret"] ?? ""),
         mvpNaverSpeaker: String(all["ttsMvpNaverSpeaker"] ?? "nara"),
         edgeVoiceName: String(all["ttsEdgeVoiceName"] ?? "ko-KR-SunHiNeural"),
+        googleCloudVoice: String(all["ttsGoogleCloudVoice"] ?? "ko-KR-Wavenet-A"),
         mvpEdgeVoiceName: String(all["ttsMvpEdgeVoiceName"] ?? ""),
         mvpRate: Number(all["ttsMvpRate"] ?? 1.0),
         mvpPitch: Number(all["ttsMvpPitch"] ?? 1.0),
@@ -364,18 +427,32 @@ function speakWebSpeech(
   onDone: () => void,
 ): void {
   const utterance = new SpeechSynthesisUtterance(text);
+  utterance.lang = "ko-KR";
   utterance.rate = cfg.rate;
   utterance.pitch = cfg.pitch;
   utterance.volume = cfg.volume;
-  utterance.lang = "ko-KR";
 
-  if (cfg.voiceName) {
-    const voice = speechSynthesis.getVoices().find((v) => v.name === cfg.voiceName);
-    if (voice) utterance.voice = voice;
-  }
+  // cachedVoices 사용 (voiceschanged 이후 보장) — speak 시점 getVoices() 호출 금지
+  const voice = cfg.voiceName
+    ? (cachedVoices.find((v) => v.name === cfg.voiceName) ?? pickKoreanVoice())
+    : pickKoreanVoice();
+  if (voice) utterance.voice = voice;
 
-  utterance.onend = () => { isSpeakingRef.current = false; onDone(); };
+  // Chrome/Electron bug: 발화 ~15s 이상 시 speechSynthesis 묵음 정지
+  // pause→resume 주기 호출로 방지
+  const watchdog = window.setInterval(() => {
+    if (!speechSynthesis.speaking) { clearInterval(watchdog); return; }
+    speechSynthesis.pause();
+    speechSynthesis.resume();
+  }, 14000);
+
+  utterance.onend = () => {
+    clearInterval(watchdog);
+    isSpeakingRef.current = false;
+    onDone();
+  };
   utterance.onerror = (e) => {
+    clearInterval(watchdog);
     if (e.error !== "interrupted") console.error("[tts] utterance error:", e.error);
     isSpeakingRef.current = false;
     onDone();
@@ -409,7 +486,34 @@ async function speakExternal(
     naverClientSecret: cfg.naverClientSecret,
     naverSpeaker: cfg.naverSpeaker,
     edgeVoiceName: cfg.edgeVoiceName,
+    googleCloudVoice: cfg.googleCloudVoice,
   });
+
+  // useWebSpeech: google_female 또는 webspeech:* — Web Speech API로 재생
+  if (result.useWebSpeech) {
+    let voiceName = result.wsVoiceName ?? "";
+    if (!voiceName) {
+      // google_female/default → Google 한국어 자동 선택
+      voiceName = pickKoreanVoice()?.name ?? "";
+    }
+    speakWebSpeech(text, { ...cfg, provider: "webspeech" as const, voiceName }, stopAudioRef as unknown as { current: SpeechSynthesisUtterance | null }, isSpeakingRef, onDone);
+    return;
+  }
+
+  // audioUrl: <audio> element 직접 재생
+  if (result.audioUrl) {
+    await new Promise<void>((resolve) => {
+      const audio = new Audio(result.audioUrl);
+      audio.volume = cfg.volume;
+      stopAudioRef.current = () => { audio.pause(); audio.src = ""; resolve(); };
+      audio.onended = () => { stopAudioRef.current = null; resolve(); };
+      audio.onerror = () => { stopAudioRef.current = null; resolve(); };
+      void audio.play().catch(() => resolve());
+    });
+    isSpeakingRef.current = false;
+    onDone();
+    return;
+  }
 
   if (result.error || !result.audioBase64) {
     console.error("[tts] synthesize error:", result.error);

@@ -248,7 +248,8 @@ function GiftPicker({ onSelect, onClose }: GiftPickerProps): React.ReactElement 
 }
 
 function MenuBoardTab(): React.ReactElement {
-  const { boards, activeId, activatedCells, addBoard, updateBoard, removeBoard, setActive, getActive, upsertCell, removeCell, applyColorToAll, applyFontSizeToAll } = useMenuBoardStore();
+  const { boards, activeId, activatedCells, addBoard, updateBoard, removeBoard, setActive, getActive, upsertCell, removeCell, applyColorToAll, applyFontSizeToAll, swapCells } = useMenuBoardStore();
+  const [dragSrc, setDragSrc] = useState<{ row: number; col: number } | null>(null);
   const [pickerCell, setPickerCell] = useState<{ row: number; col: number } | null>(null);
   const [bulkBgColor, setBulkBgColor] = useState("#1E293B");
   const [bulkTextColor, setBulkTextColor] = useState("#FFFFFF");
@@ -509,6 +510,15 @@ function MenuBoardTab(): React.ReactElement {
                 style={{ width: 80, accentColor: "var(--primary)" }} />
               <span style={{ fontSize: 11, color: "var(--text-dim)", minWidth: 30 }}>{board.imgSize ?? 62}px</span>
             </div>
+            {/* 폰트↔이미지 간격 */}
+            <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+              <span style={{ fontSize: 11, color: "var(--text-muted)", minWidth: 36 }}>텍스트 높이</span>
+              <input type="range" min={-20} max={40} step={1}
+                value={board.textImgGap ?? 4}
+                onChange={(e) => updateBoard({ ...board, textImgGap: Number(e.target.value) })}
+                style={{ width: 80, accentColor: "var(--primary)" }} />
+              <span style={{ fontSize: 11, color: "var(--text-dim)", minWidth: 30 }}>{board.textImgGap ?? 4}px</span>
+            </div>
             {/* 셀 모서리 반경 */}
             <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
               <span style={{ fontSize: 11, color: "var(--text-muted)", minWidth: 36 }}>모서리</span>
@@ -605,41 +615,65 @@ function MenuBoardTab(): React.ReactElement {
                 const isActive = cell?.giftId != null && activatedCells.has(cell.giftId);
                 const imgUrl = cell?.giftId != null ? (runtimeImages.get(cell.giftId) ?? cell.giftImageUrl) : undefined;
 
+                const isSrcCell = dragSrc?.row === row && dragSrc?.col === col;
+                const isDragOver = dragSrc && !isSrcCell && dragSrc.row === row && dragSrc.col === col;
+                const borderColor = isDragOver ? "#FBBF24" : isActive ? "var(--primary)" : cell ? "rgba(255,255,255,0.1)" : "rgba(255,255,255,0.06)";
                 return (
+                  // outer: position:relative 만 — zIndex 없음 → stacking context 미생성
+                  // 덕분에 내부 텍스트 zIndex가 flex 컨테이너 기준 전역 비교 → 모든 셀 위
                   <div
                     key={`${row}-${col}`}
                     onClick={() => handleCellClick(row, col)}
+                    draggable={!!cell}
+                    onDragStart={(e) => { e.dataTransfer.effectAllowed = "move"; setDragSrc({ row, col }); }}
+                    onDragEnd={() => setDragSrc(null)}
+                    onDragOver={(e) => { e.preventDefault(); e.dataTransfer.dropEffect = "move"; }}
+                    onDrop={(e) => { e.preventDefault(); if (dragSrc && board && !isSrcCell) { swapCells(board.id, dragSrc, { row, col }); } setDragSrc(null); }}
                     style={{
+                      position: "relative",
                       width: board.cellSize,
                       height: board.cellSize,
-                      borderRadius: board.cellBorderRadius ?? 12,
-                      border: `2px solid ${isActive ? "var(--primary)" : cell ? "rgba(255,255,255,0.1)" : "rgba(255,255,255,0.06)"}`,
-                      background: isActive
-                        ? "rgba(0,242,234,0.2)"
-                        : cell ? cell.backgroundColor : "rgba(255,255,255,0.03)",
-                      display: "flex", flexDirection: "column",
-                      alignItems: "center", justifyContent: "center",
-                      cursor: "pointer", position: "relative",
-                      transition: "border-color 0.15s, background 0.15s, box-shadow 0.15s",
-                      boxShadow: isActive ? "0 0 16px rgba(0,242,234,0.4)" : "none",
-                      overflow: "hidden",
-                      gap: 4,
                       flexShrink: 0,
                       marginLeft: (board.gapX ?? 8) / 2,
                       marginRight: (board.gapX ?? 8) / 2,
                       marginTop: (board.gapY ?? 8) / 2,
                       marginBottom: (board.gapY ?? 8) / 2,
-                      zIndex: isActive ? 1 : 0,
+                      cursor: cell ? "grab" : "pointer",
                     }}
-                    onMouseEnter={(e) => { if (!isActive) e.currentTarget.style.borderColor = "rgba(0,242,234,0.3)"; }}
-                    onMouseLeave={(e) => { if (!isActive) e.currentTarget.style.borderColor = cell ? "rgba(255,255,255,0.1)" : "rgba(255,255,255,0.06)"; }}
                   >
-                    {cell ? (
-                      <>
-                        {imgUrl && (
-                          <img src={imgUrl} alt={cell.giftName ?? ""} style={{ width: Math.min(board.imgSize ?? 62, board.cellSize * 0.92), height: Math.min(board.imgSize ?? 62, board.cellSize * 0.92), objectFit: "contain" }}
-                            onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = "none"; }} />
-                        )}
+                    {/* 비주얼 레이어: border·background·image·overflow 담당 */}
+                    {/* opacity는 stacking context 생성하므로 여기에 격리 — outer에 두면 텍스트도 갇힘 */}
+                    <div
+                      onMouseEnter={(e) => { if (!isActive) e.currentTarget.style.borderColor = "rgba(0,242,234,0.3)"; }}
+                      onMouseLeave={(e) => { if (!isActive) e.currentTarget.style.borderColor = borderColor; }}
+                      style={{
+                        position: "absolute", inset: 0,
+                        borderRadius: board.cellBorderRadius ?? 12,
+                        border: `2px solid ${cell ? borderColor : "transparent"}`,
+                        background: isActive ? "rgba(0,242,234,0.2)" : cell ? cell.backgroundColor : "transparent",
+                        overflow: "hidden",
+                        boxShadow: isActive ? "0 0 16px rgba(0,242,234,0.4)" : "none",
+                        transition: "border-color 0.15s, background 0.15s, box-shadow 0.15s",
+                        opacity: isSrcCell ? 0.4 : 1,
+                        display: "flex", alignItems: "center", justifyContent: "center",
+                      }}
+                    >
+                      {cell && imgUrl && (
+                        <img src={imgUrl} alt={cell.giftName ?? ""} style={{ width: Math.min(board.imgSize ?? 62, board.cellSize * 0.92), height: Math.min(board.imgSize ?? 62, board.cellSize * 0.92), objectFit: "contain" }}
+                          onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = "none"; }} />
+                      )}
+                      {!cell && null}
+                    </div>
+
+                    {/* 텍스트 레이어: outer에 zIndex 없으므로 9999가 전역 stacking context에서 비교 */}
+                    {cell && (
+                      <div style={{
+                        position: "absolute", inset: 0,
+                        zIndex: 9999,
+                        display: "flex", alignItems: "flex-end", justifyContent: "center",
+                        paddingBottom: board.textImgGap ?? 4,
+                        pointerEvents: "none",
+                      }}>
                         <span style={{
                           fontSize: Math.min(cell.fontSize, board.cellSize * 0.12),
                           fontWeight: cell.fontWeight,
@@ -647,18 +681,19 @@ function MenuBoardTab(): React.ReactElement {
                           fontFamily: board.fontFamily,
                           textAlign: "center", lineHeight: 1.2, padding: "0 4px",
                           overflow: "hidden", wordBreak: "break-all",
+                          whiteSpace: "pre-line",
                           display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical",
                         }}>
                           {cell.title}
                         </span>
-                        {cell.giftId != null && (
-                          <span style={{ fontSize: 9, color: "rgba(255,255,255,0.4)", position: "absolute", bottom: 3, right: 5 }}>
-                            ◈{TIKTOK_GIFTS.find((g) => g.id === cell.giftId)?.diamondCount ?? "?"}
-                          </span>
-                        )}
-                      </>
-                    ) : (
-                      <span style={{ fontSize: 20, opacity: 0.2 }}>+</span>
+                      </div>
+                    )}
+
+                    {/* 다이아 라벨 */}
+                    {cell?.giftId != null && (
+                      <span style={{ position: "absolute", bottom: 3, right: 5, zIndex: 10000, fontSize: 9, color: "rgba(255,255,255,0.4)", pointerEvents: "none" }}>
+                        ◈{TIKTOK_GIFTS.find((g) => g.id === cell.giftId)?.diamondCount ?? "?"}
+                      </span>
                     )}
                   </div>
                 );
@@ -684,15 +719,15 @@ function MenuBoardTab(): React.ReactElement {
               <button onClick={() => setEditCell(null)} style={{ background: "transparent", border: "none", color: "var(--text-muted)", cursor: "pointer", fontSize: 16 }}>✕</button>
             </div>
 
-            {[
-              { label: "제목", type: "text" as const, key: "title" as const },
-            ].map(({ label, type, key }) => (
-              <div key={key}>
-                <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>{label}</div>
-                <input type={type} value={editCell[key] as string} onChange={(e) => setEditCell({ ...editCell, [key]: e.target.value })}
-                  style={{ ...inputStyle, width: "100%" }} />
-              </div>
-            ))}
+            <div>
+              <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>제목 (Enter로 줄바꿈)</div>
+              <textarea
+                value={editCell.title}
+                onChange={(e) => setEditCell({ ...editCell, title: e.target.value })}
+                rows={2}
+                style={{ ...inputStyle, width: "100%", resize: "none", lineHeight: 1.5 }}
+              />
+            </div>
 
             <div style={{ display: "flex", gap: 12 }}>
               <div style={{ flex: 1 }}>

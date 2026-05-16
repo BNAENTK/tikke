@@ -186,7 +186,7 @@ contextBridge.exposeInMainWorld("tikke", {
       naverSpeaker?: string;
       tiktokSessionId?: string;
       tiktokVoiceId?: string;
-    }): Promise<{ audioBase64?: string; error?: string }> =>
+    }): Promise<{ audioBase64?: string; audioUrl?: string; useWebSpeech?: boolean; wsVoiceName?: string; error?: string }> =>
       ipcRenderer.invoke("tikke:tts:synthesize", req),
   },
   cloudOverlay: {
