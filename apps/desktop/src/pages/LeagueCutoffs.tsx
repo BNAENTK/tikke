@@ -22,11 +22,6 @@ type TikkeWindow = {
   };
 };
 
-// 리그별 표시 퍼센타일 설정
-// A: 1%, 10%(승급), 20%(유지), 60%(강등)
-// B: 1%, 10%(승급), 20%(유지), 70%(강등)
-// C: 10%(승급), 20%(유지), 80%(강등)
-// D: 10%(승급), 20%(유지)
 interface ColDef {
   percentile: number;
   label: string;
@@ -42,37 +37,41 @@ interface TierGroup {
   cols: ColDef[];
 }
 
-const COL_1PCT:  ColDef = { percentile: 1,  label: "상위 1%",        color: "#FFD700" };
-const COL_10PCT: ColDef = { percentile: 10, label: "상위 10% 승급",   color: "#A78BFA" };
-const COL_20PCT: ColDef = { percentile: 20, label: "상위 20% 유지",   color: "#60A5FA" };
-const COL_60PCT: ColDef = { percentile: 60, label: "상위 60% 강등방어", color: "#F97316" };
-const COL_70PCT: ColDef = { percentile: 70, label: "상위 70% 강등방어", color: "#F97316" };
-const COL_80PCT: ColDef = { percentile: 80, label: "상위 80% 강등방어", color: "#F97316" };
+const COL_1PCT:  ColDef = { percentile: 1,  label: "상위 1% (+3)",   color: "#FFD700" };
+const COL_10PCT_A: ColDef = { percentile: 10, label: "상위 10% (+2)",  color: "#A78BFA" };
+const COL_20PCT_A: ColDef = { percentile: 20, label: "상위 20% (+1)",  color: "#60A5FA" };
+const COL_60PCT: ColDef = { percentile: 60, label: "상위 60% (유지)", color: "#F97316" };
+const COL_70PCT: ColDef = { percentile: 70, label: "상위 70% (유지)", color: "#F97316" };
+const COL_80PCT: ColDef = { percentile: 80, label: "상위 80% (유지)", color: "#F97316" };
+const COL_10PCT_C: ColDef = { percentile: 10, label: "상위 10% (+2)",  color: "#A78BFA" };
+const COL_20PCT_C: ColDef = { percentile: 20, label: "상위 20% (+1)",  color: "#60A5FA" };
+const COL_10PCT_D: ColDef = { percentile: 10, label: "상위 10% (+2)",  color: "#A78BFA" };
+const COL_20PCT_D: ColDef = { percentile: 20, label: "상위 20% (+1)",  color: "#60A5FA" };
 
 const TIER_GROUPS: TierGroup[] = [
   {
     name: "A리그", color: "#FFD700",
     bg: "rgba(255,215,0,0.06)", border: "rgba(255,215,0,0.2)",
     classTypes: [2000, 1900, 1800],
-    cols: [COL_1PCT, COL_10PCT, COL_20PCT, COL_60PCT],
+    cols: [COL_1PCT, COL_10PCT_A, COL_20PCT_A, COL_60PCT],
   },
   {
     name: "B리그", color: "#A78BFA",
     bg: "rgba(167,139,250,0.06)", border: "rgba(167,139,250,0.2)",
     classTypes: [1500, 1400, 1300, 1200, 1100],
-    cols: [COL_1PCT, COL_10PCT, COL_20PCT, COL_70PCT],
+    cols: [COL_1PCT, COL_10PCT_A, COL_20PCT_A, COL_70PCT],
   },
   {
     name: "C리그", color: "#60A5FA",
     bg: "rgba(96,165,250,0.06)", border: "rgba(96,165,250,0.2)",
     classTypes: [1000, 900, 800, 700, 600],
-    cols: [COL_10PCT, COL_20PCT, COL_80PCT],
+    cols: [COL_10PCT_C, COL_20PCT_C, COL_80PCT],
   },
   {
     name: "D리그", color: "#34D399",
     bg: "rgba(52,211,153,0.06)", border: "rgba(52,211,153,0.2)",
     classTypes: [500, 400, 300, 200, 100],
-    cols: [COL_10PCT, COL_20PCT],
+    cols: [COL_10PCT_D, COL_20PCT_D],
   },
 ];
 
@@ -252,7 +251,7 @@ export function LeagueCutoffs(): React.ReactElement {
         <div>
           <h1 style={{ fontSize: 22, fontWeight: 700, marginBottom: 2 }}>리그 조각컷</h1>
           <p style={{ color: "var(--text-muted)", fontSize: 13 }}>
-            TikTok LIVE 리그별 실시간 승급·유지·강등 기준 점수
+            TikTok LIVE 리그별 실시간 조각컷
           </p>
         </div>
         <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
@@ -282,10 +281,10 @@ export function LeagueCutoffs(): React.ReactElement {
         background: "var(--surface)", border: "1px solid var(--border)", borderRadius: 8,
       }}>
         {[
-          { label: "상위 1% (엘리트)",     color: "#FFD700" },
-          { label: "상위 10% (승급선)",    color: "#A78BFA" },
-          { label: "상위 20% (유지선)",    color: "#60A5FA" },
-          { label: "상위 60-80% (강등방어)", color: "#F97316" },
+          { label: "상위 1% (+3)",  color: "#FFD700" },
+          { label: "상위 10% (+2)", color: "#A78BFA" },
+          { label: "상위 20% (+1)", color: "#60A5FA" },
+          { label: "상위 60-80% (유지)", color: "#F97316" },
         ].map((l) => (
           <div key={l.label} style={{ display: "flex", alignItems: "center", gap: 5, fontSize: 11, color: "var(--text-muted)" }}>
             <div style={{ width: 8, height: 8, borderRadius: 2, background: l.color, flexShrink: 0 }} />
