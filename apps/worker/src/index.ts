@@ -7,6 +7,7 @@ import { handleEventsIngest } from "./routes/events";
 import { handleDownload } from "./routes/download";
 import { handleLeagueCutoffs } from "./routes/cutoffs";
 import { handleTTS } from "./routes/tts";
+import { handleRelay } from "./routes/relay";
 import type { Env } from "./lib/auth";
 
 export { OverlayRoom } from "./durable/OverlayRoom";
@@ -30,6 +31,7 @@ export default {
       if (path.startsWith("/overlay/rooms")) return handleOverlayRooms(request, env);
       if (path === "/events/ingest") return handleEventsIngest(request, env);
       if (path === "/api/tts") return handleTTS(request, env);
+      if (path.startsWith("/api/relay")) return handleRelay(request, env);
 
       return errorResponse("Not Found", 404);
     } catch (err) {

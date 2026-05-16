@@ -89,6 +89,8 @@ export class OverlayRoom implements DurableObject {
           "translation_stop", "translation_start",
           // 메뉴판, 타이머
           "menu_board_sync", "timer_sync",
+          // 벌칙머신
+          "slotmachine",
         ]);
         if (parsed.type && allowed.has(parsed.type)) {
           this.broadcastExcept(ws, message);
