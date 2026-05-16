@@ -187,9 +187,12 @@ export function EventOverlay(): React.ReactElement {
   function getBaseCloudUrl(card: OverlayCard): string {
     const label = ID_TO_LABEL[card.id];
     if (label && cloudUrls[label]) return cloudUrls[label];
+    // room key 추출: 새 형식 /overlay/{type}/{room} 또는 구 형식 ?room=KEY
     const anyUrl = Object.values(cloudUrls)[0] ?? "";
+    const pathMatch = anyUrl.match(/\/overlay\/[^/]+\/([^/?]+)$/);
+    if (pathMatch) return `https://tikke-web.pages.dev/overlay/${card.id}/${pathMatch[1]}`;
     const roomMatch = anyUrl.match(/[?&]room=([^&]+)/);
-    if (roomMatch) return `https://tikke-web.pages.dev/overlay/${card.id}.html?room=${roomMatch[1]}`;
+    if (roomMatch) return `https://tikke-web.pages.dev/overlay/${card.id}/${roomMatch[1]}`;
     return Object.keys(cloudUrls).length === 0 ? "로딩 중..." : "URL 없음";
   }
 

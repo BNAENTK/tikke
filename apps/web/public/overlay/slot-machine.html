@@ -504,7 +504,7 @@
 
     // ── WebSocket (OBS 모드) ───────────────────────────────────────────────
     // ?room=KEY → 클라우드 Durable Object WS, 없으면 로컬 WS
-    const ROOM_KEY = params.get("room");
+    const ROOM_KEY = params.get("room") || location.pathname.split('/')[3] || null;
     const WS_URL = ROOM_KEY
       ? `wss://tikke-worker.logoros11.workers.dev/overlay/rooms/${ROOM_KEY}/ws`
       : "ws://localhost:18182";

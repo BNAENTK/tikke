@@ -35,7 +35,7 @@ video, img {
 <div id="media-wrap" class="hidden"></div>
 <script>
 const params = new URLSearchParams(location.search);
-const room = params.get('room') || '';
+const room = params.get('room') || location.pathname.split('/')[3] || '';
 const WORKER = 'wss://tikke-worker.logoros11.workers.dev';
 
 const wrap = document.getElementById('media-wrap');
