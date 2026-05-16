@@ -20,6 +20,7 @@ import { TimerSettings } from "../pages/TimerSettings";
 import { useDbMeter } from "../hooks/useDbMeter";
 import { Integrations } from "../pages/Integrations";
 import { LeagueCutoffs } from "../pages/LeagueCutoffs";
+import { EventOverlay } from "../pages/EventOverlay";
 import { Login } from "../pages/Login";
 import { useEventStore } from "../stores/eventStore";
 import { useAuthStore } from "../stores/authStore";
@@ -292,6 +293,7 @@ export function App(): React.ReactElement {
       case "timer":       return <TimerSettings />;
       case "dbmeter":     return <DbMeter />;
       case "overlays": return <OverlaySettings />;
+      case "eventoverlay": return <EventOverlay />;
       case "commands": return <CommandSettings />;
       case "integrations": return <Integrations />;
       case "settings": return <AppSettings />;

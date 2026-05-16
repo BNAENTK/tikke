@@ -22,7 +22,8 @@ export type OverlayMessageType =
   | "chat" | "gift" | "like" | "follow" | "member"
   | "share" | "subscribe" | "streamEnd"
   | "marquee" | "video" | "image" | "fireworks" | "clear"
-  | "translation" | "menu_board_sync" | "timer_sync";
+  | "translation" | "menu_board_sync" | "timer_sync"
+  | "slotmachine";
 
 export interface OverlayMessage {
   type: OverlayMessageType;
@@ -31,6 +32,9 @@ export interface OverlayMessage {
   url?: string;
   intensity?: number;
   durationMs?: number;
+  prizes?: string[];
+  slotItems?: Array<{ label: string; icon?: string; weight?: number; message?: string }>;
+  spinDurationMs?: number;
 }
 
 const MIME: Record<string, string> = {

@@ -11,6 +11,7 @@ export type SidebarPage =
   | "tts"
   | "translation"
   | "overlays"
+  | "eventoverlay"
   | "commands"
   | "integrations"
   | "settings"
@@ -45,6 +46,7 @@ const NAV_SECTIONS: NavSection[] = [
       { id: "gifts", label: "선물", icon: "◈" },
       { id: "giftbrowser", label: "선물 브라우저", icon: "🎁" },
       { id: "leaguecutoffs", label: "리그 조각컷", icon: "🏆" },
+      { id: "eventoverlay", label: "이벤트 오버레이", icon: "▣" },
     ],
   },
   {
@@ -55,7 +57,7 @@ const NAV_SECTIONS: NavSection[] = [
       { id: "tts", label: "TTS", icon: "◐" },
       { id: "translation", label: "번역 자막", icon: "⊕" },
       { id: "dbmeter",    label: "dB 측정기", icon: "◈" },
-      { id: "overlays", label: "오버레이", icon: "⬜" },
+      { id: "overlays", label: "오버레이 URL 설정", icon: "⬜" },
       { id: "commands", label: "명령어", icon: "⌘" },
     ],
   },

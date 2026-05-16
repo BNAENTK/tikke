@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from "react";
+import { SLOT_MACHINE_CONFIG } from "../config/slotMachineOverlay";
 
 interface OverlayStatus {
   running: boolean;
@@ -19,9 +20,12 @@ interface OverlayMessage {
 interface OverlayRule {
   id: string;
   triggerType: string;
-  overlayType: "marquee" | "fireworks";
-  condition: { giftName?: string; minDiamonds?: number };
-  config: { textTemplate?: string; durationMs?: number; intensity?: number };
+  overlayType: "marquee" | "fireworks" | "slotmachine";
+  condition: { giftName?: string; giftId?: number; minDiamonds?: number };
+  config: {
+    textTemplate?: string; durationMs?: number; intensity?: number;
+    prizes?: string[]; spinDurationMs?: number; showMs?: number; title?: string;
+  };
   enabled: boolean;
   createdAt: number;
 }
@@ -201,11 +205,17 @@ function RulesList(): React.ReactElement {
   const [rules, setRules] = useState<OverlayRule[]>([]);
   const [showForm, setShowForm] = useState(false);
   const [triggerType, setTriggerType] = useState("gift");
-  const [overlayType, setOverlayType] = useState<"marquee" | "fireworks">("marquee");
+  const [overlayType, setOverlayType] = useState<"marquee" | "fireworks" | "slotmachine">("marquee");
   const [textTemplate, setTextTemplate] = useState("{nickname}님이 {giftName} 보내셨습니다!");
   const [durationMs, setDurationMs] = useState("6000");
   const [intensity, setIntensity] = useState("3");
   const [minDiamonds, setMinDiamonds] = useState("");
+  const [giftName, setGiftName] = useState("");
+  const [slotPrizes, setSlotPrizes] = useState(
+    SLOT_MACHINE_CONFIG.items.map(i => `${i.icon ?? ""}${i.label}${i.weight !== 1 ? ` (${i.weight})` : ""}`).join("\n")
+  );
+  const [slotTitle, setSlotTitle] = useState(SLOT_MACHINE_CONFIG.title);
+  const [slotSpinMs, setSlotSpinMs] = useState(String(SLOT_MACHINE_CONFIG.animation.spinDurationMs));
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
@@ -217,12 +227,32 @@ function RulesList(): React.ReactElement {
     if (!api) return;
     setSaving(true);
     const id = await api.newId();
+    const condition = {
+      ...(giftName.trim() ? { giftName: giftName.trim() } : {}),
+      ...(minDiamonds ? { minDiamonds: parseInt(minDiamonds) } : {}),
+    };
+    const config = overlayType === "marquee"
+      ? { textTemplate: textTemplate || undefined, durationMs: parseInt(durationMs) || 6000 }
+      : overlayType === "fireworks"
+        ? { intensity: parseInt(intensity) || 3, durationMs: parseInt(durationMs) || 3000 }
+        : (() => {
+            // "아이콘텍스트 (가중치)" 형식 파싱
+            const slotItems = slotPrizes.split("\n").map(s => s.trim()).filter(Boolean).map(line => {
+              const wMatch = line.match(/\((\d+)\)\s*$/);
+              const weight = wMatch ? parseInt(wMatch[1]) : 10;
+              const label = line.replace(/\s*\(\d+\)\s*$/, "").trim();
+              return { label, weight };
+            });
+            return {
+              slotItems,
+              prizes: slotItems.map(i => i.label),
+              spinDurationMs: parseInt(slotSpinMs) || SLOT_MACHINE_CONFIG.animation.spinDurationMs,
+              showMs: SLOT_MACHINE_CONFIG.animation.showResultMs,
+              title: slotTitle || SLOT_MACHINE_CONFIG.title,
+            };
+          })();
     const rule: OverlayRule = {
-      id, triggerType, overlayType,
-      condition: minDiamonds ? { minDiamonds: parseInt(minDiamonds) } : {},
-      config: overlayType === "marquee"
-        ? { textTemplate: textTemplate || undefined, durationMs: parseInt(durationMs) || 6000 }
-        : { intensity: parseInt(intensity) || 3, durationMs: parseInt(durationMs) || 3000 },
+      id, triggerType, overlayType, condition, config,
       enabled: true, createdAt: Date.now(),
     };
     await api.add(rule);
@@ -254,16 +284,42 @@ function RulesList(): React.ReactElement {
         <div style={{ background: "var(--surface)", border: "1px solid rgba(0,242,234,0.2)", borderRadius: 8, padding: 14, display: "flex", flexDirection: "column", gap: 10 }}>
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
             <div><div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>트리거</div><select value={triggerType} onChange={(e) => setTriggerType(e.target.value)} style={inputStyle}>{EVENT_TYPE_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}</select></div>
-            <div><div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>오버레이 타입</div><select value={overlayType} onChange={(e) => setOverlayType(e.target.value as "marquee" | "fireworks")} style={inputStyle}><option value="marquee">마퀴</option><option value="fireworks">불꽃</option></select></div>
+            <div><div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>오버레이 타입</div><select value={overlayType} onChange={(e) => setOverlayType(e.target.value as "marquee" | "fireworks" | "slotmachine")} style={inputStyle}><option value="marquee">마퀴</option><option value="fireworks">불꽃</option><option value="slotmachine">🎰 벌칙머신</option></select></div>
           </div>
-          {overlayType === "marquee" && (
-            <div><div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>텍스트 템플릿</div><input type="text" value={textTemplate} onChange={(e) => setTextTemplate(e.target.value)} style={inputStyle} placeholder="{nickname}님이 {giftName} 보내셨습니다!" /></div>
-          )}
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 8 }}>
-            {overlayType === "fireworks" && <div><div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>강도</div><input type="number" min={1} max={10} value={intensity} onChange={(e) => setIntensity(e.target.value)} style={inputStyle} /></div>}
-            <div><div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>지속시간(ms)</div><input type="number" value={durationMs} onChange={(e) => setDurationMs(e.target.value)} style={inputStyle} /></div>
+
+          {/* 공통 조건 */}
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+            <div><div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>선물 이름 (비워두면 전체)</div><input type="text" value={giftName} onChange={(e) => setGiftName(e.target.value)} style={inputStyle} placeholder="장미, 왕관 등" /></div>
             <div><div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>최소 다이아</div><input type="number" min={0} value={minDiamonds} onChange={(e) => setMinDiamonds(e.target.value)} style={inputStyle} placeholder="없음" /></div>
           </div>
+
+          {/* 마퀴 설정 */}
+          {overlayType === "marquee" && (
+            <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+              <div><div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>텍스트 템플릿</div><input type="text" value={textTemplate} onChange={(e) => setTextTemplate(e.target.value)} style={inputStyle} placeholder="{nickname}님이 {giftName} 보내셨습니다!" /></div>
+              <div><div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>지속시간(ms)</div><input type="number" value={durationMs} onChange={(e) => setDurationMs(e.target.value)} style={inputStyle} /></div>
+            </div>
+          )}
+
+          {/* 불꽃 설정 */}
+          {overlayType === "fireworks" && (
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+              <div><div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>강도</div><input type="number" min={1} max={10} value={intensity} onChange={(e) => setIntensity(e.target.value)} style={inputStyle} /></div>
+              <div><div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>지속시간(ms)</div><input type="number" value={durationMs} onChange={(e) => setDurationMs(e.target.value)} style={inputStyle} /></div>
+            </div>
+          )}
+
+          {/* 벌칙머신 설정 */}
+          {overlayType === "slotmachine" && (
+            <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+              <div><div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>제목</div><input type="text" value={slotTitle} onChange={(e) => setSlotTitle(e.target.value)} style={inputStyle} placeholder="선물 룰렛" /></div>
+              <div>
+                <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>항목 목록 (한 줄에 하나)</div>
+                <textarea value={slotPrizes} onChange={(e) => setSlotPrizes(e.target.value)} rows={4} style={{ ...inputStyle, resize: "none", lineHeight: 1.5 }} placeholder={"벌칙 1\n벌칙 2\n행운 🍀"} />
+              </div>
+              <div><div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>스핀 시간(ms)</div><input type="number" value={slotSpinMs} onChange={(e) => setSlotSpinMs(e.target.value)} style={inputStyle} /></div>
+            </div>
+          )}
           <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
             <button onClick={() => setShowForm(false)} style={{ padding: "5px 14px", background: "transparent", border: "1px solid var(--border)", borderRadius: 5, color: "var(--text-muted)", cursor: "pointer", fontSize: 12 }}>취소</button>
             <button onClick={() => void handleAdd()} disabled={saving} style={{ padding: "5px 14px", background: "var(--primary)", color: "#000", border: "none", borderRadius: 5, cursor: "pointer", fontSize: 12, fontWeight: 700 }}>{saving ? "..." : "추가"}</button>
@@ -276,8 +332,8 @@ function RulesList(): React.ReactElement {
       {rules.map((rule) => (
         <div key={rule.id} style={{ display: "flex", alignItems: "center", gap: 10, padding: "9px 14px", background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: 8, opacity: rule.enabled ? 1 : 0.5 }}>
           <span style={{ fontSize: 11, padding: "2px 7px", borderRadius: 99, background: "rgba(0,242,234,0.1)", color: "var(--primary)", fontWeight: 700 }}>{rule.triggerType.toUpperCase()}</span>
-          <span style={{ fontSize: 11, padding: "2px 7px", borderRadius: 99, background: rule.overlayType === "fireworks" ? "rgba(251,146,60,0.1)" : "rgba(0,242,234,0.08)", color: rule.overlayType === "fireworks" ? "#FB923C" : "var(--primary)", fontWeight: 600 }}>→ {rule.overlayType}</span>
-          <span style={{ flex: 1, fontSize: 11, color: "var(--text-muted)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{rule.config.textTemplate ?? (rule.overlayType === "fireworks" ? `강도 ${rule.config.intensity ?? 3}` : "")}</span>
+          <span style={{ fontSize: 11, padding: "2px 7px", borderRadius: 99, background: rule.overlayType === "fireworks" ? "rgba(251,146,60,0.1)" : rule.overlayType === "slotmachine" ? "rgba(255,215,0,0.1)" : "rgba(0,242,234,0.08)", color: rule.overlayType === "fireworks" ? "#FB923C" : rule.overlayType === "slotmachine" ? "#FFD700" : "var(--primary)", fontWeight: 600 }}>→ {rule.overlayType === "slotmachine" ? "🎰 벌칙" : rule.overlayType}</span>
+          <span style={{ flex: 1, fontSize: 11, color: "var(--text-muted)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{rule.overlayType === "slotmachine" ? (rule.config.title ?? "벌칙머신") : rule.config.textTemplate ?? (rule.overlayType === "fireworks" ? `강도 ${rule.config.intensity ?? 3}` : "")}</span>
           {rule.condition.minDiamonds !== undefined && <span style={{ fontSize: 10, color: "#A78BFA" }}>≥{rule.condition.minDiamonds}💎</span>}
           <button onClick={() => void handleToggle(rule.id, !rule.enabled)} style={{ padding: "3px 8px", background: rule.enabled ? "rgba(52,211,153,0.1)" : "transparent", border: `1px solid ${rule.enabled ? "rgba(52,211,153,0.3)" : "var(--border)"}`, borderRadius: 4, color: rule.enabled ? "#34D399" : "var(--text-muted)", cursor: "pointer", fontSize: 10, fontWeight: 700 }}>{rule.enabled ? "ON" : "OFF"}</button>
           <button onClick={() => void handleDelete(rule.id)} style={{ padding: "3px 8px", background: "rgba(255,0,80,0.08)", border: "1px solid rgba(255,0,80,0.2)", borderRadius: 4, color: "var(--secondary)", cursor: "pointer", fontSize: 11 }}>✕</button>

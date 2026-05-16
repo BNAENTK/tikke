@@ -10,16 +10,29 @@ export interface OverlayCondition {
   contains?: string;
 }
 
+export interface SlotItemConfig {
+  label: string;
+  icon?: string;
+  weight?: number;
+  message?: string;
+}
+
 export interface OverlayRuleConfig {
   textTemplate?: string;
   durationMs?: number;
   intensity?: number;
+  // slotmachine
+  prizes?: string[];
+  slotItems?: SlotItemConfig[];
+  spinDurationMs?: number;
+  showMs?: number;
+  title?: string;
 }
 
 export interface OverlayRule {
   id: string;
   triggerType: string;
-  overlayType: "marquee" | "fireworks";
+  overlayType: "marquee" | "fireworks" | "slotmachine";
   condition: OverlayCondition;
   config: OverlayRuleConfig;
   enabled: boolean;
@@ -61,12 +74,21 @@ function rowToRule(row: OverlayRuleRow): OverlayRule {
   try {
     const parsed = JSON.parse(row.config_json) as OverlayCondition & OverlayRuleConfig;
     condition = { giftId: parsed.giftId, giftName: parsed.giftName, minDiamonds: parsed.minDiamonds, contains: parsed.contains };
-    config = { textTemplate: parsed.textTemplate, durationMs: parsed.durationMs, intensity: parsed.intensity };
+    config = {
+      textTemplate: parsed.textTemplate,
+      durationMs: parsed.durationMs,
+      intensity: parsed.intensity,
+      prizes: parsed.prizes,
+      slotItems: parsed.slotItems,
+      spinDurationMs: parsed.spinDurationMs,
+      showMs: parsed.showMs,
+      title: parsed.title,
+    };
   } catch {}
   return {
     id: row.id,
     triggerType: row.trigger_type,
-    overlayType: row.overlay_type as "marquee" | "fireworks",
+    overlayType: row.overlay_type as "marquee" | "fireworks" | "slotmachine",
     condition,
     config,
     enabled: row.enabled === 1,
@@ -97,6 +119,17 @@ class OverlayRulesService {
         void cloudOverlayService.broadcastMessage(msg);
       } else if (rule.overlayType === "fireworks") {
         const msg = { type: "fireworks" as const, intensity: rule.config.intensity ?? 3, durationMs: rule.config.durationMs ?? 3000 };
+        overlayServer.broadcast(msg);
+        void cloudOverlayService.broadcastMessage(msg);
+      } else if (rule.overlayType === "slotmachine") {
+        const msg = {
+          type: "slotmachine" as const,
+          prizes: rule.config.prizes,
+          slotItems: rule.config.slotItems,
+          spinDurationMs: rule.config.spinDurationMs,
+          showMs: rule.config.showMs,
+          title: rule.config.title,
+        };
         overlayServer.broadcast(msg);
         void cloudOverlayService.broadcastMessage(msg);
       }
