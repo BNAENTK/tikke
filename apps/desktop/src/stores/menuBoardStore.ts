@@ -52,10 +52,10 @@ export const DEFAULT_CELL_STYLE = {
 // 영어 폰트 + 한글 폰트 조합으로 전체 옵션 생성
 export const FONT_OPTIONS: { label: string; value: string }[] = [
   { label: "기본 (맑은 고딕)", value: '"Malgun Gothic","Apple SD Gothic Neo",sans-serif' },
-  // 영어 효과 폰트 (한글 fallback: Noto Sans KR)
+  // 영어 효과 폰트 (한글 fallback: Pretendard)
   ...LATIN_FONTS.filter(f => f.value).map(f => ({
-    label: `${f.label} + 노토산스`,
-    value: buildFontFamily(f.value, "Noto Sans KR"),
+    label: `${f.label} + Pretendard`,
+    value: buildFontFamily(f.value, "Pretendard"),
   })),
   // 한글 폰트
   ...KOREAN_FONTS.filter(f => f.value).map(f => ({
