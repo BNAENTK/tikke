@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from "react";
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
 import { useTranslationStore } from "../stores/translationStore";
 import { useTranslationEngine } from "../hooks/useTranslationEngine";
 import type { TranslationProviderName } from "../providers";
@@ -88,24 +89,10 @@ export function TranslationOverlay(): React.ReactElement {
   const [diagRunning,setDiagRunning]= useState(false);
   const [saveStatus, setSaveStatus] = useState<"idle" | "saving" | "saved">("idle");
   const [copyStatus, setCopyStatus] = useState<"idle" | "copied">("idle");
-  const [copyStt,    setCopyStt]    = useState<"idle" | "copied">("idle");
-
   useEffect(() => {
     const tikke = (window as unknown as TikkeWindow).tikke;
     tikke?.cloudOverlay?.getUrls().then((urls) => setCloudUrl(urls["번역 자막"] ?? "")).catch(() => {});
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
-
-  // Chrome STT URL: 클라우드 URL + ?stt=1&target=en,ja,...
-  function getSttUrl(): string {
-    if (!cloudUrl) return "";
-    const targets = [
-      config.langEn && "en", config.langJa && "ja",
-      config.langZhCN && "zh-CN", config.langZhTW && "zh-TW",
-      config.langFr && "fr", config.langAr && "ar", config.langTh && "th",
-    ].filter(Boolean).join(",") || "en";
-    const sep = cloudUrl.includes("?") ? "&" : "?";
-    return `${cloudUrl}${sep}stt=1&target=${encodeURIComponent(targets)}`;
-  }
 
   function updateConfig(partial: Partial<typeof config>): void {
     const next = { ...config, ...partial };
@@ -227,9 +214,9 @@ export function TranslationOverlay(): React.ReactElement {
           <div style={card}>
             <span style={label}>오버레이 URL</span>
             <p style={{ fontSize: 12, color: "var(--text-muted)", marginBottom: 12, lineHeight: 1.6 }}>
-              1. 아래 URL을 <strong style={{ color: "var(--primary)" }}>Chrome에서 열고</strong> 음성 인식을 시작하세요.<br/>
-              2. 같은 URL을 LIVE Studio → 레이어 추가 → 링크 소스에 입력하세요.<br/>
-              <strong style={{ color: "#FBBF24" }}>Chrome과 LIVE Studio에 같은 URL을 사용해야 자막이 전달됩니다.</strong>
+              1. URL을 <strong style={{ color: "var(--primary)" }}>Chrome에서 열기</strong> → 마이크 허용 → 음성 인식 + 번역 + 자막 자동 시작.<br/>
+              2. <strong style={{ color: "var(--primary)" }}>같은 URL</strong>을 LIVE Studio 브라우저 소스에 추가 → 자막 표시 전용.<br/>
+              <strong style={{ color: "#FBBF24" }}>하나의 URL로 인식과 표시를 동시에 처리합니다.</strong>
             </p>
 
             <div style={{ display: "flex", gap: 8, marginBottom: 10 }}>
@@ -254,37 +241,18 @@ export function TranslationOverlay(): React.ReactElement {
             </div>
 
             {cloudUrl && (
-              <button
-                onClick={() => void (window as unknown as TikkeWindow).tikke?.openExternal?.(cloudUrl)}
-                style={{ width: "100%", padding: "8px 0", background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: 7, color: "var(--text-muted)", fontWeight: 700, fontSize: 12, cursor: "pointer" }}
-              >
-                🌐 오버레이 미리보기 열기
-              </button>
-            )}
-
-            {/* Chrome STT URL */}
-            {getSttUrl() && (
-              <div style={{ borderTop: "1px solid var(--border)", paddingTop: 12 }}>
-                <div style={{ fontSize: 12, color: "var(--text-muted)", marginBottom: 8, lineHeight: 1.6 }}>
-                  <strong style={{ color: "var(--primary)" }}>🎤 Chrome에서 마이크 인식</strong><br/>
-                  아래 URL을 Chrome에서 열면 마이크 인식이 자동으로 시작됩니다.
-                </div>
-                <div style={{ display: "flex", gap: 8 }}>
-                  <input readOnly value={getSttUrl()} style={{ flex: 1, background: "var(--surface)", border: "1px solid var(--border)", borderRadius: 5, padding: "5px 8px", color: "var(--text)", fontSize: 10, fontFamily: "monospace", outline: "none" }} />
-                  <button
-                    onClick={() => {
-                      void (window as unknown as TikkeWindow).tikke?.clipboard?.write(getSttUrl()).then(() => {
-                        setCopyStt("copied"); setTimeout(() => setCopyStt("idle"), 2000);
-                      });
-                    }}
-                    style={{ padding: "5px 10px", fontSize: 11, fontWeight: 700, borderRadius: 5, cursor: "pointer", flexShrink: 0, background: copyStt === "copied" ? "rgba(52,211,153,0.12)" : "rgba(0,242,234,0.1)", border: `1px solid ${copyStt === "copied" ? "rgba(52,211,153,0.3)" : "rgba(0,242,234,0.25)"}`, color: copyStt === "copied" ? "#34D399" : "var(--primary)" }}
-                  >{copyStt === "copied" ? "✓ 복사됨" : "복사"}</button>
-                  <button
-                    onClick={() => void (window as unknown as TikkeWindow).tikke?.openExternal?.(getSttUrl())}
-                    style={{ padding: "5px 10px", fontSize: 11, fontWeight: 700, borderRadius: 5, cursor: "pointer", flexShrink: 0, background: "rgba(0,242,234,0.08)", border: "1px solid rgba(0,242,234,0.2)", color: "var(--primary)" }}
-                  >열기</button>
-                </div>
-              </div>
+              <>
+                <button
+                  onClick={() => void (window as unknown as TikkeWindow).tikke?.openExternal?.(cloudUrl)}
+                  style={{ width: "100%", padding: "8px 0", background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: 7, color: "var(--text-muted)", fontWeight: 700, fontSize: 12, cursor: "pointer" }}
+                >
+                  🌐 Chrome에서 열기 (마이크 인식 + 자막 표시)
+                </button>
+                <p style={{ fontSize: 11, color: "var(--text-dim)", lineHeight: 1.5 }}>
+                  Chrome: 마이크 허용 → 음성 인식 + 번역 + 자막 표시 동시 실행<br/>
+                  Live Studio: 같은 URL 추가 → 자막 표시 전용
+                </p>
+              </>
             )}
           </div>
 
