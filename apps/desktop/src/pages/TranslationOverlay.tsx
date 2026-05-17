@@ -22,19 +22,19 @@ type TikkeWindow = {
 };
 
 const LANGS: { key: "langEn" | "langJa" | "langZhCN" | "langZhTW" | "langFr" | "langAr" | "langTh" | "langDe" | "langEs" | "langPt" | "langRu" | "langVi" | "langId"; flag: string; label: string }[] = [
-  { key: "langEn",   flag: "🇺🇸", label: "English" },
-  { key: "langJa",   flag: "🇯🇵", label: "日本語" },
-  { key: "langZhCN", flag: "🇨🇳", label: "中文 (간체)" },
-  { key: "langZhTW", flag: "🇹🇼", label: "中文 (번체)" },
-  { key: "langFr",   flag: "🇫🇷", label: "Français" },
-  { key: "langAr",   flag: "🇸🇦", label: "العربية" },
-  { key: "langTh",   flag: "🇹🇭", label: "ภาษาไทย" },
-  { key: "langDe",   flag: "🇩🇪", label: "Deutsch" },
-  { key: "langEs",   flag: "🇪🇸", label: "Español" },
-  { key: "langPt",   flag: "🇧🇷", label: "Português" },
-  { key: "langRu",   flag: "🇷🇺", label: "Русский" },
-  { key: "langVi",   flag: "🇻🇳", label: "Tiếng Việt" },
-  { key: "langId",   flag: "🇮🇩", label: "Bahasa Indonesia" },
+  { key: "langEn",   flag: "🇺🇸", label: "영어" },
+  { key: "langJa",   flag: "🇯🇵", label: "일본어" },
+  { key: "langZhCN", flag: "🇨🇳", label: "중국어 (간체)" },
+  { key: "langZhTW", flag: "🇹🇼", label: "중국어 (번체)" },
+  { key: "langFr",   flag: "🇫🇷", label: "프랑스어" },
+  { key: "langAr",   flag: "🇸🇦", label: "아랍어" },
+  { key: "langTh",   flag: "🇹🇭", label: "태국어" },
+  { key: "langDe",   flag: "🇩🇪", label: "독일어" },
+  { key: "langEs",   flag: "🇪🇸", label: "스페인어" },
+  { key: "langPt",   flag: "🇧🇷", label: "포르투갈어" },
+  { key: "langRu",   flag: "🇷🇺", label: "러시아어" },
+  { key: "langVi",   flag: "🇻🇳", label: "베트남어" },
+  { key: "langId",   flag: "🇮🇩", label: "인도네시아어" },
 ];
 
 const PROVIDERS: { id: TranslationProviderName; label: string }[] = [
