@@ -42,16 +42,16 @@ class CloudOverlayService {
     const key = this.getOrCreateRoomKey();
     const base = `${PAGES_URL}/overlay`;
     return {
-      "채팅":      `${base}/chat/${key}`,
-      "선물":      `${base}/gift/${key}`,
-      "자막 롤":   `${base}/marquee/${key}`,
-      "영상":      `${base}/video/${key}`,
-      "불꽃":      `${base}/fireworks/${key}`,
-      "번역 자막": `${base}/translation/${key}`,
-      "dB 측정기": `${base}/dbmeter/${key}`,
-      "메뉴판":    `${base}/menu-board/${key}`,
-      "타이머":    `${base}/timer/${key}`,
-      "벌칙머신":  `${base}/slot-machine/${key}`,
+      "채팅":      `${base}/chat.html?room=${key}`,
+      "선물":      `${base}/gift.html?room=${key}`,
+      "자막 롤":   `${base}/marquee.html?room=${key}`,
+      "영상":      `${base}/video.html?room=${key}`,
+      "불꽃":      `${base}/fireworks.html?room=${key}`,
+      "번역 자막": `${base}/translation.html?room=${key}`,
+      "dB 측정기": `${base}/dbmeter.html?room=${key}`,
+      "메뉴판":    `${base}/menu-board.html?room=${key}`,
+      "타이머":    `${base}/timer.html?room=${key}`,
+      "벌칙머신":  `${base}/slot-machine.html?room=${key}`,
     };
   }
 
