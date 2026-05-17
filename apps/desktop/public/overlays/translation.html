@@ -97,7 +97,7 @@ const _sc=parseFloat(new URLSearchParams(location.search).get('scale')||'1');if(
     const DEFAULT_STYLE = {
       showOriginal: true,
       enabledLangs: { en:true, ja:true, 'zh-CN':false, 'zh-TW':false, fr:false, ar:false, th:false, de:false, es:false, pt:false, ru:false, vi:false, id:false },
-      fontSizes: { ko:24, en:24, ja:24, 'zh-CN':24, 'zh-TW':24, fr:24, ar:24, th:24, de:24, es:24, pt:24, ru:24, vi:24, id:24 },
+      fontSizes: { ko:28, en:24, ja:22, 'zh-CN':22, 'zh-TW':22, fr:24, ar:24, th:22, de:24, es:24, pt:24, ru:24, vi:22, id:22 },
       colors: { ko:'#FFFFFF', en:'#A7F3D0', ja:'#BAE6FD', 'zh-CN':'#FDE68A', 'zh-TW':'#FCD34D', fr:'#C4B5FD', ar:'#FCA5A5', th:'#86EFAC', de:'#FDE68A', es:'#FCA5A5', pt:'#86EFAC', ru:'#C4B5FD', vi:'#BAE6FD', id:'#A7F3D0' },
       strokeWidth:2, shadowBlur:6, shadowColor:'#000',
       bgOpacity:50, displayTimeoutMs:defaultDuration, textAlign:'left',
@@ -153,7 +153,11 @@ const _sc=parseFloat(new URLSearchParams(location.search).get('scale')||'1');if(
         card.appendChild(el);
       }
 
-      if (s.showOriginal !== false && subtitle.original) addLine('ko', subtitle.original);
+      // 번역 없을 경우 원문은 무조건 표시 (안전망)
+      const hasAnyTranslation = LANG_ORDER.some(k => subtitle.translations?.[k]);
+      if (s.showOriginal !== false || !hasAnyTranslation) {
+        if (subtitle.original) addLine('ko', subtitle.original);
+      }
       for (const lang of LANG_ORDER) {
         if (subtitle.translations?.[lang] && s.enabledLangs?.[lang] !== false)
           addLine(lang, subtitle.translations[lang]);
@@ -227,12 +231,33 @@ const _sc=parseFloat(new URLSearchParams(location.search).get('scale')||'1');if(
     // ── STT + 번역 ────────────────────────────────────────────────────────
 
     async function gtrans(text, tl) {
+      // Google Translate 비공식 API (5초 타임아웃)
       try {
-        const r = await fetch('https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl='
-          + encodeURIComponent(tl) + '&dt=t&q=' + encodeURIComponent(text));
+        const ctrl = new AbortController();
+        const timer = setTimeout(() => ctrl.abort(), 5000);
+        const r = await fetch(
+          'https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl='
+          + encodeURIComponent(tl) + '&dt=t&q=' + encodeURIComponent(text),
+          { signal: ctrl.signal }
+        );
+        clearTimeout(timer);
+        if (!r.ok) throw new Error('status '+r.status);
         const j = await r.json();
-        return (j[0] || []).map(seg => seg[0] || '').join('');
-      } catch { return ''; }
+        const result = (j[0] || []).map(seg => seg[0] || '').join('');
+        if (result) return result;
+        throw new Error('empty');
+      } catch {
+        // 폴백: MyMemory 무료 API
+        try {
+          const r2 = await fetch(
+            'https://api.mymemory.translated.net/get?q='
+            + encodeURIComponent(text) + '&langpair=ko|' + encodeURIComponent(tl)
+          );
+          if (!r2.ok) return '';
+          const j2 = await r2.json();
+          return j2.responseData?.translatedText || '';
+        } catch { return ''; }
+      }
     }
 
     async function onRecognized(original) {

@@ -15,7 +15,7 @@ type TikkeWindow = {
       getUrls: () => Promise<Record<string, string>>;
       send: (msg: unknown) => Promise<unknown>;
     };
-    cloudOverlay?: { getUrls: () => Promise<Record<string, string>> };
+    cloudOverlay?: { getUrls: () => Promise<Record<string, string>>; broadcast: (msg: unknown) => Promise<void> };
     translate?: (text: string, source: string, target: string) => Promise<{ text: string; error?: string }>;
     openExternal?: (url: string) => Promise<void>;
   };
@@ -81,6 +81,22 @@ function sendStyleConfig(config: ReturnType<typeof useTranslationStore.getState>
       shadowBlur: config.shadowBlur,
       shadowColor: config.shadowColor,
       bgOpacity: config.bgOpacity,
+      displayTimeoutMs: config.displayTimeoutMs,
+      textAlign: config.textAlign,
+    },
+  });
+  // 클라우드 오버레이에도 설정 전송
+  void tikke?.cloudOverlay?.broadcast({
+    type: "translation_config",
+    style: {
+      showOriginal: config.showOriginal,
+      enabledLangs: {
+        en: config.langEn, ja: config.langJa,
+        "zh-CN": config.langZhCN, "zh-TW": config.langZhTW,
+        fr: config.langFr, ar: config.langAr, th: config.langTh,
+        de: config.langDe, es: config.langEs, pt: config.langPt,
+        ru: config.langRu, vi: config.langVi, id: config.langId,
+      },
       displayTimeoutMs: config.displayTimeoutMs,
       textAlign: config.textAlign,
     },
