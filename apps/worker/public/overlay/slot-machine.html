@@ -273,6 +273,22 @@ const _sc=parseFloat(new URLSearchParams(location.search).get('scale')||'1');if(
     const spinQueue = [];
 
     const params = new URLSearchParams(location.search);
+    // ── Google Fonts 폰트 선택 파라미터 ─────────────────────────────────────
+    (function(){
+      var _fl = params.get('fontLatin') || '';
+      var _fk = params.get('fontKorean') || 'Noto Sans KR';
+      var _ff = [_fl && ('"'+_fl+'"'), '"'+_fk+'"', 'sans-serif'].filter(Boolean).join(', ');
+      document.documentElement.style.setProperty('--overlay-font', _ff);
+      var _families = [];
+      if(_fl) _families.push(_fl.replace(/ /g,'+'));
+      if(_fk) _families.push(_fk.replace(/ /g,'+'));
+      if(_families.length){
+        var _link=document.createElement('link');
+        _link.rel='stylesheet';
+        _link.href='https://fonts.googleapis.com/css2?family='+_families.join('&family=')+'&display=swap';
+        document.head.appendChild(_link);
+      }
+    })();
     const TEST   = params.get("test") === "true";
     const TITLE  = params.get("title");
     if (TEST) document.body.classList.add("test-mode");

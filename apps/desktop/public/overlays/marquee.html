@@ -19,6 +19,7 @@ html,body{background:transparent;overflow:hidden;width:100%;height:100%;font-fam
   padding:0 60px;
   font-family:var(--mq-font,'Segoe UI',sans-serif);
 }
+    .marquee-item { font-family: var(--overlay-font, 'Noto Sans KR', sans-serif) !important; }
 </style>
 </head>
 <body>
@@ -27,6 +28,22 @@ html,body{background:transparent;overflow:hidden;width:100%;height:100%;font-fam
 <script>
 const _sc=parseFloat(new URLSearchParams(location.search).get('scale')||'1');if(_sc!==1)document.documentElement.style.zoom=String(_sc);
 const params=new URLSearchParams(location.search);
+    // ── Google Fonts 폰트 선택 파라미터 ─────────────────────────────────────
+    (function(){
+      var _fl = params.get('fontLatin') || '';
+      var _fk = params.get('fontKorean') || 'Noto Sans KR';
+      var _ff = [_fl && ('"'+_fl+'"'), '"'+_fk+'"', 'sans-serif'].filter(Boolean).join(', ');
+      document.documentElement.style.setProperty('--overlay-font', _ff);
+      var _families = [];
+      if(_fl) _families.push(_fl.replace(/ /g,'+'));
+      if(_fk) _families.push(_fk.replace(/ /g,'+'));
+      if(_families.length){
+        var _link=document.createElement('link');
+        _link.rel='stylesheet';
+        _link.href='https://fonts.googleapis.com/css2?family='+_families.join('&family=')+'&display=swap';
+        document.head.appendChild(_link);
+      }
+    })();
 const room=params.get('room')||'';
 let speed=parseFloat(params.get('speed')||'80');
 const defaultDuration=parseInt(params.get('duration')||'0',10);

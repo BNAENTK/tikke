@@ -1,5 +1,6 @@
 // 이벤트 오버레이 갤러리 — 미리보기 + URL 복사 + 테스트 + 설정
 import React, { useState, useEffect, useRef, useCallback } from "react";
+import { LATIN_FONTS, KOREAN_FONTS, buildFontFamily, buildGoogleFontsUrl, FONT_PREVIEW_TEXT } from "../config/fonts";
 
 type TikkeWindow = {
   tikke?: {
@@ -256,6 +257,28 @@ export function EventOverlay(): React.ReactElement {
       const shadow = buildShadowCss(shadowPreset, shadowColor);
       if (shadow && shadow !== "0 1px 4px rgba(0,0,0,.8)") p.set("shadow", shadow);
       if (strokeWidth > 0) p.set("stroke", `${strokeWidth}px ${strokeColor}`);
+      const animFontLatin  = String(config.fontAnimLatin  ?? "");
+      const animFontKorean = String(config.fontAnimKorean ?? "");
+      if (animFontLatin)  p.set("fontLatin",  animFontLatin);
+      if (animFontKorean) p.set("fontKorean", animFontKorean);
+      const qs = p.toString();
+      return qs ? `${base}&${qs}` : base;
+    }
+    if (card.id === "slot-machine") {
+      const p = new URLSearchParams();
+      const evFontLatin  = String(config.fontEventLatin  ?? "");
+      const evFontKorean = String(config.fontEventKorean ?? "");
+      if (evFontLatin)  p.set("fontLatin",  evFontLatin);
+      if (evFontKorean) p.set("fontKorean", evFontKorean);
+      const qs = p.toString();
+      return qs ? `${base}&${qs}` : base;
+    }
+    if (card.id === "menu-board") {
+      const p = new URLSearchParams();
+      const menuFontLatin  = String(config.fontMenuLatin  ?? "");
+      const menuFontKorean = String(config.fontMenuKorean ?? "");
+      if (menuFontLatin)  p.set("fontLatin",  menuFontLatin);
+      if (menuFontKorean) p.set("fontKorean", menuFontKorean);
       const qs = p.toString();
       return qs ? `${base}&${qs}` : base;
     }
@@ -496,6 +519,12 @@ export function EventOverlay(): React.ReactElement {
                   style={{ width: 48, height: 32, border: "none", background: "none", cursor: "pointer", padding: 0 }} />
               </div>
             </div>
+            {/* 애니메이션 폰트 */}
+            <FontPickerSection
+              label="오버레이 폰트"
+              latinKey="fontAnimLatin" koreanKey="fontAnimKorean"
+              config={config} saveSetting={saveSetting} setConfig={setConfig}
+            />
             <span style={{ fontSize: 10, color: "var(--text-dim)" }}>무한 반복 스크롤. URL 복사 후 Live Studio에 적용.</span>
           </>
         )}
@@ -621,11 +650,26 @@ export function EventOverlay(): React.ReactElement {
               <span style={{ fontSize: 11, color: "var(--text-muted)" }}>ms</span>
               {savedKey === "slotMachineSpinMs" && <span style={{ fontSize: 11, color: "#34D399" }}>✓</span>}
             </div>
+            {/* 이벤트 폰트 */}
+            <FontPickerSection
+              label="이벤트 텍스트 폰트"
+              latinKey="fontEventLatin" koreanKey="fontEventKorean"
+              config={config} saveSetting={saveSetting} setConfig={setConfig}
+            />
           </>
         )}
 
+        {/* 메뉴판 폰트 */}
+        {card.id === "menu-board" && (
+          <FontPickerSection
+            label="메뉴판 폰트"
+            latinKey="fontMenuLatin" koreanKey="fontMenuKorean"
+            config={config} saveSetting={saveSetting} setConfig={setConfig}
+          />
+        )}
+
         {/* 설정 없는 오버레이 */}
-        {!dc && card.id !== "slot-machine" && (
+        {!dc && card.id !== "slot-machine" && card.id !== "menu-board" && (
           <p style={{ fontSize: 12, color: "var(--text-muted)", margin: 0, lineHeight: 1.6 }}>
             {card.id === "translation" && "번역 자막 페이지에서 세부 설정을 변경할 수 있습니다."}
             {card.id === "menu-board" && "선물 브라우저 → 메뉴판 탭에서 설정합니다."}
@@ -797,6 +841,71 @@ export function EventOverlay(): React.ReactElement {
 
       <div style={{ fontSize: 11, color: "var(--text-muted)", textAlign: "center", paddingBottom: 8 }}>
         카드 클릭 → 미리보기 · ⚙ 설정 · URL 복사 → OBS Browser Source에 붙여넣기
+      </div>
+    </div>
+  );
+}
+
+// ── 공통 폰트 피커 섹션 컴포넌트 ─────────────────────────────────────────
+
+function FontPickerSection({
+  label, latinKey, koreanKey, config, saveSetting, setConfig,
+}: {
+  label: string;
+  latinKey: string;
+  koreanKey: string;
+  config: Record<string, unknown>;
+  saveSetting: (key: string, value: unknown) => Promise<void>;
+  setConfig: (fn: (prev: Record<string, unknown>) => Record<string, unknown>) => void;
+}): React.ReactElement {
+  const latin  = String(config[latinKey]  ?? "");
+  const korean = String(config[koreanKey] ?? "");
+  const fontFamily = buildFontFamily(latin, korean);
+  const fontsUrl = buildGoogleFontsUrl(latin, korean);
+
+  // Google Fonts 동적 로드 (미리보기용)
+  React.useEffect(() => {
+    if (!fontsUrl) return;
+    const id = "gf-preview-" + latinKey;
+    if (document.getElementById(id)) return;
+    const link = document.createElement("link");
+    link.id = id; link.rel = "stylesheet"; link.href = fontsUrl;
+    document.head.appendChild(link);
+  }, [fontsUrl, latinKey]);
+
+  const sel: React.CSSProperties = {
+    background: "var(--surface)", border: "1px solid var(--border)",
+    borderRadius: 5, padding: "5px 8px", color: "var(--text)", fontSize: 12,
+    outline: "none", flex: 1, cursor: "pointer",
+  };
+
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 6, paddingTop: 8, borderTop: "1px solid var(--border)" }}>
+      <span style={{ fontSize: 11, fontWeight: 700, color: "var(--text-muted)" }}>🔤 {label}</span>
+      <div style={{ display: "flex", gap: 8 }}>
+        <div style={{ flex: 1, display: "flex", flexDirection: "column", gap: 3 }}>
+          <span style={{ fontSize: 10, color: "var(--text-dim)" }}>영어 폰트</span>
+          <select value={latin} style={sel}
+            onChange={(e) => { setConfig(p => ({ ...p, [latinKey]: e.target.value })); void saveSetting(latinKey, e.target.value); }}>
+            {LATIN_FONTS.map(f => <option key={f.value} value={f.value}>{f.label}</option>)}
+          </select>
+        </div>
+        <div style={{ flex: 1, display: "flex", flexDirection: "column", gap: 3 }}>
+          <span style={{ fontSize: 10, color: "var(--text-dim)" }}>한글 fallback</span>
+          <select value={korean} style={sel}
+            onChange={(e) => { setConfig(p => ({ ...p, [koreanKey]: e.target.value })); void saveSetting(koreanKey, e.target.value); }}>
+            {KOREAN_FONTS.map(f => <option key={f.value} value={f.value}>{f.label}</option>)}
+          </select>
+        </div>
+      </div>
+      {/* 미리보기 */}
+      <div style={{
+        fontFamily, fontSize: 15, padding: "8px 10px",
+        background: "rgba(0,0,0,0.25)", borderRadius: 6,
+        color: "#fff", lineHeight: 1.5, wordBreak: "break-all",
+        border: "1px solid rgba(255,255,255,0.06)",
+      }}>
+        {FONT_PREVIEW_TEXT}
       </div>
     </div>
   );

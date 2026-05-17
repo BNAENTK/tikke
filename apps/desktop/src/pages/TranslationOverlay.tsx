@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from "react";
+import { LATIN_FONTS, KOREAN_FONTS, buildFontFamily, buildGoogleFontsUrl, FONT_PREVIEW_TEXT } from "../config/fonts";
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 import { useTranslationStore } from "../stores/translationStore";
 import { useTranslationEngine } from "../hooks/useTranslationEngine";
@@ -407,6 +408,9 @@ export function TranslationOverlay(): React.ReactElement {
               </>
             )}
 
+            {/* 자막 폰트 */}
+            <TranslationFontPicker saveSetting={saveSetting} />
+
             <span style={label}>표시 언어</span>
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "4px 12px" }}>
               <label style={{ display: "flex", alignItems: "center", gap: 8, cursor: "pointer", fontSize: 13, color: "var(--text-muted)", whiteSpace: "nowrap" }}>
@@ -513,6 +517,64 @@ export function TranslationOverlay(): React.ReactElement {
           </div>
         </div>
       )}
+    </div>
+  );
+}
+
+// ── 번역 자막 폰트 피커 ───────────────────────────────────────────────────
+
+type TikkeWinFont = { tikke?: { settings?: { getAll: () => Promise<Record<string,unknown>>; set: (k:string,v:unknown)=>Promise<void> } } };
+
+function TranslationFontPicker({ saveSetting }: { saveSetting: (k:string,v:unknown) => void }): React.ReactElement {
+  const [latin,  setLatin]  = useState("");
+  const [korean, setKorean] = useState("");
+
+  useEffect(() => {
+    const tikke = (window as unknown as TikkeWinFont).tikke;
+    tikke?.settings?.getAll().then(all => {
+      setLatin(String(all.fontCaptionLatin  ?? ""));
+      setKorean(String(all.fontCaptionKorean ?? ""));
+    }).catch(() => {});
+  }, []);
+
+  const fontFamily = buildFontFamily(latin, korean);
+  const fontsUrl   = buildGoogleFontsUrl(latin, korean);
+
+  useEffect(() => {
+    if (!fontsUrl) return;
+    const id = "gf-caption";
+    if (document.getElementById(id)) { document.getElementById(id)!.setAttribute("href", fontsUrl); return; }
+    const link = document.createElement("link");
+    link.id = id; link.rel = "stylesheet"; link.href = fontsUrl;
+    document.head.appendChild(link);
+  }, [fontsUrl]);
+
+  const sel: React.CSSProperties = {
+    background: "var(--surface)", border: "1px solid var(--border)",
+    borderRadius: 5, padding: "5px 8px", color: "var(--text)", fontSize: 12,
+    outline: "none", flex: 1, cursor: "pointer",
+  };
+
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 6, paddingBottom: 8, borderBottom: "1px solid var(--border)" }}>
+      <span style={{ fontSize: 12, fontWeight: 700, color: "var(--text-muted)" }}>🔤 자막 폰트</span>
+      <div style={{ display: "flex", gap: 8 }}>
+        <div style={{ flex: 1, display: "flex", flexDirection: "column", gap: 3 }}>
+          <span style={{ fontSize: 10, color: "var(--text-dim)" }}>영어 폰트</span>
+          <select value={latin} style={sel} onChange={(e) => { setLatin(e.target.value); saveSetting("fontCaptionLatin", e.target.value); }}>
+            {LATIN_FONTS.map(f => <option key={f.value} value={f.value}>{f.label}</option>)}
+          </select>
+        </div>
+        <div style={{ flex: 1, display: "flex", flexDirection: "column", gap: 3 }}>
+          <span style={{ fontSize: 10, color: "var(--text-dim)" }}>한글 fallback</span>
+          <select value={korean} style={sel} onChange={(e) => { setKorean(e.target.value); saveSetting("fontCaptionKorean", e.target.value); }}>
+            {KOREAN_FONTS.map(f => <option key={f.value} value={f.value}>{f.label}</option>)}
+          </select>
+        </div>
+      </div>
+      <div style={{ fontFamily, fontSize: 14, padding: "7px 10px", background: "rgba(0,0,0,0.25)", borderRadius: 6, color: "#fff", border: "1px solid rgba(255,255,255,0.06)" }}>
+        {FONT_PREVIEW_TEXT}
+      </div>
     </div>
   );
 }
