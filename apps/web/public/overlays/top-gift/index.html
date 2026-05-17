@@ -274,7 +274,7 @@
       <div class="top-gift-title">TOP GIFT</div>
 
       <!-- 닉네임 -->
-      <div class="top-gift-name" id="topGiftName">낮잠잘래</div>
+      <div class="top-gift-name" id="topGiftName">---</div>
 
       <!-- 다이아몬드 + 코인 -->
       <div class="top-gift-coin-row">
@@ -315,7 +315,7 @@
           <!-- 상단 스파클 -->
           <polygon points="42,8 44,13 42,18 40,13" fill="#ffffff" opacity="0.9"/>
         </svg>
-        <div class="top-gift-coins" id="topGiftCoins">10,000</div>
+        <div class="top-gift-coins" id="topGiftCoins">-</div>
       </div>
 
     </div>
@@ -328,8 +328,8 @@
     const params = new URLSearchParams(location.search);
 
     const CONFIG = {
-      name:           params.get('name')           || '낮잠잘래',
-      coins:          parseInt(params.get('coins') || '10000', 10),
+      name:           params.get('name')           || '---',
+      coins:          parseInt(params.get('coins') || '0', 10),
       scale:          parseFloat(params.get('scale') || '1'),
       primaryColor:   params.get('primaryColor')   || '#55c7ff',
       secondaryColor: params.get('secondaryColor') || '#8b6cff',
