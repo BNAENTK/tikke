@@ -4,7 +4,6 @@ import { getSetting, setSetting } from "./settings";
 import { getDb } from "./db";
 
 const WORKER_URL = "https://tikke-worker.tikke.workers.dev";
-const PAGES_URL = "https://tikke-web.pages.dev";
 
 function randomKey(): string {
   const chars = "abcdefghijklmnopqrstuvwxyz0123456789";
@@ -40,18 +39,18 @@ class CloudOverlayService {
 
   getUrls(): Record<string, string> {
     const key = this.getOrCreateRoomKey();
-    const base = `${PAGES_URL}/overlay`;
+    const base = `${WORKER_URL}/overlay`;
     return {
-      "채팅":      `${base}/chat.html?room=${key}`,
-      "선물":      `${base}/gift.html?room=${key}`,
-      "자막 롤":   `${base}/marquee.html?room=${key}`,
-      "영상":      `${base}/video.html?room=${key}`,
-      "불꽃":      `${base}/fireworks.html?room=${key}`,
-      "번역 자막": `${base}/translation.html?room=${key}`,
-      "dB 측정기": `${base}/dbmeter.html?room=${key}`,
-      "메뉴판":    `${base}/menu-board.html?room=${key}`,
-      "타이머":    `${base}/timer.html?room=${key}`,
-      "벌칙머신":  `${base}/slot-machine.html?room=${key}`,
+      "채팅":      `${base}/chat?room=${key}`,
+      "선물":      `${base}/gift?room=${key}`,
+      "자막 롤":   `${base}/marquee?room=${key}`,
+      "영상":      `${base}/video?room=${key}`,
+      "불꽃":      `${base}/fireworks?room=${key}`,
+      "번역 자막": `${base}/translation?room=${key}`,
+      "dB 측정기": `${base}/dbmeter?room=${key}`,
+      "메뉴판":    `${base}/menu-board?room=${key}`,
+      "타이머":    `${base}/timer?room=${key}`,
+      "벌칙머신":  `${base}/slot-machine?room=${key}`,
     };
   }
 

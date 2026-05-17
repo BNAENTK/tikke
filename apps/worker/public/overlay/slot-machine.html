@@ -1,0 +1,550 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <title>Tikke 벌칙머신</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      background: transparent;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 100vh;
+      font-family: "Malgun Gothic", "Apple SD Gothic Neo", sans-serif;
+      overflow: hidden;
+    }
+    #_tb{position:fixed;bottom:6px;right:6px;display:flex;align-items:center;gap:4px;background:rgba(0,0,0,0.55);border:1px solid rgba(255,255,255,0.1);border-radius:99px;padding:3px 8px 3px 6px;font-family:sans-serif;font-size:9px;font-weight:700;color:rgba(255,255,255,0.55);pointer-events:none;transition:opacity 0.5s}
+    #_tb._h{opacity:0}#_td{width:6px;height:6px;border-radius:50%;background:#FF0050;flex-shrink:0;transition:background 0.3s}#_td._on{background:#34D399}
+
+    /* ── 컨테이너 ── */
+    .slot-wrap {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
+      will-change: transform, opacity;
+      opacity: 0;
+      transform: translateY(24px) scale(0.92);
+      transition: opacity 0.3s ease, transform 0.3s ease;
+    }
+    .slot-wrap.visible {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+    }
+
+    .slot-title {
+      font-size: 20px;
+      font-weight: 900;
+      color: #FFD700;
+      letter-spacing: 2px;
+      text-shadow: 0 0 16px rgba(255,215,0,0.6), 0 2px 0 rgba(0,0,0,0.8);
+    }
+
+    /* ── 릴 박스 ── */
+    .reel-box {
+      position: relative;
+      width: 480px;
+      height: 72px;
+      background: rgba(0,0,0,0.8);
+      border: 2px solid rgba(255,255,255,0.12);
+      border-radius: 14px;
+      overflow: hidden;
+      box-shadow: inset 0 0 30px rgba(0,0,0,0.8);
+    }
+
+    /* 위아래 그라디언트 페이드 */
+    .reel-box::before,
+    .reel-box::after {
+      content: "";
+      position: absolute;
+      left: 0; right: 0;
+      height: 22px;
+      z-index: 3;
+      pointer-events: none;
+    }
+    .reel-box::before {
+      top: 0;
+      background: linear-gradient(to bottom, rgba(0,0,0,0.9), transparent);
+    }
+    .reel-box::after {
+      bottom: 0;
+      background: linear-gradient(to top, rgba(0,0,0,0.9), transparent);
+    }
+
+    /* 중앙 선택 하이라이트 */
+    .reel-highlight {
+      position: absolute;
+      top: 50%;
+      left: 0; right: 0;
+      height: 72px;
+      transform: translateY(-50%);
+      border-top: 2px solid #FFD700;
+      border-bottom: 2px solid #FFD700;
+      background: rgba(255,215,0,0.06);
+      z-index: 2;
+      pointer-events: none;
+    }
+
+    /* 릴 스트립 */
+    .reel {
+      display: flex;
+      flex-direction: column;
+      position: absolute;
+      left: 0; right: 0;
+      will-change: transform;
+    }
+
+    .reel-item {
+      height: 72px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 20px;
+      font-weight: 700;
+      color: #E2E8F0;
+      padding: 0 20px;
+      text-align: center;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      flex-shrink: 0;
+      user-select: none;
+    }
+
+    /* 외부 프레임 */
+    .reel-frame {
+      position: relative;
+      background: linear-gradient(160deg, rgba(10,10,30,0.95), rgba(0,0,0,0.9));
+      border: 2.5px solid #FFD700;
+      border-radius: 18px;
+      padding: 16px 20px;
+      box-shadow:
+        0 0 40px rgba(255,215,0,0.2),
+        0 0 80px rgba(255,0,80,0.08),
+        inset 0 0 40px rgba(0,0,0,0.5);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 0;
+    }
+
+    /* 결과 텍스트 */
+    .result-text {
+      font-size: 18px;
+      font-weight: 900;
+      text-align: center;
+      opacity: 0;
+      transform: translateY(6px);
+      transition: opacity 0.4s, transform 0.4s;
+      min-height: 28px;
+      padding: 0 4px;
+      margin-top: 8px;
+      letter-spacing: 0.5px;
+    }
+    .result-text.visible { opacity: 1; transform: translateY(0); }
+    .result-text.win  { color: #FFD700; text-shadow: 0 0 16px rgba(255,215,0,0.7); }
+    .result-text.normal { color: #94A3B8; }
+
+    /* 잭팟 펄스 */
+    @keyframes jackpotPulse {
+      0%,100% { box-shadow: 0 0 40px rgba(255,215,0,0.2), 0 0 80px rgba(255,0,80,0.08), inset 0 0 40px rgba(0,0,0,0.5); }
+      50%      { box-shadow: 0 0 70px rgba(255,215,0,0.7), 0 0 120px rgba(255,0,80,0.3), inset 0 0 40px rgba(255,215,0,0.06); }
+    }
+    .reel-frame.pulse { animation: jackpotPulse 0.4s ease-in-out 4; }
+
+    /* 테스트 컨트롤 */
+    .test-controls { display: none; gap: 8px; margin-top: 6px; }
+    body.test-mode .test-controls { display: flex; }
+
+    .btn {
+      padding: 9px 20px;
+      border: none; border-radius: 9px;
+      font-size: 14px; font-weight: 700;
+      font-family: inherit;
+      cursor: pointer;
+      transition: transform 0.1s, opacity 0.15s;
+    }
+    .btn:hover  { transform: scale(1.05); }
+    .btn:active { transform: scale(0.96); }
+    .btn:disabled { opacity: 0.35; cursor: not-allowed; transform: none; }
+    .btn-spin    { background: linear-gradient(135deg,#FF0050,#FF6B00); color:#fff; box-shadow:0 3px 14px rgba(255,0,80,0.4); }
+    .btn-edit    { background: rgba(167,139,250,0.18); color:#A78BFA; border:1px solid rgba(167,139,250,0.35); }
+
+    /* 아이템 편집 패널 (테스트 모드) */
+    .edit-panel {
+      display: none;
+      flex-direction: column;
+      gap: 8px;
+      background: rgba(0,0,0,0.75);
+      border: 1px solid rgba(255,255,255,0.12);
+      border-radius: 12px;
+      padding: 14px 16px;
+      width: 480px;
+      margin-top: 4px;
+    }
+    .edit-panel.open { display: flex; }
+    .edit-panel label { font-size: 12px; color: #94A3B8; }
+    .edit-panel textarea {
+      background: rgba(255,255,255,0.06);
+      border: 1px solid rgba(255,255,255,0.12);
+      border-radius: 7px;
+      color: #E2E8F0;
+      font-size: 13px;
+      font-family: inherit;
+      padding: 8px 10px;
+      resize: vertical;
+      outline: none;
+      min-height: 80px;
+    }
+    .edit-panel textarea:focus { border-color: rgba(255,215,0,0.4); }
+    .edit-apply {
+      align-self: flex-end;
+      padding: 6px 16px;
+      background: rgba(0,242,234,0.12);
+      border: 1px solid rgba(0,242,234,0.3);
+      border-radius: 6px;
+      color: #00F2EA;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      font-family: inherit;
+    }
+  </style>
+</head>
+<body>
+  <div id="_tb"><div id="_td"></div>TIKKE</div>
+  <div class="slot-wrap" id="slotWrap">
+    <div class="slot-title" id="slotTitle">🎰 벌칙머신</div>
+
+    <div class="reel-frame" id="reelFrame">
+      <div class="reel-box">
+        <div class="reel-highlight"></div>
+        <div class="reel" id="reel"></div>
+      </div>
+      <div class="result-text" id="resultText"></div>
+    </div>
+
+    <div class="test-controls">
+      <button class="btn btn-spin" id="spinBtn" onclick="triggerSpin()">🎰 스핀</button>
+      <button class="btn btn-edit" onclick="toggleEdit()">⚙ 항목 편집</button>
+    </div>
+
+    <div class="edit-panel" id="editPanel">
+      <label>항목 목록 (한 줄에 하나)</label>
+      <textarea id="itemsInput" placeholder="벌칙 1&#10;벌칙 2&#10;행운"></textarea>
+      <button class="edit-apply" onclick="applyItems()">적용</button>
+    </div>
+  </div>
+
+  <script>
+  (function () {
+    const CELL_H      = 72;
+    const SPIN_MS     = 2400;
+    const STAGGER_END = 400;
+    const SHOW_MS     = 4500;
+
+    // ITEMS: { label, icon?, weight?, message? } 또는 string (legacy)
+    let ITEMS = [
+      { label:"벌칙 1", icon:"😈", weight:30, message:"팔굽혀펴기 10개!" },
+      { label:"벌칙 2", icon:"🔥", weight:25, message:"노래 한 소절!" },
+      { label:"벌칙 3", icon:"💀", weight:20, message:"춤 추기!" },
+      { label:"행운",   icon:"🍀", weight:15, message:"오늘은 운이 좋네요!" },
+      { label:"면제",   icon:"✨", weight:10, message:"이번엔 면제!" },
+    ];
+
+    function itemLabel(item) { return typeof item === "string" ? item : (item.icon ? item.icon + " " + item.label : item.label); }
+    function itemMessage(item, idx) { return typeof item === "string" ? item : (item.message || item.label); }
+    function itemWeight(item) { return typeof item === "string" ? 1 : (item.weight || 1); }
+
+    // 가중치 기반 랜덤 인덱스
+    function weightedRandom() {
+      const total = ITEMS.reduce((s, i) => s + itemWeight(i), 0);
+      let rand = Math.random() * total;
+      for (let i = 0; i < ITEMS.length; i++) {
+        rand -= itemWeight(ITEMS[i]);
+        if (rand <= 0) return i;
+      }
+      return ITEMS.length - 1;
+    }
+    let spinning = false;
+    const spinQueue = [];
+
+    const params = new URLSearchParams(location.search);
+    const TEST   = params.get("test") === "true";
+    const TITLE  = params.get("title");
+    if (TEST) document.body.classList.add("test-mode");
+    if (TITLE) document.getElementById("slotTitle").textContent = "🎰 " + decodeURIComponent(TITLE);
+
+    // ── 효과음 (Web Audio API) ─────────────────────────────────────────────
+    let audioCtx = null;
+
+    function getAudio() {
+      if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      return audioCtx;
+    }
+
+    // 짧은 틱 소리 (스핀 중 스크롤)
+    function soundTick() {
+      try {
+        const ctx = getAudio();
+        const o = ctx.createOscillator();
+        const g = ctx.createGain();
+        o.connect(g); g.connect(ctx.destination);
+        o.type = "square";
+        o.frequency.value = 440 + Math.random() * 200;
+        g.gain.setValueAtTime(0.06, ctx.currentTime);
+        g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.04);
+        o.start(); o.stop(ctx.currentTime + 0.04);
+      } catch {}
+    }
+
+    // 릴 정지음
+    function soundStop() {
+      try {
+        const ctx = getAudio();
+        const o = ctx.createOscillator();
+        const g = ctx.createGain();
+        o.connect(g); g.connect(ctx.destination);
+        o.type = "sine";
+        o.frequency.setValueAtTime(300, ctx.currentTime);
+        o.frequency.exponentialRampToValueAtTime(180, ctx.currentTime + 0.12);
+        g.gain.setValueAtTime(0.25, ctx.currentTime);
+        g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.12);
+        o.start(); o.stop(ctx.currentTime + 0.12);
+      } catch {}
+    }
+
+    // 당첨 팡파르
+    function soundWin() {
+      try {
+        const ctx = getAudio();
+        const notes = [523, 659, 784, 1047];
+        notes.forEach((freq, i) => {
+          const o = ctx.createOscillator();
+          const g = ctx.createGain();
+          o.connect(g); g.connect(ctx.destination);
+          o.type = "sine";
+          o.frequency.value = freq;
+          const t = ctx.currentTime + i * 0.12;
+          g.gain.setValueAtTime(0, t);
+          g.gain.linearRampToValueAtTime(0.3, t + 0.04);
+          g.gain.exponentialRampToValueAtTime(0.001, t + 0.3);
+          o.start(t); o.stop(t + 0.3);
+        });
+      } catch {}
+    }
+
+    // 꽝 효과음
+    function soundLose() {
+      try {
+        const ctx = getAudio();
+        const o = ctx.createOscillator();
+        const g = ctx.createGain();
+        o.connect(g); g.connect(ctx.destination);
+        o.type = "sawtooth";
+        o.frequency.setValueAtTime(220, ctx.currentTime);
+        o.frequency.exponentialRampToValueAtTime(80, ctx.currentTime + 0.4);
+        g.gain.setValueAtTime(0.15, ctx.currentTime);
+        g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.4);
+        o.start(); o.stop(ctx.currentTime + 0.4);
+      } catch {}
+    }
+
+    // 스핀 중 틱 루프
+    let tickInterval = null;
+    function startTick() {
+      if (tickInterval) return;
+      tickInterval = setInterval(soundTick, 80);
+    }
+    function stopTick() {
+      if (tickInterval) { clearInterval(tickInterval); tickInterval = null; }
+    }
+
+    // ── 초기화 ─────────────────────────────────────────────────────────────
+    function buildReel() {
+      const el = document.getElementById("reel");
+      el.innerHTML = "";
+      // 충분한 반복 (애니메이션용)
+      const reps = 12;
+      for (let r = 0; r < reps; r++) {
+        for (let i = 0; i < ITEMS.length; i++) {
+          const d = document.createElement("div");
+          d.className = "reel-item";
+          d.textContent = itemLabel(ITEMS[i]);
+          el.appendChild(d);
+        }
+      }
+      // 중간쯤 시작 (총 개수의 1/3 지점)
+      const startIdx = Math.floor(reps / 3) * ITEMS.length;
+      setPos(el, startIdx, false);
+    }
+
+    function setPos(el, idx, animate, dur) {
+      if (animate) {
+        el.style.transition = `transform ${dur}ms cubic-bezier(0.12,0.9,0.25,1.0)`;
+      } else {
+        el.style.transition = "none";
+      }
+      el.style.transform = `translateY(-${idx * CELL_H}px)`;
+    }
+
+    function getIdx(el) {
+      const m = (el.style.transform || "").match(/translateY\(-?(\d+(?:\.\d+)?)px\)/);
+      return m ? Math.round(parseFloat(m[1]) / CELL_H) : 0;
+    }
+
+    buildReel();
+    if (TEST) document.getElementById("slotWrap").classList.add("visible");
+
+    // ── 스핀 큐 ────────────────────────────────────────────────────────────
+    window.triggerSpin = function (opts) {
+      opts = opts || {};
+      spinQueue.push(opts);
+      if (!spinning) processQueue();
+    };
+
+    function processQueue() {
+      if (spinQueue.length === 0) { spinning = false; return; }
+      doSpin(spinQueue.shift());
+    }
+
+    function doSpin(opts) {
+      spinning = true;
+      setButtons(true);
+
+      const wrap       = document.getElementById("slotWrap");
+      const frame      = document.getElementById("reelFrame");
+      const resultText = document.getElementById("resultText");
+      const reelEl     = document.getElementById("reel");
+
+      wrap.classList.add("visible");
+      resultText.className = "result-text";
+      frame.classList.remove("pulse");
+      startTick();
+
+      // 외부에서 특정 인덱스 지정 가능
+      const targetItemIdx = (opts.itemIndex != null)
+        ? (opts.itemIndex % ITEMS.length)
+        : weightedRandom();
+
+      const cur    = getIdx(reelEl);
+      const total  = reelEl.children.length;
+      const offset = ((targetItemIdx - (cur % ITEMS.length)) + ITEMS.length) % ITEMS.length;
+      const extra  = ITEMS.length * (4 + Math.floor(Math.random() * 3));
+      const finalIdx = cur + extra + offset;
+
+      const dur = opts.spinDurationMs ?? SPIN_MS;
+      reelEl.style.transition = `transform ${dur}ms cubic-bezier(0.12,0.9,0.25,1.0)`;
+      reelEl.style.transform  = `translateY(-${finalIdx * CELL_H}px)`;
+
+      setTimeout(() => {
+        // 항상 중간 안전 위치로 복귀 (범위 초과 방지)
+        const safeIdx = Math.floor(8 / 2) * ITEMS.length + targetItemIdx;
+        reelEl.style.transition = "none";
+        reelEl.style.transform  = `translateY(-${safeIdx * CELL_H}px)`;
+        stopTick();
+        soundStop();
+
+        // 결과
+        const item = ITEMS[targetItemIdx];
+        const msg  = itemMessage(item, targetItemIdx);
+        const isSpecial = opts.highlight !== false;
+
+        if (isSpecial) {
+          frame.classList.add("pulse");
+          resultText.textContent = `✨ ${msg}`;
+          resultText.className   = "result-text win visible";
+          setTimeout(soundWin, 80);
+        } else {
+          resultText.textContent = msg;
+          resultText.className   = "result-text normal visible";
+          setTimeout(soundLose, 80);
+        }
+
+        const hideDelay = opts.showMs ?? SHOW_MS;
+        setTimeout(() => {
+          resultText.classList.remove("visible");
+          frame.classList.remove("pulse");
+          spinning = false;
+          setButtons(false);
+          if (spinQueue.length > 0) {
+            // 다음 항목 있으면 숨기지 않고 바로 재생
+            setTimeout(processQueue, 200);
+          } else {
+            // 마지막 항목이면 숨김 (OBS 모드만)
+            if (!TEST) wrap.classList.remove("visible");
+          }
+        }, hideDelay);
+      }, dur + 80);
+    };
+
+    function setButtons(disabled) {
+      const b = document.getElementById("spinBtn");
+      if (b) b.disabled = disabled;
+    }
+
+    // ── 항목 편집 (테스트 모드) ────────────────────────────────────────────
+    window.toggleEdit = function () {
+      const p = document.getElementById("editPanel");
+      const open = p.classList.toggle("open");
+      if (open) {
+        document.getElementById("itemsInput").value = ITEMS.join("\n");
+      }
+    };
+
+    window.applyItems = function () {
+      const raw = document.getElementById("itemsInput").value;
+      const list = raw.split("\n").map(s => s.trim()).filter(Boolean);
+      if (list.length < 2) { alert("항목을 2개 이상 입력하세요."); return; }
+      ITEMS = list;
+      buildReel();
+      document.getElementById("editPanel").classList.remove("open");
+    };
+
+    // ── WebSocket (OBS 모드) ───────────────────────────────────────────────
+    // ?room=KEY → 클라우드 Durable Object WS, 없으면 로컬 WS
+    const ROOM_KEY = params.get("room");
+    const WS_URL = ROOM_KEY
+      ? `wss://tikke-worker.tikke.workers.dev/overlay/rooms/${ROOM_KEY}/ws`
+      : "ws://localhost:18182";
+
+    // 연결 상태 배지
+    const _tb = document.getElementById('_tb'), _td = document.getElementById('_td');
+    let _ht;
+    function _setConn(ok) { _td.classList.toggle('_on', ok); _tb.classList.remove('_h'); clearTimeout(_ht); if (ok) _ht = setTimeout(() => _tb.classList.add('_h'), 5000); }
+
+    function handleSlotMsg(msg) {
+      if (msg.type !== "slotmachine") return;
+      if (Array.isArray(msg.slotItems) && msg.slotItems.length > 0) {
+        ITEMS = msg.slotItems;
+        buildReel();
+      } else if (Array.isArray(msg.prizes) && msg.prizes.length > 1) {
+        ITEMS = msg.prizes;
+        buildReel();
+      }
+      if (msg.title) document.getElementById("slotTitle").textContent = "🎰 " + msg.title;
+      window.triggerSpin({ itemIndex: msg.itemIndex, spinDurationMs: msg.spinDurationMs, showMs: msg.showMs, highlight: msg.highlight !== false });
+    }
+
+    if (!TEST) {
+      (function connect() {
+        let ws;
+        try { ws = new WebSocket(WS_URL); } catch { return; }
+        ws.onopen = function () { _setConn(true); };
+        ws.onmessage = function (e) {
+          try {
+            const d = JSON.parse(e.data);
+            // DO: { type:"events", events:[...] } / 로컬 WS: raw msg
+            (d.type === 'events' ? d.events : [d]).forEach(handleSlotMsg);
+          } catch {}
+        };
+        ws.onclose = function () { _setConn(false); setTimeout(connect, 3000); };
+        ws.onerror = function () {};
+      })();
+    }
+  })();
+  </script>
+</body>
+</html>

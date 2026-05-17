@@ -28,6 +28,32 @@ export default {
       if (path === "/me") return handleMe(request, env);
       if (path === "/settings") return handleSettings(request, env);
       if (path.startsWith("/overlay/rooms")) return handleOverlayRooms(request, env);
+
+      // Serve overlay HTML: /overlay/{type}?room={roomId}
+      // /overlay/chat?room=KEY → assets /overlay/chat.html?room=KEY
+      if (path === "/overlay" || path.startsWith("/overlay/")) {
+        const segment = path.replace(/^\/overlay\/?/, "") || "chat";
+        if (/^[a-z][a-z0-9-]*$/.test(segment)) {
+          const assetUrl = new URL(request.url);
+          assetUrl.pathname = `/overlay/${segment}.html`;
+          const assetReq = new Request(assetUrl.toString(), {
+            method: "GET",
+            headers: { "Accept": "text/html" },
+          });
+          const res = await env.ASSETS.fetch(assetReq);
+          if (res.status === 200) {
+            return new Response(res.body, {
+              status: 200,
+              headers: {
+                "Content-Type": "text/html; charset=utf-8",
+                "Cache-Control": "no-cache, no-store, must-revalidate",
+                "Access-Control-Allow-Origin": "*",
+              },
+            });
+          }
+        }
+      }
+
       if (path === "/events/ingest") return handleEventsIngest(request, env);
       if (path === "/api/tts") return handleTTS(request, env);
 

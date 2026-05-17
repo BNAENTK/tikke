@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>Tikke Chat Overlay</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{background:transparent;overflow:hidden;width:100%;height:100%;font-family:'Segoe UI',sans-serif}
+#_tb{position:fixed;bottom:6px;right:6px;display:flex;align-items:center;gap:4px;background:rgba(0,0,0,0.55);border:1px solid rgba(255,255,255,0.1);border-radius:99px;padding:3px 8px 3px 6px;font-family:sans-serif;font-size:9px;font-weight:700;color:rgba(255,255,255,0.55);pointer-events:none;transition:opacity 0.5s}
+#_tb._h{opacity:0}#_td{width:6px;height:6px;border-radius:50%;background:#FF0050;flex-shrink:0;transition:background 0.3s}#_td._on{background:#34D399}
+#chat{position:fixed;bottom:0;left:0;right:0;padding:12px;display:flex;flex-direction:column;gap:6px;max-height:100vh;overflow:hidden}
+.msg{will-change:transform,opacity;display:flex;align-items:flex-start;gap:8px;animation:slideIn .3s ease;contain:layout style;padding:6px 10px;background:rgba(0,0,0,0.55);border-radius:8px;max-width:480px}
+.msg.fade-out{animation:fadeOut .5s ease forwards}
+@keyframes slideIn{from{opacity:0;transform:translateX(-20px)}to{opacity:1;transform:translateX(0)}}
+@keyframes fadeOut{to{opacity:0;transform:translateX(-20px)}}
+.avatar{width:28px;height:28px;border-radius:50%;background:linear-gradient(135deg,#ff0050,#00f2ea);flex-shrink:0;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;color:#fff}
+.content{flex:1;min-width:0}
+.nick{font-size:11px;font-weight:700;color:#00f2ea;margin-bottom:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.text{font-size:13px;color:#fff;line-height:1.4;word-break:break-word}
+</style>
+</head>
+<body>
+<div id="chat"></div>
+<div id="_tb"><div id="_td"></div>TIKKE</div>
+<script>
+const params=new URLSearchParams(location.search);
+const room=params.get('room')||'';
+const maxMsgs=parseInt(params.get('max')||'8',10);
+const timeoutMs=parseInt(params.get('duration')||params.get('timeout')||'0',10);
+const WORKER='wss://tikke-worker.tikke.workers.dev';
+
+const _tb=document.getElementById('_tb'),_td=document.getElementById('_td');
+let _ht;
+function _setConn(ok){_td.classList.toggle('_on',ok);_tb.classList.remove('_h');clearTimeout(_ht);if(ok)_ht=setTimeout(()=>_tb.classList.add('_h'),5000);}
+
+let ws,reconnectTimer,pingTimer;
+const msgs=[];
+
+function connect(){
+  if(!room)return;
+  clearTimeout(reconnectTimer);
+  ws=new WebSocket(`${WORKER}/overlay/rooms/${room}/ws`);
+  ws.onopen=()=>{_setConn(true);clearInterval(pingTimer);pingTimer=setInterval(()=>{if(ws.readyState===1)ws.send('{"type":"ping"}')},25000);};
+  ws.onmessage=e=>{
+    try{
+      const d=JSON.parse(e.data);
+      if(d.type==='events')d.events.forEach(handleEvent);
+    }catch{}
+  };
+  ws.onclose=()=>{_setConn(false);clearInterval(pingTimer);reconnectTimer=setTimeout(connect,3000)};
+  ws.onerror=()=>ws.close();
+}
+
+function handleEvent(ev){
+  if(ev.type!=='chat')return;
+  const nick=ev.user?.nickname||ev.user?.uniqueId||'익명';
+  const text=ev.message||'';
+  if(!text.trim())return;
+  addMsg(nick,text);
+}
+
+function addMsg(nick,text){
+  const el=document.createElement('div');
+  el.className='msg';
+  el.innerHTML=`<div class="avatar">${(nick[0]||'?').toUpperCase()}</div><div class="content"><div class="nick">${esc(nick)}</div><div class="text">${esc(text)}</div></div>`;
+  const chat=document.getElementById('chat');
+  chat.appendChild(el);
+  msgs.push(el);
+  while(msgs.length>maxMsgs){const old=msgs.shift();old.classList.add('fade-out');setTimeout(()=>old.remove(),500)}
+  if(timeoutMs>0)setTimeout(()=>{el.classList.add('fade-out');setTimeout(()=>{el.remove();const i=msgs.indexOf(el);if(i>=0)msgs.splice(i,1)},500)},timeoutMs);
+}
+
+function esc(s){return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}
+connect();
+</script>
+</body>
+</html>

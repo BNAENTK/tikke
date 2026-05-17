@@ -5,6 +5,7 @@ export interface AuthUser {
 }
 
 export interface Env {
+  ASSETS: Fetcher;
   TIKKE_SETTINGS: KVNamespace;
   TIKKE_OVERLAY: DurableObjectNamespace;
   SUPABASE_URL: string;

@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width,initial-scale=1"/>
+  <title>Tikke Translation Overlay</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { background: transparent !important; overflow: hidden; width: 100vw; height: 100vh; }
+
+    #stack {
+      position: fixed;
+      bottom: 5vh; left: 4vw; right: 4vw;
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-end;
+      align-items: flex-start;
+      gap: 10px;
+      max-height: 90vh;
+      overflow: hidden;
+      pointer-events: none;
+    }
+
+    .card {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      padding: 12px 18px;
+      background: rgba(0,0,0,0.50);
+      border-radius: 10px;
+      backdrop-filter: blur(4px);
+      -webkit-backdrop-filter: blur(4px);
+      max-width: 92vw;
+      opacity: 1;
+      transform: translateY(0);
+      will-change: transform, opacity; animation: slideUp 0.35s cubic-bezier(0.25, 0.46, 0.45, 0.94);
+      transition: opacity 1.2s ease;
+    }
+    .card.fading { opacity: 0; }
+
+    @keyframes slideUp {
+      from { opacity: 0; transform: translateY(18px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+
+    .line {
+      font-weight: 700;
+      line-height: 1.4;
+      font-family: -apple-system, "Noto Sans KR", "Malgun Gothic", "Noto Sans Arabic",
+                   "Noto Sans Thai", "Noto Sans TC", "Noto Sans SC", sans-serif;
+      text-align: left;
+    }
+
+  </style>
+</head>
+<body>
+  <div id="stack"></div>
+  <script>
+    const params = new URLSearchParams(location.search);
+    const room = params.get('room') || '';
+    const defaultDuration = parseInt(params.get('duration') || '15000', 10);
+    const WORKER = 'wss://tikke-worker.tikke.workers.dev';
+
+    const FLAGS = {
+      ko: '🇰🇷', en: '🇺🇸', ja: '🇯🇵',
+      'zh-CN': '🇨🇳', 'zh-TW': '🇹🇼',
+      fr: '🇫🇷', ar: '🇸🇦', th: '🇹🇭',
+    };
+    const LANG_ORDER = ['en', 'ja', 'zh-CN', 'zh-TW', 'fr', 'ar', 'th'];
+    const MAX_CARDS = 5;
+    const FADE_MS = 1200;
+
+    const DEFAULT_STYLE = {
+      showOriginal: true,
+      enabledLangs: { en: true, ja: true, 'zh-CN': true, 'zh-TW': false, fr: false, ar: false, th: false },
+      fontSizes: { ko: 28, en: 24, ja: 22, 'zh-CN': 22, 'zh-TW': 22, fr: 24, ar: 24, th: 22 },
+      colors: { ko: '#FFFFFF', en: '#A7F3D0', ja: '#BAE6FD', 'zh-CN': '#FDE68A', 'zh-TW': '#FCD34D', fr: '#C4B5FD', ar: '#FCA5A5', th: '#86EFAC' },
+      strokeWidth: 2, shadowBlur: 6, shadowColor: '#000',
+      bgOpacity: 50, displayTimeoutMs: defaultDuration,
+      textAlign: 'left',
+    };
+    let currentStyle = JSON.parse(JSON.stringify(DEFAULT_STYLE));
+
+    const stack = document.getElementById('stack');
+
+    function applyAlign() {
+      const a = currentStyle.textAlign || 'left';
+      const map = { left: 'flex-start', center: 'center', right: 'flex-end' };
+      stack.style.alignItems = map[a] || 'flex-start';
+      stack.querySelectorAll('.line').forEach(el => { el.style.textAlign = a; });
+    }
+
+    function esc(s) {
+      return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+    }
+
+    function removeCard(card) {
+      card.classList.add('fading');
+      setTimeout(() => { if (card.parentNode) card.parentNode.removeChild(card); }, FADE_MS);
+    }
+
+    function render(payload) {
+      const subtitle = payload.subtitle ?? payload;
+      const s = payload.style ? { ...currentStyle, ...payload.style } : currentStyle;
+      const timeout = s.displayTimeoutMs ?? defaultDuration;
+      const blur = s.shadowBlur ?? 6;
+      const sc = s.shadowColor ?? '#000';
+      const alpha = (s.bgOpacity ?? 50) / 100;
+      const ta = s.textAlign || 'left';
+
+      const card = document.createElement('div');
+      card.className = 'card';
+      card.style.background = `rgba(0,0,0,${alpha})`;
+      card.style.textAlign = ta;
+
+      function addLine(lang, text) {
+        const sz = s.fontSizes?.[lang] ?? 24;
+        const color = s.colors?.[lang] ?? '#fff';
+        const shadow = blur > 0 ? `0 0 ${blur}px ${sc}, 1px 1px ${Math.ceil(blur/2)}px ${sc}` : 'none';
+        const sw = s.strokeWidth ?? 2;
+        const stroke = sw > 0 ? `${sw}px ${sc}` : '';
+        const el = document.createElement('div');
+        el.className = 'line';
+        el.style.cssText = `font-size:${sz}px;color:${color};text-shadow:${shadow};-webkit-text-stroke:${stroke};text-align:${ta}`;
+        el.innerHTML = `<span style="font-size:0.65em;opacity:0.7;margin-right:4px">${FLAGS[lang]||''}</span>${esc(text)}`;
+        card.appendChild(el);
+      }
+
+      if (s.showOriginal && subtitle.original) addLine('ko', subtitle.original);
+      for (const lang of LANG_ORDER) {
+        if (subtitle.translations?.[lang] && s.enabledLangs?.[lang] !== false)
+          addLine(lang, subtitle.translations[lang]);
+      }
+      if (card.children.length === 0) return;
+
+      stack.appendChild(card);
+      applyAlign();
+      while (stack.children.length > MAX_CARDS) removeCard(stack.firstChild);
+      setTimeout(() => removeCard(card), timeout);
+    }
+
+    function clearAll() {
+      Array.from(stack.children).forEach(removeCard);
+    }
+
+    function handleEvent(ev) {
+      if (ev.type === 'translation' && ev.payload) {
+        render(ev.payload);
+      } else if (ev.type === 'translation_result' && ev.original) {
+        render({ subtitle: { original: ev.original, translations: ev.translations || {} } });
+      } else if (ev.type === 'translation_config' && (ev.style || ev.payload)) {
+        const s = ev.style ?? ev.payload;
+        if (s.fontSizes) Object.assign(currentStyle.fontSizes, s.fontSizes);
+        if (s.colors) Object.assign(currentStyle.colors, s.colors);
+        if (s.enabledLangs) Object.assign(currentStyle.enabledLangs, s.enabledLangs);
+        if (s.showOriginal !== undefined) currentStyle.showOriginal = s.showOriginal;
+        if (s.strokeWidth !== undefined) currentStyle.strokeWidth = s.strokeWidth;
+        if (s.shadowBlur !== undefined) currentStyle.shadowBlur = s.shadowBlur;
+        if (s.shadowColor !== undefined) currentStyle.shadowColor = s.shadowColor;
+        if (s.bgOpacity !== undefined) currentStyle.bgOpacity = s.bgOpacity;
+        if (s.displayTimeoutMs !== undefined) currentStyle.displayTimeoutMs = s.displayTimeoutMs;
+        if (s.textAlign !== undefined) currentStyle.textAlign = s.textAlign;
+        // 기존 카드 즉시 업데이트
+        const alpha = (currentStyle.bgOpacity ?? 50) / 100;
+        stack.querySelectorAll('.card').forEach(c => { c.style.background = `rgba(0,0,0,${alpha})`; });
+        applyAlign();
+      } else if (ev.type === 'clear') {
+        clearAll();
+      }
+    }
+
+    // 로컬 WS — 앱과 같은 기기에서 실시간 데이터 수신
+    function connectLocal() {
+      const ws = new WebSocket('ws://localhost:18182');
+      ws.onmessage = e => { try { handleEvent(JSON.parse(e.data)); } catch {} };
+      ws.onclose = () => setTimeout(connectLocal, 2000);
+      ws.onerror = () => ws.close();
+    }
+    connectLocal();
+
+    // 클라우드 WS — Cloudflare Worker DO
+    let pingTimer;
+    function connect() {
+      if (!room) return;
+      const ws = new WebSocket(`${WORKER}/overlay/rooms/${room}/ws`);
+      ws.onopen = () => {
+        clearInterval(pingTimer);
+        pingTimer = setInterval(() => { if (ws.readyState === 1) ws.send('{"type":"ping"}'); }, 25000);
+      };
+      ws.onmessage = e => {
+        try {
+          const d = JSON.parse(e.data);
+          if (d.type === 'events' && Array.isArray(d.events)) d.events.forEach(handleEvent);
+          else handleEvent(d);
+        } catch {}
+      };
+      ws.onclose = () => { clearInterval(pingTimer); setTimeout(connect, 3000); };
+      ws.onerror = () => ws.close();
+    }
+    connect();
+  </script>
+</body>
+</html>
