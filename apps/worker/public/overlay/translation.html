@@ -89,16 +89,16 @@ const _sc=parseFloat(new URLSearchParams(location.search).get('scale')||'1');if(
     const defaultDuration = parseInt(params.get('duration') || '15000', 10);
     const WORKER = 'wss://tikke-worker.tikke.workers.dev';
 
-    const FLAGS = { ko:'🇰🇷', en:'🇺🇸', ja:'🇯🇵', 'zh-CN':'🇨🇳', 'zh-TW':'🇹🇼', fr:'🇫🇷', ar:'🇸🇦', th:'🇹🇭' };
-    const LANG_ORDER = ['en','ja','zh-CN','zh-TW','fr','ar','th'];
+    const FLAGS = { ko:'🇰🇷', en:'🇺🇸', ja:'🇯🇵', 'zh-CN':'🇨🇳', 'zh-TW':'🇹🇼', fr:'🇫🇷', ar:'🇸🇦', th:'🇹🇭', de:'🇩🇪', es:'🇪🇸', pt:'🇧🇷', ru:'🇷🇺', vi:'🇻🇳', id:'🇮🇩' };
+    const LANG_ORDER = ['en','ja','zh-CN','zh-TW','fr','ar','th','de','es','pt','ru','vi','id'];
     const MAX_CARDS = 8;
     const FADE_MS = 1200;
 
     const DEFAULT_STYLE = {
       showOriginal: true,
-      enabledLangs: { en:true, ja:true, 'zh-CN':false, 'zh-TW':false, fr:false, ar:false, th:false },
-      fontSizes: { ko:28, en:24, ja:22, 'zh-CN':22, 'zh-TW':22, fr:24, ar:24, th:22 },
-      colors: { ko:'#FFFFFF', en:'#A7F3D0', ja:'#BAE6FD', 'zh-CN':'#FDE68A', 'zh-TW':'#FCD34D', fr:'#C4B5FD', ar:'#FCA5A5', th:'#86EFAC' },
+      enabledLangs: { en:true, ja:true, 'zh-CN':false, 'zh-TW':false, fr:false, ar:false, th:false, de:false, es:false, pt:false, ru:false, vi:false, id:false },
+      fontSizes: { ko:28, en:24, ja:22, 'zh-CN':22, 'zh-TW':22, fr:24, ar:24, th:22, de:24, es:24, pt:24, ru:24, vi:22, id:22 },
+      colors: { ko:'#FFFFFF', en:'#A7F3D0', ja:'#BAE6FD', 'zh-CN':'#FDE68A', 'zh-TW':'#FCD34D', fr:'#C4B5FD', ar:'#FCA5A5', th:'#86EFAC', de:'#FDE68A', es:'#FCA5A5', pt:'#86EFAC', ru:'#C4B5FD', vi:'#BAE6FD', id:'#A7F3D0' },
       strokeWidth:2, shadowBlur:6, shadowColor:'#000',
       bgOpacity:50, displayTimeoutMs:defaultDuration, textAlign:'left',
     };

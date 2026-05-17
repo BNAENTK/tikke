@@ -21,7 +21,7 @@ type TikkeWindow = {
   };
 };
 
-const ALL_TARGETS = ["en", "ja", "zh-CN", "zh-TW", "fr", "ar", "th"] as const;
+const ALL_TARGETS = ["en", "ja", "zh-CN", "zh-TW", "fr", "ar", "th", "de", "es", "pt", "ru", "vi", "id"] as const;
 
 export function useTranslationEngine(): {
   translate: (text: string) => void;
@@ -49,6 +49,12 @@ export function useTranslationEngine(): {
         langFr: Boolean(all.translationLangFr ?? false),
         langAr: Boolean(all.translationLangAr ?? false),
         langTh: Boolean(all.translationLangTh ?? false),
+        langDe: Boolean(all.translationLangDe ?? false),
+        langEs: Boolean(all.translationLangEs ?? false),
+        langPt: Boolean(all.translationLangPt ?? false),
+        langRu: Boolean(all.translationLangRu ?? false),
+        langVi: Boolean(all.translationLangVi ?? false),
+        langId: Boolean(all.translationLangId ?? false),
         fontSizeKo: Number(all.translationFontSizeKo ?? 28),
         fontSizeEn: Number(all.translationFontSizeEn ?? 24),
         fontSizeJa: Number(all.translationFontSizeJa ?? 22),
@@ -57,6 +63,12 @@ export function useTranslationEngine(): {
         fontSizeFr: Number(all.translationFontSizeFr ?? 24),
         fontSizeAr: Number(all.translationFontSizeAr ?? 24),
         fontSizeTh: Number(all.translationFontSizeTh ?? 22),
+        fontSizeDe: Number(all.translationFontSizeDe ?? 24),
+        fontSizeEs: Number(all.translationFontSizeEs ?? 24),
+        fontSizePt: Number(all.translationFontSizePt ?? 24),
+        fontSizeRu: Number(all.translationFontSizeRu ?? 24),
+        fontSizeVi: Number(all.translationFontSizeVi ?? 22),
+        fontSizeId: Number(all.translationFontSizeId ?? 22),
         colorKo: String(all.translationColorKo ?? "#FFFFFF"),
         colorEn: String(all.translationColorEn ?? "#A7F3D0"),
         colorJa: String(all.translationColorJa ?? "#BAE6FD"),
@@ -65,6 +77,12 @@ export function useTranslationEngine(): {
         colorFr: String(all.translationColorFr ?? "#C4B5FD"),
         colorAr: String(all.translationColorAr ?? "#FCA5A5"),
         colorTh: String(all.translationColorTh ?? "#86EFAC"),
+        colorDe: String(all.translationColorDe ?? "#FDE68A"),
+        colorEs: String(all.translationColorEs ?? "#FCA5A5"),
+        colorPt: String(all.translationColorPt ?? "#86EFAC"),
+        colorRu: String(all.translationColorRu ?? "#C4B5FD"),
+        colorVi: String(all.translationColorVi ?? "#BAE6FD"),
+        colorId: String(all.translationColorId ?? "#A7F3D0"),
         strokeWidth: Number(all.translationStrokeWidth ?? 2),
         shadowBlur: Number(all.translationShadowBlur ?? 6),
         shadowColor: String(all.translationShadowColor ?? "#000000"),
@@ -99,11 +117,17 @@ export function useTranslationEngine(): {
       if (t === "fr")    return config.langFr;
       if (t === "ar")    return config.langAr;
       if (t === "th")    return config.langTh;
+      if (t === "de")    return config.langDe;
+      if (t === "es")    return config.langEs;
+      if (t === "pt")    return config.langPt;
+      if (t === "ru")    return config.langRu;
+      if (t === "vi")    return config.langVi;
+      if (t === "id")    return config.langId;
       return false;
     });
 
     // Cache lookup
-    const cached: Partial<Record<"en" | "ja" | "zh-CN" | "zh-TW" | "fr" | "ar" | "th", string>> = {};
+    const cached: Partial<Record<"en" | "ja" | "zh-CN" | "zh-TW" | "fr" | "ar" | "th" | "de" | "es" | "pt" | "ru" | "vi" | "id", string>> = {};
     const uncached: string[] = [];
     for (const target of activeTargets) {
       const hit = translationCache.get(text, target);
@@ -153,18 +177,24 @@ export function useTranslationEngine(): {
             en: config.langEn, ja: config.langJa,
             "zh-CN": config.langZhCN, "zh-TW": config.langZhTW,
             fr: config.langFr, ar: config.langAr, th: config.langTh,
+            de: config.langDe, es: config.langEs, pt: config.langPt,
+            ru: config.langRu, vi: config.langVi, id: config.langId,
           },
           fontSizes: {
             ko: config.fontSizeKo,
             en: config.fontSizeEn, ja: config.fontSizeJa,
             "zh-CN": config.fontSizeZhCN, "zh-TW": config.fontSizeZhTW,
             fr: config.fontSizeFr, ar: config.fontSizeAr, th: config.fontSizeTh,
+            de: config.fontSizeDe, es: config.fontSizeEs, pt: config.fontSizePt,
+            ru: config.fontSizeRu, vi: config.fontSizeVi, id: config.fontSizeId,
           },
           colors: {
             ko: config.colorKo,
             en: config.colorEn, ja: config.colorJa,
             "zh-CN": config.colorZhCN, "zh-TW": config.colorZhTW,
             fr: config.colorFr, ar: config.colorAr, th: config.colorTh,
+            de: config.colorDe, es: config.colorEs, pt: config.colorPt,
+            ru: config.colorRu, vi: config.colorVi, id: config.colorId,
           },
           strokeWidth: config.strokeWidth,
           shadowBlur: config.shadowBlur,

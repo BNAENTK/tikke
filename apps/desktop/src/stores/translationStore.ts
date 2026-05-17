@@ -4,7 +4,7 @@ import type { TranslationProviderName } from "../providers";
 export interface TranslationSubtitle {
   id: string;
   original: string;
-  translations: { en?: string; ja?: string; "zh-CN"?: string; "zh-TW"?: string; fr?: string; ar?: string; th?: string };
+  translations: { en?: string; ja?: string; "zh-CN"?: string; "zh-TW"?: string; fr?: string; ar?: string; th?: string; de?: string; es?: string; pt?: string; ru?: string; vi?: string; id?: string };
   timestamp: number;
 }
 
@@ -18,6 +18,12 @@ export interface TranslationConfig {
   langFr: boolean;
   langAr: boolean;
   langTh: boolean;
+  langDe: boolean;
+  langEs: boolean;
+  langPt: boolean;
+  langRu: boolean;
+  langVi: boolean;
+  langId: boolean;
   fontSizeKo: number;
   fontSizeEn: number;
   fontSizeJa: number;
@@ -26,6 +32,12 @@ export interface TranslationConfig {
   fontSizeFr: number;
   fontSizeAr: number;
   fontSizeTh: number;
+  fontSizeDe: number;
+  fontSizeEs: number;
+  fontSizePt: number;
+  fontSizeRu: number;
+  fontSizeVi: number;
+  fontSizeId: number;
   colorKo: string;
   colorEn: string;
   colorJa: string;
@@ -34,6 +46,12 @@ export interface TranslationConfig {
   colorFr: string;
   colorAr: string;
   colorTh: string;
+  colorDe: string;
+  colorEs: string;
+  colorPt: string;
+  colorRu: string;
+  colorVi: string;
+  colorId: string;
   strokeWidth: number;
   shadowBlur: number;
   shadowColor: string;
@@ -54,6 +72,12 @@ export const DEFAULT_CONFIG: TranslationConfig = {
   langFr: false,
   langAr: false,
   langTh: false,
+  langDe: false,
+  langEs: false,
+  langPt: false,
+  langRu: false,
+  langVi: false,
+  langId: false,
   fontSizeKo: 28,
   fontSizeEn: 24,
   fontSizeJa: 22,
@@ -62,6 +86,12 @@ export const DEFAULT_CONFIG: TranslationConfig = {
   fontSizeFr: 24,
   fontSizeAr: 24,
   fontSizeTh: 22,
+  fontSizeDe: 24,
+  fontSizeEs: 24,
+  fontSizePt: 24,
+  fontSizeRu: 24,
+  fontSizeVi: 22,
+  fontSizeId: 22,
   colorKo: "#FFFFFF",
   colorEn: "#A7F3D0",
   colorJa: "#BAE6FD",
@@ -70,6 +100,12 @@ export const DEFAULT_CONFIG: TranslationConfig = {
   colorFr: "#C4B5FD",
   colorAr: "#FCA5A5",
   colorTh: "#86EFAC",
+  colorDe: "#FDE68A",
+  colorEs: "#FCA5A5",
+  colorPt: "#86EFAC",
+  colorRu: "#C4B5FD",
+  colorVi: "#BAE6FD",
+  colorId: "#A7F3D0",
   strokeWidth: 2,
   shadowBlur: 6,
   shadowColor: "#000000",

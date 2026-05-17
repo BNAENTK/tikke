@@ -21,7 +21,7 @@ type TikkeWindow = {
   };
 };
 
-const LANGS: { key: "langEn" | "langJa" | "langZhCN" | "langZhTW" | "langFr" | "langAr" | "langTh"; flag: string; label: string }[] = [
+const LANGS: { key: "langEn" | "langJa" | "langZhCN" | "langZhTW" | "langFr" | "langAr" | "langTh" | "langDe" | "langEs" | "langPt" | "langRu" | "langVi" | "langId"; flag: string; label: string }[] = [
   { key: "langEn",   flag: "🇺🇸", label: "English" },
   { key: "langJa",   flag: "🇯🇵", label: "日本語" },
   { key: "langZhCN", flag: "🇨🇳", label: "中文 (간체)" },
@@ -29,6 +29,12 @@ const LANGS: { key: "langEn" | "langJa" | "langZhCN" | "langZhTW" | "langFr" | "
   { key: "langFr",   flag: "🇫🇷", label: "Français" },
   { key: "langAr",   flag: "🇸🇦", label: "العربية" },
   { key: "langTh",   flag: "🇹🇭", label: "ภาษาไทย" },
+  { key: "langDe",   flag: "🇩🇪", label: "Deutsch" },
+  { key: "langEs",   flag: "🇪🇸", label: "Español" },
+  { key: "langPt",   flag: "🇧🇷", label: "Português" },
+  { key: "langRu",   flag: "🇷🇺", label: "Русский" },
+  { key: "langVi",   flag: "🇻🇳", label: "Tiếng Việt" },
+  { key: "langId",   flag: "🇮🇩", label: "Bahasa Indonesia" },
 ];
 
 const PROVIDERS: { id: TranslationProviderName; label: string }[] = [
@@ -52,18 +58,24 @@ function sendStyleConfig(config: ReturnType<typeof useTranslationStore.getState>
         en: config.langEn, ja: config.langJa,
         "zh-CN": config.langZhCN, "zh-TW": config.langZhTW,
         fr: config.langFr, ar: config.langAr, th: config.langTh,
+        de: config.langDe, es: config.langEs, pt: config.langPt,
+        ru: config.langRu, vi: config.langVi, id: config.langId,
       },
       fontSizes: {
         ko: config.fontSizeKo,
         en: config.fontSizeEn, ja: config.fontSizeJa,
         "zh-CN": config.fontSizeZhCN, "zh-TW": config.fontSizeZhTW,
         fr: config.fontSizeFr, ar: config.fontSizeAr, th: config.fontSizeTh,
+        de: config.fontSizeDe, es: config.fontSizeEs, pt: config.fontSizePt,
+        ru: config.fontSizeRu, vi: config.fontSizeVi, id: config.fontSizeId,
       },
       colors: {
         ko: config.colorKo,
         en: config.colorEn, ja: config.colorJa,
         "zh-CN": config.colorZhCN, "zh-TW": config.colorZhTW,
         fr: config.colorFr, ar: config.colorAr, th: config.colorTh,
+        de: config.colorDe, es: config.colorEs, pt: config.colorPt,
+        ru: config.colorRu, vi: config.colorVi, id: config.colorId,
       },
       strokeWidth: config.strokeWidth,
       shadowBlur: config.shadowBlur,
