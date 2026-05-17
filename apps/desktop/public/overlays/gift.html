@@ -27,7 +27,7 @@ html,body{background:transparent;overflow:hidden;width:100%;height:100%;font-fam
 const _sc=parseFloat(new URLSearchParams(location.search).get('scale')||'1');if(_sc!==1)document.documentElement.style.zoom=String(_sc);
 const params=new URLSearchParams(location.search);
 const room=params.get('room')||'';
-const timeoutMs=parseInt(params.get('duration')||params.get('timeout')||'6000',10);
+const timeoutMs=parseInt(params.get('duration')||params.get('timeout')||'0',10);
 const WORKER='wss://tikke-worker.tikke.workers.dev';
 
 const _tb=document.getElementById('_tb'),_td=document.getElementById('_td');
@@ -35,16 +35,13 @@ let _ht;
 function _setConn(ok){_td.classList.toggle('_on',ok);_tb.classList.remove('_h');clearTimeout(_ht);if(ok)_ht=setTimeout(()=>_tb.classList.add('_h'),5000);}
 
 let ws,pingTimer;
-const isLocal=location.hostname==='localhost'||location.hostname==='127.0.0.1';
 function connect(){
-  if(isLocal){
-    try{ws=new WebSocket(`ws://${location.hostname}:18182`);}catch{setTimeout(connect,3000);return;}
-  }else{
-    if(!room){setTimeout(connect,3000);return;}
-    try{ws=new WebSocket(`${WORKER}/overlay/rooms/${room}/ws`);}catch{setTimeout(connect,3000);return;}
-  }
+  if(!room)return;
+  ws=new WebSocket(`${WORKER}/overlay/rooms/${room}/ws`);
   ws.onopen=()=>{_setConn(true);clearInterval(pingTimer);pingTimer=setInterval(()=>{if(ws.readyState===1)ws.send('{"type":"ping"}')},25000);};
-  ws.onmessage=e=>{try{const d=JSON.parse(e.data);if(d.type==='events'){d.events.forEach(handleEvent);}else{handleEvent(d);}}catch{}};
+  ws.onmessage=e=>{
+    try{const d=JSON.parse(e.data);if(d.type==='events')d.events.forEach(handleEvent)}catch{}
+  };
   ws.onclose=()=>{_setConn(false);clearInterval(pingTimer);setTimeout(connect,3000)};
   ws.onerror=()=>ws.close();
 }
@@ -62,19 +59,11 @@ function showGift(nick,name,count){
   el.className='gift';
   el.innerHTML=`<div class="gift-icon">🎁</div><div class="gift-info"><div class="gift-nick">${esc(nick)}</div><div class="gift-name">${esc(name)}</div>${count>1?`<div class="gift-count">×${count}</div>`:''}</div>`;
   document.getElementById('gifts').appendChild(el);
-  setTimeout(()=>{el.classList.add('fade-out');setTimeout(()=>el.remove(),400)},timeoutMs);
+  if(timeoutMs>0)setTimeout(()=>{el.classList.add('fade-out');setTimeout(()=>el.remove(),400)},timeoutMs);
 }
 
 function esc(s){return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}
 connect();
-
-// 로컬 iframe 미리보기 — postMessage 수신
-window.addEventListener('message',function(e){
-  try{
-    const m=typeof e.data==='string'?JSON.parse(e.data):e.data;
-    if(m&&m.type){handleEvent(m);}
-  }catch{}
-});
 </script>
 </body>
 </html>

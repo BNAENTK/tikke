@@ -27,7 +27,7 @@ html,body{background:transparent;overflow:hidden;width:100%;height:100%;font-fam
 const _sc=parseFloat(new URLSearchParams(location.search).get('scale')||'1');if(_sc!==1)document.documentElement.style.zoom=String(_sc);
 const params=new URLSearchParams(location.search);
 const room=params.get('room')||'';
-const timeoutMs=parseInt(params.get('duration')||params.get('timeout')||'6000',10);
+const timeoutMs=parseInt(params.get('duration')||params.get('timeout')||'0',10);
 const WORKER='wss://tikke-worker.tikke.workers.dev';
 
 const _tb=document.getElementById('_tb'),_td=document.getElementById('_td');
@@ -59,7 +59,7 @@ function showGift(nick,name,count){
   el.className='gift';
   el.innerHTML=`<div class="gift-icon">🎁</div><div class="gift-info"><div class="gift-nick">${esc(nick)}</div><div class="gift-name">${esc(name)}</div>${count>1?`<div class="gift-count">×${count}</div>`:''}</div>`;
   document.getElementById('gifts').appendChild(el);
-  setTimeout(()=>{el.classList.add('fade-out');setTimeout(()=>el.remove(),400)},timeoutMs);
+  if(timeoutMs>0)setTimeout(()=>{el.classList.add('fade-out');setTimeout(()=>el.remove(),400)},timeoutMs);
 }
 
 function esc(s){return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}

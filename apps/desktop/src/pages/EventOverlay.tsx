@@ -37,7 +37,7 @@ interface TestAction {
 // 오버레이별 duration 설정 키 + 기본값 (marquee 제외 — 무조건 무한 반복)
 const DURATION_CONFIG: Record<string, { key: string; label: string; default: number }> = {
   chat:      { key: "overlayChatDurationMs",      label: "표시 시간 (0=자동 유지)", default: 0    },
-  gift:      { key: "overlayGiftDurationMs",       label: "팝업 유지 시간",          default: 6000 },
+  gift:      { key: "overlayGiftDurationMs",       label: "팝업 유지 시간 (0=무제한)", default: 0    },
   fireworks: { key: "overlayFireworksDurationMs",  label: "불꽃 지속 시간",          default: 3000 },
 };
 
