@@ -74,8 +74,8 @@ const OVERLAYS: OverlayCard[] = [
     path: "/overlay/gift-showcase",
     tags: ["선물"],
     testActions: [
-      { label: "최고 선물 테스트", color: "#FFD700", send: { type: "gift", giftName: "왕관", repeatCount: 1, diamondCount: 500, user: { nickname: "테스트유저", uniqueId: "tester", profilePictureUrl: "" } } },
-      { label: "연속 테스트 ×10", color: "#FF0050", send: { type: "gift", giftName: "장미", repeatCount: 10, diamondCount: 1, user: { nickname: "스트리커", uniqueId: "streaker", profilePictureUrl: "" } } },
+      { label: "최고 선물 테스트", color: "#FFD700", send: { type: "gift", giftId: 5655, giftName: "장미", repeatCount: 1, diamondCount: 500, giftPictureUrl: "https://p16-webcast.tiktokcdn.com/img/maliva/webcast-va/eba3a9bb85c33e017f3648eaf88d7189~tplv-obj.webp", user: { nickname: "테스트유저", uniqueId: "tester", profilePictureUrl: "" } } },
+      { label: "연속 테스트 ×10", color: "#FF0050", send: { type: "gift", giftId: 5655, giftName: "장미", repeatCount: 10, diamondCount: 1, giftPictureUrl: "https://p16-webcast.tiktokcdn.com/img/maliva/webcast-va/eba3a9bb85c33e017f3648eaf88d7189~tplv-obj.webp", user: { nickname: "스트리커", uniqueId: "streaker", profilePictureUrl: "" } } },
     ],
   },
   {

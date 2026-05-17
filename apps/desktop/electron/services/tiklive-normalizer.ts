@@ -30,6 +30,7 @@ export function normalizeEvent(type: string, data: unknown): TikkeEvent | null {
         type: "gift",
         giftId: raw.giftId as number | undefined,
         giftName: raw.giftName as string | undefined,
+        giftPictureUrl: (raw.giftPictureUrl ?? raw.giftPicture ?? raw.pictureUrl) as string | undefined,
         repeatCount: raw.repeatCount as number | undefined,
         diamondCount: raw.diamondCount as number | undefined,
         isStreakEnd: (raw.repeatEnd ?? raw.isStreakEnd) as boolean | undefined,
