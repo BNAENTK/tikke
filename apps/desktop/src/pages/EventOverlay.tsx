@@ -65,9 +65,20 @@ const RECOMMENDED_SIZE: Record<string, string> = {
   "menu-board":   "900 × 400",
   "dbmeter":        "280 × 600",
   "video":          "900 × 600",
+  "top-gift":       "600 × 700",
 };
 
 const OVERLAYS: OverlayCard[] = [
+  {
+    id: "top-gift",
+    name: "🏆 TOP GIFT",
+    description: "세션 내 최고 선물 수신 시 네온 애니메이션 오버레이 표시. 왕관·다이아몬드·글로우 효과.",
+    path: "/overlays/top-gift",
+    tags: ["선물", "효과"],
+    testActions: [
+      { label: "테스트 표시", color: "#55c7ff", send: { type: "top-gift", name: "테스트유저", coins: 10000, giftName: "장미" } },
+    ],
+  },
   {
     id: "slot-machine",
     name: "🎰 벌칙머신",
@@ -206,6 +217,7 @@ export function EventOverlay(): React.ReactElement {
     "chat": "채팅", "gift": "선물", "marquee": "자막 롤",
     "fireworks": "불꽃", "translation": "번역 자막",
     "menu-board": "메뉴판", "timer": "타이머", "video": "영상",
+    "top-gift": "TOP GIFT",
   };
 
   function getBaseCloudUrl(card: OverlayCard): string {
