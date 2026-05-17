@@ -51,6 +51,20 @@ const MARQUEE_FONTS = [
 // 미리보기 없이 카드만 표시할 오버레이
 const NO_PREVIEW = new Set(["chat", "translation", "menu-board", "timer"]);
 
+// Live Studio 권장 브라우저 소스 크기
+const RECOMMENDED_SIZE: Record<string, string> = {
+  "chat":         "500 × 700",
+  "gift":         "600 × 200",
+  "marquee":      "1920 × 120",
+  "fireworks":    "1920 × 1080",
+  "slot-machine": "700 × 500",
+  "timer":        "500 × 200",
+  "translation":  "1920 × 180",
+  "menu-board":   "900 × 400",
+  "dbmeter":      "280 × 600",
+  "video":        "900 × 600",
+};
+
 const OVERLAYS: OverlayCard[] = [
   {
     id: "slot-machine",
@@ -609,6 +623,16 @@ export function EventOverlay(): React.ReactElement {
                     {copied === card.id ? "✓ 복사됨" : "URL 복사"}
                   </button>
                 </div>
+                {/* 권장 브라우저 소스 크기 */}
+                {RECOMMENDED_SIZE[card.id] && (
+                  <div style={{ display: "flex", alignItems: "center", gap: 6, marginTop: 2 }}>
+                    <span style={{ fontSize: 10, color: "var(--text-dim)" }}>📐 Live Studio 권장 크기:</span>
+                    <span style={{ fontSize: 10, fontWeight: 700, color: "var(--text-muted)", fontFamily: "monospace", background: "var(--surface)", padding: "1px 6px", borderRadius: 4 }}>
+                      {RECOMMENDED_SIZE[card.id]}
+                    </span>
+                    <span style={{ fontSize: 10, color: "var(--text-dim)" }}>px</span>
+                  </div>
+                )}
 
                 {/* 테스트 버튼 */}
                 {card.testActions && card.testActions.length > 0 && (

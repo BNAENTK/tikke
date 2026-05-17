@@ -34,6 +34,7 @@ video, img {
 <body>
 <div id="media-wrap" class="hidden"></div>
 <script>
+const _sc=parseFloat(new URLSearchParams(location.search).get('scale')||'1');if(_sc!==1)document.documentElement.style.zoom=String(_sc);
 const params = new URLSearchParams(location.search);
 const room = params.get('room') || '';
 const WORKER = 'wss://tikke-worker.tikke.workers.dev';

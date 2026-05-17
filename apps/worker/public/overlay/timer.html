@@ -41,6 +41,7 @@
     </div>
   </div>
   <script>
+const _sc=parseFloat(new URLSearchParams(location.search).get('scale')||'1');if(_sc!==1)document.documentElement.style.zoom=String(_sc);
     const timeEl = document.getElementById('time');
     const boxEl  = document.getElementById('timer-box');
     const barWrapEl = document.getElementById('bar-wrap');

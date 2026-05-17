@@ -12,6 +12,7 @@
 <body>
   <canvas id="cv" width="200" height="200"></canvas>
   <script>
+const _sc=parseFloat(new URLSearchParams(location.search).get('scale')||'1');if(_sc!==1)document.documentElement.style.zoom=String(_sc);
     var cv  = document.getElementById('cv');
     var ctx = cv.getContext('2d');
     var params = new URLSearchParams(location.search);
