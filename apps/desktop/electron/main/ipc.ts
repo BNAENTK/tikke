@@ -182,15 +182,60 @@ export function registerIpcHandlers(
     soundService.playFileWithVolume(id, typeof volume === "number" ? volume : 1);
   });
 
-  ipcMain.handle("tikke:sound:readBuffer", (_e: IpcMainInvokeEvent, id: unknown) => {
+  ipcMain.handle("tikke:sound:readBuffer", async (_e: IpcMainInvokeEvent, id: unknown) => {
     if (typeof id !== "string") return null;
     const file = soundService.getFiles().find((f) => f.id === id);
     if (!file) return null;
+    // 원격 URL: net.fetch로 main process에서 fetch (브라우저 보안 우회)
+    if (file.filePath.startsWith("http://") || file.filePath.startsWith("https://")) {
+      try {
+        const res = await net.fetch(file.filePath);
+        if (!res.ok) return null;
+        const ab = await res.arrayBuffer();
+        return ab;
+      } catch {
+        return null;
+      }
+    }
+    // 로컬 파일
     if (!existsSync(file.filePath)) return null;
     try {
       const nodeBuf = readFileSync(file.filePath);
-      // Slice to get a clean ArrayBuffer (Node Buffer may share backing store)
       return nodeBuf.buffer.slice(nodeBuf.byteOffset, nodeBuf.byteOffset + nodeBuf.byteLength);
+    } catch {
+      return null;
+    }
+  });
+
+  // 페이지 URL에서 직접 오디오 URL 추출 (myinstants 등)
+  ipcMain.handle("tikke:sound:resolveUrl", async (_e: IpcMainInvokeEvent, url: unknown) => {
+    if (typeof url !== "string") return null;
+    // 이미 직접 오디오 파일 URL이면 그대로 반환
+    if (/\.(mp3|wav|ogg|m4a|flac)(\?|#|$)/i.test(url)) return url;
+    try {
+      const res = await net.fetch(url, { headers: { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36" } });
+      if (!res.ok) return null;
+      const html = await res.text();
+      // myinstants: onclick="SoundManager.play({'url': '/media/sounds/xxx.mp3'..."
+      const patterns = [
+        /SoundManager\.play\([^)]*'url'\s*:\s*'([^']+\.(?:mp3|wav|ogg|m4a|flac))'/i,
+        /data-url="([^"]+\.(?:mp3|wav|ogg|m4a|flac))"/i,
+        /"(\/media\/sounds\/[^"]+\.(?:mp3|wav|ogg|m4a|flac))"/i,
+        /'(\/media\/sounds\/[^']+\.(?:mp3|wav|ogg|m4a|flac))'/i,
+        /src="([^"]+\.(?:mp3|wav|ogg|m4a|flac))"/i,
+      ];
+      for (const p of patterns) {
+        const m = html.match(p);
+        if (m) {
+          const found = m[1];
+          if (found.startsWith("/")) {
+            const base = new URL(url);
+            return `${base.protocol}//${base.host}${found}`;
+          }
+          return found;
+        }
+      }
+      return null;
     } catch {
       return null;
     }

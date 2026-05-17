@@ -21,7 +21,7 @@ const params=new URLSearchParams(location.search);
 const room=params.get('room')||'';
 const speed=parseInt(params.get('speed')||'80',10);
 const defaultDuration=parseInt(params.get('duration')||'8000',10);
-const WORKER='wss://tikke-worker.logoros11.workers.dev';
+const WORKER='wss://tikke-worker.tikke.workers.dev';
 
 const track=document.getElementById('marquee-track');
 let anim,texts=[],pos=0;

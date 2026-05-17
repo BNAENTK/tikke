@@ -6,7 +6,7 @@ const TIKDO_URL =
   "?leagues=2000,1900,1800,1500,1400,1300,1200,1100,1000,900,800,700,600,500,400,300,200,100";
 
 // 캐시 키: Worker 자신의 URL 사용 (Cloudflare Cache API 요구사항)
-const CACHE_KEY = "https://tikke-worker.logoros11.workers.dev/league/cutoffs";
+const CACHE_KEY = "https://tikke-worker.tikke.workers.dev/league/cutoffs";
 const CACHE_TTL = 180; // 3분 — 여러 사용자 요청이 와도 tikdo.kr엔 3분에 1번만 실제 요청
 
 const FETCH_HEADERS = {

@@ -366,7 +366,7 @@ export function OverlaySettings(): React.ReactElement {
       <div>
         <h1 style={{ fontSize: 22, fontWeight: 700, marginBottom: 2 }}>오버레이 설정</h1>
         <p style={{ color: "var(--text-muted)", fontSize: 13 }}>
-          클라우드 오버레이 (Cloudflare Pages HTTPS) · OBS Browser Source
+          OBS Browser Source용 로컬 오버레이 서버
         </p>
       </div>
 

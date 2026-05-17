@@ -14,6 +14,7 @@ type TikkeWindow = {
     sound?: {
       onPlay: (cb: (payload: SoundPlayPayload) => void) => () => void;
       onStopAll: (cb: () => void) => () => void;
+      readBuffer: (id: string) => Promise<ArrayBuffer | null>;
     };
   };
 };
@@ -24,48 +25,67 @@ export function useSoundPlayer(): void {
   const addActiveSound = useSoundStore((s) => s.addActiveSound);
   const removeActiveSound = useSoundStore((s) => s.removeActiveSound);
   const clearActiveSounds = useSoundStore((s) => s.clearActiveSounds);
-  const activeAudio = useRef<Map<string, HTMLAudioElement>>(new Map());
+  // 통합 stop 인터페이스 (HTMLAudioElement / AudioContext 모두 처리)
+  const activeSounds = useRef<Map<string, { stop: () => void }>>(new Map());
+  const audioCtxRef = useRef<AudioContext | null>(null);
 
   useEffect(() => {
     const tikke = (window as unknown as TikkeWindow).tikke;
     if (!tikke?.sound) return;
 
+    function getCtx(): AudioContext {
+      if (!audioCtxRef.current || audioCtxRef.current.state === "closed") {
+        audioCtxRef.current = new AudioContext();
+      }
+      return audioCtxRef.current;
+    }
+
     const unsubPlay = tikke.sound.onPlay((payload) => {
-      if (activeAudio.current.size >= MAX_CONCURRENT) return;
+      if (activeSounds.current.size >= MAX_CONCURRENT) return;
 
       const instanceId = `${payload.fileId}_${Date.now()}`;
-      const audio = new Audio(payload.url);
-      audio.volume = Math.max(0, Math.min(1, payload.volume));
-      activeAudio.current.set(instanceId, audio);
+      const volume = Math.max(0, Math.min(1, payload.volume));
 
+      function cleanup() {
+        activeSounds.current.delete(instanceId);
+        removeActiveSound(instanceId);
+      }
+
+      // 즉시 등록 (MAX_CONCURRENT 체크 정확도 유지)
+      activeSounds.current.set(instanceId, { stop: cleanup });
       addActiveSound({ id: instanceId, name: payload.name, startedAt: Date.now() });
 
-      audio.addEventListener("ended", () => {
-        activeAudio.current.delete(instanceId);
-        removeActiveSound(instanceId);
-      });
-
-      audio.addEventListener("error", () => {
-        console.error(`[sound-player] Failed to play: ${payload.url}`);
-        activeAudio.current.delete(instanceId);
-        removeActiveSound(instanceId);
-      });
-
-      audio.play().catch((err) => {
-        console.error("[sound-player] play() error:", err);
-        activeAudio.current.delete(instanceId);
-        removeActiveSound(instanceId);
-      });
+      // 모든 사운드: readBuffer(main process) → AudioContext
+      // 로컬: readFileSync, 원격: net.fetch — 브라우저 보안 제약 없음
+      void (async () => {
+        try {
+          const buffer = await tikke!.sound!.readBuffer(payload.fileId);
+          if (!buffer) { cleanup(); return; }
+          const ctx = getCtx();
+          const decoded = await ctx.decodeAudioData(buffer);
+          const source = ctx.createBufferSource();
+          const gain = ctx.createGain();
+          gain.gain.value = volume;
+          source.buffer = decoded;
+          source.connect(gain);
+          gain.connect(ctx.destination);
+          source.onended = cleanup;
+          source.start();
+          activeSounds.current.set(instanceId, {
+            stop: () => { try { source.stop(); } catch {} cleanup(); },
+          });
+        } catch (err) {
+          console.error("[sound-player] AudioContext error:", err);
+          cleanup();
+        }
+      })();
     });
 
     const unsubStop = tikke.sound.onStopAll(() => {
-      for (const audio of activeAudio.current.values()) {
-        try {
-          audio.pause();
-          audio.currentTime = 0;
-        } catch {}
+      for (const s of activeSounds.current.values()) {
+        try { s.stop(); } catch {}
       }
-      activeAudio.current.clear();
+      activeSounds.current.clear();
       clearActiveSounds();
     });
 

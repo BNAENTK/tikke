@@ -1,7 +1,7 @@
 // 리그 조각컷 웹 페이지 — 비밀번호 보호 + tikdo.kr API 실시간 조회
 import React, { useState, useEffect, useCallback } from "react";
 
-const WORKER = "https://tikke-worker.logoros11.workers.dev";
+const WORKER = "https://tikke-worker.tikke.workers.dev";
 const TIKDO_DIRECT =
   "https://tikdo.kr/api/league/cutoffs/compare" +
   "?leagues=2000,1900,1800,1500,1400,1300,1200,1100,1000,900,800,700,600,500,400,300,200,100";

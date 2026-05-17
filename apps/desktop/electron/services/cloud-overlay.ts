@@ -3,7 +3,7 @@ import type { OverlayMessage } from "./overlay-server";
 import { getSetting, setSetting } from "./settings";
 import { getDb } from "./db";
 
-const WORKER_URL = "https://tikke-worker.logoros11.workers.dev";
+const WORKER_URL = "https://tikke-worker.tikke.workers.dev";
 const PAGES_URL = "https://tikke-web.pages.dev";
 
 function randomKey(): string {

@@ -18,6 +18,7 @@ type TikkeWindow = {
       stopAll: () => Promise<void>;
       openDialog: () => Promise<{ canceled: boolean; paths: string[] }>;
       newId: () => Promise<string>;
+      resolveUrl: (url: string) => Promise<string | null>;
     };
   };
 };
@@ -415,13 +416,23 @@ export function SoundLibrary(): React.ReactElement {
   }, [loadData]);
 
   async function handleAddUrl(): Promise<void> {
-    const url = urlInput.trim();
+    let url = urlInput.trim();
     if (!url.startsWith("http://") && !url.startsWith("https://")) {
       setError("https:// 또는 http:// 로 시작하는 URL을 입력하세요.");
       return;
     }
     const sound = getSound();
     if (!sound) return;
+    // 직접 오디오 파일 URL이 아니면 페이지에서 추출 시도
+    if (!/\.(mp3|wav|ogg|m4a|flac)(\?|#|$)/i.test(url)) {
+      setError("오디오 URL 추출 중...");
+      const resolved = await sound.resolveUrl(url);
+      if (!resolved) {
+        setError("직접 오디오 URL을 찾지 못했습니다. myinstants에서 공유 버튼 → 직접 링크(.mp3)를 복사하세요.");
+        return;
+      }
+      url = resolved;
+    }
     const id = await sound.newId();
     const name = urlName.trim() || basename(url).replace(/\?.*$/, "").replace(/\.[^.]+$/, "") || "URL 사운드";
     const file: SoundFile = { id, name, filePath: url, durationMs: null, volume: urlVolume, createdAt: Date.now() };

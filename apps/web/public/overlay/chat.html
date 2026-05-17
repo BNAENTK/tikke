@@ -28,7 +28,7 @@ const params=new URLSearchParams(location.search);
 const room=params.get('room')||'';
 const maxMsgs=parseInt(params.get('max')||'8',10);
 const timeoutMs=parseInt(params.get('duration')||params.get('timeout')||'0',10);
-const WORKER='wss://tikke-worker.logoros11.workers.dev';
+const WORKER='wss://tikke-worker.tikke.workers.dev';
 
 const _tb=document.getElementById('_tb'),_td=document.getElementById('_td');
 let _ht;
