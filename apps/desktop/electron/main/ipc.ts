@@ -379,6 +379,13 @@ export function registerIpcHandlers(
     } as unknown as OverlayMessage);
   });
 
+  // 오버레이 클라이언트 연결/해제 → renderer 푸시 (Chrome 창 감지용)
+  overlayServer.onOverlayClientChange((overlayId, connected) => {
+    for (const win of BrowserWindow.getAllWindows()) {
+      try { win.webContents.send("tikke:overlay:clientChange", { overlayId, connected }); } catch {}
+    }
+  });
+
   // ── Overlay Rules ─────────────────────────────────────────────────────────
   ipcMain.handle("tikke:overlayRules:list", () => overlayRulesService.getRules());
 

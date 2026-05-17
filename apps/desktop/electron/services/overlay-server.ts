@@ -74,6 +74,12 @@ class OverlayServer {
   private overlaysDir = "";
   private connectHandlers: ((sendFn: (msg: OverlayMessage) => void) => void)[] = [];
   private messageHandlers: ((msg: unknown, sender: WebSocket) => void)[] = [];
+  private overlayConnectHandlers: ((overlayId: string, connected: boolean) => void)[] = [];
+  private namedClients = new Map<WebSocket, string>(); // ws → overlayId
+
+  onOverlayClientChange(handler: (overlayId: string, connected: boolean) => void): void {
+    this.overlayConnectHandlers.push(handler);
+  }
 
   private resolveOverlaysDir(): string {
     if (app.isPackaged) {
@@ -153,8 +159,11 @@ class OverlayServer {
 
       ws.on("message", (data: Buffer) => {
         try {
-          const msg = JSON.parse(data.toString()) as { type?: string; original?: string; translations?: unknown };
-          // Call registered handlers (e.g. cloud relay in ipc.ts)
+          const msg = JSON.parse(data.toString()) as { type?: string; overlay?: string; original?: string; translations?: unknown };
+          if (msg.type === "overlay_hello" && msg.overlay) {
+            this.namedClients.set(ws, msg.overlay);
+            for (const h of this.overlayConnectHandlers) try { h(msg.overlay, true); } catch {}
+          }
           for (const handler of this.messageHandlers) {
             try { handler(msg, ws); } catch {}
           }
@@ -162,11 +171,21 @@ class OverlayServer {
       });
 
       ws.on("close", () => {
+        const overlayId = this.namedClients.get(ws);
+        if (overlayId) {
+          this.namedClients.delete(ws);
+          for (const h of this.overlayConnectHandlers) try { h(overlayId, false); } catch {}
+        }
         this.clients.delete(ws);
       });
 
       ws.on("error", (err) => {
         console.error("[overlay] WS client error:", err);
+        const overlayId = this.namedClients.get(ws);
+        if (overlayId) {
+          this.namedClients.delete(ws);
+          for (const h of this.overlayConnectHandlers) try { h(overlayId, false); } catch {}
+        }
         this.clients.delete(ws);
       });
     });

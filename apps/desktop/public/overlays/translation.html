@@ -219,9 +219,10 @@ const _sc=parseFloat(new URLSearchParams(location.search).get('scale')||'1');if(
     }
     connectWs();
 
-    // 로컬 WS (앱과 같은 기기)
+    // 로컬 WS (앱과 같은 기기) — 연결 시 overlay_hello 전송으로 Chrome 창 감지 활성화
     function connectLocal() {
       const ws = new WebSocket('ws://localhost:18182');
+      ws.onopen = () => { try { ws.send(JSON.stringify({ type: 'overlay_hello', overlay: 'translation' })); } catch {} };
       ws.onmessage = e => { try { handleEvent(JSON.parse(e.data)); } catch {} };
       ws.onclose = () => setTimeout(connectLocal, 2000);
       ws.onerror = () => ws.close();

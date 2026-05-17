@@ -14,6 +14,7 @@ type TikkeWindow = {
     overlay?: {
       getUrls: () => Promise<Record<string, string>>;
       send: (msg: unknown) => Promise<unknown>;
+      onClientChange?: (cb: (payload: { overlayId: string; connected: boolean }) => void) => (() => void);
     };
     cloudOverlay?: { getUrls: () => Promise<Record<string, string>>; broadcast: (msg: unknown) => Promise<void> };
     translate?: (text: string, source: string, target: string) => Promise<{ text: string; error?: string }>;
@@ -118,18 +119,15 @@ export function TranslationOverlay(): React.ReactElement {
   const [saveStatus, setSaveStatus] = useState<"idle" | "saving" | "saved">("idle");
   const [copyStatus, setCopyStatus] = useState<"idle" | "copied">("idle");
   const [chromeOpened, setChromeOpened] = useState(false);
-  const chromeOpenedRef = React.useRef(false);
-
+  // 로컬 WS 연결/해제 이벤트로 Chrome 창 실제 감지
   useEffect(() => {
-    const onFocus = () => {
-      // Tikke 창에 포커스 돌아오면 → Chrome 창 닫힌 것으로 간주 → 다시 깜빡임
-      if (chromeOpenedRef.current) {
-        setChromeOpened(false);
-        chromeOpenedRef.current = false;
+    const tikke = (window as unknown as TikkeWindow).tikke;
+    const unsub = tikke?.overlay?.onClientChange?.((payload) => {
+      if (payload.overlayId === "translation") {
+        setChromeOpened(payload.connected);
       }
-    };
-    window.addEventListener("focus", onFocus);
-    return () => window.removeEventListener("focus", onFocus);
+    });
+    return () => { unsub?.(); };
   }, []);
   useEffect(() => {
     const tikke = (window as unknown as TikkeWindow).tikke;
@@ -294,8 +292,6 @@ export function TranslationOverlay(): React.ReactElement {
                 <button
                   className={!chromeOpened ? "tikke-blink" : undefined}
                   onClick={() => {
-                    setChromeOpened(true);
-                    chromeOpenedRef.current = true;
                     void (window as unknown as TikkeWindow).tikke?.openExternal?.(cloudUrl);
                   }}
                   style={{
