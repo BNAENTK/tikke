@@ -137,7 +137,7 @@
     let ws, retryTimer;
     function connect() {
       clearTimeout(retryTimer);
-      const room=new URLSearchParams(location.search).get('room')||location.pathname.split('/')[3]||'';
+      const room=new URLSearchParams(location.search).get('room')||'';
       if(!room){retryTimer=setTimeout(connect,3000);return;}
       try { ws = new WebSocket('wss://tikke-worker.logoros11.workers.dev/overlay/rooms/'+room+'/ws'); } catch { retryTimer = setTimeout(connect, 3000); return; }
       ws.onopen = () => { _setConn(true); setInterval(()=>{try{ws.send("ping");}catch{}},25000); };

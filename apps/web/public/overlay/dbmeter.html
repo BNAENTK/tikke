@@ -15,7 +15,7 @@
     var cv  = document.getElementById('cv');
     var ctx = cv.getContext('2d');
     var params = new URLSearchParams(location.search);
-    var room   = params.get('room') || location.pathname.split('/')[3] || '';
+    var room   = params.get('room') || '';
     var WORKER = 'wss://tikke-worker.logoros11.workers.dev';
 
     var DB_MIN = -60, DB_MAX = 0;
