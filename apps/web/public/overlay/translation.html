@@ -199,6 +199,145 @@ const _sc=parseFloat(new URLSearchParams(location.search).get('scale')||'1');if(
       ws.onerror = () => ws.close();
     }
     connect();
+
+    // ── STT 모드 (?stt=1) ──────────────────────────────────────────────────
+    const STT_MODE = params.get('stt') === '1';
+    const STT_TARGETS = (params.get('target') || 'en').split(',').map(s => s.trim()).filter(Boolean);
+
+    if (STT_MODE) {
+      // 페이지 배경 표시 (Chrome에서 열 때 배경 필요)
+      document.body.style.background = 'rgba(10,10,20,0.92)';
+      document.body.style.overflow = 'auto';
+      document.documentElement.style.background = '#0a0a14';
+
+      // STT 컨트롤 패널 생성
+      const panel = document.createElement('div');
+      panel.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:9999;padding:16px 20px;background:rgba(6,6,12,0.97);border-bottom:1px solid rgba(255,255,255,0.1);display:flex;align-items:center;gap:12px;font-family:system-ui,sans-serif';
+
+      const statusDot = document.createElement('div');
+      statusDot.style.cssText = 'width:10px;height:10px;border-radius:50%;background:#FF0050;flex-shrink:0;transition:background 0.3s';
+
+      const statusText = document.createElement('span');
+      statusText.style.cssText = 'color:#B6B6C8;font-size:13px;flex:1';
+      statusText.textContent = '준비 중... (마이크 버튼을 클릭하세요)';
+
+      const lastText = document.createElement('span');
+      lastText.style.cssText = 'color:#6b7280;font-size:12px;max-width:300px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap';
+
+      const startBtn = document.createElement('button');
+      startBtn.textContent = '🎤 인식 시작';
+      startBtn.style.cssText = 'padding:8px 18px;border-radius:8px;border:1px solid rgba(0,242,234,0.4);background:rgba(0,242,234,0.1);color:#00F2EA;font-size:13px;font-weight:700;cursor:pointer;font-family:inherit';
+
+      panel.appendChild(statusDot);
+      panel.appendChild(statusText);
+      panel.appendChild(lastText);
+      panel.appendChild(startBtn);
+      document.body.insertBefore(panel, document.body.firstChild);
+
+      // 자막 스택 위치 조정 (패널 아래로)
+      document.getElementById('stack').style.bottom = '20px';
+
+      let recog = null;
+      let active = false;
+
+      async function gtrans(text, tl) {
+        try {
+          const url = 'https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=' + encodeURIComponent(tl) + '&dt=t&q=' + encodeURIComponent(text);
+          const r = await fetch(url);
+          const j = await r.json();
+          return (j[0] || []).map(seg => seg[0] || '').join('');
+        } catch { return ''; }
+      }
+
+      async function sendResult(original) {
+        if (!original.trim()) return;
+        lastText.textContent = original;
+        const translations = {};
+        await Promise.all(STT_TARGETS.map(async lang => {
+          const t = await gtrans(original, lang);
+          if (t) translations[lang] = t;
+        }));
+        const msg = JSON.stringify({
+          type: 'translation',
+          payload: { subtitle: { original, translations } }
+        });
+        // 로컬 표시
+        render({ subtitle: { original, translations } });
+        // WS로 다른 클라이언트(Live Studio)에 broadcast
+        // connect()로 연결된 ws 재사용 불가 (스코프) → 별도 연결
+        if (sttWs && sttWs.readyState === 1) {
+          try { sttWs.send(msg); } catch {}
+        }
+      }
+
+      // STT 전용 WS (cloud only)
+      let sttWs = null;
+      function connectSttWs() {
+        if (!room) return;
+        sttWs = new WebSocket(`${WORKER}/overlay/rooms/${room}/ws`);
+        sttWs.onopen = () => {
+          statusDot.style.background = '#34D399';
+          statusText.textContent = 'WS 연결됨. 인식 시작 버튼을 누르세요.';
+        };
+        sttWs.onclose = () => {
+          statusDot.style.background = '#FF0050';
+          setTimeout(connectSttWs, 3000);
+        };
+        sttWs.onerror = () => sttWs.close();
+      }
+      connectSttWs();
+
+      function startRecog() {
+        const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+        if (!SR) { statusText.textContent = '이 브라우저는 음성 인식을 지원하지 않습니다. Chrome을 사용하세요.'; return; }
+        recog = new SR();
+        recog.lang = 'ko-KR';
+        recog.continuous = true;
+        recog.interimResults = true;
+        recog.maxAlternatives = 1;
+        recog.onstart = () => {
+          statusDot.style.background = '#FF0050';
+          statusText.textContent = '🎤 인식 중...';
+          startBtn.textContent = '⏹ 중지';
+          startBtn.style.borderColor = 'rgba(255,0,80,0.4)';
+          startBtn.style.color = '#FF0050';
+          startBtn.style.background = 'rgba(255,0,80,0.1)';
+        };
+        recog.onresult = e => {
+          for (let i = e.resultIndex; i < e.results.length; i++) {
+            if (e.results[i].isFinal) {
+              void sendResult(e.results[i][0].transcript.trim());
+            }
+          }
+        };
+        recog.onerror = ev => {
+          if (ev.error === 'not-allowed') {
+            statusText.textContent = '⚠ 마이크 권한이 필요합니다. 주소창의 자물쇠 아이콘에서 허용하세요.';
+          }
+        };
+        recog.onend = () => {
+          if (active) setTimeout(() => recog && recog.start(), 300);
+          else {
+            statusText.textContent = '인식 중지됨.';
+            startBtn.textContent = '🎤 인식 시작';
+            startBtn.style.borderColor = 'rgba(0,242,234,0.4)';
+            startBtn.style.color = '#00F2EA';
+            startBtn.style.background = 'rgba(0,242,234,0.1)';
+          }
+        };
+        recog.start();
+      }
+
+      startBtn.onclick = () => {
+        if (active) {
+          active = false;
+          recog?.stop();
+        } else {
+          active = true;
+          startRecog();
+        }
+      };
+    }
   </script>
 </body>
 </html>

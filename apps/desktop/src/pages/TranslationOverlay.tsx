@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { useTranslationStore } from "../stores/translationStore";
 import { useTranslationEngine } from "../hooks/useTranslationEngine";
 import type { TranslationProviderName } from "../providers";
@@ -82,100 +82,30 @@ export function TranslationOverlay(): React.ReactElement {
 
   const { translate, translationError } = useTranslationEngine();
 
-  const [overlayUrl, setOverlayUrl] = useState("");
   const [cloudUrl,   setCloudUrl]   = useState("");
   const [testText,   setTestText]   = useState("안녕하세요! 번역 테스트입니다.");
   const [diagResult, setDiagResult] = useState<{ step: string; ok: boolean; msg: string }[]>([]);
   const [diagRunning,setDiagRunning]= useState(false);
   const [saveStatus, setSaveStatus] = useState<"idle" | "saving" | "saved">("idle");
   const [copyStatus, setCopyStatus] = useState<"idle" | "copied">("idle");
-
-  // ── 앱 내 STT ──────────────────────────────────────────────────────────────
-  const [sttActive, setSttActive] = useState(false);
-  const [sttStatus, setSttStatus] = useState<"idle" | "listening" | "error">("idle");
-  const [sttError, setSttError] = useState("");
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const recogRef = useRef<any>(null);
-  const shouldListenRef = useRef(false);
-  const restartTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  function launchRecog(): void {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const w = window as any;
-    const SR = w.SpeechRecognition ?? w.webkitSpeechRecognition;
-    if (!SR || !shouldListenRef.current) return;
-    if (recogRef.current) { try { recogRef.current.abort(); } catch {} recogRef.current = null; }
-
-    const r = new SR();
-    r.lang = "ko-KR";
-    r.continuous = true;
-    r.interimResults = false;
-    r.maxAlternatives = 1;
-    recogRef.current = r;
-
-    r.onstart = () => setSttStatus("listening");
-    r.onend = () => {
-      recogRef.current = null;
-      if (shouldListenRef.current) {
-        restartTimerRef.current = setTimeout(launchRecog, 500);
-      } else {
-        setSttStatus("idle");
-      }
-    };
-    r.onerror = (e: { error: string }) => {
-      if (e.error === "no-speech" || e.error === "aborted") return;
-      if (e.error === "not-allowed" || e.error === "permission-denied") {
-        shouldListenRef.current = false;
-        setSttActive(false);
-        setSttStatus("error");
-        setSttError("마이크 권한이 필요합니다");
-        return;
-      }
-      setSttError(e.error);
-      setSttStatus("error");
-    };
-    r.onresult = (e: { resultIndex: number; results: { isFinal: boolean; 0: { transcript: string } }[] }) => {
-      for (let i = e.resultIndex; i < e.results.length; i++) {
-        const res = e.results[i];
-        if (res.isFinal) {
-          const text = res[0].transcript.trim();
-          if (text) translate(text);
-        }
-      }
-    };
-    try { r.start(); } catch {}
-  }
-
-  function toggleSTT(): void {
-    if (sttActive) {
-      shouldListenRef.current = false;
-      if (restartTimerRef.current) clearTimeout(restartTimerRef.current);
-      try { recogRef.current?.abort(); } catch {}
-      recogRef.current = null;
-      setSttActive(false);
-      setSttStatus("idle");
-      setSttError("");
-    } else {
-      setSttError("");
-      shouldListenRef.current = true;
-      setSttActive(true);
-      launchRecog();
-    }
-  }
-
-  useEffect(() => {
-    return () => {
-      shouldListenRef.current = false;
-      if (restartTimerRef.current) clearTimeout(restartTimerRef.current);
-      try { recogRef.current?.abort(); } catch {}
-    };
-  }, []);
+  const [copyStt,    setCopyStt]    = useState<"idle" | "copied">("idle");
 
   useEffect(() => {
     const tikke = (window as unknown as TikkeWindow).tikke;
-    tikke?.overlay?.getUrls().then((urls) => setOverlayUrl(urls["translation"] ?? "")).catch(() => {});
     tikke?.cloudOverlay?.getUrls().then((urls) => setCloudUrl(urls["번역 자막"] ?? "")).catch(() => {});
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Chrome STT URL: 클라우드 URL + ?stt=1&target=en,ja,...
+  function getSttUrl(): string {
+    if (!cloudUrl) return "";
+    const targets = [
+      config.langEn && "en", config.langJa && "ja",
+      config.langZhCN && "zh-CN", config.langZhTW && "zh-TW",
+      config.langFr && "fr", config.langAr && "ar", config.langTh && "th",
+    ].filter(Boolean).join(",") || "en";
+    const sep = cloudUrl.includes("?") ? "&" : "?";
+    return `${cloudUrl}${sep}stt=1&target=${encodeURIComponent(targets)}`;
+  }
 
   function updateConfig(partial: Partial<typeof config>): void {
     const next = { ...config, ...partial };
@@ -332,25 +262,28 @@ export function TranslationOverlay(): React.ReactElement {
               </button>
             )}
 
-            {/* 앱 내 STT 버튼 */}
-            <button
-              onClick={toggleSTT}
-              style={{
-                width: "100%", padding: "10px 0",
-                background: sttActive ? "rgba(255,0,80,0.12)" : "rgba(0,242,234,0.1)",
-                border: `1px solid ${sttActive ? "rgba(255,0,80,0.4)" : "rgba(0,242,234,0.3)"}`,
-                borderRadius: 7,
-                color: sttActive ? "var(--secondary)" : "var(--primary)",
-                fontWeight: 700, fontSize: 13, cursor: "pointer",
-              }}
-            >
-              {sttActive
-                ? sttStatus === "listening" ? "🎤 인식 중... (클릭하여 중지)" : "⏳ 시작 중..."
-                : "🎤 음성 인식 시작 (앱 내 마이크)"}
-            </button>
-            {sttError && (
-              <div style={{ fontSize: 11, color: "#FB923C", padding: "5px 10px", background: "rgba(251,146,60,0.08)", border: "1px solid rgba(251,146,60,0.25)", borderRadius: 6 }}>
-                ⚠ {sttError}
+            {/* Chrome STT URL */}
+            {getSttUrl() && (
+              <div style={{ borderTop: "1px solid var(--border)", paddingTop: 12 }}>
+                <div style={{ fontSize: 12, color: "var(--text-muted)", marginBottom: 8, lineHeight: 1.6 }}>
+                  <strong style={{ color: "var(--primary)" }}>🎤 Chrome에서 마이크 인식</strong><br/>
+                  아래 URL을 Chrome에서 열면 마이크 인식이 자동으로 시작됩니다.
+                </div>
+                <div style={{ display: "flex", gap: 8 }}>
+                  <input readOnly value={getSttUrl()} style={{ flex: 1, background: "var(--surface)", border: "1px solid var(--border)", borderRadius: 5, padding: "5px 8px", color: "var(--text)", fontSize: 10, fontFamily: "monospace", outline: "none" }} />
+                  <button
+                    onClick={() => {
+                      void (window as unknown as TikkeWindow).tikke?.clipboard?.write(getSttUrl()).then(() => {
+                        setCopyStt("copied"); setTimeout(() => setCopyStt("idle"), 2000);
+                      });
+                    }}
+                    style={{ padding: "5px 10px", fontSize: 11, fontWeight: 700, borderRadius: 5, cursor: "pointer", flexShrink: 0, background: copyStt === "copied" ? "rgba(52,211,153,0.12)" : "rgba(0,242,234,0.1)", border: `1px solid ${copyStt === "copied" ? "rgba(52,211,153,0.3)" : "rgba(0,242,234,0.25)"}`, color: copyStt === "copied" ? "#34D399" : "var(--primary)" }}
+                  >{copyStt === "copied" ? "✓ 복사됨" : "복사"}</button>
+                  <button
+                    onClick={() => void (window as unknown as TikkeWindow).tikke?.openExternal?.(getSttUrl())}
+                    style={{ padding: "5px 10px", fontSize: 11, fontWeight: 700, borderRadius: 5, cursor: "pointer", flexShrink: 0, background: "rgba(0,242,234,0.08)", border: "1px solid rgba(0,242,234,0.2)", color: "var(--primary)" }}
+                  >열기</button>
+                </div>
               </div>
             )}
           </div>
