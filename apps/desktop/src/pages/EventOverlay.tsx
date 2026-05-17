@@ -604,7 +604,7 @@ export function EventOverlay(): React.ReactElement {
               {/* 미리보기 영역 (일부 카드만) */}
               {hasPreview && (
               <div style={{
-                height: 180, background: "rgba(0,0,0,0.6)", position: "relative",
+                height: 280, background: "rgba(0,0,0,0.6)", position: "relative",
                 overflow: "hidden", cursor: "pointer", display: "flex",
                 alignItems: "center", justifyContent: "center",
               }}
