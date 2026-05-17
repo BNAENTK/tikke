@@ -362,15 +362,15 @@ export function TranslationOverlay(): React.ReactElement {
             )}
 
             <span style={label}>표시 언어</span>
-            <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-              <label style={{ display: "flex", alignItems: "center", gap: 8, cursor: "pointer", fontSize: 13, color: "var(--text-muted)" }}>
-                <input type="checkbox" checked={config.showOriginal} onChange={(e) => updateConfig({ showOriginal: e.target.checked })} style={{ accentColor: "var(--primary)" }} />
-                🇰🇷 한국어 (원본)
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "4px 12px" }}>
+              <label style={{ display: "flex", alignItems: "center", gap: 8, cursor: "pointer", fontSize: 13, color: "var(--text-muted)", whiteSpace: "nowrap" }}>
+                <input type="checkbox" checked={config.showOriginal} onChange={(e) => updateConfig({ showOriginal: e.target.checked })} style={{ accentColor: "var(--primary)", flexShrink: 0 }} />
+                <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}><span>🇰🇷</span><span>한국어 (원본)</span></span>
               </label>
               {LANGS.map(({ key, flag, label: lbl }) => (
-                <label key={key} style={{ display: "flex", alignItems: "center", gap: 8, cursor: "pointer", fontSize: 13, color: "var(--text-muted)" }}>
-                  <input type="checkbox" checked={config[key]} onChange={(e) => updateConfig({ [key]: e.target.checked })} style={{ accentColor: "var(--primary)" }} />
-                  {flag} {lbl}
+                <label key={key} style={{ display: "flex", alignItems: "center", gap: 8, cursor: "pointer", fontSize: 13, color: "var(--text-muted)", whiteSpace: "nowrap" }}>
+                  <input type="checkbox" checked={config[key]} onChange={(e) => updateConfig({ [key]: e.target.checked })} style={{ accentColor: "var(--primary)", flexShrink: 0 }} />
+                  <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}><span>{flag}</span><span>{lbl}</span></span>
                 </label>
               ))}
             </div>
@@ -381,13 +381,19 @@ export function TranslationOverlay(): React.ReactElement {
             <span style={label}>자막 스타일</span>
             {[
               { lang: "Ko",   flag: "🇰🇷", label: "한국어" },
-              { lang: "En",   flag: "🇺🇸", label: "English" },
-              { lang: "Ja",   flag: "🇯🇵", label: "日本語" },
-              { lang: "ZhCN", flag: "🇨🇳", label: "中文 (간체)" },
-              { lang: "ZhTW", flag: "🇹🇼", label: "中文 (번체)" },
-              { lang: "Fr",   flag: "🇫🇷", label: "Français" },
-              { lang: "Ar",   flag: "🇸🇦", label: "العربية" },
-              { lang: "Th",   flag: "🇹🇭", label: "ภาษาไทย" },
+              { lang: "En",   flag: "🇺🇸", label: "영어" },
+              { lang: "Ja",   flag: "🇯🇵", label: "일본어" },
+              { lang: "ZhCN", flag: "🇨🇳", label: "중국어 (간체)" },
+              { lang: "ZhTW", flag: "🇹🇼", label: "중국어 (번체)" },
+              { lang: "Fr",   flag: "🇫🇷", label: "프랑스어" },
+              { lang: "Ar",   flag: "🇸🇦", label: "아랍어" },
+              { lang: "Th",   flag: "🇹🇭", label: "태국어" },
+              { lang: "De",   flag: "🇩🇪", label: "독일어" },
+              { lang: "Es",   flag: "🇪🇸", label: "스페인어" },
+              { lang: "Pt",   flag: "🇧🇷", label: "포르투갈어" },
+              { lang: "Ru",   flag: "🇷🇺", label: "러시아어" },
+              { lang: "Vi",   flag: "🇻🇳", label: "베트남어" },
+              { lang: "Id",   flag: "🇮🇩", label: "인도네시아어" },
             ].map(({ lang, flag, label: lbl }) => {
               const sizeKey  = `fontSize${lang}` as keyof typeof config;
               const colorKey = `color${lang}`    as keyof typeof config;
