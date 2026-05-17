@@ -66,6 +66,7 @@ const RECOMMENDED_SIZE: Record<string, string> = {
   "dbmeter":        "280 × 600",
   "video":          "900 × 600",
   "top-gift":       "600 × 700",
+  "top-gift-card":  "400 × 700",
 };
 
 const OVERLAYS: OverlayCard[] = [
@@ -78,6 +79,17 @@ const OVERLAYS: OverlayCard[] = [
     tags: ["선물", "효과"],
     testActions: [
       { label: "테스트 표시", color: "#55c7ff", send: { type: "top-gift", name: "테스트유저", coins: 10000, giftName: "장미" } },
+    ],
+  },
+  {
+    id: "top-gift-card",
+    name: "🃏 TOP GIFT 카드",
+    description: "네온 카드 프레임 + 선물 이미지 + 닉네임 + 코인. 카드형 TOP GIFT 오버레이.",
+    path: "/overlay/top-gift-card",
+    testQuery: "?scale=0.35&test=1",
+    tags: ["선물", "효과"],
+    testActions: [
+      { label: "테스트 표시", color: "#ff33cc", send: { type: "top-gift", name: "테스트유저", coins: 12345, giftName: "장미", giftPictureUrl: "https://p16-webcast.tiktokcdn.com/img/maliva/webcast-va/eba3a9bb85c33e017f3648eaf88d7189~tplv-obj.webp" } },
     ],
   },
   {
@@ -219,6 +231,7 @@ export function EventOverlay(): React.ReactElement {
     "fireworks": "불꽃", "translation": "번역 자막",
     "menu-board": "메뉴판", "timer": "타이머", "video": "영상",
     "top-gift": "TOP GIFT",
+    "top-gift-card": "TOP GIFT 카드",
   };
 
   function getBaseCloudUrl(card: OverlayCard): string {

@@ -52,6 +52,7 @@ class CloudOverlayService {
       "타이머":    `${base}/timer?room=${key}`,
       "벌칙머신":  `${base}/slot-machine?room=${key}`,
       "TOP GIFT":  `${base}/top-gift?room=${key}`,
+      "TOP GIFT 카드": `${base}/top-gift-card?room=${key}`,
     };
   }
 
