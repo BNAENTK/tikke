@@ -1,73 +1,78 @@
 <!DOCTYPE html>
 <html lang="ko">
 <head>
-<meta charset="UTF-8">
+<meta charset="UTF-8"/>
 <title>Tikke Gift Overlay</title>
 <style>
-* { margin: 0; padding: 0; box-sizing: border-box; }
-html, body { width: 100%; height: 100%; background: transparent !important; overflow: hidden; font-family: 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif; }
-#gift-container { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); display: flex; flex-direction: column; align-items: center; gap: 12px; pointer-events: none; }
-.gift-popup { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 18px 32px; background: rgba(10,10,30,0.88); border: 1px solid rgba(255,0,80,0.4); border-radius: 16px; box-shadow: 0 0 30px rgba(255,0,80,0.2); animation: popIn 0.35s cubic-bezier(0.34,1.56,0.64,1); }
-.gift-popup.removing { animation: popOut 0.4s ease forwards; }
-.nick { font-size: 14px; color: #aaa; font-weight: 500; }
-.gift-name { font-size: 28px; font-weight: 800; color: #FF0050; letter-spacing: -0.5px; }
-.gift-meta { font-size: 13px; color: #A78BFA; }
-.gift-count { font-size: 22px; font-weight: 700; color: #FF6B9D; }
-@keyframes popIn { from { opacity: 0; transform: scale(0.5); } to { opacity: 1; transform: scale(1); } }
-@keyframes popOut { to { opacity: 0; transform: scale(0.8) translateY(-20px); } }
-#status { position: fixed; top: 8px; right: 8px; width: 8px; height: 8px; border-radius: 50%; background: #555; transition: background 0.3s; }
-#status.on { background: #34D399; box-shadow: 0 0 6px #34D399; }
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{background:transparent;overflow:hidden;width:100%;height:100%;font-family:'Segoe UI',sans-serif}
+#_tb{position:fixed;bottom:6px;right:6px;display:flex;align-items:center;gap:4px;background:rgba(0,0,0,0.55);border:1px solid rgba(255,255,255,0.1);border-radius:99px;padding:3px 8px 3px 6px;font-family:sans-serif;font-size:9px;font-weight:700;color:rgba(255,255,255,0.55);pointer-events:none;transition:opacity 0.5s}
+#_tb._h{opacity:0}#_td{width:6px;height:6px;border-radius:50%;background:#FF0050;flex-shrink:0;transition:background 0.3s}#_td._on{background:#34D399}
+#gifts{position:fixed;top:20px;right:20px;display:flex;flex-direction:column;gap:8px;align-items:flex-end}
+.gift{will-change:transform,opacity;display:flex;align-items:center;gap:10px;padding:10px 16px;background:rgba(0,0,0,0.65);border:1px solid rgba(255,210,0,0.4);border-radius:12px;animation:popIn .4s cubic-bezier(.34,1.56,.64,1)}
+.gift.fade-out{animation:fadeOut .4s ease forwards}
+@keyframes popIn{from{opacity:0;transform:scale(.6) translateX(40px)}to{opacity:1;transform:scale(1) translateX(0)}}
+@keyframes fadeOut{to{opacity:0;transform:translateX(40px)}}
+.gift-icon{font-size:28px}
+.gift-info{}
+.gift-nick{font-size:11px;color:#aaa;margin-bottom:2px}
+.gift-name{font-size:14px;font-weight:700;color:#ffd200}
+.gift-count{font-size:11px;color:#ff9500;margin-top:1px}
 </style>
 </head>
 <body>
-<div id="status"></div>
-<div id="gift-container"></div>
+<div id="gifts"></div>
+<div id="_tb"><div id="_td"></div>TIKKE</div>
 <script>
-const params = new URLSearchParams(location.search);
-const duration = parseInt(params.get('duration') || '6000', 10);
-const container = document.getElementById('gift-container');
-const statusDot = document.getElementById('status');
+const params=new URLSearchParams(location.search);
+const room=params.get('room')||'';
+const timeoutMs=parseInt(params.get('duration')||params.get('timeout')||'6000',10);
+const WORKER='wss://tikke-worker.tikke.workers.dev';
 
-function esc(s) { return String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+const _tb=document.getElementById('_tb'),_td=document.getElementById('_td');
+let _ht;
+function _setConn(ok){_td.classList.toggle('_on',ok);_tb.classList.remove('_h');clearTimeout(_ht);if(ok)_ht=setTimeout(()=>_tb.classList.add('_h'),5000);}
 
-function showGift(p) {
-  const el = document.createElement('div');
-  el.className = 'gift-popup';
-  const diamonds = (p.repeatCount || 1) * (p.diamondCount || 0);
-  el.innerHTML = `
-    <div class="nick">${esc(p.user?.nickname || p.user?.uniqueId || '')}</div>
-    <div class="gift-name">${esc(p.giftName || '선물')}</div>
-    ${p.repeatCount > 1 ? `<div class="gift-count">×${p.repeatCount}</div>` : ''}
-    ${diamonds > 0 ? `<div class="gift-meta">💎 ${diamonds} 다이아</div>` : ''}
-  `;
-  container.prepend(el);
-  const d = duration > 0 ? duration : 6000;
-  setTimeout(() => { el.classList.add('removing'); setTimeout(() => el.remove(), 400); }, d);
-  const all = container.querySelectorAll('.gift-popup:not(.removing)');
-  if (all.length > 3) { const old = all[all.length - 1]; old.classList.add('removing'); setTimeout(() => old.remove(), 400); }
+let ws,pingTimer;
+const isLocal=location.hostname==='localhost'||location.hostname==='127.0.0.1';
+function connect(){
+  if(isLocal){
+    try{ws=new WebSocket(`ws://${location.hostname}:18182`);}catch{setTimeout(connect,3000);return;}
+  }else{
+    if(!room){setTimeout(connect,3000);return;}
+    try{ws=new WebSocket(`${WORKER}/overlay/rooms/${room}/ws`);}catch{setTimeout(connect,3000);return;}
+  }
+  ws.onopen=()=>{_setConn(true);clearInterval(pingTimer);pingTimer=setInterval(()=>{if(ws.readyState===1)ws.send('{"type":"ping"}')},25000);};
+  ws.onmessage=e=>{try{const d=JSON.parse(e.data);if(d.type==='events'){d.events.forEach(handleEvent);}else{handleEvent(d);}}catch{}};
+  ws.onclose=()=>{_setConn(false);clearInterval(pingTimer);setTimeout(connect,3000)};
+  ws.onerror=()=>ws.close();
 }
 
-function handleMessage(msg) {
-  if (msg.type === 'gift' && msg.payload) { showGift(msg.payload); }
-  else if (msg.type === 'clear') { container.innerHTML = ''; }
+function handleEvent(ev){
+  if(ev.type!=='gift')return;
+  const nick=ev.user?.nickname||ev.user?.uniqueId||'익명';
+  const name=ev.giftName||'선물';
+  const count=ev.repeatCount||1;
+  showGift(nick,name,count);
 }
 
-let ws, retryTimer;
-function connect() {
-  clearTimeout(retryTimer);
-  ws = new WebSocket(`ws://${window.location.hostname}:18182`);
-  ws.onopen = () => { statusDot.classList.add('on'); try { window.parent.postMessage({ type: '__tikke_ws', open: true }, '*'); } catch {} };
-  ws.onmessage = e => { try { handleMessage(JSON.parse(e.data)); } catch {} };
-  ws.onclose = () => { statusDot.classList.remove('on'); retryTimer = setTimeout(connect, 2000); try { window.parent.postMessage({ type: '__tikke_ws', open: false }, '*'); } catch {} };
-  ws.onerror = () => ws.close();
+function showGift(nick,name,count){
+  const el=document.createElement('div');
+  el.className='gift';
+  el.innerHTML=`<div class="gift-icon">🎁</div><div class="gift-info"><div class="gift-nick">${esc(nick)}</div><div class="gift-name">${esc(name)}</div>${count>1?`<div class="gift-count">×${count}</div>`:''}</div>`;
+  document.getElementById('gifts').appendChild(el);
+  setTimeout(()=>{el.classList.add('fade-out');setTimeout(()=>el.remove(),400)},timeoutMs);
 }
+
+function esc(s){return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}
 connect();
 
-window.addEventListener('message', function(e) {
-  try {
-    const msg = typeof e.data === 'string' ? JSON.parse(e.data) : e.data;
-    if (msg) handleMessage(msg);
-  } catch {}
+// 로컬 iframe 미리보기 — postMessage 수신
+window.addEventListener('message',function(e){
+  try{
+    const m=typeof e.data==='string'?JSON.parse(e.data):e.data;
+    if(m&&m.type){handleEvent(m);}
+  }catch{}
 });
 </script>
 </body>

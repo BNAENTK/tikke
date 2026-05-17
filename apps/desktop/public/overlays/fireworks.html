@@ -5,10 +5,20 @@
 <title>Tikke Fireworks Overlay</title>
 <style>
 * { margin: 0; padding: 0; }
-html, body { width: 100%; height: 100%; background: transparent !important; overflow: hidden; }
-canvas { will-change: contents; position: fixed; inset: 0; width: 100%; height: 100%; }
-#status { position: fixed; top: 8px; right: 8px; width: 8px; height: 8px; border-radius: 50%; background: #555; transition: background 0.3s; }
-#status.on { background: #34D399; box-shadow: 0 0 6px #34D399; }
+html, body {
+  width: 100%; height: 100%;
+  background: transparent !important;
+  overflow: hidden;
+}
+canvas {
+  will-change: contents;
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+#_tb{position:fixed;bottom:6px;right:6px;display:flex;align-items:center;gap:4px;background:rgba(0,0,0,0.55);border:1px solid rgba(255,255,255,0.1);border-radius:99px;padding:3px 8px 3px 6px;font-family:sans-serif;font-size:9px;font-weight:700;color:rgba(255,255,255,0.55);pointer-events:none;transition:opacity 0.5s}
+#_tb._h{opacity:0}#_td{width:6px;height:6px;border-radius:50%;background:#FF0050;flex-shrink:0;transition:background 0.3s}#_td._on{background:#34D399}
 #user-card{
   position:fixed;bottom:60px;left:50%;transform:translateX(-50%);
   display:flex;align-items:center;gap:12px;
@@ -22,24 +32,30 @@ canvas { will-change: contents; position: fixed; inset: 0; width: 100%; height: 
 </style>
 </head>
 <body>
-<div id="status"></div>
 <canvas id="c"></canvas>
 <div id="user-card">
   <img id="user-avatar" src="" alt="" />
   <span id="user-nick"></span>
 </div>
+<div id="_tb"><div id="_td"></div>TIKKE</div>
 <script>
 const params = new URLSearchParams(location.search);
-const defaultDuration = parseInt(params.get('duration') || '3000', 10);
+const room = params.get('room') || '';
+const WORKER = 'wss://tikke-worker.tikke.workers.dev';
+
 const canvas = document.getElementById('c');
 const ctx = canvas.getContext('2d');
 
-function resize() { canvas.width = window.innerWidth; canvas.height = window.innerHeight; }
+function resize() {
+  canvas.width = window.innerWidth;
+  canvas.height = window.innerHeight;
+}
 resize();
 window.addEventListener('resize', resize);
 
 const COLORS = ['#FF0050','#00F2EA','#A78BFA','#FF6B9D','#FBBF24','#34D399','#60A5FA'];
 const particles = [];
+let animRunning = false;
 
 function randomBetween(a, b) { return a + Math.random() * (b - a); }
 
@@ -48,33 +64,47 @@ function explode(x, y, count) {
   for (let i = 0; i < count; i++) {
     const angle = (Math.PI * 2 / count) * i + randomBetween(-0.3, 0.3);
     const speed = randomBetween(2, 8);
-    particles.push({ x, y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed, alpha: 1, size: randomBetween(2, 5), color, decay: randomBetween(0.012, 0.022) });
+    particles.push({
+      x, y,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed,
+      alpha: 1,
+      size: randomBetween(2, 5),
+      color,
+      decay: randomBetween(0.012, 0.022),
+    });
   }
 }
 
-let animRunning = false;
 function animate() {
   if (particles.length === 0) { animRunning = false; return; }
   animRunning = true;
   ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  // 물리 업데이트 + 색상별 그룹화 (beginPath 호출 최소화)
   const byColor = {};
   for (let i = particles.length - 1; i >= 0; i--) {
     const p = particles[i];
     p.x += p.vx; p.y += p.vy;
-    p.vy += 0.12; p.vx *= 0.98;
+    p.vy += 0.12;
+    p.vx *= 0.98;
     p.alpha -= p.decay;
     if (p.alpha <= 0) { particles.splice(i, 1); continue; }
     const key = p.color + '|' + p.alpha.toFixed(2);
     if (!byColor[key]) byColor[key] = { color: p.color, alpha: p.alpha, pts: [] };
     byColor[key].pts.push(p);
   }
+  // 색상 그룹별로 한 번에 그리기
   const PI2 = Math.PI * 2;
   for (const key in byColor) {
     const g = byColor[key];
     ctx.globalAlpha = g.alpha;
     ctx.fillStyle = g.color;
     ctx.beginPath();
-    for (const p of g.pts) { ctx.moveTo(p.x + p.size, p.y); ctx.arc(p.x, p.y, p.size, 0, PI2); }
+    for (const p of g.pts) {
+      ctx.moveTo(p.x + p.size, p.y);
+      ctx.arc(p.x, p.y, p.size, 0, PI2);
+    }
     ctx.fill();
   }
   ctx.globalAlpha = 1;
@@ -113,34 +143,50 @@ function showUser(user, durationMs) {
   cardTimer = setTimeout(() => card.classList.remove('visible'), durationMs + 800);
 }
 
-function handleMessage(msg) {
-  if (msg.type === 'fireworks') {
-    const dur = msg.durationMs || defaultDuration;
-    launchFireworks(msg.intensity || 3, dur);
-    if (msg.user) showUser(msg.user, dur);
-  } else if (msg.type === 'clear') {
+function handleEvent(ev) {
+  if (ev.type === 'fireworks') {
+    const defaultDur = parseInt(params.get('duration') || '3000', 10);
+    const dur = ev.durationMs || defaultDur;
+    launchFireworks(ev.intensity || 3, dur);
+    if (ev.user) showUser(ev.user, dur);
+  } else if (ev.type === 'clear') {
     particles.length = 0;
     ctx.clearRect(0, 0, canvas.width, canvas.height);
   }
 }
 
-const statusDot = document.getElementById('status');
-let ws, retryTimer;
+const _tb=document.getElementById('_tb'),_td=document.getElementById('_td');
+let _ht;
+function _setConn(ok){_td.classList.toggle('_on',ok);_tb.classList.remove('_h');clearTimeout(_ht);if(ok)_ht=setTimeout(()=>_tb.classList.add('_h'),5000);}
+
+const isLocal=location.hostname==='localhost'||location.hostname==='127.0.0.1';
+let pingTimer;
 function connect() {
-  clearTimeout(retryTimer);
-  ws = new WebSocket(`ws://${window.location.hostname}:18182`);
-  ws.onopen = () => statusDot.classList.add('on');
-  ws.onmessage = e => { try { handleMessage(JSON.parse(e.data)); } catch {} };
-  ws.onclose = () => { statusDot.classList.remove('on'); retryTimer = setTimeout(connect, 2000); };
+  let ws;
+  if(isLocal){
+    try{ws=new WebSocket(`ws://${location.hostname}:18182`);}catch{setTimeout(connect,3000);return;}
+  }else{
+    if(!room){setTimeout(connect,3000);return;}
+    try{ws = new WebSocket(`${WORKER}/overlay/rooms/${room}/ws`);}catch{setTimeout(connect,3000);return;}
+  }
+  ws.onopen = () => { _setConn(true); clearInterval(pingTimer); pingTimer = setInterval(() => { if (ws.readyState === 1) ws.send('{"type":"ping"}'); }, 25000); };
+  ws.onmessage = e => {
+    try {
+      const d = JSON.parse(e.data);
+      if (d.type === 'events') d.events.forEach(handleEvent);
+    } catch {}
+  };
+  ws.onclose = () => { _setConn(false); clearInterval(pingTimer); setTimeout(connect, 3000); };
   ws.onerror = () => ws.close();
 }
 connect();
 
-window.addEventListener('message', function(e) {
-  try {
-    const msg = typeof e.data === 'string' ? JSON.parse(e.data) : e.data;
-    if (msg) handleMessage(msg);
-  } catch {}
+// 로컬 iframe 미리보기 — postMessage 수신
+window.addEventListener('message',function(e){
+  try{
+    const m=typeof e.data==='string'?JSON.parse(e.data):e.data;
+    if(m&&m.type){handleEvent(m);}
+  }catch{}
 });
 </script>
 </body>

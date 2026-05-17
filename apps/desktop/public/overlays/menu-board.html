@@ -1,8 +1,10 @@
-<!DOCTYPE html>
+<!DOCTYPE html><!-- v1.0.54 textImgGap fix -->
 <html lang="ko">
 <head>
   <meta charset="UTF-8" />
   <title>Tikke Menu Board Overlay</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Nanum+Gothic:wght@700;800&family=Noto+Sans+KR:wght@700;900&display=swap" rel="stylesheet">
   <style>
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
     html, body {
@@ -11,17 +13,15 @@
       width: 100vw; height: 100vh;
       font-family: -apple-system, "Noto Sans KR", "Malgun Gothic", sans-serif;
     }
-
+    #_tb{position:fixed;bottom:6px;right:6px;display:flex;align-items:center;gap:4px;background:rgba(0,0,0,0.55);border:1px solid rgba(255,255,255,0.1);border-radius:99px;padding:3px 8px 3px 6px;font-family:sans-serif;font-size:9px;font-weight:700;color:rgba(255,255,255,0.55);pointer-events:none;transition:opacity 0.5s}
+    #_tb._h{opacity:0}#_td{width:6px;height:6px;border-radius:50%;background:#FF0050;flex-shrink:0;transition:background 0.3s}#_td._on{background:#34D399}
     #board {
       position: fixed;
       top: 0; left: 0;
       display: flex;
       flex-wrap: wrap;
-      gap: 8px;
-      padding: 8px;
       pointer-events: none;
     }
-
     .cell {
       display: flex;
       flex-direction: column;
@@ -33,30 +33,31 @@
       position: relative;
       transition: transform 0.15s ease, box-shadow 0.15s ease;
     }
-
     .cell.active {
       animation: flash 1.5s ease forwards;
     }
-
     @keyframes flash {
       0%   { box-shadow: 0 0 0px rgba(255,255,255,0); transform: scale(1); }
       20%  { box-shadow: 0 0 30px rgba(0,242,234,0.9); transform: scale(1.08); background: rgba(0,242,234,0.25); }
       60%  { box-shadow: 0 0 18px rgba(0,242,234,0.5); transform: scale(1.04); }
       100% { box-shadow: 0 0 0px rgba(0,242,234,0); transform: scale(1); }
     }
-
-    .cell-img {
-      object-fit: contain;
-      flex-shrink: 0;
+    .cell-img-wrap {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex: 1;
+      width: 100%;
+      padding-top: 6px;
     }
-
+    .cell-img { object-fit: contain; flex-shrink: 0; }
     .cell-label {
       font-weight: 700;
       color: #fff;
       text-align: center;
       line-height: 1.2;
       text-shadow: 0 1px 4px rgba(0,0,0,0.8), 0 0 8px rgba(0,0,0,0.6);
-      padding: 0 4px 4px;
+      padding: 2px 4px 5px;
       overflow: hidden;
       text-overflow: ellipsis;
       display: -webkit-box;
@@ -64,23 +65,18 @@
       -webkit-box-orient: vertical;
       width: 100%;
     }
-
-    .cell-img-wrap {
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      flex: 1;
-      width: 100%;
-    }
   </style>
 </head>
 <body>
+  <div id="_tb"><div id="_td"></div>TIKKE</div>
   <div id="board"></div>
-
   <script>
-    let board = null; // { rows, cols, cellSize, gap, cells: [{row, col, title, giftId, giftImageUrl, backgroundColor, textColor, fontSize}] }
-    let activeCells = new Set(); // giftId set
+    const params = new URLSearchParams(location.search);
+    const room = params.get('room') || '';
+    const WORKER = 'wss://tikke-worker.tikke.workers.dev';
 
+    let board = null;
+    let activeCells = new Set();
     const boardEl = document.getElementById('board');
 
     function esc(s) {
@@ -90,9 +86,11 @@
     function renderBoard() {
       if (!board) { boardEl.innerHTML = ''; return; }
       const { rows, cols, cellSize, cells, fontFamily } = board;
+      // gapX/gapY 분리 (v1.0.9+). 구버전 gap 폴백
       const legacyGap = typeof board.gap === 'number' ? board.gap : 8;
       const gapX = typeof board.gapX === 'number' ? board.gapX : legacyGap;
       const gapY = typeof board.gapY === 'number' ? board.gapY : legacyGap;
+      // imgSize: 절댓값 px. 구버전 imgScale 폴백
       const imgPx = (typeof board.imgSize === 'number' && board.imgSize > 0)
         ? board.imgSize
         : Math.round(cellSize * ((typeof board.imgScale === 'number' && board.imgScale > 0) ? board.imgScale : 0.52));
@@ -102,6 +100,7 @@
       boardEl.style.padding = '0';
       boardEl.style.width = (cols * (cellSize + gapX)) + 'px';
       boardEl.style.fontFamily = fontFamily || '"Malgun Gothic","Apple SD Gothic Neo",sans-serif';
+      boardEl.innerHTML = '';
 
       const textImgGap = typeof board.textImgGap === 'number' ? board.textImgGap : 4;
       const strokeW = typeof board.strokeWidth === 'number' ? board.strokeWidth : 0;
@@ -110,8 +109,6 @@
       const strokeStyle = strokeW > 0 ? `-webkit-text-stroke:${strokeW}px ${shadowC};paint-order:stroke fill;` : '';
       const shadowStyle = shadowB > 0 ? `text-shadow:0 0 ${shadowB}px ${shadowC},1px 1px ${Math.ceil(shadowB/2)}px ${shadowC};` : '';
       const textEffect = strokeStyle + shadowStyle;
-
-      boardEl.innerHTML = '';
 
       for (let r = 0; r < rows; r++) {
         for (let c = 0; c < cols; c++) {
@@ -126,20 +123,16 @@
           div.style.marginBottom = (gapY / 2) + 'px';
           div.style.borderRadius = (typeof board.cellBorderRadius === 'number' ? board.cellBorderRadius : 12) + 'px';
           div.style.background = cell ? (cell.backgroundColor || 'rgba(0,0,0,0.55)') : 'transparent';
-
           if (cell) {
             div.dataset.giftId = String(cell.giftId ?? '');
             const imgUrl = cell.giftImageUrl || '';
             const imgSize = imgPx;
             const fontSize = cell.fontSize || 13;
-
-            const labelStyle = `position:absolute;bottom:${textImgGap}px;left:0;right:0;font-size:${fontSize}px;color:${esc(cell.textColor||'#fff')};${textEffect}`;
             div.innerHTML = imgUrl
               ? `<div class="cell-img-wrap"><img class="cell-img" src="${esc(imgUrl)}" width="${imgSize}" height="${imgSize}" /></div>
-                 <span class="cell-label" style="${labelStyle}">${esc(cell.title||'')}</span>`
-              : `<span class="cell-label" style="${labelStyle}">${esc(cell.title||'')}</span>`;
+                 <span class="cell-label" style="position:absolute;bottom:${textImgGap}px;left:0;right:0;font-size:${fontSize}px;color:${esc(cell.textColor||'#fff')};${textEffect}">${esc(cell.title||'')}</span>`
+              : `<span class="cell-label" style="position:absolute;bottom:${textImgGap}px;left:0;right:0;font-size:${fontSize}px;color:${esc(cell.textColor||'#fff')};${textEffect}">${esc(cell.title||'')}</span>`;
           }
-
           boardEl.appendChild(div);
         }
       }
@@ -148,64 +141,56 @@
     function activateGift(giftId) {
       activeCells.add(giftId);
       renderBoard();
-      setTimeout(() => {
-        activeCells.delete(giftId);
-        renderBoard();
-      }, 1500);
+      setTimeout(() => { activeCells.delete(giftId); renderBoard(); }, 1500);
     }
 
-    // WebSocket
-    let ws = null;
-    let wsRetry = null;
+    function handleMsg(msg) {
+      if (msg.type === 'menu_board_sync' && msg.payload) {
+        board = msg.payload; renderBoard();
+      } else if (msg.type === 'gift' && msg.payload) {
+        const giftId = msg.payload.giftId;
+        if (giftId != null && board?.cells?.some(c => c.giftId === giftId)) activateGift(giftId);
+      } else if (msg.type === 'clear') {
+        board = null; renderBoard();
+      }
+    }
 
-    function connectWS() {
-      clearTimeout(wsRetry);
-      try { ws = new WebSocket('ws://localhost:18182'); } catch { wsRetry = setTimeout(connectWS, 3000); return; }
+    const _tb=document.getElementById('_tb'),_td=document.getElementById('_td');
+    let _ht;
+    function _setConn(ok){_td.classList.toggle('_on',ok);_tb.classList.remove('_h');clearTimeout(_ht);if(ok)_ht=setTimeout(()=>_tb.classList.add('_h'),5000);}
 
-      ws.onopen = () => console.log('[menu-board] WS connected');
-      ws.onclose = () => { wsRetry = setTimeout(connectWS, 2000); };
+    // 로컬 WS — 앱과 같은 기기 (타이머/dB측정기와 동일한 패턴)
+    function connectLocal() {
+      const lws = new WebSocket('ws://localhost:18182');
+      lws.onmessage = (e) => { try { const d = JSON.parse(e.data); (d.type === 'events' ? d.events : [d]).forEach(handleMsg); } catch {} };
+      lws.onclose = () => setTimeout(connectLocal, 2000);
+      lws.onerror = () => lws.close();
+    }
+    connectLocal();
+
+    // 클라우드 WS — Cloudflare Worker
+    const isLocal=location.hostname==='localhost'||location.hostname==='127.0.0.1';
+let ws, pingTimer, retryTimer;
+    function connect() {
+      clearTimeout(retryTimer);
+      if (!room) { retryTimer = setTimeout(connect, 3000); return; }
+      try { ws = new WebSocket(`${WORKER}/overlay/rooms/${room}/ws`); } catch { retryTimer = setTimeout(connect, 3000); return; }
+      ws.onopen = () => { _setConn(true); pingTimer = setInterval(() => { try { ws.send('ping'); } catch {} }, 25000); };
+      ws.onclose = () => { _setConn(false); clearInterval(pingTimer); retryTimer = setTimeout(connect, 2000); };
       ws.onerror = () => ws.close();
-
       ws.onmessage = (e) => {
+        if (e.data === 'pong') return;
         try {
-          const msg = JSON.parse(e.data);
-
-          if (msg.type === 'menu_board_sync' && msg.payload) {
-            board = msg.payload;
-            renderBoard();
-          } else if (msg.type === 'gift' && msg.payload) {
-            const giftId = msg.payload.giftId;
-            if (giftId != null && board?.cells?.some(c => c.giftId === giftId)) {
-              activateGift(giftId);
-            }
-          } else if (msg.type === 'clear') {
-            board = null;
-            renderBoard();
-          }
+          const d = JSON.parse(e.data);
+          (d.type === 'events' ? d.events : [d]).forEach(handleMsg);
         } catch {}
       };
     }
-
-    connectWS();
-
-    window.addEventListener('message', function(e) {
-      try {
-        const msg = typeof e.data === 'string' ? JSON.parse(e.data) : e.data;
-        if (!msg) return;
-        if (msg.type === 'menu_board_sync' && msg.payload) {
-          board = msg.payload;
-          renderBoard();
-        } else if (msg.type === 'gift' && msg.payload) {
-          const giftId = msg.payload.giftId;
-          if (giftId != null && board?.cells?.some(function(c) { return c.giftId === giftId; })) {
-            activateGift(giftId);
-          }
-        } else if (msg.type === 'clear') {
-          board = null;
-          renderBoard();
-        }
-      } catch {}
-    });
+    connect();
+// 로컬 iframe 미리보기 지원
+window.addEventListener('message',function(e){
+  try{const m=typeof e.data==='string'?JSON.parse(e.data):e.data;if(m&&m.type)handleEvent(m);}catch{}
+});
   </script>
 </body>
 </html>

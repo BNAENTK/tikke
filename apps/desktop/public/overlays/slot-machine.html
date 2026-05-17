@@ -15,6 +15,8 @@
       font-family: "Malgun Gothic", "Apple SD Gothic Neo", sans-serif;
       overflow: hidden;
     }
+    #_tb{position:fixed;bottom:6px;right:6px;display:flex;align-items:center;gap:4px;background:rgba(0,0,0,0.55);border:1px solid rgba(255,255,255,0.1);border-radius:99px;padding:3px 8px 3px 6px;font-family:sans-serif;font-size:9px;font-weight:700;color:rgba(255,255,255,0.55);pointer-events:none;transition:opacity 0.5s}
+    #_tb._h{opacity:0}#_td{width:6px;height:6px;border-radius:50%;background:#FF0050;flex-shrink:0;transition:background 0.3s}#_td._on{background:#34D399}
 
     /* ── 컨테이너 ── */
     .slot-wrap {
@@ -22,6 +24,7 @@
       flex-direction: column;
       align-items: center;
       gap: 12px;
+      will-change: transform, opacity;
       opacity: 0;
       transform: translateY(24px) scale(0.92);
       transition: opacity 0.3s ease, transform 0.3s ease;
@@ -211,6 +214,7 @@
   </style>
 </head>
 <body>
+  <div id="_tb"><div id="_td"></div>TIKKE</div>
   <div class="slot-wrap" id="slotWrap">
     <div class="slot-title" id="slotTitle">🎰 벌칙머신</div>
 
@@ -269,7 +273,6 @@
 
     const params = new URLSearchParams(location.search);
     const TEST   = params.get("test") === "true";
-    const MUTE   = params.get("mute") === "1";
     const TITLE  = params.get("title");
     if (TEST) document.body.classList.add("test-mode");
     if (TITLE) document.getElementById("slotTitle").textContent = "🎰 " + decodeURIComponent(TITLE);
@@ -278,7 +281,6 @@
     let audioCtx = null;
 
     function getAudio() {
-      if (MUTE) throw new Error("muted");
       if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
       return audioCtx;
     }
@@ -501,25 +503,6 @@
       document.getElementById("editPanel").classList.remove("open");
     };
 
-    // ── postMessage (미리보기 모드) ─────────────────────────────────────────
-    window.addEventListener("message", function (e) {
-      try {
-        const msg = typeof e.data === "string" ? JSON.parse(e.data) : e.data;
-        if (!msg || msg.type !== "slotmachine") return;
-        if (Array.isArray(msg.slotItems) && msg.slotItems.length > 0) {
-          ITEMS = msg.slotItems;
-          buildReel();
-        }
-        if (msg.title) document.getElementById("slotTitle").textContent = "🎰 " + msg.title;
-        window.triggerSpin({
-          itemIndex:      msg.itemIndex,
-          spinDurationMs: msg.spinDurationMs,
-          showMs:         msg.showMs,
-          highlight:      msg.highlight !== false,
-        });
-      } catch (err) { console.error("[slot] postMessage error:", err); }
-    });
-
     // ── WebSocket (OBS 모드) ───────────────────────────────────────────────
     // ?room=KEY → 클라우드 Durable Object WS, 없으면 로컬 WS
     const ROOM_KEY = params.get("room");
@@ -527,34 +510,49 @@
       ? `wss://tikke-worker.tikke.workers.dev/overlay/rooms/${ROOM_KEY}/ws`
       : "ws://localhost:18182";
 
+    // 연결 상태 배지
+    const _tb = document.getElementById('_tb'), _td = document.getElementById('_td');
+    let _ht;
+    function _setConn(ok) { _td.classList.toggle('_on', ok); _tb.classList.remove('_h'); clearTimeout(_ht); if (ok) _ht = setTimeout(() => _tb.classList.add('_h'), 5000); }
+
+    function handleSlotMsg(msg) {
+      if (msg.type !== "slotmachine") return;
+      if (Array.isArray(msg.slotItems) && msg.slotItems.length > 0) {
+        ITEMS = msg.slotItems;
+        buildReel();
+      } else if (Array.isArray(msg.prizes) && msg.prizes.length > 1) {
+        ITEMS = msg.prizes;
+        buildReel();
+      }
+      if (msg.title) document.getElementById("slotTitle").textContent = "🎰 " + msg.title;
+      window.triggerSpin({ itemIndex: msg.itemIndex, spinDurationMs: msg.spinDurationMs, showMs: msg.showMs, highlight: msg.highlight !== false });
+    }
+
     if (!TEST) {
       (function connect() {
         let ws;
         try { ws = new WebSocket(WS_URL); } catch { return; }
+        ws.onopen = function () { _setConn(true); };
         ws.onmessage = function (e) {
           try {
-            const msg = JSON.parse(e.data);
-            if (msg.type !== "slotmachine") return;
-            if (Array.isArray(msg.slotItems) && msg.slotItems.length > 0) {
-              ITEMS = msg.slotItems; // { label, icon?, weight?, message? }
-            } else if (Array.isArray(msg.prizes) && msg.prizes.length > 1) {
-              ITEMS = msg.prizes; // legacy string[]
-              buildReel();
-            }
-            if (msg.title) document.getElementById("slotTitle").textContent = "🎰 " + msg.title;
-            triggerSpin({
-              itemIndex:     msg.itemIndex,
-              spinDurationMs: msg.spinDurationMs,
-              showMs:         msg.showMs,
-              highlight:      msg.highlight !== false,
-            });
+            const d = JSON.parse(e.data);
+            // DO: { type:"events", events:[...] } / 로컬 WS: raw msg
+            (d.type === 'events' ? d.events : [d]).forEach(handleSlotMsg);
           } catch {}
         };
-        ws.onclose = function () { setTimeout(connect, 3000); };
+        ws.onclose = function () { _setConn(false); setTimeout(connect, 3000); };
         ws.onerror = function () {};
       })();
     }
   })();
+
+  // 로컬 iframe 미리보기 지원
+  window.addEventListener('message', function(e) {
+    try {
+      const m = typeof e.data === 'string' ? JSON.parse(e.data) : e.data;
+      if (m && m.type) handleSlotMsg(m);
+    } catch {}
+  });
   </script>
 </body>
 </html>
