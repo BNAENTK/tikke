@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from "react";
 import type { AppSettings } from "../../electron/services/settings";
+import { LATIN_FONTS, KOREAN_FONTS, buildFontFamily, buildGoogleFontsUrl, FONT_PREVIEW_TEXT } from "../config/fonts";
 
 type TikkeWindow = {
   tikke?: {
@@ -206,6 +207,80 @@ export function AppSettings(): React.ReactElement {
         </div>
       </section>
 
+      {/* 오버레이 폰트 */}
+      <section style={{ marginBottom: 28 }}>
+        <h2 style={{ fontSize: 13, fontWeight: 700, color: "var(--text-muted)", marginBottom: 4, textTransform: "uppercase", letterSpacing: 0.5 }}>
+          🔤 오버레이 기본 폰트
+        </h2>
+        <p style={{ fontSize: 12, color: "var(--text-muted)", marginBottom: 12 }}>
+          각 오버레이 유형별 기본 폰트를 설정합니다. 개별 오버레이 ⚙에서 덮어쓸 수 있습니다.
+        </p>
+        {([
+          ["애니메이션 텍스트 (자막 롤)", "fontAnimLatin",    "fontAnimKorean"],
+          ["이벤트 텍스트 (벌칙머신 등)", "fontEventLatin",   "fontEventKorean"],
+          ["메뉴판",                        "fontMenuLatin",    "fontMenuKorean"],
+          ["번역 자막",                     "fontCaptionLatin", "fontCaptionKorean"],
+        ] as [string, keyof AppSettings, keyof AppSettings][]).map(([lbl, lKey, kKey]) => (
+          <GlobalFontRow
+            key={lKey}
+            label={lbl}
+            latinVal={String(settings[lKey] ?? "")}
+            koreanVal={String(settings[kKey] ?? "")}
+            onChangeLatin={(v) => void update(lKey, v)}
+            onChangeKorean={(v) => void update(kKey, v)}
+          />
+        ))}
+      </section>
+
+    </div>
+  );
+}
+
+function GlobalFontRow({ label, latinVal, koreanVal, onChangeLatin, onChangeKorean }: {
+  label: string;
+  latinVal: string;
+  koreanVal: string;
+  onChangeLatin: (v: string) => void;
+  onChangeKorean: (v: string) => void;
+}): React.ReactElement {
+  const fontFamily = buildFontFamily(latinVal, koreanVal);
+  const fontsUrl   = buildGoogleFontsUrl(latinVal, koreanVal);
+
+  useEffect(() => {
+    if (!fontsUrl) return;
+    const id = "gf-global-" + latinVal + koreanVal;
+    if (document.getElementById(id)) { (document.getElementById(id) as HTMLLinkElement).href = fontsUrl; return; }
+    const link = document.createElement("link");
+    link.id = id; link.rel = "stylesheet"; link.href = fontsUrl;
+    document.head.appendChild(link);
+  }, [fontsUrl, latinVal, koreanVal]);
+
+  const sel: React.CSSProperties = {
+    background: "var(--surface)", border: "1px solid var(--border)",
+    borderRadius: 5, padding: "5px 8px", color: "var(--text)",
+    fontSize: 12, outline: "none", flex: 1, cursor: "pointer",
+  };
+
+  return (
+    <div style={{ background: "var(--surface)", border: "1px solid var(--border)", borderRadius: 10, padding: 14, marginBottom: 10 }}>
+      <div style={{ fontSize: 12, fontWeight: 700, color: "var(--text-muted)", marginBottom: 8 }}>{label}</div>
+      <div style={{ display: "flex", gap: 8, marginBottom: 8 }}>
+        <div style={{ flex: 1, display: "flex", flexDirection: "column", gap: 3 }}>
+          <span style={{ fontSize: 10, color: "var(--text-dim)" }}>영어 폰트</span>
+          <select value={latinVal} style={sel} onChange={(e) => onChangeLatin(e.target.value)}>
+            {LATIN_FONTS.map(f => <option key={f.value} value={f.value}>{f.label}</option>)}
+          </select>
+        </div>
+        <div style={{ flex: 1, display: "flex", flexDirection: "column", gap: 3 }}>
+          <span style={{ fontSize: 10, color: "var(--text-dim)" }}>한글 fallback</span>
+          <select value={koreanVal} style={sel} onChange={(e) => onChangeKorean(e.target.value)}>
+            {KOREAN_FONTS.map(f => <option key={f.value} value={f.value}>{f.label}</option>)}
+          </select>
+        </div>
+      </div>
+      <div style={{ fontFamily, fontSize: 14, padding: "7px 10px", background: "rgba(0,0,0,0.2)", borderRadius: 6, color: "#fff", border: "1px solid rgba(255,255,255,0.06)" }}>
+        {FONT_PREVIEW_TEXT}
+      </div>
     </div>
   );
 }

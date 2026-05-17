@@ -121,6 +121,15 @@ export interface AppSettings {
   gtaOnSubscribe: boolean;
   gtaGiftMinDiamonds: number;
   menuBoardData: string;
+  // 오버레이 폰트
+  fontAnimLatin: string;
+  fontAnimKorean: string;
+  fontEventLatin: string;
+  fontEventKorean: string;
+  fontMenuLatin: string;
+  fontMenuKorean: string;
+  fontCaptionLatin: string;
+  fontCaptionKorean: string;
   // MVP 전용 TTS
   ttsMvpProvider: string;
   ttsMvpVoiceName: string;
@@ -227,6 +236,14 @@ const DEFAULTS: AppSettings = {
   gtaOnSubscribe: true,
   gtaGiftMinDiamonds: 0,
   menuBoardData: "",
+  fontAnimLatin: "",
+  fontAnimKorean: "",
+  fontEventLatin: "",
+  fontEventKorean: "",
+  fontMenuLatin: "",
+  fontMenuKorean: "",
+  fontCaptionLatin: "",
+  fontCaptionKorean: "",
   ttsMvpProvider: "",
   ttsMvpVoiceName: "",
   ttsMvpTiktokVoiceId: "kr_002",
