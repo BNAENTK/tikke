@@ -335,7 +335,7 @@ export function useTTSEngine(): void {
       const s = useTTSStore.getState();
       s.setConfig({
         enabled: Boolean(all["ttsEnabled"] ?? true),
-        provider: (String(all["ttsProvider"] ?? "edge")) as import("../stores/ttsStore").TTSProvider,
+        provider: (String(all["ttsProvider"] ?? "tiktok")) as import("../stores/ttsStore").TTSProvider,
         voiceName: String(all["ttsVoiceName"] ?? ""),
         rate: Number(all["ttsRate"] ?? 1.0),
         pitch: Number(all["ttsPitch"] ?? 1.0),

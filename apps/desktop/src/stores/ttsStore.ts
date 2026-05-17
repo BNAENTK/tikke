@@ -81,7 +81,7 @@ export interface TTSQueueItem {
 
 export const TTS_CONFIG_DEFAULTS: TTSConfig = {
   enabled: true,
-  provider: "edge",
+  provider: "tiktok",
   voiceName: "",
   rate: 1.0,
   pitch: 1.0,
