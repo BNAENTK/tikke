@@ -1,5 +1,6 @@
 // 폰트 선택 드롭다운 — 각 옵션을 해당 폰트로 미리보기
 import React, { useState, useEffect, useRef, useCallback } from "react";
+import { createPortal } from "react-dom";
 import type { FontEntry } from "../config/fonts";
 
 const PREVIEW_TEXT = "Font Name: ";
@@ -32,6 +33,7 @@ interface FontSelectProps {
 export function FontSelect({ value, onChange, entries, placeholder = "(기본값)", valueIsFontFamily = false }: FontSelectProps): React.ReactElement {
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState("");
+  const [dropdownStyle, setDropdownStyle] = useState<React.CSSProperties>({});
   const containerRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
 
@@ -49,7 +51,20 @@ export function FontSelect({ value, onChange, entries, placeholder = "(기본값
   }, []);
 
   const handleOpen = useCallback(() => {
-    if (!open) loadAllFonts(entries);
+    if (!open) {
+      loadAllFonts(entries);
+      // 트리거 위치 계산 → portal 위치 설정
+      if (containerRef.current) {
+        const rect = containerRef.current.getBoundingClientRect();
+        setDropdownStyle({
+          position: "fixed",
+          top: rect.bottom + 4,
+          left: rect.left,
+          width: rect.width,
+          zIndex: 999999,
+        });
+      }
+    }
     setOpen(o => !o);
     setSearch("");
   }, [open, entries]);
@@ -100,11 +115,10 @@ export function FontSelect({ value, onChange, entries, placeholder = "(기본값
         </span>
       </button>
 
-      {/* 드롭다운 */}
-      {open && (
+      {/* 드롭다운 — body portal로 stacking context 탈출 */}
+      {open && createPortal(
         <div style={{
-          position: "absolute", top: "calc(100% + 4px)", left: 0, right: 0,
-          zIndex: 9999,
+          ...dropdownStyle,
           background: "#0d0d14", border: "1px solid rgba(0,242,234,0.3)",
           borderRadius: 8, boxShadow: "0 8px 32px rgba(0,0,0,0.7)",
           overflow: "hidden",
@@ -165,7 +179,8 @@ export function FontSelect({ value, onChange, entries, placeholder = "(기본값
               </div>
             )}
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   );
