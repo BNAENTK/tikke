@@ -74,7 +74,7 @@ const OVERLAYS: OverlayCard[] = [
     name: "🏆 TOP GIFT",
     description: "세션 내 최고 선물 수신 시 네온 애니메이션 오버레이 표시. 왕관·다이아몬드·글로우 효과.",
     path: "/overlay/top-gift",
-    testQuery: "?scale=0.2&test=1",
+    testQuery: "?scale=0.3&test=1",
     tags: ["선물", "효과"],
     testActions: [
       { label: "테스트 표시", color: "#55c7ff", send: { type: "top-gift", name: "테스트유저", coins: 10000, giftName: "장미" } },
