@@ -6,7 +6,7 @@
 <style>
 * { margin: 0; padding: 0; }
 html, body { width: 100%; height: 100%; background: transparent !important; overflow: hidden; }
-canvas { position: fixed; inset: 0; width: 100%; height: 100%; }
+canvas { will-change: contents; position: fixed; inset: 0; width: 100%; height: 100%; }
 #status { position: fixed; top: 8px; right: 8px; width: 8px; height: 8px; border-radius: 50%; background: #555; transition: background 0.3s; }
 #status.on { background: #34D399; box-shadow: 0 0 6px #34D399; }
 #user-card{
