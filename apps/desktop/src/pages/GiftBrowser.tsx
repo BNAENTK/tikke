@@ -2,6 +2,7 @@
 import React, { useState, useMemo, useCallback, useEffect, useLayoutEffect, useRef } from "react";
 import JSZip from "jszip";
 import { buildGoogleFontsUrl } from "../config/fonts";
+import { FontSelect } from "../components/FontSelect";
 import { TIKTOK_GIFTS } from "../data/tiktokGifts";
 import { useGiftImageStore } from "../stores/giftImageStore";
 import { useMenuBoardStore, type MenuCell, DEFAULT_CELL_STYLE, FONT_OPTIONS } from "../stores/menuBoardStore";
@@ -777,16 +778,12 @@ function MenuBoardTab(): React.ReactElement {
           {/* 폰트 선택 */}
           <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
             <span style={{ fontSize: 11, color: "var(--text-muted)", minWidth: 36 }}>폰트</span>
-            <select
+            <FontSelect
               value={board.fontFamily ?? FONT_OPTIONS[0].value}
-              onChange={(e) => updateBoard({ ...board, fontFamily: e.target.value })}
-              style={{ background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: 5, padding: "4px 8px", color: "var(--text)", fontSize: 12, outline: "none", cursor: "pointer" }}
-            >
-              {FONT_OPTIONS.map((f) => (
-                <option key={f.value} value={f.value}>{f.label}</option>
-              ))}
-            </select>
-            <FontPreviewText fontFamily={board.fontFamily ?? FONT_OPTIONS[0].value} />
+              entries={FONT_OPTIONS as { label: string; value: string }[]}
+              valueIsFontFamily
+              onChange={(v) => updateBoard({ ...board, fontFamily: v })}
+            />
           </div>
 
           {/* 전체 색상·폰트 일괄 변경 */}

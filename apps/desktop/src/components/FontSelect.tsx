@@ -25,9 +25,11 @@ interface FontSelectProps {
   onChange: (value: string) => void;
   entries: FontEntry[];
   placeholder?: string;
+  /** value가 이미 완전한 CSS font-family 문자열인 경우 (e.g. FONT_OPTIONS) */
+  valueIsFontFamily?: boolean;
 }
 
-export function FontSelect({ value, onChange, entries, placeholder = "(기본값)" }: FontSelectProps): React.ReactElement {
+export function FontSelect({ value, onChange, entries, placeholder = "(기본값)", valueIsFontFamily = false }: FontSelectProps): React.ReactElement {
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState("");
   const containerRef = useRef<HTMLDivElement>(null);
@@ -69,7 +71,11 @@ export function FontSelect({ value, onChange, entries, placeholder = "(기본값
     ? entries.filter(e => e.label.toLowerCase().includes(search.toLowerCase()))
     : entries;
 
-  const triggerFont = selected?.value ? `"${selected.value}", sans-serif` : "inherit";
+  const triggerFont = !selected?.value
+    ? "inherit"
+    : valueIsFontFamily
+      ? selected.value
+      : `"${selected.value}", sans-serif`;
 
   return (
     <div ref={containerRef} style={{ position: "relative", flex: 1 }}>
@@ -122,8 +128,12 @@ export function FontSelect({ value, onChange, entries, placeholder = "(기본값
           <div ref={listRef} style={{ maxHeight: 280, overflowY: "auto" }}>
             {filtered.map(entry => {
               const isSelected = entry.value === value;
-              const fontFamily = entry.value ? `"${entry.value}", "Noto Sans KR", sans-serif` : "inherit";
-              const previewName = entry.value || "(기본값)";
+              const fontFamily = !entry.value
+                ? "inherit"
+                : valueIsFontFamily
+                  ? entry.value
+                  : `"${entry.value}", "Noto Sans KR", sans-serif`;
+              const previewName = entry.label || entry.value || "(기본값)";
               return (
                 <div
                   key={entry.value}
