@@ -144,7 +144,27 @@ function setupEventPipeline(): void {
     void cloudOverlayService.broadcast(event);
   });
 
-  // 8. TikTok 선물 이미지 맵 → 렌더러 전송
+  // 8. EventBus 구독: TOP GIFT 추적
+  let topGiftCoins = 0;
+  eventBus.subscribe("gift", (event) => {
+    const ev = event as unknown as Record<string, unknown>;
+    const coins = (Number(ev["diamondCount"] || 0)) * (Number(ev["repeatCount"] || 1));
+    if (coins <= topGiftCoins) return;
+    topGiftCoins = coins;
+    const name = ((ev["user"] as Record<string,unknown>)?.["nickname"] as string)
+              || ((ev["user"] as Record<string,unknown>)?.["uniqueId"] as string)
+              || "익명";
+    const topGiftMsg = {
+      type: "top-gift" as const,
+      name,
+      coins,
+      giftName: String(ev["giftName"] || ""),
+    };
+    overlayServer.broadcast(topGiftMsg as unknown as import("../services/overlay-server").OverlayMessage);
+    void cloudOverlayService.broadcastMessage(topGiftMsg as unknown as import("../services/overlay-server").OverlayMessage);
+  });
+
+  // 9. TikTok 선물 이미지 맵 → 렌더러 전송
   tikLiveService.onGiftImages((map) => {
     mainWindow?.webContents.send("tikke:live:giftImages", map);
   });

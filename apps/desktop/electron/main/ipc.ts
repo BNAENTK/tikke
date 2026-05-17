@@ -37,6 +37,9 @@ let pushSession: ((session: Session | null) => void) | null = null;
 const SYNC_TYPES = new Set(["menu_board_sync", "timer_sync"]);
 const lastSyncCache = new Map<string, OverlayMessage>();
 
+// TOP GIFT 추적 — 세션 내 최고 다이아 선물
+let topGiftState = { name: "", coins: 0, giftName: "", timestamp: 0 };
+
 export function registerIpcHandlers(
   onMockEvent: (event: TikkeEvent) => void,
   onPushSession: (session: Session | null) => void
