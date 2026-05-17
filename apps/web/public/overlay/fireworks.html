@@ -80,6 +80,9 @@ function animate() {
   if (particles.length === 0) { animRunning = false; return; }
   animRunning = true;
   ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  // 물리 업데이트 + 색상별 그룹화 (beginPath 호출 최소화)
+  const byColor = {};
   for (let i = particles.length - 1; i >= 0; i--) {
     const p = particles[i];
     p.x += p.vx; p.y += p.vy;
@@ -87,10 +90,21 @@ function animate() {
     p.vx *= 0.98;
     p.alpha -= p.decay;
     if (p.alpha <= 0) { particles.splice(i, 1); continue; }
-    ctx.globalAlpha = p.alpha;
-    ctx.fillStyle = p.color;
+    const key = p.color + '|' + p.alpha.toFixed(2);
+    if (!byColor[key]) byColor[key] = { color: p.color, alpha: p.alpha, pts: [] };
+    byColor[key].pts.push(p);
+  }
+  // 색상 그룹별로 한 번에 그리기
+  const PI2 = Math.PI * 2;
+  for (const key in byColor) {
+    const g = byColor[key];
+    ctx.globalAlpha = g.alpha;
+    ctx.fillStyle = g.color;
     ctx.beginPath();
-    ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+    for (const p of g.pts) {
+      ctx.moveTo(p.x + p.size, p.y);
+      ctx.arc(p.x, p.y, p.size, 0, PI2);
+    }
     ctx.fill();
   }
   ctx.globalAlpha = 1;
