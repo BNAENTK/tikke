@@ -11,6 +11,9 @@ type TikkeWindow = {
     overlay?: {
       send: (msg: unknown) => Promise<unknown>;
     };
+    cloudOverlay?: {
+      broadcast: (msg: unknown) => Promise<void>;
+    };
     settings?: {
       getAll: () => Promise<Record<string, unknown>>;
       set: (key: string, value: unknown) => Promise<void>;
@@ -138,42 +141,43 @@ export function useTranslationEngine(): {
     setCurrentSubtitle(subtitle);
     addToHistory(subtitle);
 
-    // Send to OBS overlay via Tikke's WebSocket broadcast
+    // Send to overlay (local WS + cloud relay)
     const tikke = (window as unknown as TikkeWindow).tikke;
-    if (tikke?.overlay) {
-      void tikke.overlay.send({
-        type: "translation",
-        payload: {
-          subtitle: { original: text, translations },
-          style: {
-            showOriginal: config.showOriginal,
-            enabledLangs: {
-              en: config.langEn, ja: config.langJa,
-              "zh-CN": config.langZhCN, "zh-TW": config.langZhTW,
-              fr: config.langFr, ar: config.langAr, th: config.langTh,
-            },
-            fontSizes: {
-              ko: config.fontSizeKo,
-              en: config.fontSizeEn, ja: config.fontSizeJa,
-              "zh-CN": config.fontSizeZhCN, "zh-TW": config.fontSizeZhTW,
-              fr: config.fontSizeFr, ar: config.fontSizeAr, th: config.fontSizeTh,
-            },
-            colors: {
-              ko: config.colorKo,
-              en: config.colorEn, ja: config.colorJa,
-              "zh-CN": config.colorZhCN, "zh-TW": config.colorZhTW,
-              fr: config.colorFr, ar: config.colorAr, th: config.colorTh,
-            },
-            strokeWidth: config.strokeWidth,
-            shadowBlur: config.shadowBlur,
-            shadowColor: config.shadowColor,
-            bgOpacity: config.bgOpacity,
-            displayTimeoutMs: config.displayTimeoutMs,
-            textAlign: config.textAlign,
+    const msg = {
+      type: "translation",
+      payload: {
+        subtitle: { original: text, translations },
+        style: {
+          showOriginal: config.showOriginal,
+          enabledLangs: {
+            en: config.langEn, ja: config.langJa,
+            "zh-CN": config.langZhCN, "zh-TW": config.langZhTW,
+            fr: config.langFr, ar: config.langAr, th: config.langTh,
           },
+          fontSizes: {
+            ko: config.fontSizeKo,
+            en: config.fontSizeEn, ja: config.fontSizeJa,
+            "zh-CN": config.fontSizeZhCN, "zh-TW": config.fontSizeZhTW,
+            fr: config.fontSizeFr, ar: config.fontSizeAr, th: config.fontSizeTh,
+          },
+          colors: {
+            ko: config.colorKo,
+            en: config.colorEn, ja: config.colorJa,
+            "zh-CN": config.colorZhCN, "zh-TW": config.colorZhTW,
+            fr: config.colorFr, ar: config.colorAr, th: config.colorTh,
+          },
+          strokeWidth: config.strokeWidth,
+          shadowBlur: config.shadowBlur,
+          shadowColor: config.shadowColor,
+          bgOpacity: config.bgOpacity,
+          displayTimeoutMs: config.displayTimeoutMs,
+          textAlign: config.textAlign,
         },
-      });
-    }
+      },
+    };
+    if (tikke?.overlay) void tikke.overlay.send(msg);
+    // 클라우드 릴레이로도 전송 — Live Studio 오버레이 수신
+    if (tikke?.cloudOverlay) void tikke.cloudOverlay.broadcast(msg);
   }, [config, setCurrentSubtitle, addToHistory]);
 
   // Stable debounced wrapper

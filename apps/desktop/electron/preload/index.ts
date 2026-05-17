@@ -198,6 +198,8 @@ contextBridge.exposeInMainWorld("tikke", {
       ipcRenderer.invoke("tikke:cloudOverlay:getRoomKey"),
     setRoomKey: (key: string): Promise<void> =>
       ipcRenderer.invoke("tikke:cloudOverlay:setRoomKey", key),
+    broadcast: (msg: unknown): Promise<void> =>
+      ipcRenderer.invoke("tikke:cloudOverlay:broadcast", msg),
   },
   stt: {
     recognize: (buffer: ArrayBuffer): Promise<{ text: string; error?: string }> =>

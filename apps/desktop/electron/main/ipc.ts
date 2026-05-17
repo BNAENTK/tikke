@@ -438,6 +438,9 @@ export function registerIpcHandlers(
   ipcMain.handle("tikke:cloudOverlay:setRoomKey", (_e, key: unknown) => {
     if (typeof key === "string" && /^[a-z0-9]{8,16}$/.test(key)) cloudOverlayService.setRoomKey(key);
   });
+  ipcMain.handle("tikke:cloudOverlay:broadcast", (_e, msg: unknown) => {
+    void cloudOverlayService.broadcastMessage(msg as Parameters<typeof cloudOverlayService.broadcastMessage>[0]);
+  });
 
   // ── Cloud Sync ────────────────────────────────────────────────────────────
   ipcMain.handle("tikke:cloud:push", async () => pushSettingsToCloud());
