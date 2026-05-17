@@ -40,13 +40,13 @@
       display: flex; flex-direction: column;
       align-items: center; justify-content: center;
       gap: 6px;
-      transform: scale(var(--topgift-scale));
       transform-origin: center center;
-      will-change: transform, opacity;
+      will-change: transform;
       font-family: var(--topgift-font-family);
-      /* JS 없이도 항상 표시 */
-      opacity: 1 !important;
-      visibility: visible !important;
+      /* 항상 표시 — opacity/visibility 는 절대 JS로 건드리지 않음 */
+      opacity: 1;
+      visibility: visible;
+      transition: transform 0.5s cubic-bezier(0.34, 1.56, 0.64, 1);
     }
 
     /* ── 왕관 ── */
@@ -395,12 +395,7 @@
       nameEl.textContent  = d.name;
       coinsEl.textContent = formatCoins(d.coins);
       applyVars(d);
-      // opacity/transform 고정 — 애니메이션 종료 후 사라짐 방지
-      inner.style.animation = 'none';
-      inner.style.opacity   = '1';
       inner.style.transform = 'scale(1)';
-      overlay.classList.remove('hidden');
-      overlay.style.visibility = 'visible';
     }
 
     // ── 오버레이 표시 (새 TOP GIFT 수신 시 팝 애니메이션) ────────────────────
@@ -418,28 +413,25 @@
       nameEl.textContent  = currentData.name;
       coinsEl.textContent = formatCoins(currentData.coins);
       applyVars(currentData);
-      overlay.classList.remove('hidden');
-      overlay.style.visibility = 'visible';
 
-      // 팝 스케일 효과 (opacity는 건드리지 않음 — !important로 항상 1)
-      inner.style.animation = 'none';
-      void inner.offsetWidth;
-      inner.style.animation = 'bumpScale 0.5s cubic-bezier(0.34,1.56,0.64,1) forwards';
+      // CSS transition으로 팝 효과 — animation 사용 안 함 (opacity 절대 불변)
+      inner.style.transition = 'none';
+      inner.style.transform  = 'scale(0.82)';
+      void inner.offsetWidth; // reflow
+      inner.style.transition = 'transform 0.55s cubic-bezier(0.34,1.56,0.64,1)';
+      inner.style.transform  = 'scale(1)';
     };
 
     // ── 초기화 — 즉시 표시 ───────────────────────────────────────────────────
     applyVars(CONFIG);
     applyData(currentData);
 
-    // ── 안전망: 1초마다 visibility 강제 유지 ─────────────────────────────────
+    // 안전망: transform 고정 확인
     setInterval(() => {
-      overlay.classList.remove('hidden');
-      overlay.style.visibility = 'visible';
-      if (inner.style.opacity === '0' || inner.style.opacity === '') {
-        inner.style.opacity   = '1';
+      if (!inner.style.transform || inner.style.transform === 'scale(0)') {
         inner.style.transform = 'scale(1)';
       }
-    }, 1000);
+    }, 2000);
 
     // ── 커스텀 이벤트 ─────────────────────────────────────────────────────────
     window.addEventListener('tikke:top-gift', e => {
