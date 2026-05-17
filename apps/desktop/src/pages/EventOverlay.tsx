@@ -90,7 +90,7 @@ const OVERLAYS: OverlayCard[] = [
     path: "/overlay/fireworks",
     tags: ["효과"],
     testActions: [
-      { label: "불꽃 발사", color: "#FB923C", send: { type: "fireworks", intensity: 5, durationMs: 4000 } },
+      { label: "불꽃 발사", color: "#FB923C", send: { type: "fireworks", intensity: 5, durationMs: 4000, user: { nickname: "테스트 시청자", uniqueId: "tester", profilePictureUrl: "" } } },
     ],
   },
   {

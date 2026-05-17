@@ -118,7 +118,13 @@ class OverlayRulesService {
         overlayServer.broadcast(msg);
         void cloudOverlayService.broadcastMessage(msg);
       } else if (rule.overlayType === "fireworks") {
-        const msg = { type: "fireworks" as const, intensity: rule.config.intensity ?? 3, durationMs: rule.config.durationMs ?? 3000 };
+        const u = (event as unknown as Record<string, unknown>)["user"] as Record<string, unknown> | undefined;
+        const msg = {
+          type: "fireworks" as const,
+          intensity: rule.config.intensity ?? 3,
+          durationMs: rule.config.durationMs ?? 3000,
+          user: u ? { nickname: u["nickname"], uniqueId: u["uniqueId"], profilePictureUrl: u["profilePictureUrl"] } : undefined,
+        };
         overlayServer.broadcast(msg);
         void cloudOverlayService.broadcastMessage(msg);
       } else if (rule.overlayType === "slotmachine") {
