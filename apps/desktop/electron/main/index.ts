@@ -52,7 +52,7 @@ if (process.defaultApp) {
 function createWindow(): void {
   mainWindow = new BrowserWindow({
     width: 1280,
-    height: 800,
+    height: 900,
     minWidth: 1024,
     minHeight: 600,
     backgroundColor: "#000000",
