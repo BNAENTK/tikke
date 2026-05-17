@@ -1,6 +1,7 @@
 // 틱톡 선물 브라우저 — 선물 탐색/다운로드 + 메뉴판 설정
 import React, { useState, useMemo, useCallback, useEffect, useLayoutEffect, useRef } from "react";
 import JSZip from "jszip";
+import { buildGoogleFontsUrl } from "../config/fonts";
 import { TIKTOK_GIFTS } from "../data/tiktokGifts";
 import { useGiftImageStore } from "../stores/giftImageStore";
 import { useMenuBoardStore, type MenuCell, DEFAULT_CELL_STYLE, FONT_OPTIONS } from "../stores/menuBoardStore";
@@ -785,7 +786,7 @@ function MenuBoardTab(): React.ReactElement {
                 <option key={f.value} value={f.value}>{f.label}</option>
               ))}
             </select>
-            <span style={{ fontSize: 12, color: "var(--text-muted)", fontFamily: board.fontFamily ?? FONT_OPTIONS[0].value }}>미리보기 Aa 가나다</span>
+            <FontPreviewText fontFamily={board.fontFamily ?? FONT_OPTIONS[0].value} />
           </div>
 
           {/* 전체 색상·폰트 일괄 변경 */}
@@ -1092,5 +1093,25 @@ export function GiftBrowser(): React.ReactElement {
 
       {tab === "list" ? <GiftListTab /> : tab === "sound" ? <GiftSoundTab /> : <MenuBoardTab />}
     </div>
+  );
+}
+
+function FontPreviewText({ fontFamily }: { fontFamily: string }): React.ReactElement {
+  useEffect(() => {
+    const matches = fontFamily.match(/"([^"]+)"/g);
+    if (!matches) return;
+    const families = matches.map(m => m.replace(/"/g, "").trim()).filter(Boolean);
+    if (!families.length) return;
+    const gUrl = `https://fonts.googleapis.com/css2?family=${families.map(f => f.replace(/ /g, "+")).join("&family=")}&display=swap`;
+    const id = "gf-mb-" + families.join("-").slice(0, 40);
+    if (document.getElementById(id)) return;
+    const link = document.createElement("link");
+    link.id = id; link.rel = "stylesheet"; link.href = gUrl;
+    document.head.appendChild(link);
+  }, [fontFamily]);
+  return (
+    <span style={{ fontSize: 12, color: "var(--text-muted)", fontFamily }}>
+      미리보기 Hello Aa 가나다 1234
+    </span>
   );
 }
