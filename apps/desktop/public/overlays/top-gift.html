@@ -330,8 +330,7 @@
       room:           params.get('room')           || '',
     };
 
-    let hideTimer = null;
-    let countUpRaf = null;
+    // 항상 표시 — hide/countUp 없음
 
     // ── DOM ───────────────────────────────────────────────────────────────────
     const overlay  = document.getElementById('topGiftOverlay');
@@ -362,21 +361,6 @@
       return Number(n || 0).toLocaleString('ko-KR');
     }
 
-    // ── 카운트업 ──────────────────────────────────────────────────────────────
-    function countUp(target, durationMs) {
-      if (countUpRaf) cancelAnimationFrame(countUpRaf);
-      const start = performance.now();
-      const end   = start + Math.min(durationMs * 0.6, 1200);
-      function step(now) {
-        const t = Math.min((now - start) / (end - start), 1);
-        const ease = 1 - Math.pow(1 - t, 3);
-        coinsEl.textContent = formatCoins(Math.round(target * ease));
-        if (t < 1) countUpRaf = requestAnimationFrame(step);
-        else        coinsEl.textContent = formatCoins(target);
-      }
-      countUpRaf = requestAnimationFrame(step);
-    }
-
     // ── 등장 애니메이션 키 ────────────────────────────────────────────────────
     const ANIM_IN = {
       pop:    'enterPop',
@@ -395,39 +379,22 @@
         primaryColor:   opts.primaryColor       || CONFIG.primaryColor,
         secondaryColor: opts.secondaryColor     || CONFIG.secondaryColor,
         accentColor:    opts.accentColor        || CONFIG.accentColor,
-        duration:       parseInt(opts.duration  || CONFIG.duration, 10) || 4500,
         animation:      opts.animation          || CONFIG.animation,
       };
 
-      // 기존 타이머 취소
-      if (hideTimer) { clearTimeout(hideTimer); hideTimer = null; }
+      // 등장 애니메이션 (새 데이터 수신 시)
       inner.style.animation = 'none';
-      inner.style.opacity   = '';
       void inner.offsetWidth; // reflow
 
-      // 데이터 업데이트
+      // 데이터 즉시 표시 (카운트업 없음)
       nameEl.textContent  = c.name;
-      coinsEl.textContent = '0';
+      coinsEl.textContent = formatCoins(c.coins);
       applyVars(c);
 
-      // 등장
+      // 항상 표시 유지
+      overlay.classList.remove('hidden');
       const animKey = ANIM_IN[c.animation] || 'enterPop';
       inner.style.animation = `${animKey} 0.65s cubic-bezier(0.34,1.56,0.64,1) forwards`;
-      overlay.classList.remove('hidden');
-
-      // 카운트업
-      countUp(c.coins, c.duration);
-
-      // 퇴장
-      if (c.duration > 0) {
-        hideTimer = setTimeout(() => {
-          inner.style.animation = 'exitFade 0.5s ease-in forwards';
-          setTimeout(() => {
-            overlay.classList.add('hidden');
-            inner.style.animation = '';
-          }, 520);
-        }, c.duration);
-      }
     };
 
     // ── 초기화 ────────────────────────────────────────────────────────────────
@@ -442,7 +409,6 @@
           primaryColor:   CONFIG.primaryColor,
           secondaryColor: CONFIG.secondaryColor,
           accentColor:    CONFIG.accentColor,
-          duration: CONFIG.duration,
           animation: CONFIG.animation,
         });
       }, 300);
@@ -476,7 +442,6 @@
         secondaryColor: ev.secondaryColor,
         accentColor:    ev.accentColor,
         scale:          ev.scale,
-        duration:       ev.duration,
         animation:      ev.animation,
       });
     }
