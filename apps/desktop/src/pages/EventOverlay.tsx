@@ -32,13 +32,21 @@ interface TestAction {
   send: unknown;
 }
 
-// 오버레이별 duration 설정 키 + 기본값
+// 오버레이별 duration 설정 키 + 기본값 (marquee 제외 — 무조건 무한 반복)
 const DURATION_CONFIG: Record<string, { key: string; label: string; default: number }> = {
   chat:      { key: "overlayChatDurationMs",      label: "표시 시간 (0=자동 유지)", default: 0    },
   gift:      { key: "overlayGiftDurationMs",       label: "팝업 유지 시간",          default: 6000 },
-  marquee:   { key: "overlayMarqueeDurationMs",    label: "자막 지속 시간",          default: 8000 },
   fireworks: { key: "overlayFireworksDurationMs",  label: "불꽃 지속 시간",          default: 3000 },
 };
+
+const MARQUEE_FONTS = [
+  { label: "맑은 고딕 (기본)", value: "'Malgun Gothic','Apple SD Gothic Neo',sans-serif" },
+  { label: "Pretendard", value: "Pretendard,sans-serif" },
+  { label: "Segoe UI", value: "'Segoe UI',sans-serif" },
+  { label: "Impact", value: "Impact,'Arial Black',sans-serif" },
+  { label: "Arial Black", value: "'Arial Black',sans-serif" },
+  { label: "나눔고딕", value: "'Nanum Gothic',sans-serif" },
+];
 
 // 미리보기 없이 카드만 표시할 오버레이
 const NO_PREVIEW = new Set(["chat", "translation", "menu-board", "timer"]);
@@ -199,6 +207,11 @@ export function EventOverlay(): React.ReactElement {
   function cloudUrl(card: OverlayCard): string {
     const base = getBaseCloudUrl(card);
     if (base === "로딩 중..." || base === "URL 없음") return base;
+    if (card.id === "marquee") {
+      const font = String(config.marqueeFont ?? "").trim();
+      if (font) return `${base}&font=${encodeURIComponent(font)}`;
+      return base;
+    }
     const dc = DURATION_CONFIG[card.id];
     if (!dc) return base;
     const ms = Number(config[dc.key] ?? dc.default);
@@ -223,17 +236,27 @@ export function EventOverlay(): React.ReactElement {
     }).catch(() => {});
   }
 
-  // 슬롯머신은 저장된 설정을 send 페이로드에 반영
+  // 카드별 저장된 설정을 send 페이로드에 반영
   function buildSend(card: OverlayCard, action: TestAction): unknown {
-    if (card.id !== "slot-machine") return action.send;
-    const itemsRaw = String(config.slotMachineItems ?? "");
-    const title = String(config.slotMachineTitle ?? "");
-    const spinMs = Number(config.slotMachineSpinMs ?? 2400);
-    const extra: Record<string, unknown> = {};
-    if (itemsRaw.trim()) extra.slotItems = parseSlotItems(itemsRaw);
-    if (title.trim()) extra.title = title;
-    if (spinMs) extra.spinDurationMs = spinMs;
-    return { ...(action.send as object), ...extra };
+    if (card.id === "slot-machine") {
+      const itemsRaw = String(config.slotMachineItems ?? "");
+      const title = String(config.slotMachineTitle ?? "");
+      const spinMs = Number(config.slotMachineSpinMs ?? 2400);
+      const extra: Record<string, unknown> = {};
+      if (itemsRaw.trim()) extra.slotItems = parseSlotItems(itemsRaw);
+      if (title.trim()) extra.title = title;
+      if (spinMs) extra.spinDurationMs = spinMs;
+      return { ...(action.send as object), ...extra };
+    }
+    if (card.id === "marquee") {
+      const text = String(config.marqueeText ?? "").trim();
+      const font = String(config.marqueeFont ?? "");
+      const extra: Record<string, unknown> = { durationMs: 0 };
+      if (text) extra.text = text;
+      if (font) extra.font = font;
+      return { ...(action.send as object), ...extra };
+    }
+    return action.send;
   }
 
   function sendTest(cardId: string, action: TestAction): void {
@@ -289,6 +312,37 @@ export function EventOverlay(): React.ReactElement {
             </div>
             {card.id === "chat" && <span style={{ fontSize: 10, color: "var(--text-dim)" }}>0 = 자동 숨김 없음</span>}
           </div>
+        )}
+
+        {/* 자막 롤 설정 */}
+        {card.id === "marquee" && (
+          <>
+            <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+              <label style={{ fontSize: 11, color: "var(--text-muted)" }}>자막 텍스트</label>
+              <input
+                type="text"
+                value={String(config.marqueeText ?? "")}
+                onChange={(e) => setConfig(prev => ({ ...prev, marqueeText: e.target.value }))}
+                onBlur={(e) => void saveSetting("marqueeText", e.target.value)}
+                style={baseInput}
+                placeholder="표시할 자막 내용을 입력하세요"
+              />
+              {savedKey === "marqueeText" && <span style={{ fontSize: 11, color: "#34D399" }}>✓ 저장됨</span>}
+            </div>
+            <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+              <label style={{ fontSize: 11, color: "var(--text-muted)" }}>폰트</label>
+              <select
+                value={String(config.marqueeFont ?? "")}
+                onChange={(e) => { setConfig(prev => ({ ...prev, marqueeFont: e.target.value })); void saveSetting("marqueeFont", e.target.value); }}
+                style={{ ...baseInput, cursor: "pointer" }}
+              >
+                {MARQUEE_FONTS.map(f => (
+                  <option key={f.value} value={f.value}>{f.label}</option>
+                ))}
+              </select>
+            </div>
+            <span style={{ fontSize: 10, color: "var(--text-dim)" }}>자막은 무한 반복 스크롤됩니다. URL 복사 후 Live Studio에 적용하세요.</span>
+          </>
         )}
 
         {/* 슬롯머신 설정 */}
