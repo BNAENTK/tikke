@@ -1,7 +1,7 @@
 {
   "name": "tikke-root",
   "private": true,
-  "version": "1.0.60",
+  "version": "1.0.61",
   "scripts": {
     "dev": "pnpm --filter @tikke/desktop dev",
     "dev:web": "pnpm --filter @tikke/web dev",
