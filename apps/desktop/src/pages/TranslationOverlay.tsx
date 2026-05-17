@@ -117,6 +117,20 @@ export function TranslationOverlay(): React.ReactElement {
   const [diagRunning,setDiagRunning]= useState(false);
   const [saveStatus, setSaveStatus] = useState<"idle" | "saving" | "saved">("idle");
   const [copyStatus, setCopyStatus] = useState<"idle" | "copied">("idle");
+  const [chromeOpened, setChromeOpened] = useState(false);
+  const chromeOpenedRef = React.useRef(false);
+
+  useEffect(() => {
+    const onFocus = () => {
+      // Tikke 창에 포커스 돌아오면 → Chrome 창 닫힌 것으로 간주 → 다시 깜빡임
+      if (chromeOpenedRef.current) {
+        setChromeOpened(false);
+        chromeOpenedRef.current = false;
+      }
+    };
+    window.addEventListener("focus", onFocus);
+    return () => window.removeEventListener("focus", onFocus);
+  }, []);
   useEffect(() => {
     const tikke = (window as unknown as TikkeWindow).tikke;
     tikke?.cloudOverlay?.getUrls().then((urls) => setCloudUrl(urls["번역 자막"] ?? "")).catch(() => {});
@@ -270,9 +284,29 @@ export function TranslationOverlay(): React.ReactElement {
 
             {cloudUrl && (
               <>
+                <style>{`
+                  @keyframes tikke-pulse {
+                    0%,100% { box-shadow: 0 0 0 0 rgba(0,242,234,0.5); border-color: rgba(0,242,234,0.6); }
+                    50%     { box-shadow: 0 0 0 6px rgba(0,242,234,0); border-color: rgba(0,242,234,0.3); }
+                  }
+                  .tikke-blink { animation: tikke-pulse 1.4s ease-in-out infinite; }
+                `}</style>
                 <button
-                  onClick={() => void (window as unknown as TikkeWindow).tikke?.openExternal?.(cloudUrl)}
-                  style={{ width: "100%", padding: "8px 0", background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: 7, color: "var(--text-muted)", fontWeight: 700, fontSize: 12, cursor: "pointer" }}
+                  className={!chromeOpened ? "tikke-blink" : undefined}
+                  onClick={() => {
+                    setChromeOpened(true);
+                    chromeOpenedRef.current = true;
+                    void (window as unknown as TikkeWindow).tikke?.openExternal?.(cloudUrl);
+                  }}
+                  style={{
+                    width: "100%", padding: "8px 0",
+                    background: chromeOpened ? "rgba(0,242,234,0.08)" : "var(--surface-2)",
+                    border: chromeOpened ? "1px solid rgba(0,242,234,0.3)" : "1px solid rgba(0,242,234,0.6)",
+                    borderRadius: 7,
+                    color: chromeOpened ? "var(--primary)" : "var(--text)",
+                    fontWeight: 700, fontSize: 12, cursor: "pointer",
+                    transition: "all 0.2s",
+                  }}
                 >
                   🌐 Chrome에서 열기 (마이크 인식 + 자막 표시)
                 </button>
