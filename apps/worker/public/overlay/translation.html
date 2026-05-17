@@ -50,31 +50,7 @@
       text-align: left;
     }
 
-    /* 마이크 상태 배지 (우하단) */
-    #mic-badge {
-      position: fixed; bottom: 6px; left: 6px;
-      display: flex; align-items: center; gap: 4px;
-      background: rgba(0,0,0,0.55);
-      border: 1px solid rgba(255,255,255,0.1);
-      border-radius: 99px;
-      padding: 3px 8px 3px 6px;
-      font-family: sans-serif; font-size: 9px; font-weight: 700;
-      color: rgba(255,255,255,0.55);
-      pointer-events: all; cursor: pointer;
-      transition: opacity 0.5s;
-      user-select: none;
-    }
-    #mic-badge._h { opacity: 0; pointer-events: none; }
-    #mic-dot {
-      width: 6px; height: 6px; border-radius: 50%;
-      background: #555; flex-shrink: 0; transition: background 0.3s;
-    }
-    #mic-dot._on { background: #FF0050; }
-    #mic-dot._listen { background: #FF0050; animation: pulse 1s infinite; }
-    #mic-dot._conn { background: #34D399; }
-    @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.4} }
-
-    /* 마이크 클릭 프롬프트 (중앙) */
+    /* 마이크 시작 프롬프트 (Chrome 첫 실행 시에만) */
     #mic-prompt {
       position: fixed; top: 50%; left: 50%; transform: translate(-50%,-50%);
       background: rgba(6,6,12,0.92);
@@ -86,32 +62,24 @@
       pointer-events: all;
     }
     #mic-prompt.hidden { display: none; }
-    #mic-prompt-icon { font-size: 48px; }
-    #mic-prompt-msg { color: #f0f0f0; font-size: 15px; font-weight: 600; text-align: center; line-height: 1.5; }
+    #mic-prompt-msg { color: #f0f0f0; font-size: 16px; font-weight: 600; text-align: center; line-height: 1.6; }
     #mic-prompt-btn {
-      padding: 10px 28px; border-radius: 10px; cursor: pointer; font-size: 14px; font-weight: 700;
+      padding: 12px 32px; border-radius: 10px; cursor: pointer; font-size: 15px; font-weight: 700;
       background: rgba(0,242,234,0.12); border: 1px solid rgba(0,242,234,0.4); color: #00F2EA;
       font-family: inherit;
     }
-    #mic-prompt-skip { color: rgba(255,255,255,0.3); font-size: 11px; cursor: pointer; }
+    #mic-prompt-skip { color: rgba(255,255,255,0.3); font-size: 12px; cursor: pointer; }
     #mic-prompt-skip:hover { color: rgba(255,255,255,0.5); }
   </style>
 </head>
 <body>
   <div id="stack"></div>
 
-  <!-- 마이크 상태 배지 (클릭하면 재시도) -->
-  <div id="mic-badge" class="_h">
-    <div id="mic-dot"></div>
-    <span id="mic-label">MIC</span>
-  </div>
-
-  <!-- 마이크 권한 프롬프트 -->
+  <!-- 마이크 권한 프롬프트 (Chrome에서만 표시, Live Studio는 자동 무시) -->
   <div id="mic-prompt" class="hidden">
-    <div id="mic-prompt-icon">🎤</div>
-    <div id="mic-prompt-msg">마이크를 허용하면<br/>음성을 자동으로 번역해 자막으로 표시합니다.<br/><span style="font-size:12px;color:#6b7280">Live Studio에서는 자막 표시 전용으로 사용됩니다.</span></div>
+    <div id="mic-prompt-msg">🎤 마이크를 허용하면<br/>음성을 자동으로 번역해 자막으로 표시합니다.</div>
     <button id="mic-prompt-btn">마이크 허용하기</button>
-    <span id="mic-prompt-skip">건너뛰기 (표시 전용)</span>
+    <span id="mic-prompt-skip">건너뛰기 (자막 표시 전용)</span>
   </div>
 
   <script>
@@ -119,42 +87,31 @@ const _sc=parseFloat(new URLSearchParams(location.search).get('scale')||'1');if(
     const params = new URLSearchParams(location.search);
     const room = params.get('room') || '';
     const defaultDuration = parseInt(params.get('duration') || '15000', 10);
-    const STT_TARGETS = (params.get('target') || 'en').split(',').map(s => s.trim()).filter(Boolean);
     const WORKER = 'wss://tikke-worker.tikke.workers.dev';
 
-    const FLAGS = {
-      ko: '🇰🇷', en: '🇺🇸', ja: '🇯🇵',
-      'zh-CN': '🇨🇳', 'zh-TW': '🇹🇼',
-      fr: '🇫🇷', ar: '🇸🇦', th: '🇹🇭',
-    };
-    const LANG_ORDER = ['en', 'ja', 'zh-CN', 'zh-TW', 'fr', 'ar', 'th'];
-    const MAX_CARDS = 5;
+    const FLAGS = { ko:'🇰🇷', en:'🇺🇸', ja:'🇯🇵', 'zh-CN':'🇨🇳', 'zh-TW':'🇹🇼', fr:'🇫🇷', ar:'🇸🇦', th:'🇹🇭' };
+    const LANG_ORDER = ['en','ja','zh-CN','zh-TW','fr','ar','th'];
+    const MAX_CARDS = 8;
     const FADE_MS = 1200;
 
     const DEFAULT_STYLE = {
       showOriginal: true,
-      enabledLangs: { en: true, ja: true, 'zh-CN': true, 'zh-TW': false, fr: false, ar: false, th: false },
-      fontSizes: { ko: 28, en: 24, ja: 22, 'zh-CN': 22, 'zh-TW': 22, fr: 24, ar: 24, th: 22 },
-      colors: { ko: '#FFFFFF', en: '#A7F3D0', ja: '#BAE6FD', 'zh-CN': '#FDE68A', 'zh-TW': '#FCD34D', fr: '#C4B5FD', ar: '#FCA5A5', th: '#86EFAC' },
-      strokeWidth: 2, shadowBlur: 6, shadowColor: '#000',
-      bgOpacity: 50, displayTimeoutMs: defaultDuration,
-      textAlign: 'left',
+      enabledLangs: { en:true, ja:true, 'zh-CN':false, 'zh-TW':false, fr:false, ar:false, th:false },
+      fontSizes: { ko:28, en:24, ja:22, 'zh-CN':22, 'zh-TW':22, fr:24, ar:24, th:22 },
+      colors: { ko:'#FFFFFF', en:'#A7F3D0', ja:'#BAE6FD', 'zh-CN':'#FDE68A', 'zh-TW':'#FCD34D', fr:'#C4B5FD', ar:'#FCA5A5', th:'#86EFAC' },
+      strokeWidth:2, shadowBlur:6, shadowColor:'#000',
+      bgOpacity:50, displayTimeoutMs:defaultDuration, textAlign:'left',
     };
     let currentStyle = JSON.parse(JSON.stringify(DEFAULT_STYLE));
 
     const stack = document.getElementById('stack');
-    const micBadge = document.getElementById('mic-badge');
-    const micDot = document.getElementById('mic-dot');
-    const micLabel = document.getElementById('mic-label');
     const micPrompt = document.getElementById('mic-prompt');
-    const micPromptBtn = document.getElementById('mic-prompt-btn');
-    const micPromptSkip = document.getElementById('mic-prompt-skip');
 
     // ── 자막 표시 ──────────────────────────────────────────────────────────
 
     function applyAlign() {
       const a = currentStyle.textAlign || 'left';
-      const map = { left: 'flex-start', center: 'center', right: 'flex-end' };
+      const map = { left:'flex-start', center:'center', right:'flex-end' };
       stack.style.alignItems = map[a] || 'flex-start';
       stack.querySelectorAll('.line').forEach(el => { el.style.textAlign = a; });
     }
@@ -183,6 +140,7 @@ const _sc=parseFloat(new URLSearchParams(location.search).get('scale')||'1');if(
       card.style.textAlign = ta;
 
       function addLine(lang, text) {
+        if (!text) return;
         const sz = s.fontSizes?.[lang] ?? 24;
         const color = s.colors?.[lang] ?? '#fff';
         const shadow = blur > 0 ? `0 0 ${blur}px ${sc}, 1px 1px ${Math.ceil(blur/2)}px ${sc}` : 'none';
@@ -195,7 +153,7 @@ const _sc=parseFloat(new URLSearchParams(location.search).get('scale')||'1');if(
         card.appendChild(el);
       }
 
-      if (s.showOriginal && subtitle.original) addLine('ko', subtitle.original);
+      if (s.showOriginal !== false && subtitle.original) addLine('ko', subtitle.original);
       for (const lang of LANG_ORDER) {
         if (subtitle.translations?.[lang] && s.enabledLangs?.[lang] !== false)
           addLine(lang, subtitle.translations[lang]);
@@ -233,7 +191,7 @@ const _sc=parseFloat(new URLSearchParams(location.search).get('scale')||'1');if(
       }
     }
 
-    // ── WebSocket (수신) ───────────────────────────────────────────────────
+    // ── WebSocket ─────────────────────────────────────────────────────────
 
     let mainWs = null;
     let pingTimer;
@@ -266,24 +224,12 @@ const _sc=parseFloat(new URLSearchParams(location.search).get('scale')||'1');if(
     }
     connectLocal();
 
-    // ── STT + 번역 + 전송 ─────────────────────────────────────────────────
-
-    function sendBadge(status) {
-      // status: 'off' | 'on' | 'listen' | 'conn'
-      micBadge.classList.remove('_h');
-      micDot.className = '_' + status;
-      const labels = { off: 'MIC OFF', on: 'MIC', listen: '🎤 인식 중', conn: 'MIC OK' };
-      micLabel.textContent = labels[status] || 'MIC';
-      clearTimeout(micBadge._ht);
-      if (status === 'conn' || status === 'listen')
-        micBadge._ht = setTimeout(() => micBadge.classList.add('_h'), 4000);
-    }
+    // ── STT + 번역 ────────────────────────────────────────────────────────
 
     async function gtrans(text, tl) {
       try {
-        const url = 'https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl='
-          + encodeURIComponent(tl) + '&dt=t&q=' + encodeURIComponent(text);
-        const r = await fetch(url);
+        const r = await fetch('https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl='
+          + encodeURIComponent(tl) + '&dt=t&q=' + encodeURIComponent(text));
         const j = await r.json();
         return (j[0] || []).map(seg => seg[0] || '').join('');
       } catch { return ''; }
@@ -291,20 +237,23 @@ const _sc=parseFloat(new URLSearchParams(location.search).get('scale')||'1');if(
 
     async function onRecognized(original) {
       if (!original.trim()) return;
-      sendBadge('listen');
-      const targets = STT_TARGETS.length ? STT_TARGETS
-        : Object.keys(currentStyle.enabledLangs).filter(k => currentStyle.enabledLangs[k]);
+      // 활성화된 모든 언어로 번역
+      const targets = LANG_ORDER.filter(k => currentStyle.enabledLangs[k]);
       const translations = {};
-      await Promise.all(targets.map(async lang => {
-        const t = await gtrans(original, lang);
-        if (t) translations[lang] = t;
-      }));
-      // 로컬 표시
+      if (targets.length > 0) {
+        await Promise.all(targets.map(async lang => {
+          const t = await gtrans(original, lang);
+          if (t) translations[lang] = t;
+        }));
+      }
+      // 로컬 즉시 표시
       render({ subtitle: { original, translations } });
-      // WS 전송 → 다른 클라이언트(Live Studio)에 broadcast
-      const msg = JSON.stringify({ type: 'translation', payload: { subtitle: { original, translations } } });
-      if (mainWs && mainWs.readyState === 1) try { mainWs.send(msg); } catch {}
-      sendBadge('conn');
+      // WS로 broadcast → Live Studio에도 표시
+      if (mainWs && mainWs.readyState === 1) {
+        try {
+          mainWs.send(JSON.stringify({ type:'translation', payload:{ subtitle:{ original, translations } } }));
+        } catch {}
+      }
     }
 
     let recog = null;
@@ -312,13 +261,13 @@ const _sc=parseFloat(new URLSearchParams(location.search).get('scale')||'1');if(
 
     function startSTT() {
       const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-      if (!SR) return false;
+      if (!SR) return;
+      if (recog) { try { recog.stop(); } catch {} }
       recog = new SR();
       recog.lang = 'ko-KR';
       recog.continuous = true;
       recog.interimResults = false;
       recog.maxAlternatives = 1;
-      recog.onstart = () => sendBadge('on');
       recog.onresult = e => {
         for (let i = e.resultIndex; i < e.results.length; i++) {
           if (e.results[i].isFinal) {
@@ -330,49 +279,32 @@ const _sc=parseFloat(new URLSearchParams(location.search).get('scale')||'1');if(
       recog.onerror = ev => {
         if (ev.error === 'not-allowed' || ev.error === 'permission-denied') {
           sttActive = false;
-          sendBadge('off');
           micPrompt.classList.remove('hidden');
-          return;
         }
-        // no-speech, aborted 등은 무시
+        // no-speech, aborted → 무시 (onend에서 재시작)
       };
       recog.onend = () => {
-        if (sttActive) setTimeout(() => { try { recog.start(); } catch {} }, 400);
-        else sendBadge('off');
+        if (sttActive) setTimeout(startSTT, 400);
       };
-      try { recog.start(); sttActive = true; return true; } catch { return false; }
+      try { recog.start(); sttActive = true; } catch {}
     }
 
-    function stopSTT() {
-      sttActive = false;
-      try { recog?.stop(); } catch {}
-      sendBadge('off');
-    }
-
-    // 배지 클릭: 토글
-    micBadge.addEventListener('click', () => {
-      micBadge.classList.remove('_h');
-      if (sttActive) stopSTT();
-      else { micPrompt.classList.add('hidden'); startSTT(); }
-    });
-
-    // 프롬프트 버튼
-    micPromptBtn.addEventListener('click', () => {
+    document.getElementById('mic-prompt-btn').addEventListener('click', () => {
       micPrompt.classList.add('hidden');
+      sttActive = true;
       startSTT();
     });
-    micPromptSkip.addEventListener('click', () => {
+    document.getElementById('mic-prompt-skip').addEventListener('click', () => {
       micPrompt.classList.add('hidden');
     });
 
-    // 자동 시작 시도
+    // 자동 시작 (Live Studio에서는 not-allowed → 무음 실패 → 표시 전용)
     setTimeout(() => {
-      const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-      if (!SR) return;
-      // 자동 시작 — 마이크 권한 없으면 프롬프트 표시
-      const ok = startSTT();
-      if (!ok) micPrompt.classList.remove('hidden');
-    }, 800);
+      if (window.SpeechRecognition || window.webkitSpeechRecognition) {
+        sttActive = true;
+        startSTT();
+      }
+    }, 600);
   </script>
 </body>
 </html>
