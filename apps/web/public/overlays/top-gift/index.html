@@ -206,7 +206,7 @@
   </style>
 </head>
 <body>
-  <div id="topGiftOverlay" class="hidden">
+  <div id="topGiftOverlay">
     <div id="topGiftInner">
 
       <!-- 왕관 -->
@@ -398,22 +398,20 @@
       inner.style.animation = `${animKey} 0.65s cubic-bezier(0.34,1.56,0.64,1) forwards`;
     };
 
-    // ── 초기화 ────────────────────────────────────────────────────────────────
+    // ── 초기화 — 항상 즉시 표시 ──────────────────────────────────────────────
     applyVars(CONFIG);
-
-    if (CONFIG.test) {
-      setTimeout(() => {
-        window.showTopGiftOverlay({
-          name:   CONFIG.name,
-          coins:  CONFIG.coins,
-          scale:  CONFIG.scale,
-          primaryColor:   CONFIG.primaryColor,
-          secondaryColor: CONFIG.secondaryColor,
-          accentColor:    CONFIG.accentColor,
-          animation: CONFIG.animation,
-        });
-      }, 300);
-    }
+    // 페이지 로드 즉시 표시 (WS 이벤트 없어도 항상 보임)
+    setTimeout(() => {
+      window.showTopGiftOverlay({
+        name:   CONFIG.name,
+        coins:  CONFIG.coins,
+        scale:  CONFIG.scale,
+        primaryColor:   CONFIG.primaryColor,
+        secondaryColor: CONFIG.secondaryColor,
+        accentColor:    CONFIG.accentColor,
+        animation: CONFIG.animation,
+      });
+    }, 200);
 
     // ── 커스텀 이벤트 ─────────────────────────────────────────────────────────
     window.addEventListener('tikke:top-gift', e => {
