@@ -116,7 +116,16 @@ const _sc=parseFloat(new URLSearchParams(location.search).get('scale')||'1');if(
       boardEl.style.gap = '0';
       boardEl.style.padding = '0';
       boardEl.style.width = (cols * (cellSize + gapX)) + 'px';
-      boardEl.style.fontFamily = fontFamily || '"Malgun Gothic","Apple SD Gothic Neo",sans-serif';
+      const ff = fontFamily || '"Malgun Gothic","Apple SD Gothic Neo",sans-serif';
+      boardEl.style.fontFamily = ff;
+      // 새 폰트 Google Fonts 동적 로드
+      const _fm = ff.match(/"([^"]+)"/g);
+      if(_fm){ const _fams=_fm.map(m=>m.replace(/"/g,'').trim()).filter(Boolean);
+        const _id='gf-mb-'+_fams.join('-').replace(/\s/g,'').slice(0,40);
+        if(!document.getElementById(_id)){const _l=document.createElement('link');
+          _l.id=_id;_l.rel='stylesheet';
+          _l.href='https://fonts.googleapis.com/css2?family='+_fams.map(f=>f.replace(/ /g,'+')).join('&family=')+'&display=swap';
+          document.head.appendChild(_l);}}
       boardEl.innerHTML = '';
 
       const textImgGap = typeof board.textImgGap === 'number' ? board.textImgGap : 4;
@@ -186,8 +195,7 @@ const _sc=parseFloat(new URLSearchParams(location.search).get('scale')||'1');if(
     connectLocal();
 
     // 클라우드 WS — Cloudflare Worker
-    const isLocal=location.hostname==='localhost'||location.hostname==='127.0.0.1';
-let ws, pingTimer, retryTimer;
+    let ws, pingTimer, retryTimer;
     function connect() {
       clearTimeout(retryTimer);
       if (!room) { retryTimer = setTimeout(connect, 3000); return; }
@@ -204,10 +212,6 @@ let ws, pingTimer, retryTimer;
       };
     }
     connect();
-// 로컬 iframe 미리보기 지원
-window.addEventListener('message',function(e){
-  try{const m=typeof e.data==='string'?JSON.parse(e.data):e.data;if(m&&m.type)handleEvent(m);}catch{}
-});
   </script>
 </body>
 </html>
