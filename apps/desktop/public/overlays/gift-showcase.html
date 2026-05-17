@@ -1,0 +1,352 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8"/>
+<title>Tikke Gift Showcase</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{background:transparent;overflow:hidden;width:100%;height:100%;font-family:'Malgun Gothic','Apple SD Gothic Neo',sans-serif}
+#_tb{position:fixed;bottom:6px;right:6px;display:flex;align-items:center;gap:4px;background:rgba(0,0,0,0.55);border:1px solid rgba(255,255,255,0.1);border-radius:99px;padding:3px 8px 3px 6px;font-family:sans-serif;font-size:9px;font-weight:700;color:rgba(255,255,255,0.55);pointer-events:none;transition:opacity 0.5s}
+#_tb._h{opacity:0}#_td{width:6px;height:6px;border-radius:50%;background:#FF0050;flex-shrink:0;transition:background 0.3s}#_td._on{background:#34D399}
+
+/* ── 공통 래퍼 ── */
+#showcase{
+  position:fixed;inset:0;display:flex;align-items:center;justify-content:center;
+  pointer-events:none;
+}
+
+/* ── 카드 ── */
+.sc-card{
+  display:flex;align-items:center;gap:18px;
+  padding:18px 28px;
+  background:rgba(6,6,12,0.82);
+  border:1.5px solid rgba(255,255,255,0.1);
+  border-radius:20px;
+  box-shadow:0 8px 40px rgba(0,0,0,0.6), 0 0 0 1px rgba(255,255,255,0.04);
+  will-change:transform,opacity;
+  transform:scale(0.8) translateY(20px);
+  opacity:0;
+  transition:transform calc(0.4s / var(--anim-speed,1)) cubic-bezier(.34,1.56,.64,1),
+             opacity   calc(0.3s / var(--anim-speed,1)) ease;
+}
+.sc-card.visible{transform:scale(1) translateY(0);opacity:1}
+.sc-card.hide{transform:scale(0.85) translateY(-16px);opacity:0;transition:transform calc(0.3s / var(--anim-speed,1)) ease,opacity calc(0.25s / var(--anim-speed,1)) ease}
+
+/* ── 아바타 ── */
+.sc-avatar{
+  width:72px;height:72px;border-radius:50%;flex-shrink:0;
+  background:linear-gradient(135deg,var(--nick-color,#fff) 0%,rgba(255,255,255,0.1) 100%);
+  padding:2.5px;position:relative;
+}
+.sc-avatar img{
+  width:100%;height:100%;border-radius:50%;object-fit:cover;
+  background:rgba(255,255,255,0.08);display:block;
+}
+.sc-gift-badge{
+  position:absolute;bottom:-4px;right:-4px;
+  font-size:24px;line-height:1;
+  filter:drop-shadow(0 2px 4px rgba(0,0,0,0.8));
+}
+
+/* ── 텍스트 영역 ── */
+.sc-info{display:flex;flex-direction:column;gap:4px;min-width:0}
+
+.sc-nick{
+  color:var(--nick-color,#ffffff);
+  font-size:var(--nick-size,24px);
+  font-weight:800;
+  text-shadow:var(--nick-shadow,0 1px 6px rgba(0,0,0,0.9));
+  -webkit-text-stroke:var(--nick-stroke,0px transparent);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:260px;
+  line-height:1.2;
+}
+.sc-gift-name{
+  color:var(--gift-color,#FFD700);
+  font-size:var(--gift-size,20px);
+  font-weight:700;
+  text-shadow:var(--gift-shadow,0 1px 6px rgba(0,0,0,0.9));
+  -webkit-text-stroke:var(--gift-stroke,0px transparent);
+  white-space:nowrap;line-height:1.2;
+}
+.sc-count{
+  color:var(--count-color,#00F2EA);
+  font-size:var(--count-size,32px);
+  font-weight:900;
+  text-shadow:var(--count-shadow,0 0 12px rgba(0,242,234,0.7));
+  -webkit-text-stroke:var(--count-stroke,0px transparent);
+  line-height:1;letter-spacing:-1px;
+}
+.sc-count-label{
+  font-size:calc(var(--count-size,32px) * 0.45);
+  font-weight:700;color:rgba(255,255,255,0.45);margin-left:3px;letter-spacing:0;
+}
+
+/* ── 스트릭 모드 콤보 ── */
+.sc-combo{
+  display:flex;align-items:baseline;gap:4px;
+}
+.sc-combo-x{
+  color:rgba(255,255,255,0.4);
+  font-size:calc(var(--count-size,32px) * 0.7);
+  font-weight:900;
+}
+
+/* ── 카운터 모드 ── */
+#mode-counter{
+  flex-direction:column;align-items:center;gap:8px;padding:24px 40px;
+}
+.sc-counter-num{
+  color:var(--count-color,#00F2EA);
+  font-size:calc(var(--count-size,32px) * 1.8);
+  font-weight:900;
+  text-shadow:var(--count-shadow,0 0 20px rgba(0,242,234,0.7));
+  -webkit-text-stroke:var(--count-stroke,0px transparent);
+  line-height:1;letter-spacing:-2px;
+  transition:all calc(0.2s / var(--anim-speed,1)) ease;
+}
+.sc-counter-label{
+  color:rgba(255,255,255,0.45);
+  font-size:var(--gift-size,20px);
+  font-weight:600;
+  letter-spacing:2px;text-transform:uppercase;
+}
+
+/* ── 파티클 ── */
+.particle{
+  position:fixed;pointer-events:none;
+  width:8px;height:8px;border-radius:50%;
+  animation:particleFly calc(1s / var(--anim-speed,1)) ease-out forwards;
+}
+@keyframes particleFly{
+  0%{transform:translate(0,0) scale(1);opacity:1}
+  100%{transform:translate(var(--px),var(--py)) scale(0);opacity:0}
+}
+
+/* 카운터 bump 애니메이션 */
+@keyframes bump{
+  0%,100%{transform:scale(1)}
+  50%{transform:scale(1.15)}
+}
+.bump{animation:bump calc(0.3s / var(--anim-speed,1)) ease}
+</style>
+</head>
+<body>
+<div id="showcase">
+  <!-- 최고 선물 / 최고 연속 모드 -->
+  <div class="sc-card" id="mode-card" style="display:none">
+    <div class="sc-avatar" id="sc-avatar-wrap">
+      <img id="sc-avatar" src="" alt="" onerror="this.style.display='none'"/>
+      <div class="sc-gift-badge" id="sc-badge">🎁</div>
+    </div>
+    <div class="sc-info">
+      <div class="sc-nick" id="sc-nick">—</div>
+      <div class="sc-gift-name" id="sc-gift-name">—</div>
+      <div class="sc-combo" id="sc-combo-wrap">
+        <span class="sc-combo-x" id="sc-combo-x">×</span>
+        <span class="sc-count" id="sc-count">0</span>
+        <span class="sc-count-label" id="sc-count-label">연속</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- 선물 카운터 모드 -->
+  <div class="sc-card" id="mode-counter" style="display:none">
+    <div class="sc-counter-num" id="sc-counter-num">0</div>
+    <div class="sc-counter-label" id="sc-counter-label">GIFTS</div>
+  </div>
+</div>
+<div id="_tb"><div id="_td"></div>TIKKE</div>
+
+<script>
+const _sc=parseFloat(new URLSearchParams(location.search).get('scale')||'1');if(_sc!==1)document.documentElement.style.zoom=String(_sc);
+const params = new URLSearchParams(location.search);
+const room = params.get('room') || '';
+const WORKER = 'wss://tikke-worker.tikke.workers.dev';
+
+// ── 설정 ─────────────────────────────────────────────────────────────────
+const MODE         = params.get('mode')         || 'top-gift';   // top-gift | top-streak | gift-counter
+const MIN_DIAMONDS = parseInt(params.get('minDiamonds') || '0', 10);
+const SHOW_MS      = parseInt(params.get('showMs')      || '0', 10); // 0=항상
+const COUNTER_TYPE = params.get('counterType') || 'gifts'; // gifts | diamonds
+
+const R = document.documentElement;
+function css(k,v){ R.style.setProperty(k,v); }
+function shadow(blur, color){ return blur>0 ? `0 0 ${blur}px ${color}, 0 1px ${Math.max(1,blur/2)}px ${color}` : 'none'; }
+
+// CSS 변수 주입
+css('--anim-speed',   params.get('animSpeed')        || '1');
+css('--nick-color',   params.get('nickColor')         || '#ffffff');
+css('--nick-size',   (params.get('nickSize')          || '24')+'px');
+css('--nick-shadow',  shadow(parseInt(params.get('nickShadow')||'6'), params.get('nickShadowColor')||'#000000'));
+css('--nick-stroke',  parseInt(params.get('nickStroke')||'0')+'px '+(params.get('nickStrokeColor')||'#000000'));
+css('--gift-color',   params.get('giftColor')         || '#FFD700');
+css('--gift-size',   (params.get('giftSize')          || '20')+'px');
+css('--gift-shadow',  shadow(parseInt(params.get('giftShadow')||'6'), params.get('giftShadowColor')||'#000000'));
+css('--gift-stroke',  parseInt(params.get('giftStroke')||'0')+'px '+(params.get('giftStrokeColor')||'#000000'));
+css('--count-color',  params.get('countColor')        || '#00F2EA');
+css('--count-size',  (params.get('countSize')         || '32')+'px');
+css('--count-shadow', shadow(parseInt(params.get('countShadow')||'10'), params.get('countShadowColor')||'#000000'));
+css('--count-stroke', parseInt(params.get('countStroke')||'0')+'px '+(params.get('countStrokeColor')||'#000000'));
+
+// ── DOM refs ──────────────────────────────────────────────────────────────
+const modeCard    = document.getElementById('mode-card');
+const modeCounter = document.getElementById('mode-counter');
+const scNick      = document.getElementById('sc-nick');
+const scGiftName  = document.getElementById('sc-gift-name');
+const scCount     = document.getElementById('sc-count');
+const scCountLabel= document.getElementById('sc-count-label');
+const scComboX    = document.getElementById('sc-combo-x');
+const scComboWrap = document.getElementById('sc-combo-wrap');
+const scAvatar    = document.getElementById('sc-avatar');
+const scAvatarWrap= document.getElementById('sc-avatar-wrap');
+const scBadge     = document.getElementById('sc-badge');
+const counterNum  = document.getElementById('sc-counter-num');
+
+// ── 상태 ─────────────────────────────────────────────────────────────────
+let topGift    = null; // {nick, pic, giftName, totalDiamonds, giftEmoji}
+let topStreak  = null; // {nick, pic, giftName, streak, giftEmoji}
+let giftCount  = 0;
+let diamondCount = 0;
+let hideTimer  = null;
+
+const GIFT_EMOJIS = {'장미':'🌹','선물':'🎁','왕관':'👑','하트':'❤️','별':'⭐','다이아':'💎','케이크':'🎂','불꽃':'🔥','우주':'🚀'};
+function getEmoji(name){ for(const [k,v] of Object.entries(GIFT_EMOJIS)) if(name.includes(k)) return v; return '🎁'; }
+function esc(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+
+// ── 카드 표시 ─────────────────────────────────────────────────────────────
+function showCard(card, data){
+  scNick.textContent = data.nick || '—';
+  scGiftName.textContent = data.giftName || '—';
+  scBadge.textContent = data.emoji || '🎁';
+  if(data.pic){ scAvatar.src=data.pic; scAvatar.style.display='block'; } else { scAvatar.style.display='none'; }
+  // 아바타 테두리 색
+  scAvatarWrap.style.background = `linear-gradient(135deg,var(--nick-color),var(--count-color))`;
+
+  // 모드별 카운트 표시
+  if(MODE === 'top-streak'){
+    scComboWrap.style.display = 'flex';
+    scComboX.style.display = '';
+    scCount.textContent = String(data.count || 0);
+    scCountLabel.textContent = '연속';
+  } else {
+    scComboWrap.style.display = 'flex';
+    scComboX.style.display = 'none';
+    scCountLabel.textContent = '💎 ' + String(data.count || 0);
+    scCount.style.display = 'none';
+    scCountLabel.style.fontSize = 'var(--count-size,32px)';
+    scCountLabel.style.color = 'var(--count-color,#00F2EA)';
+    scCountLabel.style.textShadow = 'var(--count-shadow)';
+  }
+
+  // 파티클
+  spawnParticles();
+
+  card.classList.remove('hide');
+  card.classList.add('visible');
+
+  clearTimeout(hideTimer);
+  if(SHOW_MS > 0){
+    hideTimer = setTimeout(()=>{ card.classList.remove('visible'); card.classList.add('hide'); }, SHOW_MS);
+  }
+}
+
+// ── 파티클 ───────────────────────────────────────────────────────────────
+function spawnParticles(){
+  const colors = ['var(--nick-color)','var(--gift-color)','var(--count-color)','#FF0050','#FFD700'];
+  const rect = modeCard.getBoundingClientRect();
+  const cx = rect.left + rect.width/2;
+  const cy = rect.top  + rect.height/2;
+  for(let i=0;i<12;i++){
+    const p = document.createElement('div');
+    p.className = 'particle';
+    const angle = (Math.PI*2*i/12) + Math.random()*0.5;
+    const dist = 60 + Math.random()*80;
+    p.style.background = colors[Math.floor(Math.random()*colors.length)];
+    p.style.left = cx+'px'; p.style.top = cy+'px';
+    p.style.setProperty('--px', Math.cos(angle)*dist+'px');
+    p.style.setProperty('--py', Math.sin(angle)*dist+'px');
+    document.body.appendChild(p);
+    setTimeout(()=>p.remove(), 1100);
+  }
+}
+
+// ── 카운터 업데이트 ───────────────────────────────────────────────────────
+function updateCounter(){
+  const val = COUNTER_TYPE === 'diamonds' ? diamondCount : giftCount;
+  counterNum.textContent = val.toLocaleString('ko-KR');
+  counterNum.classList.remove('bump');
+  void counterNum.offsetWidth;
+  counterNum.classList.add('bump');
+  setTimeout(()=>counterNum.classList.remove('bump'), 400);
+}
+
+// ── 이벤트 처리 ───────────────────────────────────────────────────────────
+function handleEvent(ev){
+  if(ev.type !== 'gift') return;
+  const nick = ev.user?.nickname || ev.user?.uniqueId || '익명';
+  const pic  = ev.user?.profilePictureUrl || '';
+  const name = ev.giftName || '선물';
+  const cnt  = ev.repeatCount || 1;
+  const dia  = (ev.diamondCount || 0) * cnt;
+  const emoji = getEmoji(name);
+
+  if(MIN_DIAMONDS > 0 && dia < MIN_DIAMONDS) return;
+
+  if(MODE === 'top-gift'){
+    modeCard.style.display = 'flex';
+    if(!topGift || dia > topGift.totalDiamonds){
+      topGift = { nick, pic, giftName: name, totalDiamonds: dia, emoji };
+      showCard(modeCard, { nick, pic, giftName: name, count: dia, emoji });
+    }
+  } else if(MODE === 'top-streak'){
+    modeCard.style.display = 'flex';
+    if(!topStreak || cnt > topStreak.streak){
+      topStreak = { nick, pic, giftName: name, streak: cnt, emoji };
+      showCard(modeCard, { nick, pic, giftName: name, count: cnt, emoji });
+    }
+  } else if(MODE === 'gift-counter'){
+    modeCounter.style.display = 'flex';
+    modeCounter.classList.remove('hide');
+    modeCounter.classList.add('visible');
+    giftCount++;
+    diamondCount += dia;
+    updateCounter();
+    document.getElementById('sc-counter-label').textContent = COUNTER_TYPE === 'diamonds' ? '💎 DIAMONDS' : '🎁 GIFTS';
+  }
+}
+
+// ── 초기 표시 ─────────────────────────────────────────────────────────────
+if(MODE === 'gift-counter'){
+  modeCounter.style.display = 'flex';
+  modeCounter.classList.add('visible');
+  document.getElementById('sc-counter-label').textContent = COUNTER_TYPE === 'diamonds' ? '💎 DIAMONDS' : '🎁 GIFTS';
+}
+
+// ── WS ───────────────────────────────────────────────────────────────────
+const _tb=document.getElementById('_tb'),_td=document.getElementById('_td');
+let _ht;
+function _setConn(ok){_td.classList.toggle('_on',ok);_tb.classList.remove('_h');clearTimeout(_ht);if(ok)_ht=setTimeout(()=>_tb.classList.add('_h'),5000);}
+
+const isLocal=location.hostname==='localhost'||location.hostname==='127.0.0.1';
+let pingTimer;
+function connect(){
+  let ws;
+  if(isLocal){
+    try{ws=new WebSocket(`ws://${location.hostname}:18182`);}catch{setTimeout(connect,3000);return;}
+  }else{
+    if(!room){setTimeout(connect,3000);return;}
+    try{ws=new WebSocket(`${WORKER}/overlay/rooms/${room}/ws`);}catch{setTimeout(connect,3000);return;}
+  }
+  ws.onopen=()=>{_setConn(true);clearInterval(pingTimer);pingTimer=setInterval(()=>{if(ws.readyState===1)ws.send('{"type":"ping"}')},25000);};
+  ws.onmessage=e=>{try{const d=JSON.parse(e.data);if(d.type==='events'){d.events.forEach(handleEvent);}else{handleEvent(d);}}catch{}};
+  ws.onclose=()=>{_setConn(false);clearInterval(pingTimer);setTimeout(connect,3000)};
+  ws.onerror=()=>ws.close();
+}
+connect();
+
+window.addEventListener('message',function(e){
+  try{const m=typeof e.data==='string'?JSON.parse(e.data):e.data;if(m&&m.type)handleEvent(m);}catch{}
+});
+</script>
+</body>
+</html>

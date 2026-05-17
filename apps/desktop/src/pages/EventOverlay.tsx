@@ -61,11 +61,23 @@ const RECOMMENDED_SIZE: Record<string, string> = {
   "timer":        "500 × 200",
   "translation":  "1920 × 180",
   "menu-board":   "900 × 400",
-  "dbmeter":      "280 × 600",
-  "video":        "900 × 600",
+  "dbmeter":        "280 × 600",
+  "video":          "900 × 600",
+  "gift-showcase":  "700 × 300",
 };
 
 const OVERLAYS: OverlayCard[] = [
+  {
+    id: "gift-showcase",
+    name: "🏆 선물 쇼케이스",
+    description: "최고 선물 / 최고 연속 / 선물 카운터. 닉네임·선물명·수량 텍스트 완전 커스터마이즈.",
+    path: "/overlay/gift-showcase",
+    tags: ["선물"],
+    testActions: [
+      { label: "최고 선물 테스트", color: "#FFD700", send: { type: "gift", giftName: "왕관", repeatCount: 1, diamondCount: 500, user: { nickname: "테스트유저", uniqueId: "tester", profilePictureUrl: "" } } },
+      { label: "연속 테스트 ×10", color: "#FF0050", send: { type: "gift", giftName: "장미", repeatCount: 10, diamondCount: 1, user: { nickname: "스트리커", uniqueId: "streaker", profilePictureUrl: "" } } },
+    ],
+  },
   {
     id: "slot-machine",
     name: "🎰 벌칙머신",
@@ -204,6 +216,7 @@ export function EventOverlay(): React.ReactElement {
     "chat": "채팅", "gift": "선물", "marquee": "자막 롤",
     "fireworks": "불꽃", "translation": "번역 자막",
     "menu-board": "메뉴판", "timer": "타이머", "video": "영상",
+    "gift-showcase": "선물 쇼케이스",
   };
 
   function getBaseCloudUrl(card: OverlayCard): string {
@@ -246,6 +259,39 @@ export function EventOverlay(): React.ReactElement {
       const qs = p.toString();
       return qs ? `${base}&${qs}` : base;
     }
+    if (card.id === "gift-showcase") {
+      const p = new URLSearchParams();
+      const mode = String(config.gsMode ?? "top-gift");
+      const minD = Number(config.gsMinDiamonds ?? 0);
+      const showMs = Number(config.gsShowMs ?? 0);
+      const ct = String(config.gsCounterType ?? "gifts");
+      if (mode !== "top-gift") p.set("mode", mode);
+      if (minD > 0) p.set("minDiamonds", String(minD));
+      if (showMs > 0) p.set("showMs", String(showMs));
+      if (ct !== "gifts") p.set("counterType", ct);
+      const as = Number(config.gsAnimSpeed ?? 1);
+      if (as !== 1) p.set("animSpeed", String(as));
+      // nick
+      const nc=String(config.gsNickColor??"#ffffff"); if(nc!=="#ffffff") p.set("nickColor",nc);
+      const ns=Number(config.gsNickSize??24); if(ns!==24) p.set("nickSize",String(ns));
+      const nsh=Number(config.gsNickShadow??6); if(nsh!==6) p.set("nickShadow",String(nsh));
+      const nshc=String(config.gsNickShadowColor??"#000000"); if(nshc!=="#000000") p.set("nickShadowColor",nshc);
+      const nst=Number(config.gsNickStroke??0); if(nst>0){ p.set("nickStroke",String(nst)); p.set("nickStrokeColor",String(config.gsNickStrokeColor??"#000000")); }
+      // gift
+      const gc=String(config.gsGiftColor??"#FFD700"); if(gc!=="#FFD700") p.set("giftColor",gc);
+      const gs=Number(config.gsGiftSize??20); if(gs!==20) p.set("giftSize",String(gs));
+      const gsh=Number(config.gsGiftShadow??6); if(gsh!==6) p.set("giftShadow",String(gsh));
+      const gshc=String(config.gsGiftShadowColor??"#000000"); if(gshc!=="#000000") p.set("giftShadowColor",gshc);
+      const gst=Number(config.gsGiftStroke??0); if(gst>0){ p.set("giftStroke",String(gst)); p.set("giftStrokeColor",String(config.gsGiftStrokeColor??"#000000")); }
+      // count
+      const cc=String(config.gsCountColor??"#00F2EA"); if(cc!=="#00F2EA") p.set("countColor",cc);
+      const cs=Number(config.gsCountSize??32); if(cs!==32) p.set("countSize",String(cs));
+      const csh=Number(config.gsCountShadow??10); if(csh!==10) p.set("countShadow",String(csh));
+      const cshc=String(config.gsCountShadowColor??"#000000"); if(cshc!=="#000000") p.set("countShadowColor",cshc);
+      const cst=Number(config.gsCountStroke??0); if(cst>0){ p.set("countStroke",String(cst)); p.set("countStrokeColor",String(config.gsCountStrokeColor??"#000000")); }
+      const qs = p.toString();
+      return qs ? `${base}&${qs}` : base;
+    }
     const dc = DURATION_CONFIG[card.id];
     if (!dc) return base;
     const ms = Number(config[dc.key] ?? dc.default);
@@ -272,6 +318,12 @@ export function EventOverlay(): React.ReactElement {
 
   // 카드별 저장된 설정을 send 페이로드에 반영
   function buildSend(card: OverlayCard, action: TestAction): unknown {
+    if (card.id === "gift-showcase") {
+      const mode = String(config.gsMode ?? "top-gift");
+      const send = action.send as Record<string, unknown>;
+      if (mode === "top-streak") return { ...send, repeatCount: 10 };
+      return send;
+    }
     if (card.id === "slot-machine") {
       const itemsRaw = String(config.slotMachineItems ?? "");
       const title = String(config.slotMachineTitle ?? "");
@@ -447,6 +499,89 @@ export function EventOverlay(): React.ReactElement {
             <span style={{ fontSize: 10, color: "var(--text-dim)" }}>무한 반복 스크롤. URL 복사 후 Live Studio에 적용.</span>
           </>
         )}
+
+        {/* 선물 쇼케이스 설정 */}
+        {card.id === "gift-showcase" && (() => {
+          const row: React.CSSProperties = { display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" };
+          const lbl: React.CSSProperties = { fontSize: 11, color: "var(--text-muted)", flexShrink: 0, width: 64 };
+          const colorInput = (key: string, def: string): React.ReactElement => (
+            <input type="color" value={String(config[key] ?? def)}
+              onChange={(e) => setConfig(prev => ({ ...prev, [key]: e.target.value }))}
+              onBlur={(e) => void saveSetting(key, e.target.value)}
+              style={{ width: 40, height: 28, border: "none", background: "none", cursor: "pointer", padding: 0 }} />
+          );
+          const numInput = (key: string, def: number, min: number, max: number, w = 70): React.ReactElement => (
+            <input type="number" min={min} max={max} step={1}
+              value={Number(config[key] ?? def)}
+              onChange={(e) => setConfig(prev => ({ ...prev, [key]: Number(e.target.value) }))}
+              onBlur={(e) => void saveSetting(key, Number(e.target.value))}
+              style={{ ...baseInput, width: w }} />
+          );
+          return (
+            <>
+              {/* 모드 */}
+              <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+                <label style={{ fontSize: 11, color: "var(--text-muted)" }}>모드</label>
+                <select value={String(config.gsMode ?? "top-gift")}
+                  onChange={(e) => { setConfig(prev => ({ ...prev, gsMode: e.target.value })); void saveSetting("gsMode", e.target.value); }}
+                  style={{ ...baseInput, cursor: "pointer" }}>
+                  <option value="top-gift">🏆 최고 선물 (다이아 기준)</option>
+                  <option value="top-streak">🔥 최고 연속 (콤보 기준)</option>
+                  <option value="gift-counter">📊 선물 카운터</option>
+                </select>
+              </div>
+              {/* 카운터 유형 (카운터 모드만) */}
+              {String(config.gsMode ?? "top-gift") === "gift-counter" && (
+                <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+                  <label style={{ fontSize: 11, color: "var(--text-muted)" }}>카운터 유형</label>
+                  <select value={String(config.gsCounterType ?? "gifts")}
+                    onChange={(e) => { setConfig(prev => ({ ...prev, gsCounterType: e.target.value })); void saveSetting("gsCounterType", e.target.value); }}
+                    style={{ ...baseInput, cursor: "pointer" }}>
+                    <option value="gifts">🎁 선물 수</option>
+                    <option value="diamonds">💎 다이아 합계</option>
+                  </select>
+                </div>
+              )}
+              {/* 필터/표시 */}
+              <div style={row}>
+                <span style={lbl}>최소 다이아</span>{numInput("gsMinDiamonds", 0, 0, 10000, 80)}
+                <span style={{ fontSize: 11, color: "var(--text-muted)" }}>💎 이상만</span>
+              </div>
+              <div style={row}>
+                <span style={lbl}>표시 시간</span>{numInput("gsShowMs", 0, 0, 60000, 80)}
+                <span style={{ fontSize: 11, color: "var(--text-muted)" }}>ms (0=항상)</span>
+              </div>
+              {/* 애니메이션 속도 */}
+              <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+                <label style={{ fontSize: 11, color: "var(--text-muted)" }}>애니메이션 속도 {Number(config.gsAnimSpeed ?? 1).toFixed(1)}×</label>
+                <input type="range" min={0.3} max={3} step={0.1}
+                  value={Number(config.gsAnimSpeed ?? 1)}
+                  onChange={(e) => { setConfig(prev => ({ ...prev, gsAnimSpeed: Number(e.target.value) })); void saveSetting("gsAnimSpeed", Number(e.target.value)); }}
+                  style={{ width: "100%" }} />
+              </div>
+              {/* 텍스트 스타일 공통 행 */}
+              {([
+                ["닉네임",   "gsNick",   "#ffffff", 24, 6],
+                ["선물 이름","gsGift",   "#FFD700", 20, 6],
+                ["수량/다이아","gsCount","#00F2EA", 32, 10],
+              ] as [string, string, string, number, number][]).map(([label, key, defColor, defSize, defShadow]) => (
+                <div key={key} style={{ display: "flex", flexDirection: "column", gap: 6, padding: "8px 0", borderTop: "1px solid var(--border)" }}>
+                  <span style={{ fontSize: 11, fontWeight: 700, color: "var(--text-muted)" }}>{label}</span>
+                  <div style={row}>
+                    <span style={lbl}>색상</span>{colorInput(key+"Color", defColor)}
+                    <span style={lbl}>크기</span>{numInput(key+"Size", defSize, 8, 120, 65)}<span style={{ fontSize: 10, color: "var(--text-muted)" }}>px</span>
+                  </div>
+                  <div style={row}>
+                    <span style={lbl}>그림자</span>{numInput(key+"Shadow", defShadow, 0, 30, 55)}<span style={{ fontSize: 10, color: "var(--text-muted)" }}>blur</span>
+                    {colorInput(key+"ShadowColor", "#000000")}
+                    <span style={lbl}>외곽선</span>{numInput(key+"Stroke", 0, 0, 10, 50)}<span style={{ fontSize: 10, color: "var(--text-muted)" }}>px</span>
+                    {colorInput(key+"StrokeColor", "#000000")}
+                  </div>
+                </div>
+              ))}
+            </>
+          );
+        })()}
 
         {/* 슬롯머신 설정 */}
         {card.id === "slot-machine" && (

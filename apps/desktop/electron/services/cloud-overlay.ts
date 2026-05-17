@@ -51,6 +51,7 @@ class CloudOverlayService {
       "메뉴판":    `${base}/menu-board?room=${key}`,
       "타이머":    `${base}/timer?room=${key}`,
       "벌칙머신":  `${base}/slot-machine?room=${key}`,
+      "선물 쇼케이스": `${base}/gift-showcase?room=${key}`,
     };
   }
 
