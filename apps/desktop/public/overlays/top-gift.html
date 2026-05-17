@@ -396,7 +396,7 @@
       nameEl.textContent  = d.name;
       coinsEl.textContent = formatCoins(d.coins);
       applyVars(d);
-      inner.style.transform = 'scale(1)';
+      inner.style.transform = '';
     }
 
     // ── 오버레이 표시 (새 TOP GIFT 수신 시 팝 애니메이션) ────────────────────
@@ -417,10 +417,10 @@
 
       // CSS transition으로 팝 효과 — animation 사용 안 함 (opacity 절대 불변)
       inner.style.transition = 'none';
-      inner.style.transform  = 'scale(0.82)';
+      inner.style.transform  = 'scale(calc(var(--topgift-scale) * 0.82))';
       void inner.offsetWidth; // reflow
       inner.style.transition = 'transform 0.55s cubic-bezier(0.34,1.56,0.64,1)';
-      inner.style.transform  = 'scale(1)';
+      inner.style.transform  = '';
     };
 
     // ── 초기화 — 즉시 표시 ───────────────────────────────────────────────────
@@ -430,7 +430,7 @@
     // 안전망: transform 고정 확인
     setInterval(() => {
       if (!inner.style.transform || inner.style.transform === 'scale(0)') {
-        inner.style.transform = 'scale(1)';
+        inner.style.transform = '';
       }
     }, 2000);
 
