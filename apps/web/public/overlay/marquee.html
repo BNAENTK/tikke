@@ -8,9 +8,17 @@
 html,body{background:transparent;overflow:hidden;width:100%;height:100%;font-family:'Segoe UI',sans-serif}
 #_tb{position:fixed;bottom:6px;right:6px;display:flex;align-items:center;gap:4px;background:rgba(0,0,0,0.55);border:1px solid rgba(255,255,255,0.1);border-radius:99px;padding:3px 8px 3px 6px;font-family:sans-serif;font-size:9px;font-weight:700;color:rgba(255,255,255,0.55);pointer-events:none;transition:opacity 0.5s}
 #_tb._h{opacity:0}#_td{width:6px;height:6px;border-radius:50%;background:#FF0050;flex-shrink:0;transition:background 0.3s}#_td._on{background:#34D399}
-#marquee-wrap{position:fixed;bottom:0;left:0;right:0;overflow:hidden;height:48px;display:flex;align-items:center}
+#marquee-wrap{position:fixed;bottom:0;left:0;right:0;overflow:hidden;height:var(--mq-height,48px);display:flex;align-items:center}
 #marquee-track{display:flex;white-space:nowrap;will-change:transform}
-.marquee-item{font-size:20px;font-weight:700;color:#fff;text-shadow:0 1px 4px rgba(0,0,0,.8);padding:0 60px;font-family:var(--mq-font,'Segoe UI',sans-serif)}
+.marquee-item{
+  font-size:var(--mq-size,20px);
+  font-weight:700;
+  color:var(--mq-color,#fff);
+  text-shadow:var(--mq-shadow,0 1px 4px rgba(0,0,0,.8));
+  -webkit-text-stroke:var(--mq-stroke,0px transparent);
+  padding:0 60px;
+  font-family:var(--mq-font,'Segoe UI',sans-serif);
+}
 </style>
 </head>
 <body>
@@ -19,14 +27,31 @@ html,body{background:transparent;overflow:hidden;width:100%;height:100%;font-fam
 <script>
 const params=new URLSearchParams(location.search);
 const room=params.get('room')||'';
-const speed=parseInt(params.get('speed')||'80',10);
+let speed=parseFloat(params.get('speed')||'80');
 const defaultDuration=parseInt(params.get('duration')||'0',10);
 const loop=defaultDuration<=0;
 const WORKER='wss://tikke-worker.tikke.workers.dev';
 
-// 폰트 적용
-const fontParam=params.get('font');
-if(fontParam)document.documentElement.style.setProperty('--mq-font',fontParam);
+const R=document.documentElement;
+
+function applyStyle(p){
+  if(p.font)R.style.setProperty('--mq-font',p.font);
+  if(p.fontSize){const s=parseInt(p.fontSize);R.style.setProperty('--mq-size',s+'px');R.style.setProperty('--mq-height',Math.max(s*2.4,48)+'px');}
+  if(p.color)R.style.setProperty('--mq-color',p.color);
+  if(p.shadow!==undefined)R.style.setProperty('--mq-shadow',p.shadow||'none');
+  if(p.stroke!==undefined)R.style.setProperty('--mq-stroke',p.stroke||'0px transparent');
+  if(p.speed!==undefined)speed=parseFloat(p.speed)||80;
+}
+
+// URL 파라미터 초기 적용
+applyStyle({
+  font:params.get('font'),
+  fontSize:params.get('fontSize'),
+  color:params.get('color'),
+  shadow:params.get('shadow'),
+  stroke:params.get('stroke'),
+  speed:params.get('speed'),
+});
 
 const track=document.getElementById('marquee-track');
 let anim,texts=[];
@@ -49,7 +74,7 @@ function connect(){
 
 function handleEvent(ev){
   if(ev.type==='marquee'&&ev.text){
-    if(ev.font)document.documentElement.style.setProperty('--mq-font',ev.font);
+    if(ev.style)applyStyle(ev.style);
     addText(ev.text,ev.durationMs);
   }else if(ev.type==='chat'){addText(`${ev.user?.nickname||'익명'}: ${ev.message||''}`)}
 }

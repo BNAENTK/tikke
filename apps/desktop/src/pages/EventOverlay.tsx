@@ -204,13 +204,35 @@ export function EventOverlay(): React.ReactElement {
     return Object.keys(cloudUrls).length === 0 ? "로딩 중..." : "URL 없음";
   }
 
+  function buildShadowCss(preset: string, color: string): string {
+    if (preset === "none") return "none";
+    if (preset === "glow") return `0 0 8px ${color}, 0 0 20px ${color}`;
+    if (preset === "heavy") return `0 0 0 2px ${color}, 0 2px 4px ${color}`;
+    return `0 1px 4px ${color}, 0 2px 6px rgba(0,0,0,.6)`;
+  }
+
   function cloudUrl(card: OverlayCard): string {
     const base = getBaseCloudUrl(card);
     if (base === "로딩 중..." || base === "URL 없음") return base;
     if (card.id === "marquee") {
+      const p = new URLSearchParams();
       const font = String(config.marqueeFont ?? "").trim();
-      if (font) return `${base}&font=${encodeURIComponent(font)}`;
-      return base;
+      const fontSize = Number(config.marqueeFontSize ?? 20);
+      const speed = Number(config.marqueeSpeed ?? 80);
+      const color = String(config.marqueeColor ?? "#ffffff");
+      const shadowPreset = String(config.marqueeShadowPreset ?? "basic");
+      const shadowColor = String(config.marqueeShadowColor ?? "#000000");
+      const strokeWidth = Number(config.marqueeStrokeWidth ?? 0);
+      const strokeColor = String(config.marqueeStrokeColor ?? "#000000");
+      if (font) p.set("font", font);
+      if (fontSize !== 20) p.set("fontSize", String(fontSize));
+      if (speed !== 80) p.set("speed", String(speed));
+      if (color !== "#ffffff") p.set("color", color);
+      const shadow = buildShadowCss(shadowPreset, shadowColor);
+      if (shadow && shadow !== "0 1px 4px rgba(0,0,0,.8)") p.set("shadow", shadow);
+      if (strokeWidth > 0) p.set("stroke", `${strokeWidth}px ${strokeColor}`);
+      const qs = p.toString();
+      return qs ? `${base}&${qs}` : base;
     }
     const dc = DURATION_CONFIG[card.id];
     if (!dc) return base;
@@ -250,10 +272,18 @@ export function EventOverlay(): React.ReactElement {
     }
     if (card.id === "marquee") {
       const text = String(config.marqueeText ?? "").trim();
-      const font = String(config.marqueeFont ?? "");
-      const extra: Record<string, unknown> = { durationMs: 0 };
+      const shadowPreset = String(config.marqueeShadowPreset ?? "basic");
+      const shadowColor = String(config.marqueeShadowColor ?? "#000000");
+      const strokeWidth = Number(config.marqueeStrokeWidth ?? 0);
+      const style: Record<string, unknown> = {};
+      const font = String(config.marqueeFont ?? ""); if (font) style.font = font;
+      const fontSize = Number(config.marqueeFontSize ?? 20); if (fontSize !== 20) style.fontSize = fontSize;
+      const speed = Number(config.marqueeSpeed ?? 80); if (speed !== 80) style.speed = speed;
+      const color = String(config.marqueeColor ?? "#ffffff"); if (color !== "#ffffff") style.color = color;
+      const shadow = buildShadowCss(shadowPreset, shadowColor); style.shadow = shadow;
+      if (strokeWidth > 0) style.stroke = `${strokeWidth}px ${String(config.marqueeStrokeColor ?? "#000000")}`;
+      const extra: Record<string, unknown> = { durationMs: 0, style };
       if (text) extra.text = text;
-      if (font) extra.font = font;
       return { ...(action.send as object), ...extra };
     }
     return action.send;
@@ -317,31 +347,92 @@ export function EventOverlay(): React.ReactElement {
         {/* 자막 롤 설정 */}
         {card.id === "marquee" && (
           <>
+            {/* 텍스트 */}
             <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
               <label style={{ fontSize: 11, color: "var(--text-muted)" }}>자막 텍스트</label>
-              <input
-                type="text"
-                value={String(config.marqueeText ?? "")}
+              <input type="text" value={String(config.marqueeText ?? "")}
                 onChange={(e) => setConfig(prev => ({ ...prev, marqueeText: e.target.value }))}
                 onBlur={(e) => void saveSetting("marqueeText", e.target.value)}
-                style={baseInput}
-                placeholder="표시할 자막 내용을 입력하세요"
-              />
+                style={baseInput} placeholder="표시할 자막 내용을 입력하세요" />
               {savedKey === "marqueeText" && <span style={{ fontSize: 11, color: "#34D399" }}>✓ 저장됨</span>}
             </div>
-            <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-              <label style={{ fontSize: 11, color: "var(--text-muted)" }}>폰트</label>
-              <select
-                value={String(config.marqueeFont ?? "")}
-                onChange={(e) => { setConfig(prev => ({ ...prev, marqueeFont: e.target.value })); void saveSetting("marqueeFont", e.target.value); }}
-                style={{ ...baseInput, cursor: "pointer" }}
-              >
-                {MARQUEE_FONTS.map(f => (
-                  <option key={f.value} value={f.value}>{f.label}</option>
-                ))}
-              </select>
+            {/* 폰트 + 크기 */}
+            <div style={{ display: "flex", gap: 8 }}>
+              <div style={{ flex: 1, display: "flex", flexDirection: "column", gap: 4 }}>
+                <label style={{ fontSize: 11, color: "var(--text-muted)" }}>폰트</label>
+                <select value={String(config.marqueeFont ?? "")}
+                  onChange={(e) => { setConfig(prev => ({ ...prev, marqueeFont: e.target.value })); void saveSetting("marqueeFont", e.target.value); }}
+                  style={{ ...baseInput, cursor: "pointer" }}>
+                  {MARQUEE_FONTS.map(f => <option key={f.value} value={f.value}>{f.label}</option>)}
+                </select>
+              </div>
+              <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+                <label style={{ fontSize: 11, color: "var(--text-muted)" }}>크기(px)</label>
+                <input type="number" min={10} max={120} step={2}
+                  value={Number(config.marqueeFontSize ?? 20)}
+                  onChange={(e) => setConfig(prev => ({ ...prev, marqueeFontSize: Number(e.target.value) }))}
+                  onBlur={(e) => void saveSetting("marqueeFontSize", Number(e.target.value))}
+                  style={{ ...baseInput, width: 70 }} />
+              </div>
             </div>
-            <span style={{ fontSize: 10, color: "var(--text-dim)" }}>자막은 무한 반복 스크롤됩니다. URL 복사 후 Live Studio에 적용하세요.</span>
+            {/* 속도 + 색상 */}
+            <div style={{ display: "flex", gap: 8, alignItems: "flex-end" }}>
+              <div style={{ flex: 1, display: "flex", flexDirection: "column", gap: 4 }}>
+                <label style={{ fontSize: 11, color: "var(--text-muted)" }}>속도 (높을수록 빠름)</label>
+                <input type="range" min={20} max={300} step={10}
+                  value={Number(config.marqueeSpeed ?? 80)}
+                  onChange={(e) => { setConfig(prev => ({ ...prev, marqueeSpeed: Number(e.target.value) })); void saveSetting("marqueeSpeed", Number(e.target.value)); }}
+                  style={{ width: "100%" }} />
+                <span style={{ fontSize: 10, color: "var(--text-muted)" }}>{Number(config.marqueeSpeed ?? 80)}</span>
+              </div>
+              <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+                <label style={{ fontSize: 11, color: "var(--text-muted)" }}>텍스트 색상</label>
+                <input type="color" value={String(config.marqueeColor ?? "#ffffff")}
+                  onChange={(e) => setConfig(prev => ({ ...prev, marqueeColor: e.target.value }))}
+                  onBlur={(e) => void saveSetting("marqueeColor", e.target.value)}
+                  style={{ width: 48, height: 32, border: "none", background: "none", cursor: "pointer", padding: 0 }} />
+              </div>
+            </div>
+            {/* 그림자 */}
+            <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+              <label style={{ fontSize: 11, color: "var(--text-muted)" }}>그림자</label>
+              <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+                <select value={String(config.marqueeShadowPreset ?? "basic")}
+                  onChange={(e) => { setConfig(prev => ({ ...prev, marqueeShadowPreset: e.target.value })); void saveSetting("marqueeShadowPreset", e.target.value); }}
+                  style={{ ...baseInput, flex: 1, cursor: "pointer" }}>
+                  <option value="none">없음</option>
+                  <option value="basic">기본 (검정 드롭섀도)</option>
+                  <option value="glow">글로우</option>
+                  <option value="heavy">진한 윤곽</option>
+                </select>
+                <div style={{ display: "flex", flexDirection: "column", gap: 2, alignItems: "center" }}>
+                  <label style={{ fontSize: 10, color: "var(--text-muted)" }}>그림자색</label>
+                  <input type="color" value={String(config.marqueeShadowColor ?? "#000000")}
+                    onChange={(e) => setConfig(prev => ({ ...prev, marqueeShadowColor: e.target.value }))}
+                    onBlur={(e) => void saveSetting("marqueeShadowColor", e.target.value)}
+                    style={{ width: 40, height: 28, border: "none", background: "none", cursor: "pointer", padding: 0 }} />
+                </div>
+              </div>
+            </div>
+            {/* 외곽선 */}
+            <div style={{ display: "flex", gap: 8, alignItems: "flex-end" }}>
+              <div style={{ flex: 1, display: "flex", flexDirection: "column", gap: 4 }}>
+                <label style={{ fontSize: 11, color: "var(--text-muted)" }}>외곽선 두께(px)</label>
+                <input type="number" min={0} max={10} step={1}
+                  value={Number(config.marqueeStrokeWidth ?? 0)}
+                  onChange={(e) => setConfig(prev => ({ ...prev, marqueeStrokeWidth: Number(e.target.value) }))}
+                  onBlur={(e) => void saveSetting("marqueeStrokeWidth", Number(e.target.value))}
+                  style={{ ...baseInput }} />
+              </div>
+              <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+                <label style={{ fontSize: 11, color: "var(--text-muted)" }}>외곽선 색상</label>
+                <input type="color" value={String(config.marqueeStrokeColor ?? "#000000")}
+                  onChange={(e) => setConfig(prev => ({ ...prev, marqueeStrokeColor: e.target.value }))}
+                  onBlur={(e) => void saveSetting("marqueeStrokeColor", e.target.value)}
+                  style={{ width: 48, height: 32, border: "none", background: "none", cursor: "pointer", padding: 0 }} />
+              </div>
+            </div>
+            <span style={{ fontSize: 10, color: "var(--text-dim)" }}>무한 반복 스크롤. URL 복사 후 Live Studio에 적용.</span>
           </>
         )}
 
