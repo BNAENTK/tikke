@@ -78,6 +78,7 @@
       letter-spacing: 6px;
       line-height: 1;
       white-space: nowrap;
+      width: max-content;
       background: linear-gradient(180deg,
         #ffffff    0%,
         var(--topgift-primary)  50%,
@@ -179,10 +180,9 @@
 
     /* ── 등장/퇴장 ── */
     @keyframes enterPop {
-      0%   { transform: scale(var(--topgift-scale,.3) * .3); opacity: 0; }
-      0%   { opacity: 0; transform: scale(calc(var(--topgift-scale) * 0.70)); }
-      60%  { opacity: 1; transform: scale(calc(var(--topgift-scale) * 1.08)); }
-      100% { opacity: 1; transform: scale(var(--topgift-scale)); }
+      0%   { opacity: 0; transform: scale(0.70); }
+      60%  { opacity: 1; transform: scale(1.08); }
+      100% { opacity: 1; transform: scale(1); }
     }
     @keyframes enterSlide {
       0%   { opacity: 0; transform: scale(var(--topgift-scale)) translateY(80px); }
