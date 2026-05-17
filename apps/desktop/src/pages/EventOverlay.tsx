@@ -1,6 +1,7 @@
 // 이벤트 오버레이 갤러리 — 미리보기 + URL 복사 + 테스트 + 설정
 import React, { useState, useEffect, useRef, useCallback } from "react";
 import { LATIN_FONTS, KOREAN_FONTS, buildFontFamily, buildGoogleFontsUrl, FONT_PREVIEW_TEXT } from "../config/fonts";
+import { FontSelect } from "../components/FontSelect";
 
 type TikkeWindow = {
   tikke?: {
@@ -885,17 +886,13 @@ function FontPickerSection({
       <div style={{ display: "flex", gap: 8 }}>
         <div style={{ flex: 1, display: "flex", flexDirection: "column", gap: 3 }}>
           <span style={{ fontSize: 10, color: "var(--text-dim)" }}>영어 폰트</span>
-          <select value={latin} style={sel}
-            onChange={(e) => { setConfig(p => ({ ...p, [latinKey]: e.target.value })); void saveSetting(latinKey, e.target.value); }}>
-            {LATIN_FONTS.map(f => <option key={f.value} value={f.value}>{f.label}</option>)}
-          </select>
+          <FontSelect value={latin} entries={LATIN_FONTS}
+            onChange={(v) => { setConfig(p => ({ ...p, [latinKey]: v })); void saveSetting(latinKey, v); }} />
         </div>
         <div style={{ flex: 1, display: "flex", flexDirection: "column", gap: 3 }}>
           <span style={{ fontSize: 10, color: "var(--text-dim)" }}>한글 fallback</span>
-          <select value={korean} style={sel}
-            onChange={(e) => { setConfig(p => ({ ...p, [koreanKey]: e.target.value })); void saveSetting(koreanKey, e.target.value); }}>
-            {KOREAN_FONTS.map(f => <option key={f.value} value={f.value}>{f.label}</option>)}
-          </select>
+          <FontSelect value={korean} entries={KOREAN_FONTS}
+            onChange={(v) => { setConfig(p => ({ ...p, [koreanKey]: v })); void saveSetting(koreanKey, v); }} />
         </div>
       </div>
       {/* 미리보기 */}

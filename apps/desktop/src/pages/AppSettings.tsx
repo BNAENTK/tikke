@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from "react";
 import type { AppSettings } from "../../electron/services/settings";
 import { LATIN_FONTS, KOREAN_FONTS, buildFontFamily, buildGoogleFontsUrl, FONT_PREVIEW_TEXT } from "../config/fonts";
+import { FontSelect } from "../components/FontSelect";
 
 type TikkeWindow = {
   tikke?: {
@@ -267,15 +268,11 @@ function GlobalFontRow({ label, latinVal, koreanVal, onChangeLatin, onChangeKore
       <div style={{ display: "flex", gap: 8, marginBottom: 8 }}>
         <div style={{ flex: 1, display: "flex", flexDirection: "column", gap: 3 }}>
           <span style={{ fontSize: 10, color: "var(--text-dim)" }}>영어 폰트</span>
-          <select value={latinVal} style={sel} onChange={(e) => onChangeLatin(e.target.value)}>
-            {LATIN_FONTS.map(f => <option key={f.value} value={f.value}>{f.label}</option>)}
-          </select>
+          <FontSelect value={latinVal} entries={LATIN_FONTS} onChange={onChangeLatin} />
         </div>
         <div style={{ flex: 1, display: "flex", flexDirection: "column", gap: 3 }}>
           <span style={{ fontSize: 10, color: "var(--text-dim)" }}>한글 fallback</span>
-          <select value={koreanVal} style={sel} onChange={(e) => onChangeKorean(e.target.value)}>
-            {KOREAN_FONTS.map(f => <option key={f.value} value={f.value}>{f.label}</option>)}
-          </select>
+          <FontSelect value={koreanVal} entries={KOREAN_FONTS} onChange={onChangeKorean} />
         </div>
       </div>
       <div style={{ fontFamily, fontSize: 14, padding: "7px 10px", background: "rgba(0,0,0,0.2)", borderRadius: 6, color: "#fff", border: "1px solid rgba(255,255,255,0.06)" }}>

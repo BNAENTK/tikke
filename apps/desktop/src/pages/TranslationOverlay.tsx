@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { LATIN_FONTS, KOREAN_FONTS, buildFontFamily, buildGoogleFontsUrl, FONT_PREVIEW_TEXT } from "../config/fonts";
+import { FontSelect } from "../components/FontSelect";
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 import { useTranslationStore } from "../stores/translationStore";
 import { useTranslationEngine } from "../hooks/useTranslationEngine";
@@ -561,15 +562,13 @@ function TranslationFontPicker({ saveSetting }: { saveSetting: (k:string,v:unkno
       <div style={{ display: "flex", gap: 8 }}>
         <div style={{ flex: 1, display: "flex", flexDirection: "column", gap: 3 }}>
           <span style={{ fontSize: 10, color: "var(--text-dim)" }}>영어 폰트</span>
-          <select value={latin} style={sel} onChange={(e) => { setLatin(e.target.value); saveSetting("fontCaptionLatin", e.target.value); }}>
-            {LATIN_FONTS.map(f => <option key={f.value} value={f.value}>{f.label}</option>)}
-          </select>
+          <FontSelect value={latin} entries={LATIN_FONTS}
+            onChange={(v) => { setLatin(v); saveSetting("fontCaptionLatin", v); }} />
         </div>
         <div style={{ flex: 1, display: "flex", flexDirection: "column", gap: 3 }}>
           <span style={{ fontSize: 10, color: "var(--text-dim)" }}>한글 fallback</span>
-          <select value={korean} style={sel} onChange={(e) => { setKorean(e.target.value); saveSetting("fontCaptionKorean", e.target.value); }}>
-            {KOREAN_FONTS.map(f => <option key={f.value} value={f.value}>{f.label}</option>)}
-          </select>
+          <FontSelect value={korean} entries={KOREAN_FONTS}
+            onChange={(v) => { setKorean(v); saveSetting("fontCaptionKorean", v); }} />
         </div>
       </div>
       <div style={{ fontFamily, fontSize: 14, padding: "7px 10px", background: "rgba(0,0,0,0.25)", borderRadius: 6, color: "#fff", border: "1px solid rgba(255,255,255,0.06)" }}>
