@@ -59,6 +59,23 @@ const MARQUEE_FONTS = [
   { label: "나눔고딕", value: "'Nanum Gothic',sans-serif" },
 ];
 
+interface RouletteItem {
+  id: string;
+  name: string;
+  bgColor: string;
+  textColor: string;
+  weight: number;
+  trigger: string;
+}
+
+const DEFAULT_ROULETTE_ITEMS: RouletteItem[] = [
+  { id: "r1", name: "당첨 1", bgColor: "#FFD700", textColor: "#ffffff", weight: 10, trigger: "" },
+  { id: "r2", name: "당첨 2", bgColor: "#808080", textColor: "#ffffff", weight: 20, trigger: "" },
+  { id: "r3", name: "당첨 3", bgColor: "#cc7722", textColor: "#ffffff", weight: 30, trigger: "" },
+  { id: "r4", name: "꽝",     bgColor: "#FF4500", textColor: "#ffffff", weight: 30, trigger: "" },
+  { id: "r5", name: "한번 더", bgColor: "#4B9EFF", textColor: "#ffffff", weight: 10, trigger: "" },
+];
+
 // 미리보기 없이 카드만 표시할 오버레이
 const NO_PREVIEW = new Set(["chat", "translation", "menu-board", "timer"]);
 
@@ -77,6 +94,7 @@ const RECOMMENDED_SIZE: Record<string, string> = {
   "top-gift":       "600 × 700",
   "top-gift-card":  "400 × 700",
   "gift-jar":       "500 × 700",
+  "roulette":       "800 × 480",
 };
 
 const OVERLAYS: OverlayCard[] = [
@@ -204,6 +222,17 @@ const OVERLAYS: OverlayCard[] = [
       { label: "60초 카운트다운", color: "#FBBF24", send: { type: "timer_sync", payload: { mode: "countdown", targetMs: 60000, elapsedMs: 0, isRunning: true, color: "#00F2EA", fontSize: 80, bgOpacity: 0, bgColor: "#000000", align: "center", showMs: false } } },
     ],
   },
+  {
+    id: "roulette",
+    name: "🎡 세로 룰렛",
+    description: "세로 드럼 룰렛. 화이트/퍼플·블랙/네온 두 가지 테마. 항목·확률·트리거 설정 가능.",
+    path: "/overlay/roulette",
+    testQuery: "?theme=1&scale=0.5&test=1",
+    tags: ["게임", "인터랙티브"],
+    testActions: [
+      { label: "스핀", color: "#A78BFA", send: { type: "roulette" } },
+    ],
+  },
 ];
 
 const TAG_COLOR: Record<string, string> = {
@@ -258,6 +287,7 @@ export function EventOverlay(): React.ReactElement {
     "menu-board": "메뉴판", "timer": "타이머", "video": "영상",
     "top-gift": "TOP GIFT", "top-gift-card": "TOP GIFT 카드",
     "gift-jar": "선물담기",
+    "roulette": "세로 룰렛",
   };
 
   function getBaseCloudUrl(card: OverlayCard): string {
@@ -279,6 +309,10 @@ export function EventOverlay(): React.ReactElement {
   }
 
   function cloudUrl(card: OverlayCard): string {
+    if (card.id === "roulette") {
+      const theme = Number(config.rouletteTheme ?? 1);
+      return `http://localhost:${httpPort}/overlay/roulette?theme=${theme}`;
+    }
     const base = getBaseCloudUrl(card);
     if (base === "로딩 중..." || base === "URL 없음") return base;
     if (card.id === "marquee") {
@@ -376,6 +410,15 @@ export function EventOverlay(): React.ReactElement {
 
   // 카드별 저장된 설정을 send 페이로드에 반영
   function buildSend(card: OverlayCard, action: TestAction): unknown {
+    if (card.id === "roulette") {
+      let items: RouletteItem[] = DEFAULT_ROULETTE_ITEMS;
+      try { items = JSON.parse(String(config.rouletteItems ?? "null")) || DEFAULT_ROULETTE_ITEMS; } catch {}
+      const totalW = items.reduce((s, it) => s + it.weight, 0);
+      const r = Math.random() * totalW;
+      let cum = 0; let idx = 0;
+      for (let i = 0; i < items.length; i++) { cum += items[i].weight; if (r < cum) { idx = i; break; } }
+      return { ...(action.send as object), items: items.map(it => ({ ...it })), selectedIndex: idx, spinDuration: Number(config.rouletteSpinDuration ?? 4200) };
+    }
     if (card.id === "slot-machine") {
       const itemsRaw = String(config.slotMachineItems ?? "");
       const title = String(config.slotMachineTitle ?? "");
@@ -667,6 +710,162 @@ export function EventOverlay(): React.ReactElement {
           </>
         )}
 
+        {/* 세로 룰렛 설정 */}
+        {card.id === "roulette" && (() => {
+          let rItems: RouletteItem[] = DEFAULT_ROULETTE_ITEMS;
+          try { rItems = JSON.parse(String(config.rouletteItems ?? "null")) || DEFAULT_ROULETTE_ITEMS; } catch {}
+          const totalW = rItems.reduce((s, it) => s + it.weight, 0);
+
+          const saveItems = (next: RouletteItem[]) => {
+            const json = JSON.stringify(next);
+            setConfig(prev => ({ ...prev, rouletteItems: json }));
+            void saveSetting("rouletteItems", json);
+          };
+          const addItem = () => saveItems([...rItems, { id: `r${Date.now()}`, name: `항목 ${rItems.length + 1}`, bgColor: "#4B9EFF", textColor: "#ffffff", weight: 10, trigger: "" }]);
+          const removeItem = (id: string) => saveItems(rItems.filter(it => it.id !== id));
+          const updateItem = (id: string, field: keyof RouletteItem, value: unknown) =>
+            saveItems(rItems.map(it => it.id === id ? { ...it, [field]: value } : it));
+
+          const theme = Number(config.rouletteTheme ?? 1);
+          const localUrl = `http://localhost:${httpPort}/overlay/roulette?theme=${theme}`;
+
+          const rowGrid: React.CSSProperties = {
+            display: "grid",
+            gridTemplateColumns: "26px 1fr 30px 30px 96px 1fr",
+            gap: 4,
+            alignItems: "center",
+          };
+          const colorInput: React.CSSProperties = {
+            width: 28, height: 28, border: "none", background: "none",
+            cursor: "pointer", padding: 0, borderRadius: 4,
+          };
+          const btnDelete: React.CSSProperties = {
+            width: 22, height: 22, borderRadius: 4, border: "none",
+            background: "rgba(239,68,68,0.15)", color: "#EF4444",
+            cursor: "pointer", fontSize: 11, display: "flex",
+            alignItems: "center", justifyContent: "center",
+          };
+
+          return (
+            <>
+              {/* 이름 + URL 복사 */}
+              <div style={{ display: "flex", gap: 8 }}>
+                <div style={{ flex: 1, display: "flex", flexDirection: "column", gap: 4 }}>
+                  <label style={{ fontSize: 11, color: "var(--text-muted)" }}>룰렛 이름</label>
+                  <input type="text" value={String(config.rouletteName ?? "")}
+                    onChange={(e) => setConfig(prev => ({ ...prev, rouletteName: e.target.value }))}
+                    onBlur={(e) => void saveSetting("rouletteName", e.target.value)}
+                    style={baseInput} placeholder="룰렛 이름" />
+                </div>
+                <div style={{ flex: 2, display: "flex", flexDirection: "column", gap: 4 }}>
+                  <label style={{ fontSize: 11, color: "var(--text-muted)" }}>URL 복사</label>
+                  <button
+                    onClick={() => {
+                      const tikke = (window as unknown as TikkeWindow).tikke;
+                      void tikke?.clipboard?.write(localUrl).then(() => { setSavedKey("rouletteUrl"); setTimeout(() => setSavedKey(null), 1500); });
+                    }}
+                    style={{ ...urlInput as React.CSSProperties, cursor: "pointer", display: "flex", gap: 6, alignItems: "center", border: "1px solid var(--border)", borderRadius: 5, padding: "4px 10px" }}>
+                    🔗 {localUrl.replace(`http://localhost:${httpPort}`, "")}
+                    {savedKey === "rouletteUrl" && <span style={{ color: "#34D399", marginLeft: 4 }}>✓</span>}
+                  </button>
+                </div>
+              </div>
+
+              {/* 테마 + 회전시간 + 폰트 */}
+              <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "flex-end" }}>
+                <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+                  <label style={{ fontSize: 11, color: "var(--text-muted)" }}>테마</label>
+                  <select value={String(config.rouletteTheme ?? "1")}
+                    onChange={(e) => { setConfig(prev => ({ ...prev, rouletteTheme: Number(e.target.value) })); void saveSetting("rouletteTheme", Number(e.target.value)); }}
+                    style={{ ...baseInput, width: 150 }}>
+                    <option value="1">☁️ 화이트/퍼플</option>
+                    <option value="2">⚡ 블랙/네온옐로우</option>
+                  </select>
+                </div>
+                <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+                  <label style={{ fontSize: 11, color: "var(--text-muted)" }}>회전 시간(MS)</label>
+                  <input type="number" min={1000} max={15000} step={500}
+                    value={Number(config.rouletteSpinDuration ?? 4200)}
+                    onChange={(e) => setConfig(prev => ({ ...prev, rouletteSpinDuration: Number(e.target.value) }))}
+                    onBlur={(e) => void saveSetting("rouletteSpinDuration", Number(e.target.value))}
+                    style={{ ...baseInput, width: 110 }} />
+                </div>
+                <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+                  <label style={{ fontSize: 11, color: "var(--text-muted)" }}>항목 폰트(PX)</label>
+                  <input type="number" min={12} max={80} step={2}
+                    value={Number(config.rouletteFontSize ?? 40)}
+                    onChange={(e) => setConfig(prev => ({ ...prev, rouletteFontSize: Number(e.target.value) }))}
+                    onBlur={(e) => void saveSetting("rouletteFontSize", Number(e.target.value))}
+                    style={{ ...baseInput, width: 90 }} />
+                </div>
+              </div>
+
+              {/* 항목 관리 */}
+              <div style={{ borderTop: "1px solid var(--border)", paddingTop: 10 }}>
+                <div style={{ fontWeight: 700, fontSize: 12, color: "var(--text)", marginBottom: 8 }}>항목 관리</div>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 6 }}>
+                  <span style={{ fontSize: 11, color: "var(--text-muted)" }}>총 {rItems.length}개</span>
+                  <button onClick={addItem}
+                    style={{ padding: "5px 12px", fontSize: 11, fontWeight: 700, borderRadius: 6, cursor: "pointer", background: "rgba(96,165,250,0.15)", border: "1px solid rgba(96,165,250,0.4)", color: "#60A5FA" }}>
+                    + 항목 추가
+                  </button>
+                </div>
+
+                {/* 헤더 */}
+                <div style={{ ...rowGrid, paddingBottom: 4, borderBottom: "1px solid var(--border)", marginBottom: 4 }}>
+                  <span />
+                  <span style={{ fontSize: 10, color: "var(--text-dim)" }}>이름</span>
+                  <span style={{ fontSize: 10, color: "var(--text-dim)" }}>배경</span>
+                  <span style={{ fontSize: 10, color: "var(--text-dim)" }}>글자</span>
+                  <span style={{ fontSize: 10, color: "var(--text-dim)" }}>확률</span>
+                  <span style={{ fontSize: 10, color: "var(--text-dim)" }}>트리거</span>
+                </div>
+
+                {/* 아이템 행 */}
+                {rItems.map((item) => {
+                  const pct = totalW > 0 ? ((item.weight / totalW) * 100).toFixed(1) : "0.0";
+                  return (
+                    <div key={item.id} style={{ ...rowGrid, marginBottom: 4 }}>
+                      <button onClick={() => removeItem(item.id)} style={btnDelete}>🗑</button>
+                      <input type="text" value={item.name}
+                        onChange={(e) => updateItem(item.id, "name", e.target.value)}
+                        onBlur={() => saveItems(rItems)}
+                        style={{ ...baseInput, fontSize: 12 }} />
+                      <input type="color" value={item.bgColor}
+                        onChange={(e) => updateItem(item.id, "bgColor", e.target.value)}
+                        style={colorInput} />
+                      <input type="color" value={item.textColor}
+                        onChange={(e) => updateItem(item.id, "textColor", e.target.value)}
+                        style={colorInput} />
+                      <div style={{ display: "flex", alignItems: "center", gap: 3 }}>
+                        <input type="number" min={1} value={item.weight}
+                          onChange={(e) => updateItem(item.id, "weight", Math.max(1, Number(e.target.value)))}
+                          style={{ ...baseInput, width: 52, fontSize: 12 }} />
+                        <span style={{ fontSize: 10, color: "var(--text-dim)", whiteSpace: "nowrap" }}>({pct}%)</span>
+                      </div>
+                      <input type="text" value={item.trigger ?? ""}
+                        onChange={(e) => updateItem(item.id, "trigger", e.target.value)}
+                        onBlur={() => saveItems(rItems)}
+                        style={{ ...baseInput, fontSize: 12 }}
+                        placeholder="트리거" />
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* 미리보기 적용 */}
+              <button
+                onClick={() => {
+                  const msg = { type: "roulette-config", items: rItems.map(it => ({ ...it })), spinDuration: Number(config.rouletteSpinDuration ?? 4200), fontSize: Number(config.rouletteFontSize ?? 40) };
+                  iframeRefs.current[card.id]?.contentWindow?.postMessage(msg, "*");
+                }}
+                style={{ padding: "7px 16px", fontSize: 12, fontWeight: 700, borderRadius: 6, cursor: "pointer", background: "rgba(167,139,250,0.1)", border: "1px solid rgba(167,139,250,0.3)", color: "#A78BFA", alignSelf: "flex-start" }}>
+                ▷ 미리보기 적용
+              </button>
+            </>
+          );
+        })()}
+
         {/* 메뉴판 폰트 */}
         {card.id === "menu-board" && (
           <FontPickerSection
@@ -677,7 +876,7 @@ export function EventOverlay(): React.ReactElement {
         )}
 
         {/* 설정 없는 오버레이 */}
-        {!dc && card.id !== "slot-machine" && card.id !== "menu-board" && (
+        {!dc && card.id !== "slot-machine" && card.id !== "menu-board" && card.id !== "roulette" && card.id !== "gift-jar" && (
           <p style={{ fontSize: 12, color: "var(--text-muted)", margin: 0, lineHeight: 1.6 }}>
             {card.id === "translation" && "번역 자막 페이지에서 세부 설정을 변경할 수 있습니다."}
             {card.id === "menu-board" && "선물 브라우저 → 메뉴판 탭에서 설정합니다."}
