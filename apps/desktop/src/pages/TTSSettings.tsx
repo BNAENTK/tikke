@@ -934,8 +934,8 @@ export function TTSSettings(): React.ReactElement {
                           <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>음성</div>
                           <select value={mvpUser.edgeVoiceName || "ko-KR-SunHiNeural"} onChange={(e) => updateMvpUser(mvpUser.uniqueId, { edgeVoiceName: e.target.value })} style={{ ...inputStyle, width: "100%" }}>
                             {EDGE_VOICES.map((g) => (
-                              <optgroup key={g.group} label={g.group}>
-                                {g.voices.map((v) => <option key={v.value} value={v.value}>{v.label}</option>)}
+                              <optgroup key={g.group} label={g.group} style={{ color: g.group.includes("한글X") ? "#f87171" : "#4ade80" }}>
+                                {g.voices.map((v) => <option key={v.value} value={v.value} style={{ color: g.group.includes("한글X") ? "#f87171" : "#4ade80" }}>{v.label}</option>)}
                               </optgroup>
                             ))}
                           </select>
@@ -946,8 +946,8 @@ export function TTSSettings(): React.ReactElement {
                           <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>음성</div>
                           <select value={mvpUser.tiktokVoiceId || "kr_002"} onChange={(e) => updateMvpUser(mvpUser.uniqueId, { tiktokVoiceId: e.target.value })} style={{ ...inputStyle, width: "100%" }}>
                             {TIKTOK_VOICES.map((g) => (
-                              <optgroup key={g.group} label={g.group}>
-                                {g.voices.map((v) => <option key={v.value} value={v.value}>{v.label}</option>)}
+                              <optgroup key={g.group} label={g.group} style={{ color: g.group.includes("한글X") ? "#f87171" : "#4ade80" }}>
+                                {g.voices.map((v) => <option key={v.value} value={v.value} style={{ color: g.group.includes("한글X") || v.label.includes("한글X") ? "#f87171" : "#4ade80" }}>{v.label}</option>)}
                               </optgroup>
                             ))}
                           </select>
