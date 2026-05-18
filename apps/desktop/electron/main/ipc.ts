@@ -1211,11 +1211,14 @@ function openSupertoneLoginWindow(
 ): Promise<{ token?: string; error?: string }> {
   return new Promise((resolve) => {
     const win = new BrowserWindow({
-      width: 560,
-      height: 760,
+      width: 320,
+      height: 130,
       parent: parent ?? undefined,
       modal: true,
-      title: "Supertone Play 로그인",
+      title: "Supertone 로그인",
+      resizable: false,
+      minimizable: false,
+      maximizable: false,
       webPreferences: {
         nodeIntegration: false,
         contextIsolation: true,
@@ -1223,7 +1226,6 @@ function openSupertoneLoginWindow(
       },
     });
 
-    // Google OAuth 차단 우회: Electron User-Agent 제거
     win.webContents.setUserAgent(
       "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
     );
@@ -1262,7 +1264,16 @@ function openSupertoneLoginWindow(
       ).catch(() => {});
     });
 
-    win.loadURL("https://play.supertone.ai");
+    // 미니 로그인 버튼 페이지 → 버튼 클릭 시 실제 로그인 페이지로 이동
+    win.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(`<!DOCTYPE html><html><head><meta charset="UTF-8"><style>*{margin:0;padding:0;box-sizing:border-box}body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;background:#1a1a2e;display:flex;align-items:center;justify-content:center;height:100vh;gap:12px;flex-direction:column}p{color:rgba(255,255,255,0.55);font-size:12px}button{background:linear-gradient(135deg,#6c3fc7,#9b59e2);color:#fff;border:none;border-radius:8px;padding:10px 28px;font-size:14px;font-weight:700;cursor:pointer;letter-spacing:0.02em}button:hover{opacity:0.85}</style></head><body><p>Supertone Play</p><button onclick="location.href='https://play.supertone.ai'">로그인</button></body></html>`)}`);
+
+    // 로그인 후 play.supertone.ai 로드되면 창 크기 확대 (실제 로그인 폼 표시)
+    win.webContents.on("will-navigate", (_e, url) => {
+      if (url.startsWith("https://play.supertone.ai") || url.startsWith("https://auth.supertone.ai")) {
+        win.setSize(520, 720);
+        win.center();
+      }
+    });
 
     win.on("closed", () => {
       if (!resolved) resolve({ error: "로그인 창이 닫혔습니다." });
