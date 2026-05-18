@@ -229,6 +229,7 @@ contextBridge.exposeInMainWorld("tikke", {
       supertoneVoiceId?: string;
       supertoneStyle?: string;
       supertoneModel?: string;
+      supertoneLanguage?: string;
     }): Promise<{ audioBase64?: string; audioUrl?: string; useWebSpeech?: boolean; wsVoiceName?: string; rateApplied?: boolean; error?: string }> =>
       ipcRenderer.invoke("tikke:tts:synthesize", req),
   },

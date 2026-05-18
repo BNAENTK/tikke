@@ -793,6 +793,7 @@ interface SynthesizeRequest {
   supertoneVoiceId?: string;
   supertoneStyle?: string;
   supertoneModel?: string;
+  supertoneLanguage?: string;
 }
 
 async function synthesizeExternalTTS(req: unknown): Promise<{ audioBase64?: string; audioUrl?: string; error?: string }> {
@@ -1157,47 +1158,124 @@ function chunkText(text: string, maxLen: number): string[] {
 
 // ── Supertone TTS ─────────────────────────────────────────────────────────────
 
-async function synthesizeSupertone(r: SynthesizeRequest): Promise<{ audioBase64?: string; rateApplied?: boolean; error?: string }> {
-  // 렌더러에서 전달된 토큰 → 없으면 메인 프로세스 캐시 폴백
+// 프로젝트+라인 캐시 — 재사용으로 데이터 누적 방지
+let _supertoneProjectId: string | null = null;
+let _supertoneLineId: string | null = null;
+
+async function synthesizeSupertone(r: SynthesizeRequest): Promise<{ audioBase64?: string; error?: string }> {
   const token = r.supertoneToken?.trim() || _supertoneTokenCache || null;
   const voiceId = r.supertoneVoiceId?.trim();
-  if (!token) return { error: "Supertone 로그인이 필요합니다. TTS 설정에서 로그인하세요." };
-  if (!voiceId) return { error: "Supertone 음성을 선택해주세요." };
+  if (!token) return { error: "AI 음성 로그인이 필요합니다. TTS 설정에서 로그인하세요." };
+  if (!voiceId) return { error: "AI 음성을 선택해주세요." };
 
-  const body: Record<string, unknown> = {
-    voiceId,
-    text: r.text.slice(0, 500),
-    language: "ko",
-    model: r.supertoneModel || "sona_speech_1",
-  };
-  // UUID 형태(22자 이상 영숫자)는 잘못 저장된 값 — 전송 제외
+  const language = r.supertoneLanguage || "ko";
   const styleVal = r.supertoneStyle?.trim();
-  if (styleVal && styleVal.length <= 20) body.style = styleVal;
+  const style = styleVal && styleVal.length <= 20 ? styleVal : "Neutral";
+  const text = r.text.slice(0, 500);
+
+  const playH: Record<string, string> = {
+    "Content-Type": "application/json",
+    Authorization: `Bearer ${token}`,
+    "x-timezone": "Asia/Seoul",
+    "x-client-version": "2026-05-14_15:44:26_4023b2b",
+  };
 
   try {
-    const res = await fetch("https://play.voiceapi.net/voice/generate-preview-tts", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${token}`,
-        "x-timezone": "Asia/Seoul",
-        "x-client-version": "2026-05-14_15:44:26_4023b2b",
-      },
-      body: JSON.stringify(body),
-      signal: AbortSignal.timeout(20000),
-    });
-
-    if (!res.ok) {
-      const errText = await res.text().catch(() => "");
-      if (res.status === 401) return { error: "Supertone 세션 만료. 다시 로그인하세요." };
-      if (res.status === 402) return { error: "Supertone 크레딧 부족." };
-      return { error: `Supertone TTS 실패 (${res.status}): ${errText.slice(0, 100)}` };
+    // 1. 프로젝트 확보 (캐시 우선)
+    if (!_supertoneProjectId) {
+      const projRes = await fetch("https://play.voiceapi.net/project/v3/create-project", {
+        method: "POST", headers: playH,
+        body: JSON.stringify({ name: "Tikke TTS", language }),
+        signal: AbortSignal.timeout(10000),
+      });
+      if (!projRes.ok) return { error: `프로젝트 생성 실패 (${projRes.status})` };
+      const proj = await projRes.json() as { id?: string; projectId?: string };
+      _supertoneProjectId = proj.id || proj.projectId || null;
+      if (!_supertoneProjectId) return { error: "프로젝트 ID 획득 실패" };
     }
 
-    const buf = Buffer.from(await res.arrayBuffer());
-    return { audioBase64: buf.toString("base64") };
+    // 2. 라인 확보 (캐시 우선, 없으면 생성 / 있으면 업데이트)
+    let lineId = _supertoneLineId;
+    const draft = { text, voiceId, style, language, parameter: { pitchShift: 0, pitchVariance: 1, speed: r.rate ?? 1 } };
+
+    if (!lineId) {
+      const lineRes = await fetch("https://play.voiceapi.net/project/v3/create-line", {
+        method: "POST", headers: playH,
+        body: JSON.stringify({ projectId: _supertoneProjectId, draft }),
+        signal: AbortSignal.timeout(10000),
+      });
+      if (!lineRes.ok) {
+        _supertoneProjectId = null;
+        return { error: `라인 생성 실패 (${lineRes.status})` };
+      }
+      const line = await lineRes.json() as { id?: string };
+      lineId = line.id ?? null;
+      if (!lineId) return { error: "라인 ID 획득 실패" };
+      _supertoneLineId = lineId;
+    } else {
+      // 기존 라인 텍스트/음성 업데이트
+      await fetch("https://play.voiceapi.net/project/v3/update-line", {
+        method: "POST", headers: playH,
+        body: JSON.stringify({ id: lineId, draft }),
+        signal: AbortSignal.timeout(10000),
+      }).catch(() => {});
+    }
+
+    // 3. TTS 작업 시작
+    const jobRes = await fetch("https://play.voiceapi.net/voice/start-tts-with-take", {
+      method: "POST", headers: playH,
+      body: JSON.stringify({ lineId, voiceId, text, language, style, parameter: { pitchShift: 0, pitchVariance: 1, speed: r.rate ?? 1 } }),
+      signal: AbortSignal.timeout(10000),
+    });
+    if (!jobRes.ok) return { error: `TTS 시작 실패 (${jobRes.status})` };
+    const job = await jobRes.json() as { jobId?: string };
+    if (!job.jobId) return { error: "Job ID 획득 실패" };
+
+    // 4. SSE 스트림에서 완료 대기
+    const streamRes = await fetch(`https://play.voiceapi.net/voice/stream/tts-job/${job.jobId}`, {
+      headers: { Authorization: `Bearer ${token}`, "x-timezone": "Asia/Seoul" },
+      signal: AbortSignal.timeout(30000),
+    });
+    if (!streamRes.ok) return { error: `스트림 실패 (${streamRes.status})` };
+
+    let resourceId: string | null = null;
+    const reader = streamRes.body!.getReader();
+    const decoder = new TextDecoder();
+    let buf = "";
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buf += decoder.decode(value, { stream: true });
+      const lines = buf.split("\n");
+      buf = lines.pop() ?? "";
+      for (const line of lines) {
+        if (!line.startsWith("data:")) continue;
+        try {
+          const d = JSON.parse(line.slice(5).trim()) as { type: string; resourceId?: string };
+          if (d.type === "complete" && d.resourceId) { resourceId = d.resourceId; break; }
+        } catch {}
+      }
+      if (resourceId) break;
+    }
+    if (!resourceId) return { error: "TTS 완료 이벤트 없음" };
+
+    // 5. 리소스 URL 조회
+    const resInfo = await fetch(`https://screenplay.api.supertone.ai/resources/${resourceId}`, {
+      headers: { Authorization: `Bearer ${token}`, "x-timezone": "Asia/Seoul", "x-client-version": "2026-05-14_15:44:26_4023b2b" },
+      signal: AbortSignal.timeout(10000),
+    }).then(res => res.json()) as { data?: { transcoded?: { url: string }[]; original?: { url: string } } };
+
+    const audioUrl = resInfo.data?.transcoded?.[0]?.url ?? resInfo.data?.original?.url;
+    if (!audioUrl) return { error: "오디오 URL 없음" };
+
+    // 6. 오디오 다운로드
+    const audioRes = await fetch(audioUrl, { signal: AbortSignal.timeout(15000) });
+    if (!audioRes.ok) return { error: `오디오 다운로드 실패 (${audioRes.status})` };
+    const audioBuf = Buffer.from(await audioRes.arrayBuffer());
+    return { audioBase64: audioBuf.toString("base64") };
+
   } catch (e) {
-    return { error: `Supertone 요청 실패: ${(e as Error).message}` };
+    return { error: `TTS 요청 실패: ${(e as Error).message}` };
   }
 }
 
@@ -1212,10 +1290,10 @@ function openSupertoneLoginWindow(
   return new Promise((resolve) => {
     const win = new BrowserWindow({
       width: 320,
-      height: 130,
+      height: 170,
       parent: parent ?? undefined,
       modal: true,
-      title: "Supertone 로그인",
+      title: "AI 음성 로그인",
       resizable: false,
       minimizable: false,
       maximizable: false,
@@ -1265,7 +1343,7 @@ function openSupertoneLoginWindow(
     });
 
     // 미니 로그인 버튼 페이지 → 버튼 클릭 시 실제 로그인 페이지로 이동
-    win.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(`<!DOCTYPE html><html><head><meta charset="UTF-8"><style>*{margin:0;padding:0;box-sizing:border-box}body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;background:#1a1a2e;display:flex;align-items:center;justify-content:center;height:100vh;gap:12px;flex-direction:column}p{color:rgba(255,255,255,0.55);font-size:12px}button{background:linear-gradient(135deg,#6c3fc7,#9b59e2);color:#fff;border:none;border-radius:8px;padding:10px 28px;font-size:14px;font-weight:700;cursor:pointer;letter-spacing:0.02em}button:hover{opacity:0.85}</style></head><body><p>Supertone Play</p><button onclick="location.href='https://play.supertone.ai'">로그인</button></body></html>`)}`);
+    win.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(`<!DOCTYPE html><html><head><meta charset="UTF-8"><style>*{margin:0;padding:0;box-sizing:border-box}body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;background:#1a1a2e;display:flex;align-items:center;justify-content:center;height:100vh;gap:8px;flex-direction:column;padding:16px}p{color:rgba(255,255,255,0.55);font-size:11px;text-align:center;line-height:1.5}.warn{color:#fbbf24;font-size:10.5px;text-align:center;line-height:1.5;background:rgba(251,191,36,0.08);border:1px solid rgba(251,191,36,0.25);border-radius:6px;padding:6px 10px}button{background:linear-gradient(135deg,#6c3fc7,#9b59e2);color:#fff;border:none;border-radius:8px;padding:9px 28px;font-size:13px;font-weight:700;cursor:pointer}button:hover{opacity:0.85}</style></head><body><p>AI 음성 서비스</p><div class="warn">⚠ Google 로그인 대신<br><b>이메일/비밀번호</b> 로그인을 사용하세요</div><button onclick="location.href='https://play.supertone.ai'">로그인</button></body></html>`)}`);
 
     // 로그인 후 play.supertone.ai 로드되면 창 크기 확대 (실제 로그인 폼 표시)
     win.webContents.on("will-navigate", (_e, url) => {

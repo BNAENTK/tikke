@@ -55,6 +55,7 @@ const CONFIG_KEY_MAP: Record<keyof TTSConfig, string> = {
   supertoneVoiceId: "ttsSupertoneVoiceId",
   supertoneStyle: "ttsSupertoneStyle",
   supertoneModel: "ttsSupertoneModel",
+  supertoneLanguage: "ttsSupertoneLanguage",
 };
 
 const TIKTOK_VOICES: { group: string; voices: { value: string; label: string }[] }[] = [
@@ -456,11 +457,15 @@ function SupertonePanel({ config, update, inputStyle }: SupertonePanelProps): Re
   }, [tikke]);
 
   const selectedVoice = voices.find(v => v.id === config.supertoneVoiceId);
-  // UUID 형태로 저장된 스타일 자동 초기화
+  // 음성 변경 시 또는 UUID 스타일 → 스타일 초기화
   React.useEffect(() => {
     const s = config.supertoneStyle;
-    if (s && s.length > 20) void update("supertoneStyle" as keyof TTSConfig, "" as TTSConfig[keyof TTSConfig]);
-  }, [config.supertoneStyle]);
+    if (!s) return;
+    const isUUID = s.length > 20;
+    const validStyles = selectedVoice?.styles.map(st => st.name) ?? [];
+    const isInvalid = isUUID || (validStyles.length > 0 && !validStyles.includes(s));
+    if (isInvalid) void update("supertoneStyle" as keyof TTSConfig, "" as TTSConfig[keyof TTSConfig]);
+  }, [config.supertoneVoiceId, config.supertoneStyle, selectedVoice]);
 
   const handleLogin = async () => {
     setLoginStatus("loading");
@@ -481,7 +486,7 @@ function SupertonePanel({ config, update, inputStyle }: SupertonePanelProps): Re
     <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
       {/* 설명 */}
       <div style={{ fontSize: 12, color: "var(--text-muted)", lineHeight: 1.6, padding: "8px 10px", background: "rgba(96,165,250,0.05)", borderRadius: 6, border: "1px solid rgba(96,165,250,0.15)" }}>
-        Supertone Play 감정 표현 AI 음성. 한국어·영어·일본어 지원. 로그인 후 사용 가능.
+        감정 표현 AI 음성. 한국어·영어·일본어 지원. 로그인 후 사용 가능.
       </div>
 
       {/* 로그인 상태 */}
@@ -495,7 +500,7 @@ function SupertonePanel({ config, update, inputStyle }: SupertonePanelProps): Re
           disabled={loginStatus === "loading"}
           style={{ padding: "5px 14px", fontSize: 12, fontWeight: 700, borderRadius: 6, cursor: "pointer", background: "rgba(96,165,250,0.15)", border: "1px solid rgba(96,165,250,0.4)", color: "#60A5FA" }}
         >
-          {loginStatus === "loading" ? "로그인 중..." : isLoggedIn ? "재로그인" : "Supertone 로그인"}
+          {loginStatus === "loading" ? "로그인 중..." : isLoggedIn ? "재로그인" : "로그인"}
         </button>
         {isLoggedIn && (
           <button
@@ -550,24 +555,38 @@ function SupertonePanel({ config, update, inputStyle }: SupertonePanelProps): Re
           >
             <option value="">기본 (default)</option>
             {selectedVoice.styles.map(s => (
-              <option key={s.id} value={s.name.toLowerCase()}>{s.name}</option>
+              <option key={s.id} value={s.name}>{s.name}</option>
             ))}
           </select>
         </div>
       )}
 
-      {/* 모델 선택 */}
-      <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-        <label style={{ fontSize: 11, color: "var(--text-muted)" }}>모델</label>
-        <select
-          value={config.supertoneModel ?? "sona_speech_1"}
-          onChange={(e) => void update("supertoneModel" as keyof TTSConfig, e.target.value as TTSConfig[keyof TTSConfig])}
-          style={inputStyle}
-        >
-          <option value="sona_speech_1">sona_speech_1 (ko/en/ja)</option>
-          <option value="sona_speech_2">sona_speech_2 (22개 언어)</option>
-          <option value="sona_speech_2_flash">sona_speech_2_flash (빠른 버전)</option>
-        </select>
+      {/* 언어 + 모델 */}
+      <div style={{ display: "flex", gap: 8 }}>
+        <div style={{ flex: 1, display: "flex", flexDirection: "column", gap: 4 }}>
+          <label style={{ fontSize: 11, color: "var(--text-muted)" }}>언어</label>
+          <select
+            value={config.supertoneLanguage ?? "ko"}
+            onChange={(e) => void update("supertoneLanguage" as keyof TTSConfig, e.target.value as TTSConfig[keyof TTSConfig])}
+            style={inputStyle}
+          >
+            <option value="ko">🇰🇷 한국어</option>
+            <option value="en">🇺🇸 English</option>
+            <option value="ja">🇯🇵 日本語</option>
+          </select>
+        </div>
+        <div style={{ flex: 1, display: "flex", flexDirection: "column", gap: 4 }}>
+          <label style={{ fontSize: 11, color: "var(--text-muted)" }}>모델</label>
+          <select
+            value={config.supertoneModel ?? "sona_speech_1"}
+            onChange={(e) => void update("supertoneModel" as keyof TTSConfig, e.target.value as TTSConfig[keyof TTSConfig])}
+            style={inputStyle}
+          >
+            <option value="sona_speech_1">sona_speech_1</option>
+            <option value="sona_speech_2">sona_speech_2</option>
+            <option value="sona_speech_2_flash">sona_speech_2_flash</option>
+          </select>
+        </div>
       </div>
     </div>
   );
@@ -754,6 +773,7 @@ export function TTSSettings(): React.ReactElement {
         supertoneVoiceId: config.supertoneVoiceId,
         supertoneStyle: config.supertoneStyle,
         supertoneModel: config.supertoneModel,
+        supertoneLanguage: config.supertoneLanguage,
       });
       if (result.error) { setTestError(result.error); return; }
       if (result.useWebSpeech) {
@@ -912,7 +932,7 @@ export function TTSSettings(): React.ReactElement {
           >
             <option value="webspeech">🌐 웹 브라우저 (Web Speech API)</option>
             <option value="tiktok">🎵 TikTok TTS (틱톡 + Edge Neural 음성)</option>
-            <option value="supertone">🎙 Supertone Play (감정 표현 AI 음성)</option>
+            <option value="supertone">🎙 감정 표현 AI 음성</option>
           </select>
         </div>
 

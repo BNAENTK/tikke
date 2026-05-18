@@ -42,6 +42,7 @@ export interface TTSConfig {
   supertoneVoiceId: string;
   supertoneStyle: string;
   supertoneModel: string;
+  supertoneLanguage: string;
   // Google Speech API v2
   googleSpeechV2Key: string;
   googleSpeechV2Lang: string;
@@ -98,6 +99,7 @@ export const TTS_CONFIG_DEFAULTS: TTSConfig = {
   supertoneVoiceId: "",
   supertoneStyle: "",
   supertoneModel: "sona_speech_1",
+  supertoneLanguage: "ko",
   googleSpeechV2Key: "",
   googleSpeechV2Lang: "ko-KR",
   googleSpeechV2Gender: "female",

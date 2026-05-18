@@ -58,6 +58,7 @@ export interface AppSettings {
   ttsSupertoneVoiceId: string;
   ttsSupertoneStyle: string;
   ttsSupertoneModel: string;
+  ttsSupertoneLanguage: string;
 
   // Translation overlay
   translationProvider: "google" | "libre" | "papago";
@@ -218,6 +219,7 @@ const DEFAULTS: AppSettings = {
   ttsSupertoneVoiceId: "",
   ttsSupertoneStyle: "",
   ttsSupertoneModel: "sona_speech_1",
+  ttsSupertoneLanguage: "ko",
 
   translationProvider: "google",
   translationShowOriginal: true,

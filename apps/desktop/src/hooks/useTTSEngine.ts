@@ -29,6 +29,7 @@ type TikkeWindow = {
         supertoneVoiceId?: string;
         supertoneStyle?: string;
         supertoneModel?: string;
+        supertoneLanguage?: string;
       }) => Promise<{ audioBase64?: string; audioUrl?: string; useWebSpeech?: boolean; wsVoiceName?: string; rateApplied?: boolean; error?: string }>;
     };
   };
@@ -377,6 +378,7 @@ export function useTTSEngine(): void {
         supertoneVoiceId: String(all["ttsSupertoneVoiceId"] ?? ""),
         supertoneStyle: String(all["ttsSupertoneStyle"] ?? ""),
         supertoneModel: String(all["ttsSupertoneModel"] ?? "sona_speech_1"),
+        supertoneLanguage: String(all["ttsSupertoneLanguage"] ?? "ko"),
         mvpUsers: (() => {
           try { return JSON.parse(String(all["ttsMvpUsers"] ?? "[]")) as import("../stores/ttsStore").MvpUser[]; }
           catch { return []; }
@@ -510,6 +512,7 @@ async function speakExternal(
     supertoneVoiceId: cfg.supertoneVoiceId,
     supertoneStyle: cfg.supertoneStyle,
     supertoneModel: cfg.supertoneModel,
+    supertoneLanguage: cfg.supertoneLanguage,
   });
 
   // useWebSpeech: google_female 또는 webspeech:* — Web Speech API로 재생
