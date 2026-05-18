@@ -606,6 +606,12 @@ function handleEvent(ev) {
     totalCoins = 0;
     document.getElementById('coinCount').textContent = '0';
   }
+  if (ev.type === 'gift-jar-config') {
+    if (ev.container) CFG.container = ev.container;
+    if (ev.minGiftValue !== undefined) CFG.minGiftValue = ev.minGiftValue;
+    // 컨테이너 변경 → 물리 벽 + 스폰 위치 재계산
+    dispatchBuildWalls();
+  }
 }
 
 // WebSocket

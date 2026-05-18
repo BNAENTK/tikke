@@ -74,7 +74,7 @@ const OVERLAYS: OverlayCard[] = [
   {
     id: "gift-jar",
     name: "🫙 선물담기",
-    description: "선물 이미지가 물리 엔진으로 유리병 안에 쌓이는 오버레이. 항아리·어항·하트 컨테이너 선택 가능.",
+    description: "선물 이미지가 물리 엔진으로 유리병 안에 쌓이는 오버레이. 항아리·어항 컨테이너 선택 가능.",
     path: "/overlay/gift-jar",
     testQuery: "?test=1&scale=0.45",
     tags: ["선물", "효과"],
@@ -600,7 +600,6 @@ export function EventOverlay(): React.ReactElement {
                 >
                   <option value="jar">🫙 항아리</option>
                   <option value="bowl">🐟 어항</option>
-                  <option value="heart">💖 하트</option>
                 </select>
               </div>
               <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
@@ -615,12 +614,20 @@ export function EventOverlay(): React.ReactElement {
               onClick={() => {
                 const container = String(config.giftJarContainer ?? "jar");
                 const minValue = Number(config.giftJarMinValue ?? 0);
+                const msg = { type: "gift-jar-config", container, minGiftValue: minValue };
+                // 미리보기 iframe 업데이트
                 const iframe = iframeRefs.current[card.id];
-                if (!iframe) return;
-                const url = new URL(iframe.src);
-                url.searchParams.set("container", container);
-                url.searchParams.set("minGiftValue", String(minValue));
-                iframe.src = url.toString();
+                if (iframe?.contentWindow) {
+                  iframe.contentWindow.postMessage(msg, "*");
+                } else if (iframe) {
+                  const url = new URL(iframe.src);
+                  url.searchParams.set("container", container);
+                  url.searchParams.set("minGiftValue", String(minValue));
+                  iframe.src = url.toString();
+                }
+                // 실제 클라우드 오버레이에도 전송
+                const tikke = (window as unknown as TikkeWindow).tikke;
+                void tikke?.overlay?.send(msg);
               }}
               style={{ padding: "7px 16px", fontSize: 12, fontWeight: 700, borderRadius: 6, cursor: "pointer", background: "rgba(255,0,80,0.1)", border: "1px solid rgba(255,0,80,0.3)", color: "#FF0050", alignSelf: "flex-start" }}
             >▷ 미리보기 적용</button>
