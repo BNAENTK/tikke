@@ -67,9 +67,22 @@ const RECOMMENDED_SIZE: Record<string, string> = {
   "video":          "900 × 600",
   "top-gift":       "600 × 700",
   "top-gift-card":  "400 × 700",
+  "gift-jar":       "500 × 700",
 };
 
 const OVERLAYS: OverlayCard[] = [
+  {
+    id: "gift-jar",
+    name: "🫙 선물담기",
+    description: "선물 이미지가 물리 엔진으로 유리병 안에 쌓이는 오버레이. 항아리·어항·하트 컨테이너 선택 가능.",
+    path: "/overlay/gift-jar",
+    testQuery: "?test=1&scale=0.45",
+    tags: ["선물", "효과"],
+    testActions: [
+      { label: "선물 투하", color: "#FF0050", send: { type: "gift", payload: { user: { nickname: "테스터", uniqueId: "tester" }, giftName: "장미", repeatCount: 1, diamondCount: 1, giftPictureUrl: "https://p16-webcast.tiktokcdn.com/img/maliva/webcast-va/eba3a9bb85c33e017f3648eaf88d7189~tplv-obj.webp", type: "gift", id: "tg1", timestamp: Date.now() } } },
+      { label: "초기화", color: "#94A3B8", send: { type: "gift-jar-clear" } },
+    ],
+  },
   {
     id: "top-gift",
     name: "🏆 TOP GIFT",
@@ -112,17 +125,6 @@ const OVERLAYS: OverlayCard[] = [
     tags: ["선물"],
     testActions: [
       { label: "선물 표시", color: "#FF0050", send: { type: "gift", payload: { user: { nickname: "테스터", uniqueId: "tester" }, giftName: "장미", repeatCount: 10, diamondCount: 1, type: "gift", id: "tg1", timestamp: 1000000 } } },
-    ],
-  },
-  {
-    id: "marquee",
-    name: "📜 자막 롤",
-    description: "가로 스크롤 자막 텍스트. 공지·이벤트 안내에 활용.",
-    path: "/overlay/marquee",
-    testQuery: "?scale=0.5",
-    tags: ["텍스트"],
-    testActions: [
-      { label: "테스트 자막", color: "#00F2EA", send: { type: "marquee", text: "테스트 자막입니다! 🎉", durationMs: 6000 } },
     ],
   },
   {
@@ -209,6 +211,7 @@ export function EventOverlay(): React.ReactElement {
   const [previewing, setPreviewing] = useState<string | null>(null);
   const [settingsOpen, setSettingsOpen] = useState<string | null>(null);
   const [config, setConfig] = useState<Record<string, unknown>>({});
+  const [previewScales, setPreviewScales] = useState<Record<string, number>>({});
   const [savedKey, setSavedKey] = useState<string | null>(null);
   const iframeRefs = useRef<Record<string, HTMLIFrameElement | null>>({});
   const pendingActionRef = useRef<Record<string, TestAction | null>>({});
@@ -235,6 +238,7 @@ export function EventOverlay(): React.ReactElement {
     "menu-board": "메뉴판", "timer": "타이머", "video": "영상",
     "top-gift": "TOP GIFT",
     "top-gift-card": "TOP GIFT 카드",
+    "gift-jar": "선물담기",
   };
 
   function getBaseCloudUrl(card: OverlayCard): string {
@@ -309,8 +313,22 @@ export function EventOverlay(): React.ReactElement {
 
   function previewUrl(card: OverlayCard): string {
     const base = `http://localhost:${httpPort}${card.path}`;
-    const query = card.testQuery ? card.testQuery + "&mute=1" : "?mute=1";
-    return base + query;
+    const scale = previewScales[card.id];
+    const params = new URLSearchParams();
+    params.set("mute", "1");
+    if (card.testQuery) {
+      const existing = new URLSearchParams(card.testQuery.replace(/^\?/, ""));
+      for (const [k, v] of existing.entries()) {
+        if (k !== "scale" && k !== "mute") params.set(k, v);
+      }
+    }
+    if (scale !== undefined) params.set("scale", String(scale));
+    else if (card.testQuery) {
+      const existing = new URLSearchParams(card.testQuery.replace(/^\?/, ""));
+      const s = existing.get("scale");
+      if (s) params.set("scale", s);
+    }
+    return `${base}?${params.toString()}`;
   }
 
   function copyUrl(card: OverlayCard): void {
@@ -336,7 +354,7 @@ export function EventOverlay(): React.ReactElement {
       return { ...(action.send as object), ...extra };
     }
     if (card.id === "marquee") {
-      const text = String(config.marqueeText ?? "").trim();
+      const text = String(config.marqueeText ?? "테스트 자막입니다! 🎉").trim();
       const shadowPreset = String(config.marqueeShadowPreset ?? "basic");
       const shadowColor = String(config.marqueeShadowColor ?? "#000000");
       const strokeWidth = Number(config.marqueeStrokeWidth ?? 0);
@@ -380,7 +398,6 @@ export function EventOverlay(): React.ReactElement {
   };
 
   function renderSettingsPanel(card: OverlayCard): React.ReactElement | null {
-    if (settingsOpen !== card.id) return null;
 
     const dc = DURATION_CONFIG[card.id];
 
@@ -413,10 +430,10 @@ export function EventOverlay(): React.ReactElement {
             {/* 텍스트 */}
             <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
               <label style={{ fontSize: 11, color: "var(--text-muted)" }}>자막 텍스트</label>
-              <input type="text" value={String(config.marqueeText ?? "")}
+              <input type="text" value={String(config.marqueeText ?? "테스트 자막입니다! 🎉")}
                 onChange={(e) => setConfig(prev => ({ ...prev, marqueeText: e.target.value }))}
                 onBlur={(e) => void saveSetting("marqueeText", e.target.value)}
-                style={baseInput} placeholder="표시할 자막 내용을 입력하세요" />
+                style={baseInput} placeholder="테스트 자막입니다! 🎉" />
               {savedKey === "marqueeText" && <span style={{ fontSize: 11, color: "#34D399" }}>✓ 저장됨</span>}
             </div>
             {/* 폰트 + 크기 */}
@@ -570,6 +587,46 @@ export function EventOverlay(): React.ReactElement {
           </>
         )}
 
+        {/* 선물담기 설정 */}
+        {card.id === "gift-jar" && (
+          <>
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+              <div style={{ display: "flex", flexDirection: "column", gap: 4, flex: 1 }}>
+                <label style={{ fontSize: 11, color: "var(--text-muted)" }}>컨테이너</label>
+                <select
+                  value={String(config.giftJarContainer ?? "jar")}
+                  onChange={(e) => { setConfig(prev => ({ ...prev, giftJarContainer: e.target.value })); void saveSetting("giftJarContainer", e.target.value); }}
+                  style={baseInput}
+                >
+                  <option value="jar">🫙 항아리</option>
+                  <option value="bowl">🐟 어항</option>
+                  <option value="heart">💖 하트</option>
+                </select>
+              </div>
+              <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+                <label style={{ fontSize: 11, color: "var(--text-muted)" }}>최소 다이아</label>
+                <input type="number" min={0} style={{ ...baseInput, width: 80 }}
+                  value={Number(config.giftJarMinValue ?? 0)}
+                  onChange={(e) => setConfig(prev => ({ ...prev, giftJarMinValue: Number(e.target.value) }))}
+                  onBlur={(e) => void saveSetting("giftJarMinValue", Number(e.target.value))} />
+              </div>
+            </div>
+            <button
+              onClick={() => {
+                const container = String(config.giftJarContainer ?? "jar");
+                const minValue = Number(config.giftJarMinValue ?? 0);
+                const iframe = iframeRefs.current[card.id];
+                if (!iframe) return;
+                const url = new URL(iframe.src);
+                url.searchParams.set("container", container);
+                url.searchParams.set("minGiftValue", String(minValue));
+                iframe.src = url.toString();
+              }}
+              style={{ padding: "7px 16px", fontSize: 12, fontWeight: 700, borderRadius: 6, cursor: "pointer", background: "rgba(255,0,80,0.1)", border: "1px solid rgba(255,0,80,0.3)", color: "#FF0050", alignSelf: "flex-start" }}
+            >▷ 미리보기 적용</button>
+          </>
+        )}
+
         {/* 메뉴판 폰트 */}
         {card.id === "menu-board" && (
           <FontPickerSection
@@ -594,31 +651,28 @@ export function EventOverlay(): React.ReactElement {
   return (
     <div style={{ padding: 24, overflowY: "auto", flex: 1, display: "flex", flexDirection: "column", gap: 20 }}>
       <div>
-        <h1 style={{ fontSize: 22, fontWeight: 700, marginBottom: 4 }}>이벤트 오버레이</h1>
-        <p style={{ fontSize: 13, color: "var(--text-muted)" }}>
-          OBS Browser Source에 추가할 클라우드 오버레이 URL을 복사하세요.
-        </p>
+        <h1 style={{ fontSize: 22, fontWeight: 700 }}>이벤트 오버레이</h1>
       </div>
+
 
       <div style={{ display: "grid", gridTemplateColumns: "1fr", gap: 16 }}>
         {OVERLAYS.map((card) => {
           const isPreviewing = previewing === card.id;
-          const isSettingsOpen = settingsOpen === card.id;
           const hasPreview = !NO_PREVIEW.has(card.id);
           return (
             <div
               key={card.id}
               style={{
                 background: "var(--surface)",
-                border: `1px solid ${isSettingsOpen ? "rgba(167,139,250,0.4)" : "var(--border)"}`,
+                border: "1px solid var(--border)",
                 borderRadius: 14,
                 overflow: "hidden",
                 display: "flex",
                 flexDirection: "column",
                 transition: "border-color 0.15s",
               }}
-              onMouseEnter={(e) => { if (!isSettingsOpen) e.currentTarget.style.borderColor = "rgba(0,242,234,0.3)"; }}
-              onMouseLeave={(e) => { if (!isSettingsOpen) e.currentTarget.style.borderColor = "var(--border)"; }}
+              onMouseEnter={(e) => { e.currentTarget.style.borderColor = "rgba(0,242,234,0.3)"; }}
+              onMouseLeave={(e) => { e.currentTarget.style.borderColor = "var(--border)"; }}
             >
               {/* 미리보기 영역 (일부 카드만) */}
               {hasPreview && (
@@ -641,7 +695,8 @@ export function EventOverlay(): React.ReactElement {
                     } else if (card.testActions?.[0] && !card.testQuery?.includes("test=")) {
                       // URL test= 파라미터 없는 오버레이 — 첫 testAction으로 데모 표시
                       const send = buildSend(card, card.testActions[0]);
-                      setTimeout(() => cw.postMessage(send, "*"), 500);
+                      const delay = card.id === "marquee" ? 1200 : 500;
+                      setTimeout(() => cw.postMessage(send, "*"), delay);
                     }
                   }}
                 />
@@ -653,25 +708,37 @@ export function EventOverlay(): React.ReactElement {
               </div>
               )}
 
+              {/* 카드별 미리보기 배율 슬라이더 */}
+              {hasPreview && (
+                <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "6px 12px", borderBottom: "1px solid var(--border)", background: "var(--surface-2)" }}>
+                  <span style={{ fontSize: 10, color: "var(--text-dim)", flexShrink: 0 }}>배율</span>
+                  <input
+                    type="range" min={0.1} max={1.0} step={0.05}
+                    value={previewScales[card.id] ?? (() => {
+                      const existing = card.testQuery ? new URLSearchParams(card.testQuery.replace(/^\?/,"")).get("scale") : null;
+                      return existing ? parseFloat(existing) : 0.3;
+                    })()}
+                    onChange={(e) => {
+                      const v = parseFloat(e.target.value);
+                      setPreviewScales(prev => ({ ...prev, [card.id]: v }));
+                    }}
+                    style={{ flex: 1, accentColor: "var(--primary)", height: 3 }}
+                  />
+                  <span style={{ fontSize: 10, color: "var(--text-dim)", flexShrink: 0, minWidth: 28, textAlign: "right" }}>
+                    {Math.round((previewScales[card.id] ?? (() => {
+                      const existing = card.testQuery ? new URLSearchParams(card.testQuery.replace(/^\?/,"")).get("scale") : null;
+                      return existing ? parseFloat(existing) : 0.3;
+                    })()) * 100)}%
+                  </span>
+                </div>
+              )}
+
               {/* 카드 내용 */}
               <div style={{ padding: "14px 16px", display: "flex", flexDirection: "column", gap: 10, flex: 1 }}>
                 {/* 이름 + 설정 버튼 + 태그 */}
                 <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 8 }}>
                   <span style={{ fontSize: 14, fontWeight: 700, color: "var(--text)" }}>{card.name}</span>
                   <div style={{ display: "flex", alignItems: "center", gap: 4, flexShrink: 0 }}>
-                    {/* 설정 버튼 */}
-                    <button
-                      onClick={() => setSettingsOpen(isSettingsOpen ? null : card.id)}
-                      title="설정"
-                      style={{
-                        width: 22, height: 22, borderRadius: 5, cursor: "pointer",
-                        background: isSettingsOpen ? "rgba(167,139,250,0.15)" : "transparent",
-                        border: `1px solid ${isSettingsOpen ? "rgba(167,139,250,0.4)" : "rgba(255,255,255,0.08)"}`,
-                        color: isSettingsOpen ? "#A78BFA" : "var(--text-muted)",
-                        fontSize: 12, display: "flex", alignItems: "center", justifyContent: "center",
-                        transition: "all 0.15s",
-                      }}
-                    >⚙</button>
                     {/* 태그 */}
                     <div style={{ display: "flex", gap: 4, flexWrap: "wrap", justifyContent: "flex-end" }}>
                       {card.tags.map(tag => (

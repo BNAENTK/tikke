@@ -17,8 +17,8 @@ canvas {
   width: 100%;
   height: 100%;
 }
-#_tb{position:fixed;bottom:6px;right:6px;display:flex;align-items:center;gap:4px;background:rgba(0,0,0,0.55);border:1px solid rgba(255,255,255,0.1);border-radius:99px;padding:3px 8px 3px 6px;font-family:sans-serif;font-size:9px;font-weight:700;color:rgba(255,255,255,0.55);pointer-events:none;transition:opacity 0.5s}
-#_tb._h{opacity:0}#_td{width:6px;height:6px;border-radius:50%;background:#FF0050;flex-shrink:0;transition:background 0.3s}#_td._on{background:#34D399}
+
+#_td._on{background:#34D399}
 #user-card{
   position:fixed;bottom:60px;left:50%;transform:translateX(-50%);
   display:flex;align-items:center;gap:12px;
@@ -37,7 +37,6 @@ canvas {
   <img id="user-avatar" src="" alt="" />
   <span id="user-nick"></span>
 </div>
-<div id="_tb"><div id="_td"></div>TIKKE</div>
 <script>
 const _sc=parseFloat(new URLSearchParams(location.search).get('scale')||'1');if(_sc!==1)document.documentElement.style.zoom=String(_sc);
 if(_sc!==1){document.addEventListener('DOMContentLoaded',function(){const _uc=document.getElementById('user-card');if(_uc){_uc.style.bottom='auto';_uc.style.top='50%';_uc.style.transform='translateX(-50%) translateY(-50%)';}});}
@@ -155,11 +154,8 @@ function handleEvent(ev) {
     particles.length = 0;
     ctx.clearRect(0, 0, canvas.width, canvas.height);
   }
-}
+}let _ht;
 
-const _tb=document.getElementById('_tb'),_td=document.getElementById('_td');
-let _ht;
-function _setConn(ok){_td.classList.toggle('_on',ok);_tb.classList.remove('_h');clearTimeout(_ht);if(ok)_ht=setTimeout(()=>_tb.classList.add('_h'),5000);}
 
 const isLocal=location.hostname==='localhost'||location.hostname==='127.0.0.1';
 let pingTimer;
@@ -171,14 +167,14 @@ function connect() {
     if(!room){setTimeout(connect,3000);return;}
     try{ws = new WebSocket(`${WORKER}/overlay/rooms/${room}/ws`);}catch{setTimeout(connect,3000);return;}
   }
-  ws.onopen = () => { _setConn(true); clearInterval(pingTimer); pingTimer = setInterval(() => { if (ws.readyState === 1) ws.send('{"type":"ping"}'); }, 25000); };
+  ws.onopen = () => {  clearInterval(pingTimer); pingTimer = setInterval(() => { if (ws.readyState === 1) ws.send('{"type":"ping"}'); }, 25000); };
   ws.onmessage = e => {
     try {
       const d = JSON.parse(e.data);
       if (d.type === 'events') d.events.forEach(handleEvent);
     } catch {}
   };
-  ws.onclose = () => { _setConn(false); clearInterval(pingTimer); setTimeout(connect, 3000); };
+  ws.onclose = () => {  clearInterval(pingTimer); setTimeout(connect, 3000); };
   ws.onerror = () => ws.close();
 }
 connect();

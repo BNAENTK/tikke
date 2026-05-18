@@ -141,6 +141,9 @@ export interface AppSettings {
   slotMachineTitle: string;
   slotMachineItems: string;
   slotMachineSpinMs: number;
+  // 선물담기
+  giftJarContainer: string;
+  giftJarMinValue: number;
 }
 
 const DEFAULTS: AppSettings = {
@@ -273,6 +276,8 @@ const DEFAULTS: AppSettings = {
   slotMachineTitle: "",
   slotMachineItems: "😈 벌칙 1 (30)\n🔥 벌칙 2 (25)\n💀 벌칙 3 (20)\n🍀 행운 (15)\n✨ 면제 (10)",
   slotMachineSpinMs: 2400,
+  giftJarContainer: "jar",
+  giftJarMinValue: 0,
 };
 
 export function getSetting<K extends keyof AppSettings>(key: K): AppSettings[K] {

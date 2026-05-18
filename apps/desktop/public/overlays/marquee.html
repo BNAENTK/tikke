@@ -6,8 +6,8 @@
 <style>
 *{margin:0;padding:0;box-sizing:border-box}
 html,body{background:transparent;overflow:hidden;width:100%;height:100%;font-family:'Segoe UI',sans-serif}
-#_tb{position:fixed;bottom:6px;right:6px;display:flex;align-items:center;gap:4px;background:rgba(0,0,0,0.55);border:1px solid rgba(255,255,255,0.1);border-radius:99px;padding:3px 8px 3px 6px;font-family:sans-serif;font-size:9px;font-weight:700;color:rgba(255,255,255,0.55);pointer-events:none;transition:opacity 0.5s}
-#_tb._h{opacity:0}#_td{width:6px;height:6px;border-radius:50%;background:#FF0050;flex-shrink:0;transition:background 0.3s}#_td._on{background:#34D399}
+
+#_td._on{background:#34D399}
 #marquee-wrap{contain:strict;position:fixed;bottom:0;left:0;right:0;overflow:hidden;height:var(--mq-height,80px);display:flex;align-items:center}
 #marquee-track{display:flex;white-space:nowrap;will-change:transform;transform:translateZ(0)}
 .marquee-item{
@@ -24,7 +24,6 @@ html,body{background:transparent;overflow:hidden;width:100%;height:100%;font-fam
 </head>
 <body>
 <div id="marquee-wrap"><div id="marquee-track"></div></div>
-<div id="_tb"><div id="_td"></div>TIKKE</div>
 <script>
 const _sc=parseFloat(new URLSearchParams(location.search).get('scale')||'1');if(_sc!==1)document.documentElement.style.zoom=String(_sc);
 if(_sc!==1){document.addEventListener('DOMContentLoaded',function(){const _m=document.getElementById('marquee-wrap');if(_m){_m.style.bottom='auto';_m.style.top='50%';_m.style.transform='translateY(-50%)';}});}
@@ -49,6 +48,7 @@ const room=params.get('room')||'';
 let speed=parseFloat(params.get('speed')||'80');
 const defaultDuration=parseInt(params.get('duration')||'0',10);
 const loop=defaultDuration<=0;
+const isPreview=params.get('preview')==='1';
 const WORKER='wss://api.tikke.kr';
 
 const R=document.documentElement;
@@ -69,11 +69,8 @@ applyStyle({
 });
 
 const track=document.getElementById('marquee-track');
-let anim=null,texts=[];
+let anim=null,texts=[];let _ht;
 
-const _tb=document.getElementById('_tb'),_td=document.getElementById('_td');
-let _ht;
-function _setConn(ok){_td.classList.toggle('_on',ok);_tb.classList.remove('_h');clearTimeout(_ht);if(ok)_ht=setTimeout(()=>_tb.classList.add('_h'),5000);}
 
 const isLocal=location.hostname==='localhost'||location.hostname==='127.0.0.1';
 let pingTimer;
@@ -85,9 +82,9 @@ function connect(){
     if(!room){setTimeout(connect,3000);return;}
     try{const ws=new WebSocket(`${WORKER}/overlay/rooms/${room}/ws`);}catch{setTimeout(connect,3000);return;}
   }
-  ws.onopen=()=>{_setConn(true);clearInterval(pingTimer);pingTimer=setInterval(()=>{if(ws.readyState===1)ws.send('{"type":"ping"}')},25000);};
+  ws.onopen=()=>{clearInterval(pingTimer);pingTimer=setInterval(()=>{if(ws.readyState===1)ws.send('{"type":"ping"}')},25000);};
   ws.onmessage=e=>{try{const d=JSON.parse(e.data);if(d.type==='events'){d.events.forEach(handleEvent);}else{handleEvent(d);}}catch{}};
-  ws.onclose=()=>{_setConn(false);clearInterval(pingTimer);setTimeout(connect,3000)};
+  ws.onclose=()=>{clearInterval(pingTimer);setTimeout(connect,3000)};
   ws.onerror=()=>ws.close();
 }
 
@@ -152,7 +149,7 @@ function render(){
     // iterations:Infinity — onfinish 없이 compositor가 영구 루프
     anim=track.animate(
       [{transform:`translateX(${window.innerWidth}px)`},{transform:`translateX(-${w}px)`}],
-      {duration:dur,easing:'linear',iterations:Infinity}
+      {duration:dur,easing:'linear',iterations:Infinity,delay:isPreview?Math.round(-(window.innerWidth/(w+window.innerWidth))*dur):0}
     );
   }else{
     anim=track.animate(
@@ -164,6 +161,10 @@ function render(){
 }
 
 function esc(s){return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}
+// URL ?text= 파라미터로 즉시 텍스트 렌더링 (미리보기용)
+const _initText=params.get('text');
+if(_initText){window.addEventListener('load',function(){requestAnimationFrame(function(){requestAnimationFrame(function(){addText(_initText,0);});});})}
+
 connect();
 
 // 로컬 iframe 미리보기 — postMessage 수신

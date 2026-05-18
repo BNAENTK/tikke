@@ -46,6 +46,8 @@ const MIME: Record<string, string> = {
   ".gif": "image/gif",
   ".svg": "image/svg+xml",
   ".ico": "image/x-icon",
+  ".json": "application/json; charset=utf-8",
+  ".webp": "image/webp",
 };
 
 const LIVE_EVENTS = new Set([
@@ -108,6 +110,10 @@ class OverlayServer {
       let filePath: string;
       if (path === "index" || path === "") {
         filePath = join(this.overlaysDir, "index.html");
+      } else if (/\.[a-z0-9]+$/i.test(path)) {
+        // 확장자 있는 정적 파일 (이미지, JS, CSS 등)
+        const safePath = path.replace(/\.\./g, "").replace(/[^a-zA-Z0-9_\-./]/g, "");
+        filePath = join(this.overlaysDir, safePath);
       } else {
         const name = path.replace(/[^a-zA-Z0-9_-]/g, "");
         filePath = join(this.overlaysDir, `${name}.html`);
