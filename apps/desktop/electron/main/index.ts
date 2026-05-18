@@ -43,6 +43,12 @@ if (!gotLock) app.quit();
 
 let mainWindow: BrowserWindow | null = null;
 
+function sendToRenderer(channel: string, ...args: unknown[]): void {
+  if (mainWindow && !mainWindow.isDestroyed() && !mainWindow.webContents.isDestroyed()) {
+    mainWindow.webContents.send(channel, ...args);
+  }
+}
+
 if (process.defaultApp) {
   app.setAsDefaultProtocolClient("tikke", process.execPath, [resolve(process.argv[1] ?? "")]);
 } else {
@@ -98,7 +104,7 @@ function createWindow(): void {
 }
 
 function pushSessionToRenderer(session: Session | null): void {
-  mainWindow?.webContents.send("tikke:auth:session", session);
+  sendToRenderer("tikke:auth:session", session);
 }
 
 // ── 이벤트 파이프라인 설정 ────────────────────────────────────────────────────
@@ -121,7 +127,7 @@ function setupEventPipeline(): void {
 
   // 3. EventBus 구독: UI 렌더러로 전송
   eventBus.subscribe("*", (event) => {
-    mainWindow?.webContents.send("tikke:event", event);
+    sendToRenderer("tikke:event", event);
   });
 
   // 4. EventBus 구독: 오버레이 WebSocket 브로드캐스트
@@ -166,7 +172,7 @@ function setupEventPipeline(): void {
 
   // 9. TikTok 선물 이미지 맵 → 렌더러 전송
   tikLiveService.onGiftImages((map) => {
-    mainWindow?.webContents.send("tikke:live:giftImages", map);
+    sendToRenderer("tikke:live:giftImages", map);
   });
 }
 
@@ -274,7 +280,7 @@ app.whenReady().then(async () => {
 
   // Live 상태 → 렌더러
   tikLiveService.onStatus((status, error) => {
-    mainWindow?.webContents.send("tikke:live:status", { status, error });
+    sendToRenderer("tikke:live:status", { status, error });
   });
 
   // Push restored session after renderer finishes loading
