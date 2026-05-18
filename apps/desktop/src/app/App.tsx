@@ -155,6 +155,9 @@ type TikkeWindow = {
       send: (msg: unknown) => Promise<unknown>;
       getUrls: () => Promise<Record<string, string>>;
     };
+    announcement?: {
+      get: () => Promise<{ announcement: Announcement | null; error?: string }>;
+    };
   };
 };
 
@@ -228,16 +231,14 @@ export function App(): React.ReactElement {
     return unsub;
   }, [setSession, setProfile, setLoading, setError, reset]);
 
-  // 공지사항 fetch — 세션 있을 때
+  // 공지사항 폴링 — 세션 있을 때 즉시 + 3분마다 체크
   useEffect(() => {
     if (!session) return;
     const tikke = (window as unknown as TikkeWindow).tikke;
     const check = async () => {
       try {
-        const res = await fetch("https://api.tikke.kr/announcement");
-        if (!res.ok) return;
-        const data = await res.json() as { announcement: Announcement | null };
-        if (!data.announcement) return;
+        const data = await tikke?.announcement?.get();
+        if (!data?.announcement) return;
         const ann = data.announcement;
         const seen = await tikke?.settings?.get("lastSeenAnnouncement").catch(() => null);
         if (seen !== ann.id) {
@@ -247,6 +248,8 @@ export function App(): React.ReactElement {
       } catch {}
     };
     void check();
+    const interval = setInterval(() => void check(), 3 * 60 * 1000); // 3분마다
+    return () => clearInterval(interval);
   }, [session, setAnnouncement, showAnn]);
 
   // Initialize live status and subscribe to changes

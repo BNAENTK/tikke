@@ -1,10 +1,16 @@
-// 공지사항 CRUD — GET: 공개, POST: 관리자(ADMIN_EMAIL) 전용
+// 공지사항 CRUD — GET: 공개, POST/DELETE: ADMIN_SECRET 인증 전용
 import { CORS_HEADERS, jsonResponse, errorResponse } from "../lib/cors";
-import { extractToken, verifyToken } from "../lib/auth";
 import type { Env } from "../lib/auth";
 
 const KV_KEY = "announcement";
-const ADMIN_EMAIL = "logoros11@gmail.com";
+
+interface AdminEnv extends Env { ADMIN_SECRET?: string; }
+
+function checkAdmin(request: Request, env: AdminEnv): boolean {
+  const auth = request.headers.get("Authorization") ?? "";
+  const token = auth.startsWith("Bearer ") ? auth.slice(7).trim() : "";
+  return !!env.ADMIN_SECRET && token === env.ADMIN_SECRET;
+}
 
 export interface Announcement {
   id: string;        // 고유 ID (타임스탬프)
@@ -13,7 +19,7 @@ export interface Announcement {
   createdAt: number; // ms
 }
 
-export async function handleAnnouncement(request: Request, env: Env): Promise<Response> {
+export async function handleAnnouncement(request: Request, env: AdminEnv): Promise<Response> {
   if (request.method === "GET") {
     const raw = await env.TIKKE_SETTINGS.get(KV_KEY);
     if (!raw) return jsonResponse({ announcement: null });
@@ -21,19 +27,13 @@ export async function handleAnnouncement(request: Request, env: Env): Promise<Re
   }
 
   if (request.method === "DELETE") {
-    const token = extractToken(request);
-    if (!token) return errorResponse("Unauthorized", 401);
-    const user = await verifyToken(token, env);
-    if (!user || user.email !== ADMIN_EMAIL) return errorResponse("Forbidden", 403);
+    if (!checkAdmin(request, env)) return errorResponse("Forbidden", 403);
     await env.TIKKE_SETTINGS.delete(KV_KEY);
     return jsonResponse({ ok: true });
   }
 
   if (request.method === "POST") {
-    const token = extractToken(request);
-    if (!token) return errorResponse("Unauthorized", 401);
-    const user = await verifyToken(token, env);
-    if (!user || user.email !== ADMIN_EMAIL) return errorResponse("Forbidden", 403);
+    if (!checkAdmin(request, env)) return errorResponse("Forbidden - invalid admin secret", 403);
 
     const body = await request.json<{ title?: string; message?: string }>();
     if (!body.title?.trim() || !body.message?.trim()) return errorResponse("title, message 필수", 400);

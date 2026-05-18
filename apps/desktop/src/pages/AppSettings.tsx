@@ -16,6 +16,11 @@ type TikkeWindow = {
     auth?: {
       getSession: () => Promise<{ access_token: string; user: { email?: string } } | null>;
     };
+    announcement?: {
+      get: () => Promise<{ announcement: unknown; error?: string }>;
+      post: (title: string, message: string) => Promise<{ ok?: boolean; announcement?: unknown; error?: string }>;
+      delete: () => Promise<{ ok?: boolean; error?: string }>;
+    };
   };
 };
 
@@ -307,13 +312,14 @@ function AdminAnnouncementPanel({ tikke }: { tikke: TikkeWindow["tikke"] }): Rea
   const [title, setTitle] = React.useState("");
   const [message, setMessage] = React.useState("");
   const [status, setStatus] = React.useState<"idle" | "saving" | "deleting" | "ok" | "error">("idle");
+  const [errMsg, setErrMsg] = React.useState("");
   const [current, setCurrent] = React.useState<{ id: string; title: string; message: string; createdAt: number } | null>(null);
 
   React.useEffect(() => {
     tikke?.auth?.getSession().then((s) => {
       if (s?.user?.email) setEmail(s.user.email);
     }).catch(() => {});
-    fetch(`${WORKER}/announcement`).then(r => r.json() as Promise<{ announcement: typeof current }>).then(d => setCurrent(d.announcement)).catch(() => {});
+    tikke?.announcement?.get().then(d => { if (d.announcement) setCurrent(d.announcement as typeof current); }).catch(() => {});
   }, [tikke]);
 
   if (email !== ADMIN_EMAIL) return null;
@@ -322,26 +328,22 @@ function AdminAnnouncementPanel({ tikke }: { tikke: TikkeWindow["tikke"] }): Rea
     if (!title.trim() || !message.trim()) return;
     setStatus("saving");
     try {
-      const s = await tikke?.auth?.getSession();
-      const res = await fetch(`${WORKER}/announcement`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${s?.access_token}` },
-        body: JSON.stringify({ title: title.trim(), message: message.trim() }),
-      });
-      if (res.ok) {
-        const d = await res.json() as { announcement: typeof current };
-        setCurrent(d.announcement);
+      const result = await tikke?.announcement?.post(title.trim(), message.trim());
+      if (result?.error) {
+        setStatus("error"); setErrMsg(result.error);
+        setTimeout(() => { setStatus("idle"); setErrMsg(""); }, 4000);
+      } else {
+        setCurrent(result?.announcement as typeof current ?? null);
         setTitle(""); setMessage(""); setStatus("ok");
         setTimeout(() => setStatus("idle"), 2000);
-      } else { setStatus("error"); setTimeout(() => setStatus("idle"), 3000); }
-    } catch { setStatus("error"); setTimeout(() => setStatus("idle"), 3000); }
+      }
+    } catch (e) { setStatus("error"); setErrMsg(String(e)); setTimeout(() => { setStatus("idle"); setErrMsg(""); }, 3000); }
   }
 
   async function handleDelete(): Promise<void> {
     setStatus("deleting");
     try {
-      const s = await tikke?.auth?.getSession();
-      await fetch(`${WORKER}/announcement`, { method: "DELETE", headers: { Authorization: `Bearer ${s?.access_token}` } });
+      await tikke?.announcement?.delete();
       setCurrent(null); setStatus("ok");
       setTimeout(() => setStatus("idle"), 2000);
     } catch { setStatus("error"); setTimeout(() => setStatus("idle"), 3000); }
@@ -379,7 +381,7 @@ function AdminAnnouncementPanel({ tikke }: { tikke: TikkeWindow["tikke"] }): Rea
             {status === "saving" ? "등록 중..." : "공지 등록"}
           </button>
           {status === "ok" && <span style={{ fontSize: 12, color: "#34D399", fontWeight: 600 }}>✓ 완료</span>}
-          {status === "error" && <span style={{ fontSize: 12, color: "var(--secondary)", fontWeight: 600 }}>✗ 오류</span>}
+          {status === "error" && <span style={{ fontSize: 12, color: "var(--secondary)", fontWeight: 600 }}>✗ {errMsg || "오류"}</span>}
         </div>
       </div>
     </section>

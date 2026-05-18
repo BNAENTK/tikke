@@ -123,6 +123,14 @@ contextBridge.exposeInMainWorld("tikke", {
   },
   savePng: (base64: string, defaultName: string): Promise<{ canceled: boolean; filePath?: string }> =>
     ipcRenderer.invoke("tikke:savePng", base64, defaultName),
+  announcement: {
+    get: (): Promise<{ announcement: unknown; error?: string }> =>
+      ipcRenderer.invoke("tikke:announcement:get"),
+    post: (title: string, message: string): Promise<{ ok?: boolean; announcement?: unknown; error?: string }> =>
+      ipcRenderer.invoke("tikke:announcement:post", title, message),
+    delete: (): Promise<{ ok?: boolean; error?: string }> =>
+      ipcRenderer.invoke("tikke:announcement:delete"),
+  },
   tikfinityGifts: {
     fetch: (): Promise<{ gifts?: { id: number; name: string; diamondCount: number; imageUrl: string }[]; error?: string }> =>
       ipcRenderer.invoke("tikke:gifts:fetch"),

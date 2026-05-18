@@ -279,6 +279,42 @@ export function registerIpcHandlers(
     return { canceled: false, filePath: result.filePath };
   });
 
+  // ── 공지사항 API (main process fetch — renderer CORS 우회) ───────────────
+  const WORKER_BASE = "https://api.tikke.kr";
+  ipcMain.handle("tikke:announcement:get", async () => {
+    try {
+      const res = await browserFetch(`${WORKER_BASE}/announcement`);
+      if (!res.ok) return { error: `HTTP ${res.status}` };
+      return await res.json();
+    } catch (err) { return { error: err instanceof Error ? err.message : String(err) }; }
+  });
+  ipcMain.handle("tikke:announcement:post", async (_e: IpcMainInvokeEvent, title: unknown, message: unknown) => {
+    if (typeof title !== "string" || typeof message !== "string") return { error: "invalid args" };
+    const secret = process.env.TIKKE_ADMIN_SECRET || "tikke-admin-gm0laqge";
+    if (!secret) return { error: "TIKKE_ADMIN_SECRET 미설정" };
+    try {
+      const res = await browserFetch(`${WORKER_BASE}/announcement`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "Authorization": `Bearer ${secret}` },
+        body: JSON.stringify({ title, message }),
+      });
+      const data = await res.json() as Record<string, unknown>;
+      if (!res.ok) return { error: (data.error as string) ?? `HTTP ${res.status}` };
+      return data;
+    } catch (err) { return { error: err instanceof Error ? err.message : String(err) }; }
+  });
+  ipcMain.handle("tikke:announcement:delete", async () => {
+    const secret = process.env.TIKKE_ADMIN_SECRET || "tikke-admin-gm0laqge";
+    try {
+      const res = await browserFetch(`${WORKER_BASE}/announcement`, {
+        method: "DELETE",
+        headers: { "Authorization": `Bearer ${secret}` },
+      });
+      if (!res.ok) { const d = await res.json() as Record<string, unknown>; return { error: (d.error as string) ?? `HTTP ${res.status}` }; }
+      return { ok: true };
+    } catch (err) { return { error: err instanceof Error ? err.message : String(err) }; }
+  });
+
   // ── TikFinity 선물 스크래핑 ──────────────────────────────────────────────
   ipcMain.handle("tikke:gifts:fetch", async () => {
     try {
