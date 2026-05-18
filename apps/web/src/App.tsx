@@ -285,7 +285,7 @@ function Hero(): React.ReactElement {
           <h1>라이브 방송을<br /><span className="accent">한 단계 더</span> 영리하게.</h1>
           <p className="hero-sub">Tikke는 TikTok LIVE에 바로 연결되는 데스크탑 방송 툴킷입니다. 채팅·선물·사운드·TTS·TikTok LIVE Studio 오버레이를 한 화면에서 — 더 풍성한 방송을 만들어보세요.</p>
           <div className="hero-actions">
-            <a className="btn lg btn-primary" href="https://tikke-worker.tikke.workers.dev/download">
+            <a className="btn lg btn-primary" href="https://api.tikke.kr/download">
               <Icon name="download" size={16} /> 지금 다운로드
               <span className="arrow"><Icon name="arrow" size={16} color="#001318" /></span>
             </a>
@@ -1007,7 +1007,7 @@ function Download(): React.ReactElement {
               <h2>지금 바로 시작하세요.<br /><span className="dl-accent">데스크톱에서, 바로.</span></h2>
               <p>Windows · macOS에서 동작하는 Tikke를 설치하고, TikTok 계정으로 한 번 인증하면 끝. 다음 라이브부터 바로 적용됩니다.</p>
               <div className="download-actions">
-                <a className="btn lg btn-primary" href="https://tikke-worker.tikke.workers.dev/download">
+                <a className="btn lg btn-primary" href="https://api.tikke.kr/download">
                   <Icon name="download" size={16} /> 최신 버전 받기 (v{version})
                 </a>
               </div>
@@ -1183,7 +1183,7 @@ function StickyCta(): React.ReactElement {
         <span className="sticky-name">TIKKE</span>
         <span className="sticky-tagline">지금 바로 다운로드</span>
       </div>
-      <a className="btn sm btn-primary" href="https://tikke-worker.tikke.workers.dev/download">
+      <a className="btn sm btn-primary" href="https://api.tikke.kr/download">
         <Icon name="download" size={14} /> 다운로드
       </a>
     </div>
