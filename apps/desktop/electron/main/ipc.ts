@@ -511,14 +511,24 @@ export function registerIpcHandlers(
   });
 
   ipcMain.handle("tikke:league:cutoffs", async () => {
-    const url = "https://tikdo.kr/api/league/cutoffs/compare?leagues=2000,1900,1800,1500,1400,1300,1200,1100,1000,900,800,700,600,500,400,300,200,100";
+    // tikdo.kr이 same-origin 요청만 허용 — 히든 BrowserWindow에서 실행
+    const win = new BrowserWindow({
+      show: false,
+      webPreferences: { nodeIntegration: false, contextIsolation: true },
+    });
     try {
-      const res = await browserFetch(url);
-      if (!res.ok) return { error: `HTTP ${res.status}: ${await res.text().catch(() => "")}` };
-      const data = await res.json();
+      await win.loadURL("https://tikdo.kr/league/cutoffs");
+      const data = await win.webContents.executeJavaScript(`
+        fetch("/api/league/cutoffs/compare?leagues=2000,1900,1800,1500,1400,1300,1200,1100,1000,900,800,700,600,500,400,300,200,100", {
+          headers: { "Accept": "application/json" }
+        })
+          .then(r => r.ok ? r.json() : r.text().then(t => Promise.reject(r.status + ": " + t)))
+      `);
       return { data };
     } catch (err) {
       return { error: err instanceof Error ? err.message : String(err) };
+    } finally {
+      win.destroy();
     }
   });
 

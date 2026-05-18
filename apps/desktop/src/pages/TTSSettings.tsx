@@ -869,6 +869,7 @@ export function TTSSettings(): React.ReactElement {
                   if (!id || config.mvpUsers.some((u) => u.uniqueId === id)) return;
                   void update("mvpUsers", [...config.mvpUsers, { ...DEFAULT_MVP_USER, uniqueId: id }]);
                   setMvpUserInput("");
+                  setExpandedMvpId(id);
                 }}
                 placeholder="uniqueId 입력 후 Enter"
                 style={{ ...inputStyle, flex: 1 }}
@@ -879,6 +880,7 @@ export function TTSSettings(): React.ReactElement {
                   if (!id || config.mvpUsers.some((u) => u.uniqueId === id)) return;
                   void update("mvpUsers", [...config.mvpUsers, { ...DEFAULT_MVP_USER, uniqueId: id }]);
                   setMvpUserInput("");
+                  setExpandedMvpId(id);
                 }}
                 disabled={!mvpUserInput.trim()}
                 style={{ padding: "6px 14px", fontSize: 12, fontWeight: 700, borderRadius: 5, cursor: mvpUserInput.trim() ? "pointer" : "not-allowed", background: "rgba(0,242,234,0.12)", border: "1px solid rgba(0,242,234,0.3)", color: "var(--primary)", flexShrink: 0 }}
@@ -921,8 +923,6 @@ export function TTSSettings(): React.ReactElement {
                         <select value={mvpUser.provider} onChange={(e) => updateMvpUser(mvpUser.uniqueId, { provider: e.target.value as TTSProvider | "" })} style={{ ...inputStyle, width: "100%" }}>
                           <option value="">기본 엔진 사용</option>
                           <option value="edge">🔵 Microsoft Edge TTS</option>
-                          <option value="google-translate">🌐 Google Translate TTS</option>
-                          <option value="google-cloud">🔴 Google Cloud TTS</option>
                           <option value="tiktok">🎵 TikTok TTS</option>
                           <option value="webspeech">🌐 Web Speech API</option>
                         </select>

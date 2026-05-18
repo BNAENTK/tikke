@@ -37,6 +37,21 @@ export async function handleLeagueCutoffs(): Promise<Response> {
   try {
     const res = await fetch(TIKDO_URL, { headers: FETCH_HEADERS });
 
+    if (res.status === 429) {
+      // 레이트 제한 — 만료된 캐시라도 반환
+      const stale = await cache.match(new Request(CACHE_KEY + ":stale"));
+      if (stale) {
+        const body = await stale.text();
+        return new Response(body, {
+          headers: { ...CORS_HEADERS, "Content-Type": "application/json", "X-Cache": "stale" },
+        });
+      }
+      return new Response(
+        JSON.stringify({ error: "upstream 429" }),
+        { status: 429, headers: { ...CORS_HEADERS, "Content-Type": "application/json" } }
+      );
+    }
+
     if (!res.ok) {
       return new Response(
         JSON.stringify({ error: `upstream ${res.status}` }),
@@ -46,16 +61,27 @@ export async function handleLeagueCutoffs(): Promise<Response> {
 
     const body = await res.text();
 
-    // 3. 캐시에 저장 (3분)
-    await cache.put(
-      cacheReq,
-      new Response(body, {
-        headers: {
-          "Content-Type": "application/json",
-          "Cache-Control": `max-age=${CACHE_TTL}`,
-        },
-      })
-    );
+    // 3. 캐시에 저장 (3분) + stale 캐시 (429 폴백용, TTL 없음)
+    await Promise.all([
+      cache.put(
+        cacheReq,
+        new Response(body, {
+          headers: {
+            "Content-Type": "application/json",
+            "Cache-Control": `max-age=${CACHE_TTL}`,
+          },
+        })
+      ),
+      cache.put(
+        new Request(CACHE_KEY + ":stale"),
+        new Response(body, {
+          headers: {
+            "Content-Type": "application/json",
+            "Cache-Control": "max-age=86400",
+          },
+        })
+      ),
+    ]);
 
     return new Response(body, {
       headers: { ...CORS_HEADERS, "Content-Type": "application/json" },

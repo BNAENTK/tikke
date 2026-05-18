@@ -15,7 +15,7 @@ export interface MvpUser {
 }
 
 export const DEFAULT_MVP_USER: Omit<MvpUser, "uniqueId"> = {
-  provider: "",
+  provider: "edge",
   voiceName: "",
   edgeVoiceName: "ko-KR-SunHiNeural",
   tiktokVoiceId: "gspeech:ko-KR:female",
