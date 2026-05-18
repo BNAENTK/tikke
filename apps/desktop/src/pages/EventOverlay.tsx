@@ -776,7 +776,12 @@ export function EventOverlay(): React.ReactElement {
                 <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
                   <label style={{ fontSize: 11, color: "var(--text-muted)" }}>테마</label>
                   <select value={String(config.rouletteTheme ?? "1")}
-                    onChange={(e) => { setConfig(prev => ({ ...prev, rouletteTheme: Number(e.target.value) })); void saveSetting("rouletteTheme", Number(e.target.value)); }}
+                    onChange={(e) => {
+                      const t = Number(e.target.value);
+                      setConfig(prev => ({ ...prev, rouletteTheme: t }));
+                      void saveSetting("rouletteTheme", t);
+                      iframeRefs.current[card.id]?.contentWindow?.postMessage({ type: "roulette-theme", theme: t }, "*");
+                    }}
                     style={{ ...baseInput, width: 150 }}>
                     <option value="1">☁️ 화이트/퍼플</option>
                     <option value="2">⚡ 블랙/네온옐로우</option>

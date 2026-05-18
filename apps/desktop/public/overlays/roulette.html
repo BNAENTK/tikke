@@ -392,6 +392,11 @@ connect();
 
 // ── Event handler ──
 function handleEvent(ev) {
+  if (ev.type === 'roulette-theme') {
+    document.body.className = 't' + (ev.theme || 1);
+    setIH(ITEM_H());
+    return;
+  }
   if (ev.type !== 'roulette') return;
   const its = (ev.items || items).map(itemText);
   if (!its.length) return;
