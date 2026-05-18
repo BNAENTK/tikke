@@ -1,0 +1,425 @@
+<!DOCTYPE html>
+<!-- 세로 룰렛 오버레이 — ?theme=1(화이트/퍼플) ?theme=2(블랙/네온옐로우) -->
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<title>Tikke Roulette</title>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@700;900&display=swap" rel="stylesheet">
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+
+html,body{
+  width:100%;height:100%;
+  overflow:hidden;
+  background:transparent;
+  display:flex;align-items:center;justify-content:center;
+  font-family:'Noto Sans KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif;
+}
+
+/* ── THEME 1: 화이트/퍼플 ── */
+body.t1{
+  --bg: radial-gradient(ellipse 80% 70% at 50% 50%, #dcdce8 0%, #adadb8 100%);
+  --frame-w:760px; --frame-h:430px; --frame-r:46px;
+  --frame-bg:#e8e8f0;
+  --frame-border:rgba(255,255,255,0.95);
+  --frame-shadow:
+    0 0 70px rgba(180,150,240,0.55),
+    0 0 25px rgba(200,180,255,0.4),
+    0 6px 30px rgba(0,0,0,0.18);
+  --inner-border:rgba(255,255,255,0.7);
+  --drum-bg:#ededf6;
+  --drum-l-shadow:rgba(160,150,190,0.35);
+  --drum-r-shadow:rgba(160,150,190,0.35);
+  --fade-color:#e0e0ec;
+  --center-bg:linear-gradient(145deg,#c9a8f0,#b083e8);
+  --center-border:rgba(255,255,255,0.4);
+  --center-shadow:0 0 28px rgba(170,120,230,0.65),0 4px 16px rgba(0,0,0,0.12);
+  --center-text:#fff;
+  --center-fs:58px;
+  --center-fw:900;
+  --side-text:#9580b8;
+  --side-fs:36px;
+  --side-fw:700;
+  --arrow-color:#b490dd;
+  --arrow-glow:0 0 18px rgba(175,130,230,0.6);
+}
+
+/* ── THEME 2: 블랙/네온옐로우 ── */
+body.t2{
+  --bg:transparent;
+  --frame-w:760px; --frame-h:430px; --frame-r:36px;
+  --frame-bg:#0a0a0a;
+  --frame-border:#1c1c1c;
+  --frame-shadow:0 0 0 1px #1c1c1c,0 8px 40px rgba(0,0,0,0.7);
+  --inner-border:transparent;
+  --drum-bg:#0f0f0f;
+  --drum-l-shadow:rgba(0,0,0,0.9);
+  --drum-r-shadow:rgba(0,0,0,0.9);
+  --fade-color:#0f0f0f;
+  --center-bg:transparent;
+  --center-border:rgba(255,215,0,0.9);
+  --center-shadow:
+    0 0 0 2.5px #FFD700,
+    0 0 20px rgba(255,215,0,0.7),
+    0 0 50px rgba(255,215,0,0.3),
+    inset 0 0 30px rgba(255,215,0,0.05);
+  --center-text:#FFD700;
+  --center-fs:58px;
+  --center-fw:900;
+  --side-text:rgba(255,215,0,0.65);
+  --side-fs:36px;
+  --side-fw:700;
+  --arrow-color:#FFD700;
+  --arrow-glow:0 0 22px rgba(255,215,0,0.9),0 0 45px rgba(255,215,0,0.45);
+}
+
+.scene{
+  width:100%;height:100%;
+  background:var(--bg);
+  display:flex;align-items:center;justify-content:center;
+}
+
+/* ── Main frame ── */
+.frame{
+  position:relative;
+  width:var(--frame-w);
+  height:var(--frame-h);
+  background:var(--frame-bg);
+  border-radius:var(--frame-r);
+  border:2px solid var(--frame-border);
+  box-shadow:var(--frame-shadow);
+  display:flex;
+  align-items:stretch;
+  padding:22px 18px;
+  gap:0;
+}
+
+/* Theme 1 inner ring */
+.frame::before{
+  content:'';
+  position:absolute;
+  inset:9px;
+  border-radius:calc(var(--frame-r) - 6px);
+  border:1.5px solid var(--inner-border);
+  pointer-events:none;
+  z-index:20;
+}
+
+/* ── Arrow areas ── */
+.arrow-area{
+  flex:0 0 88px;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  position:relative;
+  z-index:15;
+}
+
+/* CSS triangle arrow */
+.arrow-shape{
+  width:0;height:0;
+  filter:drop-shadow(var(--arrow-glow));
+  transition:transform 0.15s ease;
+}
+.arrow-shape.left{
+  border-top:22px solid transparent;
+  border-bottom:22px solid transparent;
+  border-right:36px solid var(--arrow-color);
+}
+.arrow-shape.right{
+  border-top:22px solid transparent;
+  border-bottom:22px solid transparent;
+  border-left:36px solid var(--arrow-color);
+}
+
+/* ── Drum container ── */
+.drum-wrap{
+  flex:1;
+  position:relative;
+  border-radius:22px;
+  overflow:hidden;
+  background:var(--drum-bg);
+  /* 3D barrel depth — left/right edge shadows */
+  box-shadow:
+    inset 22px 0 28px -12px var(--drum-l-shadow),
+    inset -22px 0 28px -12px var(--drum-r-shadow);
+}
+
+/* Top/bottom cylinder fade — "items curve over the barrel" */
+.drum-wrap::before,
+.drum-wrap::after{
+  content:'';
+  position:absolute;
+  left:0;right:0;
+  height:34%;
+  z-index:10;
+  pointer-events:none;
+}
+.drum-wrap::before{
+  top:0;
+  background:linear-gradient(to bottom, var(--fade-color) 0%, rgba(0,0,0,0) 100%);
+}
+.drum-wrap::after{
+  bottom:0;
+  background:linear-gradient(to top, var(--fade-color) 0%, rgba(0,0,0,0) 100%);
+}
+
+/* Center selection highlight — z-index 1 so reel text renders above */
+.center-slot{
+  position:absolute;
+  left:10px;right:10px;
+  top:50%;transform:translateY(-50%);
+  height:var(--ih);
+  border-radius:14px;
+  background:var(--center-bg);
+  box-shadow:var(--center-shadow);
+  z-index:1;
+  pointer-events:none;
+}
+
+/* Reel track (scrolls) — z-index 6 above center-slot */
+.reel-track{
+  position:absolute;
+  left:0;right:0;
+  top:0;
+  will-change:transform;
+  z-index:6;
+}
+
+.reel-item{
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  height:var(--ih);
+  padding:0 20px;
+  font-size:var(--side-fs);
+  font-weight:var(--side-fw);
+  color:var(--side-text);
+  letter-spacing:-0.01em;
+  text-align:center;
+  white-space:nowrap;
+  overflow:hidden;
+  text-overflow:ellipsis;
+  position:relative;
+  z-index:2;
+  transition:color 0.3s,font-size 0.3s;
+}
+
+/* Center item text style (applied via JS after spin) */
+.reel-item.is-center{
+  font-size:var(--center-fs);
+  font-weight:var(--center-fw);
+  color:var(--center-text);
+}
+
+/* ── Test panel ── */
+#testPanel{
+  display:none;
+  position:fixed;bottom:12px;left:50%;transform:translateX(-50%);
+  background:rgba(10,10,15,0.92);
+  border:1px solid rgba(255,255,255,0.12);
+  border-radius:12px;padding:10px 16px;
+  gap:8px;align-items:center;
+  font-size:12px;color:#ddd;z-index:9999;
+  font-family:'Segoe UI',sans-serif;
+}
+#testPanel button{
+  background:rgba(255,255,255,0.1);border:1px solid rgba(255,255,255,0.2);
+  border-radius:6px;color:#fff;cursor:pointer;padding:5px 12px;font-size:11px;font-weight:700;
+}
+#testPanel button:hover{background:rgba(255,255,255,0.2)}
+
+/* ── Spin result badge ── */
+.winner-badge{
+  position:fixed;bottom:0;left:50%;transform:translateX(-50%) translateY(100%);
+  background:rgba(0,0,0,0.7);
+  border-radius:14px 14px 0 0;
+  padding:10px 28px;
+  font-size:16px;font-weight:700;
+  color:#fff;letter-spacing:0.02em;
+  transition:transform 0.5s cubic-bezier(0.34,1.56,0.64,1);
+  z-index:100;white-space:nowrap;
+  backdrop-filter:blur(8px);
+}
+.winner-badge.show{transform:translateX(-50%) translateY(0)}
+</style>
+</head>
+<body>
+<div class="scene">
+  <div class="frame" id="frame">
+    <div class="arrow-area"><div class="arrow-shape left"></div></div>
+    <div class="drum-wrap" id="drumWrap">
+      <div class="center-slot" id="centerSlot"></div>
+      <div class="reel-track" id="reelTrack"></div>
+    </div>
+    <div class="arrow-area"><div class="arrow-shape right"></div></div>
+  </div>
+</div>
+<div class="winner-badge" id="winnerBadge"></div>
+<div id="testPanel">
+  <span style="font-weight:700;margin-right:4px">🎰 룰렛 테스트</span>
+  <button onclick="testSpin()">랜덤 스핀</button>
+  <button onclick="testSpin(0)">0번 선택</button>
+  <button onclick="testSpin(2)">2번 선택</button>
+</div>
+
+<script>
+// ── 파라미터 ──
+const P = new URLSearchParams(location.search);
+const theme = P.get('theme') || '1';
+const room  = P.get('room') || '';
+document.body.className = 't' + theme;
+
+// ── Item height: drum height / 3 ──
+const ITEM_H = () => document.getElementById('drumWrap').offsetHeight / 3;
+const ROUNDS  = 7;  // spin rounds before landing
+const WORKER  = 'wss://api.tikke.kr';
+
+let items = ['댄스','노래','게임','퀴즈','미션'];
+let isSpinning = false;
+let itemH = 130;
+
+// ── CSS var helper ──
+function setIH(h) {
+  itemH = h;
+  document.getElementById('frame').style.setProperty('--ih', h + 'px');
+}
+
+// ── Text of item (string or object) ──
+function itemText(it) {
+  if (typeof it === 'string') return it;
+  return it.title || it.text || it.name || String(it);
+}
+
+// ── Build reel showing prev/center/next (static, after spin) ──
+function buildStatic(its, centerIdx) {
+  const n   = its.length;
+  const prev = its[(centerIdx - 1 + n) % n];
+  const curr = its[centerIdx];
+  const next = its[(centerIdx + 1) % n];
+  const track = document.getElementById('reelTrack');
+  track.style.transition = 'none';
+  track.innerHTML = '';
+  [prev, curr, next].forEach((it, i) => {
+    const el = document.createElement('div');
+    el.className = 'reel-item' + (i === 1 ? ' is-center' : '');
+    el.textContent = itemText(it);
+    track.appendChild(el);
+  });
+  track.style.transform = 'translateY(0)';
+}
+
+// ── Spin animation ──
+function spin(its, selectedIndex, duration) {
+  if (isSpinning) return;
+  isSpinning = true;
+
+  const h = ITEM_H();
+  setIH(h);
+
+  const track = document.getElementById('reelTrack');
+
+  // Build long strip: ROUNDS full rotations then land on selectedIndex
+  const total = ROUNDS * its.length + selectedIndex + 1;
+  const strip = [];
+  for (let i = 0; i < total + 2; i++) strip.push(its[i % its.length]);
+
+  // Set initial position: item[0] centered (translateY = 0)
+  track.style.transition = 'none';
+  track.innerHTML = '';
+  strip.forEach(it => {
+    const el = document.createElement('div');
+    el.className = 'reel-item';
+    el.textContent = itemText(it);
+    track.appendChild(el);
+  });
+  track.style.transform = 'translateY(0)';
+  track.offsetHeight; // reflow
+
+  // Final translateY: bring strip[ROUNDS*n + selectedIndex] to center row (row 1)
+  const finalIdx = ROUNDS * its.length + selectedIndex;
+  const finalY   = -(finalIdx * h) + h; // +h: offset by 1 row (center = row 1)
+
+  track.style.transition = `transform ${duration}ms cubic-bezier(0.23,1,0.32,1)`;
+  track.style.transform  = `translateY(${finalY}px)`;
+
+  setTimeout(() => {
+    isSpinning = false;
+    buildStatic(its, selectedIndex);
+    showWinner(itemText(its[selectedIndex]));
+  }, duration + 80);
+}
+
+// ── Winner badge ──
+let winnerTimer = null;
+function showWinner(text) {
+  const badge = document.getElementById('winnerBadge');
+  badge.textContent = '당첨 ✦ ' + text;
+  badge.classList.add('show');
+  clearTimeout(winnerTimer);
+  winnerTimer = setTimeout(() => badge.classList.remove('show'), 3500);
+}
+
+// ── Init ──
+function init() {
+  const h = ITEM_H();
+  setIH(h);
+  buildStatic(items, 0);
+}
+
+window.addEventListener('load', init);
+window.addEventListener('resize', () => { setIH(ITEM_H()); });
+
+// ── WebSocket ──
+const isLocal = location.hostname === 'localhost' || location.hostname === '127.0.0.1';
+function connect() {
+  let ws;
+  try {
+    ws = isLocal
+      ? new WebSocket(`ws://${location.hostname}:18182`)
+      : new WebSocket(`${WORKER}/overlay/rooms/${room}/ws`);
+  } catch { setTimeout(connect, 3000); return; }
+  ws.onmessage = e => {
+    try {
+      const d = JSON.parse(e.data);
+      (d.type === 'events' ? d.events : [d]).forEach(handleEvent);
+    } catch {}
+  };
+  ws.onclose = () => setTimeout(connect, 3000);
+  ws.onerror = () => ws.close();
+}
+connect();
+
+// ── Event handler ──
+function handleEvent(ev) {
+  if (ev.type === 'roulette-theme') {
+    document.body.className = 't' + (ev.theme || 1);
+    setIH(ITEM_H());
+    return;
+  }
+  if (ev.type !== 'roulette') return;
+  const its = (ev.items || items).map(itemText);
+  if (!its.length) return;
+  const idx  = ev.selectedIndex ?? Math.floor(Math.random() * its.length);
+  const dur  = Math.min(Math.max(ev.spinDuration || 4200, 2000), 15000);
+  items = its;
+  spin(items, Math.min(idx, items.length - 1), dur);
+}
+
+window.addEventListener('message', e => {
+  try { const m = typeof e.data === 'string' ? JSON.parse(e.data) : e.data; if (m?.type) handleEvent(m); } catch {}
+});
+
+// ── Test panel ──
+if (P.get('test') === '1') {
+  document.getElementById('testPanel').style.display = 'flex';
+}
+
+function testSpin(forceIdx) {
+  const its = ['댄스','노래','게임','퀴즈','미션','도전'];
+  const idx  = forceIdx ?? Math.floor(Math.random() * its.length);
+  spin(its, idx, 4200);
+}
+</script>
+</body>
+</html>
