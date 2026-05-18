@@ -14,6 +14,7 @@ export type SidebarPage =
   | "eventoverlay"
   | "commands"
   | "integrations"
+  | "gta5"
   | "settings"
   | "timer"
   | "dbmeter"
@@ -65,6 +66,7 @@ const NAV_SECTIONS: NavSection[] = [
     title: "시스템",
     items: [
       { id: "integrations", label: "연동", icon: "🔗" },
+      { id: "gta5", label: "GTA5", icon: "🎮" },
       { id: "settings", label: "설정", icon: "⚙️" },
       { id: "buildinfo", label: "업데이트", icon: "🔄" },
     ],

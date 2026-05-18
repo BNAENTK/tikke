@@ -13,9 +13,6 @@ type TikkeWindow = {
     minecraft?: {
       test: () => Promise<{ ok: boolean; response?: string; error?: string }>;
     };
-    gta?: {
-      test: () => Promise<{ ok: boolean; error?: string }>;
-    };
   };
 };
 
@@ -387,77 +384,6 @@ function MinecraftSection({ settings, onSet }: {
   );
 }
 
-// ── GTA Online Bridge ─────────────────────────────────────────────────────────
-
-function GtaSection({ settings, onSet }: {
-  settings: AppSettings;
-  onSet: <K extends keyof AppSettings>(key: K, value: AppSettings[K]) => Promise<void>;
-}): React.ReactElement {
-  const [testing, setTesting] = useState(false);
-  const [result, setResult] = useState<TestState>(null);
-
-  async function handleTest(): Promise<void> {
-    setTesting(true); setResult(null);
-    const tikke = (window as unknown as TikkeWindow).tikke;
-    const res = await tikke?.gta?.test();
-    setResult(res ?? { ok: false, error: "API 미연결" });
-    setTesting(false);
-  }
-
-  const enabled = settings.gtaEnabled;
-  return (
-    <Card>
-      <CardHeader
-        title="GTA Online Bridge"
-        description="선물·이벤트를 GTA 로컬 모드 브릿지로 전송합니다. HTTP POST JSON."
-        enabled={enabled}
-        onToggle={(v) => void onSet("gtaEnabled", v)}
-      />
-      {enabled && (
-        <>
-          <Row label="Bridge URL" hint="GTA 모드가 실행 중인 로컬 HTTP 엔드포인트">
-            <TextInput value={settings.gtaUrl} onChange={(v) => void onSet("gtaUrl", v)} placeholder="http://localhost:8088/tikke" width={240} />
-          </Row>
-          <Row label="Secret" hint="X-Tikke-Secret 헤더 (선택)">
-            <TextInput value={settings.gtaSecret} onChange={(v) => void onSet("gtaSecret", v)} placeholder="비워두면 사용 안 함" type="password" width={200} />
-          </Row>
-
-          <TriggerLabel />
-
-          <Row label="팔로우">
-            <Toggle value={settings.gtaOnFollow} onChange={(v) => void onSet("gtaOnFollow", v)} />
-          </Row>
-          <Row label="구독">
-            <Toggle value={settings.gtaOnSubscribe} onChange={(v) => void onSet("gtaOnSubscribe", v)} />
-          </Row>
-          <Row label="선물" hint={`최소 ◈${settings.gtaGiftMinDiamonds} 이상`}>
-            <Toggle value={settings.gtaOnGift} onChange={(v) => void onSet("gtaOnGift", v)} />
-          </Row>
-          {settings.gtaOnGift && (
-            <Row label="최소 다이아 (선물)">
-              <NumberInput value={settings.gtaGiftMinDiamonds} onChange={(v) => void onSet("gtaGiftMinDiamonds", v)} min={0} max={100000} />
-            </Row>
-          )}
-
-          <div style={{ marginTop: 10, padding: "10px 12px", background: "rgba(255,100,100,0.04)", border: "1px solid rgba(255,100,100,0.12)", borderRadius: 7, fontSize: 11, color: "var(--text-dim)", lineHeight: 1.6 }}>
-            <b style={{ color: "var(--text-muted)" }}>전송 페이로드 예시:</b><br />
-            <code>{"{ type: \"gift\", nickname: \"뷰어\", giftName: \"Rose\", diamonds: 1 }"}</code><br />
-            <br />
-            GTA 모드에서 <code>POST /tikke</code>를 수신하도록 구현하세요.
-          </div>
-
-          <TestButton
-            disabled={!settings.gtaUrl}
-            testing={testing}
-            onTest={() => void handleTest()}
-            result={result}
-          />
-        </>
-      )}
-    </Card>
-  );
-}
-
 // ── Spotify placeholder ───────────────────────────────────────────────────────
 
 function SpotifyPlaceholder(): React.ReactElement {
@@ -519,7 +445,6 @@ export function Integrations(): React.ReactElement {
 
       <TelegramSection settings={settings} onSet={handleSet} />
       <MinecraftSection settings={settings} onSet={handleSet} />
-      <GtaSection settings={settings} onSet={handleSet} />
       <SpotifyPlaceholder />
     </div>
   );

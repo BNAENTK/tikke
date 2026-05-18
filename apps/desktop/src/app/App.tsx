@@ -19,6 +19,7 @@ import { DbMeter } from "../pages/DbMeter";
 import { TimerSettings } from "../pages/TimerSettings";
 import { useDbMeter } from "../hooks/useDbMeter";
 import { Integrations } from "../pages/Integrations";
+import { Gta5 } from "../pages/Gta5";
 import { LeagueCutoffs } from "../pages/LeagueCutoffs";
 import { EventOverlay } from "../pages/EventOverlay";
 import { Login } from "../pages/Login";
@@ -332,6 +333,7 @@ export function App(): React.ReactElement {
       case "eventoverlay": return <EventOverlay />;
       case "commands": return <CommandSettings />;
       case "integrations": return <Integrations />;
+      case "gta5": return <Gta5 />;
       case "settings": return <AppSettings />;
       case "buildinfo": return <BuildInfo />;
       case "leaguecutoffs": return <LeagueCutoffs />;
