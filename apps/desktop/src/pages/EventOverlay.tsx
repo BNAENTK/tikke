@@ -422,11 +422,12 @@ export function EventOverlay(): React.ReactElement {
             <div style={{ display: "flex", gap: 8 }}>
               <div style={{ flex: 1, display: "flex", flexDirection: "column", gap: 4 }}>
                 <label style={{ fontSize: 11, color: "var(--text-muted)" }}>폰트</label>
-                <select value={String(config.marqueeFont ?? "")}
-                  onChange={(e) => { setConfig(prev => ({ ...prev, marqueeFont: e.target.value })); void saveSetting("marqueeFont", e.target.value); }}
-                  style={{ ...baseInput, cursor: "pointer" }}>
-                  {MARQUEE_FONTS.map(f => <option key={f.value} value={f.value}>{f.label}</option>)}
-                </select>
+                <FontSelect
+                  value={String(config.marqueeFont ?? MARQUEE_FONTS[0].value)}
+                  entries={MARQUEE_FONTS}
+                  valueIsFontFamily
+                  onChange={(v) => { setConfig(prev => ({ ...prev, marqueeFont: v })); void saveSetting("marqueeFont", v); }}
+                />
               </div>
               <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
                 <label style={{ fontSize: 11, color: "var(--text-muted)" }}>크기(px)</label>

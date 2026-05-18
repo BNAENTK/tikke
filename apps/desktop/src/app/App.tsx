@@ -173,6 +173,7 @@ export function App(): React.ReactElement {
   const [hasUpdate, setHasUpdate] = useState(false);
   const [updaterState, setUpdaterState] = useState<UpdaterState | null>(null);
   const [updateDismissed, setUpdateDismissed] = useState(false);
+  const [termsAccepted, setTermsAccepted] = useState<boolean | null>(null); // null = 확인 중
 
   useSoundPlayer();
   useTTSEngine();
@@ -201,16 +202,23 @@ export function App(): React.ReactElement {
         setSession(s);
         const p = await tikke.auth!.getProfile(s.user.id);
         setProfile(p);
+        const accepted = await tikke.settings?.get("termsAccepted").catch(() => null);
+        setTermsAccepted(accepted === true);
+      } else {
+        setTermsAccepted(false);
       }
       setLoading(false);
-    }).catch(() => setLoading(false));
+    }).catch(() => { setTermsAccepted(false); setLoading(false); });
 
     const unsub = tikke.auth.onSession(async (s) => {
       if (s) {
         setSession(s);
         const p = await tikke.auth!.getProfile(s.user.id);
         setProfile(p);
+        const accepted = await tikke.settings?.get("termsAccepted").catch(() => null);
+        setTermsAccepted(accepted === true);
       } else {
+        setTermsAccepted(false);
         reset();
       }
     });
@@ -350,6 +358,67 @@ export function App(): React.ReactElement {
 
   if (!session) {
     return <Login />;
+  }
+
+  if (termsAccepted === false) {
+    return (
+      <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.85)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 99999 }}>
+        <div style={{ background: "var(--surface)", border: "1px solid var(--border)", borderRadius: 16, padding: 32, width: 500, maxWidth: "90vw", display: "flex", flexDirection: "column", gap: 20 }}>
+          <div style={{ textAlign: "center" }}>
+            <div style={{ fontSize: 28, marginBottom: 8 }}>📋</div>
+            <h2 style={{ fontSize: 18, fontWeight: 700, color: "var(--text)" }}>이용약관 및 개인정보처리방침</h2>
+            <p style={{ fontSize: 12, color: "var(--text-muted)", marginTop: 6 }}>Tikke를 사용하기 전에 아래 내용을 확인하고 동의해주세요.</p>
+          </div>
+
+          <div style={{ background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: 10, padding: 16, maxHeight: 300, overflowY: "auto", fontSize: 12, color: "var(--text-muted)", lineHeight: 1.7, display: "flex", flexDirection: "column", gap: 14 }}>
+            <div>
+              <div style={{ fontWeight: 700, color: "var(--text)", marginBottom: 6, fontSize: 13 }}>📌 이용약관</div>
+              <p>Tikke는 TikTok LIVE 방송을 위한 보조 도구입니다. 본 서비스를 이용함으로써 다음 사항에 동의하게 됩니다.</p>
+              <ul style={{ paddingLeft: 16, marginTop: 6, display: "flex", flexDirection: "column", gap: 4 }}>
+                <li>Tikke는 TikTok의 공식 서비스가 아니며, TikTok과 무관한 독립 소프트웨어입니다.</li>
+                <li>서비스 이용 중 발생하는 계정 제한, 데이터 손실 등에 대해 개발자는 책임을 지지 않습니다.</li>
+                <li>본 소프트웨어를 악의적인 목적(스팸, 사기, 타인 피해 등)으로 사용할 수 없습니다.</li>
+                <li>서비스는 사전 고지 없이 변경되거나 중단될 수 있습니다.</li>
+              </ul>
+            </div>
+
+            <div>
+              <div style={{ fontWeight: 700, color: "var(--text)", marginBottom: 6, fontSize: 13 }}>🔒 개인정보처리방침</div>
+              <p>Tikke는 최소한의 정보만 수집하며, 수집된 정보는 서비스 제공 목적으로만 사용됩니다.</p>
+              <ul style={{ paddingLeft: 16, marginTop: 6, display: "flex", flexDirection: "column", gap: 4 }}>
+                <li><b>수집 항목:</b> Google 계정 이메일, 표시 이름, 프로필 사진 (Google 로그인 시)</li>
+                <li><b>보관 위치:</b> Supabase 클라우드 서버 및 로컬 기기</li>
+                <li><b>사용 목적:</b> 로그인 인증, 설정 동기화</li>
+                <li><b>제3자 제공:</b> 없음. 수집된 정보는 외부에 판매하거나 제공하지 않습니다.</li>
+                <li><b>삭제 요청:</b> 계정 탈퇴 시 모든 개인정보가 삭제됩니다.</li>
+              </ul>
+            </div>
+          </div>
+
+          <div style={{ display: "flex", gap: 10 }}>
+            <button
+              onClick={async () => {
+                const tikke = (window as unknown as TikkeWindow).tikke;
+                await tikke?.auth?.signOut().catch(() => {});
+              }}
+              style={{ flex: 1, padding: "10px 0", fontSize: 13, fontWeight: 700, borderRadius: 8, cursor: "pointer", background: "transparent", border: "1px solid var(--border)", color: "var(--text-muted)" }}
+            >
+              거부 (로그아웃)
+            </button>
+            <button
+              onClick={async () => {
+                const tikke = (window as unknown as TikkeWindow).tikke;
+                await tikke?.settings?.set("termsAccepted", true).catch(() => {});
+                setTermsAccepted(true);
+              }}
+              style={{ flex: 2, padding: "10px 0", fontSize: 13, fontWeight: 700, borderRadius: 8, cursor: "pointer", background: "var(--primary)", border: "none", color: "#000" }}
+            >
+              ✓ 동의하고 시작하기
+            </button>
+          </div>
+        </div>
+      </div>
+    );
   }
 
   const showModal = updaterState !== null && !updateDismissed &&

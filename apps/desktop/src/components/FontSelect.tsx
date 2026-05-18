@@ -5,15 +5,25 @@ import type { FontEntry } from "../config/fonts";
 
 const PREVIEW_TEXT = "Font Name: ";
 
+// CSS font-family 문자열에서 첫 번째 실제 폰트명 추출
+// e.g. '"Bangers", Pretendard, sans-serif' → "Bangers"
+function extractFirstFontName(value: string): string {
+  const m = value.match(/["']([^"']+)["']/) ?? value.match(/^([^,]+)/);
+  return m ? m[1].trim() : value.trim();
+}
+
 // 모든 Google Fonts를 한 번에 로드
 function loadAllFonts(entries: FontEntry[]): void {
   const id = "gf-fontselect-all";
   if (document.getElementById(id)) return;
-  const families = entries
-    .filter(f => f.value)
-    .map(f => f.value.replace(/ /g, "+") + ":wght@400;700")
-    .join("&family=");
-  if (!families) return;
+  const names = [...new Set(
+    entries
+      .filter(f => f.value)
+      .map(f => extractFirstFontName(f.value))
+      .filter(n => n && n !== "inherit" && !/^(sans-serif|serif|monospace|Malgun Gothic|Apple SD Gothic Neo|Noto Sans KR|Pretendard|Segoe UI|Arial|Impact)$/.test(n))
+  )];
+  if (!names.length) return;
+  const families = names.map(n => n.replace(/ /g, "+") + ":wght@400;700").join("&family=");
   const link = document.createElement("link");
   link.id = id;
   link.rel = "stylesheet";
@@ -88,7 +98,7 @@ export function FontSelect({ value, onChange, entries, placeholder = "(기본값
 
   const triggerFont = !selected?.value
     ? "inherit"
-    : valueIsFontFamily
+    : valueIsFontFamily || selected.value.includes(",") || selected.value.includes("'") || selected.value.includes('"')
       ? selected.value
       : `"${selected.value}", sans-serif`;
 
@@ -144,7 +154,7 @@ export function FontSelect({ value, onChange, entries, placeholder = "(기본값
               const isSelected = entry.value === value;
               const fontFamily = !entry.value
                 ? "inherit"
-                : valueIsFontFamily
+                : valueIsFontFamily || entry.value.includes(",") || entry.value.includes("'") || entry.value.includes('"')
                   ? entry.value
                   : `"${entry.value}", "Noto Sans KR", sans-serif`;
               const previewName = entry.label || entry.value || "(기본값)";
