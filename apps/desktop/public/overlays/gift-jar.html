@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- 선물담기 오버레이 — 사실적 유리병 디자인, Matter.js 물리엔진 -->
+<!-- 선물담기 오버레이 — TikFinity CoinJar 스타일, Matter.js 물리엔진 -->
 <html lang="ko">
 <head>
 <meta charset="UTF-8"/>
@@ -7,11 +7,53 @@
 <style>
 *{margin:0;padding:0;box-sizing:border-box}
 html,body{width:100%;height:100%;background:transparent;overflow:hidden}
-canvas{display:block;position:absolute;top:0;left:0;width:100%;height:100%}
-#counter{position:absolute;bottom:12px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:6px;background:rgba(40,40,40,0.85);border-radius:20px;padding:5px 14px 5px 10px;font-family:'Segoe UI',sans-serif;font-size:14px;font-weight:700;color:#fff;pointer-events:none;white-space:nowrap}
-.coin-icon{width:20px;height:20px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#ffe066,#f5a200);box-shadow:0 1px 3px rgba(0,0,0,0.4);flex-shrink:0}
-#testPanel{position:absolute;top:8px;right:8px;width:220px;background:rgba(15,15,25,0.92);border:1px solid rgba(255,255,255,0.12);border-radius:10px;padding:10px;font-family:'Segoe UI',sans-serif;font-size:12px;color:#e0e0e0;display:none;flex-direction:column;gap:6px;z-index:9999}
-#testPanel input{background:rgba(255,255,255,0.08);border:1px solid rgba(255,255,255,0.15);border-radius:6px;padding:5px 8px;color:#fff;font-size:12px;outline:none;width:100%}
+
+/* ── 레이어 구조 ─────────────────────────────────────────────────────── */
+.layer{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none}
+
+/* Layer 0: 배경 (캔버스 뒤) */
+#l0{z-index:0}
+/* Layer 1: 물리 캔버스 */
+#cv{position:fixed;inset:0;z-index:1;width:100%;height:100%}
+/* Layer 2: 전경 (캔버스 앞) */
+#l2{z-index:2;flex-direction:column;align-items:center}
+
+/* jar 래퍼 — 이미지 기준으로 크기 결정 */
+#jar-wrap-bg,#jar-wrap-fg{position:relative;display:flex;align-items:center;justify-content:center}
+
+/* 배경 이미지들 */
+#img-jar-bg{position:absolute;left:50%;transform:translateX(-50%);top:45px;pointer-events:none}
+#img-jar-btm{position:absolute;left:50%;transform:translateX(-50%);bottom:63px;pointer-events:none}
+/* 사이즈 기준용 invisible placeholder */
+#img-sizer{visibility:hidden}
+
+/* 전경 이미지 */
+#img-jar-top{pointer-events:none}
+
+/* 코인 카운터 배지 */
+#counter{
+  position:absolute;
+  display:flex;align-items:center;gap:8px;
+  background:rgba(40,40,40,0.82);
+  border-radius:20px;padding:6px 14px 6px 10px;
+  color:#FFDD31;font-weight:700;font-size:15px;
+  font-family:'Segoe UI',system-ui,sans-serif;
+  white-space:nowrap;top:470px;
+  box-shadow:0 2px 8px rgba(0,0,0,0.5);
+}
+#counter img{width:20px;height:20px;flex-shrink:0}
+
+/* ── 테스트 패널 ─────────────────────────────────────────────────────── */
+#testPanel{
+  position:fixed;top:8px;right:8px;width:220px;
+  background:rgba(15,15,25,0.92);border:1px solid rgba(255,255,255,0.12);
+  border-radius:10px;padding:10px;font-family:'Segoe UI',sans-serif;
+  font-size:12px;color:#e0e0e0;display:none;flex-direction:column;gap:6px;z-index:9999
+}
+#testPanel input{
+  background:rgba(255,255,255,0.08);border:1px solid rgba(255,255,255,0.15);
+  border-radius:6px;padding:5px 8px;color:#fff;font-size:12px;outline:none;width:100%
+}
 #giftResults{max-height:200px;overflow-y:auto;display:flex;flex-direction:column;gap:3px}
 .giftRow{display:flex;align-items:center;gap:6px;padding:4px 6px;border-radius:6px;cursor:pointer;transition:background 0.1s}
 .giftRow:hover{background:rgba(255,255,255,0.1)}
@@ -19,12 +61,38 @@ canvas{display:block;position:absolute;top:0;left:0;width:100%;height:100%}
 .giftRow .gname{flex:1;font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .giftRow .gdia{font-size:10px;color:#FBBF24;flex-shrink:0}
 #testPanel .trow{display:flex;gap:5px}
-#testPanel button{background:rgba(0,242,234,0.15);border:1px solid rgba(0,242,234,0.3);border-radius:5px;color:#00F2EA;cursor:pointer;padding:4px 8px;font-size:11px;font-weight:700}
+#testPanel button{
+  background:rgba(0,242,234,0.15);border:1px solid rgba(0,242,234,0.3);
+  border-radius:5px;color:#00F2EA;cursor:pointer;padding:4px 8px;font-size:11px;font-weight:700
+}
 </style>
 </head>
 <body>
-<canvas id="cBack"></canvas>
-<canvas id="cFront"></canvas>
+
+<!-- Layer 0: 배경 (jar-top-bg + jar-bottom, 캔버스 뒤) -->
+<div id="l0" class="layer">
+  <div id="jar-wrap-bg">
+    <img id="img-sizer"   src="https://assets.tikfinity.com/widget/coin-jar/images/jar-top.png" alt=""/>
+    <img id="img-jar-bg"  src="https://assets.tikfinity.com/widget/coin-jar/images/jar-top-bg-2.png" alt=""/>
+    <img id="img-jar-btm" src="https://assets.tikfinity.com/widget/coin-jar/images/jar-bottom.png" alt=""/>
+  </div>
+</div>
+
+<!-- Layer 1: 물리 캔버스 -->
+<canvas id="cv"></canvas>
+
+<!-- Layer 2: 전경 (jar-top, 캔버스 앞) -->
+<div id="l2" class="layer">
+  <div id="jar-wrap-fg">
+    <img id="img-jar-top" src="https://assets.tikfinity.com/widget/coin-jar/images/jar-top.png" alt="Jar"/>
+    <div id="counter">
+      <img src="https://assets.tikfinity.com/widget/coin-match/images/coin.png" alt="coin"/>
+      <span id="coinCount">0</span>
+    </div>
+  </div>
+</div>
+
+<!-- 테스트 패널 -->
 <div id="testPanel">
   <div style="font-weight:700;color:#00F2EA;font-size:11px;margin-bottom:2px">🧪 선물 테스트</div>
   <input id="giftSearch" type="text" placeholder="선물 이름 또는 다이아 검색..."/>
@@ -35,274 +103,132 @@ canvas{display:block;position:absolute;top:0;left:0;width:100%;height:100%}
   </div>
 </div>
 
-<div id="counter"><div class="coin-icon"></div><span id="coinCount">0</span></div>
-
 <script src="https://cdn.jsdelivr.net/npm/matter-js@0.19.0/build/matter.min.js"></script>
 <script>
-const _sc = parseFloat(new URLSearchParams(location.search).get('scale') || '1');
-if (_sc !== 1) {
-  document.documentElement.style.zoom = String(_sc);
-  document.addEventListener('DOMContentLoaded', function() {
-    const panel = document.getElementById('testPanel');
-    if (panel && _sc !== 1) {
-      panel.style.zoom = String(1 / _sc);
-      // 역zoom 시 position 보정
-      panel.style.right = Math.round(8 * _sc) + 'px';
-      panel.style.top   = Math.round(8 * _sc) + 'px';
-    }
-  });
-}
-
-const params   = new URLSearchParams(location.search);
-const room     = params.get('room') || '';
-const WORKER   = 'wss://api.tikke.kr';
+// ── URL 파라미터 ──────────────────────────────────────────────────────────────
+const params  = new URLSearchParams(location.search);
+const room    = params.get('room') || '';
+const WORKER  = 'wss://api.tikke.kr';
+const _sc     = parseFloat(params.get('scale') || '1');
+if (_sc !== 1) document.documentElement.style.zoom = String(_sc);
 
 const CFG = {
-  container   : params.get('container')    || 'jar',
   baseSize    : parseFloat(params.get('baseSize')    || '28'),
   sizeScale   : parseFloat(params.get('sizeScale')   || '0.025'),
   minSize     : parseFloat(params.get('minSize')     || '18'),
   maxSize     : parseFloat(params.get('maxSize')     || '90'),
-  maxGifts    : parseInt(params.get('maxGifts')      || '400'),
-  minGiftValue: parseInt(params.get('minGiftValue')  || '0'),
+  maxGifts    : parseInt (params.get('maxGifts')     || '400'),
+  minGiftValue: parseInt (params.get('minGiftValue') || '0'),
   showImage   : params.get('showImage') !== 'false',
 };
 
-// ── 캔버스 ────────────────────────────────────────────────────────────────────
-const back  = document.getElementById('cBack');
-const front = document.getElementById('cFront');
-const bCtx  = back.getContext('2d');
-const fCtx  = front.getContext('2d');
-let W, H;
-
-
-// 병 치수 (비율로 정의, resize 시 계산)
-let JAR = {};
-function computeJar() {
-  // 이미지(1536×1024)에서 병 내부 비율 (실측)
-  const cx    = W * 0.5;
-  const bW    = Math.min(W, H) * 0.50;
-  const bH    = bW * 1.08;
-  const nW    = bW * 0.90;
-  const nH    = bH * 0.07;
-  const rH    = nH * 1.0;
-  const totalH= bH + nH + rH;
-  const topY  = H * 0.5 - totalH * 0.5;
-  JAR = { cx, bW, bH, nW, nH, rH,
-    bodyTop : topY + rH + nH,
-    neckTop : topY + rH,
-    rimTop  : topY,
-    botY    : topY + rH + nH + bH,
-  };
-}
-
-// ── Matter.js ────────────────────────────────────────────────────────────────
+// ── Matter.js 초기화 ──────────────────────────────────────────────────────────
 const { Engine, Bodies, Body, Composite, World, Runner } = Matter;
 const engine = Engine.create({ gravity: { y: 1.8 } });
 const world  = engine.world;
+const runner = Runner.create();
+Runner.run(runner, engine);
+
+// ── 캔버스 ────────────────────────────────────────────────────────────────────
+const cv  = document.getElementById('cv');
+const ctx = cv.getContext('2d');
+let W = 0, H = 0;
+
+// ── 병 내부 좌표 (이미지 로드 후 계산) ──────────────────────────────────────
+let JAR = null; // { neckCx, neckTop, neckW, bodyL, bodyR, bodyTop, botY }
 let walls = [];
 
-function addGround(groundY) {
-  // 컨테이너 바닥과 동일 높이의 전체 바닥 + 좌우 경계
-  const t = 20;
-  const gY = groundY ?? JAR.botY ?? H;
-  walls.push(Bodies.rectangle(W/2, gY + t/2, W*3, t, { isStatic:true, friction:0.6, restitution:0.1, render:{visible:false} }));
-  walls.push(Bodies.rectangle(-t/2, gY/2, t, gY*2, { isStatic:true, friction:0.6, restitution:0.1, render:{visible:false} }));
-  walls.push(Bodies.rectangle(W + t/2, gY/2, t, gY*2, { isStatic:true, friction:0.6, restitution:0.1, render:{visible:false} }));
+function computeJarFromImage() {
+  const img = document.getElementById('img-jar-top');
+  const r   = img.getBoundingClientRect();
+  if (!r.width || !r.height) return;
+
+  // jar-top.png 기준 내부 비율 (TikFinity jar 이미지 실측 근사)
+  const iw = r.width, ih = r.height;
+  const l  = r.left,  t  = r.top;
+
+  // 목 (neck): 이미지 폭의 약 38%, 세로 상단 ~35%
+  const neckFrac = 0.38;
+  const neckW    = iw * neckFrac;
+  const neckCx   = l + iw * 0.5;
+  const neckTop  = t + ih * 0.03;       // 입구 (코인 진입점)
+  const neckBot  = t + ih * 0.36;       // 목 끝 = 몸통 시작
+
+  // 몸통 (body): 이미지 폭의 약 80%, 세로 36%~96%
+  const bodyW    = iw * 0.80;
+  const bodyL    = l + iw * 0.5 - bodyW * 0.5;
+  const bodyR    = l + iw * 0.5 + bodyW * 0.5;
+  const bodyTop  = neckBot;
+  const botY     = t + ih * 0.96;
+
+  JAR = { neckCx, neckTop, neckW, neckBot, bodyL, bodyR, bodyTop, botY };
+  return true;
 }
 
-function buildWalls() {
+function buildPhysicsWalls() {
   walls.forEach(w => World.remove(world, w));
   walls = [];
-  const { cx, bW, bH, nW, botY, bodyTop, neckTop } = JAR;
-  const t = 20;
-  walls.push(Bodies.rectangle(cx, botY + t/2, bW - 12, t, { isStatic:true, friction:0.5, restitution:0.2, render:{visible:false} }));
-  walls.push(Bodies.rectangle(cx - bW/2 + t/2, (bodyTop+botY)/2, t, botY-bodyTop, { isStatic:true, friction:0.5, restitution:0.2, render:{visible:false} }));
-  walls.push(Bodies.rectangle(cx + bW/2 - t/2, (bodyTop+botY)/2, t, botY-bodyTop, { isStatic:true, friction:0.5, restitution:0.2, render:{visible:false} }));
-  const neckL = cx - nW/2, neckR = cx + nW/2, bodyL = cx - bW/2, bodyR = cx + bW/2;
-  if (neckL > bodyL) {
-    walls.push(Bodies.rectangle((neckL+bodyL)/2, bodyTop, neckL-bodyL, t*1.5, { isStatic:true, friction:0.4, restitution:0.1, angle: Math.atan2(-(neckL-bodyL)*0.15, bodyTop-neckTop), render:{visible:false} }));
-    walls.push(Bodies.rectangle((neckR+bodyR)/2, bodyTop, bodyR-neckR, t*1.5, { isStatic:true, friction:0.4, restitution:0.1, angle: Math.atan2((bodyR-neckR)*0.15, bodyTop-neckTop), render:{visible:false} }));
+  if (!JAR) return;
+  const { neckCx, neckW, neckBot, bodyL, bodyR, bodyTop, botY } = JAR;
+  const t = 18;
+  const bW = bodyR - bodyL;
+  const bCx = (bodyL + bodyR) / 2;
+
+  // 바닥
+  walls.push(Bodies.rectangle(bCx, botY + t/2, bW, t, { isStatic:true, friction:0.5, restitution:0.2, render:{visible:false} }));
+  // 왼쪽 벽
+  walls.push(Bodies.rectangle(bodyL - t/2, (bodyTop+botY)/2, t, botY-bodyTop+t, { isStatic:true, friction:0.5, restitution:0.2, render:{visible:false} }));
+  // 오른쪽 벽
+  walls.push(Bodies.rectangle(bodyR + t/2, (bodyTop+botY)/2, t, botY-bodyTop+t, { isStatic:true, friction:0.5, restitution:0.2, render:{visible:false} }));
+  // 어깨 (목→몸통 전환) 좌
+  const shoulderL = neckCx - neckW/2;
+  if (shoulderL > bodyL + 2) {
+    const midX = (shoulderL + bodyL) / 2;
+    const ang  = Math.atan2(bodyTop - neckBot, shoulderL - bodyL);
+    walls.push(Bodies.rectangle(midX, (neckBot+bodyTop)/2, Math.sqrt((shoulderL-bodyL)**2 + (bodyTop-neckBot)**2) + 4, t, { isStatic:true, friction:0.4, restitution:0.1, angle: ang, render:{visible:false} }));
   }
-  addGround();
+  // 어깨 우
+  const shoulderR = neckCx + neckW/2;
+  if (shoulderR < bodyR - 2) {
+    const midX = (shoulderR + bodyR) / 2;
+    const ang  = Math.atan2(bodyTop - neckBot, bodyR - shoulderR);
+    walls.push(Bodies.rectangle(midX, (neckBot+bodyTop)/2, Math.sqrt((bodyR-shoulderR)**2 + (bodyTop-neckBot)**2) + 4, t, { isStatic:true, friction:0.4, restitution:0.1, angle: -ang, render:{visible:false} }));
+  }
   World.add(world, walls);
 }
 
-// ── 병 드로잉 ─────────────────────────────────────────────────────────────────
-function jarPath(ctx) {
-  const { cx, bW, bH, nW, nH, rH, bodyTop, neckTop, rimTop, botY } = JAR;
-  const rb = bW * 0.08;  // 바닥 모서리
-  const rt = bW * 0.03;  // 상단 어깨 (작은 곡선)
-  ctx.beginPath();
-  // 왼쪽 나사선 상단
-  ctx.moveTo(cx - nW/2 - 2, rimTop);
-  ctx.lineTo(cx - nW/2 - 2, neckTop + nH);
-  // 왼쪽 어깨 (미세한 테이퍼)
-  ctx.quadraticCurveTo(cx - bW/2, bodyTop - rt, cx - bW/2, bodyTop);
-  // 왼쪽 몸통 (수직)
-  ctx.lineTo(cx - bW/2, botY - rb);
-  // 바닥 왼쪽 라운딩
-  ctx.quadraticCurveTo(cx - bW/2, botY, cx - bW/2 + rb, botY);
-  ctx.lineTo(cx + bW/2 - rb, botY);
-  ctx.quadraticCurveTo(cx + bW/2, botY, cx + bW/2, botY - rb);
-  // 오른쪽 몸통
-  ctx.lineTo(cx + bW/2, bodyTop);
-  // 오른쪽 어깨
-  ctx.quadraticCurveTo(cx + bW/2, bodyTop - rt, cx + nW/2 + 2, neckTop + nH);
-  ctx.lineTo(cx + nW/2 + 2, rimTop);
-  ctx.closePath();
-}
-
-function innerPath(ctx) {
-  if (JAR._inL !== undefined) {
-    // 이미지 기반: 실제 병 내부 영역 사용
-    const { _inL: il, _inR: ir, _inT: it, _inB: ib } = JAR;
-    const rb = (ir - il) * 0.06;
-    ctx.beginPath();
-    ctx.moveTo(il + rb, it);
-    ctx.lineTo(ir - rb, it);
-    ctx.quadraticCurveTo(ir, it, ir, it + rb);
-    ctx.lineTo(ir, ib - rb);
-    ctx.quadraticCurveTo(ir, ib, ir - rb, ib);
-    ctx.lineTo(il + rb, ib);
-    ctx.quadraticCurveTo(il, ib, il, ib - rb);
-    ctx.lineTo(il, it + rb);
-    ctx.quadraticCurveTo(il, it, il + rb, it);
-    ctx.closePath();
-  } else {
-    const { cx, bW, nW, nH, rH, bodyTop, neckTop, rimTop, botY } = JAR;
-    const p = 7, il = cx - bW/2 + p, ir = cx + bW/2 - p, rb = bW * 0.06;
-    ctx.beginPath();
-    ctx.moveTo(cx - nW/2 + 3, rimTop + 2);
-    ctx.lineTo(cx - nW/2 + 3, neckTop + nH);
-    ctx.quadraticCurveTo(il, bodyTop, il, bodyTop + 2);
-    ctx.lineTo(il, botY - rb - p);
-    ctx.quadraticCurveTo(il, botY - p, il + rb, botY - p);
-    ctx.lineTo(ir - rb, botY - p);
-    ctx.quadraticCurveTo(ir, botY - p, ir, botY - rb - p);
-    ctx.lineTo(ir, bodyTop + 2);
-    ctx.quadraticCurveTo(ir, bodyTop, cx + nW/2 - 3, neckTop + nH);
-    ctx.lineTo(cx + nW/2 - 3, rimTop + 2);
-    ctx.closePath();
+// ── 이미지 로드 후 초기화 ────────────────────────────────────────────────────
+let jarReady = false;
+function tryInit() {
+  if (jarReady) return;
+  if (computeJarFromImage()) {
+    jarReady = true;
+    buildPhysicsWalls();
   }
 }
+document.getElementById('img-jar-top').addEventListener('load', () => setTimeout(tryInit, 50));
+window.addEventListener('load', () => setTimeout(tryInit, 200));
 
-function drawJarBack(ctx) {
-  // 병 내부 배경 (아주 연한 유리색)
-  innerPath(ctx);
-  ctx.fillStyle = 'rgba(200,225,245,0.1)';
-  ctx.fill();
+// ── 클립 경로 (병 내부) ───────────────────────────────────────────────────────
+function clipJarInner(c) {
+  if (!JAR) return;
+  const { neckCx, neckW, neckTop, bodyL, bodyR, bodyTop, botY } = JAR;
+  const rb = (bodyR - bodyL) * 0.06;
+  c.beginPath();
+  c.moveTo(neckCx - neckW/2, neckTop);
+  c.lineTo(neckCx - neckW/2, bodyTop);
+  c.quadraticCurveTo(bodyL, bodyTop + 4, bodyL, bodyTop + 10);
+  c.lineTo(bodyL, botY - rb);
+  c.quadraticCurveTo(bodyL, botY, bodyL + rb, botY);
+  c.lineTo(bodyR - rb, botY);
+  c.quadraticCurveTo(bodyR, botY, bodyR, botY - rb);
+  c.lineTo(bodyR, bodyTop + 10);
+  c.quadraticCurveTo(bodyR, bodyTop + 4, neckCx + neckW/2, bodyTop);
+  c.lineTo(neckCx + neckW/2, neckTop);
+  c.closePath();
 }
 
-function drawJarFront(ctx) {
-  const { cx, bW, bH, nW, nH, rH, bodyTop, neckTop, rimTop, botY } = JAR;
-
-  // ── 1. 병 전체 외곽 fill (아주 연한 청색 유리) ──────────────────────────────
-  jarPath(ctx);
-  ctx.fillStyle = 'rgba(210,232,248,0.12)';
-  ctx.fill();
-
-  // ── 2. 외곽 stroke (얇은 회색) ──────────────────────────────────────────────
-  jarPath(ctx);
-  ctx.strokeStyle = 'rgba(140,155,165,0.75)';
-  ctx.lineWidth = 1.8;
-  ctx.stroke();
-
-  // ── 3. 왼쪽 세로 하이라이트 (사진의 강한 흰 반사띠) ──────────────────────────
-  ctx.save();
-  innerPath(ctx);
-  ctx.clip();
-  const hlW = bW * 0.10;
-  const hlX = cx - bW/2 + bW * 0.05;
-  const hl1 = ctx.createLinearGradient(hlX - hlW, 0, hlX + hlW*1.5, 0);
-  hl1.addColorStop(0,    'rgba(255,255,255,0)');
-  hl1.addColorStop(0.3,  'rgba(255,255,255,0.55)');
-  hl1.addColorStop(0.55, 'rgba(255,255,255,0.55)');
-  hl1.addColorStop(1,    'rgba(255,255,255,0)');
-  ctx.fillStyle = hl1;
-  ctx.fillRect(hlX - hlW, bodyTop, hlW*2.5, botY - bodyTop);
-  ctx.restore();
-
-  // ── 4. 오른쪽 가는 하이라이트 ─────────────────────────────────────────────────
-  ctx.save();
-  innerPath(ctx);
-  ctx.clip();
-  const hlR = ctx.createLinearGradient(cx + bW/2 - bW*0.07, 0, cx + bW/2, 0);
-  hlR.addColorStop(0,   'rgba(255,255,255,0)');
-  hlR.addColorStop(1,   'rgba(255,255,255,0.22)');
-  ctx.fillStyle = hlR;
-  ctx.fillRect(cx + bW/2 - bW*0.07, bodyTop, bW*0.07, botY - bodyTop);
-  ctx.restore();
-
-  // ── 5. 바닥 두꺼운 유리 (반투명 타원 + 두꺼운 선) ───────────────────────────
-  ctx.save();
-  jarPath(ctx);
-  ctx.clip();
-  // 바닥 두꺼운 유리 효과
-  const btH = bH * 0.09;
-  const btGrad = ctx.createLinearGradient(0, botY - btH, 0, botY);
-  btGrad.addColorStop(0,   'rgba(180,210,235,0)');
-  btGrad.addColorStop(0.4, 'rgba(180,210,235,0.18)');
-  btGrad.addColorStop(1,   'rgba(160,195,225,0.35)');
-  ctx.fillStyle = btGrad;
-  ctx.fillRect(cx - bW/2, botY - btH, bW, btH);
-  // 바닥 안쪽 타원
-  ctx.beginPath();
-  ctx.ellipse(cx, botY - btH * 0.4, bW*0.38, btH*0.28, 0, 0, Math.PI*2);
-  ctx.strokeStyle = 'rgba(160,200,230,0.4)';
-  ctx.lineWidth = 1.2;
-  ctx.stroke();
-  ctx.restore();
-
-  // ── 6. 나사선 목 ──────────────────────────────────────────────────────────────
-  const rimL = cx - nW/2 - 2;
-  const rimR = cx + nW/2 + 2;
-  const rimH = rH + nH;
-
-  // 목 배경 그라디언트
-  const nkGrad = ctx.createLinearGradient(rimL, 0, rimR, 0);
-  nkGrad.addColorStop(0,    'rgba(175,205,230,0.65)');
-  nkGrad.addColorStop(0.12, 'rgba(230,245,255,0.90)');
-  nkGrad.addColorStop(0.50, 'rgba(215,235,250,0.75)');
-  nkGrad.addColorStop(0.88, 'rgba(195,220,240,0.80)');
-  nkGrad.addColorStop(1,    'rgba(165,200,225,0.65)');
-  ctx.fillStyle = nkGrad;
-  ctx.fillRect(rimL, rimTop, rimR - rimL, rimH);
-
-  // 나사선 가로줄 2개
-  ctx.strokeStyle = 'rgba(130,160,185,0.55)';
-  ctx.lineWidth = 1;
-  for (let i = 1; i <= 2; i++) {
-    const ty = rimTop + rH * i / 2.5;
-    ctx.beginPath();
-    ctx.moveTo(rimL, ty); ctx.lineTo(rimR, ty); ctx.stroke();
-  }
-
-  // 목 좌우 경계선
-  ctx.strokeStyle = 'rgba(140,170,200,0.60)';
-  ctx.lineWidth = 1.5;
-  ctx.beginPath(); ctx.moveTo(rimL, rimTop); ctx.lineTo(rimL, rimTop + rimH); ctx.stroke();
-  ctx.beginPath(); ctx.moveTo(rimR, rimTop); ctx.lineTo(rimR, rimTop + rimH); ctx.stroke();
-
-  // 목 상단 타원 (열린 입구)
-  ctx.beginPath();
-  ctx.ellipse(cx, rimTop + 1, nW/2 + 2, rH * 0.35, 0, 0, Math.PI*2);
-  ctx.strokeStyle = 'rgba(150,180,210,0.65)';
-  ctx.lineWidth = 1.5;
-  ctx.stroke();
-  ctx.fillStyle = 'rgba(210,235,252,0.40)';
-  ctx.fill();
-
-  // 목 아래 어깨 연결선
-  ctx.beginPath();
-  ctx.moveTo(rimL - 1, rimTop + rimH);
-  ctx.lineTo(rimR + 1, rimTop + rimH);
-  ctx.strokeStyle = 'rgba(140,170,200,0.45)';
-  ctx.lineWidth = 1;
-  ctx.stroke();
-}
-
-// ── 이미지 캐시 ───────────────────────────────────────────────────────────────
+// ── 이미지 캐시 ──────────────────────────────────────────────────────────────
 const imgCache = {};
 function loadImg(url) {
   if (!url) return null;
@@ -311,7 +237,7 @@ function loadImg(url) {
   return imgCache[url] = img;
 }
 
-// ── 선물 ────────────────────────────────────────────────────────────────────
+// ── 선물 목록 ─────────────────────────────────────────────────────────────────
 const gifts = [];
 let totalCoins = 0;
 
@@ -321,24 +247,13 @@ function giftSize(diamonds) {
 
 function addGift(ev) {
   if ((ev.diamondCount || 1) < CFG.minGiftValue) return;
-  // maxGifts 초과 시 새 선물 무시 (기존 선물 제거 안 함)
   if (gifts.length >= CFG.maxGifts) return;
+  if (!JAR) return;
 
-  const size = giftSize(ev.diamondCount || 1);
-  const r    = size / 2;
-  let spawnX, spawnY;
-  if (CFG.container === 'bowl') {
-    const rx = Math.min(W,H)*0.31;
-    spawnX = W*0.5 + (Math.random()-0.5)*rx*0.5;
-    spawnY = H*0.5+H*0.06 - Math.min(W,H)*0.30 - r - 5;
-  } else if (CFG.container === 'heart') {
-    const s = Math.min(W,H)*0.34;
-    spawnX = W*0.5 + (Math.random()-0.5)*s*0.4;
-    spawnY = H*0.5 - s*0.5 + H*0.04 - r - 5;
-  } else {
-    spawnX = JAR.cx + (Math.random()-0.5)*JAR.nW*0.5;
-    spawnY = JAR.rimTop - r - 5;
-  }
+  const size  = giftSize(ev.diamondCount || 1);
+  const r     = size / 2;
+  const spawnX = JAR.neckCx + (Math.random() - 0.5) * JAR.neckW * 0.5;
+  const spawnY = JAR.neckTop - r - 5;
 
   const body = Bodies.circle(spawnX, spawnY, r, {
     friction: 0.45, restitution: 0.25, density: 0.002, render: { visible: false },
@@ -351,227 +266,53 @@ function addGift(ev) {
   document.getElementById('coinCount').textContent = totalCoins.toLocaleString();
 }
 
-// ── 어항 (bowl) ──────────────────────────────────────────────────────────────
-function bowlClipPath(ctx) {
-  // 원형 어항 내부 클립 영역
-  const cx = W*0.5, cy = H*0.5+H*0.06;
-  const rx = Math.min(W,H)*0.31, ry = Math.min(W,H)*0.30;
-  ctx.beginPath();
-  ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI*2);
-}
-
-function buildWallsBowl() {
-  walls.forEach(w => World.remove(world, w));
-  walls = [];
-  const bowlBottomY = H*0.5+H*0.06 + Math.min(W,H)*0.30;
-  const cx = W*0.5, cy = H*0.5+H*0.06;
-  const rx = Math.min(W,H)*0.31, ry = Math.min(W,H)*0.30;
-  const segs = 28, t = 14;
-  for (let i = 0; i < segs; i++) {
-    const a1 = Math.PI*(0.05 + 0.9*i/segs);
-    const a2 = Math.PI*(0.05 + 0.9*(i+1)/segs);
-    const x1=cx+rx*Math.cos(Math.PI-a1), y1=cy+ry*Math.sin(a1);
-    const x2=cx+rx*Math.cos(Math.PI-a2), y2=cy+ry*Math.sin(a2);
-    const len=Math.sqrt((x2-x1)**2+(y2-y1)**2);
-    const angle=Math.atan2(y2-y1,x2-x1);
-    walls.push(Bodies.rectangle((x1+x2)/2,(y1+y2)/2,len+2,t,{isStatic:true,friction:0.5,restitution:0.2,angle,render:{visible:false}}));
-  }
-  addGround(bowlBottomY);
-  World.add(world, walls);
-}
-
-function drawBowlBack(ctx) {
-  bowlClipPath(ctx);
-  ctx.fillStyle = 'rgba(200,230,255,0.1)';
-  ctx.fill();
-}
-
-function drawBowlFront(ctx) {
-  const cx = W*0.5, cy = H*0.5+H*0.06;
-  const rx = Math.min(W,H)*0.31, ry = Math.min(W,H)*0.30;
-  // 어항 몸통
-  ctx.beginPath();
-  ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI*2);
-  ctx.fillStyle = 'rgba(200,225,245,0.13)';
-  ctx.fill();
-  ctx.strokeStyle = 'rgba(160,170,180,0.85)';
-  ctx.lineWidth = 2.5;
-  ctx.stroke();
-  // 상단 입구 타원
-  ctx.beginPath();
-  ctx.ellipse(cx, cy-ry, rx*0.38, ry*0.08, 0, 0, Math.PI*2);
-  ctx.fillStyle = 'rgba(200,225,245,0.5)';
-  ctx.fill();
-  ctx.strokeStyle = 'rgba(160,170,180,0.7)';
-  ctx.lineWidth = 2;
-  ctx.stroke();
-  // 왼쪽 하이라이트
-  ctx.save();
-  bowlClipPath(ctx); ctx.clip();
-  const hl = ctx.createRadialGradient(cx-rx*0.35, cy-ry*0.35, 0, cx, cy, rx);
-  hl.addColorStop(0, 'rgba(255,255,255,0.32)');
-  hl.addColorStop(0.45,'rgba(255,255,255,0.08)');
-  hl.addColorStop(1, 'rgba(255,255,255,0)');
-  ctx.fillStyle = hl;
-  ctx.fillRect(cx-rx, cy-ry, rx*2, ry*2);
-  ctx.restore();
-  // 물 표면 타원
-  ctx.beginPath();
-  ctx.ellipse(cx, cy-ry*0.92, rx*0.9, ry*0.06, 0, 0, Math.PI*2);
-  ctx.strokeStyle = 'rgba(140,190,230,0.35)';
-  ctx.lineWidth = 1.2;
-  ctx.stroke();
-}
-
-// ── 하트 (heart) ──────────────────────────────────────────────────────────────
-function heartPoint(t) {
-  const s = Math.min(W,H)*0.34;
-  const x = 16*Math.pow(Math.sin(t),3);
-  const y = -(13*Math.cos(t)-5*Math.cos(2*t)-2*Math.cos(3*t)-Math.cos(4*t));
-  return { x: W*0.5+x/17*s, y: H*0.5+y/17*s+H*0.04 };
-}
-
-function heartClipPath(ctx) {
-  ctx.beginPath();
-  for (let i=0; i<=80; i++) {
-    const p = heartPoint(2*Math.PI*i/80);
-    i===0 ? ctx.moveTo(p.x,p.y) : ctx.lineTo(p.x,p.y);
-  }
-  ctx.closePath();
-}
-
-function buildWallsHeart() {
-  walls.forEach(w => World.remove(world, w));
-  walls = [];
-  const heartBottomY = H*0.5 + Math.min(W,H)*0.34*0.55 + H*0.04;
-  const segs=40, t=14;
-  for (let i=0; i<segs; i++) {
-    const p1=heartPoint(2*Math.PI*i/segs);
-    const p2=heartPoint(2*Math.PI*(i+1)/segs);
-    const len=Math.sqrt((p2.x-p1.x)**2+(p2.y-p1.y)**2);
-    const angle=Math.atan2(p2.y-p1.y,p2.x-p1.x);
-    walls.push(Bodies.rectangle((p1.x+p2.x)/2,(p1.y+p2.y)/2,len+2,t,{isStatic:true,friction:0.5,restitution:0.2,angle,render:{visible:false}}));
-  }
-  addGround(heartBottomY);
-  World.add(world, walls);
-}
-
-function drawHeartBack(ctx) {
-  heartClipPath(ctx);
-  ctx.fillStyle = 'rgba(255,200,210,0.1)';
-  ctx.fill();
-}
-
-function drawHeartFront(ctx) {
-  // 하트 fill
-  heartClipPath(ctx);
-  ctx.fillStyle = 'rgba(255,200,215,0.18)';
-  ctx.fill();
-  ctx.strokeStyle = 'rgba(220,130,150,0.85)';
-  ctx.lineWidth = 2.5;
-  ctx.stroke();
-  // 상단 왼쪽 하이라이트
-  ctx.save();
-  heartClipPath(ctx); ctx.clip();
-  const s = Math.min(W,H)*0.34;
-  const cx=W*0.5-s*0.18, cy=H*0.5-s*0.2+H*0.04;
-  const hl=ctx.createRadialGradient(cx,cy,0,cx,cy,s*0.55);
-  hl.addColorStop(0,'rgba(255,255,255,0.35)');
-  hl.addColorStop(0.5,'rgba(255,255,255,0.08)');
-  hl.addColorStop(1,'rgba(255,255,255,0)');
-  ctx.fillStyle=hl;
-  ctx.fillRect(0,0,W,H);
-  ctx.restore();
-}
-
-// ── 컨테이너 분기 ────────────────────────────────────────────────────────────
-function dispatchBuildWalls() {
-  const t = CFG.container;
-  if (t==='bowl') buildWallsBowl();
-  else if (t==='heart') buildWallsHeart();
-  else buildWalls();
-}
-function dispatchDrawBack(ctx) {
-  const t = CFG.container;
-  if (t==='bowl') drawBowlBack(ctx);
-  else if (t==='heart') drawHeartBack(ctx);
-  else drawJarBack(ctx);
-}
-function dispatchDrawFront(ctx) {
-  const t = CFG.container;
-  if (t==='bowl') drawBowlFront(ctx);
-  else if (t==='heart') drawHeartFront(ctx);
-  else drawJarFront(ctx);
-}
-function dispatchClipPath(ctx) {
-  const t = CFG.container;
-  if (t==='bowl') bowlClipPath(ctx);
-  else if (t==='heart') heartClipPath(ctx);
-  else innerPath(ctx);
-}
-
-// 선물이 컨테이너 밖에 있는지 판단
-function isOutsideContainer(x, y, r) {
-  const t = CFG.container;
-  if (t === 'bowl') {
-    const cx=W*0.5, cy=H*0.5+H*0.06;
-    const rx=Math.min(W,H)*0.31, ry=Math.min(W,H)*0.30;
-    return ((x-cx)/rx)**2 + ((y-cy)/ry)**2 > 1;
-  } else if (t === 'heart') {
-    // 하트 경계 밖: 간단히 bounding box 기준
-    const s=Math.min(W,H)*0.34;
-    return x < W*0.5-s*0.9 || x > W*0.5+s*0.9 || y < H*0.5-s*0.7+H*0.04 || y > H*0.5+s*0.55+H*0.04;
-  } else {
-    const { cx, bW, rimTop, botY } = JAR;
-    return x < cx-bW/2-r || x > cx+bW/2+r || y < rimTop-r || y > botY+r;
-  }
-}
-
 // ── 렌더 루프 ─────────────────────────────────────────────────────────────────
-function drawGift(ctx, body, img, size) {
+function drawGift(c, body, img, size) {
   const { x, y } = body.position;
   const r = size / 2;
-  ctx.save();
-  ctx.translate(x, y);
-  ctx.rotate(body.angle);
+  c.save();
+  c.translate(x, y);
+  c.rotate(body.angle);
   if (img && img.complete && img.naturalWidth > 0) {
-    ctx.drawImage(img, -r, -r, size, size);
+    c.drawImage(img, -r, -r, size, size);
   } else {
-    ctx.beginPath();
-    ctx.arc(0, 0, r, 0, Math.PI*2);
+    c.beginPath();
+    c.arc(0, 0, r, 0, Math.PI*2);
     const hue = (body.id * 53) % 360;
-    ctx.fillStyle = `hsla(${hue},70%,65%,0.9)`;
-    ctx.fill();
-    ctx.strokeStyle = `hsla(${hue},60%,45%,0.6)`;
-    ctx.lineWidth = 1.5;
-    ctx.stroke();
+    c.fillStyle   = `hsla(${hue},70%,65%,0.9)`;
+    c.fill();
+    c.strokeStyle = `hsla(${hue},60%,45%,0.6)`;
+    c.lineWidth   = 1.5;
+    c.stroke();
   }
-  ctx.restore();
+  c.restore();
+}
+
+function isInsideJar(x, y, r) {
+  if (!JAR) return true;
+  const { bodyL, bodyR, bodyTop, botY } = JAR;
+  return x >= bodyL - r && x <= bodyR + r && y >= bodyTop - r && y <= botY + r;
 }
 
 function loop() {
-  bCtx.clearRect(0, 0, W, H);
-  dispatchDrawBack(bCtx);
+  ctx.clearRect(0, 0, W, H);
 
-  // 병 안 선물 (클립)
-  bCtx.save();
-  dispatchClipPath(bCtx);
-  bCtx.clip();
-  gifts.forEach(({ body, img, size }) => drawGift(bCtx, body, img, size));
-  bCtx.restore();
+  if (JAR) {
+    // 병 내부에 있는 선물: 클립 적용
+    ctx.save();
+    clipJarInner(ctx);
+    ctx.clip();
+    gifts.forEach(({ body, img, size }) => drawGift(ctx, body, img, size));
+    ctx.restore();
 
-  // 병 밖 선물 (클립 없이 전체 렌더)
-  fCtx.clearRect(0, 0, W, H);
-  dispatchDrawFront(fCtx);
-  gifts.forEach(({ body, img, size }) => {
-    // 컨테이너 내부인지 확인 — 밖에 있는 것만 앞 캔버스 위에 그림
-    const { x, y } = body.position;
-    // 간단히: y > botY or 컨테이너 경계 밖
-    const outside = isOutsideContainer(x, y, size/2);
-    if (outside) drawGift(fCtx, body, img, size);
-  });
+    // 병 밖으로 튀어나온 선물: 클립 없이
+    gifts.forEach(({ body, img, size }) => {
+      const { x, y } = body.position;
+      if (!isInsideJar(x, y, size/2)) drawGift(ctx, body, img, size);
+    });
+  }
 
-  // 화면 아래로 벗어난 선물 제거
+  // 화면 밖으로 벗어난 선물 제거
   for (let i = gifts.length - 1; i >= 0; i--) {
     const { x, y } = gifts[i].body.position;
     if (y > H + 200 || x < -300 || x > W + 300) {
@@ -583,19 +324,16 @@ function loop() {
   requestAnimationFrame(loop);
 }
 
-const runner = Runner.create();
-Runner.run(runner, engine);
-
 // ── 리사이즈 ─────────────────────────────────────────────────────────────────
 function resize() {
-  W = back.parentElement ? back.parentElement.offsetWidth || window.innerWidth : window.innerWidth;
-  H = back.parentElement ? back.parentElement.offsetHeight || window.innerHeight : window.innerHeight;
-  if (!W || W < 10) W = window.innerWidth || 500;
-  if (!H || H < 10) H = window.innerHeight || 700;
-  back.width  = front.width  = W;
-  back.height = front.height = H;
-  computeJar();
-  dispatchBuildWalls();
+  W = window.innerWidth  || 500;
+  H = window.innerHeight || 700;
+  cv.width  = W;
+  cv.height = H;
+  setTimeout(() => {
+    computeJarFromImage();
+    buildPhysicsWalls();
+  }, 50);
 }
 window.addEventListener('resize', resize);
 resize();
@@ -604,39 +342,29 @@ loop();
 // ── 이벤트 처리 ──────────────────────────────────────────────────────────────
 function handleEvent(ev) {
   if (ev.type === 'gift') {
-    const payload = ev.payload || ev;
-    const count = payload.repeatCount || 1;
+    const p = ev.payload || ev;
+    const count = p.repeatCount || 1;
+    const diamonds = p.diamondCount || 1;
+    const url = p.giftPictureUrl || p.giftImageUrl || '';
     for (let i = 0; i < Math.min(count, 8); i++) {
-      setTimeout(() => addGift({
-        diamondCount : (payload.diamondCount || 1),
-        giftImageUrl : payload.giftPictureUrl || payload.user?.profilePictureUrl || '',
-        giftName     : payload.giftName || '',
-      }), i * 100);
+      setTimeout(() => addGift({ diamondCount: diamonds, giftImageUrl: url, giftName: p.giftName || '' }), i * 100);
     }
   }
-  if (ev.type === 'gift-jar-clear' || ev.type === 'clear') {
-    gifts.forEach(g => World.remove(world, g.body));
-    gifts.length = 0;
-    totalCoins = 0;
-    document.getElementById('coinCount').textContent = '0';
-  }
-  if (ev.type === 'gift-jar-config') {
-    if (ev.container) CFG.container = ev.container;
-    if (ev.minGiftValue !== undefined) CFG.minGiftValue = ev.minGiftValue;
-    // 컨테이너 변경 → 물리 벽 + 스폰 위치 재계산
-    dispatchBuildWalls();
-  }
+  if (ev.type === 'gift-jar-clear' || ev.type === 'clear') clearAll();
 }
 
-// WebSocket
+// ── WebSocket ────────────────────────────────────────────────────────────────
 const isLocal = location.hostname === 'localhost' || location.hostname === '127.0.0.1';
 function connect() {
   let ws;
-  try { ws = isLocal ? new WebSocket(`ws://${location.hostname}:18182`) : new WebSocket(`${WORKER}/overlay/rooms/${room}/ws`); }
-  catch { setTimeout(connect, 3000); return; }
+  try {
+    ws = isLocal
+      ? new WebSocket(`ws://${location.hostname}:18182`)
+      : new WebSocket(`${WORKER}/overlay/rooms/${room}/ws`);
+  } catch { setTimeout(connect, 3000); return; }
   ws.onmessage = e => { try { const d = JSON.parse(e.data); (d.type==='events' ? d.events : [d]).forEach(handleEvent); } catch {} };
-  ws.onclose = () => setTimeout(connect, 3000);
-  ws.onerror = () => ws.close();
+  ws.onclose   = () => setTimeout(connect, 3000);
+  ws.onerror   = () => ws.close();
 }
 connect();
 
@@ -645,9 +373,7 @@ window.addEventListener('message', e => {
 });
 
 // ── 테스트 패널 ──────────────────────────────────────────────────────────────
-let allGifts = [];
-let autoTimer = null;
-let autoOn = false;
+let allGifts = [], autoTimer = null, autoOn = false;
 
 function clearAll() {
   gifts.forEach(g => World.remove(world, g.body));
@@ -663,15 +389,14 @@ function toggleAuto() {
     btn.textContent = '자동 ON';
     btn.style.borderColor = 'rgba(52,211,153,0.4)';
     btn.style.color = '#34D399';
-    function autoLoop() {
+    (function loop() {
       if (!autoOn) return;
       if (allGifts.length > 0) {
         const g = allGifts[Math.floor(Math.random()*allGifts.length)];
         addGift({ diamondCount: g.d, giftImageUrl: g.img, giftName: g.n });
       }
-      autoTimer = setTimeout(autoLoop, 800);
-    }
-    autoLoop();
+      autoTimer = setTimeout(loop, 800);
+    })();
   } else {
     btn.textContent = '자동 OFF';
     btn.style.borderColor = 'rgba(0,242,234,0.3)';
@@ -699,18 +424,13 @@ if (params.get('test') === '1') {
     .then(data => {
       allGifts = data;
       renderGiftList(data.slice(0, 60));
-      const search = document.getElementById('giftSearch');
-      search.addEventListener('input', () => {
-        const q = search.value.trim().toLowerCase();
-        if (!q) { renderGiftList(data.slice(0, 60)); return; }
-        const filtered = data.filter(g =>
-          g.n.toLowerCase().includes(q) || String(g.d).includes(q)
-        );
-        renderGiftList(filtered);
+      const s = document.getElementById('giftSearch');
+      s.addEventListener('input', () => {
+        const q = s.value.trim().toLowerCase();
+        renderGiftList(!q ? data.slice(0,60) : data.filter(g => g.n.toLowerCase().includes(q) || String(g.d).includes(q)));
       });
     })
     .catch(() => {
-      // fallback: 기본 장미 테스트
       const ROSE = { i:5655, n:'장미', d:1, img:'https://p16-webcast.tiktokcdn.com/img/maliva/webcast-va/eba3a9bb85c33e017f3648eaf88d7189~tplv-obj.webp' };
       allGifts = [ROSE];
       renderGiftList([ROSE]);
