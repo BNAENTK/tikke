@@ -414,19 +414,25 @@ interface SupertonePanelProps {
   config: TTSConfig;
   update: <K extends keyof TTSConfig>(key: K, value: TTSConfig[K]) => Promise<void>;
   inputStyle: React.CSSProperties;
+  externalVoices?: { id: string; name: string; styles: { id: string; name: string }[] }[];
 }
 
 const SUPERTONE_VOICES_CACHE_KEY = "supertoneVoicesCache";
 
-function SupertonePanel({ config, update, inputStyle }: SupertonePanelProps): React.ReactElement {
+function SupertonePanel({ config, update, inputStyle, externalVoices }: SupertonePanelProps): React.ReactElement {
   const [tokenSaved, setTokenSaved] = React.useState(false);
   type VoiceStyle = { id: string; name: string };
   type Voice = { id: string; name: string; styles: VoiceStyle[] };
 
   const [loginStatus, setLoginStatus] = React.useState<"idle" | "loading" | "ok" | "error">("idle");
   const [loginError, setLoginError] = React.useState("");
-  const [voices, setVoices] = React.useState<Voice[]>([]);
+  const [voices, setVoices] = React.useState<Voice[]>(externalVoices ?? []);
   const [loadingVoices, setLoadingVoices] = React.useState(false);
+
+  // externalVoices가 로드되면 동기화
+  React.useEffect(() => {
+    if (externalVoices && externalVoices.length > 0) setVoices(externalVoices);
+  }, [externalVoices]);
 
   type SupTikke = { tts?: { supertoneLogin: () => Promise<{ token?: string; error?: string }>; supertoneVoices: () => Promise<{ items?: unknown[]; error?: string }> } };
   const tikke = (window as unknown as { tikke?: SupTikke }).tikke;
@@ -707,6 +713,7 @@ function TikTokLoginPanel({ config, update, inputStyle, webSpeechVoices }: TikTo
 export function TTSSettings(): React.ReactElement {
   const { config, queue, speaking, currentItem, setConfig, clearQueue, mvpQueue, mvpSpeaking, mvpCurrentItem, clearMvpQueue } = useTTSStore();
   const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
+  const [supertoneVoices, setSupertoneVoices] = useState<{ id: string; name: string; styles: { id: string; name: string }[] }[]>([]);
   const [testText, setTestText] = useState("안녕하세요! TTS 테스트입니다.");
   const [testError, setTestError] = useState("");
   const [mvpUserInput, setMvpUserInput] = useState("");
@@ -724,6 +731,20 @@ export function TTSSettings(): React.ReactElement {
     speechSynthesis.addEventListener("voiceschanged", loadVoices);
     return () => speechSynthesis.removeEventListener("voiceschanged", loadVoices);
   }, [loadVoices]);
+
+  // Supertone 음성 목록 로드 (TTSSettings 레벨 — MVP에서도 사용)
+  useEffect(() => {
+    const cached = sessionStorage.getItem(SUPERTONE_VOICES_CACHE_KEY);
+    if (cached) { try { setSupertoneVoices(JSON.parse(cached)); return; } catch {} }
+    const tikkeW = (window as unknown as { tikke?: { tts?: { supertoneVoices: () => Promise<{ items?: unknown[] }> } } }).tikke;
+    tikkeW?.tts?.supertoneVoices().then(result => {
+      if (!result?.items) return;
+      type RV = { id: string; name: string; styles?: { id: string; style: string }[] };
+      const list = (result.items as RV[]).map(v => ({ id: v.id, name: v.name, styles: (v.styles ?? []).map(s => ({ id: s.id, name: s.style })) }));
+      setSupertoneVoices(list);
+      sessionStorage.setItem(SUPERTONE_VOICES_CACHE_KEY, JSON.stringify(list));
+    }).catch(() => {});
+  }, []);
 
   async function update<K extends keyof TTSConfig>(key: K, value: TTSConfig[K]): Promise<void> {
     setConfig({ [key]: value });
@@ -966,7 +987,7 @@ export function TTSSettings(): React.ReactElement {
 
         {/* Supertone TTS */}
         {config.provider === "supertone" && (
-          <SupertonePanel config={config} update={update} inputStyle={inputStyle} />
+          <SupertonePanel config={config} update={update} inputStyle={inputStyle} externalVoices={supertoneVoices} />
         )}
 
       </div>
@@ -1117,9 +1138,9 @@ export function TTSSettings(): React.ReactElement {
                         <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>음성 엔진</div>
                         <select value={mvpUser.provider} onChange={(e) => updateMvpUser(mvpUser.uniqueId, { provider: e.target.value as TTSProvider | "" })} style={{ ...inputStyle, width: "100%" }}>
                           <option value="">기본 엔진 사용</option>
+                          <option value="webspeech">🌐 웹 브라우저 (Web Speech API)</option>
+                          <option value="tiktok">🎵 TikTok TTS (틱톡 + Edge Neural 음성)</option>
                           <option value="supertone">🎙 감정 표현 AI 음성</option>
-                          <option value="tiktok">🎵 TikTok TTS</option>
-                          <option value="webspeech">🌐 Web Speech API</option>
                         </select>
                       </div>
 
@@ -1152,6 +1173,40 @@ export function TTSSettings(): React.ReactElement {
                           </select>
                         </div>
                       )}
+
+                      {/* Supertone 음성·스타일·언어 */}
+                      {mvpUser.provider === "supertone" && (() => {
+                        const mvpVoiceId = mvpUser.supertoneVoiceId || config.supertoneVoiceId;
+                        const mvpSelectedVoice = supertoneVoices.find((v: { id: string; name: string; styles: { id: string; name: string }[] }) => v.id === mvpVoiceId);
+                        return (
+                          <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+                            <div>
+                              <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>음성</div>
+                              <select value={mvpVoiceId} onChange={(e) => updateMvpUser(mvpUser.uniqueId, { supertoneVoiceId: e.target.value, supertoneStyle: "" })} style={{ ...inputStyle, width: "100%" }}>
+                                <option value="">전역 설정 사용 ({config.supertoneVoiceId ? supertoneVoices.find((v: { id: string; name: string }) => v.id === config.supertoneVoiceId)?.name ?? config.supertoneVoiceId : "미설정"})</option>
+                                {supertoneVoices.map((v: { id: string; name: string }) => <option key={v.id} value={v.id}>{v.name}</option>)}
+                              </select>
+                            </div>
+                            {mvpSelectedVoice && mvpSelectedVoice.styles.length > 0 && (
+                              <div>
+                                <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>감정 스타일</div>
+                                <select value={mvpUser.supertoneStyle || ""} onChange={(e) => updateMvpUser(mvpUser.uniqueId, { supertoneStyle: e.target.value })} style={{ ...inputStyle, width: "100%" }}>
+                                  <option value="">기본 (default)</option>
+                                  {mvpSelectedVoice.styles.map((s: { id: string; name: string }) => <option key={s.id} value={s.name}>{s.name}</option>)}
+                                </select>
+                              </div>
+                            )}
+                            <div>
+                              <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>언어</div>
+                              <select value={mvpUser.supertoneLanguage || "ko"} onChange={(e) => updateMvpUser(mvpUser.uniqueId, { supertoneLanguage: e.target.value })} style={{ ...inputStyle, width: "100%" }}>
+                                <option value="ko">🇰🇷 한국어</option>
+                                <option value="en">🇺🇸 English</option>
+                                <option value="ja">🇯🇵 日本語</option>
+                              </select>
+                            </div>
+                          </div>
+                        );
+                      })()}
 
                       {/* 속도·음높이·볼륨 */}
                       <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>

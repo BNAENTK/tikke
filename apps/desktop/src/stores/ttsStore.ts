@@ -9,6 +9,9 @@ export interface MvpUser {
   voiceName: string;
   edgeVoiceName: string;
   tiktokVoiceId: string;
+  supertoneVoiceId: string;
+  supertoneStyle: string;
+  supertoneLanguage: string;
   rate: number;
   pitch: number;
   volume: number;
@@ -19,6 +22,9 @@ export const DEFAULT_MVP_USER: Omit<MvpUser, "uniqueId"> = {
   voiceName: "",
   edgeVoiceName: "ko-KR-SunHiNeural",
   tiktokVoiceId: "gspeech:ko-KR:female",
+  supertoneVoiceId: "",
+  supertoneStyle: "",
+  supertoneLanguage: "ko",
   rate: 1.0,
   pitch: 1.0,
   volume: 1.0,
