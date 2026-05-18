@@ -1158,6 +1158,57 @@ function chunkText(text: string, maxLen: number): string[] {
 
 // ── Supertone TTS ─────────────────────────────────────────────────────────────
 
+// 오디오 캐시 — text+voiceId+style+language 조합 → base64 audio
+const _supertoneCache = new Map<string, { audio: string; ts: number }>();
+const CACHE_TTL = 60 * 60 * 1000; // 1시간
+function supertoneCache(key: string, audio?: string): string | null {
+  if (audio) {
+    _supertoneCache.set(key, { audio, ts: Date.now() });
+    // 오래된 항목 정리 (100개 초과 시)
+    if (_supertoneCache.size > 100) {
+      const oldest = [..._supertoneCache.entries()].sort((a, b) => a[1].ts - b[1].ts)[0];
+      if (oldest) _supertoneCache.delete(oldest[0]);
+    }
+    return audio;
+  }
+  const cached = _supertoneCache.get(key);
+  if (cached && Date.now() - cached.ts < CACHE_TTL) return cached.audio;
+  _supertoneCache.delete(key);
+  return null;
+}
+
+// preview API (무료 플랜 폴백 / rate limit 있음)
+async function synthesizeSupertonePreview(
+  token: string,
+  opts: { voiceId: string; text: string; language: string; style: string }
+): Promise<{ audioBase64?: string; error?: string }> {
+  const body: Record<string, unknown> = { voiceId: opts.voiceId, text: opts.text, language: opts.language };
+  if (opts.style && opts.style.length <= 20) body.style = opts.style;
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    try {
+      const res = await fetch("https://play.voiceapi.net/voice/generate-preview-tts", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}`, "x-timezone": "Asia/Seoul", "x-client-version": "2026-05-14_15:44:26_4023b2b" },
+        body: JSON.stringify(body),
+        signal: AbortSignal.timeout(20000),
+      });
+      if (res.status === 429) {
+        if (attempt < 3) { await new Promise<void>(r => setTimeout(r, 2000 * attempt)); continue; }
+        return { error: "요청 제한 초과. 잠시 후 다시 시도하세요." };
+      }
+      if (!res.ok) {
+        const t = await res.text().catch(() => "");
+        if (res.status === 401) return { error: "세션 만료. 다시 로그인하세요." };
+        return { error: `TTS 실패 (${res.status}): ${t.slice(0, 80)}` };
+      }
+      const audio = Buffer.from(await res.arrayBuffer()).toString("base64");
+      supertoneCache(`${opts.voiceId}|${opts.language}|${opts.style}|${opts.text}`, audio);
+      return { audioBase64: audio };
+    } catch (e) { return { error: `TTS 요청 실패: ${(e as Error).message}` }; }
+  }
+  return { error: "TTS 실패" };
+}
+
 // 프로젝트+라인 캐시 — 재사용으로 데이터 누적 방지
 let _supertoneProjectId: string | null = null;
 let _supertoneLineId: string | null = null;
@@ -1172,6 +1223,11 @@ async function synthesizeSupertone(r: SynthesizeRequest): Promise<{ audioBase64?
   const styleVal = r.supertoneStyle?.trim();
   const style = styleVal && styleVal.length <= 20 ? styleVal : "Neutral";
   const text = r.text.slice(0, 500);
+
+  // 캐시 히트 → API 호출 없이 즉시 반환
+  const cacheKey = `${voiceId}|${language}|${style}|${text}`;
+  const cached = supertoneCache(cacheKey);
+  if (cached) return { audioBase64: cached };
 
   const playH: Record<string, string> = {
     "Content-Type": "application/json",
@@ -1206,7 +1262,8 @@ async function synthesizeSupertone(r: SynthesizeRequest): Promise<{ audioBase64?
       });
       if (!lineRes.ok) {
         _supertoneProjectId = null;
-        return { error: `라인 생성 실패 (${lineRes.status})` };
+        _supertoneLineId = null;
+        return { error: `라인 생성 실패 (${lineRes.status}) — 재시도하세요` };
       }
       const line = await lineRes.json() as { id?: string };
       lineId = line.id ?? null;
@@ -1227,7 +1284,15 @@ async function synthesizeSupertone(r: SynthesizeRequest): Promise<{ audioBase64?
       body: JSON.stringify({ lineId, voiceId, text, language, style, parameter: { pitchShift: 0, pitchVariance: 1, speed: r.rate ?? 1 } }),
       signal: AbortSignal.timeout(10000),
     });
-    if (!jobRes.ok) return { error: `TTS 시작 실패 (${jobRes.status})` };
+    if (!jobRes.ok) {
+      _supertoneProjectId = null;
+      _supertoneLineId = null;
+      if (jobRes.status === 403) {
+        // 권한 없음 → preview API 폴백
+        return synthesizeSupertonePreview(token, { voiceId, text, language, style });
+      }
+      return { error: `TTS 시작 실패 (${jobRes.status}) — 재시도하세요` };
+    }
     const job = await jobRes.json() as { jobId?: string };
     if (!job.jobId) return { error: "Job ID 획득 실패" };
 
@@ -1272,7 +1337,9 @@ async function synthesizeSupertone(r: SynthesizeRequest): Promise<{ audioBase64?
     const audioRes = await fetch(audioUrl, { signal: AbortSignal.timeout(15000) });
     if (!audioRes.ok) return { error: `오디오 다운로드 실패 (${audioRes.status})` };
     const audioBuf = Buffer.from(await audioRes.arrayBuffer());
-    return { audioBase64: audioBuf.toString("base64") };
+    const audioBase64 = audioBuf.toString("base64");
+    supertoneCache(cacheKey, audioBase64);
+    return { audioBase64 };
 
   } catch (e) {
     return { error: `TTS 요청 실패: ${(e as Error).message}` };
