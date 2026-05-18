@@ -321,12 +321,16 @@ body.t6{
   transition:all 0.25s ease;
 }
 .reel-item.pos-top{
-  transform:perspective(600px) rotateX(-16deg) scaleY(0.84);
-  transform-origin:bottom center;opacity:0.55;
+  transform:perspective(280px) rotateX(-32deg) scaleY(0.72);
+  transform-origin:bottom center;
+  opacity:0.45;
+  letter-spacing:0.02em;
 }
 .reel-item.pos-bottom{
-  transform:perspective(600px) rotateX(16deg) scaleY(0.84);
-  transform-origin:top center;opacity:0.55;
+  transform:perspective(280px) rotateX(32deg) scaleY(0.72);
+  transform-origin:top center;
+  opacity:0.45;
+  letter-spacing:0.02em;
 }
 .reel-item.is-center{
   font-size:var(--center-fs);font-weight:var(--center-fw);
@@ -413,11 +417,11 @@ const ROUNDS = 7;
 const WORKER = 'wss://api.tikke.kr';
 
 let items = [
-  {id:'r1',name:'댄스',bgColor:'#C5A8E8',textColor:'#ffffff',weight:10},
-  {id:'r2',name:'노래',bgColor:'#C5A8E8',textColor:'#ffffff',weight:10},
-  {id:'r3',name:'게임',bgColor:'#C5A8E8',textColor:'#ffffff',weight:10},
-  {id:'r4',name:'퀴즈',bgColor:'#C5A8E8',textColor:'#ffffff',weight:10},
-  {id:'r5',name:'미션',bgColor:'#C5A8E8',textColor:'#ffffff',weight:10},
+  {id:'r1',name:'당첨 1',bgColor:'',textColor:'',weight:10},
+  {id:'r2',name:'당첨 2',bgColor:'',textColor:'',weight:20},
+  {id:'r3',name:'당첨 3',bgColor:'',textColor:'',weight:30},
+  {id:'r4',name:'꽝',    bgColor:'',textColor:'',weight:30},
+  {id:'r5',name:'한번 더',bgColor:'',textColor:'',weight:10},
 ];
 let isSpinning = false;
 
