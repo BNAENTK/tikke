@@ -43,12 +43,6 @@ if (!gotLock) app.quit();
 
 let mainWindow: BrowserWindow | null = null;
 
-function sendToRenderer(channel: string, ...args: unknown[]): void {
-  if (mainWindow && !mainWindow.isDestroyed() && !mainWindow.webContents.isDestroyed()) {
-    mainWindow.webContents.send(channel, ...args);
-  }
-}
-
 if (process.defaultApp) {
   app.setAsDefaultProtocolClient("tikke", process.execPath, [resolve(process.argv[1] ?? "")]);
 } else {
@@ -104,7 +98,7 @@ function createWindow(): void {
 }
 
 function pushSessionToRenderer(session: Session | null): void {
-  sendToRenderer("tikke:auth:session", session);
+  mainWindow?.webContents.send("tikke:auth:session", session);
 }
 
 // ── 이벤트 파이프라인 설정 ────────────────────────────────────────────────────
@@ -127,7 +121,7 @@ function setupEventPipeline(): void {
 
   // 3. EventBus 구독: UI 렌더러로 전송
   eventBus.subscribe("*", (event) => {
-    sendToRenderer("tikke:event", event);
+    mainWindow?.webContents.send("tikke:event", event);
   });
 
   // 4. EventBus 구독: 오버레이 WebSocket 브로드캐스트
@@ -172,7 +166,7 @@ function setupEventPipeline(): void {
 
   // 9. TikTok 선물 이미지 맵 → 렌더러 전송
   tikLiveService.onGiftImages((map) => {
-    sendToRenderer("tikke:live:giftImages", map);
+    mainWindow?.webContents.send("tikke:live:giftImages", map);
   });
 }
 
@@ -218,6 +212,20 @@ app.whenReady().then(async () => {
 
   // Restore persisted cloud overlay room key
   cloudOverlayService.init();
+
+  // Restore session before creating window so renderer can call getSession()
+  // synchronously on mount and receive the already-set session.
+  let restoredSession: Session | null = null;
+  if (isSupabaseConfigured()) {
+    const stored = loadStoredTokens();
+    if (stored) {
+      restoredSession = await restoreSession(stored.accessToken, stored.refreshToken);
+      if (restoredSession) {
+        saveSession(restoredSession);
+      }
+      // 네트워크 오류 등 일시적 실패 시 저장된 토큰 유지 (clearSession 호출 안 함)
+    }
+  }
 
   setupEventPipeline();
   createWindow();
@@ -266,23 +274,12 @@ app.whenReady().then(async () => {
 
   // Live 상태 → 렌더러
   tikLiveService.onStatus((status, error) => {
-    sendToRenderer("tikke:live:status", { status, error });
+    mainWindow?.webContents.send("tikke:live:status", { status, error });
   });
 
-  // 세션 복원 — 창 생성 후 백그라운드 실행 (네트워크 hang이 창 표시 막지 않도록)
-  if (isSupabaseConfigured()) {
-    const stored = loadStoredTokens();
-    if (stored) {
-      void restoreSession(stored.accessToken, stored.refreshToken)
-        .then((session) => {
-          if (session) {
-            saveSession(session);
-            mainWindow?.webContents.once("did-finish-load", () => pushSessionToRenderer(session));
-            if (!mainWindow?.webContents.isLoading()) pushSessionToRenderer(session);
-          }
-        })
-        .catch(() => {});
-    }
+  // Push restored session after renderer finishes loading
+  if (restoredSession) {
+    mainWindow?.webContents.once("did-finish-load", () => pushSessionToRenderer(restoredSession));
   }
 
   app.on("activate", () => {
