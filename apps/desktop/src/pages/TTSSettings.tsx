@@ -276,9 +276,10 @@ function MvpTestButton({ mvpUser, testText, config }: { mvpUser: MvpUser; testTe
           rate: mvpUser.rate,
           pitch: mvpUser.pitch,
           supertoneToken: config.supertoneToken,
-          supertoneVoiceId: config.supertoneVoiceId,
-          supertoneStyle: config.supertoneStyle,
-          supertoneModel: config.supertoneModel,
+          supertoneVoiceId: mvpUser.supertoneVoiceId || config.supertoneVoiceId,
+          supertoneStyle: mvpUser.supertoneStyle || config.supertoneStyle,
+          supertoneModel: mvpUser.supertoneModel || config.supertoneModel,
+          supertoneLanguage: mvpUser.supertoneLanguage || config.supertoneLanguage,
         });
         if (result.error) { setErr(result.error); return; }
         if (result.audioBase64) await playBase64Audio(result.audioBase64, mvpUser.volume, mvpUser.rate, mvpUser.pitch);
@@ -1120,7 +1121,7 @@ export function TTSSettings(): React.ReactElement {
                     <span style={{ fontFamily: "monospace", fontSize: 12, color: "var(--primary)", flex: 1 }}>@{mvpUser.uniqueId}</span>
                     {mvpUser.provider && (
                       <span style={{ fontSize: 10, padding: "2px 6px", borderRadius: 4, background: "rgba(0,242,234,0.1)", color: "var(--primary)" }}>
-                        {mvpUser.provider}
+                        {mvpUser.provider === "supertone" ? "premium" : mvpUser.provider}
                       </span>
                     )}
                     <button
@@ -1196,13 +1197,24 @@ export function TTSSettings(): React.ReactElement {
                                 </select>
                               </div>
                             )}
-                            <div>
-                              <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>언어</div>
-                              <select value={mvpUser.supertoneLanguage || "ko"} onChange={(e) => updateMvpUser(mvpUser.uniqueId, { supertoneLanguage: e.target.value })} style={{ ...inputStyle, width: "100%" }}>
-                                <option value="ko">🇰🇷 한국어</option>
-                                <option value="en">🇺🇸 English</option>
-                                <option value="ja">🇯🇵 日本語</option>
-                              </select>
+                            <div style={{ display: "flex", gap: 8 }}>
+                              <div style={{ flex: 1 }}>
+                                <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>언어</div>
+                                <select value={mvpUser.supertoneLanguage || "ko"} onChange={(e) => updateMvpUser(mvpUser.uniqueId, { supertoneLanguage: e.target.value })} style={{ ...inputStyle, width: "100%" }}>
+                                  <option value="ko">🇰🇷 한국어</option>
+                                  <option value="en">🇺🇸 English</option>
+                                  <option value="ja">🇯🇵 日本語</option>
+                                </select>
+                              </div>
+                              <div style={{ flex: 1 }}>
+                                <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>모델</div>
+                                <select value={mvpUser.supertoneModel || ""} onChange={(e) => updateMvpUser(mvpUser.uniqueId, { supertoneModel: e.target.value })} style={{ ...inputStyle, width: "100%" }}>
+                                  <option value="">전역 설정 사용</option>
+                                  <option value="sona_speech_1">sona_speech_1</option>
+                                  <option value="sona_speech_2">sona_speech_2</option>
+                                  <option value="sona_speech_2_flash">sona_speech_2_flash</option>
+                                </select>
+                              </div>
                             </div>
                           </div>
                         );

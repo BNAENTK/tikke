@@ -133,13 +133,16 @@ export function Connection(): React.ReactElement {
           padding: "20px 24px",
           marginBottom: 20,
         }}>
-          <label style={{ fontSize: 13, fontWeight: 600, display: "block", marginBottom: 8 }}>
+          <label style={{ fontSize: 13, fontWeight: 600, display: "block", marginBottom: 4 }}>
             TikTok 사용자 이름
           </label>
+          <div style={{ fontSize: 11, marginBottom: 8, padding: "4px 8px", borderRadius: 5, background: "rgba(251,191,36,0.1)", border: "1px solid rgba(251,191,36,0.3)", color: "#FBBF24", fontWeight: 600 }}>
+            ⚠ @ 없이 아이디만 입력하세요 (예: tiktoklive123)
+          </div>
           <div style={{ display: "flex", gap: 8 }}>
             <input
               type="text"
-              placeholder="@username"
+              placeholder="username (@제외)"
               value={input}
               onChange={(e) => setInput(e.target.value)}
               onKeyDown={(e) => { if (e.key === "Enter") void handleConnect(); }}

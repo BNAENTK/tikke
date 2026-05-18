@@ -12,6 +12,7 @@ export interface MvpUser {
   supertoneVoiceId: string;
   supertoneStyle: string;
   supertoneLanguage: string;
+  supertoneModel: string;
   rate: number;
   pitch: number;
   volume: number;
@@ -25,6 +26,7 @@ export const DEFAULT_MVP_USER: Omit<MvpUser, "uniqueId"> = {
   supertoneVoiceId: "",
   supertoneStyle: "",
   supertoneLanguage: "ko",
+  supertoneModel: "",
   rate: 1.0,
   pitch: 1.0,
   volume: 1.0,

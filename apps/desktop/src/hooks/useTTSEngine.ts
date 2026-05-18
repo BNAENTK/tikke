@@ -268,6 +268,7 @@ export function useTTSEngine(): void {
           supertoneVoiceId: mvpUser.supertoneVoiceId || cfg.supertoneVoiceId,
           supertoneStyle: mvpUser.supertoneStyle || cfg.supertoneStyle,
           supertoneLanguage: mvpUser.supertoneLanguage || cfg.supertoneLanguage,
+          supertoneModel: mvpUser.supertoneModel || cfg.supertoneModel,
           rate: mvpUser.rate ?? cfg.rate,
           pitch: mvpUser.pitch ?? cfg.pitch,
           volume: mvpUser.volume ?? cfg.volume,

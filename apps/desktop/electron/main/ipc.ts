@@ -1183,7 +1183,7 @@ async function synthesizeSupertonePreview(
   opts: { voiceId: string; text: string; language: string; style: string }
 ): Promise<{ audioBase64?: string; error?: string }> {
   const body: Record<string, unknown> = { voiceId: opts.voiceId, text: opts.text, language: opts.language };
-  if (opts.style && opts.style.length <= 20) body.style = opts.style;
+  if (opts.style && opts.style.length <= 20) body.style = opts.style.toLowerCase();
   for (let attempt = 1; attempt <= 3; attempt++) {
     try {
       const res = await fetch("https://play.voiceapi.net/voice/generate-preview-tts", {
@@ -1221,7 +1221,7 @@ async function synthesizeSupertone(r: SynthesizeRequest): Promise<{ audioBase64?
 
   const language = r.supertoneLanguage || "ko";
   const styleVal = r.supertoneStyle?.trim();
-  const style = styleVal && styleVal.length <= 20 ? styleVal : "Neutral";
+  const style = (styleVal && styleVal.length <= 20 ? styleVal : "Neutral").toLowerCase();
   const text = r.text.slice(0, 500);
 
   // 캐시 히트 → API 호출 없이 즉시 반환

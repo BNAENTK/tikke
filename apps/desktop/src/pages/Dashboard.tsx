@@ -216,11 +216,15 @@ export function Dashboard(): React.ReactElement {
         </div>
 
         {!isConnected ? (
-          <div style={{ display: "flex", gap: 8 }}>
+          <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+            <div style={{ fontSize: 11, padding: "3px 8px", borderRadius: 5, background: "rgba(251,191,36,0.1)", border: "1px solid rgba(251,191,36,0.3)", color: "#FBBF24", fontWeight: 600 }}>
+              ⚠ @ 없이 아이디만 입력 (예: tiktoklive123)
+            </div>
+            <div style={{ display: "flex", gap: 8 }}>
             <input
               className="input"
               type="text"
-              placeholder="@username"
+              placeholder="username (@제외)"
               value={inputUsername}
               onChange={(e) => setInputUsername(e.target.value)}
               onKeyDown={(e) => { if (e.key === "Enter") void handleConnect(); }}
@@ -235,6 +239,7 @@ export function Dashboard(): React.ReactElement {
             >
               {isBusy ? "..." : "연결"}
             </button>
+          </div>
           </div>
         ) : (
           <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
