@@ -18,6 +18,14 @@ type TikkeWindow = {
   };
 };
 
+interface OverlayVariant {
+  id: string;
+  label: string;
+  path: string;
+  testQuery?: string;
+  testActions?: TestAction[];
+}
+
 interface OverlayCard {
   id: string;
   name: string;
@@ -26,6 +34,7 @@ interface OverlayCard {
   testQuery?: string;
   tags: string[];
   testActions?: TestAction[];
+  variants?: OverlayVariant[]; // 복수 변형 지원
 }
 
 interface TestAction {
@@ -86,23 +95,32 @@ const OVERLAYS: OverlayCard[] = [
   {
     id: "top-gift",
     name: "🏆 TOP GIFT",
-    description: "세션 내 최고 선물 수신 시 네온 애니메이션 오버레이 표시. 왕관·다이아몬드·글로우 효과.",
+    description: "세션 내 최고 선물 수신 시 네온 애니메이션 오버레이. 스타일을 선택할 수 있습니다.",
     path: "/overlay/top-gift",
     testQuery: "?scale=0.22&test=1",
     tags: ["선물", "효과"],
     testActions: [
       { label: "테스트 표시", color: "#55c7ff", send: { type: "top-gift", name: "테스트유저", coins: 10000, giftName: "장미" } },
     ],
-  },
-  {
-    id: "top-gift-card",
-    name: "🃏 TOP GIFT 카드",
-    description: "네온 카드 프레임 + 선물 이미지 + 닉네임 + 코인. 카드형 TOP GIFT 오버레이.",
-    path: "/overlay/top-gift-card",
-    testQuery: "?scale=0.35&test=1",
-    tags: ["선물", "효과"],
-    testActions: [
-      { label: "테스트 표시", color: "#ff33cc", send: { type: "top-gift", name: "테스트유저", coins: 12345, giftName: "장미", giftPictureUrl: "https://p16-webcast.tiktokcdn.com/img/maliva/webcast-va/eba3a9bb85c33e017f3648eaf88d7189~tplv-obj.webp" } },
+    variants: [
+      {
+        id: "top-gift",
+        label: "🏆 애니메이션",
+        path: "/overlay/top-gift",
+        testQuery: "?scale=0.22&test=1",
+        testActions: [
+          { label: "테스트 표시", color: "#55c7ff", send: { type: "top-gift", name: "테스트유저", coins: 10000, giftName: "장미" } },
+        ],
+      },
+      {
+        id: "top-gift-card",
+        label: "🃏 카드형",
+        path: "/overlay/top-gift-card",
+        testQuery: "?scale=0.35&test=1",
+        testActions: [
+          { label: "테스트 표시", color: "#ff33cc", send: { type: "top-gift", name: "테스트유저", coins: 12345, giftName: "장미", giftPictureUrl: "https://p16-webcast.tiktokcdn.com/img/maliva/webcast-va/eba3a9bb85c33e017f3648eaf88d7189~tplv-obj.webp" } },
+        ],
+      },
     ],
   },
   {
@@ -209,6 +227,8 @@ export function EventOverlay(): React.ReactElement {
   const [httpPort, setHttpPort] = useState(18181);
   const [copied, setCopied] = useState<string | null>(null);
   const [previewing, setPreviewing] = useState<string | null>(null);
+  // variant 선택 상태 (cardId → variantId)
+  const [selectedVariants, setSelectedVariants] = useState<Record<string, string>>({});
   const [settingsOpen, setSettingsOpen] = useState<string | null>(null);
   const [config, setConfig] = useState<Record<string, unknown>>({});
   const [previewScales, setPreviewScales] = useState<Record<string, number>>({});
@@ -236,18 +256,18 @@ export function EventOverlay(): React.ReactElement {
     "chat": "채팅", "gift": "선물", "marquee": "자막 롤",
     "fireworks": "불꽃", "translation": "번역 자막",
     "menu-board": "메뉴판", "timer": "타이머", "video": "영상",
-    "top-gift": "TOP GIFT",
-    "top-gift-card": "TOP GIFT 카드",
+    "top-gift": "TOP GIFT", "top-gift-card": "TOP GIFT 카드",
     "gift-jar": "선물담기",
   };
 
   function getBaseCloudUrl(card: OverlayCard): string {
-    const label = ID_TO_LABEL[card.id];
+    const v = activeVariant(card);
+    const effectiveId = v ? v.id : card.id;
+    const label = ID_TO_LABEL[effectiveId] ?? ID_TO_LABEL[card.id];
     if (label && cloudUrls[label]) return cloudUrls[label];
-    // room key 추출
     const anyUrl = Object.values(cloudUrls)[0] ?? "";
     const roomMatch = anyUrl.match(/[?&]room=([^&]+)/);
-    if (roomMatch) return `https://api.tikke.kr/overlay/${card.id}?room=${roomMatch[1]}`;
+    if (roomMatch) return `https://api.tikke.kr/overlay/${effectiveId}?room=${roomMatch[1]}`;
     return Object.keys(cloudUrls).length === 0 ? "로딩 중..." : "URL 없음";
   }
 
@@ -311,20 +331,33 @@ export function EventOverlay(): React.ReactElement {
     return `${base}${sep}duration=${ms}`;
   }
 
+  // variant가 있으면 선택된 variant 반환
+  function activeVariant(card: OverlayCard): OverlayVariant | null {
+    if (!card.variants?.length) return null;
+    const vid = selectedVariants[card.id] ?? card.variants[0].id;
+    return card.variants.find(v => v.id === vid) ?? card.variants[0];
+  }
+  function activeCard(card: OverlayCard): { path: string; testQuery?: string; testActions?: TestAction[] } {
+    const v = activeVariant(card);
+    return v ?? card;
+  }
+
   function previewUrl(card: OverlayCard): string {
-    const base = `http://localhost:${httpPort}${card.path}`;
+    const ac = activeCard(card);
+    const base = `http://localhost:${httpPort}${ac.path}`;
     const scale = previewScales[card.id];
     const params = new URLSearchParams();
+    const tq = ac.testQuery;
     params.set("mute", "1");
-    if (card.testQuery) {
-      const existing = new URLSearchParams(card.testQuery.replace(/^\?/, ""));
+    if (tq) {
+      const existing = new URLSearchParams(tq.replace(/^\?/, ""));
       for (const [k, v] of existing.entries()) {
         if (k !== "scale" && k !== "mute") params.set(k, v);
       }
     }
     if (scale !== undefined) params.set("scale", String(scale));
-    else if (card.testQuery) {
-      const existing = new URLSearchParams(card.testQuery.replace(/^\?/, ""));
+    else if (tq) {
+      const existing = new URLSearchParams(tq.replace(/^\?/, ""));
       const s = existing.get("scale");
       if (s) params.set("scale", s);
     }
@@ -699,9 +732,8 @@ export function EventOverlay(): React.ReactElement {
                     if (pending) {
                       pendingActionRef.current[card.id] = null;
                       setTimeout(() => cw.postMessage(pending.send, "*"), 300);
-                    } else if (card.testActions?.[0] && !card.testQuery?.includes("test=")) {
-                      // URL test= 파라미터 없는 오버레이 — 첫 testAction으로 데모 표시
-                      const send = buildSend(card, card.testActions[0]);
+                    } else if ((activeCard(card).testActions ?? card.testActions)?.[0] && !(activeCard(card).testQuery ?? card.testQuery)?.includes("test=")) {
+                      const send = buildSend(card, (activeCard(card).testActions ?? card.testActions)![0]);
                       const delay = card.id === "marquee" ? 1200 : 500;
                       setTimeout(() => cw.postMessage(send, "*"), delay);
                     }
@@ -744,7 +776,25 @@ export function EventOverlay(): React.ReactElement {
               <div style={{ padding: "14px 16px", display: "flex", flexDirection: "column", gap: 10, flex: 1 }}>
                 {/* 이름 + 설정 버튼 + 태그 */}
                 <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 8 }}>
-                  <span style={{ fontSize: 14, fontWeight: 700, color: "var(--text)" }}>{card.name}</span>
+                  <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+                    <span style={{ fontSize: 14, fontWeight: 700, color: "var(--text)" }}>{card.name}</span>
+                    {card.variants && card.variants.length > 0 && (
+                      <div style={{ display: "flex", gap: 4 }}>
+                        {card.variants.map(v => {
+                          const isActive = (selectedVariants[card.id] ?? card.variants![0].id) === v.id;
+                          return (
+                            <button key={v.id} onClick={() => setSelectedVariants(prev => ({ ...prev, [card.id]: v.id }))}
+                              style={{ padding: "3px 10px", fontSize: 11, fontWeight: 700, borderRadius: 5, cursor: "pointer",
+                                background: isActive ? "rgba(0,242,234,0.15)" : "transparent",
+                                border: `1px solid ${isActive ? "rgba(0,242,234,0.4)" : "rgba(255,255,255,0.1)"}`,
+                                color: isActive ? "var(--primary)" : "var(--text-muted)" }}>
+                              {v.label}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
                   <div style={{ display: "flex", alignItems: "center", gap: 4, flexShrink: 0 }}>
                     {/* 태그 */}
                     <div style={{ display: "flex", gap: 4, flexWrap: "wrap", justifyContent: "flex-end" }}>
@@ -793,9 +843,9 @@ export function EventOverlay(): React.ReactElement {
                 )}
 
                 {/* 테스트 버튼 */}
-                {card.testActions && card.testActions.length > 0 && (
+                {(activeCard(card).testActions ?? card.testActions) && (activeCard(card).testActions ?? card.testActions)!.length > 0 && (
                   <div style={{ display: "flex", gap: 6, borderTop: "1px solid var(--border)", paddingTop: 8 }}>
-                    {card.testActions.map((action) => (
+                    {(activeCard(card).testActions ?? card.testActions)!.map((action) => (
                       <button
                         key={action.label}
                         onClick={() => sendTest(card.id, action)}
