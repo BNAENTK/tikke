@@ -219,20 +219,6 @@ app.whenReady().then(async () => {
   // Restore persisted cloud overlay room key
   cloudOverlayService.init();
 
-  // Restore session before creating window so renderer can call getSession()
-  // synchronously on mount and receive the already-set session.
-  let restoredSession: Session | null = null;
-  if (isSupabaseConfigured()) {
-    const stored = loadStoredTokens();
-    if (stored) {
-      restoredSession = await restoreSession(stored.accessToken, stored.refreshToken);
-      if (restoredSession) {
-        saveSession(restoredSession);
-      }
-      // 네트워크 오류 등 일시적 실패 시 저장된 토큰 유지 (clearSession 호출 안 함)
-    }
-  }
-
   setupEventPipeline();
   createWindow();
 
@@ -283,9 +269,20 @@ app.whenReady().then(async () => {
     sendToRenderer("tikke:live:status", { status, error });
   });
 
-  // Push restored session after renderer finishes loading
-  if (restoredSession) {
-    mainWindow?.webContents.once("did-finish-load", () => pushSessionToRenderer(restoredSession));
+  // 세션 복원 — 창 생성 후 백그라운드 실행 (네트워크 hang이 창 표시 막지 않도록)
+  if (isSupabaseConfigured()) {
+    const stored = loadStoredTokens();
+    if (stored) {
+      void restoreSession(stored.accessToken, stored.refreshToken)
+        .then((session) => {
+          if (session) {
+            saveSession(session);
+            mainWindow?.webContents.once("did-finish-load", () => pushSessionToRenderer(session));
+            if (!mainWindow?.webContents.isLoading()) pushSessionToRenderer(session);
+          }
+        })
+        .catch(() => {});
+    }
   }
 
   app.on("activate", () => {
