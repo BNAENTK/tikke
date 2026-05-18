@@ -59,34 +59,34 @@ const TIKTOK_VOICES: { group: string; voices: { value: string; label: string }[]
     voices: [
       { value: "gspeech:ko-KR:female", label: "한국어 여성" },
       { value: "gspeech:ko-KR:male",   label: "한국어 남성" },
-      { value: "gspeech:en-US:female", label: "English (US) Female" },
-      { value: "gspeech:en-US:male",   label: "English (US) Male" },
-      { value: "gspeech:ja-JP:female", label: "日本語 Female" },
-      { value: "gspeech:zh-CN:female", label: "中文 Female" },
+      { value: "gspeech:en-US:female", label: "English (US) Female 한글X" },
+      { value: "gspeech:en-US:male",   label: "English (US) Male 한글X" },
+      { value: "gspeech:ja-JP:female", label: "日本語 Female 한글X" },
+      { value: "gspeech:zh-CN:female", label: "中文 Female 한글X" },
     ],
   },
   {
     group: "Google TTS",
     voices: [
       { value: "google:ko", label: "Google 한국어" },
-      { value: "google:en-US", label: "Google US English" },
-      { value: "google:en-GB", label: "Google UK English Female" },
-      { value: "google:en-GB-male", label: "Google UK English Male" },
-      { value: "google:de", label: "Google Deutsch" },
-      { value: "google:es", label: "Google español" },
-      { value: "google:es-US", label: "Google español de Estados Unidos" },
-      { value: "google:fr", label: "Google français" },
-      { value: "google:hi", label: "Google हिन्दी" },
-      { value: "google:id", label: "Google Bahasa Indonesia" },
-      { value: "google:it", label: "Google italiano" },
-      { value: "google:ja", label: "Google 日本語" },
-      { value: "google:nl", label: "Google Nederlands" },
-      { value: "google:pl", label: "Google polski" },
-      { value: "google:pt-BR", label: "Google português do Brasil" },
-      { value: "google:ru", label: "Google русский" },
-      { value: "google:zh-CN", label: "Google 普通话（中国大陆）" },
-      { value: "google:zh-HK", label: "Google 粤語（香港）" },
-      { value: "google:zh-TW", label: "Google 國語（臺灣）" },
+      { value: "google:en-US", label: "Google US English 한글X" },
+      { value: "google:en-GB", label: "Google UK English Female 한글X" },
+      { value: "google:en-GB-male", label: "Google UK English Male 한글X" },
+      { value: "google:de", label: "Google Deutsch 한글X" },
+      { value: "google:es", label: "Google español 한글X" },
+      { value: "google:es-US", label: "Google español de Estados Unidos 한글X" },
+      { value: "google:fr", label: "Google français 한글X" },
+      { value: "google:hi", label: "Google हिन्दी 한글X" },
+      { value: "google:id", label: "Google Bahasa Indonesia 한글X" },
+      { value: "google:it", label: "Google italiano 한글X" },
+      { value: "google:ja", label: "Google 日本語 한글X" },
+      { value: "google:nl", label: "Google Nederlands 한글X" },
+      { value: "google:pl", label: "Google polski 한글X" },
+      { value: "google:pt-BR", label: "Google português do Brasil 한글X" },
+      { value: "google:ru", label: "Google русский 한글X" },
+      { value: "google:zh-CN", label: "Google 普通话（中国大陆）한글X" },
+      { value: "google:zh-HK", label: "Google 粤語（香港）한글X" },
+      { value: "google:zh-TW", label: "Google 國語（臺灣）한글X" },
     ],
   },
   {
@@ -98,7 +98,7 @@ const TIKTOK_VOICES: { group: string; voices: { value: string; label: string }[]
     ],
   },
   {
-    group: "영어 (일반)",
+    group: "영어 (일반) 한글X",
     voices: [
       { value: "en_us_001", label: "en_us_001 — US 여성 1" },
       { value: "en_us_002", label: "en_us_002 — US 여성 2" },
@@ -113,7 +113,7 @@ const TIKTOK_VOICES: { group: string; voices: { value: string; label: string }[]
     ],
   },
   {
-    group: "영어 (캐릭터/특수)",
+    group: "영어 (캐릭터/특수) 한글X",
     voices: [
       { value: "en_male_funny", label: "en_male_funny — Wacky" },
       { value: "en_female_emotional", label: "en_female_emotional — Peaceful" },
@@ -122,7 +122,7 @@ const TIKTOK_VOICES: { group: string; voices: { value: string; label: string }[]
     ],
   },
   {
-    group: "영어 (Disney/특수 캐릭터)",
+    group: "영어 (Disney/특수 캐릭터) 한글X",
     voices: [
       { value: "en_us_ghostface", label: "en_us_ghostface — Ghost Face" },
       { value: "en_us_chewbacca", label: "en_us_chewbacca — Chewbacca" },
@@ -136,7 +136,7 @@ const TIKTOK_VOICES: { group: string; voices: { value: string; label: string }[]
     ],
   },
   {
-    group: "노래 (보컬)",
+    group: "노래 (보컬) 한글X",
     voices: [
       { value: "en_random_singing", label: "en_random_singing — Random Singing" },
       { value: "en_female_f08_salut_damour", label: "en_female_f08_salut_damour — Alto" },
@@ -150,7 +150,7 @@ const TIKTOK_VOICES: { group: string; voices: { value: string; label: string }[]
     ],
   },
   {
-    group: "일본어",
+    group: "일본어 한글X",
     voices: [
       { value: "jp_001", label: "jp_001 — 일본어 여성 1" },
       { value: "jp_003", label: "jp_003 — 일본어 여성 2" },
@@ -159,7 +159,7 @@ const TIKTOK_VOICES: { group: string; voices: { value: string; label: string }[]
     ],
   },
   {
-    group: "기타 언어",
+    group: "기타 언어 한글X",
     voices: [
       { value: "fr_001", label: "fr_001 — 프랑스어 남성 1" },
       { value: "fr_002", label: "fr_002 — 프랑스어 남성 2" },
@@ -186,7 +186,7 @@ const EDGE_VOICES: { group: string; voices: { value: string; label: string }[] }
     ],
   },
   {
-    group: "영어",
+    group: "영어 한글X",
     voices: [
       { value: "en-US-AriaNeural", label: "Aria — US 여성" },
       { value: "en-US-JennyNeural", label: "Jenny — US 여성 2" },
@@ -197,14 +197,14 @@ const EDGE_VOICES: { group: string; voices: { value: string; label: string }[] }
     ],
   },
   {
-    group: "일본어",
+    group: "일본어 한글X",
     voices: [
       { value: "ja-JP-NanamiNeural", label: "Nanami — 여성" },
       { value: "ja-JP-KeitaNeural", label: "Keita — 남성" },
     ],
   },
   {
-    group: "중국어",
+    group: "중국어 한글X",
     voices: [
       { value: "zh-CN-XiaoxiaoNeural", label: "Xiaoxiao — 여성 (표준어)" },
       { value: "zh-CN-YunxiNeural", label: "Yunxi — 남성 (표준어)" },
