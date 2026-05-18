@@ -207,6 +207,8 @@ contextBridge.exposeInMainWorld("tikke", {
       ipcRenderer.invoke("tikke:tts:tiktokLogin"),
     supertoneLogin: (): Promise<{ token?: string; error?: string }> =>
       ipcRenderer.invoke("tikke:tts:supertoneLogin"),
+    supertoneVoices: (): Promise<{ items?: unknown[]; error?: string }> =>
+      ipcRenderer.invoke("tikke:tts:supertoneVoices"),
     synthesize: (req: {
       provider: string;
       text: string;

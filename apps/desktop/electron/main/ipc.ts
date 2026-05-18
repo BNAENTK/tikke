@@ -523,6 +523,19 @@ export function registerIpcHandlers(
     return openSupertoneLoginWindow(BrowserWindow.fromWebContents(e.sender));
   });
 
+  ipcMain.handle("tikke:tts:supertoneVoices", async () => {
+    try {
+      const res = await fetch("https://play.voiceapi.net/voice/get-public-voices?pageSize=499", {
+        signal: AbortSignal.timeout(10000),
+      });
+      if (!res.ok) return { error: `HTTP ${res.status}` };
+      const data = await res.json() as { items?: unknown[] };
+      return { items: data.items ?? [] };
+    } catch (e) {
+      return { error: (e as Error).message };
+    }
+  });
+
   // ── Cloud Overlay ─────────────────────────────────────────────────────────
   ipcMain.handle("tikke:cloudOverlay:getUrls", () => cloudOverlayService.getUrls());
   ipcMain.handle("tikke:cloudOverlay:getRoomKey", () => cloudOverlayService.getRoomKey());
@@ -1151,21 +1164,15 @@ async function synthesizeSupertone(r: SynthesizeRequest): Promise<{ audioBase64?
   if (!token) return { error: "Supertone 로그인이 필요합니다. TTS 설정에서 로그인하세요." };
   if (!voiceId) return { error: "Supertone 음성을 선택해주세요." };
 
-  const rate = r.rate ?? 1.0;
-  const pitch = r.pitch ?? 1.0;
-  const pitchShift = Math.round(Math.log2(Math.max(0.01, pitch)) * 12);
-
-  const body = {
+  const body: Record<string, unknown> = {
     voiceId,
     text: r.text.slice(0, 500),
     language: "ko",
-    style: r.supertoneStyle || undefined,
     model: r.supertoneModel || "sona_speech_1",
-    voiceSettings: {
-      pitchShift,
-      speed: rate,
-    },
   };
+  // UUID 형태(22자 이상 영숫자)는 잘못 저장된 값 — 전송 제외
+  const styleVal = r.supertoneStyle?.trim();
+  if (styleVal && styleVal.length <= 20) body.style = styleVal;
 
   try {
     const res = await fetch("https://play.voiceapi.net/voice/generate-preview-tts", {
@@ -1188,7 +1195,7 @@ async function synthesizeSupertone(r: SynthesizeRequest): Promise<{ audioBase64?
     }
 
     const buf = Buffer.from(await res.arrayBuffer());
-    return { audioBase64: buf.toString("base64"), rateApplied: true };
+    return { audioBase64: buf.toString("base64") };
   } catch (e) {
     return { error: `Supertone 요청 실패: ${(e as Error).message}` };
   }

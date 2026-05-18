@@ -272,6 +272,12 @@ function MvpTestButton({ mvpUser, testText, config }: { mvpUser: MvpUser; testTe
           tiktokSessionId: config.tiktokSessionId,
           tiktokVoiceId: mvpUser.tiktokVoiceId || config.tiktokVoiceId,
           edgeVoiceName: mvpUser.edgeVoiceName || config.edgeVoiceName,
+          rate: mvpUser.rate,
+          pitch: mvpUser.pitch,
+          supertoneToken: config.supertoneToken,
+          supertoneVoiceId: config.supertoneVoiceId,
+          supertoneStyle: config.supertoneStyle,
+          supertoneModel: config.supertoneModel,
         });
         if (result.error) { setErr(result.error); return; }
         if (result.audioBase64) await playBase64Audio(result.audioBase64, mvpUser.volume, mvpUser.rate, mvpUser.pitch);
@@ -421,28 +427,40 @@ function SupertonePanel({ config, update, inputStyle }: SupertonePanelProps): Re
   const [voices, setVoices] = React.useState<Voice[]>([]);
   const [loadingVoices, setLoadingVoices] = React.useState(false);
 
-  const tikke = (window as unknown as { tikke?: { tts?: { supertoneLogin: () => Promise<{ token?: string; error?: string }> } } }).tikke;
+  type SupTikke = { tts?: { supertoneLogin: () => Promise<{ token?: string; error?: string }>; supertoneVoices: () => Promise<{ items?: unknown[]; error?: string }> } };
+  const tikke = (window as unknown as { tikke?: SupTikke }).tikke;
 
-  // 음성 목록 로드 (공개 API — 인증 불필요)
+  // 음성 목록 로드 — CORS 우회를 위해 IPC 경유
   React.useEffect(() => {
     const cached = sessionStorage.getItem(SUPERTONE_VOICES_CACHE_KEY);
     if (cached) {
       try { setVoices(JSON.parse(cached)); return; } catch {}
     }
     setLoadingVoices(true);
-    fetch("https://play.voiceapi.net/voice/get-public-voices?pageSize=499")
-      .then(r => r.json())
-      .then((data: { items?: { id: string; name: string; styles?: { id: string; style: string; is_default?: boolean }[] }[]; voices?: { id: string; name: string; styles?: { id: string; style: string }[] }[] }) => {
-        const raw = data.items ?? data.voices ?? [];
-        const list = raw.map(v => ({ id: v.id, name: v.name, styles: (v.styles ?? []).map(s => ({ id: s.id, name: s.style })) }));
+    const doLoad = async () => {
+      try {
+        const result = await tikke?.tts?.supertoneVoices();
+        if (!result || result.error || !result.items) return;
+        type RawVoice = { id: string; name: string; styles?: { id: string; style: string }[] };
+        const list = (result.items as RawVoice[]).map(v => ({
+          id: v.id,
+          name: v.name,
+          styles: (v.styles ?? []).map(s => ({ id: s.id, name: s.style })),
+        }));
         setVoices(list);
         sessionStorage.setItem(SUPERTONE_VOICES_CACHE_KEY, JSON.stringify(list));
-      })
-      .catch(() => {})
-      .finally(() => setLoadingVoices(false));
-  }, []);
+      } catch {}
+      setLoadingVoices(false);
+    };
+    void doLoad();
+  }, [tikke]);
 
   const selectedVoice = voices.find(v => v.id === config.supertoneVoiceId);
+  // UUID 형태로 저장된 스타일 자동 초기화
+  React.useEffect(() => {
+    const s = config.supertoneStyle;
+    if (s && s.length > 20) void update("supertoneStyle" as keyof TTSConfig, "" as TTSConfig[keyof TTSConfig]);
+  }, [config.supertoneStyle]);
 
   const handleLogin = async () => {
     setLoginStatus("loading");
@@ -532,7 +550,7 @@ function SupertonePanel({ config, update, inputStyle }: SupertonePanelProps): Re
           >
             <option value="">기본 (default)</option>
             {selectedVoice.styles.map(s => (
-              <option key={s.id} value={s.id}>{s.name}</option>
+              <option key={s.id} value={s.name.toLowerCase()}>{s.name}</option>
             ))}
           </select>
         </div>
@@ -730,6 +748,12 @@ export function TTSSettings(): React.ReactElement {
         googleSpeechV2Gender: config.googleSpeechV2Gender,
         googleSpeechV2Speed: config.googleSpeechV2Speed,
         googleSpeechV2Pitch: config.googleSpeechV2Pitch,
+        rate: config.rate,
+        pitch: config.pitch,
+        supertoneToken: config.supertoneToken,
+        supertoneVoiceId: config.supertoneVoiceId,
+        supertoneStyle: config.supertoneStyle,
+        supertoneModel: config.supertoneModel,
       });
       if (result.error) { setTestError(result.error); return; }
       if (result.useWebSpeech) {
