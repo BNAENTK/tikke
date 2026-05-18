@@ -90,7 +90,7 @@ const _sc=parseFloat(new URLSearchParams(location.search).get('scale')||'1');if(
       }
     })();
     const room = params.get('room') || '';
-    const WORKER = 'wss://tikke-worker.tikke.workers.dev';
+    const WORKER = 'wss://api.tikke.kr';
 
     let board = null;
     let activeCells = new Set();

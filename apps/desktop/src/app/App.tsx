@@ -234,7 +234,7 @@ export function App(): React.ReactElement {
     const tikke = (window as unknown as TikkeWindow).tikke;
     const check = async () => {
       try {
-        const res = await fetch("https://tikke-worker.tikke.workers.dev/announcement");
+        const res = await fetch("https://api.tikke.kr/announcement");
         if (!res.ok) return;
         const data = await res.json() as { announcement: Announcement | null };
         if (!data.announcement) return;

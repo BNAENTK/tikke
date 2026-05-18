@@ -3,7 +3,7 @@ import type { OverlayMessage } from "./overlay-server";
 import { getSetting, setSetting } from "./settings";
 import { getDb } from "./db";
 
-const WORKER_URL = "https://tikke-worker.tikke.workers.dev";
+const WORKER_URL = "https://api.tikke.kr";
 
 function randomKey(): string {
   const chars = "abcdefghijklmnopqrstuvwxyz0123456789";

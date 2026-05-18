@@ -108,6 +108,7 @@ const OVERLAYS: OverlayCard[] = [
     name: "🎁 선물 오버레이",
     description: "선물 수신 시 팝업 알림 표시.",
     path: "/overlay/gift",
+    testQuery: "?scale=0.55",
     tags: ["선물"],
     testActions: [
       { label: "선물 표시", color: "#FF0050", send: { type: "gift", payload: { user: { nickname: "테스터", uniqueId: "tester" }, giftName: "장미", repeatCount: 10, diamondCount: 1, type: "gift", id: "tg1", timestamp: 1000000 } } },
@@ -118,6 +119,7 @@ const OVERLAYS: OverlayCard[] = [
     name: "📜 자막 롤",
     description: "가로 스크롤 자막 텍스트. 공지·이벤트 안내에 활용.",
     path: "/overlay/marquee",
+    testQuery: "?scale=0.5",
     tags: ["텍스트"],
     testActions: [
       { label: "테스트 자막", color: "#00F2EA", send: { type: "marquee", text: "테스트 자막입니다! 🎉", durationMs: 6000 } },
@@ -128,6 +130,7 @@ const OVERLAYS: OverlayCard[] = [
     name: "🎆 불꽃 효과",
     description: "구독·선물 등 특별 이벤트 시 불꽃 파티클 연출.",
     path: "/overlay/fireworks",
+    testQuery: "?scale=0.4",
     tags: ["효과"],
     testActions: [
       { label: "불꽃 발사", color: "#FB923C", send: { type: "fireworks", intensity: 5, durationMs: 4000, user: { nickname: "테스트 시청자", uniqueId: "tester", profilePictureUrl: "" } } },
@@ -240,7 +243,7 @@ export function EventOverlay(): React.ReactElement {
     // room key 추출
     const anyUrl = Object.values(cloudUrls)[0] ?? "";
     const roomMatch = anyUrl.match(/[?&]room=([^&]+)/);
-    if (roomMatch) return `https://tikke-worker.tikke.workers.dev/overlay/${card.id}?room=${roomMatch[1]}`;
+    if (roomMatch) return `https://api.tikke.kr/overlay/${card.id}?room=${roomMatch[1]}`;
     return Object.keys(cloudUrls).length === 0 ? "로딩 중..." : "URL 없음";
   }
 
@@ -355,14 +358,12 @@ export function EventOverlay(): React.ReactElement {
     const send = buildSend(OVERLAYS.find(c => c.id === cardId)!, action);
     const tikke = (window as unknown as TikkeWindow).tikke;
     void tikke?.overlay?.send(send);
-
     const iframe = iframeRefs.current[cardId];
-    if (previewing === cardId && iframe?.contentWindow) {
+    if (iframe?.contentWindow) {
       iframe.contentWindow.postMessage(send, "*");
-      return;
+    } else {
+      pendingActionRef.current[cardId] = { ...action, send };
     }
-    pendingActionRef.current[cardId] = { ...action, send };
-    setPreviewing(cardId);
   }
 
   const baseInput: React.CSSProperties = {
@@ -549,6 +550,23 @@ export function EventOverlay(): React.ReactElement {
               latinKey="fontEventLatin" koreanKey="fontEventKorean"
               config={config} saveSetting={saveSetting} setConfig={setConfig}
             />
+            {/* 미리보기 적용 — 스핀 없이 항목만 갱신 */}
+            <button
+              onClick={() => {
+                const itemsRaw = String(config.slotMachineItems ?? "");
+                const title = String(config.slotMachineTitle ?? "");
+                const spinMs = Number(config.slotMachineSpinMs ?? 2400);
+                const msg: Record<string, unknown> = { type: "slotmachine-config" };
+                if (itemsRaw.trim()) msg.slotItems = parseSlotItems(itemsRaw);
+                if (title.trim()) msg.title = title;
+                msg.spinDurationMs = spinMs;
+                const cw = iframeRefs.current[card.id]?.contentWindow;
+                if (cw) cw.postMessage(msg, "*");
+              }}
+              style={{ padding: "7px 16px", fontSize: 12, fontWeight: 700, borderRadius: 6, cursor: "pointer", background: "rgba(255,0,80,0.1)", border: "1px solid rgba(255,0,80,0.3)", color: "#FF0050", alignSelf: "flex-start" }}
+            >
+              ▷ 미리보기 적용
+            </button>
           </>
         )}
 
@@ -606,38 +624,32 @@ export function EventOverlay(): React.ReactElement {
               {hasPreview && (
               <div style={{
                 height: 280, background: "rgba(0,0,0,0.6)", position: "relative",
-                overflow: "hidden", cursor: "pointer", display: "flex",
-                alignItems: "center", justifyContent: "center",
-              }}
-                onClick={() => setPreviewing(isPreviewing ? null : card.id)}
-              >
-                {isPreviewing ? (
-                  <iframe
-                    ref={(el) => { iframeRefs.current[card.id] = el; }}
-                    src={previewUrl(card)}
-                    style={{ width: "100%", height: "100%", border: "none", background: "transparent" }}
-                    title={card.name}
-                    onLoad={() => {
-                      const pending = pendingActionRef.current[card.id];
-                      if (!pending) return;
+                overflow: "hidden",
+              }}>
+                <iframe
+                  ref={(el) => { iframeRefs.current[card.id] = el; }}
+                  src={previewUrl(card)}
+                  style={{ width: "100%", height: "100%", border: "none", background: "transparent" }}
+                  title={card.name}
+                  onLoad={() => {
+                    const cw = iframeRefs.current[card.id]?.contentWindow;
+                    if (!cw) return;
+                    const pending = pendingActionRef.current[card.id];
+                    if (pending) {
                       pendingActionRef.current[card.id] = null;
-                      const cw = iframeRefs.current[card.id]?.contentWindow;
-                      if (cw) setTimeout(() => cw.postMessage(pending.send, "*"), 300);
-                    }}
-                  />
-                ) : (
-                  <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 8, color: "var(--text-muted)" }}>
-                    <span style={{ fontSize: 36 }}>{card.name.split(" ")[0]}</span>
-                    <span style={{ fontSize: 12 }}>클릭하여 미리보기</span>
-                  </div>
-                )}
-                {isPreviewing && (
-                  <div style={{
-                    position: "absolute", top: 8, right: 8, padding: "2px 8px", borderRadius: 4,
-                    background: "rgba(0,242,234,0.15)", border: "1px solid rgba(0,242,234,0.3)",
-                    color: "var(--primary)", fontSize: 10, fontWeight: 700,
-                  }}>LIVE</div>
-                )}
+                      setTimeout(() => cw.postMessage(pending.send, "*"), 300);
+                    } else if (card.testActions?.[0] && !card.testQuery?.includes("test=")) {
+                      // URL test= 파라미터 없는 오버레이 — 첫 testAction으로 데모 표시
+                      const send = buildSend(card, card.testActions[0]);
+                      setTimeout(() => cw.postMessage(send, "*"), 500);
+                    }
+                  }}
+                />
+                <div style={{
+                  position: "absolute", top: 8, right: 8, padding: "2px 8px", borderRadius: 4,
+                  background: "rgba(0,242,234,0.15)", border: "1px solid rgba(0,242,234,0.3)",
+                  color: "var(--primary)", fontSize: 10, fontWeight: 700,
+                }}>LIVE</div>
               </div>
               )}
 

@@ -300,7 +300,7 @@ const btnStyle: React.CSSProperties = {
 };
 
 const ADMIN_EMAIL = "logoros11@gmail.com";
-const WORKER = "https://tikke-worker.tikke.workers.dev";
+const WORKER = "https://api.tikke.kr";
 
 function AdminAnnouncementPanel({ tikke }: { tikke: TikkeWindow["tikke"] }): React.ReactElement | null {
   const [email, setEmail] = React.useState<string | null>(null);

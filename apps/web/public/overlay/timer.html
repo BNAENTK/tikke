@@ -140,7 +140,7 @@ const _sc=parseFloat(new URLSearchParams(location.search).get('scale')||'1');if(
       clearTimeout(retryTimer);
       const room=new URLSearchParams(location.search).get('room')||'';
       if(!room){retryTimer=setTimeout(connect,3000);return;}
-      try { ws = new WebSocket('wss://tikke-worker.tikke.workers.dev/overlay/rooms/'+room+'/ws'); } catch { retryTimer = setTimeout(connect, 3000); return; }
+      try { ws = new WebSocket('wss://api.tikke.kr/overlay/rooms/'+room+'/ws'); } catch { retryTimer = setTimeout(connect, 3000); return; }
       ws.onopen = () => { _setConn(true); setInterval(()=>{try{ws.send("ping");}catch{}},25000); };
       ws.onclose = () => { _setConn(false); retryTimer = setTimeout(connect, 2000); };
       ws.onerror = () => ws.close();

@@ -103,7 +103,7 @@ const _sc=parseFloat(new URLSearchParams(location.search).get('scale')||'1');if(
     })();
     const room = params.get('room') || '';
     const defaultDuration = parseInt(params.get('duration') || '15000', 10);
-    const WORKER = 'wss://tikke-worker.tikke.workers.dev';
+    const WORKER = 'wss://api.tikke.kr';
 
     const FLAGS = { ko:'🇰🇷', en:'🇺🇸', ja:'🇯🇵', 'zh-CN':'🇨🇳', 'zh-TW':'🇹🇼', fr:'🇫🇷', ar:'🇸🇦', th:'🇹🇭', de:'🇩🇪', es:'🇪🇸', pt:'🇧🇷', ru:'🇷🇺', vi:'🇻🇳', id:'🇮🇩' };
     const LANG_ORDER = ['en','ja','zh-CN','zh-TW','fr','ar','th','de','es','pt','ru','vi','id'];

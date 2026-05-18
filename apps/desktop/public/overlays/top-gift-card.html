@@ -309,7 +309,7 @@
   update({ name: CONFIG.name, coins: CONFIG.coins, giftImg: CONFIG.test ? ROSE_IMG : CONFIG.giftImg });
 
   // WS
-  const WORKER = 'wss://tikke-worker.tikke.workers.dev';
+  const WORKER = 'wss://api.tikke.kr';
   let pingTimer;
 
   function handleWsEvent(ev) {

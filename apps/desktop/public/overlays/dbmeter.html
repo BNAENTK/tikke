@@ -17,7 +17,7 @@ const _sc=parseFloat(new URLSearchParams(location.search).get('scale')||'1');if(
     var ctx = cv.getContext('2d');
     var params = new URLSearchParams(location.search);
     var room   = params.get('room') || '';
-    var WORKER = 'wss://tikke-worker.tikke.workers.dev';
+    var WORKER = 'wss://api.tikke.kr';
 
     var DB_MIN = -60, DB_MAX = 0;
     var BX = 16, BY = 45, BW = 28, BH = 140, IX = 54;

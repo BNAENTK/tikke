@@ -28,7 +28,7 @@ const _sc=parseFloat(new URLSearchParams(location.search).get('scale')||'1');if(
 const params=new URLSearchParams(location.search);
 const room=params.get('room')||'';
 const timeoutMs=parseInt(params.get('duration')||params.get('timeout')||'0',10);
-const WORKER='wss://tikke-worker.tikke.workers.dev';
+const WORKER='wss://api.tikke.kr';
 
 const _tb=document.getElementById('_tb'),_td=document.getElementById('_td');
 let _ht;
