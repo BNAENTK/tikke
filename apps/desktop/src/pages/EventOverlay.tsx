@@ -212,7 +212,7 @@ const OVERLAYS: OverlayCard[] = [
   },
   {
     id: "roulette",
-    name: "🎡 세로 룰렛",
+    name: "🎰 벌칙 머신",
     description: "세로 드럼 룰렛. 화이트/퍼플·블랙/네온 두 가지 테마. 항목·확률·트리거 설정 가능.",
     path: "/overlay/roulette",
     testQuery: "?theme=1&scale=0.5&test=1",
@@ -265,7 +265,7 @@ export function EventOverlay(): React.ReactElement {
     "menu-board": "메뉴판", "timer": "타이머", "video": "영상",
     "top-gift": "TOP GIFT", "top-gift-card": "TOP GIFT 카드",
     "gift-jar": "선물담기",
-    "roulette": "세로 룰렛",
+    "roulette": "벌칙 머신",
   };
 
   function getBaseCloudUrl(card: OverlayCard): string {
@@ -607,7 +607,7 @@ export function EventOverlay(): React.ReactElement {
           </>
         )}
 
-        {/* 세로 룰렛 설정 */}
+        {/* 벌칙 머신 설정 */}
         {card.id === "roulette" && (() => {
           let rItems: RouletteItem[] = DEFAULT_ROULETTE_ITEMS;
           try { rItems = JSON.parse(String(config.rouletteItems ?? "null")) || DEFAULT_ROULETTE_ITEMS; } catch {}
