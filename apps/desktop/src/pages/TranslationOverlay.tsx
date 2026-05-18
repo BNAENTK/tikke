@@ -41,9 +41,7 @@ const LANGS: { key: "langEn" | "langJa" | "langZhCN" | "langZhTW" | "langFr" | "
 ];
 
 const PROVIDERS: { id: TranslationProviderName; label: string }[] = [
-  { id: "google",  label: "Google Translate (키 불필요)" },
-  { id: "libre",   label: "LibreTranslate" },
-  { id: "papago",  label: "Papago (프록시 필요)" },
+  { id: "google",  label: "Google Translate" },
 ];
 
 function saveSetting(key: string, value: unknown): void {
@@ -395,19 +393,6 @@ export function TranslationOverlay(): React.ReactElement {
             <select value={config.provider} onChange={(e) => updateConfig({ provider: e.target.value as TranslationProviderName })} style={{ ...selectStyle, marginBottom: 12 }}>
               {PROVIDERS.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
             </select>
-
-            {config.provider === "libre" && (
-              <>
-                <span style={label}>LibreTranslate URL</span>
-                <input value={config.libreUrl} onChange={(e) => updateConfig({ libreUrl: e.target.value })} placeholder="https://libretranslate.com" style={{ ...inputStyle, marginBottom: 12 }} />
-              </>
-            )}
-            {config.provider === "papago" && (
-              <>
-                <span style={label}>Papago 프록시 URL</span>
-                <input value={config.papagoProxyUrl} onChange={(e) => updateConfig({ papagoProxyUrl: e.target.value })} placeholder="https://your-proxy.example.com" style={{ ...inputStyle, marginBottom: 12 }} />
-              </>
-            )}
 
             {/* 자막 폰트 */}
             <TranslationFontPicker saveSetting={saveSetting} />

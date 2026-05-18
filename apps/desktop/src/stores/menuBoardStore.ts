@@ -43,7 +43,7 @@ export interface MenuBoard {
 }
 
 export const DEFAULT_CELL_STYLE = {
-  backgroundColor: "#1E293B",
+  backgroundColor: "transparent",
   textColor: "#FFFFFF",
   fontSize: 14,
   fontWeight: 700 as const,

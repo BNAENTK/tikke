@@ -121,6 +121,23 @@ contextBridge.exposeInMainWorld("tikke", {
       return () => ipcRenderer.removeListener("tikke:sound:stopAll", handler);
     },
   },
+  savePng: (base64: string, defaultName: string): Promise<{ canceled: boolean; filePath?: string }> =>
+    ipcRenderer.invoke("tikke:savePng", base64, defaultName),
+  tikfinityGifts: {
+    fetch: (): Promise<{ gifts?: { id: number; name: string; diamondCount: number; imageUrl: string }[]; error?: string }> =>
+      ipcRenderer.invoke("tikke:gifts:fetch"),
+    startPolling: (intervalMs?: number): Promise<{ ok: boolean }> =>
+      ipcRenderer.invoke("tikke:gifts:startPolling", intervalMs),
+    stopPolling: (): Promise<{ ok: boolean }> =>
+      ipcRenderer.invoke("tikke:gifts:stopPolling"),
+    isPolling: (): Promise<boolean> =>
+      ipcRenderer.invoke("tikke:gifts:isPolling"),
+    onUpdated: (callback: (gifts: { id: number; name: string; diamondCount: number; imageUrl: string }[]) => void) => {
+      const handler = (_: Electron.IpcRendererEvent, gifts: { id: number; name: string; diamondCount: number; imageUrl: string }[]) => callback(gifts);
+      ipcRenderer.on("tikke:gifts:updated", handler);
+      return () => ipcRenderer.removeListener("tikke:gifts:updated", handler);
+    },
+  },
   overlay: {
     getStatus: (): Promise<{ running: boolean; httpPort: number; wsPort: number; clientCount: number }> =>
       ipcRenderer.invoke("tikke:overlay:getStatus"),

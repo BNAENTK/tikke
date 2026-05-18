@@ -24,6 +24,7 @@ import { overlayServer, type OverlayMessage } from "../services/overlay-server";
 import { overlayRulesService, type OverlayRule } from "../services/overlay-rules-service";
 import { commandService, type Command } from "../services/command-service";
 import { recognizePCM } from "../services/stt-service";
+import { fetchTikfinityGifts, startPolling, stopPolling, isPolling } from "../services/tikfinity-gift-service";
 import type { AppSettings } from "../services/settings";
 import type { TikkeEvent } from "@tikke/shared";
 import type { Session } from "../services/supabase";
@@ -263,6 +264,46 @@ export function registerIpcHandlers(
   });
 
   ipcMain.handle("tikke:sound:newId", () => randomUUID());
+
+  // ── PNG 저장 ──────────────────────────────────────────────────────────────
+  ipcMain.handle("tikke:savePng", async (e: IpcMainInvokeEvent, base64: unknown, defaultName: unknown) => {
+    const win = BrowserWindow.fromWebContents(e.sender);
+    const result = await dialog.showSaveDialog(win ?? BrowserWindow.getAllWindows()[0], {
+      title: "PNG로 저장",
+      defaultPath: typeof defaultName === "string" ? defaultName : "export.png",
+      filters: [{ name: "PNG 이미지", extensions: ["png"] }],
+    });
+    if (result.canceled || !result.filePath) return { canceled: true };
+    const data = (base64 as string).replace(/^data:image\/png;base64,/, "");
+    require("fs").writeFileSync(result.filePath, Buffer.from(data, "base64"));
+    return { canceled: false, filePath: result.filePath };
+  });
+
+  // ── TikFinity 선물 스크래핑 ──────────────────────────────────────────────
+  ipcMain.handle("tikke:gifts:fetch", async () => {
+    try {
+      const gifts = await fetchTikfinityGifts();
+      return { gifts };
+    } catch (err) {
+      return { error: err instanceof Error ? err.message : String(err) };
+    }
+  });
+
+  ipcMain.handle("tikke:gifts:startPolling", (_e: IpcMainInvokeEvent, intervalMs: unknown) => {
+    const ms = typeof intervalMs === "number" ? intervalMs : 10 * 60 * 1000; // 기본 10분
+    startPolling(ms, (gifts) => {
+      const wins = BrowserWindow.getAllWindows();
+      for (const win of wins) win.webContents.send("tikke:gifts:updated", gifts);
+    });
+    return { ok: true };
+  });
+
+  ipcMain.handle("tikke:gifts:stopPolling", () => {
+    stopPolling();
+    return { ok: true };
+  });
+
+  ipcMain.handle("tikke:gifts:isPolling", () => isPolling());
 
   // ── Overlay ───────────────────────────────────────────────────────────────
   ipcMain.handle("tikke:overlay:getStatus", () => overlayServer.getStatus());

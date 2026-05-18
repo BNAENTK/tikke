@@ -7,6 +7,7 @@ import { TIKTOK_GIFTS } from "../data/tiktokGifts";
 import { useGiftImageStore } from "../stores/giftImageStore";
 import { useMenuBoardStore, type MenuCell, DEFAULT_CELL_STYLE, FONT_OPTIONS } from "../stores/menuBoardStore";
 import { useEventStore } from "../stores/eventStore";
+import { useTikfinityGiftStore } from "../stores/tikfinityGiftStore";
 import type { GiftEvent } from "@tikke/shared";
 
 interface GiftSoundFile {
@@ -30,6 +31,14 @@ type TikkeWindow = {
       getUrls: () => Promise<Record<string, string>>;
     };
     clipboard?: { write: (text: string) => Promise<void> };
+    savePng?: (base64: string, defaultName: string) => Promise<{ canceled: boolean; filePath?: string }>;
+    tikfinityGifts?: {
+      fetch: () => Promise<{ gifts?: { id: number; name: string; diamondCount: number; imageUrl: string }[]; error?: string }>;
+      startPolling: (intervalMs?: number) => Promise<{ ok: boolean }>;
+      stopPolling: () => Promise<{ ok: boolean }>;
+      isPolling: () => Promise<boolean>;
+      onUpdated: (cb: (gifts: { id: number; name: string; diamondCount: number; imageUrl: string }[]) => void) => () => void;
+    };
     settings?: {
       get: (key: string) => Promise<unknown>;
       set: (key: string, value: unknown) => Promise<void>;
@@ -42,6 +51,10 @@ type TikkeWindow = {
       toggleRule: (id: string, enabled: boolean) => Promise<void>;
       newId: () => Promise<string>;
       playFile: (id: string) => Promise<void>;
+      addFile: (file: GiftSoundFile & { durationMs: null; createdAt: number }) => Promise<{ error?: string }>;
+      resolveUrl: (url: string) => Promise<string | null>;
+      openDialog: () => Promise<{ canceled: boolean; paths: string[] }>;
+      updateVolume: (id: string, volume: number) => Promise<void>;
     };
   };
 };
@@ -92,21 +105,69 @@ function safeName(name: string): string {
 
 function GiftListTab(): React.ReactElement {
   const runtimeImages = useGiftImageStore((s) => s.images);
+  const tikfinityGifts = useTikfinityGiftStore((s) => s.gifts);
+  const tikfinityWatching = useTikfinityGiftStore((s) => s.watching);
+  const setTikfinityGifts = useTikfinityGiftStore((s) => s.setGifts);
+  const setTikfinityWatching = useTikfinityGiftStore((s) => s.setWatching);
+  const [tikfinityStatus, setTikfinityStatus] = useState<"idle" | "loading" | "error">("idle");
   const [search, setSearch] = useState("");
   const [diamondFilter, setDiamondFilter] = useState(0);
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [bulkStatus, setBulkStatus] = useState<"idle" | "loading" | "done">("idle");
   const [bulkProgress, setBulkProgress] = useState(0);
 
-  const allGifts = useMemo(() => {
-    const runtime = Array.from(runtimeImages.entries()).map(([id, image]) => {
-      const existing = TIKTOK_GIFTS.find((g) => g.id === id);
-      return existing ?? { id, name: `Gift #${id}`, diamondCount: 0, image };
+  // 폴링 상태 복원 + 업데이트 구독
+  useEffect(() => {
+    const tikke = (window as unknown as TikkeWindow).tikke;
+    if (!tikke?.tikfinityGifts) return;
+    tikke.tikfinityGifts.isPolling().then((v) => setTikfinityWatching(v)).catch(() => {});
+    const unsub = tikke.tikfinityGifts.onUpdated((gifts) => {
+      setTikfinityGifts(gifts);
     });
-    const staticIds = new Set(runtime.map((g) => g.id));
-    const staticOnly = TIKTOK_GIFTS.filter((g) => !staticIds.has(g.id));
+    return unsub;
+  }, [setTikfinityGifts, setTikfinityWatching]);
+
+  async function handleFetch(): Promise<void> {
+    const tikke = (window as unknown as TikkeWindow).tikke;
+    if (!tikke?.tikfinityGifts) return;
+    setTikfinityStatus("loading");
+    const result = await tikke.tikfinityGifts.fetch();
+    if (result.gifts) { setTikfinityGifts(result.gifts); setTikfinityStatus("idle"); }
+    else setTikfinityStatus("error");
+  }
+
+  async function handleTogglePolling(): Promise<void> {
+    const tikke = (window as unknown as TikkeWindow).tikke;
+    if (!tikke?.tikfinityGifts) return;
+    if (tikfinityWatching) {
+      await tikke.tikfinityGifts.stopPolling();
+      setTikfinityWatching(false);
+    } else {
+      await tikke.tikfinityGifts.startPolling(10 * 60 * 1000); // 10분 간격
+      setTikfinityWatching(true);
+    }
+  }
+
+  const allGifts = useMemo(() => {
+    // TikFinity 파싱 선물을 정적 데이터에 병합 (id 일치 시 이름/이미지 덮어씀)
+    const tikfinityMap = new Map(tikfinityGifts.map((g) => [g.id, g]));
+    const base: { id: number; name: string; diamondCount: number; image: string }[] = TIKTOK_GIFTS.map((g) => {
+      const tf = tikfinityMap.get(g.id);
+      return tf ? { ...g, name: tf.name, image: tf.imageUrl } : g;
+    });
+    // TikFinity에만 있는 신규 선물 추가
+    const baseIds = new Set(base.map((g) => g.id));
+    for (const tf of tikfinityGifts) {
+      if (!baseIds.has(tf.id)) base.push({ id: tf.id, name: tf.name, diamondCount: tf.diamondCount, image: tf.imageUrl });
+    }
+    const runtime = Array.from(runtimeImages.entries()).map(([id, image]) => {
+      const existing = base.find((g) => g.id === id);
+      return existing ? { ...existing, image } : { id, name: `Gift #${id}`, diamondCount: 0, image };
+    });
+    const runtimeIds = new Set(runtime.map((g) => g.id));
+    const staticOnly = base.filter((g) => !runtimeIds.has(g.id));
     return [...runtime, ...staticOnly].sort((a, b) => a.diamondCount - b.diamondCount || a.name.localeCompare(b.name));
-  }, [runtimeImages]);
+  }, [runtimeImages, tikfinityGifts]);
 
   const filter = DIAMOND_FILTERS[diamondFilter];
   const filtered = useMemo(() =>
@@ -150,6 +211,26 @@ function GiftListTab(): React.ReactElement {
   return (
     <div style={{ display: "flex", flexDirection: "column", flex: 1, overflow: "hidden" }}>
       <div style={{ padding: "10px 16px", borderBottom: "1px solid var(--border)", flexShrink: 0, display: "flex", flexDirection: "column", gap: 8 }}>
+        {/* 새로운 선물 가져오기 */}
+        <div style={{ display: "flex", alignItems: "center", gap: 6, background: "rgba(251,191,36,0.06)", border: "1px solid rgba(251,191,36,0.2)", borderRadius: 7, padding: "6px 10px" }}>
+          <span style={{ fontSize: 11, color: "#FBBF24", fontWeight: 700, flexShrink: 0 }}>새로운 선물 가져오기</span>
+          <span style={{ fontSize: 10, color: "var(--text-muted)", flex: 1 }}>
+            {tikfinityStatus === "loading" ? "불러오는 중..." : tikfinityStatus === "error" ? "오류 발생" : tikfinityGifts.length > 0 ? `${tikfinityGifts.length}개 선물 로드됨` : "최신 선물 목록을 자동으로 가져옵니다"}
+          </span>
+          <button onClick={() => void handleTogglePolling()}
+            style={{ padding: "3px 8px", fontSize: 10, fontWeight: 700, borderRadius: 4, cursor: "pointer", flexShrink: 0,
+              background: tikfinityWatching ? "rgba(52,211,153,0.12)" : "rgba(255,255,255,0.05)",
+              border: `1px solid ${tikfinityWatching ? "rgba(52,211,153,0.3)" : "var(--border)"}`,
+              color: tikfinityWatching ? "#34D399" : "var(--text-muted)" }}>
+            {tikfinityWatching ? "자동갱신 ON" : "자동갱신 OFF"}
+          </button>
+          <button onClick={() => void handleFetch()} disabled={tikfinityStatus === "loading"}
+            style={{ padding: "3px 8px", fontSize: 10, fontWeight: 700, borderRadius: 4, cursor: tikfinityStatus === "loading" ? "not-allowed" : "pointer", flexShrink: 0,
+              background: "rgba(251,191,36,0.1)", border: "1px solid rgba(251,191,36,0.3)", color: "#FBBF24",
+              opacity: tikfinityStatus === "loading" ? 0.5 : 1 }}>
+            지금 가져오기
+          </button>
+        </div>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
           <input type="text" placeholder="선물 이름 검색..." value={search} onChange={(e) => setSearch(e.target.value)}
             style={{ background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: 6, padding: "5px 10px", color: "var(--text)", fontSize: 12, outline: "none", flex: 1, minWidth: 140 }} />
@@ -271,6 +352,10 @@ function GiftPicker({ onSelect, onClose }: GiftPickerProps): React.ReactElement 
 
 // ── 선물 사운드 탭 ────────────────────────────────────────────────────────────
 
+function basename(p: string): string {
+  return p.split(/[\\/]/).pop() ?? p;
+}
+
 function GiftSoundTab(): React.ReactElement {
   const runtimeImages = useGiftImageStore((s) => s.images);
   const [soundFiles, setSoundFiles] = useState<GiftSoundFile[]>([]);
@@ -282,6 +367,10 @@ function GiftSoundTab(): React.ReactElement {
   const [selSoundId, setSelSoundId] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [showUrlForm, setShowUrlForm] = useState(false);
+  const [urlInput, setUrlInput] = useState("");
+  const [urlName, setUrlName] = useState("");
+  const [urlVolume, setUrlVolume] = useState(0.8);
 
   useEffect(() => {
     const sound = (window as unknown as TikkeWindow).tikke?.sound;
@@ -327,6 +416,53 @@ function GiftSoundTab(): React.ReactElement {
     setSaving(false);
   }
 
+  async function handleAddUrl(): Promise<void> {
+    let url = urlInput.trim();
+    if (!url.startsWith("http://") && !url.startsWith("https://")) {
+      setError("https:// 또는 http:// 로 시작하는 URL을 입력하세요.");
+      return;
+    }
+    const sound = (window as unknown as TikkeWindow).tikke?.sound;
+    if (!sound) return;
+    if (!/\.(mp3|wav|ogg|m4a|flac)(\?|#|$)/i.test(url)) {
+      setError("오디오 URL 추출 중...");
+      const resolved = await sound.resolveUrl(url);
+      if (!resolved) {
+        setError("직접 오디오 URL을 찾지 못했습니다. myinstants에서 공유 버튼 → 직접 링크(.mp3)를 복사하세요.");
+        return;
+      }
+      url = resolved;
+    }
+    const id = await sound.newId();
+    const name = urlName.trim() || basename(url).replace(/\?.*$/, "").replace(/\.[^.]+$/, "") || "URL 사운드";
+    const file: GiftSoundFile = { id, name, filePath: url, volume: urlVolume };
+    const res = await sound.addFile({ ...file, durationMs: null, createdAt: Date.now() });
+    if (res?.error) { setError(res.error); return; }
+    setSoundFiles((prev) => [...prev, file]);
+    if (!selSoundId) setSelSoundId(id);
+    setUrlInput("");
+    setUrlName("");
+    setUrlVolume(0.8);
+    setShowUrlForm(false);
+    setError(null);
+  }
+
+  async function handleAddFiles(): Promise<void> {
+    const sound = (window as unknown as TikkeWindow).tikke?.sound;
+    if (!sound) return;
+    const result = await sound.openDialog();
+    if (result.canceled || result.paths.length === 0) return;
+    for (const filePath of result.paths) {
+      const name = basename(filePath).replace(/\.[^.]+$/, "");
+      const id = await sound.newId();
+      const file: GiftSoundFile = { id, name, filePath, volume: 0.8 };
+      const res = await sound.addFile({ ...file, durationMs: null, createdAt: Date.now() });
+      if (res?.error) { setError(res.error); return; }
+      setSoundFiles((prev) => [...prev, file]);
+      if (!selSoundId) setSelSoundId(id);
+    }
+  }
+
   async function handleDelete(id: string): Promise<void> {
     await (window as unknown as TikkeWindow).tikke?.sound?.deleteRule(id);
     setRules((prev) => prev.filter((r) => r.id !== id));
@@ -353,20 +489,68 @@ function GiftSoundTab(): React.ReactElement {
   return (
     <div style={{ display: "flex", flexDirection: "column", flex: 1, overflow: "hidden" }}>
       {/* 헤더 */}
-      <div style={{ padding: "10px 16px", borderBottom: "1px solid var(--border)", flexShrink: 0, display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+      <div style={{ padding: "10px 16px", borderBottom: "1px solid var(--border)", flexShrink: 0, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
         <span style={{ fontSize: 12, color: "var(--text-muted)" }}>
           선물 수신 시 지정한 사운드를 자동 재생합니다.
         </span>
-        <button
-          onClick={() => { setShowForm((v) => !v); setError(null); }}
-          style={{ padding: "6px 14px", fontSize: 12, fontWeight: 700, borderRadius: 6, cursor: "pointer", background: "rgba(0,242,234,0.1)", border: "1px solid rgba(0,242,234,0.3)", color: "var(--primary)" }}
-        >
-          + 추가
-        </button>
+        <div style={{ display: "flex", gap: 6, flexShrink: 0 }}>
+          <button
+            onClick={() => { (window as unknown as { tikke?: { openExternal?: (url: string) => void } }).tikke?.openExternal?.("https://www.myinstants.com/ko/index/kr/"); }}
+            style={{ padding: "6px 12px", background: "rgba(251,191,36,0.08)", border: "1px solid rgba(251,191,36,0.3)", borderRadius: 6, color: "#FBBF24", cursor: "pointer", fontSize: 12, fontWeight: 700 }}
+          >🔊 Myinstants</button>
+          <button
+            onClick={() => { setShowUrlForm((v) => !v); setError(null); }}
+            style={{ padding: "6px 12px", background: showUrlForm ? "rgba(167,139,250,0.15)" : "rgba(167,139,250,0.08)", border: "1px solid rgba(167,139,250,0.3)", borderRadius: 6, color: "#A78BFA", cursor: "pointer", fontSize: 12, fontWeight: 700 }}
+          >🌐 URL 추가</button>
+          <button
+            onClick={() => void handleAddFiles()}
+            style={{ padding: "6px 12px", background: "var(--primary)", border: "none", borderRadius: 6, color: "#000", cursor: "pointer", fontSize: 12, fontWeight: 700 }}
+          >+ 파일 추가</button>
+          <button
+            onClick={() => { setShowForm((v) => !v); setError(null); }}
+            style={{ padding: "6px 12px", fontSize: 12, fontWeight: 700, borderRadius: 6, cursor: "pointer", background: "rgba(0,242,234,0.1)", border: "1px solid rgba(0,242,234,0.3)", color: "var(--primary)" }}
+          >+ 매핑 추가</button>
+        </div>
       </div>
 
       <div style={{ flex: 1, overflowY: "auto", padding: 14, display: "flex", flexDirection: "column", gap: 8 }}>
-        {/* 추가 폼 */}
+        {/* URL 추가 폼 */}
+        {showUrlForm && (
+          <div style={{ padding: 14, background: "rgba(167,139,250,0.06)", border: "1px solid rgba(167,139,250,0.25)", borderRadius: 8, display: "flex", flexDirection: "column", gap: 10 }}>
+            <div style={{ fontSize: 13, fontWeight: 600, color: "#A78BFA" }}>🌐 URL로 사운드 추가</div>
+            <div style={{ fontSize: 12, color: "var(--text-muted)", lineHeight: 1.5 }}>myinstants 등 사운드 URL 붙여넣기. 각 사운드의 "공유 → 직접 링크" 주소를 사용하세요.</div>
+            <div>
+              <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>URL (https://...)</div>
+              <input
+                type="text" value={urlInput}
+                onChange={(e) => { setUrlInput(e.target.value); if (!urlName) { const auto = basename(e.target.value).replace(/\?.*$/, "").replace(/\.[^.]+$/, ""); if (auto) setUrlName(auto); } }}
+                placeholder="https://www.myinstants.com/media/sounds/xxx.mp3"
+                style={{ background: "var(--surface)", border: "1px solid var(--border)", borderRadius: 5, padding: "6px 10px", color: "var(--text)", fontSize: 12, outline: "none", width: "100%" }}
+              />
+            </div>
+            <div style={{ display: "flex", gap: 10 }}>
+              <div style={{ flex: 1 }}>
+                <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>이름</div>
+                <input type="text" value={urlName} onChange={(e) => setUrlName(e.target.value)} placeholder="사운드 이름"
+                  style={{ background: "var(--surface)", border: "1px solid var(--border)", borderRadius: 5, padding: "6px 10px", color: "var(--text)", fontSize: 12, outline: "none", width: "100%" }} />
+              </div>
+              <div>
+                <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>볼륨 {Math.round(urlVolume * 100)}%</div>
+                <input type="range" min={0} max={1} step={0.01} value={urlVolume} onChange={(e) => setUrlVolume(parseFloat(e.target.value))}
+                  style={{ width: 100, accentColor: "#A78BFA", marginTop: 6 }} />
+              </div>
+            </div>
+            <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
+              <button onClick={() => setShowUrlForm(false)} style={{ padding: "6px 14px", background: "transparent", border: "1px solid var(--border)", borderRadius: 5, color: "var(--text-muted)", cursor: "pointer", fontSize: 12 }}>취소</button>
+              <button onClick={() => void handleAddUrl()} disabled={!urlInput.trim()}
+                style={{ padding: "6px 14px", background: urlInput.trim() ? "#A78BFA" : "rgba(167,139,250,0.2)", color: urlInput.trim() ? "#000" : "rgba(167,139,250,0.4)", border: "none", borderRadius: 5, cursor: urlInput.trim() ? "pointer" : "not-allowed", fontSize: 12, fontWeight: 700 }}>
+                추가
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* 매핑 추가 폼 */}
         {showForm && (
           <div style={{ padding: 14, background: "rgba(0,242,234,0.04)", border: "1px solid rgba(0,242,234,0.2)", borderRadius: 8, display: "flex", flexDirection: "column", gap: 10 }}>
             <div style={{ fontSize: 12, fontWeight: 700, color: "var(--primary)" }}>선물 → 사운드 매핑 추가</div>
@@ -453,10 +637,32 @@ function GiftSoundTab(): React.ReactElement {
                 <span style={{ fontSize: 16, color: "var(--text-dim)", flexShrink: 0 }}>→</span>
 
                 {/* 사운드 */}
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ fontSize: 12, color: soundFile ? "var(--text)" : "var(--secondary)", fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                <div style={{ flex: 1, minWidth: 0, display: "flex", alignItems: "center", gap: 6 }}>
+                  <div style={{ fontSize: 12, color: soundFile ? "var(--text)" : "var(--secondary)", fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", flex: 1 }}>
                     🔊 {soundFile?.name ?? "(삭제된 파일)"}
                   </div>
+                  {soundFile && (
+                    <>
+                      <input
+                        type="range" min={0} max={1} step={0.01}
+                        value={soundFile.volume}
+                        onChange={(e) => {
+                          const v = parseFloat(e.target.value);
+                          setSoundFiles((prev) => prev.map((f) => f.id === soundFile.id ? { ...f, volume: v } : f));
+                          void (window as unknown as TikkeWindow).tikke?.sound?.updateVolume(soundFile.id, v);
+                        }}
+                        style={{ width: 72, accentColor: "#FBBF24", flexShrink: 0 }}
+                      />
+                      <span style={{ fontSize: 11, color: "var(--text-muted)", flexShrink: 0, minWidth: 30, textAlign: "right" }}>
+                        {Math.round(soundFile.volume * 100)}%
+                      </span>
+                      <button
+                        onClick={() => void (window as unknown as TikkeWindow).tikke?.sound?.playFile(rule.soundId)}
+                        title="미리 듣기"
+                        style={{ padding: "3px 7px", fontSize: 13, background: "rgba(251,191,36,0.08)", border: "1px solid rgba(251,191,36,0.25)", borderRadius: 5, cursor: "pointer", flexShrink: 0, lineHeight: 1 }}
+                      >🔊</button>
+                    </>
+                  )}
                 </div>
 
                 {/* 토글 */}
@@ -504,6 +710,7 @@ function MenuBoardTab(): React.ReactElement {
   const [copyStatus, setCopyStatus] = useState<"idle" | "copied">("idle");
   const [syncStatus, setSyncStatus] = useState<"idle" | "syncing" | "synced">("idle");
   const [importStatus, setImportStatus] = useState<"idle" | "ok" | "err">("idle");
+  const [downloading, setDownloading] = useState(false);
   const syncTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const previewRef = useRef<HTMLDivElement>(null);
@@ -624,6 +831,99 @@ function MenuBoardTab(): React.ReactElement {
   }, [events, activateGift]);
 
   const board = getActive();
+
+  async function exportBoardAsPng(): Promise<void> {
+    if (!board) return;
+    setDownloading(true);
+    try {
+      const gap = { x: board.gapX ?? 8, y: board.gapY ?? 8 };
+      const cellSize = board.cellSize;
+      const cols = board.cols;
+      const rows = board.rows;
+      const canvasW = cols * cellSize + (cols - 1) * gap.x;
+      const canvasH = rows * cellSize + (rows - 1) * gap.y;
+
+      const canvas = document.createElement("canvas");
+      canvas.width = canvasW;
+      canvas.height = canvasH;
+      const ctx = canvas.getContext("2d")!;
+
+      // 이미지 프리로드
+      const imgCache = new Map<string, HTMLImageElement>();
+      const imgUrls = board.cells
+        .filter((c) => c.giftImageUrl)
+        .map((c) => ({ id: c.giftId!, url: runtimeImages.get(c.giftId!) ?? c.giftImageUrl! }));
+      await Promise.all(imgUrls.map(({ id, url }) =>
+        new Promise<void>((resolve) => {
+          const img = new Image();
+          img.crossOrigin = "anonymous";
+          img.onload = () => { imgCache.set(String(id), img); resolve(); };
+          img.onerror = () => resolve();
+          img.src = url;
+        })
+      ));
+
+      const radius = board.cellBorderRadius ?? 12;
+      const imgSize = board.imgSize ?? 62;
+      const textGap = board.textImgGap ?? 4;
+
+      for (let row = 0; row < rows; row++) {
+        for (let col = 0; col < cols; col++) {
+          const cell = board.cells.find((c) => c.row === row && c.col === col);
+          if (!cell) continue;
+
+          const x = col * (cellSize + gap.x);
+          const y = row * (cellSize + gap.y);
+
+          // 둥근 배경
+          ctx.save();
+          ctx.beginPath();
+          ctx.roundRect(x, y, cellSize, cellSize, radius);
+          ctx.clip();
+          if (cell.backgroundColor && cell.backgroundColor !== "transparent") {
+            ctx.fillStyle = cell.backgroundColor;
+            ctx.fillRect(x, y, cellSize, cellSize);
+          }
+
+          // 이미지
+          const img = imgCache.get(String(cell.giftId));
+          if (img) {
+            const drawSize = Math.min(imgSize, cellSize * 0.92);
+            const ix = x + (cellSize - drawSize) / 2;
+            const iy = y + (cellSize - drawSize) / 2 - (cell.title ? textGap : 0);
+            ctx.drawImage(img, ix, iy, drawSize, drawSize);
+          }
+          ctx.restore();
+
+          // 텍스트 (clip 밖에서 그려야 글자가 잘리지 않음)
+          if (cell.title) {
+            ctx.save();
+            ctx.font = `${cell.fontWeight} ${cell.fontSize}px ${board.fontFamily ?? "sans-serif"}`;
+            ctx.fillStyle = cell.textColor ?? "#FFFFFF";
+            ctx.textAlign = "center";
+            ctx.textBaseline = "bottom";
+            if (board.strokeWidth) {
+              ctx.strokeStyle = board.shadowColor ?? "#000000";
+              ctx.lineWidth = board.strokeWidth * 2;
+              ctx.strokeText(cell.title, x + cellSize / 2, y + cellSize - textGap, cellSize - 8);
+            }
+            if (board.shadowBlur) {
+              ctx.shadowColor = board.shadowColor ?? "#000000";
+              ctx.shadowBlur = board.shadowBlur;
+            }
+            ctx.fillText(cell.title, x + cellSize / 2, y + cellSize - textGap, cellSize - 8);
+            ctx.restore();
+          }
+        }
+      }
+
+      const base64 = canvas.toDataURL("image/png");
+      const tikke = (window as unknown as TikkeWindow).tikke;
+      await tikke?.savePng?.(base64, `${board.name ?? "메뉴판"}.png`);
+    } finally {
+      setDownloading(false);
+    }
+  }
 
   function handleAddBoard(): void {
     addBoard();
@@ -971,8 +1271,22 @@ function MenuBoardTab(): React.ReactElement {
           </div>
           </div>
 
-          <div style={{ fontSize: 11, color: "var(--text-muted)" }}>
-            셀 클릭 → 선물 할당 / 다시 클릭 → 편집. 선물 수신 시 해당 셀 자동 하이라이트.
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+            <div style={{ fontSize: 11, color: "var(--text-muted)" }}>
+              셀 클릭 → 선물 할당 / 다시 클릭 → 편집. 선물 수신 시 해당 셀 자동 하이라이트.
+            </div>
+            <button
+              onClick={() => void exportBoardAsPng()}
+              disabled={downloading || !board}
+              style={{
+                padding: "7px 16px", fontSize: 12, fontWeight: 700, borderRadius: 6, cursor: downloading ? "not-allowed" : "pointer", flexShrink: 0,
+                background: downloading ? "rgba(0,242,234,0.05)" : "rgba(0,242,234,0.12)",
+                border: "1px solid rgba(0,242,234,0.3)", color: "var(--primary)",
+                opacity: downloading ? 0.6 : 1,
+              }}
+            >
+              {downloading ? "저장 중..." : "⬇ PNG 저장"}
+            </button>
           </div>
         </div>
       )}
