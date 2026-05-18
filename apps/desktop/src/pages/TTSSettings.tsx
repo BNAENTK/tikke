@@ -479,6 +479,11 @@ function TikTokLoginPanel({ config, update, inputStyle, webSpeechVoices }: TikTo
               ))}
             </optgroup>
           ))}
+          {EDGE_VOICES.map((g) => (
+            <optgroup key={`edge-${g.group}`} label={`🔵 Edge: ${g.group}`} style={{ color: g.group.includes("한글X") ? "#f87171" : "#4ade80" }}>
+              {g.voices.map((v) => <option key={v.value} value={v.value} style={{ color: g.group.includes("한글X") ? "#f87171" : "#4ade80" }}>{v.label}</option>)}
+            </optgroup>
+          ))}
           {webSpeechVoices.length > 0 && (
             <optgroup label="🌐 Web Speech API (브라우저)">
               {webSpeechVoices.map((v) => (
@@ -716,8 +721,7 @@ export function TTSSettings(): React.ReactElement {
             style={{ ...inputStyle, width: "100%" }}
           >
             <option value="webspeech">🌐 웹 브라우저 (Web Speech API)</option>
-            <option value="tiktok">🎵 TikTok TTS (틱톡 내장 음성)</option>
-            <option value="edge">🔵 Microsoft Edge TTS (Neural, 무료)</option>
+            <option value="tiktok">🎵 TikTok TTS (틱톡 + Edge Neural 음성)</option>
           </select>
         </div>
 
@@ -749,28 +753,6 @@ export function TTSSettings(): React.ReactElement {
           <TikTokLoginPanel config={config} update={update} inputStyle={inputStyle} webSpeechVoices={voices} />
         )}
 
-        {/* Microsoft Edge TTS */}
-        {config.provider === "edge" && (
-          <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-            <div style={{ fontSize: 12, color: "var(--text-muted)", lineHeight: 1.6, padding: "8px 10px", background: "rgba(96,165,250,0.05)", borderRadius: 6, border: "1px solid rgba(96,165,250,0.15)" }}>
-              Microsoft Edge Read Aloud Neural TTS. API 키 불필요. 고품질 Neural 음성 지원.
-            </div>
-            <div>
-              <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>음성 선택</div>
-              <select
-                value={config.edgeVoiceName}
-                onChange={(e) => { setConfig({ edgeVoiceName: e.target.value }); void update("edgeVoiceName", e.target.value); }}
-                style={{ ...inputStyle, width: "100%" }}
-              >
-                {EDGE_VOICES.map((g) => (
-                  <optgroup key={g.group} label={g.group} style={{ color: g.group.includes("한글X") ? "#f87171" : "#4ade80" }}>
-                    {g.voices.map((v) => <option key={v.value} value={v.value} style={{ color: g.group.includes("한글X") ? "#f87171" : "#4ade80" }}>{v.label}</option>)}
-                  </optgroup>
-                ))}
-              </select>
-            </div>
-          </div>
-        )}
 
 
       </div>
@@ -921,25 +903,12 @@ export function TTSSettings(): React.ReactElement {
                         <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>음성 엔진</div>
                         <select value={mvpUser.provider} onChange={(e) => updateMvpUser(mvpUser.uniqueId, { provider: e.target.value as TTSProvider | "" })} style={{ ...inputStyle, width: "100%" }}>
                           <option value="">기본 엔진 사용</option>
-                          <option value="edge">🔵 Microsoft Edge TTS</option>
                           <option value="tiktok">🎵 TikTok TTS</option>
                           <option value="webspeech">🌐 Web Speech API</option>
                         </select>
                       </div>
 
                       {/* 음성 선택 — 엔진별 */}
-                      {mvpUser.provider === "edge" && (
-                        <div>
-                          <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>음성</div>
-                          <select value={mvpUser.edgeVoiceName || "ko-KR-SunHiNeural"} onChange={(e) => updateMvpUser(mvpUser.uniqueId, { edgeVoiceName: e.target.value })} style={{ ...inputStyle, width: "100%" }}>
-                            {EDGE_VOICES.map((g) => (
-                              <optgroup key={g.group} label={g.group} style={{ color: g.group.includes("한글X") ? "#f87171" : "#4ade80" }}>
-                                {g.voices.map((v) => <option key={v.value} value={v.value} style={{ color: g.group.includes("한글X") ? "#f87171" : "#4ade80" }}>{v.label}</option>)}
-                              </optgroup>
-                            ))}
-                          </select>
-                        </div>
-                      )}
                       {mvpUser.provider === "tiktok" && (
                         <div>
                           <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>음성</div>
@@ -947,6 +916,11 @@ export function TTSSettings(): React.ReactElement {
                             {TIKTOK_VOICES.map((g) => (
                               <optgroup key={g.group} label={g.group} style={{ color: g.group.includes("한글X") ? "#f87171" : "#4ade80" }}>
                                 {g.voices.map((v) => <option key={v.value} value={v.value} style={{ color: g.group.includes("한글X") || v.label.includes("한글X") ? "#f87171" : "#4ade80" }}>{v.label}</option>)}
+                              </optgroup>
+                            ))}
+                            {EDGE_VOICES.map((g) => (
+                              <optgroup key={`edge-${g.group}`} label={`🔵 Edge: ${g.group}`} style={{ color: g.group.includes("한글X") ? "#f87171" : "#4ade80" }}>
+                                {g.voices.map((v) => <option key={v.value} value={v.value} style={{ color: g.group.includes("한글X") ? "#f87171" : "#4ade80" }}>{v.label}</option>)}
                               </optgroup>
                             ))}
                           </select>

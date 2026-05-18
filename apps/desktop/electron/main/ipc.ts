@@ -778,7 +778,12 @@ async function synthesizeExternalTTS(req: unknown): Promise<{ audioBase64?: stri
   if (!r.text?.trim()) return { error: "Empty text" };
 
   try {
-    if (r.provider === "tiktok") return await synthesizeTikTok(r);
+    if (r.provider === "tiktok") {
+      // Neural 음성 ID → Edge TTS로 자동 라우팅
+      const vid = r.tiktokVoiceId ?? "";
+      if (vid.includes("Neural")) return await synthesizeEdge({ ...r, edgeVoiceName: vid });
+      return await synthesizeTikTok(r);
+    }
     if (r.provider === "edge") return await synthesizeEdge(r);
     if (r.provider === "google-speech-v2") return await synthesizeGoogleSpeechV2(r);
     return { error: "Unknown provider" };
