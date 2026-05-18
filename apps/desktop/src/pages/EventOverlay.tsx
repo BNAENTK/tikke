@@ -163,6 +163,17 @@ const OVERLAYS: OverlayCard[] = [
     ],
   },
   {
+    id: "roulette",
+    name: "🎰 벌칙 머신",
+    description: "세로 드럼 룰렛. 화이트/퍼플·블랙/네온 두 가지 테마. 항목·확률·트리거 설정 가능.",
+    path: "/overlay/roulette",
+    testQuery: "?theme=1&scale=0.5&test=1",
+    tags: ["게임", "인터랙티브"],
+    testActions: [
+      { label: "스핀", color: "#A78BFA", send: { type: "roulette" } },
+    ],
+  },
+  {
     id: "chat",
     name: "💬 채팅 오버레이",
     description: "실시간 채팅 메시지를 OBS 화면에 표시.",
@@ -208,17 +219,6 @@ const OVERLAYS: OverlayCard[] = [
     tags: ["유틸"],
     testActions: [
       { label: "60초 카운트다운", color: "#FBBF24", send: { type: "timer_sync", payload: { mode: "countdown", targetMs: 60000, elapsedMs: 0, isRunning: true, color: "#00F2EA", fontSize: 80, bgOpacity: 0, bgColor: "#000000", align: "center", showMs: false } } },
-    ],
-  },
-  {
-    id: "roulette",
-    name: "🎰 벌칙 머신",
-    description: "세로 드럼 룰렛. 화이트/퍼플·블랙/네온 두 가지 테마. 항목·확률·트리거 설정 가능.",
-    path: "/overlay/roulette",
-    testQuery: "?theme=1&scale=0.5&test=1",
-    tags: ["게임", "인터랙티브"],
-    testActions: [
-      { label: "스핀", color: "#A78BFA", send: { type: "roulette" } },
     ],
   },
 ];
