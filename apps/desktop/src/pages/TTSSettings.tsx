@@ -1117,6 +1117,7 @@ export function TTSSettings(): React.ReactElement {
                         <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>음성 엔진</div>
                         <select value={mvpUser.provider} onChange={(e) => updateMvpUser(mvpUser.uniqueId, { provider: e.target.value as TTSProvider | "" })} style={{ ...inputStyle, width: "100%" }}>
                           <option value="">기본 엔진 사용</option>
+                          <option value="supertone">🎙 감정 표현 AI 음성</option>
                           <option value="tiktok">🎵 TikTok TTS</option>
                           <option value="webspeech">🌐 Web Speech API</option>
                         </select>
