@@ -474,9 +474,9 @@ function TikTokLoginPanel({ config, update, inputStyle, webSpeechVoices }: TikTo
           style={{ ...inputStyle, width: "100%" }}
         >
           {TIKTOK_VOICES.map((group) => (
-            <optgroup key={group.group} label={group.group}>
+            <optgroup key={group.group} label={group.group} style={{ color: group.group.includes("한글X") ? "#f87171" : "#4ade80" }}>
               {group.voices.map((v) => (
-                <option key={v.value} value={v.value}>{v.label}</option>
+                <option key={v.value} value={v.value} style={{ color: group.group.includes("한글X") || v.label.includes("한글X") ? "#f87171" : "#4ade80" }}>{v.label}</option>
               ))}
             </optgroup>
           ))}
@@ -764,8 +764,8 @@ export function TTSSettings(): React.ReactElement {
                 style={{ ...inputStyle, width: "100%" }}
               >
                 {EDGE_VOICES.map((g) => (
-                  <optgroup key={g.group} label={g.group}>
-                    {g.voices.map((v) => <option key={v.value} value={v.value}>{v.label}</option>)}
+                  <optgroup key={g.group} label={g.group} style={{ color: g.group.includes("한글X") ? "#f87171" : "#4ade80" }}>
+                    {g.voices.map((v) => <option key={v.value} value={v.value} style={{ color: g.group.includes("한글X") ? "#f87171" : "#4ade80" }}>{v.label}</option>)}
                   </optgroup>
                 ))}
               </select>
