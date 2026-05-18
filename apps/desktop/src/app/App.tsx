@@ -234,9 +234,9 @@ export function App(): React.ReactElement {
   // 공지사항 폴링 — 세션 있을 때 즉시 + 3분마다 체크
   useEffect(() => {
     if (!session) return;
-    const tikke = (window as unknown as TikkeWindow).tikke;
     const check = async () => {
       try {
+        const tikke = (window as unknown as TikkeWindow).tikke;
         const data = await tikke?.announcement?.get();
         if (!data?.announcement) return;
         const ann = data.announcement;
@@ -248,8 +248,10 @@ export function App(): React.ReactElement {
       } catch {}
     };
     void check();
+    // tikke IPC 준비 전 즉시 체크 실패 시 2초 후 재시도
+    const retry = setTimeout(() => void check(), 2000);
     const interval = setInterval(() => void check(), 3 * 60 * 1000); // 3분마다
-    return () => clearInterval(interval);
+    return () => { clearTimeout(retry); clearInterval(interval); };
   }, [session, setAnnouncement, showAnn]);
 
   // Initialize live status and subscribe to changes
