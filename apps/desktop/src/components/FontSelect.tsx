@@ -45,13 +45,15 @@ export function FontSelect({ value, onChange, entries, placeholder = "(기본값
   const [search, setSearch] = useState("");
   const [dropdownStyle, setDropdownStyle] = useState<React.CSSProperties>({});
   const containerRef = useRef<HTMLDivElement>(null);
+  const dropdownRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
 
   const selected = entries.find(e => e.value === value) ?? entries[0];
 
   useEffect(() => {
     const handleClick = (e: MouseEvent) => {
-      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+      if (containerRef.current && !containerRef.current.contains(e.target as Node) &&
+          (!dropdownRef.current || !dropdownRef.current.contains(e.target as Node))) {
         setOpen(false);
         setSearch("");
       }
@@ -127,7 +129,7 @@ export function FontSelect({ value, onChange, entries, placeholder = "(기본값
 
       {/* 드롭다운 — body portal로 stacking context 탈출 */}
       {open && createPortal(
-        <div style={{
+        <div ref={dropdownRef} style={{
           ...dropdownStyle,
           background: "#0d0d14", border: "1px solid rgba(0,242,234,0.3)",
           borderRadius: 8, boxShadow: "0 8px 32px rgba(0,0,0,0.7)",
