@@ -12,23 +12,31 @@ function extractFirstFontName(value: string): string {
   return m ? m[1].trim() : value.trim();
 }
 
-// 모든 Google Fonts를 한 번에 로드
+const SYSTEM_FONTS = new Set(["sans-serif","serif","monospace","Malgun Gothic","Apple SD Gothic Neo","Noto Sans KR","Pretendard","Segoe UI","Arial","Impact"]);
+
+// 폰트별 개별 link 태그로 로드 — 하나 실패해도 나머지 정상 로드
 function loadAllFonts(entries: FontEntry[]): void {
-  const id = "gf-fontselect-all";
-  if (document.getElementById(id)) return;
-  const names = [...new Set(
-    entries
-      .filter(f => f.value)
-      .map(f => extractFirstFontName(f.value))
-      .filter(n => n && n !== "inherit" && !/^(sans-serif|serif|monospace|Malgun Gothic|Apple SD Gothic Neo|Noto Sans KR|Pretendard|Segoe UI|Arial|Impact)$/.test(n))
-  )];
-  if (!names.length) return;
-  const families = names.map(n => n.replace(/ /g, "+") + ":wght@400;700").join("&family=");
-  const link = document.createElement("link");
-  link.id = id;
-  link.rel = "stylesheet";
-  link.href = `https://fonts.googleapis.com/css2?family=${families}&display=swap`;
-  document.head.appendChild(link);
+  for (const entry of entries) {
+    if (!entry.value) continue;
+    const safeId = "font-" + entry.value.replace(/[^a-zA-Z0-9]/g, "-");
+    if (document.getElementById(safeId)) continue;
+
+    if (entry.cdnUrl) {
+      const link = document.createElement("link");
+      link.id = safeId;
+      link.rel = "stylesheet";
+      link.href = entry.cdnUrl;
+      document.head.appendChild(link);
+    } else {
+      const name = extractFirstFontName(entry.value);
+      if (!name || SYSTEM_FONTS.has(name)) continue;
+      const link = document.createElement("link");
+      link.id = safeId;
+      link.rel = "stylesheet";
+      link.href = `https://fonts.googleapis.com/css2?family=${name.replace(/ /g, "+")}:wght@400;700&display=swap`;
+      document.head.appendChild(link);
+    }
+  }
 }
 
 interface FontSelectProps {
