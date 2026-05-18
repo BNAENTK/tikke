@@ -68,7 +68,6 @@ const TIKTOK_VOICES: { group: string; voices: { value: string; label: string }[]
   {
     group: "Google TTS",
     voices: [
-      { value: "google:ko", label: "Google 한국어" },
       { value: "google:en-US", label: "Google US English 한글X" },
       { value: "google:en-GB", label: "Google UK English Female 한글X" },
       { value: "google:en-GB-male", label: "Google UK English Male 한글X" },
