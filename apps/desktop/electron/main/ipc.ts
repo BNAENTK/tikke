@@ -519,6 +519,10 @@ export function registerIpcHandlers(
     return openTikTokLoginWindow(BrowserWindow.fromWebContents(e.sender));
   });
 
+  ipcMain.handle("tikke:tts:supertoneLogin", async (e: IpcMainInvokeEvent) => {
+    return openSupertoneLoginWindow(BrowserWindow.fromWebContents(e.sender));
+  });
+
   // ── Cloud Overlay ─────────────────────────────────────────────────────────
   ipcMain.handle("tikke:cloudOverlay:getUrls", () => cloudOverlayService.getUrls());
   ipcMain.handle("tikke:cloudOverlay:getRoomKey", () => cloudOverlayService.getRoomKey());
@@ -770,6 +774,12 @@ interface SynthesizeRequest {
   googleSpeechV2Gender?: string;
   googleSpeechV2Speed?: number;
   googleSpeechV2Pitch?: number;
+  rate?: number;
+  pitch?: number;
+  supertoneToken?: string;
+  supertoneVoiceId?: string;
+  supertoneStyle?: string;
+  supertoneModel?: string;
 }
 
 async function synthesizeExternalTTS(req: unknown): Promise<{ audioBase64?: string; audioUrl?: string; error?: string }> {
@@ -778,6 +788,7 @@ async function synthesizeExternalTTS(req: unknown): Promise<{ audioBase64?: stri
   if (!r.text?.trim()) return { error: "Empty text" };
 
   try {
+    if (r.provider === "supertone") return await synthesizeSupertone(r);
     if (r.provider === "tiktok") {
       // Neural 음성 ID → Edge TTS로 자동 라우팅
       const vid = r.tiktokVoiceId ?? "";
@@ -997,26 +1008,34 @@ async function synthesizeGoogleSpeechV2(r: SynthesizeRequest): Promise<{ audioBa
   }
 }
 
-async function synthesizeEdge(r: SynthesizeRequest): Promise<{ audioBase64?: string; audioUrl?: string; error?: string }> {
+async function synthesizeEdge(r: SynthesizeRequest): Promise<{ audioBase64?: string; audioUrl?: string; rateApplied?: boolean; error?: string }> {
   const voice = r.edgeVoiceName?.trim() || "ko-KR-SunHiNeural";
+  // rate/pitch를 SSML prosody에 적용 — 합성 단계에서 분리 제어
+  const rate = r.rate ?? 1.0;
+  const pitch = r.pitch ?? 1.0;
+  const rateStr = `${rate > 1 ? "+" : ""}${Math.round((rate - 1.0) * 100)}%`;
+  const pitchSt = Math.round(Math.log2(pitch) * 12);
+  const pitchStr = `${pitchSt >= 0 ? "+" : ""}${pitchSt}st`;
   const chunks = chunkText(r.text, 900);
   const buffers: Buffer[] = [];
   for (const chunk of chunks) {
     let result: { audioBase64?: string; error?: string } = { error: "미시도" };
     for (let attempt = 0; attempt < 3; attempt++) {
       if (attempt > 0) await new Promise<void>((res) => setTimeout(res, 600 * attempt));
-      result = await synthesizeEdgeChunk(chunk, voice);
+      result = await synthesizeEdgeChunk(chunk, voice, rateStr, pitchStr);
       if (result.audioBase64) break;
     }
     if (result.error) return result;
     if (result.audioBase64) buffers.push(Buffer.from(result.audioBase64, "base64"));
   }
-  return { audioBase64: Buffer.concat(buffers).toString("base64") };
+  return { audioBase64: Buffer.concat(buffers).toString("base64"), rateApplied: true };
 }
 
 async function synthesizeEdgeChunk(
   text: string,
   voiceName: string,
+  rateStr = "+0%",
+  pitchStr = "+0st",
 ): Promise<{ audioBase64?: string; audioUrl?: string; error?: string }> {
   const connId = randomBytes(16).toString("hex").toUpperCase();
   const wsUrl =
@@ -1059,7 +1078,7 @@ async function synthesizeEdgeChunk(
         .replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&apos;");
       const ssml =
         `<speak version='1.0' xmlns='http://www.w3.org/2001/10/synthesis' xml:lang='en-US'>` +
-        `<voice name='${msVoice}'><prosody pitch='+0Hz' rate='+0%' volume='+0%'>${escaped}</prosody></voice></speak>`;
+        `<voice name='${msVoice}'><prosody pitch='${pitchStr}' rate='${rateStr}' volume='+0%'>${escaped}</prosody></voice></speak>`;
       ws.send(`X-RequestId:${reqId}\r\nContent-Type:application/ssml+xml\r\nX-Timestamp:${ts}Z\r\nPath:ssml\r\n\r\n${ssml}`);
     });
 
@@ -1121,6 +1140,135 @@ function chunkText(text: string, maxLen: number): string[] {
     remaining = remaining.slice(cut).trim();
   }
   return chunks.filter((c) => c.length > 0);
+}
+
+// ── Supertone TTS ─────────────────────────────────────────────────────────────
+
+async function synthesizeSupertone(r: SynthesizeRequest): Promise<{ audioBase64?: string; rateApplied?: boolean; error?: string }> {
+  // 렌더러에서 전달된 토큰 → 없으면 메인 프로세스 캐시 폴백
+  const token = r.supertoneToken?.trim() || _supertoneTokenCache || null;
+  const voiceId = r.supertoneVoiceId?.trim();
+  if (!token) return { error: "Supertone 로그인이 필요합니다. TTS 설정에서 로그인하세요." };
+  if (!voiceId) return { error: "Supertone 음성을 선택해주세요." };
+
+  const rate = r.rate ?? 1.0;
+  const pitch = r.pitch ?? 1.0;
+  const pitchShift = Math.round(Math.log2(Math.max(0.01, pitch)) * 12);
+
+  const body = {
+    voiceId,
+    text: r.text.slice(0, 500),
+    language: "ko",
+    style: r.supertoneStyle || undefined,
+    model: r.supertoneModel || "sona_speech_1",
+    voiceSettings: {
+      pitchShift,
+      speed: rate,
+    },
+  };
+
+  try {
+    const res = await fetch("https://play.voiceapi.net/voice/generate-preview-tts", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+        "x-timezone": "Asia/Seoul",
+        "x-client-version": "2026-05-14_15:44:26_4023b2b",
+      },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(20000),
+    });
+
+    if (!res.ok) {
+      const errText = await res.text().catch(() => "");
+      if (res.status === 401) return { error: "Supertone 세션 만료. 다시 로그인하세요." };
+      if (res.status === 402) return { error: "Supertone 크레딧 부족." };
+      return { error: `Supertone TTS 실패 (${res.status}): ${errText.slice(0, 100)}` };
+    }
+
+    const buf = Buffer.from(await res.arrayBuffer());
+    return { audioBase64: buf.toString("base64"), rateApplied: true };
+  } catch (e) {
+    return { error: `Supertone 요청 실패: ${(e as Error).message}` };
+  }
+}
+
+// ── Supertone Login Window ────────────────────────────────────────────────────
+
+// 메인 프로세스 레벨 토큰 캐시 — 렌더러 전달 실패 시 폴백
+let _supertoneTokenCache: string | null = null;
+
+function openSupertoneLoginWindow(
+  parent: BrowserWindow | null
+): Promise<{ token?: string; error?: string }> {
+  return new Promise((resolve) => {
+    const win = new BrowserWindow({
+      width: 560,
+      height: 760,
+      parent: parent ?? undefined,
+      modal: true,
+      title: "Supertone Play 로그인",
+      webPreferences: {
+        nodeIntegration: false,
+        contextIsolation: true,
+        partition: "persist:supertone-tts",
+      },
+    });
+
+    // Google OAuth 차단 우회: Electron User-Agent 제거
+    win.webContents.setUserAgent(
+      "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
+    );
+
+    let resolved = false;
+
+    const finish = (token: string) => {
+      if (resolved) return;
+      resolved = true;
+      _supertoneTokenCache = token;
+      win.close();
+      resolve({ token });
+    };
+
+    // play.voiceapi.net 모든 요청에서 Bearer 토큰 캡처
+    win.webContents.session.webRequest.onBeforeSendHeaders(
+      { urls: ["*://play.voiceapi.net/*"] },
+      (details, callback) => {
+        const headers = details.requestHeaders as Record<string, string>;
+        const auth = headers["authorization"] || headers["Authorization"];
+        if (auth?.startsWith("Bearer ") && auth.length > 60) {
+          finish(auth.slice(7).trim());
+        }
+        callback({ requestHeaders: details.requestHeaders });
+      }
+    );
+
+    // 로그인 완료 후 play.supertone.ai 로드되면 voiceapi 요청 강제 트리거
+    win.webContents.on("did-navigate", async (_e, url) => {
+      if (!url.startsWith("https://play.supertone.ai")) return;
+      if (url.includes("auth.supertone.ai")) return;
+      // 인증된 voiceapi 요청 유도 (credit balance는 항상 auth 요청)
+      await new Promise<void>((r) => setTimeout(r, 1500));
+      win.webContents.executeJavaScript(
+        `fetch('https://play.voiceapi.net/user/get-user-credit-balance',{credentials:'include'}).catch(()=>{});`
+      ).catch(() => {});
+    });
+
+    win.loadURL("https://play.supertone.ai");
+
+    win.on("closed", () => {
+      if (!resolved) resolve({ error: "로그인 창이 닫혔습니다." });
+    });
+
+    setTimeout(() => {
+      if (!resolved) {
+        resolved = true;
+        if (!win.isDestroyed()) win.close();
+        resolve({ error: "로그인 시간 초과 (5분)" });
+      }
+    }, 5 * 60 * 1000);
+  });
 }
 
 // ── TikTok Login Window ───────────────────────────────────────────────────────

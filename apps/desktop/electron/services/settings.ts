@@ -17,7 +17,7 @@ export interface AppSettings {
 
   // TTS
   ttsEnabled: boolean;
-  ttsProvider: "webspeech" | "google" | "elevenlabs" | "naver" | "tiktok";
+  ttsProvider: "webspeech" | "google" | "elevenlabs" | "naver" | "tiktok" | "edge" | "supertone";
   ttsVoiceName: string;
   ttsRate: number;
   ttsPitch: number;
@@ -54,6 +54,10 @@ export interface AppSettings {
   ttsMvpUsers: string;       // JSON 직렬화
   ttsBlockedUsers: string;   // JSON 직렬화
   ttsEdgeVoiceName: string;
+  ttsSupertoneToken: string;
+  ttsSupertoneVoiceId: string;
+  ttsSupertoneStyle: string;
+  ttsSupertoneModel: string;
 
   // Translation overlay
   translationProvider: "google" | "libre" | "papago";
@@ -210,6 +214,10 @@ const DEFAULTS: AppSettings = {
   ttsMvpUsers: "[]",
   ttsBlockedUsers: "[]",
   ttsEdgeVoiceName: "ko-KR-SunHiNeural",
+  ttsSupertoneToken: "",
+  ttsSupertoneVoiceId: "",
+  ttsSupertoneStyle: "",
+  ttsSupertoneModel: "sona_speech_1",
 
   translationProvider: "google",
   translationShowOriginal: true,

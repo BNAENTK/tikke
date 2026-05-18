@@ -205,6 +205,8 @@ contextBridge.exposeInMainWorld("tikke", {
     },
     tiktokLogin: (): Promise<{ sessionId?: string; error?: string }> =>
       ipcRenderer.invoke("tikke:tts:tiktokLogin"),
+    supertoneLogin: (): Promise<{ token?: string; error?: string }> =>
+      ipcRenderer.invoke("tikke:tts:supertoneLogin"),
     synthesize: (req: {
       provider: string;
       text: string;
@@ -218,7 +220,14 @@ contextBridge.exposeInMainWorld("tikke", {
       naverSpeaker?: string;
       tiktokSessionId?: string;
       tiktokVoiceId?: string;
-    }): Promise<{ audioBase64?: string; audioUrl?: string; useWebSpeech?: boolean; wsVoiceName?: string; error?: string }> =>
+      edgeVoiceName?: string;
+      rate?: number;
+      pitch?: number;
+      supertoneToken?: string;
+      supertoneVoiceId?: string;
+      supertoneStyle?: string;
+      supertoneModel?: string;
+    }): Promise<{ audioBase64?: string; audioUrl?: string; useWebSpeech?: boolean; wsVoiceName?: string; rateApplied?: boolean; error?: string }> =>
       ipcRenderer.invoke("tikke:tts:synthesize", req),
   },
   cloudOverlay: {

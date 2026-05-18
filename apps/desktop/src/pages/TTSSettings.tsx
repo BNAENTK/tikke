@@ -51,14 +51,31 @@ const CONFIG_KEY_MAP: Record<keyof TTSConfig, string> = {
   googleSpeechV2Gender: "ttsGoogleSpeechV2Gender",
   googleSpeechV2Speed: "ttsGoogleSpeechV2Speed",
   googleSpeechV2Pitch: "ttsGoogleSpeechV2Pitch",
+  supertoneToken: "ttsSupertoneToken",
+  supertoneVoiceId: "ttsSupertoneVoiceId",
+  supertoneStyle: "ttsSupertoneStyle",
+  supertoneModel: "ttsSupertoneModel",
 };
 
 const TIKTOK_VOICES: { group: string; voices: { value: string; label: string }[] }[] = [
   {
-    group: "Google Speech API v2",
+    group: "한국어",
     voices: [
-      { value: "gspeech:ko-KR:female", label: "한국어 여성" },
+      { value: "kr_002", label: "kr_002 — 한국어 남성" },
+      { value: "kr_003", label: "kr_003 — 한국어 여성" },
+      { value: "kr_004", label: "kr_004 — 한국어 남성 2" },
+    ],
+  },
+  {
+    group: "Google Speech API v2 (한국어)",
+    voices: [
+      { value: "gspeech:ko-KR:female", label: "Default Voice (한국어 여성)" },
       { value: "gspeech:ko-KR:male",   label: "한국어 남성" },
+    ],
+  },
+  {
+    group: "Google Speech API v2 한글X",
+    voices: [
       { value: "gspeech:en-US:female", label: "English (US) Female 한글X" },
       { value: "gspeech:en-US:male",   label: "English (US) Male 한글X" },
       { value: "gspeech:ja-JP:female", label: "日本語 Female 한글X" },
@@ -66,7 +83,7 @@ const TIKTOK_VOICES: { group: string; voices: { value: string; label: string }[]
     ],
   },
   {
-    group: "Google TTS",
+    group: "Google TTS 한글X",
     voices: [
       { value: "google:en-US", label: "Google US English 한글X" },
       { value: "google:en-GB", label: "Google UK English Female 한글X" },
@@ -86,14 +103,6 @@ const TIKTOK_VOICES: { group: string; voices: { value: string; label: string }[]
       { value: "google:zh-CN", label: "Google 普通话（中国大陆）한글X" },
       { value: "google:zh-HK", label: "Google 粤語（香港）한글X" },
       { value: "google:zh-TW", label: "Google 國語（臺灣）한글X" },
-    ],
-  },
-  {
-    group: "한국어",
-    voices: [
-      { value: "kr_002", label: "kr_002 — 한국어 남성" },
-      { value: "kr_003", label: "kr_003 — 한국어 여성" },
-      { value: "kr_004", label: "kr_004 — 한국어 남성 2" },
     ],
   },
   {
@@ -387,9 +396,164 @@ type TikkeWindowFull = {
     settings?: { set: (key: string, value: unknown) => Promise<void> };
     tts?: {
       tiktokLogin: () => Promise<{ sessionId?: string; error?: string }>;
+      supertoneLogin: () => Promise<{ token?: string; error?: string }>;
     };
   };
 };
+
+// ── Supertone Panel ───────────────────────────────────────────────────────────
+
+interface SupertonePanelProps {
+  config: TTSConfig;
+  update: <K extends keyof TTSConfig>(key: K, value: TTSConfig[K]) => Promise<void>;
+  inputStyle: React.CSSProperties;
+}
+
+const SUPERTONE_VOICES_CACHE_KEY = "supertoneVoicesCache";
+
+function SupertonePanel({ config, update, inputStyle }: SupertonePanelProps): React.ReactElement {
+  const [tokenSaved, setTokenSaved] = React.useState(false);
+  type VoiceStyle = { id: string; name: string };
+  type Voice = { id: string; name: string; styles: VoiceStyle[] };
+
+  const [loginStatus, setLoginStatus] = React.useState<"idle" | "loading" | "ok" | "error">("idle");
+  const [loginError, setLoginError] = React.useState("");
+  const [voices, setVoices] = React.useState<Voice[]>([]);
+  const [loadingVoices, setLoadingVoices] = React.useState(false);
+
+  const tikke = (window as unknown as { tikke?: { tts?: { supertoneLogin: () => Promise<{ token?: string; error?: string }> } } }).tikke;
+
+  // 음성 목록 로드 (공개 API — 인증 불필요)
+  React.useEffect(() => {
+    const cached = sessionStorage.getItem(SUPERTONE_VOICES_CACHE_KEY);
+    if (cached) {
+      try { setVoices(JSON.parse(cached)); return; } catch {}
+    }
+    setLoadingVoices(true);
+    fetch("https://play.voiceapi.net/voice/get-public-voices?pageSize=499")
+      .then(r => r.json())
+      .then((data: { items?: { id: string; name: string; styles?: { id: string; style: string; is_default?: boolean }[] }[]; voices?: { id: string; name: string; styles?: { id: string; style: string }[] }[] }) => {
+        const raw = data.items ?? data.voices ?? [];
+        const list = raw.map(v => ({ id: v.id, name: v.name, styles: (v.styles ?? []).map(s => ({ id: s.id, name: s.style })) }));
+        setVoices(list);
+        sessionStorage.setItem(SUPERTONE_VOICES_CACHE_KEY, JSON.stringify(list));
+      })
+      .catch(() => {})
+      .finally(() => setLoadingVoices(false));
+  }, []);
+
+  const selectedVoice = voices.find(v => v.id === config.supertoneVoiceId);
+
+  const handleLogin = async () => {
+    setLoginStatus("loading");
+    setLoginError("");
+    const result = await tikke?.tts?.supertoneLogin();
+    if (result?.token) {
+      setLoginStatus("ok");
+      void update("supertoneToken" as keyof TTSConfig, result.token as TTSConfig[keyof TTSConfig]);
+    } else {
+      setLoginStatus("error");
+      setLoginError(result?.error ?? "로그인 실패");
+    }
+  };
+
+  const isLoggedIn = !!config.supertoneToken;
+
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+      {/* 설명 */}
+      <div style={{ fontSize: 12, color: "var(--text-muted)", lineHeight: 1.6, padding: "8px 10px", background: "rgba(96,165,250,0.05)", borderRadius: 6, border: "1px solid rgba(96,165,250,0.15)" }}>
+        Supertone Play 감정 표현 AI 음성. 한국어·영어·일본어 지원. 로그인 후 사용 가능.
+      </div>
+
+      {/* 로그인 상태 */}
+      <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+        {isLoggedIn
+          ? <span style={{ fontSize: 12, color: "#34D399" }}>✓ 연결됨</span>
+          : <span style={{ fontSize: 12, color: "var(--text-muted)" }}>로그인 필요</span>
+        }
+        <button
+          onClick={() => void handleLogin()}
+          disabled={loginStatus === "loading"}
+          style={{ padding: "5px 14px", fontSize: 12, fontWeight: 700, borderRadius: 6, cursor: "pointer", background: "rgba(96,165,250,0.15)", border: "1px solid rgba(96,165,250,0.4)", color: "#60A5FA" }}
+        >
+          {loginStatus === "loading" ? "로그인 중..." : isLoggedIn ? "재로그인" : "Supertone 로그인"}
+        </button>
+        {isLoggedIn && (
+          <button
+            onClick={() => void update("supertoneToken" as keyof TTSConfig, "" as TTSConfig[keyof TTSConfig])}
+            style={{ padding: "5px 10px", fontSize: 11, borderRadius: 6, cursor: "pointer", background: "rgba(239,68,68,0.1)", border: "1px solid rgba(239,68,68,0.3)", color: "#f87171" }}
+          >로그아웃</button>
+        )}
+      </div>
+
+      {loginStatus === "error" && (
+        <div style={{ fontSize: 11, color: "#f87171", padding: "5px 10px", background: "rgba(248,113,113,0.08)", border: "1px solid rgba(248,113,113,0.2)", borderRadius: 5 }}>
+          {loginError}
+        </div>
+      )}
+
+      {/* 또는 토큰 직접 붙여넣기 */}
+      <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+        <label style={{ fontSize: 11, color: "var(--text-muted)" }}>Bearer 토큰 (로그인 버튼으로 자동 입력됨)</label>
+        <input type="password"
+          value={config.supertoneToken ?? ""}
+          onChange={(e) => void update("supertoneToken" as keyof TTSConfig, e.target.value as TTSConfig[keyof TTSConfig])}
+          onBlur={() => { setTokenSaved(true); setTimeout(() => setTokenSaved(false), 1500); }}
+          placeholder="eyJ..."
+          style={inputStyle}
+        />
+        {tokenSaved && <span style={{ fontSize: 11, color: "#34D399" }}>✓ 저장됨</span>}
+      </div>
+
+      {/* 음성 선택 */}
+      <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+        <label style={{ fontSize: 11, color: "var(--text-muted)" }}>음성 {loadingVoices && "(로딩 중...)"}</label>
+        <select
+          value={config.supertoneVoiceId ?? ""}
+          onChange={(e) => void update("supertoneVoiceId" as keyof TTSConfig, e.target.value as TTSConfig[keyof TTSConfig])}
+          style={inputStyle}
+        >
+          <option value="">음성 선택...</option>
+          {voices.map(v => (
+            <option key={v.id} value={v.id}>{v.name}</option>
+          ))}
+        </select>
+      </div>
+
+      {/* 스타일 선택 */}
+      {selectedVoice && selectedVoice.styles.length > 0 && (
+        <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+          <label style={{ fontSize: 11, color: "var(--text-muted)" }}>감정 스타일</label>
+          <select
+            value={config.supertoneStyle ?? ""}
+            onChange={(e) => void update("supertoneStyle" as keyof TTSConfig, e.target.value as TTSConfig[keyof TTSConfig])}
+            style={inputStyle}
+          >
+            <option value="">기본 (default)</option>
+            {selectedVoice.styles.map(s => (
+              <option key={s.id} value={s.id}>{s.name}</option>
+            ))}
+          </select>
+        </div>
+      )}
+
+      {/* 모델 선택 */}
+      <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+        <label style={{ fontSize: 11, color: "var(--text-muted)" }}>모델</label>
+        <select
+          value={config.supertoneModel ?? "sona_speech_1"}
+          onChange={(e) => void update("supertoneModel" as keyof TTSConfig, e.target.value as TTSConfig[keyof TTSConfig])}
+          style={inputStyle}
+        >
+          <option value="sona_speech_1">sona_speech_1 (ko/en/ja)</option>
+          <option value="sona_speech_2">sona_speech_2 (22개 언어)</option>
+          <option value="sona_speech_2_flash">sona_speech_2_flash (빠른 버전)</option>
+        </select>
+      </div>
+    </div>
+  );
+}
 
 interface TikTokLoginPanelProps {
   config: TTSConfig;
@@ -472,18 +636,20 @@ function TikTokLoginPanel({ config, update, inputStyle, webSpeechVoices }: TikTo
           onChange={(e) => void update("tiktokVoiceId", e.target.value)}
           style={{ ...inputStyle, width: "100%" }}
         >
-          {TIKTOK_VOICES.map((group) => (
-            <optgroup key={group.group} label={group.group} style={{ color: group.group.includes("한글X") ? "#f87171" : "#4ade80" }}>
-              {group.voices.map((v) => (
-                <option key={v.value} value={v.value} style={{ color: group.group.includes("한글X") || v.label.includes("한글X") ? "#f87171" : "#4ade80" }}>{v.label}</option>
-              ))}
-            </optgroup>
-          ))}
-          {EDGE_VOICES.map((g) => (
-            <optgroup key={`edge-${g.group}`} label={`🔵 Edge: ${g.group}`} style={{ color: g.group.includes("한글X") ? "#f87171" : "#4ade80" }}>
-              {g.voices.map((v) => <option key={v.value} value={v.value} style={{ color: g.group.includes("한글X") ? "#f87171" : "#4ade80" }}>{v.label}</option>)}
-            </optgroup>
-          ))}
+          {/* ── 초록: 한국어 가능 ── */}
+          {EDGE_VOICES.filter(g => !g.group.includes("한글X")).map((g) => g.voices.map((v) => (
+            <option key={v.value} value={v.value} style={{ color: "#4ade80" }}>🔵 {v.label}</option>
+          )))}
+          {TIKTOK_VOICES.filter(g => !g.group.includes("한글X")).map((g) => g.voices.map((v) => (
+            <option key={v.value} value={v.value} style={{ color: "#4ade80" }}>{v.label}</option>
+          )))}
+          {/* ── 빨강: 한글 불가 ── */}
+          {EDGE_VOICES.filter(g => g.group.includes("한글X")).map((g) => g.voices.map((v) => (
+            <option key={v.value} value={v.value} style={{ color: "#f87171" }}>🔵 {v.label}</option>
+          )))}
+          {TIKTOK_VOICES.filter(g => g.group.includes("한글X")).map((g) => g.voices.map((v) => (
+            <option key={v.value} value={v.value} style={{ color: "#f87171" }}>{v.label}</option>
+          )))}
           {webSpeechVoices.length > 0 && (
             <optgroup label="🌐 Web Speech API (브라우저)">
               {webSpeechVoices.map((v) => (
@@ -722,6 +888,7 @@ export function TTSSettings(): React.ReactElement {
           >
             <option value="webspeech">🌐 웹 브라우저 (Web Speech API)</option>
             <option value="tiktok">🎵 TikTok TTS (틱톡 + Edge Neural 음성)</option>
+            <option value="supertone">🎙 Supertone Play (감정 표현 AI 음성)</option>
           </select>
         </div>
 
@@ -753,7 +920,10 @@ export function TTSSettings(): React.ReactElement {
           <TikTokLoginPanel config={config} update={update} inputStyle={inputStyle} webSpeechVoices={voices} />
         )}
 
-
+        {/* Supertone TTS */}
+        {config.provider === "supertone" && (
+          <SupertonePanel config={config} update={update} inputStyle={inputStyle} />
+        )}
 
       </div>
 
@@ -912,17 +1082,19 @@ export function TTSSettings(): React.ReactElement {
                       {mvpUser.provider === "tiktok" && (
                         <div>
                           <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>음성</div>
-                          <select value={mvpUser.tiktokVoiceId || "kr_002"} onChange={(e) => updateMvpUser(mvpUser.uniqueId, { tiktokVoiceId: e.target.value })} style={{ ...inputStyle, width: "100%" }}>
-                            {TIKTOK_VOICES.map((g) => (
-                              <optgroup key={g.group} label={g.group} style={{ color: g.group.includes("한글X") ? "#f87171" : "#4ade80" }}>
-                                {g.voices.map((v) => <option key={v.value} value={v.value} style={{ color: g.group.includes("한글X") || v.label.includes("한글X") ? "#f87171" : "#4ade80" }}>{v.label}</option>)}
-                              </optgroup>
-                            ))}
-                            {EDGE_VOICES.map((g) => (
-                              <optgroup key={`edge-${g.group}`} label={`🔵 Edge: ${g.group}`} style={{ color: g.group.includes("한글X") ? "#f87171" : "#4ade80" }}>
-                                {g.voices.map((v) => <option key={v.value} value={v.value} style={{ color: g.group.includes("한글X") ? "#f87171" : "#4ade80" }}>{v.label}</option>)}
-                              </optgroup>
-                            ))}
+                          <select value={mvpUser.tiktokVoiceId || "ko-KR-InJoonNeural"} onChange={(e) => updateMvpUser(mvpUser.uniqueId, { tiktokVoiceId: e.target.value })} style={{ ...inputStyle, width: "100%" }}>
+                            {EDGE_VOICES.filter(g => !g.group.includes("한글X")).map((g) => g.voices.map((v) => (
+                              <option key={v.value} value={v.value} style={{ color: "#4ade80" }}>🔵 {v.label}</option>
+                            )))}
+                            {TIKTOK_VOICES.filter(g => !g.group.includes("한글X")).map((g) => g.voices.map((v) => (
+                              <option key={v.value} value={v.value} style={{ color: "#4ade80" }}>{v.label}</option>
+                            )))}
+                            {EDGE_VOICES.filter(g => g.group.includes("한글X")).map((g) => g.voices.map((v) => (
+                              <option key={v.value} value={v.value} style={{ color: "#f87171" }}>🔵 {v.label}</option>
+                            )))}
+                            {TIKTOK_VOICES.filter(g => g.group.includes("한글X")).map((g) => g.voices.map((v) => (
+                              <option key={v.value} value={v.value} style={{ color: "#f87171" }}>{v.label}</option>
+                            )))}
                           </select>
                         </div>
                       )}

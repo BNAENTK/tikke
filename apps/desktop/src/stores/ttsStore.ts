@@ -1,6 +1,6 @@
 import { create } from "zustand";
 
-export type TTSProvider = "webspeech" | "tiktok" | "edge";
+export type TTSProvider = "webspeech" | "tiktok" | "edge" | "supertone";
 
 // MVP 사용자별 개별 TTS 설정
 export interface MvpUser {
@@ -37,6 +37,11 @@ export interface TTSConfig {
   tiktokVoiceId: string;
   // Microsoft Edge TTS
   edgeVoiceName: string;
+  // Supertone TTS
+  supertoneToken: string;
+  supertoneVoiceId: string;
+  supertoneStyle: string;
+  supertoneModel: string;
   // Google Speech API v2
   googleSpeechV2Key: string;
   googleSpeechV2Lang: string;
@@ -89,6 +94,10 @@ export const TTS_CONFIG_DEFAULTS: TTSConfig = {
   tiktokSessionId: "",
   tiktokVoiceId: "gspeech:ko-KR:female",
   edgeVoiceName: "ko-KR-SunHiNeural",
+  supertoneToken: "",
+  supertoneVoiceId: "",
+  supertoneStyle: "",
+  supertoneModel: "sona_speech_1",
   googleSpeechV2Key: "",
   googleSpeechV2Lang: "ko-KR",
   googleSpeechV2Gender: "female",

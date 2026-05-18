@@ -23,7 +23,13 @@ type TikkeWindow = {
         googleSpeechV2Gender?: string;
         googleSpeechV2Speed?: number;
         googleSpeechV2Pitch?: number;
-      }) => Promise<{ audioBase64?: string; audioUrl?: string; useWebSpeech?: boolean; wsVoiceName?: string; error?: string }>;
+        rate?: number;
+        pitch?: number;
+        supertoneToken?: string;
+        supertoneVoiceId?: string;
+        supertoneStyle?: string;
+        supertoneModel?: string;
+      }) => Promise<{ audioBase64?: string; audioUrl?: string; useWebSpeech?: boolean; wsVoiceName?: string; rateApplied?: boolean; error?: string }>;
     };
   };
 };
@@ -367,6 +373,10 @@ export function useTTSEngine(): void {
         googleSpeechV2Gender: (String(all["ttsGoogleSpeechV2Gender"] ?? "female")) as "female" | "male",
         googleSpeechV2Speed: Number(all["ttsGoogleSpeechV2Speed"] ?? 0.50),
         googleSpeechV2Pitch: Number(all["ttsGoogleSpeechV2Pitch"] ?? 0.50),
+        supertoneToken: String(all["ttsSupertoneToken"] ?? ""),
+        supertoneVoiceId: String(all["ttsSupertoneVoiceId"] ?? ""),
+        supertoneStyle: String(all["ttsSupertoneStyle"] ?? ""),
+        supertoneModel: String(all["ttsSupertoneModel"] ?? "sona_speech_1"),
         mvpUsers: (() => {
           try { return JSON.parse(String(all["ttsMvpUsers"] ?? "[]")) as import("../stores/ttsStore").MvpUser[]; }
           catch { return []; }
@@ -494,6 +504,12 @@ async function speakExternal(
     googleSpeechV2Gender: cfg.googleSpeechV2Gender,
     googleSpeechV2Speed: cfg.googleSpeechV2Speed,
     googleSpeechV2Pitch: cfg.googleSpeechV2Pitch,
+    rate: cfg.rate,
+    pitch: cfg.pitch,
+    supertoneToken: cfg.supertoneToken,
+    supertoneVoiceId: cfg.supertoneVoiceId,
+    supertoneStyle: cfg.supertoneStyle,
+    supertoneModel: cfg.supertoneModel,
   });
 
   // useWebSpeech: google_female 또는 webspeech:* — Web Speech API로 재생
@@ -538,8 +554,9 @@ async function speakExternal(
     const audioBuffer = await audioCtx.decodeAudioData(bytes.buffer);
     const source = audioCtx.createBufferSource();
     source.buffer = audioBuffer;
-    source.playbackRate.value = cfg.rate;
-    source.detune.value = (cfg.pitch - 1.0) * 1200;
+    // Edge TTS는 SSML에서 rate/pitch 적용 완료 → 후처리 스킵
+    source.playbackRate.value = result.rateApplied ? 1.0 : cfg.rate;
+    source.detune.value = result.rateApplied ? 0 : (cfg.pitch - 1.0) * 1200;
     const gain = audioCtx.createGain();
     gain.gain.value = cfg.volume;
     source.connect(gain);
