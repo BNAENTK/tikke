@@ -305,9 +305,13 @@ function makeItemEl(it, isCenter) {
 }
 
 // 중앙 슬롯 배경색 적용
+// t1(화이트/퍼플): item bgColor 또는 CSS --center-bg(보라 그라디언트)
+// t2(블랙/네온옐로우): 항상 투명 — 네온 테두리만 유지
 function applyCenterBg(it) {
   const slot = document.getElementById('centerSlot');
-  const bg = typeof it === 'object' ? it.bgColor : null;
+  const isT2 = document.body.className === 't2';
+  if (isT2) { slot.style.background = 'transparent'; return; }
+  const bg = typeof it === 'object' && it.bgColor ? it.bgColor : null;
   slot.style.background = bg || 'var(--center-bg)';
 }
 
