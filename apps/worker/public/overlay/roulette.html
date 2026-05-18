@@ -124,12 +124,12 @@ body.t2{
 .arrow-shape.left{
   border-top:22px solid transparent;
   border-bottom:22px solid transparent;
-  border-right:36px solid var(--arrow-color);
+  border-left:36px solid var(--arrow-color);
 }
 .arrow-shape.right{
   border-top:22px solid transparent;
   border-bottom:22px solid transparent;
-  border-left:36px solid var(--arrow-color);
+  border-right:36px solid var(--arrow-color);
 }
 
 /* ── Drum container ── */
@@ -268,6 +268,8 @@ body.t2{
 const P = new URLSearchParams(location.search);
 const room = P.get('room') || '';
 document.body.className = 't' + (P.get('theme') || '1');
+const _sc = parseFloat(P.get('scale') || '1');
+if (_sc !== 1) document.documentElement.style.zoom = String(_sc);
 
 const ITEM_H = () => document.getElementById('drumWrap').offsetHeight / 3;
 const ROUNDS = 7;
