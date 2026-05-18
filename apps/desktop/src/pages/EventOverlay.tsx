@@ -627,7 +627,7 @@ export function EventOverlay(): React.ReactElement {
 
           const rowGrid: React.CSSProperties = {
             display: "grid",
-            gridTemplateColumns: "26px 1fr 30px 30px 96px 1fr",
+            gridTemplateColumns: "26px 1fr 30px 96px 1fr",
             gap: 4,
             alignItems: "center",
           };
@@ -716,7 +716,6 @@ export function EventOverlay(): React.ReactElement {
                 <div style={{ ...rowGrid, paddingBottom: 4, borderBottom: "1px solid var(--border)", marginBottom: 4 }}>
                   <span />
                   <span style={{ fontSize: 10, color: "var(--text-dim)" }}>이름</span>
-                  <span style={{ fontSize: 10, color: "var(--text-dim)" }}>배경</span>
                   <span style={{ fontSize: 10, color: "var(--text-dim)" }}>글자</span>
                   <span style={{ fontSize: 10, color: "var(--text-dim)" }}>확률</span>
                   <span style={{ fontSize: 10, color: "var(--text-dim)" }}>트리거</span>
@@ -732,9 +731,6 @@ export function EventOverlay(): React.ReactElement {
                         onChange={(e) => updateItem(item.id, "name", e.target.value)}
                         onBlur={() => saveItems(rItems)}
                         style={{ ...baseInput, fontSize: 12 }} />
-                      <input type="color" value={item.bgColor}
-                        onChange={(e) => updateItem(item.id, "bgColor", e.target.value)}
-                        style={colorInput} />
                       <input type="color" value={item.textColor}
                         onChange={(e) => updateItem(item.id, "textColor", e.target.value)}
                         style={colorInput} />
