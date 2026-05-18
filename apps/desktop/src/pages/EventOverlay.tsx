@@ -309,10 +309,6 @@ export function EventOverlay(): React.ReactElement {
   }
 
   function cloudUrl(card: OverlayCard): string {
-    if (card.id === "roulette") {
-      const theme = Number(config.rouletteTheme ?? 1);
-      return `http://localhost:${httpPort}/overlay/roulette?theme=${theme}`;
-    }
     const base = getBaseCloudUrl(card);
     if (base === "로딩 중..." || base === "URL 없음") return base;
     if (card.id === "marquee") {
@@ -356,6 +352,11 @@ export function EventOverlay(): React.ReactElement {
       if (menuFontKorean) p.set("fontKorean", menuFontKorean);
       const qs = p.toString();
       return qs ? `${base}&${qs}` : base;
+    }
+    if (card.id === "roulette") {
+      const theme = Number(config.rouletteTheme ?? 1);
+      const sep = base.includes("?") ? "&" : "?";
+      return `${base}${sep}theme=${theme}`;
     }
     const dc = DURATION_CONFIG[card.id];
     if (!dc) return base;
@@ -726,8 +727,7 @@ export function EventOverlay(): React.ReactElement {
           const updateItem = (id: string, field: keyof RouletteItem, value: unknown) =>
             saveItems(rItems.map(it => it.id === id ? { ...it, [field]: value } : it));
 
-          const theme = Number(config.rouletteTheme ?? 1);
-          const localUrl = `http://localhost:${httpPort}/overlay/roulette?theme=${theme}`;
+          const rouletteCloudUrl = cloudUrl(card);
 
           const rowGrid: React.CSSProperties = {
             display: "grid",
@@ -762,10 +762,10 @@ export function EventOverlay(): React.ReactElement {
                   <button
                     onClick={() => {
                       const tikke = (window as unknown as TikkeWindow).tikke;
-                      void tikke?.clipboard?.write(localUrl).then(() => { setSavedKey("rouletteUrl"); setTimeout(() => setSavedKey(null), 1500); });
+                      void tikke?.clipboard?.write(rouletteCloudUrl).then(() => { setSavedKey("rouletteUrl"); setTimeout(() => setSavedKey(null), 1500); });
                     }}
                     style={{ ...urlInput as React.CSSProperties, cursor: "pointer", display: "flex", gap: 6, alignItems: "center", border: "1px solid var(--border)", borderRadius: 5, padding: "4px 10px" }}>
-                    🔗 {localUrl.replace(`http://localhost:${httpPort}`, "")}
+                    🔗 {rouletteCloudUrl.replace(`http://localhost:${httpPort}`, "")}
                     {savedKey === "rouletteUrl" && <span style={{ color: "#34D399", marginLeft: 4 }}>✓</span>}
                   </button>
                 </div>

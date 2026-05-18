@@ -53,6 +53,8 @@ class CloudOverlayService {
       "벌칙머신":  `${base}/slot-machine?room=${key}`,
       "TOP GIFT":  `${base}/top-gift?room=${key}`,
       "TOP GIFT 카드": `${base}/top-gift-card?room=${key}`,
+      "선물담기":  `${base}/gift-jar?room=${key}`,
+      "세로 룰렛": `${base}/roulette?room=${key}`,
     };
   }
 
