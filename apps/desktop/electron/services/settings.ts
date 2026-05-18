@@ -42,6 +42,18 @@ export interface AppSettings {
   ttsGiftMinDiamonds: number;
   ttsMaxTextLength: number;
   ttsProfanityFilter: boolean;
+  ttsAllowNormal: boolean;
+  ttsAllowFollowers: boolean;
+  ttsAllowSubscribers: boolean;
+  ttsAllowModerators: boolean;
+  ttsAllowTeamMembers: boolean;
+  ttsTeamMembersMinLevel: number;
+  ttsAllowTopGifters: boolean;
+  ttsTopGiftersTopN: number;
+  ttsAllowMvpUsers: boolean;
+  ttsMvpUsers: string;       // JSON 직렬화
+  ttsBlockedUsers: string;   // JSON 직렬화
+  ttsEdgeVoiceName: string;
 
   // Translation overlay
   translationProvider: "google" | "libre" | "papago";
@@ -186,6 +198,18 @@ const DEFAULTS: AppSettings = {
   ttsGiftMinDiamonds: 0,
   ttsMaxTextLength: 100,
   ttsProfanityFilter: false,
+  ttsAllowNormal: false,
+  ttsAllowFollowers: false,
+  ttsAllowSubscribers: true,
+  ttsAllowModerators: true,
+  ttsAllowTeamMembers: true,
+  ttsTeamMembersMinLevel: 1,
+  ttsAllowTopGifters: true,
+  ttsTopGiftersTopN: 3,
+  ttsAllowMvpUsers: false,
+  ttsMvpUsers: "[]",
+  ttsBlockedUsers: "[]",
+  ttsEdgeVoiceName: "ko-KR-SunHiNeural",
 
   translationProvider: "google",
   translationShowOriginal: true,
