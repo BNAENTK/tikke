@@ -681,6 +681,10 @@ export function EventOverlay(): React.ReactElement {
                     style={{ ...baseInput, width: 150 }}>
                     <option value="1">☁️ 화이트/퍼플</option>
                     <option value="2">⚡ 블랙/네온옐로우</option>
+                    <option value="3">🌊 블랙/시안</option>
+                    <option value="4">💜 블랙/핑크</option>
+                    <option value="5">🌿 블랙/그린</option>
+                    <option value="6">🔴 블랙/레드</option>
                   </select>
                 </div>
                 <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>

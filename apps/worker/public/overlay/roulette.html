@@ -10,218 +10,361 @@
 
 html,body{
   width:100%;height:100%;
-  overflow:hidden;
-  background:transparent;
+  overflow:hidden;background:transparent;
   display:flex;align-items:center;justify-content:center;
   font-family:'Noto Sans KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif;
 }
 
 /* ── THEME 1: 화이트/퍼플 ── */
 body.t1{
-  --bg: radial-gradient(ellipse 80% 70% at 50% 50%, #dcdce8 0%, #adadb8 100%);
-  --frame-w:760px; --frame-h:430px; --frame-r:46px;
-  --frame-bg:#e8e8f0;
-  --frame-border:rgba(255,255,255,0.95);
+  --bg:transparent;
+  --frame-w:760px;--frame-h:430px;--frame-r:46px;
+  --frame-bg:linear-gradient(160deg,#f0eef8 0%,#e4e0f2 60%,#dcd7ef 100%);
+  --frame-border:rgba(255,255,255,0.92);
   --frame-shadow:
-    0 0 70px rgba(180,150,240,0.55),
-    0 0 25px rgba(200,180,255,0.4),
-    0 6px 30px rgba(0,0,0,0.18);
-  --inner-border:rgba(255,255,255,0.7);
-  --drum-bg:#ededf6;
-  --drum-l-shadow:rgba(160,150,190,0.35);
-  --drum-r-shadow:rgba(160,150,190,0.35);
-  --fade-color:#e0e0ec;
-  --center-bg:linear-gradient(145deg,#c9a8f0,#b083e8);
-  --center-border:rgba(255,255,255,0.4);
-  --center-shadow:0 0 28px rgba(170,120,230,0.65),0 4px 16px rgba(0,0,0,0.12);
+    0 0 0 1px rgba(200,190,240,0.5),
+    0 0 60px rgba(180,140,250,0.4),
+    0 0 20px rgba(210,190,255,0.3),
+    0 8px 32px rgba(0,0,0,0.2),
+    inset 0 1px 0 rgba(255,255,255,0.8);
+  --inner-border:rgba(255,255,255,0.6);
+  --drum-bg:linear-gradient(180deg,#e8e5f5 0%,#f0edf8 40%,#f0edf8 60%,#e8e5f5 100%);
+  --drum-l-shadow:rgba(150,130,200,0.45);
+  --drum-r-shadow:rgba(150,130,200,0.45);
+  --fade-color:#e8e5f2;
+  --center-bg:linear-gradient(145deg,#c9a8f0 0%,#b083e8 50%,#a070d8 100%);
+  --center-shadow:
+    0 0 0 1px rgba(255,255,255,0.3),
+    0 0 30px rgba(170,110,240,0.7),
+    0 0 60px rgba(160,100,230,0.35),
+    0 4px 20px rgba(0,0,0,0.15),
+    inset 0 1px 0 rgba(255,255,255,0.4);
   --center-text:#fff;
-  --center-fs:58px;
-  --center-fw:900;
-  --side-text:#9580b8;
-  --side-fs:36px;
-  --side-fw:700;
+  --center-fs:56px;--center-fw:900;
+  --side-text:#9880c0;--side-fs:34px;--side-fw:700;
   --arrow-color:#b490dd;
-  --arrow-glow:0 0 18px rgba(175,130,230,0.6);
+  --arrow-glow:0 0 16px rgba(175,130,230,0.7),0 0 32px rgba(175,130,230,0.35);
+  --winner-flash:rgba(200,160,255,0.9);
 }
 
 /* ── THEME 2: 블랙/네온옐로우 ── */
 body.t2{
   --bg:transparent;
-  --frame-w:760px; --frame-h:430px; --frame-r:36px;
-  --frame-bg:#0a0a0a;
-  --frame-border:#1c1c1c;
-  --frame-shadow:0 0 0 1px #1c1c1c,0 8px 40px rgba(0,0,0,0.7);
-  --inner-border:transparent;
-  --drum-bg:#0f0f0f;
-  --drum-l-shadow:rgba(0,0,0,0.9);
-  --drum-r-shadow:rgba(0,0,0,0.9);
-  --fade-color:#0f0f0f;
+  --frame-w:760px;--frame-h:430px;--frame-r:36px;
+  --frame-bg:linear-gradient(160deg,#111 0%,#0d0d0d 100%);
+  --frame-border:rgba(60,60,60,0.8);
+  --frame-shadow:
+    0 0 0 1px #1a1a1a,
+    0 0 40px rgba(255,215,0,0.15),
+    0 8px 40px rgba(0,0,0,0.8),
+    inset 0 1px 0 rgba(255,255,255,0.05);
+  --inner-border:rgba(255,215,0,0.08);
+  --drum-bg:linear-gradient(180deg,#0a0a0a 0%,#111 40%,#111 60%,#0a0a0a 100%);
+  --drum-l-shadow:rgba(0,0,0,0.95);
+  --drum-r-shadow:rgba(0,0,0,0.95);
+  --fade-color:#0d0d0d;
   --center-bg:transparent;
-  --center-border:rgba(255,215,0,0.9);
   --center-shadow:
-    0 0 0 2.5px #FFD700,
-    0 0 20px rgba(255,215,0,0.7),
-    0 0 50px rgba(255,215,0,0.3),
-    inset 0 0 30px rgba(255,215,0,0.05);
+    0 0 0 2px #FFD700,
+    0 0 20px rgba(255,215,0,0.8),
+    0 0 50px rgba(255,215,0,0.4),
+    0 0 100px rgba(255,215,0,0.15),
+    inset 0 0 40px rgba(255,215,0,0.06);
   --center-text:#FFD700;
-  --center-fs:58px;
-  --center-fw:900;
-  --side-text:rgba(255,215,0,0.65);
-  --side-fs:36px;
-  --side-fw:700;
+  --center-fs:56px;--center-fw:900;
+  --side-text:rgba(255,215,0,0.6);--side-fs:34px;--side-fw:700;
   --arrow-color:#FFD700;
-  --arrow-glow:0 0 22px rgba(255,215,0,0.9),0 0 45px rgba(255,215,0,0.45);
+  --arrow-glow:0 0 20px rgba(255,215,0,1),0 0 40px rgba(255,215,0,0.5),0 0 70px rgba(255,215,0,0.25);
+  --winner-flash:rgba(255,230,0,0.9);
+}
+
+/* ── THEME 3: 다크/시안 ── */
+body.t3{
+  --bg:transparent;
+  --frame-w:760px;--frame-h:430px;--frame-r:36px;
+  --frame-bg:linear-gradient(160deg,#061414 0%,#080f0f 100%);
+  --frame-border:rgba(0,200,200,0.25);
+  --frame-shadow:
+    0 0 0 1px #0a1a1a,
+    0 0 40px rgba(0,242,234,0.18),
+    0 8px 40px rgba(0,0,0,0.8),
+    inset 0 1px 0 rgba(0,242,234,0.06);
+  --inner-border:rgba(0,242,234,0.1);
+  --drum-bg:linear-gradient(180deg,#060d0d 0%,#0d1a1a 40%,#0d1a1a 60%,#060d0d 100%);
+  --drum-l-shadow:rgba(0,0,0,0.95);
+  --drum-r-shadow:rgba(0,0,0,0.95);
+  --fade-color:#080f0f;
+  --center-bg:transparent;
+  --center-shadow:
+    0 0 0 2px #00F2EA,
+    0 0 20px rgba(0,242,234,0.85),
+    0 0 50px rgba(0,242,234,0.45),
+    0 0 100px rgba(0,242,234,0.18),
+    inset 0 0 40px rgba(0,242,234,0.07);
+  --center-text:#00F2EA;
+  --center-fs:56px;--center-fw:900;
+  --side-text:rgba(0,242,234,0.55);--side-fs:34px;--side-fw:700;
+  --arrow-color:#00F2EA;
+  --arrow-glow:0 0 20px rgba(0,242,234,1),0 0 40px rgba(0,242,234,0.5),0 0 70px rgba(0,242,234,0.25);
+  --winner-flash:rgba(0,242,234,0.35);
+}
+
+/* ── THEME 4: 다크/핑크 ── */
+body.t4{
+  --bg:transparent;
+  --frame-w:760px;--frame-h:430px;--frame-r:36px;
+  --frame-bg:linear-gradient(160deg,#140610 0%,#0f080d 100%);
+  --frame-border:rgba(255,0,128,0.25);
+  --frame-shadow:
+    0 0 0 1px #1a0a14,
+    0 0 40px rgba(255,0,128,0.18),
+    0 8px 40px rgba(0,0,0,0.8),
+    inset 0 1px 0 rgba(255,0,128,0.06);
+  --inner-border:rgba(255,0,128,0.1);
+  --drum-bg:linear-gradient(180deg,#0d0508 0%,#180a10 40%,#180a10 60%,#0d0508 100%);
+  --drum-l-shadow:rgba(0,0,0,0.95);
+  --drum-r-shadow:rgba(0,0,0,0.95);
+  --fade-color:#100810;
+  --center-bg:transparent;
+  --center-shadow:
+    0 0 0 2px #FF0080,
+    0 0 20px rgba(255,0,128,0.85),
+    0 0 50px rgba(255,0,128,0.45),
+    0 0 100px rgba(255,0,128,0.18),
+    inset 0 0 40px rgba(255,0,128,0.07);
+  --center-text:#FF69B4;
+  --center-fs:56px;--center-fw:900;
+  --side-text:rgba(255,80,160,0.55);--side-fs:34px;--side-fw:700;
+  --arrow-color:#FF0080;
+  --arrow-glow:0 0 20px rgba(255,0,128,1),0 0 40px rgba(255,0,128,0.5),0 0 70px rgba(255,0,128,0.25);
+  --winner-flash:rgba(255,0,128,0.3);
+}
+
+/* ── THEME 5: 다크/그린 ── */
+body.t5{
+  --bg:transparent;
+  --frame-w:760px;--frame-h:430px;--frame-r:36px;
+  --frame-bg:linear-gradient(160deg,#050d06 0%,#080f08 100%);
+  --frame-border:rgba(0,255,65,0.2);
+  --frame-shadow:
+    0 0 0 1px #0a140a,
+    0 0 40px rgba(0,255,65,0.15),
+    0 8px 40px rgba(0,0,0,0.85),
+    inset 0 1px 0 rgba(0,255,65,0.05);
+  --inner-border:rgba(0,255,65,0.08);
+  --drum-bg:linear-gradient(180deg,#060c06 0%,#0d150d 40%,#0d150d 60%,#060c06 100%);
+  --drum-l-shadow:rgba(0,0,0,0.97);
+  --drum-r-shadow:rgba(0,0,0,0.97);
+  --fade-color:#080e08;
+  --center-bg:transparent;
+  --center-shadow:
+    0 0 0 2px #00FF41,
+    0 0 20px rgba(0,255,65,0.85),
+    0 0 50px rgba(0,255,65,0.4),
+    0 0 100px rgba(0,255,65,0.15),
+    inset 0 0 40px rgba(0,255,65,0.06);
+  --center-text:#00FF41;
+  --center-fs:56px;--center-fw:900;
+  --side-text:rgba(0,255,65,0.5);--side-fs:34px;--side-fw:700;
+  --arrow-color:#00FF41;
+  --arrow-glow:0 0 20px rgba(0,255,65,1),0 0 40px rgba(0,255,65,0.5),0 0 70px rgba(0,255,65,0.22);
+  --winner-flash:rgba(0,255,65,0.28);
+}
+
+/* ── THEME 6: 다크/레드 ── */
+body.t6{
+  --bg:transparent;
+  --frame-w:760px;--frame-h:430px;--frame-r:36px;
+  --frame-bg:linear-gradient(160deg,#140505 0%,#0f0808 100%);
+  --frame-border:rgba(255,30,30,0.25);
+  --frame-shadow:
+    0 0 0 1px #1a0808,
+    0 0 40px rgba(255,30,30,0.2),
+    0 8px 40px rgba(0,0,0,0.85),
+    inset 0 1px 0 rgba(255,60,60,0.06);
+  --inner-border:rgba(255,30,30,0.1);
+  --drum-bg:linear-gradient(180deg,#0d0404 0%,#170808 40%,#170808 60%,#0d0404 100%);
+  --drum-l-shadow:rgba(0,0,0,0.97);
+  --drum-r-shadow:rgba(0,0,0,0.97);
+  --fade-color:#100606;
+  --center-bg:transparent;
+  --center-shadow:
+    0 0 0 2px #FF2020,
+    0 0 20px rgba(255,32,32,0.9),
+    0 0 50px rgba(255,32,32,0.45),
+    0 0 100px rgba(255,32,32,0.2),
+    inset 0 0 40px rgba(255,32,32,0.07);
+  --center-text:#FF4040;
+  --center-fs:56px;--center-fw:900;
+  --side-text:rgba(255,70,70,0.55);--side-fs:34px;--side-fw:700;
+  --arrow-color:#FF2020;
+  --arrow-glow:0 0 20px rgba(255,32,32,1),0 0 40px rgba(255,32,32,0.55),0 0 70px rgba(255,32,32,0.25);
+  --winner-flash:rgba(255,32,32,0.3);
 }
 
 .scene{
-  width:100%;height:100%;
-  background:var(--bg);
+  width:100%;height:100%;background:var(--bg);
   display:flex;align-items:center;justify-content:center;
 }
 
 /* ── Main frame ── */
 .frame{
   position:relative;
-  width:var(--frame-w);
-  height:var(--frame-h);
+  width:var(--frame-w);height:var(--frame-h);
   background:var(--frame-bg);
   border-radius:var(--frame-r);
   border:2px solid var(--frame-border);
   box-shadow:var(--frame-shadow);
-  display:flex;
-  align-items:stretch;
-  padding:22px 18px;
-  gap:0;
+  display:flex;align-items:stretch;
+  padding:20px 16px;
 }
 
-/* Theme 1 inner ring */
 .frame::before{
-  content:'';
-  position:absolute;
-  inset:9px;
-  border-radius:calc(var(--frame-r) - 6px);
+  content:'';position:absolute;inset:8px;
+  border-radius:calc(var(--frame-r) - 5px);
   border:1.5px solid var(--inner-border);
-  pointer-events:none;
-  z-index:20;
+  pointer-events:none;z-index:20;
 }
 
 /* ── Arrow areas ── */
 .arrow-area{
-  flex:0 0 88px;
-  display:flex;
-  align-items:center;
-  justify-content:center;
-  position:relative;
-  z-index:15;
+  flex:0 0 90px;
+  display:flex;align-items:center;justify-content:center;
+  position:relative;z-index:15;
 }
-
-/* CSS triangle arrow */
 .arrow-shape{
   width:0;height:0;
   filter:drop-shadow(var(--arrow-glow));
-  transition:transform 0.15s ease;
+  transition:transform 0.2s ease,filter 0.2s ease;
 }
 .arrow-shape.left{
-  border-top:22px solid transparent;
-  border-bottom:22px solid transparent;
-  border-left:36px solid var(--arrow-color);
+  border-top:24px solid transparent;
+  border-bottom:24px solid transparent;
+  border-left:40px solid var(--arrow-color);
 }
 .arrow-shape.right{
-  border-top:22px solid transparent;
-  border-bottom:22px solid transparent;
-  border-right:36px solid var(--arrow-color);
+  border-top:24px solid transparent;
+  border-bottom:24px solid transparent;
+  border-right:40px solid var(--arrow-color);
+}
+.arrow-shape.pulse{
+  transform:scale(1.25);
+  filter:drop-shadow(var(--arrow-glow)) brightness(1.4);
 }
 
-/* ── Drum container ── */
+/* ── Drum ── */
 .drum-wrap{
-  flex:1;
-  position:relative;
-  border-radius:22px;
-  overflow:hidden;
+  flex:1;position:relative;
+  border-radius:24px;overflow:hidden;
   background:var(--drum-bg);
-  /* 3D barrel depth — left/right edge shadows */
   box-shadow:
-    inset 22px 0 28px -12px var(--drum-l-shadow),
-    inset -22px 0 28px -12px var(--drum-r-shadow);
+    inset 28px 0 36px -14px var(--drum-l-shadow),
+    inset -28px 0 36px -14px var(--drum-r-shadow),
+    inset 0 0 1px rgba(255,255,255,0.05);
 }
 
-/* Top/bottom cylinder fade — "items curve over the barrel" */
-.drum-wrap::before,
-.drum-wrap::after{
-  content:'';
-  position:absolute;
-  left:0;right:0;
-  height:34%;
-  z-index:10;
-  pointer-events:none;
+/* Top/bottom cylinder fade */
+.drum-wrap::before,.drum-wrap::after{
+  content:'';position:absolute;
+  left:0;right:0;height:36%;
+  z-index:10;pointer-events:none;
 }
 .drum-wrap::before{
   top:0;
-  background:linear-gradient(to bottom, var(--fade-color) 0%, rgba(0,0,0,0) 100%);
+  background:linear-gradient(to bottom,var(--fade-color) 0%,var(--fade-color) 15%,rgba(0,0,0,0) 100%);
 }
 .drum-wrap::after{
   bottom:0;
-  background:linear-gradient(to top, var(--fade-color) 0%, rgba(0,0,0,0) 100%);
+  background:linear-gradient(to top,var(--fade-color) 0%,var(--fade-color) 15%,rgba(0,0,0,0) 100%);
 }
 
-/* Center selection highlight — z-index 1 so reel text renders above */
+/* Center highlight */
 .center-slot{
-  position:absolute;
-  left:10px;right:10px;
+  position:absolute;left:8px;right:8px;
   top:50%;transform:translateY(-50%);
-  height:var(--ih);
-  border-radius:14px;
+  height:var(--ih);border-radius:14px;
   background:var(--center-bg);
   box-shadow:var(--center-shadow);
-  z-index:1;
-  pointer-events:none;
+  z-index:1;pointer-events:none;
+  transition:box-shadow 0.3s;
+}
+@keyframes slotFlash{
+  0%,100%{filter:brightness(1)}
+  20%{filter:brightness(1.6)}
+  40%{filter:brightness(1)}
+  60%{filter:brightness(1.5)}
+  80%{filter:brightness(1)}
+}
+@keyframes slotPulse{
+  0%{transform:translateY(-50%) scale(1)}
+  40%{transform:translateY(-50%) scale(1.04)}
+  100%{transform:translateY(-50%) scale(1)}
+}
+.center-slot.winning{
+  animation:slotFlash 0.6s ease-out,slotPulse 0.5s cubic-bezier(0.34,1.56,0.64,1);
 }
 
-/* Reel track (scrolls) — z-index 6 above center-slot */
+/* Reel track */
 .reel-track{
-  position:absolute;
-  left:0;right:0;
-  top:0;
-  will-change:transform;
-  z-index:6;
+  position:absolute;left:0;right:0;top:0;
+  will-change:transform;z-index:6;
 }
 
 .reel-item{
-  display:flex;
-  align-items:center;
-  justify-content:center;
-  height:var(--ih);
-  padding:0 20px;
-  font-size:var(--side-fs);
-  font-weight:var(--side-fw);
+  display:flex;align-items:center;justify-content:center;
+  height:var(--ih);padding:0 16px;
+  font-size:var(--side-fs);font-weight:var(--side-fw);
   color:var(--side-text);
-  letter-spacing:-0.01em;
-  text-align:center;
-  white-space:nowrap;
-  overflow:hidden;
-  text-overflow:ellipsis;
-  position:relative;
-  z-index:2;
-  transition:color 0.3s,font-size 0.3s;
+  letter-spacing:-0.02em;text-align:center;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  position:relative;z-index:2;
+  transition:all 0.25s ease;
+}
+.reel-item.pos-top{
+  transform:perspective(600px) rotateX(-16deg) scaleY(0.84);
+  transform-origin:bottom center;opacity:0.55;
+}
+.reel-item.pos-bottom{
+  transform:perspective(600px) rotateX(16deg) scaleY(0.84);
+  transform-origin:top center;opacity:0.55;
+}
+.reel-item.is-center{
+  font-size:var(--center-fs);font-weight:var(--center-fw);
+  color:var(--center-text);
+  text-shadow:0 1px 8px rgba(0,0,0,0.25);
+}
+@keyframes centerPop{
+  0%{transform:scale(0.88);opacity:0.7}
+  60%{transform:scale(1.06)}
+  100%{transform:scale(1);opacity:1}
+}
+.reel-item.is-center.pop{
+  animation:centerPop 0.45s cubic-bezier(0.34,1.56,0.64,1) forwards;
 }
 
-/* Center item text style (applied via JS after spin) */
-.reel-item.is-center{
-  font-size:var(--center-fs);
-  font-weight:var(--center-fw);
-  color:var(--center-text);
+/* ── Winner badge ── */
+.winner-badge{
+  position:fixed;bottom:0;left:50%;
+  transform:translateX(-50%) translateY(110%);
+  background:rgba(10,8,20,0.85);
+  border-radius:16px 16px 0 0;
+  padding:12px 32px;
+  font-size:17px;font-weight:900;
+  letter-spacing:0.04em;
+  color:#fff;
+  transition:transform 0.55s cubic-bezier(0.34,1.56,0.64,1);
+  z-index:100;white-space:nowrap;
+  backdrop-filter:blur(12px);
+  border-top:1.5px solid rgba(255,255,255,0.15);
 }
+.winner-badge.show{transform:translateX(-50%) translateY(0)}
 
 /* ── Test panel ── */
 #testPanel{
-  display:none;
-  position:fixed;bottom:12px;left:50%;transform:translateX(-50%);
-  background:rgba(10,10,15,0.92);
-  border:1px solid rgba(255,255,255,0.12);
-  border-radius:12px;padding:10px 16px;
-  gap:8px;align-items:center;
-  font-size:12px;color:#ddd;z-index:9999;
-  font-family:'Segoe UI',sans-serif;
+  display:none;position:fixed;bottom:12px;left:50%;transform:translateX(-50%);
+  background:rgba(10,10,15,0.92);border:1px solid rgba(255,255,255,0.12);
+  border-radius:12px;padding:10px 16px;gap:8px;align-items:center;
+  font-size:12px;color:#ddd;z-index:9999;font-family:'Segoe UI',sans-serif;
 }
 #testPanel button{
   background:rgba(255,255,255,0.1);border:1px solid rgba(255,255,255,0.2);
@@ -229,38 +372,32 @@ body.t2{
 }
 #testPanel button:hover{background:rgba(255,255,255,0.2)}
 
-/* ── Spin result badge ── */
-.winner-badge{
-  position:fixed;bottom:0;left:50%;transform:translateX(-50%) translateY(100%);
-  background:rgba(0,0,0,0.7);
-  border-radius:14px 14px 0 0;
-  padding:10px 28px;
-  font-size:16px;font-weight:700;
-  color:#fff;letter-spacing:0.02em;
-  transition:transform 0.5s cubic-bezier(0.34,1.56,0.64,1);
-  z-index:100;white-space:nowrap;
-  backdrop-filter:blur(8px);
+/* ── Screen flash overlay ── */
+#flashOverlay{
+  position:fixed;inset:0;pointer-events:none;z-index:999;opacity:0;
 }
-.winner-badge.show{transform:translateX(-50%) translateY(0)}
+@keyframes flashIn{0%{opacity:0.55}100%{opacity:0}}
+.flash-on{animation:flashIn 0.4s ease-out forwards}
 </style>
 </head>
 <body>
 <div class="scene">
   <div class="frame" id="frame">
-    <div class="arrow-area"><div class="arrow-shape left"></div></div>
+    <div class="arrow-area"><div class="arrow-shape left" id="arrowL"></div></div>
     <div class="drum-wrap" id="drumWrap">
       <div class="center-slot" id="centerSlot"></div>
       <div class="reel-track" id="reelTrack"></div>
     </div>
-    <div class="arrow-area"><div class="arrow-shape right"></div></div>
+    <div class="arrow-area"><div class="arrow-shape right" id="arrowR"></div></div>
   </div>
 </div>
 <div class="winner-badge" id="winnerBadge"></div>
+<div id="flashOverlay"></div>
 <div id="testPanel">
-  <span style="font-weight:700;margin-right:4px">🎰 룰렛 테스트</span>
+  <span style="font-weight:700;margin-right:4px">🎰 테스트</span>
   <button onclick="testSpin()">랜덤 스핀</button>
-  <button onclick="testSpin(0)">0번 선택</button>
-  <button onclick="testSpin(2)">2번 선택</button>
+  <button onclick="testSpin(0)">0번</button>
+  <button onclick="testSpin(2)">2번</button>
 </div>
 
 <script>
@@ -275,50 +412,101 @@ const ITEM_H = () => document.getElementById('drumWrap').offsetHeight / 3;
 const ROUNDS = 7;
 const WORKER = 'wss://api.tikke.kr';
 
-// 항목 객체: { id, name, bgColor, textColor, weight, trigger }
 let items = [
-  { id:'r1', name:'댄스',   bgColor:'#C5A8E8', textColor:'#ffffff', weight:10 },
-  { id:'r2', name:'노래',   bgColor:'#C5A8E8', textColor:'#ffffff', weight:10 },
-  { id:'r3', name:'게임',   bgColor:'#C5A8E8', textColor:'#ffffff', weight:10 },
-  { id:'r4', name:'퀴즈',   bgColor:'#C5A8E8', textColor:'#ffffff', weight:10 },
-  { id:'r5', name:'미션',   bgColor:'#C5A8E8', textColor:'#ffffff', weight:10 },
+  {id:'r1',name:'댄스',bgColor:'#C5A8E8',textColor:'#ffffff',weight:10},
+  {id:'r2',name:'노래',bgColor:'#C5A8E8',textColor:'#ffffff',weight:10},
+  {id:'r3',name:'게임',bgColor:'#C5A8E8',textColor:'#ffffff',weight:10},
+  {id:'r4',name:'퀴즈',bgColor:'#C5A8E8',textColor:'#ffffff',weight:10},
+  {id:'r5',name:'미션',bgColor:'#C5A8E8',textColor:'#ffffff',weight:10},
 ];
 let isSpinning = false;
 
+// ── Audio ──
+let audioCtx = null;
+function getAudio() {
+  if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  return audioCtx;
+}
+function playTick(freq, vol) {
+  try {
+    const ctx = getAudio();
+    const osc = ctx.createOscillator();
+    const g = ctx.createGain();
+    osc.connect(g); g.connect(ctx.destination);
+    osc.type = 'sine';
+    osc.frequency.value = freq;
+    g.gain.setValueAtTime(vol, ctx.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.045);
+    osc.start(); osc.stop(ctx.currentTime + 0.05);
+  } catch {}
+}
+function playWin() {
+  try {
+    const ctx = getAudio();
+    const notes = [523, 659, 784, 988, 1047];
+    notes.forEach((f, i) => {
+      setTimeout(() => {
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.connect(g); g.connect(ctx.destination);
+        osc.type = 'triangle';
+        osc.frequency.value = f;
+        g.gain.setValueAtTime(0.35, ctx.currentTime);
+        g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.35);
+        osc.start(); osc.stop(ctx.currentTime + 0.38);
+      }, i * 90);
+    });
+  } catch {}
+}
+function scheduleTicks(duration, itemCount) {
+  const total = ROUNDS * itemCount;
+  const ticks = Math.min(total, 55);
+  for (let i = 0; i < ticks; i++) {
+    // 역 지수: 초반 빠르게 몰림, 후반 느려짐
+    const t = Math.pow(i / ticks, 2.2) * (duration - 80);
+    const progress = i / ticks;
+    const freq = 1100 - progress * 300;
+    const vol = 0.18 + (1 - progress) * 0.12;
+    setTimeout(() => playTick(freq, vol), t);
+  }
+}
+
+// ── Helpers ──
 function setIH(h) {
   document.getElementById('frame').style.setProperty('--ih', h + 'px');
 }
-
 function itemText(it) {
-  if (typeof it === 'string') return it;
-  return it.name || it.title || it.text || String(it);
+  return typeof it === 'string' ? it : (it.name || it.title || it.text || '');
+}
+function normalizeItems(arr) {
+  return arr.map((it, i) => typeof it === 'string'
+    ? {id:'r'+i,name:it,bgColor:'',textColor:'',weight:10,trigger:''}
+    : {id:it.id||'r'+i,name:it.name||it.title||it.text||'',bgColor:it.bgColor||'',textColor:it.textColor||'',weight:it.weight||10,trigger:it.trigger||''}
+  );
 }
 
-// 항목 → DOM 엘리먼트 생성 (색상 직접 적용)
-function makeItemEl(it, isCenter) {
+function makeItemEl(it, pos) { // pos: 'top'|'center'|'bottom'|null
   const el = document.createElement('div');
-  el.className = 'reel-item' + (isCenter ? ' is-center' : '');
+  const isCenter = pos === 'center';
+  el.className = 'reel-item' + (pos ? ` pos-${pos}` : '') + (isCenter ? ' is-center' : '');
   el.textContent = itemText(it);
   const color = typeof it === 'object' ? it.textColor : null;
   if (color) {
-    el.style.color = isCenter ? color : color + 'aa'; // 사이드는 투명도
+    if (isCenter) el.style.color = color;
+    else el.style.color = color + '88';
   }
   return el;
 }
 
-// 중앙 슬롯 배경색 적용
-// t1(화이트/퍼플): item bgColor 또는 CSS --center-bg(보라 그라디언트)
-// t2(블랙/네온옐로우): 항상 투명 — 네온 테두리만 유지
 function applyCenterBg(it) {
   const slot = document.getElementById('centerSlot');
-  const isT2 = document.body.className === 't2';
-  if (isT2) { slot.style.background = 'transparent'; return; }
+  const isNeon = ['t2','t3','t4','t5','t6'].includes(document.body.className);
+  if (isNeon) { slot.style.background = 'transparent'; return; }
   const bg = typeof it === 'object' && it.bgColor ? it.bgColor : null;
   slot.style.background = bg || 'var(--center-bg)';
 }
 
-// 정적 표시 (prev / center / next)
-function buildStatic(its, centerIdx) {
+function buildStatic(its, centerIdx, animate) {
   const n = its.length;
   const prev = its[(centerIdx - 1 + n) % n];
   const curr = its[centerIdx];
@@ -326,59 +514,93 @@ function buildStatic(its, centerIdx) {
   const track = document.getElementById('reelTrack');
   track.style.transition = 'none';
   track.innerHTML = '';
-  [prev, curr, next].forEach((it, i) => track.appendChild(makeItemEl(it, i === 1)));
+  track.appendChild(makeItemEl(prev, 'top'));
+  const centerEl = makeItemEl(curr, 'center');
+  if (animate) centerEl.classList.add('pop');
+  track.appendChild(centerEl);
+  track.appendChild(makeItemEl(next, 'bottom'));
   track.style.transform = 'translateY(0)';
   applyCenterBg(curr);
 }
 
-// 스핀 애니메이션
+function flashScreen() {
+  const el = document.getElementById('flashOverlay');
+  const flashColors = {
+    t1:'rgba(220,180,255,0.35)', t2:'rgba(255,230,0,0.3)',
+    t3:'rgba(0,242,234,0.28)', t4:'rgba(255,0,128,0.28)',
+    t5:'rgba(0,255,65,0.25)',   t6:'rgba(255,32,32,0.3)',
+  };
+  const c = flashColors[document.body.className] || 'rgba(255,255,255,0.2)';
+  el.style.background = `radial-gradient(ellipse at center, ${c} 0%, transparent 70%)`;
+  el.classList.remove('flash-on');
+  void el.offsetWidth;
+  el.classList.add('flash-on');
+}
+
+function pulseArrows() {
+  const l = document.getElementById('arrowL');
+  const r = document.getElementById('arrowR');
+  l.classList.add('pulse'); r.classList.add('pulse');
+  setTimeout(() => { l.classList.remove('pulse'); r.classList.remove('pulse'); }, 400);
+}
+
 function spin(its, selectedIndex, duration) {
   if (isSpinning) return;
   isSpinning = true;
   const h = ITEM_H();
   setIH(h);
+  const slot = document.getElementById('centerSlot');
+  slot.classList.remove('winning');
+
   const track = document.getElementById('reelTrack');
   const total = ROUNDS * its.length + selectedIndex + 1;
   const strip = [];
   for (let i = 0; i < total + 2; i++) strip.push(its[i % its.length]);
+
   track.style.transition = 'none';
   track.innerHTML = '';
-  strip.forEach(it => track.appendChild(makeItemEl(it, false)));
+  strip.forEach(it => track.appendChild(makeItemEl(it, null)));
   track.style.transform = 'translateY(0)';
   track.offsetHeight;
+
+  scheduleTicks(duration, its.length);
+
   const finalIdx = ROUNDS * its.length + selectedIndex;
   const finalY = -(finalIdx * h) + h;
   track.style.transition = `transform ${duration}ms cubic-bezier(0.23,1,0.32,1)`;
   track.style.transform = `translateY(${finalY}px)`;
+
   setTimeout(() => {
     isSpinning = false;
-    buildStatic(its, selectedIndex);
-    showWinner(itemText(its[selectedIndex]));
+    buildStatic(its, selectedIndex, true);
+    // 당첨 연출
+    setTimeout(() => {
+      slot.classList.remove('winning');
+      void slot.offsetWidth;
+      slot.classList.add('winning');
+      flashScreen();
+      pulseArrows();
+      playWin();
+      showWinner(itemText(its[selectedIndex]));
+    }, 60);
   }, duration + 80);
 }
 
 let winnerTimer = null;
 function showWinner(text) {
   const badge = document.getElementById('winnerBadge');
-  badge.textContent = '당첨 ✦ ' + text;
+  badge.textContent = '🎉 ' + text;
   badge.classList.add('show');
   clearTimeout(winnerTimer);
-  winnerTimer = setTimeout(() => badge.classList.remove('show'), 3500);
-}
-
-function normalizeItems(arr) {
-  return arr.map((it, i) => typeof it === 'string'
-    ? { id: 'r' + i, name: it, bgColor: '', textColor: '', weight: 10 }
-    : { id: it.id || 'r' + i, name: it.name || it.title || it.text || '', bgColor: it.bgColor || '', textColor: it.textColor || '', weight: it.weight || 10, trigger: it.trigger || '' }
-  );
+  winnerTimer = setTimeout(() => badge.classList.remove('show'), 4000);
 }
 
 function init() {
   setIH(ITEM_H());
-  buildStatic(items, 0);
+  buildStatic(items, 0, false);
 }
 window.addEventListener('load', init);
-window.addEventListener('resize', () => setIH(ITEM_H()));
+window.addEventListener('resize', () => { setIH(ITEM_H()); buildStatic(items, 0, false); });
 
 // ── WebSocket ──
 const isLocal = location.hostname === 'localhost' || location.hostname === '127.0.0.1';
@@ -390,32 +612,26 @@ function connect() {
       : new WebSocket(`${WORKER}/overlay/rooms/${room}/ws`);
   } catch { setTimeout(connect, 3000); return; }
   ws.onmessage = e => {
-    try { const d = JSON.parse(e.data); (d.type === 'events' ? d.events : [d]).forEach(handleEvent); } catch {}
+    try { const d = JSON.parse(e.data); (d.type==='events'?d.events:[d]).forEach(handleEvent); } catch {}
   };
   ws.onclose = () => setTimeout(connect, 3000);
   ws.onerror = () => ws.close();
 }
 connect();
 
-// ── 이벤트 핸들러 ──
 function handleEvent(ev) {
-  // 테마 실시간 변경
   if (ev.type === 'roulette-theme') {
     document.body.className = 't' + (ev.theme || 1);
     setIH(ITEM_H());
-    buildStatic(items, 0); // 배경색 재적용
+    buildStatic(items, 0, false);
     return;
   }
-  // 설정 미리보기 적용 (항목 이름/색상/폰트 업데이트)
   if (ev.type === 'roulette-config') {
-    if (Array.isArray(ev.items) && ev.items.length) {
-      items = normalizeItems(ev.items);
-    }
+    if (Array.isArray(ev.items) && ev.items.length) items = normalizeItems(ev.items);
     if (ev.fontSize) document.getElementById('frame').style.setProperty('--center-fs', ev.fontSize + 'px');
-    buildStatic(items, 0);
+    buildStatic(items, 0, false);
     return;
   }
-  // 스핀
   if (ev.type === 'roulette') {
     const its = ev.items ? normalizeItems(ev.items) : items;
     if (!its.length) return;
@@ -427,7 +643,7 @@ function handleEvent(ev) {
 }
 
 window.addEventListener('message', e => {
-  try { const m = typeof e.data === 'string' ? JSON.parse(e.data) : e.data; if (m?.type) handleEvent(m); } catch {}
+  try { const m = typeof e.data==='string'?JSON.parse(e.data):e.data; if(m?.type)handleEvent(m); } catch {}
 });
 
 if (P.get('test') === '1') document.getElementById('testPanel').style.display = 'flex';
