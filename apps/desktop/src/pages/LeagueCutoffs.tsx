@@ -85,9 +85,9 @@ function getScore(entries: CutoffEntry[], percentile: number): number | null {
 
 function formatScore(score: number | null): string {
   if (score === null) return "—";
-  if (score >= 100_000_000) return `${(score / 100_000_000).toFixed(1)}억`;
-  if (score >= 10_000) return `${(score / 10_000).toFixed(1)}만`;
-  return score.toLocaleString();
+  if (score >= 1_000_000) return `${(score / 1_000_000).toFixed(1)}M`;
+  if (score >= 1_000) return `${(score / 1_000).toFixed(1)}K`;
+  return String(score);
 }
 
 function diffColor(diff: number): string {
