@@ -24,6 +24,7 @@ import { EventOverlay } from "../pages/EventOverlay";
 import { Login } from "../pages/Login";
 import { useEventStore } from "../stores/eventStore";
 import { useAuthStore } from "../stores/authStore";
+import { useAnnouncementStore, type Announcement } from "../stores/announcementStore";
 import { useLiveStore } from "../stores/liveStore";
 import { useSoundPlayer } from "../hooks/useSoundPlayer";
 import { useTTSEngine } from "../hooks/useTTSEngine";
@@ -188,6 +189,7 @@ export function App(): React.ReactElement {
   const addEvent = useEventStore((s) => s.addEvent);
   const { session, profile, loading, setSession, setProfile, setLoading, setError, reset } = useAuthStore();
   const { setStatus: setLiveStatus, setUsername: setLiveUsername } = useLiveStore();
+  const { announcement, visible: annVisible, setAnnouncement, show: showAnn, dismiss: dismissAnn } = useAnnouncementStore();
 
   // Initialize auth and subscribe to session changes
   useEffect(() => {
@@ -225,6 +227,27 @@ export function App(): React.ReactElement {
 
     return unsub;
   }, [setSession, setProfile, setLoading, setError, reset]);
+
+  // 공지사항 fetch — 세션 있을 때
+  useEffect(() => {
+    if (!session) return;
+    const tikke = (window as unknown as TikkeWindow).tikke;
+    const check = async () => {
+      try {
+        const res = await fetch("https://tikke-worker.tikke.workers.dev/announcement");
+        if (!res.ok) return;
+        const data = await res.json() as { announcement: Announcement | null };
+        if (!data.announcement) return;
+        const ann = data.announcement;
+        const seen = await tikke?.settings?.get("lastSeenAnnouncement").catch(() => null);
+        if (seen !== ann.id) {
+          setAnnouncement(ann);
+          showAnn();
+        }
+      } catch {}
+    };
+    void check();
+  }, [session, setAnnouncement, showAnn]);
 
   // Initialize live status and subscribe to changes
   useEffect(() => {
@@ -428,6 +451,34 @@ export function App(): React.ReactElement {
 
   return (
     <div style={{ display: "flex", flexDirection: "column", height: "100vh" }}>
+      {/* 공지사항 팝업 */}
+      {annVisible && announcement && (
+        <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.75)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 99998 }}>
+          <div style={{ background: "var(--surface)", border: "1px solid rgba(0,242,234,0.3)", borderRadius: 16, padding: 28, width: 460, maxWidth: "90vw", display: "flex", flexDirection: "column", gap: 16, boxShadow: "0 8px 40px rgba(0,0,0,0.8)" }}>
+            <div style={{ display: "flex", alignItems: "flex-start", gap: 10 }}>
+              <span style={{ fontSize: 22, flexShrink: 0 }}>📢</span>
+              <div style={{ flex: 1 }}>
+                <div style={{ fontSize: 16, fontWeight: 700, color: "var(--text)", marginBottom: 4 }}>{announcement.title}</div>
+                <div style={{ fontSize: 11, color: "var(--text-dim)" }}>{new Date(announcement.createdAt).toLocaleDateString("ko-KR")}</div>
+              </div>
+            </div>
+            <div style={{ fontSize: 13, color: "var(--text-muted)", lineHeight: 1.7, whiteSpace: "pre-wrap", background: "var(--surface-2)", borderRadius: 8, padding: "12px 14px" }}>
+              {announcement.message}
+            </div>
+            <button
+              onClick={async () => {
+                const tikke = (window as unknown as TikkeWindow).tikke;
+                await tikke?.settings?.set("lastSeenAnnouncement", announcement.id).catch(() => {});
+                dismissAnn();
+              }}
+              style={{ padding: "10px 0", fontSize: 13, fontWeight: 700, borderRadius: 8, cursor: "pointer", background: "var(--primary)", border: "none", color: "#000" }}
+            >
+              확인
+            </button>
+          </div>
+        </div>
+      )}
+
       {showModal && updaterState && (
         <UpdateModal
           state={updaterState}

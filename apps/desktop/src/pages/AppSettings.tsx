@@ -13,6 +13,9 @@ type TikkeWindow = {
       push: () => Promise<{ ok: boolean; error?: string }>;
       pull: () => Promise<{ ok: boolean; error?: string; count?: number }>;
     };
+    auth?: {
+      getSession: () => Promise<{ access_token: string; user: { email?: string } } | null>;
+    };
   };
 };
 
@@ -208,6 +211,9 @@ export function AppSettings(): React.ReactElement {
         </div>
       </section>
 
+      {/* 관리자 공지 패널 — logoros11@gmail.com 전용 */}
+      <AdminAnnouncementPanel tikke={tikke} />
+
       {/* 오버레이 폰트 */}
       <section style={{ marginBottom: 28 }}>
         <h2 style={{ fontSize: 13, fontWeight: 700, color: "var(--text-muted)", marginBottom: 4, textTransform: "uppercase", letterSpacing: 0.5 }}>
@@ -292,3 +298,90 @@ const btnStyle: React.CSSProperties = {
   fontSize: 12,
   fontWeight: 600,
 };
+
+const ADMIN_EMAIL = "logoros11@gmail.com";
+const WORKER = "https://tikke-worker.tikke.workers.dev";
+
+function AdminAnnouncementPanel({ tikke }: { tikke: TikkeWindow["tikke"] }): React.ReactElement | null {
+  const [email, setEmail] = React.useState<string | null>(null);
+  const [title, setTitle] = React.useState("");
+  const [message, setMessage] = React.useState("");
+  const [status, setStatus] = React.useState<"idle" | "saving" | "deleting" | "ok" | "error">("idle");
+  const [current, setCurrent] = React.useState<{ id: string; title: string; message: string; createdAt: number } | null>(null);
+
+  React.useEffect(() => {
+    tikke?.auth?.getSession().then((s) => {
+      if (s?.user?.email) setEmail(s.user.email);
+    }).catch(() => {});
+    fetch(`${WORKER}/announcement`).then(r => r.json() as Promise<{ announcement: typeof current }>).then(d => setCurrent(d.announcement)).catch(() => {});
+  }, [tikke]);
+
+  if (email !== ADMIN_EMAIL) return null;
+
+  async function handlePost(): Promise<void> {
+    if (!title.trim() || !message.trim()) return;
+    setStatus("saving");
+    try {
+      const s = await tikke?.auth?.getSession();
+      const res = await fetch(`${WORKER}/announcement`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${s?.access_token}` },
+        body: JSON.stringify({ title: title.trim(), message: message.trim() }),
+      });
+      if (res.ok) {
+        const d = await res.json() as { announcement: typeof current };
+        setCurrent(d.announcement);
+        setTitle(""); setMessage(""); setStatus("ok");
+        setTimeout(() => setStatus("idle"), 2000);
+      } else { setStatus("error"); setTimeout(() => setStatus("idle"), 3000); }
+    } catch { setStatus("error"); setTimeout(() => setStatus("idle"), 3000); }
+  }
+
+  async function handleDelete(): Promise<void> {
+    setStatus("deleting");
+    try {
+      const s = await tikke?.auth?.getSession();
+      await fetch(`${WORKER}/announcement`, { method: "DELETE", headers: { Authorization: `Bearer ${s?.access_token}` } });
+      setCurrent(null); setStatus("ok");
+      setTimeout(() => setStatus("idle"), 2000);
+    } catch { setStatus("error"); setTimeout(() => setStatus("idle"), 3000); }
+  }
+
+  return (
+    <section style={{ marginBottom: 28 }}>
+      <h2 style={{ fontSize: 13, fontWeight: 700, color: "#FBBF24", marginBottom: 8, textTransform: "uppercase", letterSpacing: 0.5 }}>
+        📢 공지사항 관리 (관리자)
+      </h2>
+      {current && (
+        <div style={{ background: "rgba(251,191,36,0.06)", border: "1px solid rgba(251,191,36,0.2)", borderRadius: 8, padding: "10px 14px", marginBottom: 10, fontSize: 12 }}>
+          <div style={{ fontWeight: 700, color: "#FBBF24", marginBottom: 4 }}>현재 공지: {current.title}</div>
+          <div style={{ color: "var(--text-muted)", whiteSpace: "pre-wrap" }}>{current.message}</div>
+          <button onClick={() => void handleDelete()} disabled={status === "deleting"}
+            style={{ marginTop: 8, padding: "4px 10px", fontSize: 11, fontWeight: 700, background: "rgba(255,0,80,0.08)", border: "1px solid rgba(255,0,80,0.2)", borderRadius: 5, color: "var(--secondary)", cursor: "pointer" }}>
+            {status === "deleting" ? "삭제 중..." : "공지 삭제"}
+          </button>
+        </div>
+      )}
+      <div style={{ background: "var(--surface)", border: "1px solid var(--border)", borderRadius: 10, padding: 16, display: "flex", flexDirection: "column", gap: 10 }}>
+        <div>
+          <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>제목</div>
+          <input value={title} onChange={e => setTitle(e.target.value)} placeholder="공지 제목"
+            style={{ width: "100%", background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: 5, padding: "6px 10px", color: "var(--text)", fontSize: 12, outline: "none" }} />
+        </div>
+        <div>
+          <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>내용</div>
+          <textarea value={message} onChange={e => setMessage(e.target.value)} placeholder="공지 내용" rows={4}
+            style={{ width: "100%", background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: 5, padding: "6px 10px", color: "var(--text)", fontSize: 12, outline: "none", resize: "vertical" }} />
+        </div>
+        <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+          <button onClick={() => void handlePost()} disabled={!title.trim() || !message.trim() || status === "saving"}
+            style={{ padding: "7px 18px", fontSize: 12, fontWeight: 700, borderRadius: 6, cursor: "pointer", background: "rgba(251,191,36,0.15)", border: "1px solid rgba(251,191,36,0.4)", color: "#FBBF24" }}>
+            {status === "saving" ? "등록 중..." : "공지 등록"}
+          </button>
+          {status === "ok" && <span style={{ fontSize: 12, color: "#34D399", fontWeight: 600 }}>✓ 완료</span>}
+          {status === "error" && <span style={{ fontSize: 12, color: "var(--secondary)", fontWeight: 600 }}>✗ 오류</span>}
+        </div>
+      </div>
+    </section>
+  );
+}
