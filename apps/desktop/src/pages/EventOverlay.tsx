@@ -85,7 +85,6 @@ const RECOMMENDED_SIZE: Record<string, string> = {
   "gift":         "600 × 200",
   "marquee":      "1920 × 120",
   "fireworks":    "1920 × 1080",
-  "slot-machine": "700 × 500",
   "timer":        "500 × 200",
   "translation":  "1920 × 180",
   "menu-board":   "900 × 400",
@@ -139,17 +138,6 @@ const OVERLAYS: OverlayCard[] = [
           { label: "테스트 표시", color: "#ff33cc", send: { type: "top-gift", name: "테스트유저", coins: 12345, giftName: "장미", giftPictureUrl: "https://p16-webcast.tiktokcdn.com/img/maliva/webcast-va/eba3a9bb85c33e017f3648eaf88d7189~tplv-obj.webp" } },
         ],
       },
-    ],
-  },
-  {
-    id: "slot-machine",
-    name: "🎰 벌칙머신",
-    description: "선물 수신 시 랜덤 벌칙/보상 슬롯 애니메이션. 항목·확률·메시지 설정 가능.",
-    path: "/overlay/slot-machine",
-    testQuery: "?test=true",
-    tags: ["선물", "게임", "인터랙티브"],
-    testActions: [
-      { label: "스핀", color: "#FF0050", send: { type: "slotmachine" } },
     ],
   },
   {
@@ -241,15 +229,6 @@ const TAG_COLOR: Record<string, string> = {
   자막: "#34D399", 인터랙티브: "#FBBF24", 유틸: "#94A3B8",
 };
 
-// 슬롯머신 항목 파싱 ("라벨 (가중치)" 형식)
-function parseSlotItems(raw: string): Array<{ label: string; weight: number }> {
-  return raw.split("\n").map(s => s.trim()).filter(Boolean).map(line => {
-    const wMatch = line.match(/\((\d+)\)\s*$/);
-    const weight = wMatch ? parseInt(wMatch[1]) : 10;
-    const label = line.replace(/\s*\(\d+\)\s*$/, "").trim();
-    return { label, weight };
-  });
-}
 
 export function EventOverlay(): React.ReactElement {
   const [cloudUrls, setCloudUrls] = useState<Record<string, string>>({});
@@ -281,7 +260,6 @@ export function EventOverlay(): React.ReactElement {
   }, []);
 
   const ID_TO_LABEL: Record<string, string> = {
-    "slot-machine": "벌칙머신",
     "chat": "채팅", "gift": "선물", "marquee": "자막 롤",
     "fireworks": "불꽃", "translation": "번역 자막",
     "menu-board": "메뉴판", "timer": "타이머", "video": "영상",
@@ -332,15 +310,6 @@ export function EventOverlay(): React.ReactElement {
       const animFontKorean = String(config.fontAnimKorean ?? "");
       if (animFontLatin)  p.set("fontLatin",  animFontLatin);
       if (animFontKorean) p.set("fontKorean", animFontKorean);
-      const qs = p.toString();
-      return qs ? `${base}&${qs}` : base;
-    }
-    if (card.id === "slot-machine") {
-      const p = new URLSearchParams();
-      const evFontLatin  = String(config.fontEventLatin  ?? "");
-      const evFontKorean = String(config.fontEventKorean ?? "");
-      if (evFontLatin)  p.set("fontLatin",  evFontLatin);
-      if (evFontKorean) p.set("fontKorean", evFontKorean);
       const qs = p.toString();
       return qs ? `${base}&${qs}` : base;
     }
@@ -419,16 +388,6 @@ export function EventOverlay(): React.ReactElement {
       let cum = 0; let idx = 0;
       for (let i = 0; i < items.length; i++) { cum += items[i].weight; if (r < cum) { idx = i; break; } }
       return { ...(action.send as object), items: items.map(it => ({ ...it })), selectedIndex: idx, spinDuration: Number(config.rouletteSpinDuration ?? 4200) };
-    }
-    if (card.id === "slot-machine") {
-      const itemsRaw = String(config.slotMachineItems ?? "");
-      const title = String(config.slotMachineTitle ?? "");
-      const spinMs = Number(config.slotMachineSpinMs ?? 2400);
-      const extra: Record<string, unknown> = {};
-      if (itemsRaw.trim()) extra.slotItems = parseSlotItems(itemsRaw);
-      if (title.trim()) extra.title = title;
-      if (spinMs) extra.spinDurationMs = spinMs;
-      return { ...(action.send as object), ...extra };
     }
     if (card.id === "marquee") {
       const text = String(config.marqueeText ?? "테스트 자막입니다! 🎉").trim();
@@ -600,69 +559,6 @@ export function EventOverlay(): React.ReactElement {
           </>
         )}
 
-        {/* 슬롯머신 설정 */}
-        {card.id === "slot-machine" && (
-          <>
-            <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-              <label style={{ fontSize: 11, color: "var(--text-muted)" }}>제목</label>
-              <input
-                type="text"
-                value={String(config.slotMachineTitle ?? "")}
-                onChange={(e) => setConfig(prev => ({ ...prev, slotMachineTitle: e.target.value }))}
-                onBlur={(e) => void saveSetting("slotMachineTitle", e.target.value)}
-                style={baseInput}
-                placeholder="🎰 벌칙머신"
-              />
-            </div>
-            <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-              <label style={{ fontSize: 11, color: "var(--text-muted)" }}>항목 목록 (한 줄에 하나, 가중치는 뒤에 (숫자) 형식)</label>
-              <textarea
-                rows={5}
-                value={String(config.slotMachineItems ?? "😈 벌칙 1 (30)\n🔥 벌칙 2 (25)\n💀 벌칙 3 (20)\n🍀 행운 (15)\n✨ 면제 (10)")}
-                onChange={(e) => setConfig(prev => ({ ...prev, slotMachineItems: e.target.value }))}
-                onBlur={(e) => void saveSetting("slotMachineItems", e.target.value)}
-                style={{ ...baseInput, resize: "none", lineHeight: 1.6, fontFamily: "inherit" }}
-              />
-            </div>
-            <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
-              <label style={{ fontSize: 11, color: "var(--text-muted)", flexShrink: 0 }}>스핀 시간</label>
-              <input
-                type="number"
-                min={500}
-                step={200}
-                value={Number(config.slotMachineSpinMs ?? 2400)}
-                onChange={(e) => setConfig(prev => ({ ...prev, slotMachineSpinMs: Number(e.target.value) }))}
-                onBlur={(e) => void saveSetting("slotMachineSpinMs", Number(e.target.value))}
-                style={{ ...baseInput, width: 80 }}
-              />
-              <span style={{ fontSize: 11, color: "var(--text-muted)" }}>ms</span>
-              {savedKey === "slotMachineSpinMs" && <span style={{ fontSize: 11, color: "#34D399" }}>✓</span>}
-            </div>
-            {/* 이벤트 폰트 */}
-            <FontPickerSection
-              label="이벤트 텍스트 폰트"
-              latinKey="fontEventLatin" koreanKey="fontEventKorean"
-              config={config} saveSetting={saveSetting} setConfig={setConfig}
-            />
-            {/* 미리보기 적용 — 스핀 없이 항목만 갱신 */}
-            <button
-              onClick={() => {
-                const itemsRaw = String(config.slotMachineItems ?? "");
-                const title = String(config.slotMachineTitle ?? "");
-                const spinMs = Number(config.slotMachineSpinMs ?? 2400);
-                const msg: Record<string, unknown> = { type: "slotmachine-config" };
-                if (itemsRaw.trim()) msg.slotItems = parseSlotItems(itemsRaw);
-                if (title.trim()) msg.title = title;
-                msg.spinDurationMs = spinMs;
-                const cw = iframeRefs.current[card.id]?.contentWindow;
-                if (cw) cw.postMessage(msg, "*");
-              }}
-              style={{ padding: "7px 16px", fontSize: 12, fontWeight: 700, borderRadius: 6, cursor: "pointer", background: "rgba(255,0,80,0.1)", border: "1px solid rgba(255,0,80,0.3)", color: "#FF0050", alignSelf: "flex-start" }}
-            >
-              ▷ 미리보기 적용
-            </button>
-          </>
-        )}
 
         {/* 선물담기 설정 */}
         {card.id === "gift-jar" && (
@@ -881,7 +777,7 @@ export function EventOverlay(): React.ReactElement {
         )}
 
         {/* 설정 없는 오버레이 */}
-        {!dc && card.id !== "slot-machine" && card.id !== "menu-board" && card.id !== "roulette" && card.id !== "gift-jar" && (
+        {!dc && card.id !== "menu-board" && card.id !== "roulette" && card.id !== "gift-jar" && (
           <p style={{ fontSize: 12, color: "var(--text-muted)", margin: 0, lineHeight: 1.6 }}>
             {card.id === "translation" && "번역 자막 페이지에서 세부 설정을 변경할 수 있습니다."}
             {card.id === "menu-board" && "선물 브라우저 → 메뉴판 탭에서 설정합니다."}

@@ -50,7 +50,6 @@ class CloudOverlayService {
       "dB 측정기": `${base}/dbmeter?room=${key}`,
       "메뉴판":    `${base}/menu-board?room=${key}`,
       "타이머":    `${base}/timer?room=${key}`,
-      "벌칙머신":  `${base}/slot-machine?room=${key}`,
       "TOP GIFT":  `${base}/top-gift?room=${key}`,
       "TOP GIFT 카드": `${base}/top-gift-card?room=${key}`,
       "선물담기":  `${base}/gift-jar?room=${key}`,
