@@ -92,10 +92,10 @@ html,body{width:100%;height:100%;background:transparent;overflow:hidden;position
 }
 #testPanel{position:fixed;top:8px;right:8px;width:220px;background:rgba(15,15,25,0.92);border:1px solid rgba(255,255,255,0.12);border-radius:10px;padding:10px;font-family:'Segoe UI',sans-serif;font-size:12px;color:#e0e0e0;display:none;flex-direction:column;gap:6px;z-index:9999}
 #testPanel input{background:rgba(255,255,255,0.08);border:1px solid rgba(255,255,255,0.15);border-radius:6px;padding:5px 8px;color:#fff;font-size:12px;outline:none;width:100%}
-#giftResults{max-height:200px;overflow-y:auto;display:flex;flex-direction:column;gap:3px}
-.giftRow{display:flex;align-items:center;gap:6px;padding:4px 6px;border-radius:6px;cursor:pointer;transition:background 0.1s}
+#giftResults{max-height:140px;overflow-y:auto;display:flex;flex-direction:column;gap:1px}
+.giftRow{display:flex;align-items:center;gap:5px;padding:2px 6px;border-radius:5px;cursor:pointer;transition:background 0.1s}
 .giftRow:hover{background:rgba(255,255,255,0.1)}
-.giftRow img{width:28px;height:28px;object-fit:contain;flex-shrink:0}
+.giftRow img{width:20px;height:20px;object-fit:contain;flex-shrink:0}
 .giftRow .gname{flex:1;font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .giftRow .gdia{font-size:10px;color:#FBBF24;flex-shrink:0}
 #testPanel .trow{display:flex;gap:5px}
@@ -137,7 +137,7 @@ function launchFirework(profileUrl, giftUrl, nickname) {
   inAir++;
 
   const offset=(Math.random()*60-30)+'vmin';
-  const landing=(Math.floor(Math.random()*20)+55)+'vh';
+  const landing=(Math.floor(Math.random()*15)+72)+'vh';
   const dur=(Math.random()*1+2).toFixed(2)+'s';
 
   // ── 로켓 생성 ──
@@ -151,25 +151,21 @@ function launchFirework(profileUrl, giftUrl, nickname) {
   document.body.appendChild(rocket);
 
   rocket.addEventListener('animationend',function(e){
-    if(e.animationName==='rocketLaunch'){
-      rocket.style.animation=`rocketExplode 0.2s ease-out forwards`;
-
-    } else if(e.animationName==='rocketExplode'){
-      rocket.style.animation=`rocketHide 0.8s ease-out forwards`;
-      spawnExplosion(rocket, giftUrl || profileUrl, landing, offset, profileUrl);
-      spawnNickname(rocket, nickname, landing, offset);
-
-    } else if(e.animationName==='rocketHide'){
+    if(e.animationName!=='rocketLaunch') return;
+    // rAF: 브라우저가 forwards fill 완전히 렌더 후 좌표 읽기
+    requestAnimationFrame(()=>{
+      const rect=rocket.getBoundingClientRect();
+      const cx=rect.left+rect.width/2;
+      const cy=rect.top+rect.height/2;
       rocket.remove();
       inAir=Math.max(0,inAir-1);
-    }
+      spawnExplosion(cx,cy,giftUrl||profileUrl,profileUrl);
+      spawnNickname(cx,cy,nickname,profileUrl);
+    });
   });
 }
 
-function spawnExplosion(rocket, imgUrl, landing, offset, profileUrl) {
-  const rect=rocket.getBoundingClientRect();
-  const cx=rect.left+rect.width/2;
-  const cy=rect.top+rect.height/2;
+function spawnExplosion(cx, cy, imgUrl, profileUrl) {
   const count=14;
 
   for(let i=0;i<count;i++){
@@ -207,19 +203,32 @@ function spawnExplosion(rocket, imgUrl, landing, offset, profileUrl) {
   }
 }
 
-function spawnNickname(rocket, nickname, landing, offset) {
-  if(!nickname) return;
-  const rect=rocket.getBoundingClientRect();
-  const el=document.createElement('div');
-  el.className='nickname';
-  el.textContent=nickname;
+function spawnNickname(cx, cy, nickname, profileUrl) {
+  if(!nickname && !profileUrl) return;
+  const wrap=document.createElement('div');
+  wrap.className='nickname';
+  wrap.style.display='flex';
+  wrap.style.flexDirection='column';
+  wrap.style.alignItems='center';
+  wrap.style.gap='0.8vmin';
   const rot=(Math.random()*20-10).toFixed(1)+'deg';
-  el.style.setProperty('--rot',rot);
-  el.style.left=(rect.left+rect.width/2)+'px';
-  el.style.top=(rect.top+rect.height/2)+'px';
-  el.style.transform='translateX(-50%) translateY(-50%)';
-  document.body.appendChild(el);
-  el.addEventListener('animationend',e=>{if(e.animationName==='nickHide')el.remove();});
+  wrap.style.setProperty('--rot',rot);
+  wrap.style.left=cx+'px';
+  wrap.style.top=cy+'px';
+  wrap.style.transform='translateX(-50%) translateY(-50%)';
+  if(profileUrl){
+    const img=document.createElement('img');
+    img.src=profileUrl;
+    img.style.cssText='width:10vmin;height:10vmin;border-radius:50%;border:0.4vmin solid rgba(255,255,255,0.9);object-fit:cover;flex-shrink:0';
+    wrap.appendChild(img);
+  }
+  if(nickname){
+    const txt=document.createElement('span');
+    txt.textContent=nickname;
+    wrap.appendChild(txt);
+  }
+  document.body.appendChild(wrap);
+  wrap.addEventListener('animationend',e=>{if(e.animationName==='nickHide')wrap.remove();});
 }
 
 // ── 이벤트 처리 ──
