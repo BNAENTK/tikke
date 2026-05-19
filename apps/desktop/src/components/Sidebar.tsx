@@ -107,18 +107,17 @@ export function Sidebar({ current, onNavigate, hasUpdate }: SidebarProps): React
             width: 28,
             height: 28,
             borderRadius: 7,
-            background: "linear-gradient(135deg, var(--primary) 0%, #0080ff 100%)",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            fontSize: 14,
-            color: "#000",
-            fontWeight: 800,
+            background: "radial-gradient(120% 80% at 0% 0%, rgba(0,229,255,0.25) 0%, transparent 60%), radial-gradient(120% 80% at 100% 100%, rgba(255,45,135,0.25) 0%, transparent 60%), #07070f",
+            position: "relative",
+            overflow: "hidden",
             flexShrink: 0,
-            boxShadow: "0 0 14px rgba(0,242,234,0.3)",
+            boxShadow: "0 0 0 1px rgba(255,255,255,0.08) inset, 0 4px 16px -6px rgba(0,229,255,0.5), 0 4px 16px -6px rgba(255,45,135,0.5)",
           }}
         >
-          T
+          {/* 다이아몬드 */}
+          <div style={{ position: "absolute", inset: 4, background: "linear-gradient(135deg, #00E5FF 0%, #7C3AED 50%, #FF2D87 100%)", clipPath: "polygon(50% 0%, 100% 50%, 50% 100%, 0% 50%)" }} />
+          {/* 글린트 */}
+          <div style={{ position: "absolute", inset: 4, background: "linear-gradient(180deg, rgba(255,255,255,0.85) 0%, rgba(255,255,255,0.15) 38%, transparent 50%)", clipPath: "polygon(50% 0%, 100% 50%, 50% 100%, 0% 50%)", mixBlendMode: "overlay" }} />
         </div>
         <span
           style={{
@@ -188,16 +187,16 @@ function NavButton({ item, active, onClick, badge }: NavButtonProps): React.Reac
         display: "flex",
         alignItems: "center",
         gap: 9,
-        padding: "8px 14px",
+        padding: "7px 14px",
         margin: "1px 8px",
         background: active
-          ? "var(--primary-dim)"
+          ? "linear-gradient(90deg, rgba(0,229,255,0.09) 0%, rgba(124,58,237,0.05) 100%)"
           : hovered
           ? "rgba(255,255,255,0.03)"
           : "transparent",
         border: "none",
         borderRadius: "var(--radius-sm)",
-        color: active ? "var(--primary)" : hovered ? "var(--text)" : "var(--text-muted)",
+        color: active ? "#00E5FF" : hovered ? "var(--text)" : "var(--text-muted)",
         cursor: "pointer",
         textAlign: "left",
         fontSize: 13,
@@ -205,7 +204,7 @@ function NavButton({ item, active, onClick, badge }: NavButtonProps): React.Reac
         transition: "all var(--transition)",
         width: "calc(100% - 16px)",
         position: "relative",
-        boxShadow: active ? "inset 0 0 0 1px rgba(0,242,234,0.15)" : "none",
+        boxShadow: active ? "inset 0 0 0 1px rgba(0,229,255,0.12)" : "none",
       }}
     >
       {active && (
@@ -217,19 +216,20 @@ function NavButton({ item, active, onClick, badge }: NavButtonProps): React.Reac
             transform: "translateY(-50%)",
             width: 3,
             height: "60%",
-            background: "var(--primary)",
+            background: "linear-gradient(180deg, #00E5FF 0%, #7C3AED 100%)",
             borderRadius: "0 3px 3px 0",
-            boxShadow: "0 0 8px var(--primary-glow)",
+            boxShadow: "0 0 8px rgba(0,229,255,0.5)",
           }}
         />
       )}
       <span
+        className={active ? "nav-icon-active" : hovered ? "nav-icon-hover" : "nav-icon-idle"}
         style={{
           fontSize: 14,
           width: 18,
           textAlign: "center",
           flexShrink: 0,
-          opacity: active ? 1 : 0.7,
+          opacity: active ? 1 : hovered ? 0.9 : 0.65,
         }}
       >
         {item.icon}

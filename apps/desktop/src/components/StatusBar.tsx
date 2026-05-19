@@ -108,14 +108,15 @@ export function StatusBar({ status, username, onSignOut }: StatusBarProps): Reac
               width: 20,
               height: 20,
               borderRadius: "50%",
-              background: "linear-gradient(135deg, var(--primary) 0%, #0080ff 100%)",
+              background: "linear-gradient(135deg, #00E5FF 0%, #7C3AED 50%, #FF2D87 100%)",
               display: "flex",
               alignItems: "center",
               justifyContent: "center",
               fontSize: 10,
               fontWeight: 800,
-              color: "#000",
+              color: "#fff",
               flexShrink: 0,
+              boxShadow: "0 0 8px rgba(0,229,255,0.3)",
             }}
           >
             {(username[0] ?? "?").toUpperCase()}

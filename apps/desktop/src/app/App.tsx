@@ -58,10 +58,13 @@ function UpdateModal({ state, onDownload, onInstall, onDismiss }: {
         <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
           <div style={{
             width: 40, height: 40, borderRadius: 10, flexShrink: 0,
-            background: "linear-gradient(135deg, var(--primary) 0%, #0080ff 100%)",
-            display: "flex", alignItems: "center", justifyContent: "center",
-            fontSize: 20, fontWeight: 900, color: "#000",
-          }}>T</div>
+            background: "radial-gradient(120% 80% at 0% 0%, rgba(0,229,255,0.25) 0%, transparent 60%), radial-gradient(120% 80% at 100% 100%, rgba(255,45,135,0.25) 0%, transparent 60%), #07070f",
+            position: "relative", overflow: "hidden",
+            boxShadow: "0 0 0 1px rgba(255,255,255,0.08) inset, 0 4px 20px -4px rgba(0,229,255,0.4), 0 4px 20px -4px rgba(255,45,135,0.4)",
+          }}>
+            <div style={{ position:"absolute", inset:6, background:"linear-gradient(135deg,#00E5FF 0%,#7C3AED 50%,#FF2D87 100%)", clipPath:"polygon(50% 0%,100% 50%,50% 100%,0% 50%)" }} />
+            <div style={{ position:"absolute", inset:6, background:"linear-gradient(180deg,rgba(255,255,255,0.85) 0%,rgba(255,255,255,0.15) 38%,transparent 50%)", clipPath:"polygon(50% 0%,100% 50%,50% 100%,0% 50%)", mixBlendMode:"overlay" }} />
+          </div>
           <div>
             <div style={{ fontWeight: 800, fontSize: 15 }}>
               {state.status === "checking" ? "업데이트 확인 중..." : "새 업데이트 가능"}
@@ -356,20 +359,14 @@ export function App(): React.ReactElement {
       >
         <div
           style={{
-            width: 52,
-            height: 52,
-            borderRadius: 13,
-            background: "linear-gradient(135deg, var(--primary) 0%, #0080ff 100%)",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            fontSize: 26,
-            fontWeight: 900,
-            color: "#000",
-            boxShadow: "0 0 32px rgba(0,242,234,0.35)",
+            width: 52, height: 52, borderRadius: 13,
+            background: "radial-gradient(120% 80% at 0% 0%, rgba(0,229,255,0.25) 0%, transparent 60%), radial-gradient(120% 80% at 100% 100%, rgba(255,45,135,0.25) 0%, transparent 60%), #07070f",
+            position: "relative", overflow: "hidden",
+            boxShadow: "0 0 0 1px rgba(255,255,255,0.08) inset, 0 0 40px rgba(0,229,255,0.3), 0 0 40px rgba(255,45,135,0.2)",
           }}
         >
-          T
+          <div style={{ position:"absolute", inset:8, background:"linear-gradient(135deg,#00E5FF 0%,#7C3AED 50%,#FF2D87 100%)", clipPath:"polygon(50% 0%,100% 50%,50% 100%,0% 50%)" }} />
+          <div style={{ position:"absolute", inset:8, background:"linear-gradient(180deg,rgba(255,255,255,0.85) 0%,rgba(255,255,255,0.15) 38%,transparent 50%)", clipPath:"polygon(50% 0%,100% 50%,50% 100%,0% 50%)", mixBlendMode:"overlay" }} />
         </div>
         <span
           style={{
