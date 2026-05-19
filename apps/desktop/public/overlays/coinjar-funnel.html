@@ -36,15 +36,9 @@ html,body{background:transparent;overflow:hidden;width:100%;height:100%}
 }
 #layer-canvas{position:fixed;inset:0;z-index:1;width:100vw;height:100vh;overflow:hidden}
 #layer-canvas canvas{display:block;width:100%!important;height:100%!important}
-#layer-fg{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none;flex-direction:column;z-index:2}
-#fg-funnel-wrap{position:relative;transform-origin:center center;display:flex;flex-direction:column;align-items:center}
-.funnel-rim-fg{
-  width:570px;height:14px;
-  background:linear-gradient(90deg,rgba(100,180,255,0.5),rgba(180,220,255,0.8) 50%,rgba(100,180,255,0.5));
-  border-radius:4px;
-  box-shadow:0 0 10px rgba(120,180,255,0.4);
-}
-#coin-counter{margin-top:240px;display:flex;flex-direction:column;align-items:center;gap:8px;color:white}
+#layer-fg{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none;z-index:2}
+#fg-funnel-wrap{position:relative;display:flex;flex-direction:column;align-items:center;transform-origin:center center}
+#coin-counter{display:flex;flex-direction:column;align-items:center;gap:8px;color:white}
 #coin-badge{background:#081525CC;padding:6px 12px;border-radius:20px;display:flex;align-items:center;gap:8px;color:#80cfff;font-weight:700;font-family:'Exo 2','Segoe UI',sans-serif;font-size:16px;border:1px solid rgba(80,160,255,0.45)}
 #coin-badge img{width:20px;height:20px;filter:hue-rotate(195deg) saturate(2) brightness(1.3)}
 </style>
@@ -62,7 +56,6 @@ html,body{background:transparent;overflow:hidden;width:100%;height:100%}
 
 <div id="layer-fg">
   <div id="fg-funnel-wrap">
-    <div class="funnel-rim-fg"></div>
     <div id="coin-counter">
       <div id="coin-badge">
         <img src="https://assets.tikfinity.com/widget/coin-match/images/coin.png" alt="">
@@ -79,34 +72,39 @@ const params=new URLSearchParams(location.search);
 const room=params.get('room')||'';
 const jarScale=parseFloat(params.get('scale')||'1');
 const isTest=params.get('test')==='1';
-if(jarScale!==1){document.getElementById('funnel-wrap').style.transform=`scale(${jarScale})`;document.getElementById('fg-funnel-wrap').style.transform=`scale(${jarScale})`;}
+if(jarScale!==1){document.getElementById('funnel-wrap').style.transform=`scale(${jarScale})`;}
+// 카운터: 뷰포트 중심 → 튜브 하단까지 오프셋 (257px) + 여백
+document.getElementById('coin-counter').style.marginTop=Math.round(270*jarScale)+'px';
 let engine,render,runner,outerWalls=[],containerWalls=[],totalCoins=0;
 function cx(){return window.innerWidth/2}
 function cy(){return window.innerHeight/2}
 function staticOpts(){return{isStatic:true,render:{fillStyle:'transparent'}}}
 
 // 깔때기 물리: 위 넓음(±270), 아래 좁음(±46), 튜브 220px
+// CSS 레이아웃: rim(14) + funnel-top(280) + funnel-tube(220) = 514px, 뷰포트 중심 정렬
+// → fTop = cy - (514/2 - 14)*sc = cy - 243*sc
 function createFunnelWalls(x,y,sc){
   const s=()=>staticOpts();
   const fTopHW=270*sc,fBotHW=46*sc,fH=280*sc,tubeH=220*sc,wt=18*sc;
-  const fTop=y-30*sc,fBot=y+fH-30*sc,tubeBot=fBot+tubeH;
-  // 깔때기 벽 각도: atan2(fH, fTopHW-fBotHW)
+  const fTop=y-243*sc,fBot=fTop+fH,tubeBot=fBot+tubeH;
   const dx=fTopHW-fBotHW,dy=fH;
   const len=Math.sqrt(dx*dx+dy*dy);
-  const angle=Math.atan2(dy,dx);
+  // wallAngle: local y축이 (dx,dy) 방향을 가리키도록
+  // left벽: (dx,dy)=(224,280), right벽: (-224,280)
+  const wallAngle=Math.atan2(dx,dy);  // atan2(224,280) ≈ 0.676 rad
   const midX_L=x-(fTopHW+fBotHW)/2,midX_R=x+(fTopHW+fBotHW)/2;
   const midY=fTop+fH/2;
   return[
-    Bodies.rectangle(midX_L,midY,wt,len,{...s(),angle:angle}),  // 왼쪽 깔때기 벽
-    Bodies.rectangle(midX_R,midY,wt,len,{...s(),angle:-angle}), // 오른쪽 깔때기 벽
-    Bodies.rectangle(x-fBotHW-wt/2,fBot+tubeH/2,wt,tubeH,s()), // 튜브 왼쪽
-    Bodies.rectangle(x+fBotHW+wt/2,fBot+tubeH/2,wt,tubeH,s()), // 튜브 오른쪽
-    Bodies.rectangle(x,tubeBot+wt/2,fBotHW*2+wt,wt,s()),        // 바닥
+    Bodies.rectangle(midX_L,midY,wt,len,{...s(),angle:-wallAngle}), // 왼쪽 깔때기 벽
+    Bodies.rectangle(midX_R,midY,wt,len,{...s(),angle:+wallAngle}), // 오른쪽 깔때기 벽
+    Bodies.rectangle(x-fBotHW-wt/2,fBot+tubeH/2,wt,tubeH,s()),      // 튜브 왼쪽
+    Bodies.rectangle(x+fBotHW+wt/2,fBot+tubeH/2,wt,tubeH,s()),      // 튜브 오른쪽
+    Bodies.rectangle(x,tubeBot+wt/2,fBotHW*2+wt*2,wt,s()),          // 바닥
   ]
 }
-function floorY(sc){return cy()+(280+220)*sc-30*sc+18*sc}
+function floorY(sc){return cy()+257*sc+25}
 function createOuterWalls(w,h,sc){const o=staticOpts(),fy=floorY(sc)+25;return[Bodies.rectangle(w/2,fy,w*2,50,o),Bodies.rectangle(-25,h/2,50,h*2,o),Bodies.rectangle(w+25,h/2,50,h*2,o)]}
-function spawnArea(x,y,sc){const hw=260*sc;return{left:x-hw,right:x+hw,top:y-320*sc}}
+function spawnArea(x,y,sc){const hw=255*sc;return{left:x-hw,right:x+hw,top:y-310*sc}}
 // 코인 크기 제한: 깔때기 출구(46px) 통과 가능한 크기
 function coinRadius(d,sc){const S=(d-1)/99999,I=Math.pow(S,0.6);const r=11+89*Math.tanh(I*8);return Math.min(r,36)*sc}
 const imgCache=new Map();
