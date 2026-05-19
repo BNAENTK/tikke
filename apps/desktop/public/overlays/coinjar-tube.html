@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8"/>
+<title>Tikke Coin Jar — 시험관</title>
+<link href="https://fonts.googleapis.com/css2?family=Exo+2:wght@400;500;700&display=swap" rel="stylesheet"/>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{background:transparent;overflow:hidden;width:100%;height:100%}
+#layer-bg{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none;z-index:0}
+#tube-wrap{position:relative;transform-origin:center center}
+/* 시험관 CSS 드로잉 */
+.tube-body{
+  width:90px;height:520px;
+  border:2.5px solid rgba(180,220,255,0.65);
+  border-top:none;
+  border-radius:0 0 45px 45px;
+  background:linear-gradient(90deg,rgba(180,220,255,0.1) 0%,rgba(255,255,255,0.04) 40%,rgba(180,220,255,0.08) 100%);
+  box-shadow:inset 4px 0 10px rgba(255,255,255,0.14),inset -2px 0 6px rgba(100,180,255,0.1),0 0 25px rgba(100,180,255,0.2);
+}
+.tube-rim{
+  width:110px;height:16px;
+  border:2.5px solid rgba(180,220,255,0.65);
+  border-radius:6px 6px 0 0;
+  background:linear-gradient(180deg,rgba(200,230,255,0.15),rgba(180,220,255,0.06));
+  margin-left:-10px;
+  box-shadow:0 0 10px rgba(100,180,255,0.3);
+}
+.tube-shine{
+  position:absolute;top:10px;left:8px;width:8px;height:240px;
+  background:linear-gradient(180deg,rgba(255,255,255,0.4),transparent);
+  border-radius:4px;pointer-events:none;
+}
+#layer-canvas{position:fixed;inset:0;z-index:1;width:100vw;height:100vh;overflow:hidden}
+#layer-canvas canvas{display:block;width:100%!important;height:100%!important}
+#layer-fg{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none;flex-direction:column;z-index:2}
+#fg-tube-wrap{position:relative;transform-origin:center center;display:flex;flex-direction:column;align-items:center}
+.tube-front{
+  width:90px;height:520px;
+  border:2.5px solid rgba(180,220,255,0.35);
+  border-top:none;
+  border-radius:0 0 45px 45px;
+  background:transparent;
+  pointer-events:none;
+}
+.tube-rim-front{
+  width:110px;height:16px;
+  border:2.5px solid rgba(180,220,255,0.4);
+  border-radius:6px 6px 0 0;
+  background:rgba(180,220,255,0.1);
+  margin-left:-10px;
+}
+#coin-counter{margin-top:16px;display:flex;flex-direction:column;align-items:center;gap:8px;color:white}
+#coin-badge{background:#0a1520CC;padding:6px 12px;border-radius:20px;display:flex;align-items:center;gap:8px;color:#80cfff;font-weight:700;font-family:'Exo 2','Segoe UI',sans-serif;font-size:16px;border:1px solid rgba(100,180,255,0.4)}
+#coin-badge img{width:20px;height:20px;filter:hue-rotate(195deg) saturate(2) brightness(1.3)}
+</style>
+</head>
+<body>
+<!-- Layer 0: 시험관 배경 (유리관 뒤쪽) -->
+<div id="layer-bg">
+  <div id="tube-wrap">
+    <div class="tube-rim"></div>
+    <div class="tube-body"><div class="tube-shine"></div></div>
+  </div>
+</div>
+
+<!-- Layer 1: 물리 캔버스 -->
+<div id="layer-canvas"></div>
+
+<!-- Layer 2: 시험관 앞쪽 (코인 위에 겹침) + 카운터 -->
+<div id="layer-fg">
+  <div id="fg-tube-wrap">
+    <div class="tube-rim-front"></div>
+    <div class="tube-front"></div>
+    <div id="coin-counter">
+      <div id="coin-badge">
+        <img src="https://assets.tikfinity.com/widget/coin-match/images/coin.png" alt="">
+        <span id="coin-count">0</span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/matter-js/0.19.0/matter.min.js"></script>
+<script>
+const { Engine, Render, Runner, Bodies, World } = Matter;
+// 시험관 치수 (물리)
+const TUBE_W=84, TUBE_H=500, WALL_T=10;
+const params=new URLSearchParams(location.search);
+const room=params.get('room')||'';
+const jarScale=parseFloat(params.get('scale')||'1');
+const isTest=params.get('test')==='1';
+if(jarScale!==1){document.getElementById('tube-wrap').style.transform=`scale(${jarScale})`;document.getElementById('fg-tube-wrap').style.transform=`scale(${jarScale})`;}
+let engine,render,runner,outerWalls=[],tubeWalls=[],totalCoins=0;
+function cx(){return window.innerWidth/2}
+function cy(){return window.innerHeight/2}
+function staticOpts(){return{isStatic:true,render:{fillStyle:'transparent'}}}
+function tubeFloorY(sc){return cy()+TUBE_H/2*sc+10*sc}
+function createOuterWalls(w,h,sc){const o=staticOpts(),fy=tubeFloorY(sc)+25;return[Bodies.rectangle(w/2,fy,w*2,50,o),Bodies.rectangle(-25,h/2,50,h*2,o),Bodies.rectangle(w+25,h/2,50,h*2,o)]}
+function createTubeWalls(x,y,sc){const s=staticOpts,hw=TUBE_W/2*sc,h=TUBE_H*sc,wt=WALL_T*sc;return[
+  Bodies.rectangle(x-hw,y,wt,h*2.2,s()),  // 왼쪽 벽
+  Bodies.rectangle(x+hw,y,wt,h*2.2,s()),  // 오른쪽 벽
+  Bodies.rectangle(x,y+h/2+5*sc,TUBE_W*sc,wt*2,s()),  // 바닥
+]}
+function spawnArea(x,y,sc){const hw=TUBE_W/2*sc;return{left:x-hw+6*sc,right:x+hw-6*sc,top:y-TUBE_H/2*sc-100*sc}}
+// 시험관에 맞게 코인 크기 제한
+function coinRadius(d,sc){const S=(d-1)/99999,I=Math.pow(S,0.6);const r=11+89*Math.tanh(I*8);return Math.min(r,TUBE_W/2-4)*sc}
+const imgCache=new Map();
+function preloadImg(src){if(imgCache.has(src))return Promise.resolve(imgCache.get(src));return new Promise((r,j)=>{const i=new Image();i.src=src;i.onload=()=>{const d={w:i.naturalWidth};imgCache.set(src,d);r(d)};i.onerror=j})}
+function spawnCoin(tex,diamonds){const x=cx(),y=cy(),radius=coinRadius(diamonds,jarScale),area=spawnArea(x,y,jarScale);const sx=area.left+radius+Math.random()*Math.max(0,area.right-area.left-radius*2),sy=area.top-radius;
+  const body=Bodies.circle(sx,sy,radius,{restitution:0.15,friction:0.3,frictionStatic:1,density:0.002,sleepThreshold:45,render:{sprite:{texture:tex,xScale:1,yScale:1}}});
+  preloadImg(tex).then(({w})=>{const sc=radius*2.5/w;body.render.sprite.xScale=sc;body.render.sprite.yScale=sc}).catch(()=>{});
+  World.add(engine.world,body)}
+function initPhysics(){const w=window.innerWidth,h=window.innerHeight;
+  engine=Engine.create({gravity:{x:0,y:1,scale:0.001},enableSleeping:true});
+  render=Render.create({element:document.getElementById('layer-canvas'),engine,options:{width:w,height:h,background:'transparent',wireframes:false,showSleeping:false}});
+  runner=Runner.create();Runner.run(runner,engine);Render.run(render);render.canvas.style.background='transparent';
+  outerWalls=createOuterWalls(w,h,jarScale);tubeWalls=createTubeWalls(cx(),cy(),jarScale);World.add(engine.world,[...outerWalls,...tubeWalls])}
+function resetJar(){World.remove(engine.world,engine.world.bodies.filter(b=>!b.isStatic));totalCoins=0;document.getElementById('coin-count').textContent='0'}
+function handleResize(){const w=window.innerWidth,h=window.innerHeight;render.canvas.width=w;render.canvas.height=h;render.options.width=w;render.options.height=h;World.remove(engine.world,outerWalls);World.remove(engine.world,tubeWalls);outerWalls=createOuterWalls(w,h,jarScale);tubeWalls=createTubeWalls(cx(),cy(),jarScale);World.add(engine.world,[...outerWalls,...tubeWalls])}
+const giftQueue=[];let processing=false;
+function enqueueGift(ev){giftQueue.push(ev);if(!processing)processQueue()}
+function processQueue(){if(!giftQueue.length){processing=false;return}processing=true;const ev=giftQueue.shift();const diamonds=(ev.diamondCount||ev.value||1)*(ev.repeatCount||1),texture=ev.giftPictureUrl||'https://assets.tikfinity.com/widget/coin-match/images/coin.png',count=Math.min(ev.repeatCount||1,30);
+  for(let i=0;i<count;i++)setTimeout(()=>spawnCoin(texture,diamonds),i*100);
+  totalCoins+=diamonds;document.getElementById('coin-count').textContent=totalCoins.toLocaleString();setTimeout(processQueue,count*100+200)}
+function handleEvent(ev){if(!ev||!ev.type)return;if(ev.type==='reset'){resetJar();return}if(ev.type==='gift')enqueueGift(ev)}
+const WORKER='wss://api.tikke.kr';let ws,pingTimer;
+function connect(){if(!room)return;ws=new WebSocket(`${WORKER}/overlay/rooms/${room}/ws`);ws.onopen=()=>{clearInterval(pingTimer);pingTimer=setInterval(()=>{if(ws.readyState===1)ws.send('{"type":"ping"}')},25000)};ws.onmessage=e=>{try{const d=JSON.parse(e.data);if(d.type==='events')d.events.forEach(handleEvent);else handleEvent(d)}catch{}};ws.onclose=()=>{clearInterval(pingTimer);setTimeout(connect,3000)};ws.onerror=()=>ws.close()}
+window.addEventListener('message',e=>{try{const m=typeof e.data==='string'?JSON.parse(e.data):e.data;handleEvent(m)}catch{}});
+if(isTest){const D=[{giftPictureUrl:'https://p19-webcast.tiktokcdn.com/img/maliva/webcast-va/eba3a9bb85c33e017f3648eaf88d7189~tplv-obj.png',diamondCount:1,repeatCount:10,giftName:'Rose'}];[1500].forEach((t,i)=>setTimeout(()=>handleEvent({type:'gift',...D[i],user:{nickname:'Demo'}}),t))}
+window.addEventListener('resize',handleResize);initPhysics();connect();
+</script>
+</body>
+</html>
