@@ -9,18 +9,28 @@
 html,body{background:transparent;overflow:hidden;width:100%;height:100%}
 #layer-bg{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none;z-index:0}
 #bg-wrap{position:relative;transform-origin:center center}
-#jar-top-bg{position:absolute;left:50%;transform:translateX(-50%);top:45px;width:auto;height:auto;filter:hue-rotate(260deg) saturate(3) brightness(0.9) drop-shadow(0 0 18px #ff00ff)}
+#jar-top-bg{position:absolute;left:50%;transform:translateX(-50%);top:45px;width:auto;height:auto}
 #jar-top-size{visibility:hidden;width:auto;height:auto}
-#jar-bottom{position:absolute;left:50%;transform:translateX(-50%);bottom:63px;width:auto;height:auto;filter:hue-rotate(260deg) saturate(3) brightness(0.9) drop-shadow(0 0 18px #ff00ff)}
+#jar-bottom{position:absolute;left:50%;transform:translateX(-50%);bottom:63px;width:auto;height:auto}
 #layer-canvas{position:fixed;inset:0;z-index:1;width:100vw;height:100vh;overflow:hidden}
 #layer-canvas canvas{display:block;width:100%!important;height:100%!important}
 #layer-fg{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none;flex-direction:column;z-index:2}
 #fg-wrap{position:relative;display:flex;flex-direction:column;align-items:center;transform-origin:center center}
-#jar-top{width:auto;height:auto;filter:hue-rotate(260deg) saturate(3) brightness(0.9) drop-shadow(0 0 20px #ff00ff) drop-shadow(0 0 40px rgba(255,0,255,0.5))}
+#jar-top{width:auto;height:auto}
 #coin-counter{position:absolute;top:470px;display:flex;flex-direction:column;align-items:center;gap:8px;color:white}
-@keyframes neonPulse{0%,100%{box-shadow:0 0 10px #00f2ea,0 0 25px #00f2ea,0 0 50px rgba(0,242,234,0.4)}50%{box-shadow:0 0 15px #ff00ff,0 0 35px #ff00ff,0 0 70px rgba(255,0,255,0.5)}}
-#coin-badge{background:#0a0015CC;padding:6px 12px;border-radius:20px;display:flex;align-items:center;gap:8px;color:#00f2ea;font-weight:700;font-family:'Exo 2','Segoe UI',sans-serif;font-size:16px;border:1px solid rgba(0,242,234,0.5);animation:neonPulse 2s ease-in-out infinite}
-#coin-badge img{width:20px;height:20px;filter:hue-rotate(170deg) saturate(3) brightness(1.5)}
+@keyframes neonPulse{
+  0%,100%{box-shadow:var(--np-a)}
+  50%    {box-shadow:var(--np-b)}
+}
+#coin-badge{
+  background:#0a0015CC;padding:6px 12px;border-radius:20px;
+  display:flex;align-items:center;gap:8px;
+  font-weight:700;font-family:'Exo 2','Segoe UI',sans-serif;font-size:16px;
+  border:1px solid var(--neon-border);
+  color:var(--neon-text);
+  animation:neonPulse 2s ease-in-out infinite;
+}
+#coin-badge img{width:20px;height:20px}
 </style>
 </head>
 <body>
@@ -46,12 +56,57 @@ html,body{background:transparent;overflow:hidden;width:100%;height:100%}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/matter-js/0.19.0/matter.min.js"></script>
 <script>
 const { Engine, Render, Runner, Bodies, World } = Matter;
+
+// ── 네온 색상 프리셋 ─────────────────────────────────────────────────────────
+const NEON_PRESETS = {
+  purple: { hue: 260, glow: '#ff00ff', text: '#00f2ea', border: 'rgba(0,242,234,0.5)',
+            npA: '0 0 10px #00f2ea, 0 0 25px #00f2ea, 0 0 50px rgba(0,242,234,0.4)',
+            npB: '0 0 15px #ff00ff, 0 0 35px #ff00ff, 0 0 70px rgba(255,0,255,0.5)' },
+  cyan:   { hue: 170, glow: '#00ffff', text: '#00ffff', border: 'rgba(0,255,255,0.5)',
+            npA: '0 0 10px #00ffff, 0 0 25px #00ffff, 0 0 50px rgba(0,255,255,0.4)',
+            npB: '0 0 18px #00ffff, 0 0 40px #00e5ff, 0 0 80px rgba(0,229,255,0.5)' },
+  green:  { hue: 100, glow: '#00ff88', text: '#00ff88', border: 'rgba(0,255,136,0.5)',
+            npA: '0 0 10px #00ff88, 0 0 25px #00ff88, 0 0 50px rgba(0,255,136,0.4)',
+            npB: '0 0 18px #00ff88, 0 0 40px #00ffaa, 0 0 80px rgba(0,255,136,0.6)' },
+  gold:   { hue: 40,  glow: '#ffcc00', text: '#ffcc00', border: 'rgba(255,204,0,0.5)',
+            npA: '0 0 10px #ffcc00, 0 0 25px #ffaa00, 0 0 50px rgba(255,204,0,0.4)',
+            npB: '0 0 18px #ffdd00, 0 0 40px #ff8800, 0 0 80px rgba(255,204,0,0.5)' },
+  red:    { hue: 330, glow: '#ff2d87', text: '#ff2d87', border: 'rgba(255,45,135,0.5)',
+            npA: '0 0 10px #ff2d87, 0 0 25px #ff2d87, 0 0 50px rgba(255,45,135,0.4)',
+            npB: '0 0 18px #ff0055, 0 0 40px #ff2d87, 0 0 80px rgba(255,0,80,0.5)' },
+};
+
+const params   = new URLSearchParams(location.search);
+const room     = params.get('room') || '';
+const jarScale = parseFloat(params.get('scale') || '1');
+const isTest   = params.get('test') === '1';
+const colorKey = params.get('color') || 'purple';
+const neon     = NEON_PRESETS[colorKey] || NEON_PRESETS.purple;
+
+// CSS 변수 적용
+const root = document.documentElement;
+root.style.setProperty('--neon-text',   neon.text);
+root.style.setProperty('--neon-border', neon.border);
+root.style.setProperty('--np-a', neon.npA);
+root.style.setProperty('--np-b', neon.npB);
+
+// 항아리 이미지에 네온 필터 적용
+const jarFilter = `hue-rotate(${neon.hue}deg) saturate(3) brightness(0.9) drop-shadow(0 0 18px ${neon.glow})`;
+const jarFilterFg = `hue-rotate(${neon.hue}deg) saturate(3) brightness(0.9) drop-shadow(0 0 20px ${neon.glow}) drop-shadow(0 0 40px ${neon.glow}88)`;
+document.getElementById('jar-top-bg').style.filter = jarFilter;
+document.getElementById('jar-bottom').style.filter  = jarFilter;
+document.getElementById('jar-top').style.filter     = jarFilterFg;
+document.getElementById('coin-badge').querySelector('img').style.filter =
+  `hue-rotate(${neon.hue}deg) saturate(3) brightness(1.5)`;
+
+// scale 적용
+if(jarScale!==1){
+  document.getElementById('bg-wrap').style.transform=`scale(${jarScale})`;
+  document.getElementById('fg-wrap').style.transform=`scale(${jarScale})`;
+}
+
+// ── 물리 ────────────────────────────────────────────────────────────────────
 const JAR_W=290,JAR_H=320,JAR_NECK=30,WALL_T=20;
-const params=new URLSearchParams(location.search);
-const room=params.get('room')||'';
-const jarScale=parseFloat(params.get('scale')||'1');
-const isTest=params.get('test')==='1';
-if(jarScale!==1){document.getElementById('bg-wrap').style.transform=`scale(${jarScale})`;document.getElementById('fg-wrap').style.transform=`scale(${jarScale})`;}
 let engine,render,runner,outerWalls=[],jarWalls=[],totalCoins=0;
 function cx(){return window.innerWidth/2}
 function cy(){return window.innerHeight/2}

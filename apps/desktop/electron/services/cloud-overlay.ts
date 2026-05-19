@@ -55,7 +55,7 @@ class CloudOverlayService {
       "벌칙 머신": `${base}/roulette?room=${key}`,
       "코인 항아리":  `${base}/coinjar?room=${key}`,
       "탄성 항아리":  `${base}/coinjar-bounce?room=${key}`,
-      "네온 항아리":  `${base}/coinjar-neon?room=${key}`,
+      "네온 항아리":   `${base}/coinjar-neon?room=${key}`,
       "루프 항아리":  `${base}/coinjar-loop?room=${key}`,
       "폭발 항아리":  `${base}/coinjar-explode?room=${key}`,
       "시험관":       `${base}/coinjar-tube?room=${key}`,

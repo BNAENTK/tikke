@@ -99,14 +99,14 @@ const RECOMMENDED_SIZE: Record<string, string> = {
   "coinjar-loop":    "1920 × 1080",
   "coinjar-explode": "1920 × 1080",
   "coinjar-tube":    "1920 × 1080",
-  "coinjar-funnel":  "1920 × 1080",
+  "coinjar-funnel":      "1920 × 1080",
 };
 
 const OVERLAYS: OverlayCard[] = [
   {
     id: "coinjar",
     name: "🪣 코인 항아리",
-    description: "선물 수신 시 선물 이미지가 물리 엔진으로 컨테이너 안에 쌓이는 오버레이. 9가지 스타일 선택 가능.",
+    description: "선물 수신 시 선물 이미지가 물리 엔진으로 컨테이너 안에 쌓이는 오버레이.",
     path: "/overlay/coinjar",
     testQuery: "?scale=0.38&test=1",
     tags: ["선물", "효과"],
@@ -117,7 +117,7 @@ const OVERLAYS: OverlayCard[] = [
     variants: [
       { id: "coinjar",         label: "🪣 기본 항아리",  path: "/overlay/coinjar",         testQuery: "?scale=0.38&test=1", testActions: [{ label: "Rose ×10", color: "#FFDD31", send: { type: "gift", giftPictureUrl: "https://p19-webcast.tiktokcdn.com/img/maliva/webcast-va/eba3a9bb85c33e017f3648eaf88d7189~tplv-obj.png", diamondCount: 1, repeatCount: 10, giftName: "Rose", user: { nickname: "테스터" } } }, { label: "초기화", color: "#94A3B8", send: { type: "reset" } }] },
       { id: "coinjar-bounce",  label: "🎾 탄성",         path: "/overlay/coinjar-bounce",  testQuery: "?scale=0.38&test=1", testActions: [{ label: "Rose ×10", color: "#00FF88", send: { type: "gift", giftPictureUrl: "https://p19-webcast.tiktokcdn.com/img/maliva/webcast-va/eba3a9bb85c33e017f3648eaf88d7189~tplv-obj.png", diamondCount: 1, repeatCount: 10, giftName: "Rose", user: { nickname: "테스터" } } }, { label: "초기화", color: "#94A3B8", send: { type: "reset" } }] },
-      { id: "coinjar-neon",    label: "⚡ 네온",          path: "/overlay/coinjar-neon",    testQuery: "?scale=0.38&test=1", testActions: [{ label: "Rose ×10", color: "#ff00ff", send: { type: "gift", giftPictureUrl: "https://p19-webcast.tiktokcdn.com/img/maliva/webcast-va/eba3a9bb85c33e017f3648eaf88d7189~tplv-obj.png", diamondCount: 1, repeatCount: 10, giftName: "Rose", user: { nickname: "테스터" } } }, { label: "초기화", color: "#94A3B8", send: { type: "reset" } }] },
+      { id: "coinjar-neon",    label: "⚡ 네온",           path: "/overlay/coinjar-neon",    testQuery: "?scale=0.38&test=1", testActions: [{ label: "Rose ×10", color: "#ff00ff", send: { type: "gift", giftPictureUrl: "https://p19-webcast.tiktokcdn.com/img/maliva/webcast-va/eba3a9bb85c33e017f3648eaf88d7189~tplv-obj.png", diamondCount: 1, repeatCount: 10, giftName: "Rose", user: { nickname: "테스터" } } }, { label: "초기화", color: "#94A3B8", send: { type: "reset" } }] },
       { id: "coinjar-loop",    label: "♾️ 루프",          path: "/overlay/coinjar-loop",    testQuery: "?scale=0.38&test=1", testActions: [{ label: "Rose ×10", color: "#00f2ea", send: { type: "gift", giftPictureUrl: "https://p19-webcast.tiktokcdn.com/img/maliva/webcast-va/eba3a9bb85c33e017f3648eaf88d7189~tplv-obj.png", diamondCount: 1, repeatCount: 10, giftName: "Rose", user: { nickname: "테스터" } } }, { label: "초기화", color: "#94A3B8", send: { type: "reset" } }] },
       { id: "coinjar-explode", label: "💥 폭발",          path: "/overlay/coinjar-explode", testQuery: "?scale=0.38&test=1", testActions: [{ label: "Rose ×10", color: "#FF6600", send: { type: "gift", giftPictureUrl: "https://p19-webcast.tiktokcdn.com/img/maliva/webcast-va/eba3a9bb85c33e017f3648eaf88d7189~tplv-obj.png", diamondCount: 1, repeatCount: 10, giftName: "Rose", user: { nickname: "테스터" } } }, { label: "초기화", color: "#94A3B8", send: { type: "reset" } }] },
       { id: "coinjar-tube",    label: "🧪 시험관",        path: "/overlay/coinjar-tube",    testQuery: "?scale=0.38&test=1", testActions: [{ label: "Rose ×10", color: "#80cfff", send: { type: "gift", giftPictureUrl: "https://p19-webcast.tiktokcdn.com/img/maliva/webcast-va/eba3a9bb85c33e017f3648eaf88d7189~tplv-obj.png", diamondCount: 1, repeatCount: 10, giftName: "Rose", user: { nickname: "테스터" } } }, { label: "초기화", color: "#94A3B8", send: { type: "reset" } }] },
@@ -310,6 +310,11 @@ export function EventOverlay(): React.ReactElement {
   function cloudUrl(card: OverlayCard): string {
     const base = getBaseCloudUrl(card);
     if (base === "로딩 중..." || base === "URL 없음") return base;
+    // 네온 항아리: 선택 색상 추가
+    if (card.id === "coinjar" && activeVariant(card)?.id === "coinjar-neon") {
+      const color = String(config.coinjarNeonColor ?? "purple");
+      return base.includes("color=") ? base.replace(/color=[^&]+/, `color=${color}`) : `${base}&color=${color}`;
+    }
     if (card.id === "marquee") {
       const p = new URLSearchParams();
       const font = String(config.marqueeFont ?? "").trim();
@@ -385,6 +390,10 @@ export function EventOverlay(): React.ReactElement {
       const existing = new URLSearchParams(tq.replace(/^\?/, ""));
       const s = existing.get("scale");
       if (s) params.set("scale", s);
+    }
+    // 네온 항아리: 선택된 색상 동적 주입
+    if (card.id === "coinjar" && activeVariant(card)?.id === "coinjar-neon") {
+      params.set("color", String(config.coinjarNeonColor ?? "purple"));
     }
     return `${base}?${params.toString()}`;
   }
@@ -888,6 +897,31 @@ export function EventOverlay(): React.ReactElement {
                 <p style={{ fontSize: 12, color: "var(--text-muted)", lineHeight: 1.5, margin: 0 }}>
                   {card.description}
                 </p>
+
+                {/* 네온 색상 선택 — URL 위 */}
+                {card.id === "coinjar" && activeVariant(card)?.id === "coinjar-neon" && (
+                  <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                    <label style={{ fontSize: 11, color: "var(--text-muted)", flexShrink: 0 }}>네온 색상</label>
+                    <select
+                      value={String(config.coinjarNeonColor ?? "purple")}
+                      onChange={(e) => {
+                        const color = e.target.value;
+                        setConfig(prev => ({ ...prev, coinjarNeonColor: color }));
+                        void saveSetting("coinjarNeonColor", color);
+                        const iframe = iframeRefs.current[card.id];
+                        if (iframe) { const s = iframe.src.replace(/([?&])color=[^&]*/,"").replace(/\?$/,""); iframe.src = (s.includes("?") ? s+"&" : s+"?")+"color="+color; }
+                      }}
+                      style={{ ...baseInput, flex: 1, cursor: "pointer" }}
+                    >
+                      <option value="purple">⚡ 퍼플</option>
+                      <option value="cyan">⚡ 시안</option>
+                      <option value="green">⚡ 그린</option>
+                      <option value="gold">⚡ 골드</option>
+                      <option value="red">⚡ 레드</option>
+                    </select>
+                    {savedKey === "coinjarNeonColor" && <span style={{ fontSize: 11, color: "#34D399", flexShrink: 0 }}>✓</span>}
+                  </div>
+                )}
 
                 {/* URL 복사 */}
                 <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
