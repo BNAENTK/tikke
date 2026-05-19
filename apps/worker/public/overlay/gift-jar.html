@@ -8,27 +8,18 @@
 *{margin:0;padding:0;box-sizing:border-box}
 html,body{width:100%;height:100%;background:transparent;overflow:hidden}
 
-/* ── 3-layer 구조 ──────────────────────────────────── */
-.layer{position:fixed;inset:0;pointer-events:none;display:flex;align-items:center;justify-content:center}
-#layer-bg{z-index:0}
-#layer-cv{z-index:1;align-items:stretch}
-#layer-fg{z-index:2;flex-direction:column;align-items:center}
 
-/* 캔버스 */
-#cv{display:block;width:100%;height:100%}
+/* 모든 jar 이미지: position:fixed, JS로 정렬 */
+#img-bg, #img-btm{position:fixed;pointer-events:none;z-index:0;display:none}
+#img-top{position:fixed;pointer-events:none;z-index:2;
+  max-height:92vh;max-width:85vw;object-fit:contain;
+  top:50%;left:50%;transform:translate(-50%,-50%)}
 
-/* 배경 레이어 — jar 뒷면 이미지들 */
-#jar-bg-wrap{position:relative;display:flex;align-items:center;justify-content:center}
-#img-btm {position:absolute;pointer-events:none}
-#img-sizer{visibility:hidden;max-height:92vh;max-width:85vw;object-fit:contain}
-
-/* 전경 레이어 — jar 앞면 이미지 */
-#jar-fg-wrap{position:relative;display:flex;align-items:center;justify-content:center}
-#img-top{max-height:92vh;max-width:85vw;object-fit:contain;pointer-events:none}
+/* 전경 래퍼 (counter 위치용) */
+#jar-fg-wrap{position:fixed;z-index:2;pointer-events:none}
 
 /* 코인 카운터 */
 #counter{
-  position:absolute;bottom:-36px;
   display:flex;align-items:center;gap:6px;
   background:rgba(30,30,30,0.85);
   border-radius:20px;padding:5px 12px 5px 8px;
@@ -65,27 +56,21 @@ html,body{width:100%;height:100%;background:transparent;overflow:hidden}
 </head>
 <body>
 
-<!-- Layer 0: 배경 (캔버스 뒤) -->
-<div id="layer-bg" class="layer">
-  <div id="jar-bg-wrap">
-    <img id="img-sizer" src="https://assets.tikfinity.com/widget/coin-jar/images/jar-top.png" alt=""/>
-    <img id="img-btm"  src="https://assets.tikfinity.com/widget/coin-jar/images/jar-bottom.png"  alt=""/>
-  </div>
-</div>
+<!-- 배경 이미지 (JS로 정렬) -->
+<img id="img-bg"  src="https://assets.tikfinity.com/widget/coin-jar/images/jar-top-bg-2.png" alt=""/>
+<img id="img-btm" src="https://assets.tikfinity.com/widget/coin-jar/images/jar-bottom.png"   alt=""/>
 
-<!-- Layer 1: 물리 캔버스 -->
-<div id="layer-cv" class="layer">
-  <canvas id="cv"></canvas>
-</div>
+<!-- 물리 캔버스 -->
+<canvas id="cv" style="position:fixed;inset:0;z-index:1;width:100%;height:100%"></canvas>
 
-<!-- Layer 2: 전경 (캔버스 앞) -->
-<div id="layer-fg" class="layer">
-  <div id="jar-fg-wrap">
-    <img id="img-top" src="https://assets.tikfinity.com/widget/coin-jar/images/jar-top.png" alt="Jar"/>
-    <div id="counter">
-      <img src="https://assets.tikfinity.com/widget/coin-match/images/coin.png" alt=""/>
-      <span id="coinCount">0</span>
-    </div>
+<!-- 전경 jar 이미지 (CSS center) -->
+<img id="img-top" src="https://assets.tikfinity.com/widget/coin-jar/images/jar-top.png" alt="Jar"/>
+
+<!-- 카운터 (JS로 정렬) -->
+<div id="jar-fg-wrap">
+  <div id="counter">
+    <img src="https://assets.tikfinity.com/widget/coin-match/images/coin.png" alt=""/>
+    <span id="coinCount">0</span>
   </div>
 </div>
 
@@ -247,6 +232,39 @@ function buildWalls() {
   World.add(world, walls);
 }
 
+// ── 배경 이미지 CSS 위치 정렬 (getBoundingClientRect — CSS px 기준) ────────
+function positionImages() {
+  const top = document.getElementById('img-top');
+  const r   = top.getBoundingClientRect();
+  if (!r.width) return;
+
+  const jl = r.left, jt = r.top, iw = r.width, ih = r.height;
+
+  // jar-bottom: 가로 중앙, jar 이미지 75% 아래
+  const btm = document.getElementById('img-btm');
+  if (btm.naturalWidth) {
+    btm.style.left    = (jl + (iw - btm.naturalWidth) / 2) + 'px';
+    btm.style.top     = (jt + ih * 0.75) + 'px';
+    btm.style.display = 'block';
+  }
+
+  // jar-top-bg-2: jar 이미지 기준 24.4% 오른쪽, 9% 아래
+  const bg = document.getElementById('img-bg');
+  if (bg.naturalWidth) {
+    bg.style.left    = (jl + iw * 0.244) + 'px';
+    bg.style.top     = (jt + ih * 0.09) + 'px';
+    bg.style.display = 'block';
+  }
+
+  // counter: jar 이미지 아래 중앙
+  const wrap = document.getElementById('jar-fg-wrap');
+  if (wrap) {
+    const ctr = wrap.getBoundingClientRect();
+    wrap.style.left = (jl + iw / 2 - ctr.width / 2) + 'px';
+    wrap.style.top  = (jt + ih + 6) + 'px';
+  }
+}
+
 // ── 초기화 (이미지 로드 여부 무관) ──────────────────────────────────────────
 let jarReady = false;
 
@@ -258,17 +276,20 @@ function tryInit(force) {
   }
 }
 
-// 이미지 로드 시 — 항상 재계산 (느린 CDN 대응)
 document.getElementById('img-top').addEventListener('load', () => {
   setTimeout(() => {
     if (computeJar()) { jarReady = true; buildWalls(); }
+    positionImages();
   }, 60);
 });
 document.getElementById('img-top').addEventListener('error', () => {
   if (!jarReady) tryInit(true);
+  positionImages();
 });
-window.addEventListener('load', () => setTimeout(() => { if (!jarReady) tryInit(true); }, 500));
-setTimeout(() => { if (!jarReady) tryInit(true); }, 3000);
+document.getElementById('img-btm').addEventListener('load', positionImages);
+document.getElementById('img-bg').addEventListener('load', positionImages);
+window.addEventListener('load', () => setTimeout(() => { if (!jarReady) tryInit(true); positionImages(); }, 500));
+setTimeout(() => { if (!jarReady) tryInit(true); positionImages(); }, 3000);
 
 // ── 클립 경로 ────────────────────────────────────────────────────────────────
 function clipJar(c) {
@@ -401,6 +422,7 @@ function resize() {
   cv.height = H;
   setTimeout(() => {
     if (computeJar()) { jarReady = true; buildWalls(); }
+    positionImages();
   }, 60);
 }
 window.addEventListener('resize', resize);
