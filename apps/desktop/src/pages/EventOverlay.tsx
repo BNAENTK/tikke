@@ -93,9 +93,22 @@ const RECOMMENDED_SIZE: Record<string, string> = {
   "top-gift":       "600 × 700",
   "top-gift-card":  "400 × 700",
   "roulette":       "800 × 480",
+  "gift-jar":       "500 × 700",
 };
 
 const OVERLAYS: OverlayCard[] = [
+  {
+    id: "gift-jar",
+    name: "🫙 선물담기",
+    description: "받은 선물 이미지가 물리 엔진으로 유리병 안에 쌓이는 오버레이.",
+    path: "/overlay/gift-jar",
+    testQuery: "?test=1&scale=0.45",
+    tags: ["선물", "효과"],
+    testActions: [
+      { label: "선물 투하", color: "#FF0050", send: { type: "gift", payload: { user: { nickname: "테스터", uniqueId: "tester" }, giftName: "장미", repeatCount: 1, diamondCount: 1, giftPictureUrl: "https://p16-webcast.tiktokcdn.com/img/maliva/webcast-va/eba3a9bb85c33e017f3648eaf88d7189~tplv-obj.webp", type: "gift", id: "tg1", timestamp: Date.now() } } },
+      { label: "초기화", color: "#94A3B8", send: { type: "gift-jar-clear" } },
+    ],
+  },
   {
     id: "top-gift",
     name: "🏆 TOP GIFT",
@@ -252,6 +265,7 @@ export function EventOverlay(): React.ReactElement {
     "menu-board": "메뉴판", "timer": "타이머", "video": "영상",
     "top-gift": "TOP GIFT", "top-gift-card": "TOP GIFT 카드",
     "roulette": "벌칙 머신",
+    "gift-jar": "선물담기",
   };
 
   function getBaseCloudUrl(card: OverlayCard): string {
@@ -717,7 +731,7 @@ export function EventOverlay(): React.ReactElement {
         )}
 
         {/* 설정 없는 오버레이 */}
-        {!dc && card.id !== "menu-board" && card.id !== "roulette" && (
+        {!dc && card.id !== "menu-board" && card.id !== "roulette" && card.id !== "gift-jar" && (
           <p style={{ fontSize: 12, color: "var(--text-muted)", margin: 0, lineHeight: 1.6 }}>
             {card.id === "translation" && "번역 자막 페이지에서 세부 설정을 변경할 수 있습니다."}
             {card.id === "menu-board" && "선물 브라우저 → 메뉴판 탭에서 설정합니다."}
