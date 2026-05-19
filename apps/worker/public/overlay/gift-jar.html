@@ -199,15 +199,44 @@ function buildPhysicsWalls() {
 
 // ── 이미지 로드 후 초기화 ────────────────────────────────────────────────────
 let jarReady = false;
-function tryInit() {
+
+function computeJarFallback() {
+  const vw = window.innerWidth  || 500;
+  const vh = window.innerHeight || 700;
+  const jarW = Math.min(vw * 0.55, 320);
+  const jarH = Math.min(vh * 0.85, 580);
+  const l = (vw - jarW) / 2;
+  const t = (vh - jarH) / 2;
+
+  const neckW  = jarW * 0.38;
+  const neckCx = vw / 2;
+  const neckTop = t + jarH * 0.03;
+  const neckBot = t + jarH * 0.36;
+  const bodyW  = jarW * 0.80;
+  const bodyL  = vw / 2 - bodyW / 2;
+  const bodyR  = vw / 2 + bodyW / 2;
+  const bodyTop = neckBot;
+  const botY   = t + jarH * 0.96;
+
+  JAR = { neckCx, neckTop, neckW, neckBot, bodyL, bodyR, bodyTop, botY };
+  return true;
+}
+
+function tryInit(forceFallback) {
   if (jarReady) return;
   if (computeJarFromImage()) {
     jarReady = true;
     buildPhysicsWalls();
+  } else if (forceFallback) {
+    computeJarFallback();
+    jarReady = true;
+    buildPhysicsWalls();
   }
 }
-document.getElementById('img-jar-top').addEventListener('load', () => setTimeout(tryInit, 50));
-window.addEventListener('load', () => setTimeout(tryInit, 200));
+const _jarImg = document.getElementById('img-jar-top');
+_jarImg.addEventListener('load',  () => setTimeout(() => tryInit(false), 50));
+_jarImg.addEventListener('error', () => tryInit(true));
+window.addEventListener('load',   () => setTimeout(() => tryInit(true), 500));
 
 // ── 클립 경로 (병 내부) ───────────────────────────────────────────────────────
 function clipJarInner(c) {
