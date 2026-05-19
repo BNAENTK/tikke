@@ -234,9 +234,17 @@ function tryInit(forceFallback) {
   }
 }
 const _jarImg = document.getElementById('img-jar-top');
-_jarImg.addEventListener('load',  () => setTimeout(() => tryInit(false), 50));
-_jarImg.addEventListener('error', () => tryInit(true));
-window.addEventListener('load',   () => setTimeout(() => tryInit(true), 500));
+// 이미지 로드 시 jarReady 무시하고 항상 재계산 — 느린 CDN 대응
+_jarImg.addEventListener('load', () => setTimeout(() => {
+  if (computeJarFromImage()) {
+    jarReady = true;
+    buildPhysicsWalls();
+  }
+}, 50));
+_jarImg.addEventListener('error', () => { if (!jarReady) tryInit(true); });
+window.addEventListener('load',   () => setTimeout(() => { if (!jarReady) tryInit(true); }, 500));
+// 3초 후에도 미초기화 시 fallback 강제
+setTimeout(() => { if (!jarReady) tryInit(true); }, 3000);
 
 // ── 클립 경로 (병 내부) ───────────────────────────────────────────────────────
 function clipJarInner(c) {
