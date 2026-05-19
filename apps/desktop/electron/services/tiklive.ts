@@ -2,6 +2,14 @@ import { WebcastPushConnection } from "tiktok-live-connector";
 import type { TikkeEvent } from "@tikke/shared";
 import { normalizeEvent } from "./tiklive-normalizer";
 
+// 외부 서명 서버(eulerstream.com, zerody.one)가 불안정/타임아웃될 수 있음.
+// 공개 TikTok 라이브는 서명 없이 연결 가능 — 서명 비활성화로 안정성 확보.
+try {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports, @typescript-eslint/no-explicit-any
+  const sigProvider = require("tiktok-live-connector/dist/lib/tiktokSignatureProvider") as any;
+  if (sigProvider?.config) sigProvider.config.enabled = false;
+} catch { /* 패키지 구조 변경 시 무시 */ }
+
 export type TikLiveStatus =
   | "idle"
   | "connecting"
