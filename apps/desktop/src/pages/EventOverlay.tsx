@@ -911,9 +911,14 @@ export function EventOverlay(): React.ReactElement {
                         // 미리보기 iframe 갱신
                         const iframe = iframeRefs.current[card.id];
                         if (iframe) { const s = iframe.src.replace(/([?&])color=[^&]*/,"").replace(/\?$/,""); iframe.src = (s.includes("?") ? s+"&" : s+"?")+"color="+color; }
-                        // OBS/Live Studio 오버레이에 실시간 전파
+                        // 클라우드 WS 전파 (Live Studio 등 room URL 사용 시)
                         const tikke = (window as unknown as { tikke?: { overlay?: { send: (m: unknown) => Promise<unknown> } } }).tikke;
                         void tikke?.overlay?.send({ type: "coinjar_neon_color", color });
+                        // 미리보기 iframe postMessage (dev/로컬 room 없는 경우)
+                        const iframeEl = iframeRefs.current[card.id];
+                        if (iframeEl?.contentWindow) {
+                          iframeEl.contentWindow.postMessage({ type: "coinjar_neon_color", color }, "*");
+                        }
                       }}
                       style={{ ...baseInput, flex: 1, cursor: "pointer" }}
                     >

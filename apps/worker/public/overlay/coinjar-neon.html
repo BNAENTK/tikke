@@ -136,6 +136,15 @@ function processQueue(){if(!giftQueue.length){processing=false;return}processing
   for(let i=0;i<count;i++)setTimeout(()=>spawnCoin(texture,diamonds),i*80);
   totalCoins+=diamonds;document.getElementById('coin-count').textContent=totalCoins.toLocaleString();setTimeout(processQueue,count*80+200)}
 function handleEvent(ev){if(!ev||!ev.type)return;if(ev.type==='reset'){resetJar();return}if(ev.type==='coinjar_neon_color'&&ev.color){applyNeonColor(ev.color);return}if(ev.type==='gift')enqueueGift(ev)}
+// 로컬 WS — dev/로컬 환경 실시간 수신
+function connectLocal(){
+  const lws=new WebSocket('ws://localhost:18182');
+  lws.onmessage=e=>{try{const d=JSON.parse(e.data);(d.type==='events'?d.events:[d]).forEach(handleEvent)}catch{}};
+  lws.onclose=()=>setTimeout(connectLocal,2000);
+  lws.onerror=()=>lws.close();
+}
+connectLocal();
+
 const WORKER='wss://api.tikke.kr';let ws,pingTimer;
 function connect(){if(!room)return;ws=new WebSocket(`${WORKER}/overlay/rooms/${room}/ws`);ws.onopen=()=>{clearInterval(pingTimer);pingTimer=setInterval(()=>{if(ws.readyState===1)ws.send('{"type":"ping"}')},25000)};ws.onmessage=e=>{try{const d=JSON.parse(e.data);if(d.type==='events')d.events.forEach(handleEvent);else handleEvent(d)}catch{}};ws.onclose=()=>{clearInterval(pingTimer);setTimeout(connect,3000)};ws.onerror=()=>ws.close()}
 window.addEventListener('message',e=>{try{const m=typeof e.data==='string'?JSON.parse(e.data):e.data;handleEvent(m)}catch{}});
