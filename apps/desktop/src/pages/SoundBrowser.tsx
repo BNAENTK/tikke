@@ -153,7 +153,7 @@ export function SoundBrowser(): React.ReactElement {
       <div>
         <h1 style={{ fontSize: 22, fontWeight: 700, marginBottom: 4 }}>사운드 브라우저</h1>
         <p style={{ color: "var(--text-muted)", fontSize: 12 }}>
-          한국 인기 사운드 검색 · 미리듣기 · 내 사운드에 추가 (서버 캐시 프록시)
+          한국 인기 사운드 검색 · 미리듣기 · 내 사운드에 추가
         </p>
       </div>
 
