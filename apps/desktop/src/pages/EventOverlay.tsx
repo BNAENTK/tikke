@@ -93,9 +93,22 @@ const RECOMMENDED_SIZE: Record<string, string> = {
   "top-gift":       "600 × 700",
   "top-gift-card":  "400 × 700",
   "roulette":       "800 × 480",
+  "coinjar":        "1920 × 1080",
 };
 
 const OVERLAYS: OverlayCard[] = [
+  {
+    id: "coinjar",
+    name: "🪣 코인 항아리",
+    description: "선물 수신 시 선물 이미지가 코인이 되어 항아리 안으로 떨어지는 물리 시뮬레이션 오버레이. OBS 브라우저 소스 1920×1080 전체화면 적용.",
+    path: "/overlay/coinjar",
+    testQuery: "?scale=0.38&test=1",
+    tags: ["선물", "효과"],
+    testActions: [
+      { label: "Rose ×10 투척", color: "#FFDD31", send: { type: "gift", giftPictureUrl: "https://p19-webcast.tiktokcdn.com/img/maliva/webcast-va/eba3a9bb85c33e017f3648eaf88d7189~tplv-obj.png", diamondCount: 1, repeatCount: 10, giftName: "Rose", user: { nickname: "테스터" } } },
+      { label: "항아리 초기화", color: "#94A3B8", send: { type: "reset" } },
+    ],
+  },
   {
     id: "top-gift",
     name: "🏆 TOP GIFT",
@@ -252,6 +265,7 @@ export function EventOverlay(): React.ReactElement {
     "menu-board": "메뉴판", "timer": "타이머", "video": "영상",
     "top-gift": "TOP GIFT", "top-gift-card": "TOP GIFT 카드",
     "roulette": "벌칙 머신",
+    "coinjar": "코인 항아리",
   };
 
   function getBaseCloudUrl(card: OverlayCard): string {
