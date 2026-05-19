@@ -994,10 +994,11 @@ function MenuBoardTab(): React.ReactElement {
     }
   }
 
-  async function handleGiftPick(giftId: number, giftName: string, giftImageUrl: string): Promise<void> {
+  function handleGiftPick(giftId: number, giftName: string, giftImageUrl: string): void {
     if (!board || !pickerCell) return;
     const cellId = typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
       ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    const boardId = board.id;
     const cell: MenuCell = {
       id: cellId,
       row: pickerCell.row,
@@ -1008,14 +1009,16 @@ function MenuBoardTab(): React.ReactElement {
       giftImageUrl,
       ...DEFAULT_CELL_STYLE,
     };
-    // 선물 추가 시 자동 번역
-    try {
-      const tikke = (window as unknown as TikkeWindow).tikke;
-      const result = await tikke?.translate?.(giftName, "ko", "en");
-      if (result?.text) cell.titleEn = result.text;
-    } catch { /* 실패 시 무시 */ }
-    upsertCell(board.id, cell);
+    // 즉시 추가 → 비동기로 titleEn 업데이트
+    upsertCell(boardId, cell);
     setPickerCell(null);
+    void (async () => {
+      try {
+        const tikke = (window as unknown as TikkeWindow).tikke;
+        const result = await tikke?.translate?.(giftName, "ko", "en");
+        if (result?.text) upsertCell(boardId, { ...cell, titleEn: result.text });
+      } catch { /* 번역 실패 시 무시 */ }
+    })();
   }
 
   const inputStyle: React.CSSProperties = {
@@ -1309,8 +1312,7 @@ function MenuBoardTab(): React.ReactElement {
                       cursor: cell ? "grab" : "pointer",
                     }}
                   >
-                    {/* 비주얼 레이어: border·background·image·overflow 담당 */}
-                    {/* opacity는 stacking context 생성하므로 여기에 격리 — outer에 두면 텍스트도 갇힘 */}
+                    {/* 비주얼 레이어: 이미지 + 배경 */}
                     <div
                       onMouseEnter={(e) => { if (!isActive) e.currentTarget.style.borderColor = "rgba(0,242,234,0.3)"; }}
                       onMouseLeave={(e) => { if (!isActive) e.currentTarget.style.borderColor = borderColor; }}
@@ -1333,11 +1335,11 @@ function MenuBoardTab(): React.ReactElement {
                       {!cell && null}
                     </div>
 
-                    {/* 텍스트 레이어: outer에 zIndex 없으므로 9999가 전역 stacking context에서 비교 */}
+                    {/* 텍스트 레이어: 이미지 위 */}
                     {cell && (
                       <div style={{
                         position: "absolute", inset: 0,
-                        zIndex: 9999,
+                        zIndex: 2,
                         display: "flex", alignItems: "flex-end", justifyContent: "center",
                         paddingBottom: board.textImgGap ?? 4,
                         pointerEvents: "none",
@@ -1361,7 +1363,7 @@ function MenuBoardTab(): React.ReactElement {
 
                     {/* 다이아 라벨 */}
                     {cell?.giftId != null && (
-                      <span style={{ position: "absolute", bottom: 3, right: 5, zIndex: 10000, fontSize: 9, color: "rgba(255,255,255,0.4)", pointerEvents: "none" }}>
+                      <span style={{ position: "absolute", bottom: 3, right: 5, zIndex: 2, fontSize: 9, color: "rgba(255,255,255,0.4)", pointerEvents: "none" }}>
                         ◈{TIKTOK_GIFTS.find((g) => g.id === cell.giftId)?.diamondCount ?? "?"}
                       </span>
                     )}
@@ -1412,22 +1414,21 @@ function MenuBoardTab(): React.ReactElement {
                 onChange={(e) => {
                   const val = e.target.value;
                   setEditCell((prev) => prev ? { ...prev, title: val } : prev);
-                  // EN 미수동 입력 시 debounce 자동 번역
-                  if (!titleEnManualRef.current) {
-                    if (translateTimerRef.current) clearTimeout(translateTimerRef.current);
-                    if (!val.trim()) return;
-                    translateTimerRef.current = setTimeout(async () => {
-                      try {
-                        setIsTranslating(true);
-                        const tikke = (window as unknown as TikkeWindow).tikke;
-                        const result = await tikke?.translate?.(val.trim(), "ko", "en");
-                        if (result?.text && !titleEnManualRef.current) {
-                          setEditCell((prev) => prev ? { ...prev, titleEn: result.text } : prev);
-                        }
-                      } catch { /* 번역 실패 시 무시 */ }
-                      finally { setIsTranslating(false); }
-                    }, 700);
-                  }
+                  // KO 수정 시 항상 debounce 번역 (EN 수동 입력과 무관)
+                  titleEnManualRef.current = false;
+                  if (translateTimerRef.current) clearTimeout(translateTimerRef.current);
+                  if (!val.trim()) return;
+                  translateTimerRef.current = setTimeout(async () => {
+                    try {
+                      setIsTranslating(true);
+                      const tikke = (window as unknown as TikkeWindow).tikke;
+                      const result = await tikke?.translate?.(val.trim(), "ko", "en");
+                      if (result?.text) {
+                        setEditCell((prev) => prev ? { ...prev, titleEn: result.text } : prev);
+                      }
+                    } catch { /* 번역 실패 시 무시 */ }
+                    finally { setIsTranslating(false); }
+                  }, 700);
                 }}
                 rows={2}
                 style={{ ...inputStyle, width: "100%", resize: "none", lineHeight: 1.5 }}

@@ -13,14 +13,15 @@
       width: 100vw; height: 100vh;
       font-family: -apple-system, "Noto Sans KR", "Malgun Gothic", sans-serif;
     }
-    #_tb{position:fixed;bottom:6px;right:6px;display:flex;align-items:center;gap:4px;background:rgba(0,0,0,0.55);border:1px solid rgba(255,255,255,0.1);border-radius:99px;padding:3px 8px 3px 6px;font-family:sans-serif;font-size:9px;font-weight:700;color:rgba(255,255,255,0.55);pointer-events:none;transition:opacity 0.5s}
-    #_tb._h{opacity:0}#_td{width:6px;height:6px;border-radius:50%;background:#FF0050;flex-shrink:0;transition:background 0.3s}#_td._on{background:#34D399}
+    
+    #_td._on{background:#34D399}
     #board {
       position: fixed;
       top: 0; left: 0;
       display: flex;
       flex-wrap: wrap;
       pointer-events: none;
+      transition: opacity 0.5s ease;
     }
     .cell {
       display: flex;
@@ -68,7 +69,6 @@
   </style>
 </head>
 <body>
-  <div id="_tb"><div id="_td"></div>TIKKE</div>
   <div id="board"></div>
   <script>
 const _sc=parseFloat(new URLSearchParams(location.search).get('scale')||'1');if(_sc!==1)document.documentElement.style.zoom=String(_sc);
@@ -90,11 +90,36 @@ const _sc=parseFloat(new URLSearchParams(location.search).get('scale')||'1');if(
       }
     })();
     const room = params.get('room') || '';
-    const WORKER = 'wss://tikke-worker.tikke.workers.dev';
+    const WORKER = 'wss://api.tikke.kr';
 
     let board = null;
     let activeCells = new Set();
     const boardEl = document.getElementById('board');
+    let flipTimer = null;
+    let currentLang = 'ko';
+    const FADE_MS = 500;
+
+    function stopFlip() { clearTimeout(flipTimer); flipTimer = null; }
+
+    function startFlip() {
+      stopFlip();
+      if (!board?.flipEnabled || !board.flipIntervalMs) return;
+      const hasEn = board.cells.some(c => c.titleEn);
+      if (!hasEn) return;
+      const interval = board.flipIntervalMs;
+      function cycle() {
+        boardEl.style.opacity = '0';
+        flipTimer = setTimeout(() => {
+          currentLang = currentLang === 'ko' ? 'en' : 'ko';
+          document.querySelectorAll('.cell-label').forEach(el => {
+            el.textContent = (currentLang === 'en' && el.dataset.en) ? el.dataset.en : (el.dataset.ko || '');
+          });
+          boardEl.style.opacity = '1';
+          flipTimer = setTimeout(cycle, interval);
+        }, FADE_MS);
+      }
+      flipTimer = setTimeout(cycle, interval);
+    }
 
     function esc(s) {
       return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
@@ -154,14 +179,21 @@ const _sc=parseFloat(new URLSearchParams(location.search).get('scale')||'1');if(
             const imgUrl = cell.giftImageUrl || '';
             const imgSize = imgPx;
             const fontSize = cell.fontSize || 13;
+            const labelStyle = `position:absolute;bottom:${textImgGap}px;left:0;right:0;font-size:${fontSize}px;color:${esc(cell.textColor||'#fff')};${textEffect}`;
+            const koTitle = esc(cell.title||'');
+            const enTitle = esc(cell.titleEn||'');
+            const labelHtml = `<span class="cell-label" data-ko="${koTitle}" data-en="${enTitle}" style="${labelStyle}">${koTitle}</span>`;
             div.innerHTML = imgUrl
-              ? `<div class="cell-img-wrap"><img class="cell-img" src="${esc(imgUrl)}" width="${imgSize}" height="${imgSize}" /></div>
-                 <span class="cell-label" style="position:absolute;bottom:${textImgGap}px;left:0;right:0;font-size:${fontSize}px;color:${esc(cell.textColor||'#fff')};${textEffect}">${esc(cell.title||'')}</span>`
-              : `<span class="cell-label" style="position:absolute;bottom:${textImgGap}px;left:0;right:0;font-size:${fontSize}px;color:${esc(cell.textColor||'#fff')};${textEffect}">${esc(cell.title||'')}</span>`;
+              ? `<div class="cell-img-wrap"><img class="cell-img" src="${esc(imgUrl)}" width="${imgSize}" height="${imgSize}" /></div>${labelHtml}`
+              : labelHtml;
           }
-          boardEl.appendChild(div);
+              boardEl.appendChild(div);
         }
       }
+      // 렌더 후 한국어로 초기화 → flip 재시작
+      currentLang = 'ko';
+      boardEl.style.opacity = '1';
+      startFlip();
     }
 
     function activateGift(giftId) {
@@ -172,18 +204,17 @@ const _sc=parseFloat(new URLSearchParams(location.search).get('scale')||'1');if(
 
     function handleMsg(msg) {
       if (msg.type === 'menu_board_sync' && msg.payload) {
-        board = msg.payload; renderBoard();
+        board = msg.payload; stopFlip(); renderBoard();
+      } else if (msg.type === 'menu_board_grayscale') {
+        document.getElementById('board').style.filter = msg.grayscale ? 'grayscale(1)' : '';
       } else if (msg.type === 'gift' && msg.payload) {
         const giftId = msg.payload.giftId;
         if (giftId != null && board?.cells?.some(c => c.giftId === giftId)) activateGift(giftId);
       } else if (msg.type === 'clear') {
         board = null; renderBoard();
       }
-    }
-
-    const _tb=document.getElementById('_tb'),_td=document.getElementById('_td');
-    let _ht;
-    function _setConn(ok){_td.classList.toggle('_on',ok);_tb.classList.remove('_h');clearTimeout(_ht);if(ok)_ht=setTimeout(()=>_tb.classList.add('_h'),5000);}
+    }    let _ht;
+    
 
     // 로컬 WS — 앱과 같은 기기 (타이머/dB측정기와 동일한 패턴)
     function connectLocal() {
@@ -200,8 +231,8 @@ const _sc=parseFloat(new URLSearchParams(location.search).get('scale')||'1');if(
       clearTimeout(retryTimer);
       if (!room) { retryTimer = setTimeout(connect, 3000); return; }
       try { ws = new WebSocket(`${WORKER}/overlay/rooms/${room}/ws`); } catch { retryTimer = setTimeout(connect, 3000); return; }
-      ws.onopen = () => { _setConn(true); pingTimer = setInterval(() => { try { ws.send('ping'); } catch {} }, 25000); };
-      ws.onclose = () => { _setConn(false); clearInterval(pingTimer); retryTimer = setTimeout(connect, 2000); };
+      ws.onopen = () => {  pingTimer = setInterval(() => { try { ws.send('ping'); } catch {} }, 25000); };
+      ws.onclose = () => {  clearInterval(pingTimer); retryTimer = setTimeout(connect, 2000); };
       ws.onerror = () => ws.close();
       ws.onmessage = (e) => {
         if (e.data === 'pong') return;
