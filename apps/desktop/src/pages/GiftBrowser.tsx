@@ -357,7 +357,7 @@ function basename(p: string): string {
   return p.split(/[\\/]/).pop() ?? p;
 }
 
-function GiftSoundTab(): React.ReactElement {
+export function GiftSoundTab(): React.ReactElement {
   const runtimeImages = useGiftImageStore((s) => s.images);
   const [soundFiles, setSoundFiles] = useState<GiftSoundFile[]>([]);
   const [rules, setRules] = useState<GiftSoundRule[]>([]);
@@ -1440,9 +1440,9 @@ function MenuBoardTab(): React.ReactElement {
 // ── 메인 컴포넌트 ─────────────────────────────────────────────────────────────
 
 export function GiftBrowser(): React.ReactElement {
-  const [tab, setTab] = useState<"list" | "sound" | "board">("list");
+  const [tab, setTab] = useState<"list" | "board">("list");
 
-  const tabBtn = (id: "list" | "sound" | "board", label: string): React.ReactElement => (
+  const tabBtn = (id: "list" | "board", label: string): React.ReactElement => (
     <button onClick={() => setTab(id)} style={{
       padding: "6px 16px", fontSize: 12, fontWeight: 700, borderRadius: 6, cursor: "pointer",
       background: tab === id ? "rgba(0,242,234,0.12)" : "transparent",
@@ -1457,11 +1457,10 @@ export function GiftBrowser(): React.ReactElement {
       <div style={{ padding: "10px 16px 0", borderBottom: "1px solid var(--border)", flexShrink: 0, display: "flex", alignItems: "center", gap: 4 }}>
         <h1 style={{ fontSize: 15, fontWeight: 700, marginRight: 12 }}>선물 브라우저</h1>
         {tabBtn("list", "선물 목록")}
-        {tabBtn("sound", "🔊 선물 사운드")}
         {tabBtn("board", "🎛 메뉴판 설정")}
       </div>
 
-      {tab === "list" ? <GiftListTab /> : tab === "sound" ? <GiftSoundTab /> : <MenuBoardTab />}
+      {tab === "list" ? <GiftListTab /> : <MenuBoardTab />}
     </div>
   );
 }

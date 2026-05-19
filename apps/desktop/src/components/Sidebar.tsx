@@ -7,6 +7,7 @@ export type SidebarPage =
   | "chat"
   | "gifts"
   | "giftbrowser"
+  | "giftsound"
   | "sounds"
   | "soundbrowser"
   | "tts"
@@ -46,30 +47,31 @@ const NAV_SECTIONS: NavSection[] = [
       { id: "eventlog", label: "이벤트 로그", icon: "📋" },
       { id: "chat", label: "채팅 로그", icon: "💬" },
       { id: "gifts", label: "선물 로그", icon: "🎀" },
-      { id: "giftbrowser", label: "선물 브라우저", icon: "🎁" },
-      { id: "eventoverlay", label: "이벤트 오버레이", icon: "🎬" },
+      { id: "soundbrowser", label: "사운드 브라우저", icon: "🌐" },
       { id: "leaguecutoffs", label: "리그 조각컷", icon: "🏆" },
     ],
   },
   {
     title: "미디어",
     items: [
-      { id: "sounds", label: "사운드", icon: "🔊" },
-      { id: "soundbrowser", label: "사운드 브라우저", icon: "🌐" },
+      { id: "giftbrowser", label: "선물 브라우저", icon: "🎁" },
+      { id: "giftsound", label: "선물 사운드", icon: "🔊" },
+      { id: "eventoverlay", label: "이벤트 오버레이", icon: "🎬" },
       { id: "timer", label: "타이머", icon: "⏱️" },
       { id: "tts", label: "TTS", icon: "🗣️" },
       { id: "translation", label: "번역 자막", icon: "🌐" },
       { id: "dbmeter",    label: "dB 측정기", icon: "🎚️" },
-      { id: "overlays", label: "오버레이 URL 설정", icon: "🔧" },
       { id: "commands", label: "명령어", icon: "⌨️" },
     ],
   },
   {
     title: "시스템",
     items: [
+      { id: "sounds", label: "사운드", icon: "🔊" },
       { id: "integrations", label: "연동", icon: "🔗" },
       { id: "gta5", label: "GTA5", icon: "🎮" },
       { id: "settings", label: "설정", icon: "⚙️" },
+      { id: "overlays", label: "오버레이 URL 설정", icon: "🔧" },
       { id: "buildinfo", label: "업데이트", icon: "🔄" },
     ],
   },
