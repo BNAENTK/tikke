@@ -68,6 +68,7 @@ export interface TTSConfig {
   giftMinDiamonds: number;
   maxTextLength: number;
   profanityFilter: boolean;
+  filterEmoji: boolean;
   // Allowed Users
   allowNormal: boolean;
   allowFollowers: boolean;
@@ -123,6 +124,7 @@ export const TTS_CONFIG_DEFAULTS: TTSConfig = {
   giftMinDiamonds: 0,
   maxTextLength: 100,
   profanityFilter: false,
+  filterEmoji: false,
   allowNormal: false,
   allowFollowers: false,
   allowSubscribers: true,

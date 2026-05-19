@@ -34,6 +34,7 @@ const CONFIG_KEY_MAP: Record<keyof TTSConfig, string> = {
   giftMinDiamonds: "ttsGiftMinDiamonds",
   maxTextLength: "ttsMaxTextLength",
   profanityFilter: "ttsProfanityFilter",
+  filterEmoji: "ttsFilterEmoji",
   allowNormal: "ttsAllowNormal",
   allowFollowers: "ttsAllowFollowers",
   allowSubscribers: "ttsAllowSubscribers",
@@ -1353,6 +1354,12 @@ export function TTSSettings(): React.ReactElement {
         value={config.profanityFilter}
         onChange={(v) => void update("profanityFilter", v)}
         description="채팅에서 비속어를 ***로 대체합니다"
+      />
+      <Toggle
+        label="이모지 필터"
+        value={config.filterEmoji}
+        onChange={(v) => void update("filterEmoji", v)}
+        description="이모지를 제거하고 텍스트만 읽습니다"
       />
 
       <div style={{ display: "flex", gap: 10 }}>

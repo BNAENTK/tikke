@@ -39,6 +39,15 @@ type TikkeWindow = {
 
 const PROFANITY_LIST = ["씨발", "개새끼", "병신", "쓰레기"];
 
+function stripEmoji(text: string): string {
+  return text
+    .replace(/\p{Emoji_Presentation}/gu, "")
+    .replace(/[\u{FE00}-\u{FE0F}]/gu, "")  // variation selectors
+    .replace(/\u{200D}/gu, "")              // ZWJ
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
 function applyProfanityFilter(text: string): string {
   let result = text;
   for (const word of PROFANITY_LIST) {
@@ -208,6 +217,7 @@ export function useTTSEngine(): void {
 
     const cfg = configRef.current;
     let text = item.text;
+    if (cfg.filterEmoji) text = stripEmoji(text);
     if (cfg.profanityFilter) text = applyProfanityFilter(text);
 
     const isWebSpeechTiktok = cfg.provider === "tiktok" &&
@@ -252,6 +262,7 @@ export function useTTSEngine(): void {
 
     const cfg = configRef.current;
     let text = item.text;
+    if (cfg.filterEmoji) text = stripEmoji(text);
     if (cfg.profanityFilter) text = applyProfanityFilter(text);
 
     // 해당 사용자의 개별 MVP 설정 조회
@@ -363,6 +374,7 @@ export function useTTSEngine(): void {
         giftMinDiamonds: Number(all["ttsGiftMinDiamonds"] ?? 0),
         maxTextLength: Number(all["ttsMaxTextLength"] ?? 100),
         profanityFilter: Boolean(all["ttsProfanityFilter"] ?? false),
+        filterEmoji: Boolean(all["ttsFilterEmoji"] ?? false),
         allowNormal: Boolean(all["ttsAllowNormal"] ?? true),
         allowFollowers: Boolean(all["ttsAllowFollowers"] ?? true),
         allowSubscribers: Boolean(all["ttsAllowSubscribers"] ?? true),
