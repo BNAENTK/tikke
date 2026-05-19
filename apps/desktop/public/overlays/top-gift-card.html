@@ -312,8 +312,129 @@
   const WORKER = 'wss://api.tikke.kr';
   let pingTimer;
 
+  // 이전 적용값 추적 (불필요한 작업 스킵)
+  let _prevMotion = null, _prevMotionSpeed = null, _prevFont = null;
+
+  function applyDonorSettings(s) {
+    if (!s) return;
+    const root = document.documentElement;
+    const titleEl = document.querySelector('.title');
+    const nameEl  = document.getElementById('tgcName');
+    const coinsEl = document.getElementById('tgcCoins');
+    const card    = document.getElementById('card');
+
+    // ── 색상 ────────────────────────────────────────────────
+    if (s.titleColor)    root.style.setProperty('--c1', s.titleColor);
+    if (s.usernameColor) root.style.setProperty('--c2', s.usernameColor);
+    if (s.counterColor)  root.style.setProperty('--c3', s.counterColor);
+
+    // ── 폰트 ────────────────────────────────────────────────
+    if (s.fontFamily && s.fontFamily !== _prevFont) {
+      _prevFont = s.fontFamily;
+      document.body.style.fontFamily = s.fontFamily;
+      if (typeof s.fontFamily === 'string') {
+        const matches = s.fontFamily.match(/"([^"]+)"/g);
+        if (matches) {
+          matches.map(m => m.replace(/"/g, "").trim()).filter(Boolean).forEach(name => {
+            if (["sans-serif","serif","monospace","Malgun Gothic","Apple SD Gothic Neo"].indexOf(name) !== -1) return;
+            const id = 'tgc-font-' + name.replace(/[^a-zA-Z0-9_-]/g, "");
+            if (document.getElementById(id)) return;
+            const link = document.createElement('link');
+            link.id = id; link.rel = 'stylesheet';
+            link.href = `https://fonts.googleapis.com/css2?family=${name.replace(/ /g, "+")}:wght@400;700;900&display=swap`;
+            document.head.appendChild(link);
+          });
+        }
+      }
+    }
+
+    // ── 타이틀: 텍스트/사이즈/숨기기 ──────────────────────
+    if (titleEl) {
+      if (typeof s.titleText === 'string' && s.titleText) {
+        const sparkles = titleEl.querySelectorAll('span');
+        titleEl.innerHTML = '';
+        if (sparkles[0]) titleEl.appendChild(sparkles[0]);
+        titleEl.appendChild(document.createTextNode(' ' + s.titleText + ' '));
+        if (sparkles[1]) titleEl.appendChild(sparkles[1]);
+      }
+      if (typeof s.titleSize === 'number') titleEl.style.fontSize = (s.titleSize * 1.8) + 'px';
+    }
+
+    // ── 닉네임 ────────────────────────────────────────────
+    if (nameEl) {
+      if (typeof s.usernameSize === 'number') nameEl.style.fontSize = (s.usernameSize * 1.7) + 'px';
+      nameEl.style.display = s.hideUsername ? 'none' : '';
+    }
+
+    // ── 카운터 ────────────────────────────────────────────
+    if (coinsEl) {
+      if (typeof s.counterSize === 'number') coinsEl.style.fontSize = (s.counterSize * 1.6) + 'px';
+    }
+
+    // ── 선물 이미지 (giftBox) ─────────────────────────────
+    const giftBoxEl = document.getElementById('giftBox');
+    if (giftBoxEl) {
+      giftBoxEl.style.display = s.giftEnabled === false ? 'none' : '';
+      giftBoxEl.style.opacity = typeof s.giftOpacity === 'number' ? String((s.giftOpacity ?? 100) / 100) : '1';
+      giftBoxEl.style.transform = typeof s.giftYOffset === 'number' ? `translateY(${-s.giftYOffset}px)` : '';
+      // 크기: img 자체를 비율 적용 (giftBox 박스는 그대로, 내부 이미지만 스케일)
+      const giftImg = giftBoxEl.querySelector('img');
+      if (giftImg) {
+        const sz = typeof s.giftSize === 'number' ? (s.giftSize / 100) : 1;
+        giftImg.style.width = `${72 * sz}%`;
+        giftImg.style.height = `${72 * sz}%`;
+      }
+    }
+
+    // ── 카드 테두리/배경 ──────────────────────────────────
+    if (card) {
+      if (s.enableBorder && s.borderColor) {
+        card.style.border = `3px solid ${s.borderColor}`;
+        card.style.boxShadow = `0 0 24px -4px ${s.borderColor}`;
+      } else {
+        card.style.border = '';
+        card.style.boxShadow = '';
+      }
+      if (s.bgColor) card.style.background = s.bgColor;
+
+      // ── 모션 (무한 루프) — 변경된 경우에만 재시작
+      const speed = (typeof s.motionSpeed === 'number' && s.motionSpeed > 0) ? s.motionSpeed : 1;
+      const kind = s.motionAnimation;
+      if (kind !== _prevMotion || speed !== _prevMotionSpeed) {
+        _prevMotion = kind; _prevMotionSpeed = speed;
+        const baseScale = parseFloat(getComputedStyle(card).getPropertyValue('--scale') || getComputedStyle(document.documentElement).getPropertyValue('--scale')) || 1;
+        const SC = (m) => (baseScale * m).toFixed(4);
+        const ANIM_KFS = {
+          bounce: [{transform:`scale(${SC(1)}) translateY(0)`},{transform:`scale(${SC(1.08)}) translateY(-10px)`,offset:0.3},{transform:`scale(${SC(0.96)}) translateY(3px)`,offset:0.6},{transform:`scale(${SC(1)}) translateY(0)`}],
+          spin:   [{transform:`scale(${SC(1)}) rotate(0)`},{transform:`scale(${SC(1)}) rotate(360deg)`}],
+          pulse:  [{transform:`scale(${SC(1)})`},{transform:`scale(${SC(1.1)})`,offset:0.5},{transform:`scale(${SC(1)})`}],
+          shake:  [{transform:`scale(${SC(1)}) translateX(0)`},{transform:`scale(${SC(1)}) translateX(-6px)`,offset:0.25},{transform:`scale(${SC(1)}) translateX(6px)`,offset:0.75},{transform:`scale(${SC(1)}) translateX(0)`}],
+          zoom:   [{transform:`scale(${SC(0.8)})`,opacity:0.5},{transform:`scale(${SC(1)})`,opacity:1}],
+          flip3d: [{transform:`scale(${SC(1)}) rotateY(0)`},{transform:`scale(${SC(1)}) rotateY(360deg)`}],
+          glitch: [{transform:`scale(${SC(1)}) translate(0,0)`},{transform:`scale(${SC(1)}) translate(-3px,2px)`,offset:0.2},{transform:`scale(${SC(1)}) translate(3px,-2px)`,offset:0.4},{transform:`scale(${SC(1)}) translate(-2px,-3px)`,offset:0.6},{transform:`scale(${SC(1)}) translate(2px,3px)`,offset:0.8},{transform:`scale(${SC(1)}) translate(0,0)`}],
+        };
+        const DUR = { bounce:600, spin:700, pulse:600, shake:500, zoom:600, flip3d:700, glitch:500 };
+        card.getAnimations().forEach(a => a.cancel());
+        if (kind && kind !== 'none' && ANIM_KFS[kind]) {
+          card.animate(ANIM_KFS[kind], { duration: Math.round(DUR[kind] / speed), iterations: Infinity, easing: 'ease-in-out' });
+        } else {
+          card.style.transform = '';
+        }
+      }
+    }
+  }
+
   function handleWsEvent(ev) {
-    if (!ev || ev.type !== 'top-gift') return;
+    if (!ev) return;
+    if (ev.type === 'top-gift-card' || ev.type === 'tikke:top-gift-card') {
+      if (ev.action === 'settings') { applyDonorSettings(ev.data); return; }
+      if (ev.action === 'preview-gift') {
+        const url = (ev.data && typeof ev.data.url === 'string') ? ev.data.url : '';
+        setGiftImage(url);
+        return;
+      }
+    }
+    if (ev.type !== 'top-gift') return;
     update(ev);
   }
 
@@ -345,7 +466,13 @@
   window.addEventListener('message', e => {
     try {
       const m = typeof e.data==='string' ? JSON.parse(e.data) : e.data;
-      if (m && (m.type==='top-gift' || m.type==='tikke:top-gift')) update(m);
+      if (!m) return;
+      // settings / preview-gift는 handleWsEvent로 위임
+      if ((m.type === 'top-gift-card' || m.type === 'tikke:top-gift-card') && m.action) {
+        handleWsEvent(m);
+        return;
+      }
+      if (m.type==='top-gift' || m.type==='tikke:top-gift') update(m);
     } catch {}
   });
 

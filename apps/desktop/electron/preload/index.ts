@@ -130,9 +130,9 @@ contextBridge.exposeInMainWorld("tikke", {
       ipcRenderer.invoke("tikke:sounds:search", q, page),
   },
   topDonor: {
-    getSettings: (type: "a" | "b"): Promise<{ settings?: unknown; error?: string }> =>
+    getSettings: (type: "a" | "b" | "anim" | "card"): Promise<{ settings?: unknown; error?: string }> =>
       ipcRenderer.invoke("tikke:topDonor:getSettings", type),
-    setSettings: (type: "a" | "b", settings: unknown): Promise<{ ok?: boolean; error?: string }> =>
+    setSettings: (type: "a" | "b" | "anim" | "card", settings: unknown): Promise<{ ok?: boolean; error?: string }> =>
       ipcRenderer.invoke("tikke:topDonor:setSettings", type, settings),
     reset: (): Promise<{ ok?: boolean; error?: string }> =>
       ipcRenderer.invoke("tikke:topDonor:reset"),

@@ -120,7 +120,8 @@
       position: absolute; left: 50%;
       transform: translateX(-50%);
       bottom: var(--td-gift-y);
-      width: 56px; height: 56px;
+      width: calc(56px * var(--td-gift-size, 1));
+      height: calc(56px * var(--td-gift-size, 1));
       object-fit: contain;
       opacity: var(--td-gift-opacity);
       filter: drop-shadow(0 4px 12px rgba(0,0,0,0.4));
@@ -290,6 +291,7 @@
 
         setVar("--td-gift-opacity", (s.giftOpacity ?? 100) / 100);
         setVar("--td-gift-y", s.giftYOffset, "px");
+        setVar("--td-gift-size", (s.giftSize ?? 100) / 100);
 
         if (s.coinsAlias) root.style.setProperty("--td-coins-alias", `"${s.coinsAlias}"`);
         if (typeof s.motionSpeed === "number" && s.motionSpeed > 0) {

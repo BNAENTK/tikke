@@ -443,7 +443,12 @@
     window.addEventListener('message', e => {
       try {
         const m = typeof e.data === 'string' ? JSON.parse(e.data) : e.data;
-        if (m && (m.type === 'top-gift' || m.type === 'tikke:top-gift')) {
+        if (!m) return;
+        if ((m.type === 'top-gift' || m.type === 'tikke:top-gift') && m.action === 'settings') {
+          applyDonorSettings(m.data);
+          return;
+        }
+        if (m.type === 'top-gift' || m.type === 'tikke:top-gift') {
           window.showTopGiftOverlay(m);
         }
       } catch {}
@@ -453,8 +458,105 @@
     const WORKER_WS = 'wss://api.tikke.kr';
     let pingTimer;
 
+    let _prevMotion = null, _prevMotionSpeed = null, _prevFont = null;
+
+    function applyDonorSettings(s) {
+      if (!s) return;
+      const root = document.documentElement;
+      const titleEl = document.querySelector('.top-gift-title');
+      const nameEl  = document.querySelector('.top-gift-name');
+      const coinsEl = document.querySelector('.top-gift-coins');
+      const inner   = document.getElementById('topGiftInner');
+
+      // ── 색상 → 그라데이션 CSS 변수 ─────────────────────────
+      if (s.titleColor)    root.style.setProperty('--topgift-primary',   s.titleColor);
+      if (s.usernameColor) root.style.setProperty('--topgift-secondary', s.usernameColor);
+      if (s.counterColor)  root.style.setProperty('--topgift-accent',    s.counterColor);
+
+      // ── 폰트 ────────────────────────────────────────────────
+      if (s.fontFamily && s.fontFamily !== _prevFont) {
+        _prevFont = s.fontFamily;
+        root.style.setProperty('--topgift-font-family', s.fontFamily);
+        if (typeof s.fontFamily === 'string') {
+          const matches = s.fontFamily.match(/"([^"]+)"/g);
+          if (matches) {
+            matches.map(m => m.replace(/"/g, "").trim()).filter(Boolean).forEach(name => {
+              if (["sans-serif","serif","monospace","Malgun Gothic","Apple SD Gothic Neo"].indexOf(name) !== -1) return;
+              const id = 'tg-font-' + name.replace(/[^a-zA-Z0-9_-]/g, "");
+              if (document.getElementById(id)) return;
+              const link = document.createElement('link');
+              link.id = id; link.rel = 'stylesheet';
+              link.href = `https://fonts.googleapis.com/css2?family=${name.replace(/ /g, "+")}:wght@400;700;900&display=swap`;
+              document.head.appendChild(link);
+            });
+          }
+        }
+      }
+
+      // ── 텍스트 + 사이즈 ─────────────────────────────────────
+      if (titleEl) {
+        if (typeof s.titleText === 'string') titleEl.textContent = s.titleText;
+        if (typeof s.titleSize === 'number') titleEl.style.fontSize = (s.titleSize * 3) + 'px';
+        titleEl.style.display = s.titleText === '' ? 'none' : '';
+        // 발광 강도 (글로우 토글 시 강한 펄스)
+        titleEl.style.animationDuration = s.titleGlow ? '1.6s' : '2.5s';
+      }
+      if (nameEl) {
+        if (typeof s.usernameSize === 'number') nameEl.style.fontSize = (s.usernameSize * 2.6) + 'px';
+        nameEl.style.display = s.hideUsername ? 'none' : '';
+        nameEl.style.animationDuration = s.usernameGlow ? '1.6s' : '2.5s';
+      }
+      if (coinsEl) {
+        if (typeof s.counterSize === 'number') coinsEl.style.fontSize = (s.counterSize * 2.2) + 'px';
+      }
+
+      // ── 테두리 ─────────────────────────────────────────────
+      if (inner) {
+        if (s.enableBorder && s.borderColor) {
+          inner.style.outline = `4px solid ${s.borderColor}`;
+          inner.style.outlineOffset = '12px';
+          inner.style.borderRadius = '20px';
+        } else {
+          inner.style.outline = 'none';
+        }
+      }
+
+      // ── 모션 (motion override) — 변경된 경우에만 재시작
+      if (inner) {
+        const speed = (typeof s.motionSpeed === 'number' && s.motionSpeed > 0) ? s.motionSpeed : 1;
+        const kind = s.motionAnimation;
+        if (kind !== _prevMotion || speed !== _prevMotionSpeed) {
+          _prevMotion = kind; _prevMotionSpeed = speed;
+          const baseScale = parseFloat(getComputedStyle(inner).getPropertyValue('--topgift-scale')) || 1;
+          const SC = (m) => (baseScale * m).toFixed(4);
+          const ANIM_KFS = {
+            bounce: [{transform:`scale(${SC(1)}) translateY(0)`},{transform:`scale(${SC(1.1)}) translateY(-12px)`,offset:0.3},{transform:`scale(${SC(0.95)}) translateY(4px)`,offset:0.6},{transform:`scale(${SC(1)}) translateY(0)`}],
+            spin:   [{transform:`scale(${SC(1)}) rotate(0)`},{transform:`scale(${SC(1)}) rotate(360deg)`}],
+            pulse:  [{transform:`scale(${SC(1)})`},{transform:`scale(${SC(1.12)})`,offset:0.5},{transform:`scale(${SC(1)})`}],
+            shake:  [{transform:`scale(${SC(1)}) translateX(0)`},{transform:`scale(${SC(1)}) translateX(-8px)`,offset:0.25},{transform:`scale(${SC(1)}) translateX(8px)`,offset:0.75},{transform:`scale(${SC(1)}) translateX(0)`}],
+            zoom:   [{transform:`scale(${SC(0.7)})`,opacity:0.4},{transform:`scale(${SC(1)})`,opacity:1}],
+            flip3d: [{transform:`scale(${SC(1)}) rotateY(0)`},{transform:`scale(${SC(1)}) rotateY(360deg)`}],
+            glitch: [{transform:`scale(${SC(1)}) translate(0,0)`},{transform:`scale(${SC(1)}) translate(-3px,2px)`,offset:0.2},{transform:`scale(${SC(1)}) translate(3px,-2px)`,offset:0.4},{transform:`scale(${SC(1)}) translate(-2px,-3px)`,offset:0.6},{transform:`scale(${SC(1)}) translate(2px,3px)`,offset:0.8},{transform:`scale(${SC(1)}) translate(0,0)`}],
+          };
+          const DUR = { bounce:600, spin:700, pulse:600, shake:500, zoom:600, flip3d:700, glitch:500 };
+          inner.getAnimations().forEach(a => a.cancel());
+          if (kind && kind !== 'none' && ANIM_KFS[kind]) {
+            inner.animate(ANIM_KFS[kind], { duration: Math.round(DUR[kind] / speed), iterations: Infinity, easing: 'ease-in-out' });
+          } else {
+            inner.style.transform = '';
+          }
+        }
+      }
+    }
+
     function handleWsEvent(ev) {
-      if (!ev || ev.type !== 'top-gift') return;
+      if (!ev) return;
+      // settings-update 이벤트 (Donor 설정과 공유)
+      if ((ev.type === 'top-gift' || ev.type === 'tikke:top-gift') && ev.action === 'settings') {
+        applyDonorSettings(ev.data);
+        return;
+      }
+      if (ev.type !== 'top-gift') return;
       window.showTopGiftOverlay({
         name:           ev.name,
         coins:          ev.coins,
@@ -463,6 +565,8 @@
         accentColor:    ev.accentColor,
         scale:          ev.scale,
         animation:      ev.animation,
+        titleText:      ev.titleText,
+        coinsAlias:     ev.coinsAlias,
       });
     }
 

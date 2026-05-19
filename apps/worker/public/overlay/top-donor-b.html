@@ -29,6 +29,9 @@
       --td-title-glow: 0;
       --td-username-glow: 0;
       --td-anim-speed: 1;
+      --td-gift-opacity: 1;
+      --td-gift-y: 0px;
+      --td-gift-size: 1;
     }
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
     html, body {
@@ -163,11 +166,13 @@
 
     #giftBadge {
       position: absolute;
-      top: -8px; right: -8px;
-      width: 44px; height: 44px;
+      top: calc(-8px - var(--td-gift-y)); right: -8px;
+      width: calc(44px * var(--td-gift-size, 1));
+      height: calc(44px * var(--td-gift-size, 1));
       background: #fff;
       border-radius: 50%;
       padding: 4px;
+      opacity: var(--td-gift-opacity);
       display: none;
       box-shadow: 0 4px 12px rgba(0,0,0,0.4);
     }
@@ -329,6 +334,9 @@
         setVar("--td-stroke-width", s.strokeWidth, "px");
 
         if (s.coinsAlias) counterAlias.textContent = s.coinsAlias;
+        setVar("--td-gift-opacity", (s.giftOpacity ?? 100) / 100);
+        setVar("--td-gift-y", s.giftYOffset, "px");
+        setVar("--td-gift-size", (s.giftSize ?? 100) / 100);
         if (typeof s.motionSpeed === "number" && s.motionSpeed > 0) {
           root.style.setProperty("--td-anim-speed", String(s.motionSpeed));
         }

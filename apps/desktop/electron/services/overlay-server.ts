@@ -24,7 +24,8 @@ export type OverlayMessageType =
   | "marquee" | "video" | "image" | "fireworks" | "clear"
   | "translation" | "menu_board_sync" | "menu_board_grayscale" | "timer_sync"
   | "slotmachine" | "coinjar_neon_color"
-  | "top-donor-a" | "top-donor-b";
+  | "top-donor-a" | "top-donor-b"
+  | "top-gift" | "top-gift-card";
 
 export interface OverlayMessage {
   type: OverlayMessageType;

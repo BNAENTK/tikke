@@ -707,8 +707,16 @@ export function registerIpcHandlers(
   });
 
   // ── 최고 후원자 (Type A/B) ──────────────────────────────────────────────
+  const TOP_DONOR_TYPES = new Set(["a", "b", "anim", "card"]);
+  const TOP_DONOR_OVERLAY_KEY: Record<string, string> = {
+    a: "top-donor-a",
+    b: "top-donor-b",
+    anim: "top-gift",
+    card: "top-gift-card",
+  };
+
   ipcMain.handle("tikke:topDonor:getSettings", (_e: IpcMainInvokeEvent, type: unknown) => {
-    if (type !== "a" && type !== "b") return { error: "invalid type" };
+    if (typeof type !== "string" || !TOP_DONOR_TYPES.has(type)) return { error: "invalid type" };
     try {
       const raw = getDb().getSettings(`topDonor:${type}:settings`);
       return { settings: raw ? JSON.parse(raw) : null };
@@ -718,11 +726,12 @@ export function registerIpcHandlers(
   });
 
   ipcMain.handle("tikke:topDonor:setSettings", (_e: IpcMainInvokeEvent, type: unknown, settings: unknown) => {
-    if (type !== "a" && type !== "b") return { error: "invalid type" };
+    if (typeof type !== "string" || !TOP_DONOR_TYPES.has(type)) return { error: "invalid type" };
     if (!settings || typeof settings !== "object") return { error: "invalid settings" };
     try {
       getDb().setSettings(`topDonor:${type}:settings`, JSON.stringify(settings));
-      const msg = { type: `top-donor-${type}` as "top-donor-a" | "top-donor-b", action: "settings" as const, data: settings };
+      const overlayKey = TOP_DONOR_OVERLAY_KEY[type];
+      const msg = { type: overlayKey as "top-donor-a" | "top-donor-b", action: "settings" as const, data: settings };
       overlayServer.broadcast(msg);
       void cloudOverlayService.broadcastMessage(msg);
       return { ok: true };

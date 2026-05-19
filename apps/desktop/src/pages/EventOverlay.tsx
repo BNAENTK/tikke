@@ -124,37 +124,7 @@ const OVERLAYS: OverlayCard[] = [
       { id: "coinjar-funnel",  label: "🌀 깔때기",        path: "/overlay/coinjar-funnel",  testQuery: "?scale=0.38&test=1", testActions: [{ label: "Rose ×10", color: "#80cfff", send: { type: "gift", giftPictureUrl: "https://p19-webcast.tiktokcdn.com/img/maliva/webcast-va/eba3a9bb85c33e017f3648eaf88d7189~tplv-obj.png", diamondCount: 1, repeatCount: 10, giftName: "Rose", user: { nickname: "테스터" } } }, { label: "초기화", color: "#94A3B8", send: { type: "reset" } }] },
     ],
   },
-  {
-    id: "top-gift",
-    name: "🏆 TOP GIFT",
-    description: "세션 내 최고 선물 수신 시 네온 애니메이션 오버레이. 스타일을 선택할 수 있습니다.",
-    path: "/overlay/top-gift",
-    testQuery: "?scale=0.22&test=1",
-    tags: ["선물", "효과"],
-    testActions: [
-      { label: "테스트 표시", color: "#55c7ff", send: { type: "top-gift", name: "테스트유저", coins: 10000, giftName: "장미" } },
-    ],
-    variants: [
-      {
-        id: "top-gift",
-        label: "🏆 애니메이션",
-        path: "/overlay/top-gift",
-        testQuery: "?scale=0.22&test=1",
-        testActions: [
-          { label: "테스트 표시", color: "#55c7ff", send: { type: "top-gift", name: "테스트유저", coins: 10000, giftName: "장미" } },
-        ],
-      },
-      {
-        id: "top-gift-card",
-        label: "🃏 카드형",
-        path: "/overlay/top-gift-card",
-        testQuery: "?scale=0.35&test=1",
-        testActions: [
-          { label: "테스트 표시", color: "#ff33cc", send: { type: "top-gift", name: "테스트유저", coins: 12345, giftName: "장미", giftPictureUrl: "https://p16-webcast.tiktokcdn.com/img/maliva/webcast-va/eba3a9bb85c33e017f3648eaf88d7189~tplv-obj.webp" } },
-        ],
-      },
-    ],
-  },
+  // TOP GIFT 애니메이션/카드형 = 최고 후원자 탭으로 이동됨
   {
     id: "gift",
     name: "🎁 선물 오버레이",

@@ -11,6 +11,8 @@ const WORKER_BASE = "https://api.tikke.kr";
 const LOCAL_BASE = "http://localhost:18181";
 
 type DonorType = "a" | "b";
+type TabKind = "a" | "b" | "anim" | "card";
+type AllSettingsKey = TabKind;
 
 type AnimationKind =
   | "none" | "bounce" | "spin" | "glitch" | "flip3d" | "pulse" | "shake" | "zoom";
@@ -42,6 +44,7 @@ interface DonorSettings {
   giftEnabled: boolean;
   giftOpacity: number;
   giftYOffset: number;
+  giftSize: number;
   enableBorder: boolean;
   borderColor: string;
   bgColor: string;
@@ -153,6 +156,7 @@ function defaultsA(): DonorSettings {
     giftEnabled: true,
     giftOpacity: 100,
     giftYOffset: 30,
+    giftSize: 100,
     enableBorder: false,
     borderColor: "#00E5FF",
     bgColor: "rgba(8,8,20,0.85)",
@@ -193,8 +197,8 @@ function defaultsB(): DonorSettings {
 }
 
 type TopDonorIpc = {
-  getSettings: (type: DonorType) => Promise<{ settings?: DonorSettings | null; error?: string }>;
-  setSettings: (type: DonorType, settings: DonorSettings) => Promise<{ ok?: boolean; error?: string }>;
+  getSettings: (type: TabKind) => Promise<{ settings?: DonorSettings | null; error?: string }>;
+  setSettings: (type: TabKind, settings: DonorSettings) => Promise<{ ok?: boolean; error?: string }>;
   reset: () => Promise<{ ok?: boolean; error?: string }>;
   getTop: () => Promise<{ top: unknown }>;
   getLeaderboard: (limit?: number) => Promise<{ leaderboard: unknown[] }>;
@@ -313,14 +317,25 @@ function Toggle({ value, onChange }: { value: boolean; onChange: (v: boolean) =>
 
 // ── Settings Tab Panel ───────────────────────────────────────────────────────
 
-function SettingsPanel({ settings, update, type, gifts, previewGiftId, setPreviewGiftId }: {
+function SettingsPanel({ settings, update, type, tabKind, gifts, previewGiftId, setPreviewGiftId }: {
   settings: DonorSettings;
   update: (patch: Partial<DonorSettings>) => void;
   type: DonorType;
+  tabKind: TabKind;
   gifts: { id: number; name: string; diamondCount: number; imageUrl: string }[];
   previewGiftId: number | null;
   setPreviewGiftId: (id: number | null) => void;
 }): React.ReactElement {
+  const isTopGift = tabKind === "anim" || tabKind === "card";
+  // top-gift / top-gift-card 연결 가능 필드만 노출
+  const showOffsets = !isTopGift;
+  const showStrokes = !isTopGift;
+  const showWave = !isTopGift;
+  const showGiftImageSection = !isTopGift || tabKind === "card";
+  const showCoinsAliasAndValue = !isTopGift;
+  const showBg = tabKind === "card" || type === "b";
+  const showTitleGlow = tabKind !== "card"; // card는 글로우 미연결
+  const showUsernameGlow = !isTopGift;
   function applyTheme(t: ThemePreset): void {
     update({
       titleColor: t.titleColor,
@@ -418,7 +433,7 @@ function SettingsPanel({ settings, update, type, gifts, previewGiftId, setPrevie
           </Row>
         </Section>
 
-        {type === "b" && (
+        {showBg && (
           <Section title="🖼️ 카드 배경">
             <Row label="배경색">
               <input
@@ -437,18 +452,17 @@ function SettingsPanel({ settings, update, type, gifts, previewGiftId, setPrevie
           <Row label="색상"><ColorInput value={settings.borderColor} onChange={(v) => update({ borderColor: v })} /></Row>
         </Section>
 
-        <Section title="🎁 선물 이미지">
-          <Row label="표시"><Toggle value={settings.giftEnabled} onChange={(v) => update({ giftEnabled: v })} /></Row>
-          {type === "a" && (
-            <>
-              <Row label="투명도"><NumInput value={settings.giftOpacity} onChange={(v) => update({ giftOpacity: v })} min={0} max={100} suffix="%" /></Row>
-              <Row label="Y 오프셋"><NumInput value={settings.giftYOffset} onChange={(v) => update({ giftYOffset: v })} suffix="px" /></Row>
-            </>
-          )}
-          <Row label="미리보기 선물">
-            <GiftPreviewPicker gifts={gifts} value={previewGiftId} onChange={setPreviewGiftId} />
-          </Row>
-        </Section>
+        {showGiftImageSection && (
+          <Section title="🎁 선물 이미지">
+            <Row label="표시"><Toggle value={settings.giftEnabled} onChange={(v) => update({ giftEnabled: v })} /></Row>
+            <Row label="투명도"><NumInput value={settings.giftOpacity} onChange={(v) => update({ giftOpacity: v })} min={0} max={100} suffix="%" /></Row>
+            <Row label="Y 오프셋"><NumInput value={settings.giftYOffset} onChange={(v) => update({ giftYOffset: v })} suffix="px" /></Row>
+            <Row label="크기"><NumInput value={settings.giftSize ?? 100} onChange={(v) => update({ giftSize: v })} min={20} max={300} suffix="%" /></Row>
+            <Row label="미리보기 선물">
+              <GiftPreviewPicker gifts={gifts} value={previewGiftId} onChange={setPreviewGiftId} />
+            </Row>
+          </Section>
+        )}
       </div>
 
       {/* 우측: 텍스트 필드 */}
@@ -460,13 +474,19 @@ function SettingsPanel({ settings, update, type, gifts, previewGiftId, setPrevie
           </Row>
           <Row label="색상"><ColorInput value={settings.titleColor} onChange={(v) => update({ titleColor: v })} /></Row>
           <Row label="크기"><NumInput value={settings.titleSize} onChange={(v) => update({ titleSize: v })} min={10} max={120} suffix="px" /></Row>
-          {type === "a" && (
+          {type === "a" && showOffsets && (
             <Row label="Y 오프셋"><NumInput value={settings.titleYOffset} onChange={(v) => update({ titleYOffset: v })} suffix="px" /></Row>
           )}
-          <Row label="외곽선"><ColorInput value={settings.titleStrokeColor} onChange={(v) => update({ titleStrokeColor: v })} /></Row>
-          <Row label="외곽 두께"><NumInput value={settings.titleStrokeWidth} onChange={(v) => update({ titleStrokeWidth: v })} min={0} max={10} step={0.5} suffix="px" /></Row>
-          <Row label="발광"><Toggle value={settings.titleGlow} onChange={(v) => update({ titleGlow: v })} /></Row>
-          {type === "a" && (
+          {showStrokes && (
+            <>
+              <Row label="외곽선"><ColorInput value={settings.titleStrokeColor} onChange={(v) => update({ titleStrokeColor: v })} /></Row>
+              <Row label="외곽 두께"><NumInput value={settings.titleStrokeWidth} onChange={(v) => update({ titleStrokeWidth: v })} min={0} max={10} step={0.5} suffix="px" /></Row>
+            </>
+          )}
+          {showTitleGlow && (
+            <Row label="발광"><Toggle value={settings.titleGlow} onChange={(v) => update({ titleGlow: v })} /></Row>
+          )}
+          {type === "a" && showWave && (
             <Row label="웨이브">
               <Toggle value={settings.titleWave === "wave"} onChange={(v) => update({ titleWave: v ? "wave" : "none" })} />
             </Row>
@@ -477,31 +497,45 @@ function SettingsPanel({ settings, update, type, gifts, previewGiftId, setPrevie
           <Row label="숨기기"><Toggle value={settings.hideUsername} onChange={(v) => update({ hideUsername: v })} /></Row>
           <Row label="색상"><ColorInput value={settings.usernameColor} onChange={(v) => update({ usernameColor: v })} /></Row>
           <Row label="크기"><NumInput value={settings.usernameSize} onChange={(v) => update({ usernameSize: v })} min={10} max={120} suffix="px" /></Row>
-          {type === "a" && (
+          {type === "a" && showOffsets && (
             <Row label="Y 오프셋"><NumInput value={settings.usernameYOffset} onChange={(v) => update({ usernameYOffset: v })} suffix="px" /></Row>
           )}
-          <Row label="외곽선"><ColorInput value={settings.usernameStrokeColor} onChange={(v) => update({ usernameStrokeColor: v })} /></Row>
-          <Row label="외곽 두께"><NumInput value={settings.usernameStrokeWidth} onChange={(v) => update({ usernameStrokeWidth: v })} min={0} max={10} step={0.5} suffix="px" /></Row>
-          <Row label="발광"><Toggle value={settings.usernameGlow} onChange={(v) => update({ usernameGlow: v })} /></Row>
+          {showStrokes && (
+            <>
+              <Row label="외곽선"><ColorInput value={settings.usernameStrokeColor} onChange={(v) => update({ usernameStrokeColor: v })} /></Row>
+              <Row label="외곽 두께"><NumInput value={settings.usernameStrokeWidth} onChange={(v) => update({ usernameStrokeWidth: v })} min={0} max={10} step={0.5} suffix="px" /></Row>
+            </>
+          )}
+          {showUsernameGlow && (
+            <Row label="발광"><Toggle value={settings.usernameGlow} onChange={(v) => update({ usernameGlow: v })} /></Row>
+          )}
         </Section>
 
         <Section title="💎 카운터">
           <Row label="색상"><ColorInput value={settings.counterColor} onChange={(v) => update({ counterColor: v })} /></Row>
           <Row label="크기"><NumInput value={settings.counterSize} onChange={(v) => update({ counterSize: v })} min={10} max={120} suffix="px" /></Row>
-          {type === "a" && (
+          {type === "a" && showOffsets && (
             <>
               <Row label="Y 오프셋"><NumInput value={settings.counterYOffset} onChange={(v) => update({ counterYOffset: v })} suffix="px" /></Row>
               <Row label="X 오프셋"><NumInput value={settings.counterXOffset} onChange={(v) => update({ counterXOffset: v })} suffix="px" /></Row>
             </>
           )}
-          <Row label="외곽선"><ColorInput value={settings.counterStrokeColor} onChange={(v) => update({ counterStrokeColor: v })} /></Row>
-          <Row label="외곽 두께"><NumInput value={settings.counterStrokeWidth} onChange={(v) => update({ counterStrokeWidth: v })} min={0} max={10} step={0.5} suffix="px" /></Row>
-          <Row label="별칭">
-            <input type="text" value={settings.coinsAlias} onChange={(e) => update({ coinsAlias: e.target.value })}
-              placeholder="💎" maxLength={6}
-              style={{ width: 80, background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: 5, padding: "5px 8px", color: "var(--text)", fontSize: 12 }} />
-          </Row>
-          <Row label="값 표시"><Toggle value={settings.showGiftValue} onChange={(v) => update({ showGiftValue: v })} /></Row>
+          {showStrokes && (
+            <>
+              <Row label="외곽선"><ColorInput value={settings.counterStrokeColor} onChange={(v) => update({ counterStrokeColor: v })} /></Row>
+              <Row label="외곽 두께"><NumInput value={settings.counterStrokeWidth} onChange={(v) => update({ counterStrokeWidth: v })} min={0} max={10} step={0.5} suffix="px" /></Row>
+            </>
+          )}
+          {showCoinsAliasAndValue && (
+            <>
+              <Row label="별칭">
+                <input type="text" value={settings.coinsAlias} onChange={(e) => update({ coinsAlias: e.target.value })}
+                  placeholder="💎" maxLength={6}
+                  style={{ width: 80, background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: 5, padding: "5px 8px", color: "var(--text)", fontSize: 12 }} />
+              </Row>
+              <Row label="값 표시"><Toggle value={settings.showGiftValue} onChange={(v) => update({ showGiftValue: v })} /></Row>
+            </>
+          )}
         </Section>
       </div>
     </div>
@@ -511,12 +545,17 @@ function SettingsPanel({ settings, update, type, gifts, previewGiftId, setPrevie
 // ── Main Page ────────────────────────────────────────────────────────────────
 
 export function TopDonor(): React.ReactElement {
-  const [type, setType] = useState<DonorType>("a");
+  const [tab, setTab] = useState<TabKind>("a");
+  const type: DonorType = tab === "a" || tab === "b" ? tab : "a";
+  const isDonorTab = tab === "a" || tab === "b";
   const [settingsA, setSettingsA] = useState<DonorSettings>(defaultsA());
   const [settingsB, setSettingsB] = useState<DonorSettings>(defaultsB());
+  const [settingsAnim, setSettingsAnim] = useState<DonorSettings>(defaultsA());
+  const [settingsCard, setSettingsCard] = useState<DonorSettings>(defaultsB());
   const [loading, setLoading] = useState(true);
   const [status, setStatus] = useState<string | null>(null);
   const [previewGiftId, setPreviewGiftId] = useState<number | null>(null);
+  const [previewScale, setPreviewScale] = useState(0.55);
   const tikfinityGifts = useTikfinityGiftStore((s) => s.gifts);
   const runtimeImages = useGiftImageStore((s) => s.images);
 
@@ -549,9 +588,16 @@ export function TopDonor(): React.ReactElement {
     const ipc = getIpc();
     if (!ipc) { setLoading(false); return; }
     try {
-      const [a, b] = await Promise.all([ipc.getSettings("a"), ipc.getSettings("b")]);
+      const [a, b, an, c] = await Promise.all([
+        ipc.getSettings("a"),
+        ipc.getSettings("b"),
+        ipc.getSettings("anim"),
+        ipc.getSettings("card"),
+      ]);
       if (a.settings) setSettingsA({ ...defaultsA(), ...a.settings });
       if (b.settings) setSettingsB({ ...defaultsB(), ...b.settings });
+      if (an.settings) setSettingsAnim({ ...defaultsA(), ...an.settings });
+      if (c.settings) setSettingsCard({ ...defaultsB(), ...c.settings });
     } catch (err) {
       console.error("[top-donor] load:", err);
     } finally {
@@ -568,7 +614,7 @@ export function TopDonor(): React.ReactElement {
       const ipc = getIpc();
       if (!ipc) return;
       void ipc.setSettings("a", settingsA);
-    }, 300);
+    }, 60);
     return () => clearTimeout(handle);
   }, [settingsA, loading]);
 
@@ -578,12 +624,34 @@ export function TopDonor(): React.ReactElement {
       const ipc = getIpc();
       if (!ipc) return;
       void ipc.setSettings("b", settingsB);
-    }, 300);
+    }, 60);
     return () => clearTimeout(handle);
   }, [settingsB, loading]);
 
+  useEffect(() => {
+    if (loading) return;
+    const handle = setTimeout(() => {
+      const ipc = getIpc();
+      if (!ipc) return;
+      void ipc.setSettings("anim", settingsAnim);
+    }, 60);
+    return () => clearTimeout(handle);
+  }, [settingsAnim, loading]);
+
+  useEffect(() => {
+    if (loading) return;
+    const handle = setTimeout(() => {
+      const ipc = getIpc();
+      if (!ipc) return;
+      void ipc.setSettings("card", settingsCard);
+    }, 60);
+    return () => clearTimeout(handle);
+  }, [settingsCard, loading]);
+
   function updateA(patch: Partial<DonorSettings>): void { setSettingsA((s) => ({ ...s, ...patch })); }
   function updateB(patch: Partial<DonorSettings>): void { setSettingsB((s) => ({ ...s, ...patch })); }
+  function updateAnim(patch: Partial<DonorSettings>): void { setSettingsAnim((s) => ({ ...s, ...patch })); }
+  function updateCard(patch: Partial<DonorSettings>): void { setSettingsCard((s) => ({ ...s, ...patch })); }
 
   async function handleReset(): Promise<void> {
     if (!confirm("일별 누적 데이터를 초기화하시겠습니까? (양쪽 오버레이 모두 초기화)")) return;
@@ -595,11 +663,17 @@ export function TopDonor(): React.ReactElement {
     setTimeout(() => setStatus(null), 2500);
   }
 
-  function obsUrl(t: DonorType): string {
-    return `${LOCAL_BASE}/overlay/top-donor-${t}.html`;
+  function overlaySlug(t: TabKind): string {
+    if (t === "a") return "top-donor-a";
+    if (t === "b") return "top-donor-b";
+    if (t === "anim") return "top-gift";
+    return "top-gift-card";
   }
-  function cloudUrl(t: DonorType): string {
-    return `${WORKER_BASE}/overlay/top-donor-${t}?room=ROOM_KEY`;
+  function obsUrl(t: TabKind): string {
+    return `${LOCAL_BASE}/overlay/${overlaySlug(t)}.html`;
+  }
+  function cloudUrl(t: TabKind): string {
+    return `${WORKER_BASE}/overlay/${overlaySlug(t)}?room=ROOM_KEY`;
   }
 
   async function copyUrl(url: string): Promise<void> {
@@ -607,8 +681,18 @@ export function TopDonor(): React.ReactElement {
     catch { setStatus("복사 실패"); }
   }
 
-  const active = type === "a" ? settingsA : settingsB;
-  const updater = type === "a" ? updateA : updateB;
+  const active: DonorSettings = (() => {
+    if (tab === "a") return settingsA;
+    if (tab === "b") return settingsB;
+    if (tab === "anim") return settingsAnim;
+    return settingsCard;
+  })();
+  const updater: (patch: Partial<DonorSettings>) => void = (() => {
+    if (tab === "a") return updateA;
+    if (tab === "b") return updateB;
+    if (tab === "anim") return updateAnim;
+    return updateCard;
+  })();
 
   // 미리보기에서 폰트 즉시 사용 가능하도록 동적 로드 (지연 로딩으로 초기 마운트 부담 감소)
   // — early return 전에 호출 필수 (hook 순서 유지)
@@ -616,6 +700,15 @@ export function TopDonor(): React.ReactElement {
     const t = setTimeout(() => ensureFontLoaded(active.fontFamily), 100);
     return () => clearTimeout(t);
   }, [active.fontFamily]);
+
+  // 카드 탭: 선택한 미리보기 선물 → 카드 오버레이로 즉시 푸시
+  useEffect(() => {
+    if (tab !== "card") return;
+    const w = window as unknown as { tikke?: { overlay?: { send: (msg: unknown) => Promise<unknown> } } };
+    const sender = w.tikke?.overlay?.send;
+    if (!sender) return;
+    void sender({ type: "top-gift-card", action: "preview-gift", data: { url: previewGiftUrl } });
+  }, [previewGiftUrl, tab]);
 
   if (loading) {
     return <div style={{ padding: 40, color: "var(--text-muted)", fontSize: 13 }}>로딩 중...</div>;
@@ -638,13 +731,18 @@ export function TopDonor(): React.ReactElement {
       </div>
 
       {/* 탭 */}
-      <div style={{ display: "flex", padding: "10px 16px 0", borderBottom: "1px solid var(--border)", flexShrink: 0, gap: 4 }}>
-        {(["a", "b"] as const).map((t) => {
-          const active = type === t;
+      <div style={{ display: "flex", padding: "10px 16px 0", borderBottom: "1px solid var(--border)", flexShrink: 0, gap: 4, flexWrap: "wrap" }}>
+        {([
+          { id: "a", label: "Type A · 수직" },
+          { id: "b", label: "Type B · 카드형" },
+          { id: "anim", label: "🏆 애니메이션" },
+          { id: "card", label: "🃏 TOP GIFT 카드" },
+        ] as const).map((t) => {
+          const active = tab === t.id;
           return (
             <button
-              key={t}
-              onClick={() => setType(t)}
+              key={t.id}
+              onClick={() => setTab(t.id)}
               style={{
                 padding: "8px 18px",
                 fontSize: 13, fontWeight: 700,
@@ -656,7 +754,7 @@ export function TopDonor(): React.ReactElement {
                 color: active ? "var(--primary)" : "var(--text-muted)",
               }}
             >
-              {t === "a" ? "Type A · 수직" : "Type B · 카드형"}
+              {t.label}
             </button>
           );
         })}
@@ -668,31 +766,109 @@ export function TopDonor(): React.ReactElement {
         <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
           <span style={{ fontSize: 11, color: "var(--text-muted)", width: 60 }}>로컬 OBS</span>
           <code style={{ flex: 1, padding: "5px 10px", background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: 5, fontSize: 11, color: "var(--text)", fontFamily: "monospace" }}>
-            {obsUrl(type)}
+            {obsUrl(tab)}
           </code>
-          <button onClick={() => void copyUrl(obsUrl(type))} style={{ padding: "5px 10px", fontSize: 11, fontWeight: 600, borderRadius: 5, cursor: "pointer", background: "rgba(0,229,255,0.1)", border: "1px solid rgba(0,229,255,0.3)", color: "var(--primary)" }}>복사</button>
+          <button onClick={() => void copyUrl(obsUrl(tab))} style={{ padding: "5px 10px", fontSize: 11, fontWeight: 600, borderRadius: 5, cursor: "pointer", background: "rgba(0,229,255,0.1)", border: "1px solid rgba(0,229,255,0.3)", color: "var(--primary)" }}>복사</button>
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
           <span style={{ fontSize: 11, color: "var(--text-muted)", width: 60 }}>클라우드</span>
           <code style={{ flex: 1, padding: "5px 10px", background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: 5, fontSize: 11, color: "var(--text)", fontFamily: "monospace" }}>
-            {cloudUrl(type)}
+            {cloudUrl(tab)}
           </code>
-          <button onClick={() => void copyUrl(cloudUrl(type))} style={{ padding: "5px 10px", fontSize: 11, fontWeight: 600, borderRadius: 5, cursor: "pointer", background: "rgba(0,229,255,0.1)", border: "1px solid rgba(0,229,255,0.3)", color: "var(--primary)" }}>복사</button>
+          <button onClick={() => void copyUrl(cloudUrl(tab))} style={{ padding: "5px 10px", fontSize: 11, fontWeight: 600, borderRadius: 5, cursor: "pointer", background: "rgba(0,229,255,0.1)", border: "1px solid rgba(0,229,255,0.3)", color: "var(--primary)" }}>복사</button>
         </div>
       </div>
 
-      {/* 미리보기 — 네이티브 React (iframe 안 씀) */}
+      {/* 미리보기 — Donor 탭은 네이티브 React, TOP GIFT 탭은 iframe */}
       <div style={{ padding: "12px 16px", borderBottom: "1px solid var(--border)", flexShrink: 0 }}>
-        <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 6, display: "flex", alignItems: "center", gap: 6 }}>
+        <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 6, display: "flex", alignItems: "center", gap: 8 }}>
           <span>🎬 미리보기</span>
-          <span style={{ fontSize: 10, color: "var(--text-dim)" }}>(테스트 데이터 · OBS 렌더 근사)</span>
+          <span style={{ fontSize: 10, color: "var(--text-dim)" }}>(테스트 데이터)</span>
+          <div style={{ flex: 1 }} />
+          <span style={{ fontSize: 11, color: "var(--text-muted)" }}>배율 {previewScale.toFixed(2)}x</span>
+          <input
+            type="range" min={0.1} max={1.5} step={0.01} value={previewScale}
+            onChange={(e) => setPreviewScale(parseFloat(e.target.value))}
+            style={{ width: 140, accentColor: "#00E5FF", cursor: "pointer" }}
+          />
+          <button
+            onClick={() => setPreviewScale(isDonorTab ? 0.55 : (tab === "anim" ? 0.22 : 0.35))}
+            style={{ padding: "3px 8px", fontSize: 10, fontWeight: 600, borderRadius: 4, cursor: "pointer", background: "transparent", border: "1px solid var(--border)", color: "var(--text-muted)" }}
+          >
+            리셋
+          </button>
         </div>
-        <PreviewStage settings={active} type={type} previewGiftUrl={previewGiftUrl} />
+        {isDonorTab ? (
+          <PreviewStage settings={active} type={type} previewGiftUrl={previewGiftUrl} scale={previewScale} />
+        ) : (
+          <TopGiftPreview
+            slug={overlaySlug(tab)}
+            scale={previewScale}
+            settings={active}
+            previewGiftUrl={tab === "card" ? previewGiftUrl : ""}
+          />
+        )}
       </div>
 
-      {/* 설정 패널 */}
+      {/* 설정 패널 — 모든 탭 동일 (TOP GIFT 탭은 적용 가능 필드만 오버레이에 반영됨) */}
       <div style={{ flex: 1, overflowY: "auto" }}>
-        <SettingsPanel settings={active} update={updater} type={type} gifts={allGifts} previewGiftId={previewGiftId} setPreviewGiftId={setPreviewGiftId} />
+        <SettingsPanel settings={active} update={updater} type={tab === "card" ? "b" : "a"} tabKind={tab} gifts={allGifts} previewGiftId={previewGiftId} setPreviewGiftId={setPreviewGiftId} />
+      </div>
+    </div>
+  );
+}
+
+function TopGiftPreview({ slug, scale, settings, previewGiftUrl }: { slug: string; scale: number; settings: DonorSettings; previewGiftUrl: string }): React.ReactElement {
+  const baseScale = slug === "top-gift" ? 0.22 : 0.35;
+  const extra = scale / baseScale;
+  const iframeRef = useRef<HTMLIFrameElement | null>(null);
+  const [loadedTick, setLoadedTick] = useState(0);
+
+  // settings 변경 즉시 iframe에 postMessage — RAF로 합치고 motion 변경시만 무거운 작업 트리거
+  useEffect(() => {
+    const win = iframeRef.current?.contentWindow;
+    if (!win) return;
+    const rafId = requestAnimationFrame(() => {
+      try {
+        win.postMessage({ type: slug, action: "settings", data: settings }, "*");
+      } catch {}
+    });
+    return () => cancelAnimationFrame(rafId);
+  }, [settings, slug, loadedTick]);
+
+  // 카드 탭만: 미리보기 선물 URL 즉시 푸시
+  useEffect(() => {
+    if (slug !== "top-gift-card") return;
+    const win = iframeRef.current?.contentWindow;
+    if (!win) return;
+    try {
+      win.postMessage({ type: "top-gift-card", action: "preview-gift", data: { url: previewGiftUrl } }, "*");
+    } catch {}
+  }, [previewGiftUrl, slug, loadedTick]);
+
+  return (
+    <div style={{
+      position: "relative",
+      width: "100%",
+      height: 220,
+      background: "repeating-conic-gradient(rgba(255,255,255,0.04) 0% 25%, rgba(0,0,0,0.0) 0% 50%) 50% / 20px 20px, #0a0a14",
+      border: "1px solid var(--border)",
+      borderRadius: 10,
+      overflow: "hidden",
+    }}>
+      <div style={{
+        position: "absolute", inset: 0,
+        transform: `scale(${extra})`,
+        transformOrigin: "center center",
+      }}>
+        <iframe
+          ref={iframeRef}
+          onLoad={() => setLoadedTick((n) => n + 1)}
+          src={`${LOCAL_BASE}/overlay/${slug}.html?test=1&scale=${baseScale}`}
+          sandbox="allow-scripts allow-same-origin"
+          style={{ width: "100%", height: "100%", border: "none", background: "transparent" }}
+          title={slug}
+        />
       </div>
     </div>
   );
@@ -799,9 +975,9 @@ function getAnimation(kind: AnimationKind, scale: number, speed: number): { kf: 
   }
 }
 
-function PreviewStage({ settings, type, previewGiftUrl }: { settings: DonorSettings; type: DonorType; previewGiftUrl: string }): React.ReactElement {
+function PreviewStage({ settings, type, previewGiftUrl, scale }: { settings: DonorSettings; type: DonorType; previewGiftUrl: string; scale: number }): React.ReactElement {
   const STAGE_HEIGHT = 220;
-  const SCALE = 0.55;
+  const SCALE = scale;
   const bgPattern = "repeating-conic-gradient(rgba(255,255,255,0.04) 0% 25%, rgba(0,0,0,0.0) 0% 50%) 50% / 20px 20px, #0a0a14";
 
   const cardRef = useRef<HTMLDivElement | null>(null);
@@ -918,7 +1094,8 @@ function PreviewA({ settings: s, giftImageUrl }: { settings: DonorSettings; gift
           style={{
             position: "absolute", left: "50%", bottom: `${s.giftYOffset}px`,
             transform: "translateX(-50%)",
-            width: 56, height: 56,
+            width: 56 * ((s.giftSize ?? 100) / 100),
+            height: 56 * ((s.giftSize ?? 100) / 100),
             objectFit: "contain",
             opacity: (s.giftOpacity ?? 100) / 100,
             filter: "drop-shadow(0 4px 12px rgba(0,0,0,0.4))",
@@ -997,15 +1174,17 @@ function PreviewB({ settings: s, giftImageUrl }: { settings: DonorSettings; gift
         </div>
       </div>
 
-      {/* 선물 배지 (우상단) */}
+      {/* 선물 배지 (우상단) — Type A와 동일하게 opacity/yOffset/size 반영 */}
       {s.giftEnabled && giftImageUrl && (
         <div style={{
           position: "absolute",
-          top: -8, right: -8,
-          width: 44, height: 44,
+          top: -8 - s.giftYOffset, right: -8,
+          width: 44 * ((s.giftSize ?? 100) / 100),
+          height: 44 * ((s.giftSize ?? 100) / 100),
           background: "#fff",
           borderRadius: "50%",
           padding: 4,
+          opacity: (s.giftOpacity ?? 100) / 100,
           boxShadow: "0 4px 12px rgba(0,0,0,0.4)",
         }}>
           <img src={giftImageUrl} alt="" style={{ width: "100%", height: "100%", objectFit: "contain" }} />
