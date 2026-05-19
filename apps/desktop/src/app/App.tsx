@@ -14,6 +14,7 @@ import { Connection } from "../pages/Connection";
 import { ChatViewer } from "../pages/ChatViewer";
 import { GiftViewer } from "../pages/GiftViewer";
 import { GiftBrowser, GiftSoundTab } from "../pages/GiftBrowser";
+import { TopDonor } from "../pages/TopDonor";
 import { AppSettings } from "../pages/AppSettings";
 import { TranslationOverlay } from "../pages/TranslationOverlay";
 import { DbMeter } from "../pages/DbMeter";
@@ -329,6 +330,7 @@ export function App(): React.ReactElement {
       case "gifts": return <GiftViewer />;
       case "giftbrowser": return <GiftBrowser />;
       case "giftsound": return <GiftSoundTab />;
+      case "topdonor": return <TopDonor />;
       case "sounds": return <SoundLibrary />;
       case "soundbrowser": return <SoundBrowser />;
       case "tts": return <TTSSettings />;

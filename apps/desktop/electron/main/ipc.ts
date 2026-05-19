@@ -25,6 +25,7 @@ import { overlayRulesService, type OverlayRule } from "../services/overlay-rules
 import { commandService, type Command } from "../services/command-service";
 import { recognizePCM } from "../services/stt-service";
 import { fetchTikfinityGifts, startPolling, stopPolling, isPolling } from "../services/tikfinity-gift-service";
+import { topDonorService } from "../services/top-donor-service";
 import type { AppSettings } from "../services/settings";
 import type { TikkeEvent } from "@tikke/shared";
 import type { Session } from "../services/supabase";
@@ -703,6 +704,45 @@ export function registerIpcHandlers(
 
   ipcMain.handle("tikke:window:close", (e: IpcMainInvokeEvent) => {
     BrowserWindow.fromWebContents(e.sender)?.close();
+  });
+
+  // ── 최고 후원자 (Type A/B) ──────────────────────────────────────────────
+  ipcMain.handle("tikke:topDonor:getSettings", (_e: IpcMainInvokeEvent, type: unknown) => {
+    if (type !== "a" && type !== "b") return { error: "invalid type" };
+    try {
+      const raw = getDb().getSettings(`topDonor:${type}:settings`);
+      return { settings: raw ? JSON.parse(raw) : null };
+    } catch (err) {
+      return { error: err instanceof Error ? err.message : String(err) };
+    }
+  });
+
+  ipcMain.handle("tikke:topDonor:setSettings", (_e: IpcMainInvokeEvent, type: unknown, settings: unknown) => {
+    if (type !== "a" && type !== "b") return { error: "invalid type" };
+    if (!settings || typeof settings !== "object") return { error: "invalid settings" };
+    try {
+      getDb().setSettings(`topDonor:${type}:settings`, JSON.stringify(settings));
+      const msg = { type: `top-donor-${type}` as "top-donor-a" | "top-donor-b", action: "settings" as const, data: settings };
+      overlayServer.broadcast(msg);
+      void cloudOverlayService.broadcastMessage(msg);
+      return { ok: true };
+    } catch (err) {
+      return { error: err instanceof Error ? err.message : String(err) };
+    }
+  });
+
+  ipcMain.handle("tikke:topDonor:reset", () => {
+    topDonorService.reset();
+    return { ok: true };
+  });
+
+  ipcMain.handle("tikke:topDonor:getTop", () => {
+    return { top: topDonorService.getCurrentTop() };
+  });
+
+  ipcMain.handle("tikke:topDonor:getLeaderboard", (_e: IpcMainInvokeEvent, limit: unknown) => {
+    const n = typeof limit === "number" && limit > 0 ? Math.floor(limit) : 10;
+    return { leaderboard: topDonorService.getLeaderboard(n) };
   });
 
 }

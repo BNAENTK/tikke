@@ -19,6 +19,7 @@ import { getSetting } from "../services/settings";
 import { initTelegram } from "../services/telegram";
 import { initMinecraft } from "../services/minecraft";
 import { initGtaBridge } from "../services/gta-bridge";
+import { topDonorService } from "../services/top-donor-service";
 import type { TikkeEvent } from "@tikke/shared";
 import type { Session } from "../services/supabase";
 
@@ -242,6 +243,7 @@ app.whenReady().then(async () => {
   initTelegram();
   initMinecraft();
   initGtaBridge();
+  topDonorService.start();
 
   // Load overlay rules from DB
   overlayRulesService.reload();

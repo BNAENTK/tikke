@@ -1,0 +1,1016 @@
+// 최고 후원자 (Type A/B) 설정 — 일별 누적 최고 후원자 OBS 오버레이
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import { FONT_OPTIONS as MENU_FONT_OPTIONS } from "../stores/menuBoardStore";
+import { KOREAN_FONTS } from "../config/fonts";
+import { FontSelect } from "../components/FontSelect";
+import { useTikfinityGiftStore } from "../stores/tikfinityGiftStore";
+import { useGiftImageStore } from "../stores/giftImageStore";
+import { TIKTOK_GIFTS } from "../data/tiktokGifts";
+
+const WORKER_BASE = "https://api.tikke.kr";
+const LOCAL_BASE = "http://localhost:18181";
+
+type DonorType = "a" | "b";
+
+type AnimationKind =
+  | "none" | "bounce" | "spin" | "glitch" | "flip3d" | "pulse" | "shake" | "zoom";
+
+interface DonorSettings {
+  titleText: string;
+  titleColor: string;
+  titleSize: number;
+  titleYOffset: number;
+  titleStrokeColor: string;
+  titleStrokeWidth: number;
+  titleGlow: boolean;
+  titleWave: "none" | "wave";
+  hideUsername: boolean;
+  usernameColor: string;
+  usernameSize: number;
+  usernameYOffset: number;
+  usernameStrokeColor: string;
+  usernameStrokeWidth: number;
+  usernameGlow: boolean;
+  counterColor: string;
+  counterSize: number;
+  counterYOffset: number;
+  counterXOffset: number;
+  counterStrokeColor: string;
+  counterStrokeWidth: number;
+  showGiftValue: boolean;
+  coinsAlias: string;
+  giftEnabled: boolean;
+  giftOpacity: number;
+  giftYOffset: number;
+  enableBorder: boolean;
+  borderColor: string;
+  bgColor: string;
+  strokeColor: string;
+  strokeWidth: number;
+  fontFamily: string;
+  motionAnimation: AnimationKind;
+  motionSpeed: number;
+}
+
+interface ThemePreset {
+  id: number;
+  label: string;
+  titleColor: string;
+  usernameColor: string;
+  counterColor: string;
+  borderColor: string;
+  bgColor: string;
+  strokeColor: string;
+  strokeWidth: number;
+  fontFamily: string;
+}
+
+// Tikke 톤으로 재해석한 8개 테마
+const THEMES: ThemePreset[] = [
+  { id: 1, label: "Cyan Neon",     titleColor: "#00E5FF", usernameColor: "#FFFFFF", counterColor: "#00E5FF", borderColor: "#00E5FF", bgColor: "rgba(8,8,20,0.85)", strokeColor: "#001a26", strokeWidth: 2, fontFamily: "Black Han Sans, Noto Sans KR, sans-serif" },
+  { id: 2, label: "Magenta Glow",  titleColor: "#FF2D87", usernameColor: "#FFFFFF", counterColor: "#FFD700", borderColor: "#FF2D87", bgColor: "rgba(20,4,16,0.85)", strokeColor: "#1a0010", strokeWidth: 2, fontFamily: "Jua, Noto Sans KR, sans-serif" },
+  { id: 3, label: "Gold Rush",     titleColor: "#FBBF24", usernameColor: "#FFF8DC", counterColor: "#FFD700", borderColor: "#FBBF24", bgColor: "rgba(18,12,2,0.88)", strokeColor: "#000000", strokeWidth: 2, fontFamily: "Black Han Sans, Noto Sans KR, sans-serif" },
+  { id: 4, label: "Aurora",        titleColor: "#10B981", usernameColor: "#E0F2FE", counterColor: "#7DD3FC", borderColor: "#10B981", bgColor: "rgba(4,18,16,0.85)", strokeColor: "#012018", strokeWidth: 2, fontFamily: "Do Hyeon, Noto Sans KR, sans-serif" },
+  { id: 5, label: "Sunset",        titleColor: "#FB923C", usernameColor: "#FFF1E6", counterColor: "#FBBF24", borderColor: "#F97316", bgColor: "rgba(22,10,4,0.85)", strokeColor: "#220a00", strokeWidth: 2, fontFamily: "Jua, Noto Sans KR, sans-serif" },
+  { id: 6, label: "Mono Dark",     titleColor: "#E5E7EB", usernameColor: "#FFFFFF", counterColor: "#9CA3AF", borderColor: "#374151", bgColor: "rgba(2,2,4,0.92)", strokeColor: "#000000", strokeWidth: 2, fontFamily: "Noto Sans KR, sans-serif" },
+  { id: 7, label: "Lavender",      titleColor: "#A78BFA", usernameColor: "#EDE9FE", counterColor: "#C084FC", borderColor: "#7C3AED", bgColor: "rgba(14,8,28,0.85)", strokeColor: "#1a0833", strokeWidth: 2, fontFamily: "Gowun Dodum, Noto Sans KR, sans-serif" },
+  { id: 8, label: "Crystal",       titleColor: "#7DD3FC", usernameColor: "#F0F9FF", counterColor: "#E0F2FE", borderColor: "#38BDF8", bgColor: "rgba(4,14,22,0.85)", strokeColor: "#001a2e", strokeWidth: 2, fontFamily: "Gugi, Noto Sans KR, sans-serif" },
+];
+
+// 선물 브라우저 메뉴판과 동일한 폰트 카탈로그 사용
+const FONT_OPTIONS = MENU_FONT_OPTIONS;
+
+// 폰트 동적 로더 — fontFamily 문자열에서 추출한 패밀리명에 대해 Google Fonts 또는 CDN 링크를 head에 주입
+const CDN_FONT_MAP = new Map(KOREAN_FONTS.filter((f) => f.cdnUrl).map((f) => [f.value, f.cdnUrl!]));
+
+function ensureFontLoaded(fontFamily: string | undefined): void {
+  try {
+    if (!fontFamily || typeof fontFamily !== "string") return;
+    const matches = fontFamily.match(/"([^"]+)"/g);
+    if (!matches) return;
+    const families = matches.map((m) => m.replace(/"/g, "").trim()).filter(Boolean);
+    for (const fam of families) {
+      const cdn = CDN_FONT_MAP.get(fam);
+      if (cdn) {
+        const id = `td-font-cdn-${fam.replace(/[^a-zA-Z0-9_-]/g, "")}`;
+        if (document.getElementById(id)) continue;
+        const link = document.createElement("link");
+        link.id = id;
+        link.rel = "stylesheet";
+        link.href = cdn;
+        document.head.appendChild(link);
+      } else if (fam !== "sans-serif" && fam !== "serif" && fam !== "monospace" && fam !== "Malgun Gothic" && fam !== "Apple SD Gothic Neo" && fam !== "Pretendard") {
+        const id = `td-font-g-${fam.replace(/[^a-zA-Z0-9_-]/g, "")}`;
+        if (document.getElementById(id)) continue;
+        const link = document.createElement("link");
+        link.id = id;
+        link.rel = "stylesheet";
+        link.href = `https://fonts.googleapis.com/css2?family=${fam.replace(/ /g, "+")}:wght@400;700;900&display=swap`;
+        document.head.appendChild(link);
+      }
+    }
+  } catch (err) {
+    console.error("[top-donor] ensureFontLoaded:", err);
+  }
+}
+
+const ANIMATIONS: { value: AnimationKind; label: string; emoji: string }[] = [
+  { value: "none",   label: "없음",     emoji: "⭕" },
+  { value: "bounce", label: "바운스",   emoji: "🏀" },
+  { value: "pulse",  label: "펄스",     emoji: "💓" },
+  { value: "zoom",   label: "줌인",     emoji: "🔍" },
+  { value: "spin",   label: "스핀",     emoji: "🔄" },
+  { value: "glitch", label: "글리치",   emoji: "⚡" },
+  { value: "flip3d", label: "3D플립",   emoji: "🎲" },
+  { value: "shake",  label: "쉐이크",   emoji: "📳" },
+];
+
+function defaultsA(): DonorSettings {
+  return {
+    titleText: "TOP GIFT",
+    titleColor: "#00E5FF",
+    titleSize: 28,
+    titleYOffset: -55,
+    titleStrokeColor: "#001a26",
+    titleStrokeWidth: 2,
+    titleGlow: true,
+    titleWave: "none",
+    hideUsername: false,
+    usernameColor: "#FFFFFF",
+    usernameSize: 30,
+    usernameYOffset: -5,
+    usernameStrokeColor: "#001a26",
+    usernameStrokeWidth: 2,
+    usernameGlow: false,
+    counterColor: "#00E5FF",
+    counterSize: 40,
+    counterYOffset: 34,
+    counterXOffset: 22,
+    counterStrokeColor: "#001a26",
+    counterStrokeWidth: 2,
+    showGiftValue: true,
+    coinsAlias: "💎",
+    giftEnabled: true,
+    giftOpacity: 100,
+    giftYOffset: 30,
+    enableBorder: false,
+    borderColor: "#00E5FF",
+    bgColor: "rgba(8,8,20,0.85)",
+    strokeColor: "#001a26",
+    strokeWidth: 2,
+    fontFamily: "Black Han Sans, Noto Sans KR, sans-serif",
+    motionAnimation: "none",
+    motionSpeed: 1,
+  };
+}
+
+function defaultsB(): DonorSettings {
+  return {
+    ...defaultsA(),
+    titleText: "TOP DONOR",
+    titleColor: "#00E5FF",
+    titleSize: 22,
+    titleStrokeColor: "#000000",
+    titleStrokeWidth: 1.5,
+    titleGlow: false,
+    usernameStrokeColor: "#000000",
+    usernameStrokeWidth: 1.5,
+    usernameSize: 28,
+    counterSize: 36,
+    counterColor: "#FFD700",
+    counterYOffset: 5,
+    counterXOffset: 0,
+    counterStrokeColor: "#000000",
+    counterStrokeWidth: 1.5,
+    enableBorder: true,
+    borderColor: "#00E5FF",
+    bgColor: "rgba(8,8,20,0.85)",
+    strokeColor: "#000000",
+    strokeWidth: 1.5,
+    fontFamily: "Jua, Noto Sans KR, sans-serif",
+    motionAnimation: "zoom",
+  };
+}
+
+type TopDonorIpc = {
+  getSettings: (type: DonorType) => Promise<{ settings?: DonorSettings | null; error?: string }>;
+  setSettings: (type: DonorType, settings: DonorSettings) => Promise<{ ok?: boolean; error?: string }>;
+  reset: () => Promise<{ ok?: boolean; error?: string }>;
+  getTop: () => Promise<{ top: unknown }>;
+  getLeaderboard: (limit?: number) => Promise<{ leaderboard: unknown[] }>;
+};
+
+function getIpc(): TopDonorIpc | null {
+  return (window as unknown as { tikke?: { topDonor?: TopDonorIpc } }).tikke?.topDonor ?? null;
+}
+
+// ── Field UI ─────────────────────────────────────────────────────────────────
+
+function Section({ title, children }: { title: string; children: React.ReactNode }): React.ReactElement {
+  return (
+    <div style={{ background: "var(--surface)", border: "1px solid var(--border)", borderRadius: 10, padding: 14, display: "flex", flexDirection: "column", gap: 10 }}>
+      <div style={{ fontSize: 12, fontWeight: 700, color: "var(--primary)", letterSpacing: "0.04em", textTransform: "uppercase" }}>{title}</div>
+      {children}
+    </div>
+  );
+}
+
+function Row({ label, children }: { label: string; children: React.ReactNode }): React.ReactElement {
+  return (
+    <div style={{ display: "grid", gridTemplateColumns: "110px 1fr", alignItems: "center", gap: 10 }}>
+      <div style={{ fontSize: 12, color: "var(--text-muted)" }}>{label}</div>
+      <div style={{ display: "flex", alignItems: "center", gap: 8 }}>{children}</div>
+    </div>
+  );
+}
+
+function ColorInput({ value, onChange }: { value: string; onChange: (v: string) => void }): React.ReactElement {
+  return (
+    <>
+      <input type="color" value={value.length === 7 ? value : "#000000"} onChange={(e) => onChange(e.target.value)} style={{ width: 32, height: 28, border: "1px solid var(--border)", borderRadius: 5, cursor: "pointer", padding: 0, background: "transparent" }} />
+      <input type="text" value={value} onChange={(e) => onChange(e.target.value)} style={{ flex: 1, background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: 5, padding: "5px 8px", color: "var(--text)", fontSize: 12 }} />
+    </>
+  );
+}
+
+function NumInput({ value, onChange, min, max, step = 1, suffix }: { value: number; onChange: (v: number) => void; min?: number; max?: number; step?: number; suffix?: string }): React.ReactElement {
+  // 슬라이더 범위: offset류는 ±200, size류는 min~max, 그 외는 ±100
+  const sliderMin = min !== undefined ? min : -200;
+  const sliderMax = max !== undefined ? max : 200;
+
+  return (
+    <>
+      <input type="number" value={value} min={min} max={max} step={step}
+        onChange={(e) => { const v = parseFloat(e.target.value); if (!isNaN(v)) onChange(v); }}
+        style={{ width: 64, background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: 5, padding: "5px 8px", color: "var(--text)", fontSize: 12 }} />
+      {suffix && <span style={{ fontSize: 11, color: "var(--text-dim)", minWidth: 18 }}>{suffix}</span>}
+      <input
+        type="range"
+        value={value}
+        min={sliderMin}
+        max={sliderMax}
+        step={step}
+        onChange={(e) => { const v = parseFloat(e.target.value); if (!isNaN(v)) onChange(v); }}
+        style={{
+          flex: 1, minWidth: 60, height: 4,
+          accentColor: "#00E5FF",
+          cursor: "pointer",
+        }}
+      />
+    </>
+  );
+}
+
+function GiftPreviewPicker({ gifts, value, onChange }: {
+  gifts: { id: number; name: string; diamondCount: number; imageUrl: string }[];
+  value: number | null;
+  onChange: (id: number | null) => void;
+}): React.ReactElement {
+  const selected = value !== null ? gifts.find((g) => g.id === value) : null;
+  const sorted = [...gifts].sort((a, b) => a.diamondCount - b.diamondCount);
+  return (
+    <>
+      {selected && (
+        <img src={selected.imageUrl} alt="" style={{ width: 24, height: 24, objectFit: "contain", borderRadius: 4, background: "var(--surface-2)" }} />
+      )}
+      <select
+        value={value ?? ""}
+        onChange={(e) => onChange(e.target.value === "" ? null : Number(e.target.value))}
+        style={{ flex: 1, background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: 5, padding: "5px 8px", color: "var(--text)", fontSize: 12 }}
+      >
+        <option value="">(없음)</option>
+        {sorted.map((g) => (
+          <option key={g.id} value={g.id}>
+            {g.name} · {g.diamondCount}💎
+          </option>
+        ))}
+      </select>
+    </>
+  );
+}
+
+function Toggle({ value, onChange }: { value: boolean; onChange: (v: boolean) => void }): React.ReactElement {
+  return (
+    <button
+      type="button"
+      onClick={() => onChange(!value)}
+      style={{
+        width: 42, height: 22, borderRadius: 11,
+        background: value ? "var(--primary)" : "var(--border)",
+        border: "none", cursor: "pointer", position: "relative",
+        transition: "background 0.2s",
+      }}
+    >
+      <span style={{
+        position: "absolute", top: 2, left: value ? 22 : 2,
+        width: 18, height: 18, borderRadius: "50%",
+        background: "#fff",
+        transition: "left 0.2s",
+      }} />
+    </button>
+  );
+}
+
+// ── Settings Tab Panel ───────────────────────────────────────────────────────
+
+function SettingsPanel({ settings, update, type, gifts, previewGiftId, setPreviewGiftId }: {
+  settings: DonorSettings;
+  update: (patch: Partial<DonorSettings>) => void;
+  type: DonorType;
+  gifts: { id: number; name: string; diamondCount: number; imageUrl: string }[];
+  previewGiftId: number | null;
+  setPreviewGiftId: (id: number | null) => void;
+}): React.ReactElement {
+  function applyTheme(t: ThemePreset): void {
+    update({
+      titleColor: t.titleColor,
+      usernameColor: t.usernameColor,
+      counterColor: t.counterColor,
+      titleStrokeColor: t.strokeColor,
+      titleStrokeWidth: t.strokeWidth,
+      usernameStrokeColor: t.strokeColor,
+      usernameStrokeWidth: t.strokeWidth,
+      counterStrokeColor: t.strokeColor,
+      counterStrokeWidth: t.strokeWidth,
+      strokeColor: t.strokeColor,
+      strokeWidth: t.strokeWidth,
+      borderColor: t.borderColor,
+      bgColor: t.bgColor,
+      fontFamily: t.fontFamily,
+    });
+  }
+
+  return (
+    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12, padding: 16 }}>
+      {/* 좌측: 테마 + 폰트 + 효과 */}
+      <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+        <Section title="🎨 테마 프리셋">
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(2, 1fr)", gap: 8 }}>
+            {THEMES.map((t) => (
+              <button
+                key={t.id}
+                onClick={() => applyTheme(t)}
+                style={{
+                  padding: "10px 8px",
+                  borderRadius: 8,
+                  border: "1px solid var(--border)",
+                  background: t.bgColor,
+                  color: t.titleColor,
+                  cursor: "pointer",
+                  fontSize: 12,
+                  fontWeight: 700,
+                  fontFamily: t.fontFamily,
+                  textShadow: `0 0 6px ${t.borderColor}`,
+                  transition: "transform 0.15s",
+                }}
+                onMouseEnter={(e) => (e.currentTarget.style.transform = "scale(1.04)")}
+                onMouseLeave={(e) => (e.currentTarget.style.transform = "scale(1)")}
+              >
+                {t.label}
+              </button>
+            ))}
+          </div>
+        </Section>
+
+        <Section title="🔤 폰트">
+          <Row label="패밀리">
+            <FontSelect
+              value={settings.fontFamily}
+              entries={FONT_OPTIONS}
+              valueIsFontFamily
+              onChange={(v) => update({ fontFamily: v })}
+            />
+          </Row>
+        </Section>
+
+        <Section title="✨ 모션 효과">
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 6 }}>
+            {ANIMATIONS.map((a) => {
+              const active = settings.motionAnimation === a.value;
+              return (
+                <button
+                  key={a.value}
+                  onClick={() => update({ motionAnimation: a.value })}
+                  title={a.label}
+                  style={{
+                    padding: "8px 4px",
+                    borderRadius: 6,
+                    border: `1px solid ${active ? "var(--primary)" : "var(--border)"}`,
+                    background: active ? "rgba(0,229,255,0.12)" : "var(--surface-2)",
+                    color: active ? "var(--primary)" : "var(--text-muted)",
+                    cursor: "pointer",
+                    fontSize: 11,
+                    fontWeight: 600,
+                    display: "flex",
+                    flexDirection: "column",
+                    alignItems: "center",
+                    gap: 2,
+                  }}
+                >
+                  <span style={{ fontSize: 16 }}>{a.emoji}</span>
+                  <span>{a.label}</span>
+                </button>
+              );
+            })}
+          </div>
+          <Row label={`속도 ${(settings.motionSpeed ?? 1).toFixed(2)}x`}>
+            <NumInput value={settings.motionSpeed ?? 1} onChange={(v) => update({ motionSpeed: v })} min={0.25} max={3} step={0.05} suffix="x" />
+          </Row>
+        </Section>
+
+        {type === "b" && (
+          <Section title="🖼️ 카드 배경">
+            <Row label="배경색">
+              <input
+                type="text"
+                value={settings.bgColor}
+                onChange={(e) => update({ bgColor: e.target.value })}
+                placeholder="rgba(8,8,20,0.85)"
+                style={{ flex: 1, background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: 5, padding: "5px 8px", color: "var(--text)", fontSize: 12, fontFamily: "monospace" }}
+              />
+            </Row>
+          </Section>
+        )}
+
+        <Section title="🟦 테두리">
+          <Row label="활성화"><Toggle value={settings.enableBorder} onChange={(v) => update({ enableBorder: v })} /></Row>
+          <Row label="색상"><ColorInput value={settings.borderColor} onChange={(v) => update({ borderColor: v })} /></Row>
+        </Section>
+
+        <Section title="🎁 선물 이미지">
+          <Row label="표시"><Toggle value={settings.giftEnabled} onChange={(v) => update({ giftEnabled: v })} /></Row>
+          {type === "a" && (
+            <>
+              <Row label="투명도"><NumInput value={settings.giftOpacity} onChange={(v) => update({ giftOpacity: v })} min={0} max={100} suffix="%" /></Row>
+              <Row label="Y 오프셋"><NumInput value={settings.giftYOffset} onChange={(v) => update({ giftYOffset: v })} suffix="px" /></Row>
+            </>
+          )}
+          <Row label="미리보기 선물">
+            <GiftPreviewPicker gifts={gifts} value={previewGiftId} onChange={setPreviewGiftId} />
+          </Row>
+        </Section>
+      </div>
+
+      {/* 우측: 텍스트 필드 */}
+      <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+        <Section title="🏷 타이틀">
+          <Row label="텍스트">
+            <input type="text" value={settings.titleText} onChange={(e) => update({ titleText: e.target.value })}
+              style={{ flex: 1, background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: 5, padding: "5px 8px", color: "var(--text)", fontSize: 12 }} />
+          </Row>
+          <Row label="색상"><ColorInput value={settings.titleColor} onChange={(v) => update({ titleColor: v })} /></Row>
+          <Row label="크기"><NumInput value={settings.titleSize} onChange={(v) => update({ titleSize: v })} min={10} max={120} suffix="px" /></Row>
+          {type === "a" && (
+            <Row label="Y 오프셋"><NumInput value={settings.titleYOffset} onChange={(v) => update({ titleYOffset: v })} suffix="px" /></Row>
+          )}
+          <Row label="외곽선"><ColorInput value={settings.titleStrokeColor} onChange={(v) => update({ titleStrokeColor: v })} /></Row>
+          <Row label="외곽 두께"><NumInput value={settings.titleStrokeWidth} onChange={(v) => update({ titleStrokeWidth: v })} min={0} max={10} step={0.5} suffix="px" /></Row>
+          <Row label="발광"><Toggle value={settings.titleGlow} onChange={(v) => update({ titleGlow: v })} /></Row>
+          {type === "a" && (
+            <Row label="웨이브">
+              <Toggle value={settings.titleWave === "wave"} onChange={(v) => update({ titleWave: v ? "wave" : "none" })} />
+            </Row>
+          )}
+        </Section>
+
+        <Section title="👤 닉네임">
+          <Row label="숨기기"><Toggle value={settings.hideUsername} onChange={(v) => update({ hideUsername: v })} /></Row>
+          <Row label="색상"><ColorInput value={settings.usernameColor} onChange={(v) => update({ usernameColor: v })} /></Row>
+          <Row label="크기"><NumInput value={settings.usernameSize} onChange={(v) => update({ usernameSize: v })} min={10} max={120} suffix="px" /></Row>
+          {type === "a" && (
+            <Row label="Y 오프셋"><NumInput value={settings.usernameYOffset} onChange={(v) => update({ usernameYOffset: v })} suffix="px" /></Row>
+          )}
+          <Row label="외곽선"><ColorInput value={settings.usernameStrokeColor} onChange={(v) => update({ usernameStrokeColor: v })} /></Row>
+          <Row label="외곽 두께"><NumInput value={settings.usernameStrokeWidth} onChange={(v) => update({ usernameStrokeWidth: v })} min={0} max={10} step={0.5} suffix="px" /></Row>
+          <Row label="발광"><Toggle value={settings.usernameGlow} onChange={(v) => update({ usernameGlow: v })} /></Row>
+        </Section>
+
+        <Section title="💎 카운터">
+          <Row label="색상"><ColorInput value={settings.counterColor} onChange={(v) => update({ counterColor: v })} /></Row>
+          <Row label="크기"><NumInput value={settings.counterSize} onChange={(v) => update({ counterSize: v })} min={10} max={120} suffix="px" /></Row>
+          {type === "a" && (
+            <>
+              <Row label="Y 오프셋"><NumInput value={settings.counterYOffset} onChange={(v) => update({ counterYOffset: v })} suffix="px" /></Row>
+              <Row label="X 오프셋"><NumInput value={settings.counterXOffset} onChange={(v) => update({ counterXOffset: v })} suffix="px" /></Row>
+            </>
+          )}
+          <Row label="외곽선"><ColorInput value={settings.counterStrokeColor} onChange={(v) => update({ counterStrokeColor: v })} /></Row>
+          <Row label="외곽 두께"><NumInput value={settings.counterStrokeWidth} onChange={(v) => update({ counterStrokeWidth: v })} min={0} max={10} step={0.5} suffix="px" /></Row>
+          <Row label="별칭">
+            <input type="text" value={settings.coinsAlias} onChange={(e) => update({ coinsAlias: e.target.value })}
+              placeholder="💎" maxLength={6}
+              style={{ width: 80, background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: 5, padding: "5px 8px", color: "var(--text)", fontSize: 12 }} />
+          </Row>
+          <Row label="값 표시"><Toggle value={settings.showGiftValue} onChange={(v) => update({ showGiftValue: v })} /></Row>
+        </Section>
+      </div>
+    </div>
+  );
+}
+
+// ── Main Page ────────────────────────────────────────────────────────────────
+
+export function TopDonor(): React.ReactElement {
+  const [type, setType] = useState<DonorType>("a");
+  const [settingsA, setSettingsA] = useState<DonorSettings>(defaultsA());
+  const [settingsB, setSettingsB] = useState<DonorSettings>(defaultsB());
+  const [loading, setLoading] = useState(true);
+  const [status, setStatus] = useState<string | null>(null);
+  const [previewGiftId, setPreviewGiftId] = useState<number | null>(null);
+  const tikfinityGifts = useTikfinityGiftStore((s) => s.gifts);
+  const runtimeImages = useGiftImageStore((s) => s.images);
+
+  // 정적 카탈로그 + TikFinity 파싱 + 런타임 이미지 병합 (선물 브라우저와 동일 로직)
+  const allGifts = React.useMemo(() => {
+    const tikfinityMap = new Map(tikfinityGifts.map((g) => [g.id, g]));
+    const base: { id: number; name: string; diamondCount: number; imageUrl: string }[] = TIKTOK_GIFTS.map((g) => {
+      const tf = tikfinityMap.get(g.id);
+      return tf ? { id: g.id, name: tf.name, diamondCount: tf.diamondCount, imageUrl: tf.imageUrl }
+                : { id: g.id, name: g.name, diamondCount: g.diamondCount, imageUrl: g.image };
+    });
+    const baseIds = new Set(base.map((g) => g.id));
+    for (const tf of tikfinityGifts) {
+      if (!baseIds.has(tf.id)) base.push({ id: tf.id, name: tf.name, diamondCount: tf.diamondCount, imageUrl: tf.imageUrl });
+    }
+    // 런타임 이미지로 덮어쓰기 (실제 라이브에서 보이는 최신 이미지)
+    for (const [id, image] of runtimeImages.entries()) {
+      const found = base.find((g) => g.id === id);
+      if (found) found.imageUrl = image;
+      else base.push({ id, name: `Gift ${id}`, diamondCount: 0, imageUrl: image });
+    }
+    return base;
+  }, [tikfinityGifts, runtimeImages]);
+
+  const previewGiftUrl = previewGiftId !== null
+    ? (allGifts.find((g) => g.id === previewGiftId)?.imageUrl ?? "")
+    : "";
+
+  const load = useCallback(async () => {
+    const ipc = getIpc();
+    if (!ipc) { setLoading(false); return; }
+    try {
+      const [a, b] = await Promise.all([ipc.getSettings("a"), ipc.getSettings("b")]);
+      if (a.settings) setSettingsA({ ...defaultsA(), ...a.settings });
+      if (b.settings) setSettingsB({ ...defaultsB(), ...b.settings });
+    } catch (err) {
+      console.error("[top-donor] load:", err);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => { void load(); }, [load]);
+
+  // Debounced save — 300ms 후 IPC 호출 + 오버레이에 settings 푸시
+  useEffect(() => {
+    if (loading) return;
+    const handle = setTimeout(() => {
+      const ipc = getIpc();
+      if (!ipc) return;
+      void ipc.setSettings("a", settingsA);
+    }, 300);
+    return () => clearTimeout(handle);
+  }, [settingsA, loading]);
+
+  useEffect(() => {
+    if (loading) return;
+    const handle = setTimeout(() => {
+      const ipc = getIpc();
+      if (!ipc) return;
+      void ipc.setSettings("b", settingsB);
+    }, 300);
+    return () => clearTimeout(handle);
+  }, [settingsB, loading]);
+
+  function updateA(patch: Partial<DonorSettings>): void { setSettingsA((s) => ({ ...s, ...patch })); }
+  function updateB(patch: Partial<DonorSettings>): void { setSettingsB((s) => ({ ...s, ...patch })); }
+
+  async function handleReset(): Promise<void> {
+    if (!confirm("일별 누적 데이터를 초기화하시겠습니까? (양쪽 오버레이 모두 초기화)")) return;
+    const ipc = getIpc();
+    if (!ipc) return;
+    const r = await ipc.reset();
+    if (r.error) { setStatus(`오류: ${r.error}`); return; }
+    setStatus("초기화 완료");
+    setTimeout(() => setStatus(null), 2500);
+  }
+
+  function obsUrl(t: DonorType): string {
+    return `${LOCAL_BASE}/overlay/top-donor-${t}.html`;
+  }
+  function cloudUrl(t: DonorType): string {
+    return `${WORKER_BASE}/overlay/top-donor-${t}?room=ROOM_KEY`;
+  }
+
+  async function copyUrl(url: string): Promise<void> {
+    try { await navigator.clipboard.writeText(url); setStatus("URL 복사됨"); setTimeout(() => setStatus(null), 1500); }
+    catch { setStatus("복사 실패"); }
+  }
+
+  const active = type === "a" ? settingsA : settingsB;
+  const updater = type === "a" ? updateA : updateB;
+
+  // 미리보기에서 폰트 즉시 사용 가능하도록 동적 로드 (지연 로딩으로 초기 마운트 부담 감소)
+  // — early return 전에 호출 필수 (hook 순서 유지)
+  useEffect(() => {
+    const t = setTimeout(() => ensureFontLoaded(active.fontFamily), 100);
+    return () => clearTimeout(t);
+  }, [active.fontFamily]);
+
+  if (loading) {
+    return <div style={{ padding: 40, color: "var(--text-muted)", fontSize: 13 }}>로딩 중...</div>;
+  }
+
+  return (
+    <div style={{ display: "flex", flexDirection: "column", flex: 1, minHeight: 0, overflow: "hidden" }}>
+      {/* 헤더 */}
+      <div style={{ padding: "10px 16px", borderBottom: "1px solid var(--border)", flexShrink: 0, display: "flex", alignItems: "center", gap: 10 }}>
+        <h1 style={{ fontSize: 15, fontWeight: 700, marginRight: 8 }}>👑 최고 후원자</h1>
+        <span style={{ fontSize: 11, color: "var(--text-muted)" }}>방송 시작 ~ 종료 (일별) 누적 최고 후원자 오버레이</span>
+        <div style={{ flex: 1 }} />
+        {status && <span style={{ fontSize: 11, color: "var(--primary)", padding: "3px 8px", background: "rgba(0,229,255,0.1)", borderRadius: 5 }}>{status}</span>}
+        <button
+          onClick={() => void handleReset()}
+          style={{ padding: "6px 12px", fontSize: 12, fontWeight: 700, borderRadius: 6, cursor: "pointer", background: "rgba(255,0,80,0.08)", border: "1px solid rgba(255,0,80,0.3)", color: "#FF0050" }}
+        >
+          🔄 일별 데이터 초기화
+        </button>
+      </div>
+
+      {/* 탭 */}
+      <div style={{ display: "flex", padding: "10px 16px 0", borderBottom: "1px solid var(--border)", flexShrink: 0, gap: 4 }}>
+        {(["a", "b"] as const).map((t) => {
+          const active = type === t;
+          return (
+            <button
+              key={t}
+              onClick={() => setType(t)}
+              style={{
+                padding: "8px 18px",
+                fontSize: 13, fontWeight: 700,
+                borderRadius: "8px 8px 0 0",
+                cursor: "pointer",
+                background: active ? "rgba(0,229,255,0.12)" : "transparent",
+                border: `1px solid ${active ? "rgba(0,229,255,0.4)" : "transparent"}`,
+                borderBottom: "none",
+                color: active ? "var(--primary)" : "var(--text-muted)",
+              }}
+            >
+              {t === "a" ? "Type A · 수직" : "Type B · 카드형"}
+            </button>
+          );
+        })}
+        <div style={{ flex: 1 }} />
+      </div>
+
+      {/* OBS URL 영역 */}
+      <div style={{ padding: "10px 16px", display: "flex", flexDirection: "column", gap: 6, borderBottom: "1px solid var(--border)" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+          <span style={{ fontSize: 11, color: "var(--text-muted)", width: 60 }}>로컬 OBS</span>
+          <code style={{ flex: 1, padding: "5px 10px", background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: 5, fontSize: 11, color: "var(--text)", fontFamily: "monospace" }}>
+            {obsUrl(type)}
+          </code>
+          <button onClick={() => void copyUrl(obsUrl(type))} style={{ padding: "5px 10px", fontSize: 11, fontWeight: 600, borderRadius: 5, cursor: "pointer", background: "rgba(0,229,255,0.1)", border: "1px solid rgba(0,229,255,0.3)", color: "var(--primary)" }}>복사</button>
+        </div>
+        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+          <span style={{ fontSize: 11, color: "var(--text-muted)", width: 60 }}>클라우드</span>
+          <code style={{ flex: 1, padding: "5px 10px", background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: 5, fontSize: 11, color: "var(--text)", fontFamily: "monospace" }}>
+            {cloudUrl(type)}
+          </code>
+          <button onClick={() => void copyUrl(cloudUrl(type))} style={{ padding: "5px 10px", fontSize: 11, fontWeight: 600, borderRadius: 5, cursor: "pointer", background: "rgba(0,229,255,0.1)", border: "1px solid rgba(0,229,255,0.3)", color: "var(--primary)" }}>복사</button>
+        </div>
+      </div>
+
+      {/* 미리보기 — 네이티브 React (iframe 안 씀) */}
+      <div style={{ padding: "12px 16px", borderBottom: "1px solid var(--border)", flexShrink: 0 }}>
+        <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 6, display: "flex", alignItems: "center", gap: 6 }}>
+          <span>🎬 미리보기</span>
+          <span style={{ fontSize: 10, color: "var(--text-dim)" }}>(테스트 데이터 · OBS 렌더 근사)</span>
+        </div>
+        <PreviewStage settings={active} type={type} previewGiftUrl={previewGiftUrl} />
+      </div>
+
+      {/* 설정 패널 */}
+      <div style={{ flex: 1, overflowY: "auto" }}>
+        <SettingsPanel settings={active} update={updater} type={type} gifts={allGifts} previewGiftId={previewGiftId} setPreviewGiftId={setPreviewGiftId} />
+      </div>
+    </div>
+  );
+}
+
+// ── 네이티브 미리보기 ─────────────────────────────────────────────────────────
+
+// 발광 브리딩 키프레임 — 모듈 로드 시 1회 주입
+(function injectGlowKeyframes() {
+  if (typeof document === "undefined") return;
+  if (document.getElementById("td-glow-keyframes")) return;
+  const style = document.createElement("style");
+  style.id = "td-glow-keyframes";
+  style.textContent = `
+    @keyframes tdGlowBreathe {
+      0%, 100% { filter: drop-shadow(0 0 4px var(--td-glow-color, #fff)); }
+      50%      { filter: drop-shadow(0 0 14px var(--td-glow-color, #fff)) drop-shadow(0 0 22px var(--td-glow-color, #fff)); }
+    }
+  `;
+  document.head.appendChild(style);
+})();
+
+const MOCK = {
+  nickname: "테스트유저",
+  totalCoins: 12345,
+  lastGiftPictureUrl: "",
+  profilePictureUrl: "",
+};
+
+// WAAPI 키프레임 정의 — 오버레이 HTML과 동기화. speed는 duration scale (0.5x=2배 느림, 2x=2배 빠름)
+function getAnimation(kind: AnimationKind, scale: number, speed: number): { kf: Keyframe[]; opts: KeyframeAnimationOptions } | null {
+  const s = scale;
+  const sp = Math.max(0.1, speed || 1);
+  const dur = (ms: number): number => Math.round(ms / sp);
+  switch (kind) {
+    case "bounce":
+      return {
+        kf: [
+          { transform: `scale(${s}) translateY(0)` },
+          { transform: `scale(${s * 1.15}) translateY(-12px)`, offset: 0.3 },
+          { transform: `scale(${s * 0.95}) translateY(4px)`, offset: 0.6 },
+          { transform: `scale(${s}) translateY(0)` },
+        ],
+        opts: { duration: dur(600), easing: "cubic-bezier(0.34, 1.56, 0.64, 1)", iterations: Infinity },
+      };
+    case "spin":
+      return {
+        kf: [
+          { transform: `scale(${s}) rotate(0deg)` },
+          { transform: `scale(${s}) rotate(360deg)` },
+        ],
+        opts: { duration: dur(700), easing: "ease-out", iterations: Infinity },
+      };
+    case "glitch":
+      return {
+        kf: [
+          { transform: `scale(${s}) translate(0,0)` },
+          { transform: `scale(${s}) translate(-3px,2px)`, offset: 0.2 },
+          { transform: `scale(${s}) translate(3px,-2px)`, offset: 0.4 },
+          { transform: `scale(${s}) translate(-2px,-3px)`, offset: 0.6 },
+          { transform: `scale(${s}) translate(2px,3px)`, offset: 0.8 },
+          { transform: `scale(${s}) translate(0,0)` },
+        ],
+        opts: { duration: dur(500), easing: "steps(6)", iterations: Infinity },
+      };
+    case "flip3d":
+      return {
+        kf: [
+          { transform: `scale(${s}) rotateY(0deg)` },
+          { transform: `scale(${s}) rotateY(360deg)` },
+        ],
+        opts: { duration: dur(700), easing: "ease-out", iterations: Infinity },
+      };
+    case "pulse":
+      return {
+        kf: [
+          { transform: `scale(${s})` },
+          { transform: `scale(${s * 1.2})`, offset: 0.5 },
+          { transform: `scale(${s})` },
+        ],
+        opts: { duration: dur(600), easing: "ease-out", iterations: Infinity },
+      };
+    case "shake":
+      return {
+        kf: [
+          { transform: `scale(${s}) translateX(0)` },
+          { transform: `scale(${s}) translateX(-8px)`, offset: 0.25 },
+          { transform: `scale(${s}) translateX(8px)`, offset: 0.75 },
+          { transform: `scale(${s}) translateX(0)` },
+        ],
+        opts: { duration: dur(500), easing: "ease-in-out", iterations: Infinity },
+      };
+    case "zoom":
+      return {
+        kf: [
+          { transform: `scale(0)`, opacity: 0 },
+          { transform: `scale(${s})`, opacity: 1 },
+        ],
+        opts: { duration: dur(600), easing: "cubic-bezier(0.34, 1.56, 0.64, 1)", iterations: Infinity },
+      };
+    case "none":
+    default:
+      return null;
+  }
+}
+
+function PreviewStage({ settings, type, previewGiftUrl }: { settings: DonorSettings; type: DonorType; previewGiftUrl: string }): React.ReactElement {
+  const STAGE_HEIGHT = 220;
+  const SCALE = 0.55;
+  const bgPattern = "repeating-conic-gradient(rgba(255,255,255,0.04) 0% 25%, rgba(0,0,0,0.0) 0% 50%) 50% / 20px 20px, #0a0a14";
+
+  const cardRef = useRef<HTMLDivElement | null>(null);
+
+  // motionAnimation 변경 시 WAAPI로 재생. type 전환 시도 재생. 지연 적용으로 마운트 부담 감소.
+  useEffect(() => {
+    const el = cardRef.current;
+    if (!el) return;
+    const t = setTimeout(() => {
+      try {
+        el.getAnimations().forEach((a) => a.cancel());
+        const anim = getAnimation(settings.motionAnimation, SCALE, settings.motionSpeed ?? 1);
+        if (!anim) {
+          el.style.transform = `scale(${SCALE})`;
+          el.style.opacity = "1";
+          return;
+        }
+        el.animate(anim.kf, anim.opts);
+      } catch (err) {
+        console.error("[top-donor] animation:", err);
+      }
+    }, 50);
+    return () => clearTimeout(t);
+  }, [settings.motionAnimation, settings.motionSpeed, type]);
+
+  return (
+    <div style={{
+      position: "relative",
+      width: "100%",
+      height: STAGE_HEIGHT,
+      background: bgPattern,
+      border: "1px solid var(--border)",
+      borderRadius: 10,
+      overflow: "hidden",
+      display: "flex",
+      alignItems: "center",
+      justifyContent: "center",
+    }}>
+      <div ref={cardRef} style={{ transform: `scale(${SCALE})`, transformOrigin: "center center" }}>
+        {type === "a" ? <PreviewA settings={settings} giftImageUrl={previewGiftUrl} /> : <PreviewB settings={settings} giftImageUrl={previewGiftUrl} />}
+      </div>
+    </div>
+  );
+}
+
+function PreviewA({ settings: s, giftImageUrl }: { settings: DonorSettings; giftImageUrl?: string }): React.ReactElement {
+  const coinsText = s.showGiftValue
+    ? `${MOCK.totalCoins.toLocaleString("ko-KR")} ${s.coinsAlias || "💎"}`
+    : `${MOCK.totalCoins.toLocaleString("ko-KR")}`;
+
+  const titleFilter = s.titleGlow
+    ? undefined
+    : "drop-shadow(0 2px 6px rgba(0,0,0,0.4))";
+  const nameFilter = s.usernameGlow
+    ? undefined
+    : "drop-shadow(0 2px 6px rgba(0,0,0,0.4))";
+
+  return (
+    <div style={{
+      width: 380, height: 280,
+      position: "relative",
+      display: "flex",
+      flexDirection: "column",
+      alignItems: "center",
+      justifyContent: "center",
+      fontFamily: s.fontFamily,
+      border: s.enableBorder ? `4px solid ${s.borderColor}` : "none",
+      borderRadius: 24,
+    }}>
+      <div style={{
+        position: "absolute", left: "50%", top: "50%",
+        transform: `translateX(-50%) translateY(${s.titleYOffset}px)`,
+        whiteSpace: "nowrap",
+        fontSize: s.titleSize, fontWeight: 900,
+        color: s.titleColor,
+        WebkitTextStroke: `${s.titleStrokeWidth}px ${s.titleStrokeColor}`,
+        filter: titleFilter,
+        animation: s.titleGlow ? "tdGlowBreathe 2.2s ease-in-out infinite" : undefined,
+        ["--td-glow-color" as string]: s.titleColor,
+      } as React.CSSProperties}>
+        {s.titleText}
+      </div>
+      {!s.hideUsername && (
+        <div style={{
+          position: "absolute", left: "50%", top: "50%",
+          transform: `translateX(-50%) translateY(${s.usernameYOffset}px)`,
+          whiteSpace: "nowrap",
+          fontSize: s.usernameSize, fontWeight: 900,
+          color: s.usernameColor,
+          WebkitTextStroke: `${s.usernameStrokeWidth}px ${s.usernameStrokeColor}`,
+          filter: nameFilter,
+          animation: s.usernameGlow ? "tdGlowBreathe 2.2s ease-in-out infinite" : undefined,
+          ["--td-glow-color" as string]: s.usernameColor,
+          maxWidth: 360, overflow: "hidden", textOverflow: "ellipsis",
+        } as React.CSSProperties}>
+          {MOCK.nickname}
+        </div>
+      )}
+      <div style={{
+        position: "absolute", left: "50%", top: "50%",
+        transform: `translate(calc(-50% + ${s.counterXOffset}px), ${s.counterYOffset}px)`,
+        whiteSpace: "nowrap",
+        fontSize: s.counterSize, fontWeight: 900,
+        color: s.counterColor,
+        WebkitTextStroke: `${s.counterStrokeWidth}px ${s.counterStrokeColor}`,
+        textShadow: "0 2px 6px rgba(0,0,0,0.4)",
+      }}>
+        {coinsText}
+      </div>
+      {s.giftEnabled && giftImageUrl && (
+        <img
+          src={giftImageUrl}
+          alt=""
+          style={{
+            position: "absolute", left: "50%", bottom: `${s.giftYOffset}px`,
+            transform: "translateX(-50%)",
+            width: 56, height: 56,
+            objectFit: "contain",
+            opacity: (s.giftOpacity ?? 100) / 100,
+            filter: "drop-shadow(0 4px 12px rgba(0,0,0,0.4))",
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+function PreviewB({ settings: s, giftImageUrl }: { settings: DonorSettings; giftImageUrl?: string }): React.ReactElement {
+  return (
+    <div style={{
+      display: "flex", alignItems: "center",
+      gap: 18,
+      width: 460, height: 150,
+      padding: "16px 22px",
+      background: s.bgColor,
+      borderRadius: 18,
+      border: s.enableBorder ? `2px solid ${s.borderColor}` : "none",
+      boxShadow: s.enableBorder ? `0 0 24px -4px ${s.borderColor}` : "none",
+      fontFamily: s.fontFamily,
+      position: "relative",
+    }}>
+      {/* 아바타 */}
+      <div style={{
+        flexShrink: 0,
+        width: 110, height: 110,
+        borderRadius: "50%",
+        background: "linear-gradient(135deg, #00E5FF, #FF2D87)",
+        padding: 3,
+        position: "relative",
+      }}>
+        <div style={{
+          width: "100%", height: "100%",
+          borderRadius: "50%",
+          background: "#1a1a2e",
+          display: "flex", alignItems: "center", justifyContent: "center",
+          fontSize: 48, color: s.usernameColor, fontWeight: 900,
+          position: "relative", zIndex: 1,
+        }}>
+          {MOCK.nickname.charAt(0).toUpperCase()}
+        </div>
+      </div>
+
+      {/* 정보 */}
+      <div style={{ display: "flex", flexDirection: "column", justifyContent: "center", gap: 4, flex: 1, minWidth: 0 }}>
+        <div style={{
+          display: "flex", alignItems: "center", gap: 8,
+          fontSize: s.titleSize, color: s.titleColor, fontWeight: 700, letterSpacing: "0.04em",
+          WebkitTextStroke: `${s.strokeWidth}px ${s.strokeColor}`,
+          animation: s.titleGlow ? "tdGlowBreathe 2.2s ease-in-out infinite" : undefined,
+          ["--td-glow-color" as string]: s.titleColor,
+        } as React.CSSProperties}>
+          <span style={{ fontSize: s.titleSize * 1.1 }}>👑</span>
+          {s.titleText}
+        </div>
+        {!s.hideUsername && (
+          <div style={{
+            fontSize: s.usernameSize, color: s.usernameColor, fontWeight: 900,
+            whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis",
+            WebkitTextStroke: `${s.strokeWidth}px ${s.strokeColor}`,
+            animation: s.usernameGlow ? "tdGlowBreathe 2.2s ease-in-out infinite" : undefined,
+            ["--td-glow-color" as string]: s.usernameColor,
+          } as React.CSSProperties}>
+            {MOCK.nickname}
+          </div>
+        )}
+        <div style={{
+          fontSize: s.counterSize, color: s.counterColor, fontWeight: 900,
+          display: "flex", alignItems: "baseline", gap: 6,
+          WebkitTextStroke: `${s.strokeWidth}px ${s.strokeColor}`,
+        }}>
+          <span>{MOCK.totalCoins.toLocaleString("ko-KR")}</span>
+          <span style={{ fontSize: s.counterSize * 0.75 }}>{s.coinsAlias || "💎"}</span>
+        </div>
+      </div>
+
+      {/* 선물 배지 (우상단) */}
+      {s.giftEnabled && giftImageUrl && (
+        <div style={{
+          position: "absolute",
+          top: -8, right: -8,
+          width: 44, height: 44,
+          background: "#fff",
+          borderRadius: "50%",
+          padding: 4,
+          boxShadow: "0 4px 12px rgba(0,0,0,0.4)",
+        }}>
+          <img src={giftImageUrl} alt="" style={{ width: "100%", height: "100%", objectFit: "contain" }} />
+        </div>
+      )}
+    </div>
+  );
+}

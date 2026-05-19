@@ -129,6 +129,18 @@ contextBridge.exposeInMainWorld("tikke", {
     search: (q: string, page: number): Promise<{ items?: unknown[]; error?: string }> =>
       ipcRenderer.invoke("tikke:sounds:search", q, page),
   },
+  topDonor: {
+    getSettings: (type: "a" | "b"): Promise<{ settings?: unknown; error?: string }> =>
+      ipcRenderer.invoke("tikke:topDonor:getSettings", type),
+    setSettings: (type: "a" | "b", settings: unknown): Promise<{ ok?: boolean; error?: string }> =>
+      ipcRenderer.invoke("tikke:topDonor:setSettings", type, settings),
+    reset: (): Promise<{ ok?: boolean; error?: string }> =>
+      ipcRenderer.invoke("tikke:topDonor:reset"),
+    getTop: (): Promise<{ top: unknown }> =>
+      ipcRenderer.invoke("tikke:topDonor:getTop"),
+    getLeaderboard: (limit?: number): Promise<{ leaderboard: unknown[] }> =>
+      ipcRenderer.invoke("tikke:topDonor:getLeaderboard", limit),
+  },
   announcement: {
     get: (): Promise<{ announcement: unknown; error?: string }> =>
       ipcRenderer.invoke("tikke:announcement:get"),

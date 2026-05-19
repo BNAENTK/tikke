@@ -1,0 +1,446 @@
+<!DOCTYPE html>
+<!-- 최고 후원자 Type B — 가로 카드형 (프로필 사진 + 정보) 오버레이 -->
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tikke 최고 후원자 (Type B)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Do+Hyeon&family=Jua&family=Noto+Sans+KR:wght@400;700;900&family=Gugi&family=Gowun+Dodum&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --td-font-family: "Jua", "Noto Sans KR", sans-serif;
+      --td-title-color: #00E5FF;
+      --td-title-size: 22px;
+      --td-username-color: #FFFFFF;
+      --td-username-size: 28px;
+      --td-counter-color: #FFD700;
+      --td-counter-size: 36px;
+      --td-bg-color: rgba(8,8,20,0.85);
+      --td-border-color: #00E5FF;
+      --td-stroke-color: #000000;
+      --td-stroke-width: 1px;
+      --td-coins-alias: "💎";
+      --td-avatar-size: 110px;
+      --td-card-w: 460px;
+      --td-card-h: 150px;
+      --td-scale: 1;
+      --td-title-glow: 0;
+      --td-username-glow: 0;
+      --td-anim-speed: 1;
+    }
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%; height: 100%;
+      background: transparent !important;
+      overflow: hidden;
+      font-family: var(--td-font-family);
+    }
+    body.debug { background: rgba(8,8,18,0.6) !important; }
+
+    #stage {
+      position: fixed; inset: 0;
+      display: flex; align-items: center; justify-content: center;
+      pointer-events: none;
+    }
+    #stage.hidden { visibility: hidden; }
+
+    #card {
+      display: flex; align-items: center;
+      gap: 18px;
+      width: var(--td-card-w);
+      height: var(--td-card-h);
+      padding: 16px 22px;
+      background: var(--td-bg-color);
+      border-radius: 18px;
+      transform: scale(var(--td-scale));
+      transform-origin: center center;
+      transition: transform 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
+      position: relative;
+      backdrop-filter: blur(8px);
+    }
+    #card.border-on {
+      border: 2px solid var(--td-border-color);
+      box-shadow:
+        0 0 24px -4px var(--td-border-color),
+        0 0 0 1px rgba(255,255,255,0.06) inset;
+    }
+
+    #avatarWrap {
+      flex-shrink: 0;
+      width: var(--td-avatar-size);
+      height: var(--td-avatar-size);
+      border-radius: 50%;
+      overflow: hidden;
+      position: relative;
+      background: linear-gradient(135deg, #00E5FF, #FF2D87);
+      padding: 3px;
+    }
+    #avatarWrap::before {
+      content: ""; position: absolute; inset: 0;
+      border-radius: 50%;
+      background: conic-gradient(from 0deg, #00E5FF, #7C3AED, #FF2D87, #FBBF24, #00E5FF);
+      animation: tdRotate 6s linear infinite;
+      z-index: 0;
+    }
+    #avatar {
+      position: relative; z-index: 1;
+      width: 100%; height: 100%;
+      border-radius: 50%;
+      background: #0a0a1a center/cover no-repeat;
+      object-fit: cover;
+      display: block;
+    }
+    #avatarFallback {
+      position: relative; z-index: 1;
+      width: 100%; height: 100%;
+      border-radius: 50%;
+      background: #1a1a2e;
+      display: flex; align-items: center; justify-content: center;
+      font-size: calc(var(--td-avatar-size) * 0.45);
+      color: var(--td-username-color);
+      font-weight: 900;
+    }
+    #avatar:not([src=""]) ~ #avatarFallback { display: none; }
+    #avatar[src=""] { display: none; }
+
+    #info {
+      display: flex; flex-direction: column;
+      justify-content: center;
+      gap: 4px;
+      flex: 1;
+      min-width: 0;
+    }
+
+    #titleRow {
+      display: flex; align-items: center;
+      gap: 8px;
+      font-size: var(--td-title-size);
+      color: var(--td-title-color);
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      -webkit-text-stroke: var(--td-stroke-width) var(--td-stroke-color);
+    }
+    #titleRow.glow-on {
+      --td-glow-color: var(--td-title-color);
+      animation: tdGlowBreathe 2.2s ease-in-out infinite;
+    }
+    #titleRow::before {
+      content: "👑";
+      font-size: calc(var(--td-title-size) * 1.1);
+    }
+
+    #username {
+      font-size: var(--td-username-size);
+      color: var(--td-username-color);
+      font-weight: 900;
+      white-space: nowrap;
+      overflow: hidden; text-overflow: ellipsis;
+      -webkit-text-stroke: var(--td-stroke-width) var(--td-stroke-color);
+    }
+    #username.glow-on {
+      --td-glow-color: var(--td-username-color);
+      animation: tdGlowBreathe 2.2s ease-in-out infinite;
+    }
+    #username.hidden-flag { display: none; }
+    @keyframes tdGlowBreathe {
+      0%, 100% { filter: drop-shadow(0 0 4px var(--td-glow-color, #fff)); }
+      50%      { filter: drop-shadow(0 0 12px var(--td-glow-color, #fff)) drop-shadow(0 0 20px var(--td-glow-color, #fff)); }
+    }
+
+    #counter {
+      font-size: var(--td-counter-size);
+      color: var(--td-counter-color);
+      font-weight: 900;
+      display: flex; align-items: baseline;
+      gap: 6px;
+      -webkit-text-stroke: var(--td-stroke-width) var(--td-stroke-color);
+    }
+    #counterAlias {
+      font-size: calc(var(--td-counter-size) * 0.75);
+    }
+
+    #giftBadge {
+      position: absolute;
+      top: -8px; right: -8px;
+      width: 44px; height: 44px;
+      background: #fff;
+      border-radius: 50%;
+      padding: 4px;
+      display: none;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.4);
+    }
+    #giftBadge.show { display: block; }
+    #giftBadge img { width: 100%; height: 100%; object-fit: contain; }
+
+    @keyframes tdRotate {
+      from { transform: rotate(0); }
+      to { transform: rotate(360deg); }
+    }
+
+    /* 애니메이션 — 무한 루프 + duration은 --td-anim-speed로 나눠 속도 조절 */
+    .anim-bounce { animation: tdBounce calc(0.6s / var(--td-anim-speed)) cubic-bezier(0.34, 1.56, 0.64, 1) infinite; }
+    .anim-spin   { animation: tdSpin   calc(0.7s / var(--td-anim-speed)) linear infinite; }
+    .anim-glitch { animation: tdGlitch calc(0.5s / var(--td-anim-speed)) steps(6) infinite; }
+    .anim-flip3d { animation: tdFlip   calc(0.7s / var(--td-anim-speed)) linear infinite; }
+    .anim-pulse  { animation: tdPulse  calc(0.6s / var(--td-anim-speed)) ease-in-out infinite; }
+    .anim-shake  { animation: tdShake  calc(0.5s / var(--td-anim-speed)) ease-in-out infinite; }
+    .anim-zoom   { animation: tdZoom   calc(0.6s / var(--td-anim-speed)) cubic-bezier(0.34, 1.56, 0.64, 1) infinite; }
+
+    @keyframes tdBounce {
+      0% { transform: scale(var(--td-scale)) translateY(0); }
+      30% { transform: scale(calc(var(--td-scale) * 1.1)) translateY(-10px); }
+      60% { transform: scale(calc(var(--td-scale) * 0.96)) translateY(3px); }
+      100% { transform: scale(var(--td-scale)) translateY(0); }
+    }
+    @keyframes tdSpin {
+      0% { transform: scale(var(--td-scale)) rotate(0); }
+      100% { transform: scale(var(--td-scale)) rotate(360deg); }
+    }
+    @keyframes tdGlitch {
+      0%, 100% { transform: scale(var(--td-scale)) translate(0); }
+      25% { transform: scale(var(--td-scale)) translate(-3px, 2px); }
+      50% { transform: scale(var(--td-scale)) translate(3px, -2px); }
+      75% { transform: scale(var(--td-scale)) translate(-2px, -3px); }
+    }
+    @keyframes tdFlip {
+      0% { transform: scale(var(--td-scale)) rotateY(0); }
+      100% { transform: scale(var(--td-scale)) rotateY(360deg); }
+    }
+    @keyframes tdPulse {
+      0%, 100% { transform: scale(var(--td-scale)); }
+      50% { transform: scale(calc(var(--td-scale) * 1.15)); }
+    }
+    @keyframes tdShake {
+      0%, 100% { transform: scale(var(--td-scale)) translateX(0); }
+      25% { transform: scale(var(--td-scale)) translateX(-6px); }
+      75% { transform: scale(var(--td-scale)) translateX(6px); }
+    }
+    @keyframes tdZoom {
+      0% { transform: scale(0); opacity: 0; }
+      100% { transform: scale(var(--td-scale)); opacity: 1; }
+    }
+  </style>
+</head>
+<body>
+  <div id="stage" class="hidden">
+    <div id="card">
+      <div id="avatarWrap">
+        <img id="avatar" src="" alt="">
+        <div id="avatarFallback">?</div>
+      </div>
+      <div id="info">
+        <div id="titleRow">TOP DONOR</div>
+        <div id="username">—</div>
+        <div id="counter"><span id="counterValue">0</span><span id="counterAlias">💎</span></div>
+      </div>
+      <div id="giftBadge"><img alt=""></div>
+    </div>
+  </div>
+
+  <script>
+    (function() {
+      const params = new URLSearchParams(location.search);
+      const TEST = params.get("test") === "1";
+      const ROOM = params.get("room") || "";
+      const SCALE = parseFloat(params.get("scale") || "1");
+      if (params.get("debug") === "1") document.body.classList.add("debug");
+
+      const stage = document.getElementById("stage");
+      const card = document.getElementById("card");
+      const titleRow = document.getElementById("titleRow");
+      const usernameEl = document.getElementById("username");
+      const counterValue = document.getElementById("counterValue");
+      const counterAlias = document.getElementById("counterAlias");
+      const avatar = document.getElementById("avatar");
+      const avatarFallback = document.getElementById("avatarFallback");
+      const giftBadge = document.getElementById("giftBadge");
+      const giftBadgeImg = giftBadge.querySelector("img");
+      const root = document.documentElement;
+
+      let settings = null;
+      let currentTop = null;
+
+      root.style.setProperty("--td-scale", SCALE);
+
+      const CDN_BASE = "https://cdn.jsdelivr.net/gh/projectnoonnu";
+      const CDN_FONTS = {
+        "Pretendard": "https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css",
+        "KCC-Ganpan": `${CDN_BASE}/noonfonts_2107@1.1/KCCGanpanChe.css`,
+        "BMEuljiro": `${CDN_BASE}/noonfonts_nine@1.1/BMeuljiro.css`,
+        "BMEuljiro10yearslater": `${CDN_BASE}/noonfonts_nine@1.1/BMeuljiro10yearslater.css`,
+        "BMEuljiroOld": `${CDN_BASE}/noonfonts_two@1.0/BMeuljiroold.css`,
+        "BM-HANNA_AIR": `${CDN_BASE}/noonfonts_2107@1.1/BM-HANNA_AIR.css`,
+        "BM-HANNA_Pro": `${CDN_BASE}/noonfonts_2107@1.1/BM-HANNA_Pro.css`,
+        "BM-HANNA_11yrs_old": `${CDN_BASE}/noonfonts_2107@1.1/BM-HANNA_11yrs_old.css`,
+        "BM-GIGYEO": `${CDN_BASE}/noonfonts_2107@1.1/BM-GIGYEO.css`,
+        "BM-YEONSUNG": `${CDN_BASE}/noonfonts_2107@1.1/BM-YEONSUNG.css`,
+      };
+      const SKIP_FONTS = new Set(["sans-serif","serif","monospace","Malgun Gothic","Apple SD Gothic Neo"]);
+      function loadFontByName(name) {
+        const cdn = CDN_FONTS[name];
+        if (cdn) {
+          const id = "td-cdn-" + name.replace(/[^a-zA-Z0-9_-]/g, "");
+          if (document.getElementById(id)) return;
+          const link = document.createElement("link");
+          link.id = id; link.rel = "stylesheet"; link.href = cdn;
+          document.head.appendChild(link);
+        } else if (!SKIP_FONTS.has(name)) {
+          const id = "td-g-" + name.replace(/[^a-zA-Z0-9_-]/g, "");
+          if (document.getElementById(id)) return;
+          const link = document.createElement("link");
+          link.id = id; link.rel = "stylesheet";
+          link.href = `https://fonts.googleapis.com/css2?family=${name.replace(/ /g, "+")}:wght@400;700;900&display=swap`;
+          document.head.appendChild(link);
+        }
+      }
+      function ensureFontLoaded(fontFamily) {
+        const matches = fontFamily.match(/"([^"]+)"/g);
+        if (!matches) return;
+        matches.map(m => m.replace(/"/g, "").trim()).filter(Boolean).forEach(loadFontByName);
+      }
+
+      function applySettings(s) {
+        if (!s) return;
+        settings = s;
+        if (s.fontFamily) {
+          ensureFontLoaded(s.fontFamily);
+          root.style.setProperty("--td-font-family", s.fontFamily);
+        }
+        if (s.titleText !== undefined) titleRow.textContent = s.titleText;
+        setVar("--td-title-color", s.titleColor);
+        setVar("--td-title-size", s.titleSize, "px");
+        titleRow.classList.toggle("glow-on", !!s.titleGlow);
+
+        setVar("--td-username-color", s.usernameColor);
+        setVar("--td-username-size", s.usernameSize, "px");
+        usernameEl.classList.toggle("glow-on", !!s.usernameGlow);
+        usernameEl.classList.toggle("hidden-flag", !!s.hideUsername);
+
+        setVar("--td-counter-color", s.counterColor);
+        setVar("--td-counter-size", s.counterSize, "px");
+
+        if (s.bgColor) root.style.setProperty("--td-bg-color", s.bgColor);
+        setVar("--td-border-color", s.borderColor);
+        card.classList.toggle("border-on", !!s.enableBorder);
+
+        setVar("--td-stroke-color", s.strokeColor);
+        setVar("--td-stroke-width", s.strokeWidth, "px");
+
+        if (s.coinsAlias) counterAlias.textContent = s.coinsAlias;
+        if (typeof s.motionSpeed === "number" && s.motionSpeed > 0) {
+          root.style.setProperty("--td-anim-speed", String(s.motionSpeed));
+        }
+        applyMotionClass(s.motionAnimation);
+
+        if (currentTop) renderTop(currentTop);
+        else if (TEST) renderTop({ nickname: "테스트유저", totalCoins: 12345, profilePictureUrl: "", lastGiftPictureUrl: "" });
+        showStage();
+      }
+
+      function setVar(name, val, unit = "") {
+        if (val === undefined || val === null) return;
+        root.style.setProperty(name, `${val}${unit}`);
+      }
+
+      function renderTop(data) {
+        currentTop = data;
+        usernameEl.textContent = data.nickname || "—";
+        counterValue.textContent = formatNum(data.totalCoins || 0);
+        if (data.profilePictureUrl) {
+          avatar.src = data.profilePictureUrl;
+          avatarFallback.style.display = "none";
+        } else {
+          avatar.src = "";
+          avatarFallback.style.display = "flex";
+          avatarFallback.textContent = (data.nickname || "?").charAt(0).toUpperCase();
+        }
+        const giftEnabled = !settings || settings.giftEnabled !== false;
+        if (giftEnabled && data.lastGiftPictureUrl) {
+          giftBadgeImg.src = data.lastGiftPictureUrl;
+          giftBadge.classList.add("show");
+        } else {
+          giftBadge.classList.remove("show");
+        }
+        playAnimation();
+      }
+
+      function applyMotionClass(anim) {
+        card.classList.remove(
+          "anim-bounce","anim-spin","anim-glitch","anim-flip3d","anim-pulse","anim-shake","anim-zoom"
+        );
+        if (!anim || anim === "none") return;
+        void card.offsetWidth;
+        card.classList.add("anim-" + anim);
+      }
+      function playAnimation() {
+        // 무한 루프 — update 시 재시작 안 함
+      }
+
+      function showStage() { stage.classList.remove("hidden"); }
+
+      function formatNum(n) {
+        if (typeof n !== "number") return "0";
+        return n.toLocaleString("ko-KR");
+      }
+
+      function handleEvent(ev) {
+        if (!ev || (ev.type !== "top-donor-b" && ev.type !== "tikke:top-donor-b")) return;
+        if (ev.action === "settings") applySettings(ev.data);
+        else if (ev.action === "update") {
+          if (!settings) showStage();
+          renderTop(ev.data);
+        } else if (ev.action === "reset") {
+          currentTop = null;
+          usernameEl.textContent = "—";
+          counterValue.textContent = "0";
+          avatar.src = "";
+          avatarFallback.style.display = "flex";
+          avatarFallback.textContent = "?";
+          giftBadge.classList.remove("show");
+        }
+      }
+
+      function connectLocal() {
+        try {
+          const ws = new WebSocket("ws://localhost:18182");
+          ws.onmessage = (e) => { try { handleEvent(JSON.parse(e.data)); } catch {} };
+          ws.onclose = () => setTimeout(connectLocal, 2000);
+          ws.onerror = () => ws.close();
+        } catch {}
+      }
+
+      function connectCloud() {
+        if (!ROOM) return;
+        try {
+          const ws = new WebSocket(`wss://tikke-worker.tikke.workers.dev/overlay/rooms/${ROOM}/ws`);
+          let ping;
+          ws.onopen = () => { ping = setInterval(() => ws.readyState === 1 && ws.send('{"type":"ping"}'), 25000); };
+          ws.onmessage = (e) => {
+            try {
+              const d = JSON.parse(e.data);
+              if (d.type === "events" && Array.isArray(d.events)) d.events.forEach(handleEvent);
+              else handleEvent(d);
+            } catch {}
+          };
+          ws.onclose = () => { clearInterval(ping); setTimeout(connectCloud, 3000); };
+          ws.onerror = () => ws.close();
+        } catch {}
+      }
+
+      connectLocal();
+      connectCloud();
+
+      window.addEventListener("message", (e) => {
+        try { handleEvent(typeof e.data === "string" ? JSON.parse(e.data) : e.data); } catch {}
+      });
+
+      if (TEST) {
+        applySettings({});
+        renderTop({ nickname: "테스트유저", totalCoins: 12345, profilePictureUrl: "", lastGiftPictureUrl: "" });
+      }
+    })();
+  </script>
+</body>
+</html>

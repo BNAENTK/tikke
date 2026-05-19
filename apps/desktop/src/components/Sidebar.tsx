@@ -1,3 +1,4 @@
+// 좌측 네비게이션 — 섹션별 NavItem 트리. 자식 항목은 expand 토글로 표시.
 import React from "react";
 
 export type SidebarPage =
@@ -8,6 +9,7 @@ export type SidebarPage =
   | "gifts"
   | "giftbrowser"
   | "giftsound"
+  | "topdonor"
   | "sounds"
   | "soundbrowser"
   | "tts"
@@ -27,6 +29,7 @@ interface NavItem {
   id: SidebarPage;
   label: string;
   icon: string;
+  children?: NavItem[];
 }
 
 interface NavSection {
@@ -47,7 +50,6 @@ const NAV_SECTIONS: NavSection[] = [
       { id: "eventlog", label: "이벤트 로그", icon: "📋" },
       { id: "chat", label: "채팅 로그", icon: "💬" },
       { id: "gifts", label: "선물 로그", icon: "🎀" },
-      { id: "soundbrowser", label: "사운드 브라우저", icon: "🌐" },
       { id: "leaguecutoffs", label: "리그 조각컷", icon: "🏆" },
     ],
   },
@@ -56,7 +58,13 @@ const NAV_SECTIONS: NavSection[] = [
     items: [
       { id: "giftbrowser", label: "선물 브라우저", icon: "🎁" },
       { id: "giftsound", label: "선물 사운드", icon: "🔊" },
-      { id: "eventoverlay", label: "이벤트 오버레이", icon: "🎬" },
+      { id: "soundbrowser", label: "사운드 브라우저", icon: "🌐" },
+      {
+        id: "eventoverlay", label: "이벤트 오버레이", icon: "🎬",
+        children: [
+          { id: "topdonor", label: "최고 후원자", icon: "👑" },
+        ],
+      },
       { id: "timer", label: "타이머", icon: "⏱️" },
       { id: "tts", label: "TTS", icon: "🗣️" },
       { id: "translation", label: "번역 자막", icon: "🌐" },
@@ -77,6 +85,12 @@ const NAV_SECTIONS: NavSection[] = [
   },
 ];
 
+function descendantsContain(item: NavItem, target: SidebarPage): boolean {
+  if (item.id === target) return true;
+  if (!item.children) return false;
+  return item.children.some((c) => descendantsContain(c, target));
+}
+
 interface SidebarProps {
   current: SidebarPage;
   onNavigate: (page: SidebarPage) => void;
@@ -84,6 +98,45 @@ interface SidebarProps {
 }
 
 export function Sidebar({ current, onNavigate, hasUpdate }: SidebarProps): React.ReactElement {
+  // 자식 항목이 활성화되면 부모 자동 expand
+  const initialExpanded = React.useMemo(() => {
+    const set = new Set<SidebarPage>();
+    for (const section of NAV_SECTIONS) {
+      for (const item of section.items) {
+        if (item.children && descendantsContain(item, current) && item.id !== current) {
+          set.add(item.id);
+        }
+      }
+    }
+    return set;
+  }, [current]);
+
+  const [expanded, setExpanded] = React.useState<Set<SidebarPage>>(initialExpanded);
+
+  // current가 자식으로 바뀌면 부모도 펼침
+  React.useEffect(() => {
+    setExpanded((prev) => {
+      const next = new Set(prev);
+      for (const section of NAV_SECTIONS) {
+        for (const item of section.items) {
+          if (item.children && item.children.some((c) => descendantsContain(c, current))) {
+            next.add(item.id);
+          }
+        }
+      }
+      return next;
+    });
+  }, [current]);
+
+  function toggle(id: SidebarPage): void {
+    setExpanded((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+
   return (
     <nav
       style={{
@@ -118,9 +171,7 @@ export function Sidebar({ current, onNavigate, hasUpdate }: SidebarProps): React
             boxShadow: "0 0 0 1px rgba(255,255,255,0.08) inset, 0 4px 16px -6px rgba(0,229,255,0.5), 0 4px 16px -6px rgba(255,45,135,0.5)",
           }}
         >
-          {/* 다이아몬드 */}
           <div style={{ position: "absolute", inset: 4, background: "linear-gradient(135deg, #00E5FF 0%, #7C3AED 50%, #FF2D87 100%)", clipPath: "polygon(50% 0%, 100% 50%, 50% 100%, 0% 50%)" }} />
-          {/* 글린트 */}
           <div style={{ position: "absolute", inset: 4, background: "linear-gradient(180deg, rgba(255,255,255,0.85) 0%, rgba(255,255,255,0.15) 38%, transparent 50%)", clipPath: "polygon(50% 0%, 100% 50%, 50% 100%, 0% 50%)", mixBlendMode: "overlay" }} />
         </div>
         <span
@@ -153,18 +204,18 @@ export function Sidebar({ current, onNavigate, hasUpdate }: SidebarProps): React
                 {section.title}
               </div>
             )}
-            {section.items.map((item) => {
-              const active = item.id === current;
-              return (
-                <NavButton
-                  key={item.id}
-                  item={item}
-                  active={active}
-                  onClick={() => onNavigate(item.id)}
-                  badge={item.id === "buildinfo" && hasUpdate}
-                />
-              );
-            })}
+            {section.items.map((item) => (
+              <NavTree
+                key={item.id}
+                item={item}
+                depth={0}
+                current={current}
+                expanded={expanded}
+                onNavigate={onNavigate}
+                onToggle={toggle}
+                hasUpdate={hasUpdate}
+              />
+            ))}
           </div>
         ))}
       </div>
@@ -172,15 +223,66 @@ export function Sidebar({ current, onNavigate, hasUpdate }: SidebarProps): React
   );
 }
 
+interface NavTreeProps {
+  item: NavItem;
+  depth: number;
+  current: SidebarPage;
+  expanded: Set<SidebarPage>;
+  onNavigate: (page: SidebarPage) => void;
+  onToggle: (id: SidebarPage) => void;
+  hasUpdate?: boolean;
+}
+
+function NavTree({ item, depth, current, expanded, onNavigate, onToggle, hasUpdate }: NavTreeProps): React.ReactElement {
+  const active = item.id === current;
+  const hasChildren = !!item.children && item.children.length > 0;
+  const open = expanded.has(item.id);
+
+  return (
+    <>
+      <NavButton
+        item={item}
+        active={active}
+        depth={depth}
+        hasChildren={hasChildren}
+        open={open}
+        onClick={() => {
+          onNavigate(item.id);
+          if (hasChildren) onToggle(item.id);
+        }}
+        onToggleClick={hasChildren ? () => onToggle(item.id) : undefined}
+        badge={item.id === "buildinfo" && hasUpdate}
+      />
+      {hasChildren && open && item.children!.map((child) => (
+        <NavTree
+          key={child.id}
+          item={child}
+          depth={depth + 1}
+          current={current}
+          expanded={expanded}
+          onNavigate={onNavigate}
+          onToggle={onToggle}
+          hasUpdate={hasUpdate}
+        />
+      ))}
+    </>
+  );
+}
+
 interface NavButtonProps {
   item: NavItem;
   active: boolean;
+  depth: number;
+  hasChildren: boolean;
+  open: boolean;
   onClick: () => void;
+  onToggleClick?: () => void;
   badge?: boolean | null;
 }
 
-function NavButton({ item, active, onClick, badge }: NavButtonProps): React.ReactElement {
+function NavButton({ item, active, depth, hasChildren, open, onClick, onToggleClick, badge }: NavButtonProps): React.ReactElement {
   const [hovered, setHovered] = React.useState(false);
+  const indent = depth * 14;
 
   return (
     <button
@@ -191,7 +293,7 @@ function NavButton({ item, active, onClick, badge }: NavButtonProps): React.Reac
         display: "flex",
         alignItems: "center",
         gap: 9,
-        padding: "7px 14px",
+        padding: `7px 14px 7px ${14 + indent}px`,
         margin: "1px 8px",
         background: active
           ? "linear-gradient(90deg, rgba(0,229,255,0.09) 0%, rgba(124,58,237,0.05) 100%)"
@@ -203,7 +305,7 @@ function NavButton({ item, active, onClick, badge }: NavButtonProps): React.Reac
         color: active ? "#00E5FF" : hovered ? "var(--text)" : "var(--text-muted)",
         cursor: "pointer",
         textAlign: "left",
-        fontSize: 13,
+        fontSize: depth > 0 ? 12 : 13,
         fontWeight: active ? 600 : 400,
         transition: "all var(--transition)",
         width: "calc(100% - 16px)",
@@ -238,10 +340,35 @@ function NavButton({ item, active, onClick, badge }: NavButtonProps): React.Reac
       >
         {item.icon}
       </span>
-      {item.label}
+      <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+        {item.label}
+      </span>
+      {hasChildren && (
+        <span
+          role="button"
+          tabIndex={0}
+          onClick={(e) => { e.stopPropagation(); onToggleClick?.(); }}
+          onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.stopPropagation(); e.preventDefault(); onToggleClick?.(); } }}
+          aria-label={open ? "접기" : "펼치기"}
+          style={{
+            width: 18, height: 18,
+            display: "flex", alignItems: "center", justifyContent: "center",
+            borderRadius: 4,
+            fontSize: 13, lineHeight: 1, fontWeight: 700,
+            color: active ? "#00E5FF" : "var(--text-dim)",
+            background: hovered ? "rgba(255,255,255,0.05)" : "transparent",
+            transition: "transform var(--transition)",
+            transform: open ? "rotate(45deg)" : "rotate(0deg)",
+            cursor: "pointer",
+            flexShrink: 0,
+          }}
+        >
+          +
+        </span>
+      )}
       {badge && (
         <span style={{
-          marginLeft: "auto",
+          marginLeft: hasChildren ? 0 : "auto",
           width: 8, height: 8,
           borderRadius: "50%",
           background: "#FF0050",
