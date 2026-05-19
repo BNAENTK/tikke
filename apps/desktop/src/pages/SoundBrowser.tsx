@@ -11,19 +11,22 @@ interface BrowseItem {
   playUrl: string;
 }
 
-interface IndexResponse {
-  items: BrowseItem[];
-  count: number;
-  page: number;
-}
-
 type TikkeSoundIpc = {
   addFile: (file: SoundFile) => Promise<{ error?: string }>;
   newId: () => Promise<string>;
 };
 
+type TikkeSoundsBrowseIpc = {
+  index: (lang: string, page: number) => Promise<{ items?: BrowseItem[]; count?: number; page?: number; error?: string }>;
+  search: (q: string, page: number) => Promise<{ items?: BrowseItem[]; count?: number; page?: number; error?: string }>;
+};
+
 function getSoundIpc(): TikkeSoundIpc | null {
   return (window as unknown as { tikke?: { sound?: TikkeSoundIpc } }).tikke?.sound ?? null;
+}
+
+function getSoundsIpc(): TikkeSoundsBrowseIpc | null {
+  return (window as unknown as { tikke?: { sounds?: TikkeSoundsBrowseIpc } }).tikke?.sounds ?? null;
 }
 
 function buildAudioUrl(playUrl: string): string {
@@ -60,12 +63,10 @@ export function SoundBrowser(): React.ReactElement {
     setLoading(true);
     setError(null);
     try {
-      const url = q.trim()
-        ? `${WORKER}/sounds/search?q=${encodeURIComponent(q.trim())}&page=${p}`
-        : `${WORKER}/sounds/index?lang=kr&page=${p}`;
-      const res = await fetch(url);
-      if (!res.ok) throw new Error(`서버 응답 ${res.status}`);
-      const data = (await res.json()) as IndexResponse;
+      const ipc = getSoundsIpc();
+      if (!ipc) throw new Error("사운드 IPC 사용 불가 (앱 재시작 필요)");
+      const data = q.trim() ? await ipc.search(q.trim(), p) : await ipc.index("kr", p);
+      if (data.error) throw new Error(data.error);
       setItems(data.items ?? []);
     } catch (err) {
       setError((err as Error).message);

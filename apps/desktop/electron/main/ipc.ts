@@ -281,6 +281,27 @@ export function registerIpcHandlers(
 
   // ── 공지사항 API (main process fetch — renderer CORS 우회) ───────────────
   const WORKER_BASE = "https://api.tikke.kr";
+
+  // ── 사운드 브라우저 (myinstants 프록시 — renderer CSP 우회) ──────────────
+  ipcMain.handle("tikke:sounds:index", async (_e: IpcMainInvokeEvent, lang: unknown, page: unknown) => {
+    try {
+      const l = typeof lang === "string" && /^[a-z]+$/.test(lang) ? lang : "kr";
+      const p = typeof page === "number" && page > 0 ? Math.floor(page) : 1;
+      const res = await browserFetch(`${WORKER_BASE}/sounds/index?lang=${l}&page=${p}`);
+      if (!res.ok) return { error: `HTTP ${res.status}` };
+      return await res.json();
+    } catch (err) { return { error: err instanceof Error ? err.message : String(err) }; }
+  });
+  ipcMain.handle("tikke:sounds:search", async (_e: IpcMainInvokeEvent, q: unknown, page: unknown) => {
+    if (typeof q !== "string" || !q.trim()) return { error: "invalid q" };
+    try {
+      const p = typeof page === "number" && page > 0 ? Math.floor(page) : 1;
+      const res = await browserFetch(`${WORKER_BASE}/sounds/search?q=${encodeURIComponent(q.trim())}&page=${p}`);
+      if (!res.ok) return { error: `HTTP ${res.status}` };
+      return await res.json();
+    } catch (err) { return { error: err instanceof Error ? err.message : String(err) }; }
+  });
+
   ipcMain.handle("tikke:announcement:get", async () => {
     try {
       const res = await browserFetch(`${WORKER_BASE}/announcement`);

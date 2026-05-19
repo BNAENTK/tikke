@@ -123,6 +123,12 @@ contextBridge.exposeInMainWorld("tikke", {
   },
   savePng: (base64: string, defaultName: string): Promise<{ canceled: boolean; filePath?: string }> =>
     ipcRenderer.invoke("tikke:savePng", base64, defaultName),
+  sounds: {
+    index: (lang: string, page: number): Promise<{ items?: unknown[]; error?: string }> =>
+      ipcRenderer.invoke("tikke:sounds:index", lang, page),
+    search: (q: string, page: number): Promise<{ items?: unknown[]; error?: string }> =>
+      ipcRenderer.invoke("tikke:sounds:search", q, page),
+  },
   announcement: {
     get: (): Promise<{ announcement: unknown; error?: string }> =>
       ipcRenderer.invoke("tikke:announcement:get"),
