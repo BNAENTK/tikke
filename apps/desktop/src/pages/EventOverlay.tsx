@@ -908,8 +908,12 @@ export function EventOverlay(): React.ReactElement {
                         const color = e.target.value;
                         setConfig(prev => ({ ...prev, coinjarNeonColor: color }));
                         void saveSetting("coinjarNeonColor", color);
+                        // 미리보기 iframe 갱신
                         const iframe = iframeRefs.current[card.id];
                         if (iframe) { const s = iframe.src.replace(/([?&])color=[^&]*/,"").replace(/\?$/,""); iframe.src = (s.includes("?") ? s+"&" : s+"?")+"color="+color; }
+                        // OBS/Live Studio 오버레이에 실시간 전파
+                        const tikke = (window as unknown as { tikke?: { overlay?: { send: (m: unknown) => Promise<unknown> } } }).tikke;
+                        void tikke?.overlay?.send({ type: "coinjar_neon_color", color });
                       }}
                       style={{ ...baseInput, flex: 1, cursor: "pointer" }}
                     >

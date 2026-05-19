@@ -80,24 +80,25 @@ const params   = new URLSearchParams(location.search);
 const room     = params.get('room') || '';
 const jarScale = parseFloat(params.get('scale') || '1');
 const isTest   = params.get('test') === '1';
-const colorKey = params.get('color') || 'purple';
-const neon     = NEON_PRESETS[colorKey] || NEON_PRESETS.purple;
 
-// CSS 변수 적용
-const root = document.documentElement;
-root.style.setProperty('--neon-text',   neon.text);
-root.style.setProperty('--neon-border', neon.border);
-root.style.setProperty('--np-a', neon.npA);
-root.style.setProperty('--np-b', neon.npB);
+// 네온 색상 적용 함수 — URL 초기값 또는 WS 메시지로 실시간 변경 가능
+function applyNeonColor(colorKey) {
+  const neon = NEON_PRESETS[colorKey] || NEON_PRESETS.purple;
+  const root = document.documentElement;
+  root.style.setProperty('--neon-text',   neon.text);
+  root.style.setProperty('--neon-border', neon.border);
+  root.style.setProperty('--np-a', neon.npA);
+  root.style.setProperty('--np-b', neon.npB);
+  const f  = `hue-rotate(${neon.hue}deg) saturate(3) brightness(0.9) drop-shadow(0 0 18px ${neon.glow})`;
+  const ff = `hue-rotate(${neon.hue}deg) saturate(3) brightness(0.9) drop-shadow(0 0 20px ${neon.glow}) drop-shadow(0 0 40px ${neon.glow}88)`;
+  document.getElementById('jar-top-bg').style.filter = f;
+  document.getElementById('jar-bottom').style.filter  = f;
+  document.getElementById('jar-top').style.filter     = ff;
+  document.getElementById('coin-badge').querySelector('img').style.filter =
+    `hue-rotate(${neon.hue}deg) saturate(3) brightness(1.5)`;
+}
 
-// 항아리 이미지에 네온 필터 적용
-const jarFilter = `hue-rotate(${neon.hue}deg) saturate(3) brightness(0.9) drop-shadow(0 0 18px ${neon.glow})`;
-const jarFilterFg = `hue-rotate(${neon.hue}deg) saturate(3) brightness(0.9) drop-shadow(0 0 20px ${neon.glow}) drop-shadow(0 0 40px ${neon.glow}88)`;
-document.getElementById('jar-top-bg').style.filter = jarFilter;
-document.getElementById('jar-bottom').style.filter  = jarFilter;
-document.getElementById('jar-top').style.filter     = jarFilterFg;
-document.getElementById('coin-badge').querySelector('img').style.filter =
-  `hue-rotate(${neon.hue}deg) saturate(3) brightness(1.5)`;
+applyNeonColor(params.get('color') || 'purple');
 
 // scale 적용
 if(jarScale!==1){
@@ -134,7 +135,7 @@ function enqueueGift(ev){giftQueue.push(ev);if(!processing)processQueue()}
 function processQueue(){if(!giftQueue.length){processing=false;return}processing=true;const ev=giftQueue.shift();const diamonds=(ev.diamondCount||ev.value||1)*(ev.repeatCount||1),texture=ev.giftPictureUrl||'https://assets.tikfinity.com/widget/coin-match/images/coin.png',count=Math.min(ev.repeatCount||1,30);
   for(let i=0;i<count;i++)setTimeout(()=>spawnCoin(texture,diamonds),i*80);
   totalCoins+=diamonds;document.getElementById('coin-count').textContent=totalCoins.toLocaleString();setTimeout(processQueue,count*80+200)}
-function handleEvent(ev){if(!ev||!ev.type)return;if(ev.type==='reset'){resetJar();return}if(ev.type==='gift')enqueueGift(ev)}
+function handleEvent(ev){if(!ev||!ev.type)return;if(ev.type==='reset'){resetJar();return}if(ev.type==='coinjar_neon_color'&&ev.color){applyNeonColor(ev.color);return}if(ev.type==='gift')enqueueGift(ev)}
 const WORKER='wss://api.tikke.kr';let ws,pingTimer;
 function connect(){if(!room)return;ws=new WebSocket(`${WORKER}/overlay/rooms/${room}/ws`);ws.onopen=()=>{clearInterval(pingTimer);pingTimer=setInterval(()=>{if(ws.readyState===1)ws.send('{"type":"ping"}')},25000)};ws.onmessage=e=>{try{const d=JSON.parse(e.data);if(d.type==='events')d.events.forEach(handleEvent);else handleEvent(d)}catch{}};ws.onclose=()=>{clearInterval(pingTimer);setTimeout(connect,3000)};ws.onerror=()=>ws.close()}
 window.addEventListener('message',e=>{try{const m=typeof e.data==='string'?JSON.parse(e.data):e.data;handleEvent(m)}catch{}});

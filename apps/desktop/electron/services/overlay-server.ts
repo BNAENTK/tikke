@@ -23,7 +23,7 @@ export type OverlayMessageType =
   | "share" | "subscribe" | "streamEnd"
   | "marquee" | "video" | "image" | "fireworks" | "clear"
   | "translation" | "menu_board_sync" | "menu_board_grayscale" | "timer_sync"
-  | "slotmachine";
+  | "slotmachine" | "coinjar_neon_color";
 
 export interface OverlayMessage {
   type: OverlayMessageType;
@@ -36,6 +36,7 @@ export interface OverlayMessage {
   slotItems?: Array<{ label: string; icon?: string; weight?: number; message?: string }>;
   spinDurationMs?: number;
   grayscale?: boolean;
+  color?: string;
 }
 
 const MIME: Record<string, string> = {
