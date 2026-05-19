@@ -99,10 +99,7 @@ const RECOMMENDED_SIZE: Record<string, string> = {
   "coinjar-loop":    "1920 × 1080",
   "coinjar-explode": "1920 × 1080",
   "coinjar-tube":    "1920 × 1080",
-  "coinjar-cauldron":"1920 × 1080",
-  "coinjar-chest":   "1920 × 1080",
   "coinjar-funnel":  "1920 × 1080",
-  "coinjar-piggy":   "1920 × 1080",
 };
 
 const OVERLAYS: OverlayCard[] = [
@@ -124,10 +121,7 @@ const OVERLAYS: OverlayCard[] = [
       { id: "coinjar-loop",    label: "♾️ 루프",          path: "/overlay/coinjar-loop",    testQuery: "?scale=0.38&test=1", testActions: [{ label: "Rose ×10", color: "#00f2ea", send: { type: "gift", giftPictureUrl: "https://p19-webcast.tiktokcdn.com/img/maliva/webcast-va/eba3a9bb85c33e017f3648eaf88d7189~tplv-obj.png", diamondCount: 1, repeatCount: 10, giftName: "Rose", user: { nickname: "테스터" } } }, { label: "초기화", color: "#94A3B8", send: { type: "reset" } }] },
       { id: "coinjar-explode", label: "💥 폭발",          path: "/overlay/coinjar-explode", testQuery: "?scale=0.38&test=1", testActions: [{ label: "Rose ×10", color: "#FF6600", send: { type: "gift", giftPictureUrl: "https://p19-webcast.tiktokcdn.com/img/maliva/webcast-va/eba3a9bb85c33e017f3648eaf88d7189~tplv-obj.png", diamondCount: 1, repeatCount: 10, giftName: "Rose", user: { nickname: "테스터" } } }, { label: "초기화", color: "#94A3B8", send: { type: "reset" } }] },
       { id: "coinjar-tube",    label: "🧪 시험관",        path: "/overlay/coinjar-tube",    testQuery: "?scale=0.38&test=1", testActions: [{ label: "Rose ×10", color: "#80cfff", send: { type: "gift", giftPictureUrl: "https://p19-webcast.tiktokcdn.com/img/maliva/webcast-va/eba3a9bb85c33e017f3648eaf88d7189~tplv-obj.png", diamondCount: 1, repeatCount: 10, giftName: "Rose", user: { nickname: "테스터" } } }, { label: "초기화", color: "#94A3B8", send: { type: "reset" } }] },
-      { id: "coinjar-cauldron",label: "🪄 가마솥",        path: "/overlay/coinjar-cauldron",testQuery: "?scale=0.38&test=1", testActions: [{ label: "Rose ×12", color: "#FFD700", send: { type: "gift", giftPictureUrl: "https://p19-webcast.tiktokcdn.com/img/maliva/webcast-va/eba3a9bb85c33e017f3648eaf88d7189~tplv-obj.png", diamondCount: 1, repeatCount: 12, giftName: "Rose", user: { nickname: "테스터" } } }, { label: "초기화", color: "#94A3B8", send: { type: "reset" } }] },
-      { id: "coinjar-chest",   label: "💰 보물 상자",     path: "/overlay/coinjar-chest",   testQuery: "?scale=0.38&test=1", testActions: [{ label: "Rose ×12", color: "#FFD700", send: { type: "gift", giftPictureUrl: "https://p19-webcast.tiktokcdn.com/img/maliva/webcast-va/eba3a9bb85c33e017f3648eaf88d7189~tplv-obj.png", diamondCount: 1, repeatCount: 12, giftName: "Rose", user: { nickname: "테스터" } } }, { label: "초기화", color: "#94A3B8", send: { type: "reset" } }] },
       { id: "coinjar-funnel",  label: "🌀 깔때기",        path: "/overlay/coinjar-funnel",  testQuery: "?scale=0.38&test=1", testActions: [{ label: "Rose ×10", color: "#80cfff", send: { type: "gift", giftPictureUrl: "https://p19-webcast.tiktokcdn.com/img/maliva/webcast-va/eba3a9bb85c33e017f3648eaf88d7189~tplv-obj.png", diamondCount: 1, repeatCount: 10, giftName: "Rose", user: { nickname: "테스터" } } }, { label: "초기화", color: "#94A3B8", send: { type: "reset" } }] },
-      { id: "coinjar-piggy",   label: "🐷 저금통",        path: "/overlay/coinjar-piggy",   testQuery: "?scale=0.38&test=1", testActions: [{ label: "Rose ×10", color: "#FF9EC0", send: { type: "gift", giftPictureUrl: "https://p19-webcast.tiktokcdn.com/img/maliva/webcast-va/eba3a9bb85c33e017f3648eaf88d7189~tplv-obj.png", diamondCount: 1, repeatCount: 10, giftName: "Rose", user: { nickname: "테스터" } } }, { label: "초기화", color: "#94A3B8", send: { type: "reset" } }] },
     ],
   },
   {
@@ -292,10 +286,7 @@ export function EventOverlay(): React.ReactElement {
     "coinjar-loop":    "루프 항아리",
     "coinjar-explode": "폭발 항아리",
     "coinjar-tube":    "시험관",
-    "coinjar-cauldron":"가마솥",
-    "coinjar-chest":   "보물 상자",
     "coinjar-funnel":  "깔때기",
-    "coinjar-piggy":   "저금통",
   };
 
   function getBaseCloudUrl(card: OverlayCard): string {

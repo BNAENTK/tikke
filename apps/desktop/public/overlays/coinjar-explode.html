@@ -62,7 +62,7 @@ const COLORS=['#FFD700','#FF6600','#FF4400','#FFAA00','#FF8800','#FFF200','#FF2D
 function resizeParticleCanvas(){pCanvas.width=window.innerWidth;pCanvas.height=window.innerHeight}
 resizeParticleCanvas();
 window.addEventListener('resize',resizeParticleCanvas);
-function spawnParticles(x,y,count=14){for(let i=0;i<count;i++){const angle=(Math.PI*2/count)*i+Math.random()*0.4,speed=2+Math.random()*5;particles.push({x,y,vx:Math.cos(angle)*speed,vy:Math.sin(angle)*speed-2.5,life:1,color:COLORS[Math.floor(Math.random()*COLORS.length)],size:3+Math.random()*5,rot:Math.random()*Math.PI*2,rotV:(Math.random()-0.5)*0.3})}}
+function spawnParticles(x,y,count=14){for(let i=0;i<count;i++){const angle=(Math.PI*2/count)*i+Math.random()*0.5,speed=4+Math.random()*9;particles.push({x,y,vx:Math.cos(angle)*speed,vy:Math.sin(angle)*speed-4,life:1,color:COLORS[Math.floor(Math.random()*COLORS.length)],size:6+Math.random()*10,rot:Math.random()*Math.PI*2,rotV:(Math.random()-0.5)*0.4})}}
 function drawParticles(){pCtx.clearRect(0,0,pCanvas.width,pCanvas.height);particles=particles.filter(p=>p.life>0.02);for(const p of particles){pCtx.save();pCtx.globalAlpha=Math.pow(p.life,0.7);pCtx.fillStyle=p.color;pCtx.shadowColor=p.color;pCtx.shadowBlur=6;pCtx.translate(p.x,p.y);pCtx.rotate(p.rot);pCtx.beginPath();pCtx.arc(0,0,p.size,0,Math.PI*2);pCtx.fill();pCtx.restore();p.x+=p.vx;p.y+=p.vy;p.vy+=0.18;p.vx*=0.97;p.life-=0.025;p.size*=0.975;p.rot+=p.rotV}requestAnimationFrame(drawParticles)}
 drawParticles();
 
@@ -80,14 +80,17 @@ function preloadImg(src){if(imgCache.has(src))return Promise.resolve(imgCache.ge
 function spawnCoin(tex,diamonds){const x=cx(),y=cy(),radius=coinRadius(diamonds,jarScale),area=spawnArea(x,y,jarScale);const sx=area.left+radius+5+Math.random()*Math.max(0,area.right-area.left-(radius+5)*2),sy=area.top-radius;
   const body=Bodies.circle(sx,sy,radius,{restitution:0.2,friction:0.2,frictionStatic:1,density:0.0015,sleepThreshold:45,render:{sprite:{texture:tex,xScale:1,yScale:1}}});
   preloadImg(tex).then(({w})=>{const sc=radius*2.5/w;body.render.sprite.xScale=sc;body.render.sprite.yScale=sc}).catch(()=>{});
+  // sleepStart는 engine이 아닌 body에 바인딩해야 함
+  Events.on(body,'sleepStart',()=>{
+    const cnt=Math.min(10+Math.floor(radius/4),20);
+    spawnParticles(body.position.x,body.position.y,cnt);
+  });
   World.add(engine.world,body)}
 function initPhysics(){const w=window.innerWidth,h=window.innerHeight;
   engine=Engine.create({gravity:{x:0,y:1,scale:0.001},enableSleeping:true});
   render=Render.create({element:document.getElementById('layer-canvas'),engine,options:{width:w,height:h,background:'transparent',wireframes:false,showSleeping:false}});
   runner=Runner.create();Runner.run(runner,engine);Render.run(render);render.canvas.style.background='transparent';
-  outerWalls=createOuterWalls(w,h,jarScale);jarWalls=createJarWalls(cx(),cy(),jarScale);World.add(engine.world,[...outerWalls,...jarWalls]);
-  // 착지 시 파티클 폭발
-  Events.on(engine,'sleepStart',({source:body})=>{if(body.isStatic)return;const cnt=Math.min(6+Math.floor(body.circleRadius||8),18);spawnParticles(body.position.x,body.position.y,cnt)})}
+  outerWalls=createOuterWalls(w,h,jarScale);jarWalls=createJarWalls(cx(),cy(),jarScale);World.add(engine.world,[...outerWalls,...jarWalls])}
 function resetJar(){World.remove(engine.world,engine.world.bodies.filter(b=>!b.isStatic));totalCoins=0;document.getElementById('coin-count').textContent='0'}
 function handleResize(){const w=window.innerWidth,h=window.innerHeight;render.canvas.width=w;render.canvas.height=h;render.options.width=w;render.options.height=h;World.remove(engine.world,outerWalls);World.remove(engine.world,jarWalls);outerWalls=createOuterWalls(w,h,jarScale);jarWalls=createJarWalls(cx(),cy(),jarScale);World.add(engine.world,[...outerWalls,...jarWalls])}
 const giftQueue=[];let processing=false;

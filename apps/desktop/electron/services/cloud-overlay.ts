@@ -59,10 +59,7 @@ class CloudOverlayService {
       "루프 항아리":  `${base}/coinjar-loop?room=${key}`,
       "폭발 항아리":  `${base}/coinjar-explode?room=${key}`,
       "시험관":       `${base}/coinjar-tube?room=${key}`,
-      "가마솥":       `${base}/coinjar-cauldron?room=${key}`,
-      "보물 상자":    `${base}/coinjar-chest?room=${key}`,
       "깔때기":       `${base}/coinjar-funnel?room=${key}`,
-      "저금통":       `${base}/coinjar-piggy?room=${key}`,
     };
   }
 
