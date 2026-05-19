@@ -7,7 +7,8 @@ export interface TimerState {
   mode: TimerMode;
   isRunning: boolean;
   elapsedMs: number;       // countup: 경과 시간 / countdown: 남은 시간
-  targetMs: number;        // countdown 목표 시간 (ms)
+  targetMs: number;        // countdown 현재 목표 (addTime으로 늘어날 수 있음)
+  baseTargetMs: number;    // 사용자가 직접 설정한 목표 — reset() 기준값
   startedAt: number | null; // performance.now() 기준 시작 시각
   // 스타일
   fontSize: number;
@@ -27,14 +28,15 @@ interface TimerStore extends TimerState {
   addTime: (ms: number) => void;
   tick: () => void;
   setStyle: (patch: Partial<Pick<TimerState, "fontSize" | "color" | "bgColor" | "bgOpacity" | "showMs" | "align">>) => void;
-  getSnapshot: () => TimerState;
+  getSnapshot: () => Omit<TimerState, "baseTargetMs">;
 }
 
 export const useTimerStore = create<TimerStore>((set, get) => ({
   mode: "countdown",
   isRunning: false,
   elapsedMs: 0,
-  targetMs: 5 * 60 * 1000, // 기본 5분
+  targetMs: 5 * 60 * 1000,
+  baseTargetMs: 5 * 60 * 1000, // 기본 5분 — 사용자 설정값 기준
   startedAt: null,
   fontSize: 80,
   color: "#FFFFFF",
@@ -54,22 +56,25 @@ export const useTimerStore = create<TimerStore>((set, get) => ({
 
   stop: () => set({ isRunning: false, startedAt: null }),
 
+  // reset: 사용자가 직접 설정한 baseTargetMs 기준으로 복구
   reset: () => {
     const s = get();
-    set({ isRunning: false, elapsedMs: s.mode === "countdown" ? s.targetMs : 0, startedAt: null });
+    const base = s.mode === "countdown" ? s.baseTargetMs : 0;
+    set({ isRunning: false, elapsedMs: base, targetMs: s.mode === "countdown" ? base : s.targetMs, startedAt: null });
   },
 
   setMode: (mode) => {
     const s = get();
-    set({ mode, isRunning: false, elapsedMs: mode === "countdown" ? s.targetMs : 0, startedAt: null });
+    set({ mode, isRunning: false, elapsedMs: mode === "countdown" ? s.baseTargetMs : 0, startedAt: null });
   },
 
+  // setTarget: 사용자 설정 → baseTargetMs와 targetMs 동시 업데이트
   setTarget: (ms) => {
     const s = get();
-    set({ targetMs: ms, elapsedMs: s.mode === "countdown" ? ms : s.elapsedMs, isRunning: false, startedAt: null });
+    set({ targetMs: ms, baseTargetMs: ms, elapsedMs: s.mode === "countdown" ? ms : s.elapsedMs, isRunning: false, startedAt: null });
   },
 
-  // 카운트다운 실행 중 시간 추가 — targetMs 늘리면 startedAt 유지만으로 남은시간 자동 증가
+  // addTime: 현재 targetMs만 증가 (baseTargetMs 유지) → reset 시 원래값 복구 가능
   addTime: (addMs) => {
     const s = get();
     if (s.mode !== "countdown") return;
@@ -96,7 +101,7 @@ export const useTimerStore = create<TimerStore>((set, get) => ({
 
   getSnapshot: () => {
     const { mode, isRunning, elapsedMs, targetMs, startedAt, fontSize, color, bgColor, bgOpacity, showMs, align } = get();
-    return { mode, isRunning, elapsedMs, targetMs, startedAt, fontSize, color, bgColor, bgOpacity, showMs, align };
+    return { mode, isRunning, elapsedMs, targetMs, startedAt, fontSize, color, bgColor, bgOpacity, showMs, align }; // baseTargetMs 제외
   },
 }));
 

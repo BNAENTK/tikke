@@ -18,7 +18,7 @@ function syncOverlay(): void {
 
 export function TimerSettings(): React.ReactElement {
   const {
-    mode, isRunning, elapsedMs, targetMs,
+    mode, isRunning, elapsedMs, targetMs, baseTargetMs,
     fontSize, color, bgColor, bgOpacity, showMs, align,
     start, stop, reset, setMode, setTarget, setStyle, addTime,
   } = useTimerStore();
@@ -67,12 +67,21 @@ export function TimerSettings(): React.ReactElement {
 
   function handleAddTime(ms: number): void { addTime(ms); syncOverlay(); }
 
-  // 목표 시간 입력 (MM:SS)
+  // 목표 시간 입력 (MM:SS) — baseTargetMs 기준 (addTime 영향 없음)
   const [targetInput, setTargetInput] = useState(() => {
-    const m = Math.floor(targetMs / 60000);
-    const s = Math.floor((targetMs % 60000) / 1000);
+    const m = Math.floor(baseTargetMs / 60000);
+    const s = Math.floor((baseTargetMs % 60000) / 1000);
     return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
   });
+
+  // reset 후 targetInput 동기화
+  useEffect(() => {
+    if (!isRunning) {
+      const m = Math.floor(baseTargetMs / 60000);
+      const s = Math.floor((baseTargetMs % 60000) / 1000);
+      setTargetInput(`${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`);
+    }
+  }, [baseTargetMs, isRunning]);
 
   function handleTargetBlur(): void {
     const [mStr, sStr] = targetInput.split(":");
