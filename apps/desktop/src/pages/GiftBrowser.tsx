@@ -31,6 +31,7 @@ type TikkeWindow = {
       getUrls: () => Promise<Record<string, string>>;
     };
     clipboard?: { write: (text: string) => Promise<void> };
+    translate?: (text: string, source: string, target: string) => Promise<{ text?: string; error?: string }>;
     savePng?: (base64: string, defaultName: string) => Promise<{ canceled: boolean; filePath?: string }>;
     tikfinityGifts?: {
       fetch: () => Promise<{ gifts?: { id: number; name: string; diamondCount: number; imageUrl: string }[]; error?: string }>;
@@ -706,10 +707,15 @@ function MenuBoardTab(): React.ReactElement {
   const [bulkFontWeight, setBulkFontWeight] = useState(700);
   const [bulkThickness, setBulkThickness] = useState(7);
   const [editCell, setEditCell] = useState<MenuCell | null>(null);
+  const [isTranslating, setIsTranslating] = useState(false);
+  const titleEnManualRef = React.useRef(false);
+  const translateTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
   const [overlayUrl, setOverlayUrl] = useState("");
   const [copyStatus, setCopyStatus] = useState<"idle" | "copied">("idle");
   const [syncStatus, setSyncStatus] = useState<"idle" | "syncing" | "synced">("idle");
   const [grayscale, setGrayscale] = useState(false);
+  const [flipLang, setFlipLang] = useState<"ko" | "en">("ko");
+  const [flipFading, setFlipFading] = useState(false);
   const [importStatus, setImportStatus] = useState<"idle" | "ok" | "err">("idle");
   const [downloading, setDownloading] = useState(false);
   const syncTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -815,6 +821,7 @@ function MenuBoardTab(): React.ReactElement {
   }
 
 
+
   // 미리보기 컨테이너 폭 기준으로 그리드 zoom 계산 (열이 잘리지 않게)
   useLayoutEffect(() => {
     if (!previewRef.current || !board) return;
@@ -832,6 +839,40 @@ function MenuBoardTab(): React.ReactElement {
   }, [events, activateGift]);
 
   const board = getActive();
+
+  // Del 키 → 셀 삭제 단축키
+  useEffect(() => {
+    if (!editCell || !board) return;
+    const handler = (e: KeyboardEvent) => {
+      if (e.key !== "Delete") return;
+      const tag = (e.target as HTMLElement).tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA") return; // 입력창 포커스 중엔 무시
+      removeCell(board.id, editCell.id);
+      setEditCell(null);
+    };
+    window.addEventListener("keydown", handler);
+    return () => window.removeEventListener("keydown", handler);
+  }, [editCell, board, removeCell]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // 한/영 뒤집기 미리보기 루프
+  useEffect(() => {
+    setFlipLang("ko");
+    setFlipFading(false);
+    if (!board?.flipEnabled || !board.flipIntervalMs) return;
+    if (!board.cells.some((c) => c.titleEn)) return;
+    const interval = board.flipIntervalMs;
+    let timer: ReturnType<typeof setTimeout>;
+    function cycle() {
+      setFlipFading(true);
+      timer = setTimeout(() => {
+        setFlipLang((prev) => prev === "ko" ? "en" : "ko");
+        setFlipFading(false);
+        timer = setTimeout(cycle, interval);
+      }, 500);
+    }
+    timer = setTimeout(cycle, interval);
+    return () => clearTimeout(timer);
+  }, [board?.flipEnabled, board?.flipIntervalMs, board?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function exportBoardAsPng(): Promise<void> {
     if (!board) return;
@@ -934,13 +975,26 @@ function MenuBoardTab(): React.ReactElement {
     if (!board) return;
     const existing = board.cells.find((c) => c.row === row && c.col === col);
     if (existing) {
+      titleEnManualRef.current = !!(existing.titleEn);
       setEditCell(existing);
+      // titleEn 없으면 즉시 자동 번역
+      if (!existing.titleEn && existing.title) {
+        void (async () => {
+          try {
+            const tikke = (window as unknown as TikkeWindow).tikke;
+            const result = await tikke?.translate?.(existing.title, "ko", "en");
+            if (result?.text && !titleEnManualRef.current) {
+              setEditCell((prev) => prev ? { ...prev, titleEn: result.text } : prev);
+            }
+          } catch { /* 실패 시 무시 */ }
+        })();
+      }
     } else {
       setPickerCell({ row, col });
     }
   }
 
-  function handleGiftPick(giftId: number, giftName: string, giftImageUrl: string): void {
+  async function handleGiftPick(giftId: number, giftName: string, giftImageUrl: string): Promise<void> {
     if (!board || !pickerCell) return;
     const cellId = typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
       ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
@@ -954,6 +1008,12 @@ function MenuBoardTab(): React.ReactElement {
       giftImageUrl,
       ...DEFAULT_CELL_STYLE,
     };
+    // 선물 추가 시 자동 번역
+    try {
+      const tikke = (window as unknown as TikkeWindow).tikke;
+      const result = await tikke?.translate?.(giftName, "ko", "en");
+      if (result?.text) cell.titleEn = result.text;
+    } catch { /* 실패 시 무시 */ }
     upsertCell(board.id, cell);
     setPickerCell(null);
   }
@@ -964,7 +1024,7 @@ function MenuBoardTab(): React.ReactElement {
   };
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", flex: 1, overflow: "hidden" }}>
+    <div style={{ display: "flex", flexDirection: "column", flex: 1, minHeight: 0, overflow: "hidden" }}>
       {/* 상단 툴바 — URL + 저장 + 동기화 */}
       <div style={{ padding: "10px 16px", borderBottom: "1px solid var(--border)", flexShrink: 0, display: "flex", flexDirection: "column", gap: 8 }}>
         {/* URL 행 */}
@@ -1022,7 +1082,8 @@ function MenuBoardTab(): React.ReactElement {
           <button onClick={handleAddBoard} style={{ padding: "8px 20px", background: "rgba(0,242,234,0.1)", border: "1px solid rgba(0,242,234,0.3)", borderRadius: 7, color: "var(--primary)", cursor: "pointer", fontSize: 13, fontWeight: 700 }}>+ 메뉴판 추가</button>
         </div>
       ) : (
-        <div style={{ flex: 1, overflowY: "auto", padding: 16, display: "flex", flexDirection: "column", gap: 14 }}>
+        <div style={{ flex: 1, minHeight: 0, overflowY: "auto" }}>
+        <div style={{ display: "flex", flexDirection: "column", gap: 14, padding: 16 }}>
           {/* 메뉴판 이름 + 삭제 */}
           <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
             <input value={board.name} onChange={(e) => updateBoard({ ...board, name: e.target.value })}
@@ -1034,7 +1095,7 @@ function MenuBoardTab(): React.ReactElement {
           <div style={{ display: "flex", gap: 16, alignItems: "center", flexWrap: "wrap" }}>
             {([
               { label: "행", key: "rows" as const, min: 1, max: 20, step: 1 },
-              { label: "열", key: "cols" as const, min: 1, max: 20, step: 1 },
+              { label: "열", key: "cols" as const, min: 1, max: 9, step: 1 },
               { label: "셀 크기", key: "cellSize" as const, min: 40, max: 200, step: 2 },
               { label: "가로 간격", key: "gapX" as const, min: -40, max: 20, step: 1 },
             { label: "세로 간격", key: "gapY" as const, min: -40, max: 20, step: 1 },
@@ -1201,12 +1262,13 @@ function MenuBoardTab(): React.ReactElement {
 
           {/* 오버레이 미리보기 */}
           <div ref={previewRef} style={{
-            width: "100%", overflow: "hidden",
+            width: "100%", overflowX: "hidden",
             background: "rgba(0,0,0,0.45)", borderRadius: 10,
             border: "1px solid var(--border)", padding: "16px",
             minHeight: 220,
             filter: grayscale ? "grayscale(1)" : undefined,
-            transition: "filter 0.3s ease",
+            opacity: flipFading ? 0 : 1,
+            transition: "filter 0.3s ease, opacity 0.5s ease",
           }}>
           <div style={{
             display: "flex",
@@ -1292,7 +1354,7 @@ function MenuBoardTab(): React.ReactElement {
                           ...(board.strokeWidth ? { WebkitTextStroke: `${board.strokeWidth}px ${board.shadowColor ?? "#000000"}` } : {}),
                           ...(board.shadowBlur ? { textShadow: `0 0 ${board.shadowBlur}px ${board.shadowColor ?? "#000000"}` } : {}),
                         }}>
-                          {cell.title}
+                          {flipLang === "en" && cell.titleEn ? cell.titleEn : cell.title}
                         </span>
                       </div>
                     )}
@@ -1328,6 +1390,7 @@ function MenuBoardTab(): React.ReactElement {
             </button>
           </div>
         </div>
+        </div>
       )}
 
       {/* 선물 선택 모달 */}
@@ -1346,18 +1409,43 @@ function MenuBoardTab(): React.ReactElement {
               <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>제목 KO (Enter로 줄바꿈)</div>
               <textarea
                 value={editCell.title}
-                onChange={(e) => setEditCell({ ...editCell, title: e.target.value })}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setEditCell((prev) => prev ? { ...prev, title: val } : prev);
+                  // EN 미수동 입력 시 debounce 자동 번역
+                  if (!titleEnManualRef.current) {
+                    if (translateTimerRef.current) clearTimeout(translateTimerRef.current);
+                    if (!val.trim()) return;
+                    translateTimerRef.current = setTimeout(async () => {
+                      try {
+                        setIsTranslating(true);
+                        const tikke = (window as unknown as TikkeWindow).tikke;
+                        const result = await tikke?.translate?.(val.trim(), "ko", "en");
+                        if (result?.text && !titleEnManualRef.current) {
+                          setEditCell((prev) => prev ? { ...prev, titleEn: result.text } : prev);
+                        }
+                      } catch { /* 번역 실패 시 무시 */ }
+                      finally { setIsTranslating(false); }
+                    }, 700);
+                  }
+                }}
                 rows={2}
                 style={{ ...inputStyle, width: "100%", resize: "none", lineHeight: 1.5 }}
               />
             </div>
             <div>
-              <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>제목 EN <span style={{ color: "var(--text-dim)" }}>(뒤집기 영어 버전)</span></div>
+              <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4, display: "flex", alignItems: "center", gap: 6 }}>
+                제목 EN <span style={{ color: "var(--text-dim)" }}>(뒤집기 영어 버전)</span>
+                {isTranslating && <span style={{ fontSize: 10, color: "var(--primary)", opacity: 0.7 }}>번역 중...</span>}
+              </div>
               <textarea
                 value={editCell.titleEn ?? ""}
-                onChange={(e) => setEditCell({ ...editCell, titleEn: e.target.value })}
+                onChange={(e) => {
+                  titleEnManualRef.current = true;
+                  setEditCell((prev) => prev ? { ...prev, titleEn: e.target.value } : prev);
+                }}
                 rows={2}
-                placeholder="English title"
+                placeholder="자동 번역 또는 직접 입력"
                 style={{ ...inputStyle, width: "100%", resize: "none", lineHeight: 1.5 }}
               />
             </div>
@@ -1412,7 +1500,7 @@ function MenuBoardTab(): React.ReactElement {
               <button
                 onClick={() => { if (editCell) { removeCell(board.id, editCell.id); setEditCell(null); } }}
                 style={{ padding: "8px 14px", background: "rgba(255,0,80,0.08)", border: "1px solid rgba(255,0,80,0.25)", borderRadius: 6, color: "var(--secondary)", cursor: "pointer", fontSize: 12 }}>
-                삭제
+                삭제 <span style={{ fontSize: 10, opacity: 0.6 }}>Del</span>
               </button>
               <button
                 onClick={() => { setPickerCell({ row: editCell.row, col: editCell.col }); removeCell(board.id, editCell.id); setEditCell(null); }}
@@ -1442,7 +1530,7 @@ export function GiftBrowser(): React.ReactElement {
   );
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", flex: 1, overflow: "hidden" }}>
+    <div style={{ display: "flex", flexDirection: "column", flex: 1, minHeight: 0, overflow: "hidden" }}>
       {/* 탭 헤더 */}
       <div style={{ padding: "10px 16px 0", borderBottom: "1px solid var(--border)", flexShrink: 0, display: "flex", alignItems: "center", gap: 4 }}>
         <h1 style={{ fontSize: 15, fontWeight: 700, marginRight: 12 }}>선물 브라우저</h1>

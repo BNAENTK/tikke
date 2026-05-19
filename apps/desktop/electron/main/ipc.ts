@@ -683,6 +683,7 @@ export function registerIpcHandlers(
   ipcMain.handle("tikke:window:close", (e: IpcMainInvokeEvent) => {
     BrowserWindow.fromWebContents(e.sender)?.close();
   });
+
 }
 
 // ── Browser-like external fetch ──────────────────────────────────────────────

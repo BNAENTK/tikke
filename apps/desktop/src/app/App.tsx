@@ -502,9 +502,9 @@ export function App(): React.ReactElement {
         username={profile?.display_name ?? session.user.email}
         onSignOut={() => void handleSignOut()}
       />
-      <div style={{ display: "flex", flex: 1, overflow: "hidden" }}>
+      <div style={{ display: "flex", flex: 1, minHeight: 0, overflow: "hidden" }}>
         <Sidebar current={page} onNavigate={setPage} hasUpdate={hasUpdate} />
-        <main style={{ flex: 1, overflow: "hidden", display: "flex" }}>
+        <main style={{ flex: 1, minHeight: 0, overflow: "hidden", display: "flex" }}>
           {renderPage()}
         </main>
         <EventFeed />
