@@ -289,6 +289,12 @@ function giftSize(diamonds) {
 function addGift(ev) {
   if ((ev.diamondCount || 1) < CFG.minGiftValue) return;
   if (gifts.length >= CFG.maxGifts) return;
+  if (!JAR) {
+    // JAR 미초기화 — 즉시 fallback으로 초기화
+    computeJarFallback();
+    jarReady = true;
+    buildPhysicsWalls();
+  }
   if (!JAR) return;
 
   const size  = giftSize(ev.diamondCount || 1);
