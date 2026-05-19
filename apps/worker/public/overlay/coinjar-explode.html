@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8"/>
+<title>Tikke Coin Jar — 폭발</title>
+<link href="https://fonts.googleapis.com/css2?family=Exo+2:wght@400;500;700&display=swap" rel="stylesheet"/>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{background:transparent;overflow:hidden;width:100%;height:100%}
+#layer-bg{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none;z-index:0}
+#bg-wrap{position:relative;transform-origin:center center}
+#jar-top-bg{position:absolute;left:50%;transform:translateX(-50%);top:45px;width:auto;height:auto}
+#jar-top-size{visibility:hidden;width:auto;height:auto}
+#jar-bottom{position:absolute;left:50%;transform:translateX(-50%);bottom:63px;width:auto;height:auto}
+#layer-canvas{position:fixed;inset:0;z-index:1;width:100vw;height:100vh;overflow:hidden}
+#layer-canvas canvas{display:block;width:100%!important;height:100%!important}
+#layer-particle{position:fixed;inset:0;z-index:2;pointer-events:none;width:100vw;height:100vh}
+#layer-fg{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none;flex-direction:column;z-index:3}
+#fg-wrap{position:relative;display:flex;flex-direction:column;align-items:center;transform-origin:center center}
+#jar-top{width:auto;height:auto}
+#coin-counter{position:absolute;top:470px;display:flex;flex-direction:column;align-items:center;gap:8px;color:white}
+#coin-badge{background:#282828CC;padding:6px 10px;border-radius:20px;display:flex;align-items:center;gap:8px;color:#FFDD31;font-weight:700;font-family:'Exo 2','Segoe UI',sans-serif;font-size:16px}
+#coin-badge img{width:20px;height:20px}
+</style>
+</head>
+<body>
+<div id="layer-bg">
+  <div id="bg-wrap">
+    <img id="jar-top-bg" src="https://assets.tikfinity.com/widget/coin-jar/images/jar-top-bg-2.png" alt="">
+    <img id="jar-top-size" src="https://assets.tikfinity.com/widget/coin-jar/images/jar-top.png" alt="">
+    <img id="jar-bottom" src="https://assets.tikfinity.com/widget/coin-jar/images/jar-bottom.png" alt="">
+  </div>
+</div>
+<div id="layer-canvas"></div>
+<canvas id="layer-particle"></canvas>
+<div id="layer-fg">
+  <div id="fg-wrap">
+    <img id="jar-top" src="https://assets.tikfinity.com/widget/coin-jar/images/jar-top.png" alt="">
+    <div id="coin-counter">
+      <div id="coin-badge">
+        <img src="https://assets.tikfinity.com/widget/coin-match/images/coin.png" alt="">
+        <span id="coin-count">0</span>
+      </div>
+    </div>
+  </div>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/matter-js/0.19.0/matter.min.js"></script>
+<script>
+const { Engine, Render, Runner, Bodies, World, Events } = Matter;
+const JAR_W=290,JAR_H=320,JAR_NECK=30,WALL_T=20;
+const params=new URLSearchParams(location.search);
+const room=params.get('room')||'';
+const jarScale=parseFloat(params.get('scale')||'1');
+const isTest=params.get('test')==='1';
+if(jarScale!==1){document.getElementById('bg-wrap').style.transform=`scale(${jarScale})`;document.getElementById('fg-wrap').style.transform=`scale(${jarScale})`;}
+
+// 파티클 캔버스 셋업
+const pCanvas=document.getElementById('layer-particle');
+const pCtx=pCanvas.getContext('2d');
+let particles=[];
+const COLORS=['#FFD700','#FF6600','#FF4400','#FFAA00','#FF8800','#FFF200','#FF2D55','#FF9F0A'];
+function resizeParticleCanvas(){pCanvas.width=window.innerWidth;pCanvas.height=window.innerHeight}
+resizeParticleCanvas();
+window.addEventListener('resize',resizeParticleCanvas);
+function spawnParticles(x,y,count=14){for(let i=0;i<count;i++){const angle=(Math.PI*2/count)*i+Math.random()*0.5,speed=4+Math.random()*9;particles.push({x,y,vx:Math.cos(angle)*speed,vy:Math.sin(angle)*speed-4,life:1,color:COLORS[Math.floor(Math.random()*COLORS.length)],size:6+Math.random()*10,rot:Math.random()*Math.PI*2,rotV:(Math.random()-0.5)*0.4})}}
+function drawParticles(){pCtx.clearRect(0,0,pCanvas.width,pCanvas.height);particles=particles.filter(p=>p.life>0.02);for(const p of particles){pCtx.save();pCtx.globalAlpha=Math.pow(p.life,0.7);pCtx.fillStyle=p.color;pCtx.shadowColor=p.color;pCtx.shadowBlur=6;pCtx.translate(p.x,p.y);pCtx.rotate(p.rot);pCtx.beginPath();pCtx.arc(0,0,p.size,0,Math.PI*2);pCtx.fill();pCtx.restore();p.x+=p.vx;p.y+=p.vy;p.vy+=0.18;p.vx*=0.97;p.life-=0.025;p.size*=0.975;p.rot+=p.rotV}requestAnimationFrame(drawParticles)}
+drawParticles();
+
+let engine,render,runner,outerWalls=[],jarWalls=[],totalCoins=0;
+function cx(){return window.innerWidth/2}
+function cy(){return window.innerHeight/2}
+function staticOpts(){return{isStatic:true,render:{fillStyle:'transparent'}}}
+function jarBottomY(sc){return cy()+(JAR_H/2+45)*sc}
+function createOuterWalls(w,h,sc){const o=staticOpts(),fy=jarBottomY(sc)+25;return[Bodies.rectangle(w/2,fy,w*2,50,o),Bodies.rectangle(-25,h/2,50,h*2,o),Bodies.rectangle(w+25,h/2,50,h*2,o)]}
+function createJarWalls(x,y,sc){const s=staticOpts,t=JAR_W/2*sc,wt=WALL_T*sc,nk=JAR_NECK*sc,h=JAR_H*sc;return[Bodies.rectangle(x-t+nk,y-t-10*sc,wt,50*sc,s()),Bodies.rectangle(x+t-nk,y-t-10*sc,wt,50*sc,s()),Bodies.rectangle(x-t+15*sc,y-t+25*sc,wt,50*sc,{...s(),angle:Math.PI/4}),Bodies.rectangle(x+t-15*sc,y-t+25*sc,wt,50*sc,{...s(),angle:-Math.PI/4}),Bodies.rectangle(x-t,y+25*sc,wt,h-50*sc,s()),Bodies.rectangle(x+t,y+25*sc,wt,h-50*sc,s()),Bodies.rectangle(x-t+15*sc,y+h/2+15*sc,wt,50*sc,{...s(),angle:-Math.PI/4}),Bodies.rectangle(x+t-15*sc,y+h/2+15*sc,wt,50*sc,{...s(),angle:Math.PI/4}),Bodies.rectangle(x,y+h/2+45*sc,(JAR_W-25)*sc,wt*2,s())]}
+function spawnArea(x,y,sc){const t=JAR_W/2*sc,nk=JAR_NECK*sc;return{left:x-t+nk,right:x+t-nk,top:y-t-200*sc}}
+function coinRadius(d,sc){const S=(d-1)/99999,I=Math.pow(S,0.6);return(11+89*Math.tanh(I*8))*sc}
+const imgCache=new Map();
+function preloadImg(src){if(imgCache.has(src))return Promise.resolve(imgCache.get(src));return new Promise((r,j)=>{const i=new Image();i.src=src;i.onload=()=>{const d={w:i.naturalWidth};imgCache.set(src,d);r(d)};i.onerror=j})}
+function spawnCoin(tex,diamonds){const x=cx(),y=cy(),radius=coinRadius(diamonds,jarScale),area=spawnArea(x,y,jarScale);const sx=area.left+radius+5+Math.random()*Math.max(0,area.right-area.left-(radius+5)*2),sy=area.top-radius;
+  const body=Bodies.circle(sx,sy,radius,{restitution:0.2,friction:0.2,frictionStatic:1,density:0.0015,sleepThreshold:45,render:{sprite:{texture:tex,xScale:1,yScale:1}}});
+  preloadImg(tex).then(({w})=>{const sc=radius*2.5/w;body.render.sprite.xScale=sc;body.render.sprite.yScale=sc}).catch(()=>{});
+  // sleepStart는 engine이 아닌 body에 바인딩해야 함
+  Events.on(body,'sleepStart',()=>{
+    const cnt=Math.min(10+Math.floor(radius/4),20);
+    spawnParticles(body.position.x,body.position.y,cnt);
+  });
+  World.add(engine.world,body)}
+function initPhysics(){const w=window.innerWidth,h=window.innerHeight;
+  engine=Engine.create({gravity:{x:0,y:1,scale:0.001},enableSleeping:true});
+  render=Render.create({element:document.getElementById('layer-canvas'),engine,options:{width:w,height:h,background:'transparent',wireframes:false,showSleeping:false}});
+  runner=Runner.create();Runner.run(runner,engine);Render.run(render);render.canvas.style.background='transparent';
+  outerWalls=createOuterWalls(w,h,jarScale);jarWalls=createJarWalls(cx(),cy(),jarScale);World.add(engine.world,[...outerWalls,...jarWalls])}
+function resetJar(){World.remove(engine.world,engine.world.bodies.filter(b=>!b.isStatic));totalCoins=0;document.getElementById('coin-count').textContent='0'}
+function handleResize(){const w=window.innerWidth,h=window.innerHeight;render.canvas.width=w;render.canvas.height=h;render.options.width=w;render.options.height=h;World.remove(engine.world,outerWalls);World.remove(engine.world,jarWalls);outerWalls=createOuterWalls(w,h,jarScale);jarWalls=createJarWalls(cx(),cy(),jarScale);World.add(engine.world,[...outerWalls,...jarWalls])}
+const giftQueue=[];let processing=false;
+function enqueueGift(ev){giftQueue.push(ev);if(!processing)processQueue()}
+function processQueue(){if(!giftQueue.length){processing=false;return}processing=true;const ev=giftQueue.shift();const diamonds=(ev.diamondCount||ev.value||1)*(ev.repeatCount||1),texture=ev.giftPictureUrl||'https://assets.tikfinity.com/widget/coin-match/images/coin.png',count=Math.min(ev.repeatCount||1,30);
+  for(let i=0;i<count;i++)setTimeout(()=>spawnCoin(texture,diamonds),i*80);
+  totalCoins+=diamonds;document.getElementById('coin-count').textContent=totalCoins.toLocaleString();setTimeout(processQueue,count*80+200)}
+function handleEvent(ev){if(!ev||!ev.type)return;if(ev.type==='reset'){resetJar();return}if(ev.type==='gift')enqueueGift(ev)}
+const WORKER='wss://api.tikke.kr';let ws,pingTimer;
+function connect(){if(!room)return;ws=new WebSocket(`${WORKER}/overlay/rooms/${room}/ws`);ws.onopen=()=>{clearInterval(pingTimer);pingTimer=setInterval(()=>{if(ws.readyState===1)ws.send('{"type":"ping"}')},25000)};ws.onmessage=e=>{try{const d=JSON.parse(e.data);if(d.type==='events')d.events.forEach(handleEvent);else handleEvent(d)}catch{}};ws.onclose=()=>{clearInterval(pingTimer);setTimeout(connect,3000)};ws.onerror=()=>ws.close()}
+window.addEventListener('message',e=>{try{const m=typeof e.data==='string'?JSON.parse(e.data):e.data;handleEvent(m)}catch{}});
+if(isTest){const D=[{giftPictureUrl:'https://p19-webcast.tiktokcdn.com/img/maliva/webcast-va/eba3a9bb85c33e017f3648eaf88d7189~tplv-obj.png',diamondCount:1,repeatCount:8,giftName:'Rose'},{giftPictureUrl:'https://p19-webcast.tiktokcdn.com/img/maliva/webcast-va/6cd022271dc4669d182cad856384870f~tplv-obj.png',diamondCount:100,repeatCount:3,giftName:'Hand Hearts'}];[1500,6000].forEach((t,i)=>setTimeout(()=>handleEvent({type:'gift',...D[i],user:{nickname:'Demo'}}),t))}
+window.addEventListener('resize',handleResize);initPhysics();connect();
+</script>
+</body>
+</html>

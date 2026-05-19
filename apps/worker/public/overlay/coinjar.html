@@ -1,0 +1,340 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8"/>
+<title>Tikke Coin Jar Overlay</title>
+<link href="https://fonts.googleapis.com/css2?family=Exo+2:wght@400;500;700&display=swap" rel="stylesheet"/>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{background:transparent;overflow:hidden;width:100%;height:100%}
+
+/* Layer 0 - bg: jar-top-bg + jar-bottom (behind canvas) */
+#layer-bg{
+  position:fixed;inset:0;
+  display:flex;align-items:center;justify-content:center;
+  pointer-events:none;z-index:0;
+}
+#bg-wrap{position:relative;transform-origin:center center}
+#jar-top-bg{
+  position:absolute;left:50%;transform:translateX(-50%);
+  top:45px;width:auto;height:auto;
+}
+#jar-top-size{visibility:hidden;width:auto;height:auto}
+#jar-bottom{
+  position:absolute;left:50%;transform:translateX(-50%);
+  bottom:63px;width:auto;height:auto;
+}
+
+/* Layer 1 - Matter.js canvas */
+#layer-canvas{
+  position:fixed;inset:0;z-index:1;
+  width:100vw;height:100vh;overflow:hidden;
+}
+#layer-canvas canvas{
+  display:block;width:100%!important;height:100%!important;
+}
+
+/* Layer 2 - fg: jar-top (in front of coins) + counter */
+#layer-fg{
+  position:fixed;inset:0;
+  display:flex;align-items:center;justify-content:center;
+  pointer-events:none;flex-direction:column;z-index:2;
+}
+#fg-wrap{
+  position:relative;
+  display:flex;flex-direction:column;align-items:center;
+  transform-origin:center center;
+}
+#jar-top{width:auto;height:auto}
+#coin-counter{
+  position:absolute;top:470px;
+  display:flex;flex-direction:column;align-items:center;gap:8px;
+  color:white;
+}
+#coin-badge{
+  background:#282828CC;
+  padding:6px 10px;border-radius:20px;
+  display:flex;align-items:center;gap:8px;
+  color:#FFDD31;font-weight:700;
+  font-family:'Exo 2','Segoe UI',sans-serif;font-size:16px;
+}
+#coin-badge img{width:20px;height:20px}
+</style>
+</head>
+<body>
+
+<!-- Layer 0: background (jar-top-bg behind canvas, jar-bottom behind canvas) -->
+<div id="layer-bg">
+  <div id="bg-wrap">
+    <img id="jar-top-bg"
+      src="https://assets.tikfinity.com/widget/coin-jar/images/jar-top-bg-2.png"
+      alt="Jar Top Background">
+    <img id="jar-top-size"
+      src="https://assets.tikfinity.com/widget/coin-jar/images/jar-top.png"
+      alt="">
+    <img id="jar-bottom"
+      src="https://assets.tikfinity.com/widget/coin-jar/images/jar-bottom.png"
+      alt="Jar Bottom">
+  </div>
+</div>
+
+<!-- Layer 1: Matter.js physics canvas -->
+<div id="layer-canvas"></div>
+
+<!-- Layer 2: foreground jar-top + coin counter -->
+<div id="layer-fg">
+  <div id="fg-wrap">
+    <img id="jar-top"
+      src="https://assets.tikfinity.com/widget/coin-jar/images/jar-top.png"
+      alt="Jar Top">
+    <div id="coin-counter">
+      <div id="coin-badge">
+        <img src="https://assets.tikfinity.com/widget/coin-match/images/coin.png" alt="Coin">
+        <span id="coin-count">0</span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/matter-js/0.19.0/matter.min.js"></script>
+<script>
+// 코인 jar 물리 오버레이 — tikfinity coinjar 구조 동일 구현
+const { Engine, Render, Runner, Bodies, World } = Matter;
+
+// 원본 상수: ui=290, pl=320, Lr=30
+const JAR_W = 290;
+const JAR_H = 320;
+const JAR_NECK = 30;
+const WALL_T = 20;
+
+const params = new URLSearchParams(location.search);
+const room    = params.get('room') || '';
+const jarScale = parseFloat(params.get('scale') || '1');
+const isTest   = params.get('test') === '1';
+
+// jar 이미지 컨테이너에 CSS scale 적용 (원본 tikfinity 동일 방식)
+if (jarScale !== 1) {
+  document.getElementById('bg-wrap').style.transform = `scale(${jarScale})`;
+  document.getElementById('fg-wrap').style.transform = `scale(${jarScale})`;
+}
+
+let engine, render, runner;
+let outerWalls = [], jarWalls = [];
+let totalCoins = 0;
+
+function cx() { return window.innerWidth / 2; }
+function cy() { return window.innerHeight / 2; }
+
+function staticOpts() {
+  return { isStatic: true, render: { fillStyle: 'transparent' } };
+}
+
+// jarBottomY: 유리병 바닥 물리 벽 상단 Y — 넘친 코인이 이 높이에서 멈춤
+function jarBottomY(sc) {
+  return cy() + (JAR_H / 2 + 45) * sc;
+}
+
+function createOuterWalls(w, h, sc) {
+  const o = staticOpts();
+  const floorY = jarBottomY(sc) + 25;
+  return [
+    Bodies.rectangle(w / 2, floorY, w * 2, 50, o),
+    Bodies.rectangle(-25, h / 2, 50, h * 2, o),
+    Bodies.rectangle(w + 25, h / 2, 50, h * 2, o),
+  ];
+}
+
+// 원본 ys() — scale 반영
+function createJarWalls(x, y, sc) {
+  const s = staticOpts;
+  const t  = JAR_W / 2 * sc;
+  const wt = WALL_T * sc;
+  const nk = JAR_NECK * sc;
+  const h  = JAR_H * sc;
+  return [
+    Bodies.rectangle(x - t + nk,      y - t - 10 * sc,      wt, 50 * sc, s()),
+    Bodies.rectangle(x + t - nk,      y - t - 10 * sc,      wt, 50 * sc, s()),
+    Bodies.rectangle(x - t + 15 * sc, y - t + 25 * sc,      wt, 50 * sc, { ...s(), angle:  Math.PI / 4 }),
+    Bodies.rectangle(x + t - 15 * sc, y - t + 25 * sc,      wt, 50 * sc, { ...s(), angle: -Math.PI / 4 }),
+    Bodies.rectangle(x - t,           y + 25 * sc,           wt, h - 50 * sc, s()),
+    Bodies.rectangle(x + t,           y + 25 * sc,           wt, h - 50 * sc, s()),
+    Bodies.rectangle(x - t + 15 * sc, y + h / 2 + 15 * sc,  wt, 50 * sc, { ...s(), angle: -Math.PI / 4 }),
+    Bodies.rectangle(x + t - 15 * sc, y + h / 2 + 15 * sc,  wt, 50 * sc, { ...s(), angle:  Math.PI / 4 }),
+    Bodies.rectangle(x,               y + h / 2 + 45 * sc,   (JAR_W - 25) * sc, wt * 2, s()),
+  ];
+}
+
+// 원본 ml() — 스폰 영역 (scale 반영)
+function spawnArea(x, y, sc) {
+  const t  = JAR_W / 2 * sc;
+  const nk = JAR_NECK * sc;
+  return { left: x - t + nk, right: x + t - nk, top: y - t - 200 * sc };
+}
+
+// 원본 r() — 다이아몬드 값 → 코인 반지름
+function coinRadius(diamonds, sc) {
+  const S = (diamonds - 1) / 99999;
+  const I = Math.pow(S, 0.6);
+  return (11 + 89 * Math.tanh(I * 8)) * sc;
+}
+
+const imgCache = new Map();
+function preloadImg(src) {
+  if (imgCache.has(src)) return Promise.resolve(imgCache.get(src));
+  return new Promise((res, rej) => {
+    const img = new Image();
+    img.src = src;
+    img.onload = () => { const d = { w: img.naturalWidth }; imgCache.set(src, d); res(d); };
+    img.onerror = rej;
+  });
+}
+
+function spawnCoin(textureUrl, diamonds) {
+  const x = cx(), y = cy();
+  const radius = coinRadius(diamonds, jarScale);
+  const area = spawnArea(x, y, jarScale);
+  const spawnX = area.left + radius + 5 + Math.random() * Math.max(0, (area.right - area.left) - (radius + 5) * 2);
+  const spawnY = area.top - radius;
+
+  const body = Bodies.circle(spawnX, spawnY, radius, {
+    restitution: 0.2,
+    friction: 0.2,
+    frictionStatic: 1,
+    density: 0.0015,
+    sleepThreshold: 45,
+    render: { sprite: { texture: textureUrl, xScale: 1, yScale: 1 } }
+  });
+
+  preloadImg(textureUrl).then(({ w }) => {
+    const sc = radius * 2.5 / w;
+    body.render.sprite.xScale = sc;
+    body.render.sprite.yScale = sc;
+  }).catch(() => {});
+
+  World.add(engine.world, body);
+}
+
+function initPhysics() {
+  const w = window.innerWidth, h = window.innerHeight;
+
+  engine = Engine.create({
+    gravity: { x: 0, y: 1, scale: 0.001 },
+    enableSleeping: true,
+  });
+
+  render = Render.create({
+    element: document.getElementById('layer-canvas'),
+    engine,
+    options: { width: w, height: h, background: 'transparent', wireframes: false, showSleeping: false }
+  });
+
+  runner = Runner.create();
+  Runner.run(runner, engine);
+  Render.run(render);
+  render.canvas.style.background = 'transparent';
+
+  outerWalls = createOuterWalls(w, h, jarScale);
+  jarWalls   = createJarWalls(cx(), cy(), jarScale);
+  World.add(engine.world, [...outerWalls, ...jarWalls]);
+}
+
+function resetJar() {
+  World.remove(engine.world, engine.world.bodies.filter(b => !b.isStatic));
+  totalCoins = 0;
+  document.getElementById('coin-count').textContent = '0';
+}
+
+function handleResize() {
+  const w = window.innerWidth, h = window.innerHeight;
+  render.canvas.width  = w;
+  render.canvas.height = h;
+  render.options.width  = w;
+  render.options.height = h;
+  World.remove(engine.world, outerWalls);
+  World.remove(engine.world, jarWalls);
+  outerWalls = createOuterWalls(w, h, jarScale);
+  jarWalls   = createJarWalls(cx(), cy(), jarScale);
+  World.add(engine.world, [...outerWalls, ...jarWalls]);
+}
+
+// 기프트 이벤트 큐
+const giftQueue = [];
+let processing = false;
+
+function enqueueGift(ev) {
+  giftQueue.push(ev);
+  if (!processing) processQueue();
+}
+
+function processQueue() {
+  if (!giftQueue.length) { processing = false; return; }
+  processing = true;
+  const ev = giftQueue.shift();
+  const diamonds = (ev.diamondCount || ev.value || 1) * (ev.repeatCount || 1);
+  const texture  = ev.giftPictureUrl || 'https://assets.tikfinity.com/widget/coin-match/images/coin.png';
+  const count    = Math.min(ev.repeatCount || 1, 30);
+
+  for (let i = 0; i < count; i++) {
+    setTimeout(() => spawnCoin(texture, diamonds), i * 80);
+  }
+
+  totalCoins += diamonds;
+  document.getElementById('coin-count').textContent = totalCoins.toLocaleString();
+  setTimeout(processQueue, count * 80 + 200);
+}
+
+function handleEvent(ev) {
+  if (!ev || !ev.type) return;
+  if (ev.type === 'reset') { resetJar(); return; }
+  if (ev.type === 'gift')  { enqueueGift(ev); return; }
+}
+
+// WebSocket (cloud)
+const WORKER = 'wss://api.tikke.kr';
+let ws, pingTimer;
+
+function connect() {
+  if (!room) return;
+  ws = new WebSocket(`${WORKER}/overlay/rooms/${room}/ws`);
+  ws.onopen  = () => {
+    clearInterval(pingTimer);
+    pingTimer = setInterval(() => { if (ws.readyState === 1) ws.send('{"type":"ping"}'); }, 25000);
+  };
+  ws.onmessage = e => {
+    try {
+      const d = JSON.parse(e.data);
+      if (d.type === 'events') d.events.forEach(handleEvent);
+      else handleEvent(d);
+    } catch {}
+  };
+  ws.onclose = () => { clearInterval(pingTimer); setTimeout(connect, 3000); };
+  ws.onerror = () => ws.close();
+}
+
+// postMessage (미리보기 iframe / IPC)
+window.addEventListener('message', e => {
+  try {
+    const m = typeof e.data === 'string' ? JSON.parse(e.data) : e.data;
+    handleEvent(m);
+  } catch {}
+});
+
+// test=1 — 미리보기용 자동 시연
+if (isTest) {
+  const DEMO = [
+    { giftPictureUrl: 'https://p19-webcast.tiktokcdn.com/img/maliva/webcast-va/eba3a9bb85c33e017f3648eaf88d7189~tplv-obj.png', diamondCount: 1,   repeatCount: 8,  giftName: 'Rose' },
+    { giftPictureUrl: 'https://p19-webcast.tiktokcdn.com/img/maliva/webcast-va/6cd022271dc4669d182cad856384870f~tplv-obj.png', diamondCount: 100, repeatCount: 2,  giftName: 'Hand Hearts' },
+    { giftPictureUrl: 'https://p19-webcast.tiktokcdn.com/img/maliva/webcast-va/eba3a9bb85c33e017f3648eaf88d7189~tplv-obj.png', diamondCount: 1,   repeatCount: 5,  giftName: 'Rose' },
+  ];
+  const delays = [1500, 6000, 13000];
+  DEMO.forEach((gift, i) => {
+    setTimeout(() => handleEvent({ type: 'gift', ...gift, user: { nickname: 'Demo' } }), delays[i]);
+  });
+}
+
+window.addEventListener('resize', handleResize);
+initPhysics();
+connect();
+</script>
+</body>
+</html>
