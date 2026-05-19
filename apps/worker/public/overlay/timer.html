@@ -6,8 +6,8 @@
   <style>
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
     html, body { background: transparent !important; overflow: hidden; width: 100vw; height: 100vh; }
-    #_tb{position:fixed;bottom:6px;right:6px;display:flex;align-items:center;gap:4px;background:rgba(0,0,0,0.55);border:1px solid rgba(255,255,255,0.1);border-radius:99px;padding:3px 8px 3px 6px;font-family:sans-serif;font-size:9px;font-weight:700;color:rgba(255,255,255,0.55);pointer-events:none;transition:opacity 0.5s}
-    #_tb._h{opacity:0}#_td{width:6px;height:6px;border-radius:50%;background:#FF0050;flex-shrink:0;transition:background 0.3s}#_td._on{background:#34D399}
+    
+    #_td._on{background:#34D399}
     #wrap {
       position: fixed; inset: 0;
       display: flex; align-items: center; justify-content: center;
@@ -33,7 +33,6 @@
   </style>
 </head>
 <body>
-  <div id="_tb"><div id="_td"></div>TIKKE</div>
   <div id="wrap">
     <div id="timer-box">
       <div id="time">00:00</div>
@@ -48,6 +47,7 @@ const _sc=parseFloat(new URLSearchParams(location.search).get('scale')||'1');if(
     const barEl  = document.getElementById('bar');
     const wrapEl = document.getElementById('wrap');
 
+    const modeFilter = new URLSearchParams(location.search).get('mode'); // 'countdown'|'countup'|null
     let state = null;
     let rafId = null;
     let clientStart = null; // local performance.now() when we received the state
@@ -110,6 +110,14 @@ const _sc=parseFloat(new URLSearchParams(location.search).get('scale')||'1');if(
     }
 
     function applyState(s) {
+      // mode 필터: URL ?mode=countdown|countup 이면 해당 모드만 표시
+      if (modeFilter && s.mode !== modeFilter) {
+        if (rafId) { cancelAnimationFrame(rafId); rafId = null; }
+        state = null;
+        timeEl.textContent = '';
+        boxEl.style.background = 'transparent';
+        return;
+      }
       state = s;
       clientStart = performance.now();
       serverElapsed = s.elapsedMs;
@@ -119,11 +127,8 @@ const _sc=parseFloat(new URLSearchParams(location.search).get('scale')||'1');if(
     function handleMsg(msg) {
       if (msg.type === 'timer_sync' && msg.payload) applyState(msg.payload);
       else if (msg.type === 'clear') { state = null; if(timeEl) timeEl.textContent = ''; }
-    }
-
-    const _tb=document.getElementById('_tb'),_td=document.getElementById('_td');
-    let _ht;
-    function _setConn(ok){_td.classList.toggle('_on',ok);_tb.classList.remove('_h');clearTimeout(_ht);if(ok)_ht=setTimeout(()=>_tb.classList.add('_h'),5000);}
+    }    let _ht;
+    
 
     // 로컬 WS — 앱과 같은 기기
     function connectLocal() {
@@ -135,14 +140,15 @@ const _sc=parseFloat(new URLSearchParams(location.search).get('scale')||'1');if(
     connectLocal();
 
     // 클라우드 WS — Cloudflare Worker
-    let ws, retryTimer;
+    const isLocal=location.hostname==='localhost'||location.hostname==='127.0.0.1';
+let ws, retryTimer;
     function connect() {
       clearTimeout(retryTimer);
       const room=new URLSearchParams(location.search).get('room')||'';
       if(!room){retryTimer=setTimeout(connect,3000);return;}
-      try { ws = new WebSocket('wss://tikke-worker.tikke.workers.dev/overlay/rooms/'+room+'/ws'); } catch { retryTimer = setTimeout(connect, 3000); return; }
-      ws.onopen = () => { _setConn(true); setInterval(()=>{try{ws.send("ping");}catch{}},25000); };
-      ws.onclose = () => { _setConn(false); retryTimer = setTimeout(connect, 2000); };
+      try { ws = new WebSocket('wss://api.tikke.kr/overlay/rooms/'+room+'/ws'); } catch { retryTimer = setTimeout(connect, 3000); return; }
+      ws.onopen = () => {  setInterval(()=>{try{ws.send("ping");}catch{}},25000); };
+      ws.onclose = () => {  retryTimer = setTimeout(connect, 2000); };
       ws.onerror = () => ws.close();
       ws.onmessage = (e) => {
         try {
@@ -153,6 +159,10 @@ const _sc=parseFloat(new URLSearchParams(location.search).get('scale')||'1');if(
       };
     }
     connect();
+// 로컬 iframe 미리보기 지원
+window.addEventListener('message',function(e){
+  try{const m=typeof e.data==='string'?JSON.parse(e.data):e.data;if(m&&m.type)handleEvent(m);}catch{}
+});
   </script>
 </body>
 </html>

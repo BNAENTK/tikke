@@ -20,11 +20,12 @@ export function TimerSettings(): React.ReactElement {
   const {
     mode, isRunning, elapsedMs, targetMs,
     fontSize, color, bgColor, bgOpacity, showMs, align,
-    start, stop, reset, setMode, setTarget, setStyle,
+    start, stop, reset, setMode, setTarget, setStyle, addTime,
   } = useTimerStore();
 
-  const [overlayUrl, setOverlayUrl] = useState("");
-  const [copyStatus, setCopyStatus] = useState<"idle" | "copied">("idle");
+  const [urlCountdown, setUrlCountdown] = useState("");
+  const [urlCountup, setUrlCountup] = useState("");
+  const [copyStatus, setCopyStatus] = useState<"idle" | "copied" | "copied-up">("idle");
   const tickRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   // 틱 루프
@@ -43,7 +44,10 @@ export function TimerSettings(): React.ReactElement {
   // 오버레이 URL 로드
   useEffect(() => {
     const tikke = (window as unknown as TikkeWindow).tikke;
-    tikke?.cloudOverlay?.getUrls().then((u) => setOverlayUrl(u["타이머"] ?? "")).catch(() => {});
+    tikke?.cloudOverlay?.getUrls().then((u) => {
+      setUrlCountdown(u["타이머 카운트다운"] ?? "");
+      setUrlCountup(u["타이머 카운트업"] ?? "");
+    }).catch(() => {});
   }, []);
 
   // 스타일/설정 변경 시 오버레이 즉시 동기화
@@ -53,13 +57,15 @@ export function TimerSettings(): React.ReactElement {
   function handleStop(): void { stop(); syncOverlay(); }
   function handleReset(): void { reset(); syncOverlay(); }
 
-  function handleCopy(): void {
+  function handleCopy(url: string, key: "copied" | "copied-up"): void {
     const tikke = (window as unknown as TikkeWindow).tikke;
-    void tikke?.clipboard?.write(overlayUrl).then(() => {
-      setCopyStatus("copied");
+    void tikke?.clipboard?.write(url).then(() => {
+      setCopyStatus(key);
       setTimeout(() => setCopyStatus("idle"), 2000);
     });
   }
+
+  function handleAddTime(ms: number): void { addTime(ms); syncOverlay(); }
 
   // 목표 시간 입력 (MM:SS)
   const [targetInput, setTargetInput] = useState(() => {
@@ -101,16 +107,24 @@ export function TimerSettings(): React.ReactElement {
     <div style={{ padding: "20px 24px", overflowY: "auto", flex: 1 }}>
       <h1 style={{ fontSize: 20, fontWeight: 800, marginBottom: 16, letterSpacing: -0.5 }}>타이머</h1>
 
-      {/* 오버레이 URL */}
-      {overlayUrl && (
-        <div style={{ ...card, display: "flex", gap: 8, alignItems: "center" }}>
-          <input readOnly value={overlayUrl} style={{ ...inputStyle, flex: 1, fontSize: 11, fontFamily: "monospace" }} />
-          <button onClick={handleCopy} style={{
-            padding: "6px 14px", fontSize: 11, fontWeight: 700, borderRadius: 6, cursor: "pointer", whiteSpace: "nowrap",
-            background: copyStatus === "copied" ? "rgba(52,211,153,0.12)" : "rgba(0,242,234,0.1)",
-            border: `1px solid ${copyStatus === "copied" ? "rgba(52,211,153,0.4)" : "rgba(0,242,234,0.3)"}`,
-            color: copyStatus === "copied" ? "#34D399" : "var(--primary)",
-          }}>{copyStatus === "copied" ? "✓ 복사됨" : "URL 복사"}</button>
+      {/* 오버레이 URL — 카운트다운 / 카운트업 분리 */}
+      {(urlCountdown || urlCountup) && (
+        <div style={card}>
+          {[
+            { label: "⏱ 카운트다운 URL", url: urlCountdown, key: "copied" as const },
+            { label: "⏫ 카운트업 URL",   url: urlCountup,   key: "copied-up" as const },
+          ].map(({ label, url, key }) => url && (
+            <div key={key} style={{ display: "flex", gap: 8, alignItems: "center", marginBottom: 6 }}>
+              <span style={{ fontSize: 10, color: "var(--text-muted)", minWidth: 90, fontWeight: 700 }}>{label}</span>
+              <input readOnly value={url} style={{ ...inputStyle, flex: 1, fontSize: 10, fontFamily: "monospace" }} />
+              <button onClick={() => handleCopy(url, key)} style={{
+                padding: "5px 10px", fontSize: 11, fontWeight: 700, borderRadius: 6, cursor: "pointer", whiteSpace: "nowrap",
+                background: copyStatus === key ? "rgba(52,211,153,0.12)" : "rgba(0,242,234,0.1)",
+                border: `1px solid ${copyStatus === key ? "rgba(52,211,153,0.4)" : "rgba(0,242,234,0.3)"}`,
+                color: copyStatus === key ? "#34D399" : "var(--primary)",
+              }}>{copyStatus === key ? "✓" : "복사"}</button>
+            </div>
+          ))}
         </div>
       )}
 
@@ -166,6 +180,15 @@ export function TimerSettings(): React.ReactElement {
               style={{ ...inputStyle, width: 120, textAlign: "center", fontSize: 18, fontWeight: 700, fontVariantNumeric: "tabular-nums" }}
               placeholder="05:00"
             />
+            <div style={{ display: "flex", gap: 6, marginTop: 10 }}>
+              <span style={{ fontSize: 11, color: "var(--text-muted)", alignSelf: "center", marginRight: 4 }}>+ 시간 추가</span>
+              {[["1분", 60000], ["3분", 180000], ["5분", 300000], ["10분", 600000]].map(([label2, ms]) => (
+                <button key={String(ms)} onClick={() => handleAddTime(ms as number)} style={{
+                  padding: "5px 12px", fontSize: 12, fontWeight: 700, borderRadius: 6, cursor: "pointer",
+                  background: "rgba(0,242,234,0.08)", border: "1px solid rgba(0,242,234,0.25)", color: "var(--primary)",
+                }}>+{label2}</button>
+              ))}
+            </div>
           </>
         )}
       </div>

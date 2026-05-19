@@ -24,6 +24,7 @@ interface TimerStore extends TimerState {
   reset: () => void;
   setMode: (mode: TimerMode) => void;
   setTarget: (ms: number) => void;
+  addTime: (ms: number) => void;
   tick: () => void;
   setStyle: (patch: Partial<Pick<TimerState, "fontSize" | "color" | "bgColor" | "bgOpacity" | "showMs" | "align">>) => void;
   getSnapshot: () => TimerState;
@@ -45,7 +46,10 @@ export const useTimerStore = create<TimerStore>((set, get) => ({
   start: () => {
     const s = get();
     if (s.isRunning) return;
-    set({ isRunning: true, startedAt: performance.now() - s.elapsedMs });
+    // countdown: elapsedMs = 남은 시간, 경과시간 = targetMs - remaining
+    // countup:   elapsedMs = 경과 시간
+    const elapsedSoFar = s.mode === "countdown" ? s.targetMs - s.elapsedMs : s.elapsedMs;
+    set({ isRunning: true, startedAt: performance.now() - elapsedSoFar });
   },
 
   stop: () => set({ isRunning: false, startedAt: null }),
@@ -63,6 +67,13 @@ export const useTimerStore = create<TimerStore>((set, get) => ({
   setTarget: (ms) => {
     const s = get();
     set({ targetMs: ms, elapsedMs: s.mode === "countdown" ? ms : s.elapsedMs, isRunning: false, startedAt: null });
+  },
+
+  // 카운트다운 실행 중 시간 추가 — targetMs 늘리면 startedAt 유지만으로 남은시간 자동 증가
+  addTime: (addMs) => {
+    const s = get();
+    if (s.mode !== "countdown") return;
+    set({ targetMs: s.targetMs + addMs, elapsedMs: s.elapsedMs + addMs });
   },
 
   tick: () => {

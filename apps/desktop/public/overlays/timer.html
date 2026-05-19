@@ -47,6 +47,7 @@ const _sc=parseFloat(new URLSearchParams(location.search).get('scale')||'1');if(
     const barEl  = document.getElementById('bar');
     const wrapEl = document.getElementById('wrap');
 
+    const modeFilter = new URLSearchParams(location.search).get('mode'); // 'countdown'|'countup'|null
     let state = null;
     let rafId = null;
     let clientStart = null; // local performance.now() when we received the state
@@ -109,6 +110,14 @@ const _sc=parseFloat(new URLSearchParams(location.search).get('scale')||'1');if(
     }
 
     function applyState(s) {
+      // mode 필터: URL ?mode=countdown|countup 이면 해당 모드만 표시
+      if (modeFilter && s.mode !== modeFilter) {
+        if (rafId) { cancelAnimationFrame(rafId); rafId = null; }
+        state = null;
+        timeEl.textContent = '';
+        boxEl.style.background = 'transparent';
+        return;
+      }
       state = s;
       clientStart = performance.now();
       serverElapsed = s.elapsedMs;
