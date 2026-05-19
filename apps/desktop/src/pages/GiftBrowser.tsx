@@ -368,10 +368,6 @@ function GiftSoundTab(): React.ReactElement {
   const [selSoundId, setSelSoundId] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [showUrlForm, setShowUrlForm] = useState(false);
-  const [urlInput, setUrlInput] = useState("");
-  const [urlName, setUrlName] = useState("");
-  const [urlVolume, setUrlVolume] = useState(0.8);
 
   useEffect(() => {
     const sound = (window as unknown as TikkeWindow).tikke?.sound;
@@ -415,37 +411,6 @@ function GiftSoundTab(): React.ReactElement {
     setSelSoundId(soundFiles[0]?.id ?? "");
     setShowForm(false);
     setSaving(false);
-  }
-
-  async function handleAddUrl(): Promise<void> {
-    let url = urlInput.trim();
-    if (!url.startsWith("http://") && !url.startsWith("https://")) {
-      setError("https:// 또는 http:// 로 시작하는 URL을 입력하세요.");
-      return;
-    }
-    const sound = (window as unknown as TikkeWindow).tikke?.sound;
-    if (!sound) return;
-    if (!/\.(mp3|wav|ogg|m4a|flac)(\?|#|$)/i.test(url)) {
-      setError("오디오 URL 추출 중...");
-      const resolved = await sound.resolveUrl(url);
-      if (!resolved) {
-        setError("직접 오디오 URL을 찾지 못했습니다. myinstants에서 공유 버튼 → 직접 링크(.mp3)를 복사하세요.");
-        return;
-      }
-      url = resolved;
-    }
-    const id = await sound.newId();
-    const name = urlName.trim() || basename(url).replace(/\?.*$/, "").replace(/\.[^.]+$/, "") || "URL 사운드";
-    const file: GiftSoundFile = { id, name, filePath: url, volume: urlVolume };
-    const res = await sound.addFile({ ...file, durationMs: null, createdAt: Date.now() });
-    if (res?.error) { setError(res.error); return; }
-    setSoundFiles((prev) => [...prev, file]);
-    if (!selSoundId) setSelSoundId(id);
-    setUrlInput("");
-    setUrlName("");
-    setUrlVolume(0.8);
-    setShowUrlForm(false);
-    setError(null);
   }
 
   async function handleAddFiles(): Promise<void> {
@@ -496,14 +461,6 @@ function GiftSoundTab(): React.ReactElement {
         </span>
         <div style={{ display: "flex", gap: 6, flexShrink: 0 }}>
           <button
-            onClick={() => { (window as unknown as { tikke?: { openExternal?: (url: string) => void } }).tikke?.openExternal?.("https://www.myinstants.com/ko/index/kr/"); }}
-            style={{ padding: "6px 12px", background: "rgba(251,191,36,0.08)", border: "1px solid rgba(251,191,36,0.3)", borderRadius: 6, color: "#FBBF24", cursor: "pointer", fontSize: 12, fontWeight: 700 }}
-          >🔊 Myinstants</button>
-          <button
-            onClick={() => { setShowUrlForm((v) => !v); setError(null); }}
-            style={{ padding: "6px 12px", background: showUrlForm ? "rgba(167,139,250,0.15)" : "rgba(167,139,250,0.08)", border: "1px solid rgba(167,139,250,0.3)", borderRadius: 6, color: "#A78BFA", cursor: "pointer", fontSize: 12, fontWeight: 700 }}
-          >🌐 URL 추가</button>
-          <button
             onClick={() => void handleAddFiles()}
             style={{ padding: "6px 12px", background: "var(--primary)", border: "none", borderRadius: 6, color: "#000", cursor: "pointer", fontSize: 12, fontWeight: 700 }}
           >+ 파일 추가</button>
@@ -515,42 +472,6 @@ function GiftSoundTab(): React.ReactElement {
       </div>
 
       <div style={{ flex: 1, overflowY: "auto", padding: 14, display: "flex", flexDirection: "column", gap: 8 }}>
-        {/* URL 추가 폼 */}
-        {showUrlForm && (
-          <div style={{ padding: 14, background: "rgba(167,139,250,0.06)", border: "1px solid rgba(167,139,250,0.25)", borderRadius: 8, display: "flex", flexDirection: "column", gap: 10 }}>
-            <div style={{ fontSize: 13, fontWeight: 600, color: "#A78BFA" }}>🌐 URL로 사운드 추가</div>
-            <div style={{ fontSize: 12, color: "var(--text-muted)", lineHeight: 1.5 }}>myinstants 등 사운드 URL 붙여넣기. 각 사운드의 "공유 → 직접 링크" 주소를 사용하세요.</div>
-            <div>
-              <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>URL (https://...)</div>
-              <input
-                type="text" value={urlInput}
-                onChange={(e) => { setUrlInput(e.target.value); if (!urlName) { const auto = basename(e.target.value).replace(/\?.*$/, "").replace(/\.[^.]+$/, ""); if (auto) setUrlName(auto); } }}
-                placeholder="https://www.myinstants.com/media/sounds/xxx.mp3"
-                style={{ background: "var(--surface)", border: "1px solid var(--border)", borderRadius: 5, padding: "6px 10px", color: "var(--text)", fontSize: 12, outline: "none", width: "100%" }}
-              />
-            </div>
-            <div style={{ display: "flex", gap: 10 }}>
-              <div style={{ flex: 1 }}>
-                <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>이름</div>
-                <input type="text" value={urlName} onChange={(e) => setUrlName(e.target.value)} placeholder="사운드 이름"
-                  style={{ background: "var(--surface)", border: "1px solid var(--border)", borderRadius: 5, padding: "6px 10px", color: "var(--text)", fontSize: 12, outline: "none", width: "100%" }} />
-              </div>
-              <div>
-                <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>볼륨 {Math.round(urlVolume * 100)}%</div>
-                <input type="range" min={0} max={1} step={0.01} value={urlVolume} onChange={(e) => setUrlVolume(parseFloat(e.target.value))}
-                  style={{ width: 100, accentColor: "#A78BFA", marginTop: 6 }} />
-              </div>
-            </div>
-            <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
-              <button onClick={() => setShowUrlForm(false)} style={{ padding: "6px 14px", background: "transparent", border: "1px solid var(--border)", borderRadius: 5, color: "var(--text-muted)", cursor: "pointer", fontSize: 12 }}>취소</button>
-              <button onClick={() => void handleAddUrl()} disabled={!urlInput.trim()}
-                style={{ padding: "6px 14px", background: urlInput.trim() ? "#A78BFA" : "rgba(167,139,250,0.2)", color: urlInput.trim() ? "#000" : "rgba(167,139,250,0.4)", border: "none", borderRadius: 5, cursor: urlInput.trim() ? "pointer" : "not-allowed", fontSize: 12, fontWeight: 700 }}>
-                추가
-              </button>
-            </div>
-          </div>
-        )}
-
         {/* 매핑 추가 폼 */}
         {showForm && (
           <div style={{ padding: 14, background: "rgba(0,242,234,0.04)", border: "1px solid rgba(0,242,234,0.2)", borderRadius: 8, display: "flex", flexDirection: "column", gap: 10 }}>
