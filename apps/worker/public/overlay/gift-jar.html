@@ -25,10 +25,10 @@ html,body{width:100%;height:100%;background:transparent;overflow:hidden}
 #img-jar-bg{position:absolute;left:50%;transform:translateX(-50%);top:45px;pointer-events:none}
 #img-jar-btm{position:absolute;left:50%;transform:translateX(-50%);bottom:63px;pointer-events:none}
 /* 사이즈 기준용 invisible placeholder */
-#img-sizer{visibility:hidden}
+#img-sizer{visibility:hidden;max-height:92vh;max-width:85vw;object-fit:contain}
 
 /* 전경 이미지 */
-#img-jar-top{pointer-events:none}
+#img-jar-top{pointer-events:none;max-height:92vh;max-width:85vw;object-fit:contain}
 
 /* 코인 카운터 배지 */
 #counter{
@@ -147,23 +147,22 @@ function computeJarFromImage() {
   const r   = img.getBoundingClientRect();
   if (!r.width || !r.height) return;
 
-  // jar-top.png 기준 내부 비율 (TikFinity jar 이미지 실측 근사)
   const iw = r.width, ih = r.height;
-  const l  = r.left,  t  = r.top;
+  // zoom 여부와 무관하게 병은 항상 CSS flex center → neckCx 강제
+  const cx  = window.innerWidth  / 2;
+  const cy  = window.innerHeight / 2;
+  // top은 이미지 실제 top 사용 (flex center이면 cy - ih/2 와 동일)
+  const t   = cy - ih / 2;
 
-  // 목 (neck): 이미지 폭의 약 38%, 세로 상단 ~35%
-  const neckFrac = 0.38;
-  const neckW    = iw * neckFrac;
-  const neckCx   = l + iw * 0.5;
-  const neckTop  = t + ih * 0.03;       // 입구 (코인 진입점)
-  const neckBot  = t + ih * 0.36;       // 목 끝 = 몸통 시작
-
-  // 몸통 (body): 이미지 폭의 약 80%, 세로 36%~96%
-  const bodyW    = iw * 0.80;
-  const bodyL    = l + iw * 0.5 - bodyW * 0.5;
-  const bodyR    = l + iw * 0.5 + bodyW * 0.5;
-  const bodyTop  = neckBot;
-  const botY     = t + ih * 0.96;
+  const neckW   = iw * 0.38;
+  const neckCx  = cx;
+  const neckTop = t + ih * 0.03;
+  const neckBot = t + ih * 0.36;
+  const bodyW   = iw * 0.80;
+  const bodyL   = cx - bodyW / 2;
+  const bodyR   = cx + bodyW / 2;
+  const bodyTop = neckBot;
+  const botY    = Math.min(t + ih * 0.96, (H || window.innerHeight) - 20);
 
   JAR = { neckCx, neckTop, neckW, neckBot, bodyL, bodyR, bodyTop, botY };
   return true;
@@ -220,7 +219,7 @@ function computeJarFallback() {
   const bodyL  = vw / 2 - bodyW / 2;
   const bodyR  = vw / 2 + bodyW / 2;
   const bodyTop = neckBot;
-  const botY   = t + jarH * 0.96;
+  const botY   = Math.min(t + jarH * 0.96, (H || window.innerHeight) - 20);
 
   JAR = { neckCx, neckTop, neckW, neckBot, bodyL, bodyR, bodyTop, botY };
   return true;
