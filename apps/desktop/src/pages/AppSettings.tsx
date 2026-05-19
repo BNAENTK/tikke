@@ -219,6 +219,9 @@ export function AppSettings(): React.ReactElement {
       {/* 관리자 공지 패널 — logoros11@gmail.com 전용 */}
       <AdminAnnouncementPanel tikke={tikke} />
 
+      {/* VIP 사용자 관리 — 관리자 전용 */}
+      <AdminVipPanel tikke={tikke} />
+
       {/* 오버레이 폰트 */}
       <section style={{ marginBottom: 28 }}>
         <h2 style={{ fontSize: 13, fontWeight: 700, color: "var(--text-muted)", marginBottom: 4, textTransform: "uppercase", letterSpacing: 0.5 }}>
@@ -383,6 +386,104 @@ function AdminAnnouncementPanel({ tikke }: { tikke: TikkeWindow["tikke"] }): Rea
           {status === "ok" && <span style={{ fontSize: 12, color: "#34D399", fontWeight: 600 }}>✓ 완료</span>}
           {status === "error" && <span style={{ fontSize: 12, color: "var(--secondary)", fontWeight: 600 }}>✗ {errMsg || "오류"}</span>}
         </div>
+      </div>
+    </section>
+  );
+}
+
+// ── VIP 사용자 관리 패널 — 관리자 전용 ──────────────────────────────
+function AdminVipPanel({ tikke }: { tikke: TikkeWindow["tikke"] }): React.ReactElement | null {
+  const [email, setEmail] = React.useState<string | null>(null);
+  const [emails, setEmails] = React.useState<string[]>([]);
+  const [input, setInput] = React.useState("");
+  const [status, setStatus] = React.useState<"idle" | "loading" | "ok" | "error">("idle");
+  const [errMsg, setErrMsg] = React.useState("");
+
+  React.useEffect(() => {
+    tikke?.auth?.getSession().then((s) => {
+      if (s?.user?.email) setEmail(s.user.email);
+    }).catch(() => {});
+  }, [tikke]);
+
+  const isAdmin = email === ADMIN_EMAIL;
+
+  React.useEffect(() => {
+    if (!isAdmin) return;
+    const ipc = (window as unknown as { tikke?: { vip?: { list: () => Promise<{ emails?: string[]; error?: string }> } } }).tikke?.vip;
+    if (!ipc) return;
+    void ipc.list().then((r) => {
+      if (r.emails) setEmails(r.emails);
+    }).catch(() => {});
+  }, [isAdmin]);
+
+  if (!isAdmin) return null;
+
+  async function handleAdd(): Promise<void> {
+    const e = input.trim();
+    if (!e) return;
+    setStatus("loading");
+    const ipc = (window as unknown as { tikke?: { vip?: { add: (e: string) => Promise<{ emails?: string[]; error?: string }> } } }).tikke?.vip;
+    const r = await ipc?.add(e);
+    if (r?.error) { setStatus("error"); setErrMsg(r.error); setTimeout(() => { setStatus("idle"); setErrMsg(""); }, 3000); return; }
+    if (r?.emails) setEmails(r.emails);
+    setInput(""); setStatus("ok"); setTimeout(() => setStatus("idle"), 1500);
+  }
+
+  async function handleRemove(e: string): Promise<void> {
+    setStatus("loading");
+    const ipc = (window as unknown as { tikke?: { vip?: { remove: (e: string) => Promise<{ emails?: string[]; error?: string }> } } }).tikke?.vip;
+    const r = await ipc?.remove(e);
+    if (r?.error) { setStatus("error"); setErrMsg(r.error); setTimeout(() => { setStatus("idle"); setErrMsg(""); }, 3000); return; }
+    if (r?.emails) setEmails(r.emails);
+    setStatus("ok"); setTimeout(() => setStatus("idle"), 1500);
+  }
+
+  return (
+    <section style={{ marginBottom: 28, padding: 18, background: "rgba(167,139,250,0.04)", border: "1px solid rgba(167,139,250,0.25)", borderRadius: 10 }}>
+      <h2 style={{ fontSize: 13, fontWeight: 700, color: "#A78BFA", marginBottom: 4, textTransform: "uppercase", letterSpacing: 0.5 }}>
+        🔒 VIP 사용자 관리 (관리자 전용)
+      </h2>
+      <p style={{ fontSize: 12, color: "var(--text-muted)", marginBottom: 12 }}>
+        VIP 이메일은 🔒 표시된 메뉴/기능 접근 가능. 일반 사용자는 접근 차단.
+      </p>
+
+      <div style={{ display: "flex", gap: 8, marginBottom: 12 }}>
+        <input
+          type="email"
+          value={input}
+          onChange={(e) => setInput(e.target.value)}
+          onKeyDown={(e) => { if (e.key === "Enter") void handleAdd(); }}
+          placeholder="example@gmail.com"
+          style={{ flex: 1, padding: "8px 12px", fontSize: 13, background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: 6, color: "var(--text)", outline: "none" }}
+        />
+        <button
+          onClick={() => void handleAdd()}
+          disabled={!input.trim() || status === "loading"}
+          style={{ padding: "8px 16px", fontSize: 12, fontWeight: 700, borderRadius: 6, cursor: input.trim() ? "pointer" : "not-allowed", background: "rgba(167,139,250,0.18)", border: "1px solid rgba(167,139,250,0.4)", color: "#A78BFA" }}
+        >
+          + 추가
+        </button>
+      </div>
+
+      {status === "error" && <div style={{ fontSize: 12, color: "var(--secondary)", marginBottom: 8 }}>✗ {errMsg}</div>}
+      {status === "ok" && <div style={{ fontSize: 12, color: "#34D399", marginBottom: 8 }}>✓ 완료</div>}
+
+      <div style={{ display: "flex", flexDirection: "column", gap: 6, maxHeight: 240, overflowY: "auto" }}>
+        {emails.length === 0 ? (
+          <div style={{ fontSize: 12, color: "var(--text-dim)", padding: "12px 0", textAlign: "center" }}>등록된 VIP 없음</div>
+        ) : (
+          emails.map((e) => (
+            <div key={e} style={{ display: "flex", alignItems: "center", gap: 8, padding: "6px 10px", background: "var(--surface)", border: "1px solid var(--border)", borderRadius: 6 }}>
+              <span style={{ fontSize: 13, color: "var(--text)", flex: 1, fontFamily: "monospace" }}>{e}</span>
+              <button
+                onClick={() => void handleRemove(e)}
+                style={{ padding: "4px 10px", fontSize: 11, fontWeight: 600, borderRadius: 5, cursor: "pointer", background: "rgba(248,113,113,0.1)", border: "1px solid rgba(248,113,113,0.3)", color: "#f87171" }}
+              >
+                제거
+              </button>
+            </div>
+          ))
+        )}
       </div>
     </section>
   );

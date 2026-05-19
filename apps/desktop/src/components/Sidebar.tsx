@@ -1,5 +1,6 @@
 // 좌측 네비게이션 — 섹션별 NavItem 트리. 자식 항목은 expand 토글로 표시.
 import React from "react";
+import { useHasLockAccess } from "../hooks/useAccessTier";
 
 export type SidebarPage =
   | "dashboard"
@@ -30,6 +31,7 @@ interface NavItem {
   label: string;
   icon: string;
   children?: NavItem[];
+  locked?: boolean;
 }
 
 interface NavSection {
@@ -77,9 +79,9 @@ const NAV_SECTIONS: NavSection[] = [
     items: [
       { id: "sounds", label: "사운드", icon: "🔊" },
       { id: "integrations", label: "연동", icon: "🔗" },
-      { id: "gta5", label: "GTA5", icon: "🎮" },
+      { id: "gta5", label: "GTA5 🔒", icon: "🎮", locked: true },
       { id: "settings", label: "설정", icon: "⚙️" },
-      { id: "overlays", label: "오버레이 URL 설정", icon: "🔧" },
+      { id: "overlays", label: "오버레이 URL 설정 🔒", icon: "🔧", locked: true },
       { id: "buildinfo", label: "업데이트", icon: "🔄" },
     ],
   },
@@ -98,6 +100,25 @@ interface SidebarProps {
 }
 
 export function Sidebar({ current, onNavigate, hasUpdate }: SidebarProps): React.ReactElement {
+  const hasLockAccess = useHasLockAccess();
+  const guardedNavigate = (page: SidebarPage): void => {
+    // 잠금 메뉴 접근 차단
+    for (const section of NAV_SECTIONS) {
+      for (const item of section.items) {
+        const walk = (n: NavItem): NavItem | null => {
+          if (n.id === page) return n;
+          if (n.children) for (const c of n.children) { const r = walk(c); if (r) return r; }
+          return null;
+        };
+        const found = walk(item);
+        if (found?.locked && !hasLockAccess) {
+          alert("🔒 VIP/관리자 전용 메뉴입니다.");
+          return;
+        }
+      }
+    }
+    onNavigate(page);
+  };
   // 자식 항목이 활성화되면 부모 자동 expand
   const initialExpanded = React.useMemo(() => {
     const set = new Set<SidebarPage>();
@@ -211,9 +232,10 @@ export function Sidebar({ current, onNavigate, hasUpdate }: SidebarProps): React
                 depth={0}
                 current={current}
                 expanded={expanded}
-                onNavigate={onNavigate}
+                onNavigate={guardedNavigate}
                 onToggle={toggle}
                 hasUpdate={hasUpdate}
+                hasLockAccess={hasLockAccess}
               />
             ))}
           </div>
@@ -231,9 +253,10 @@ interface NavTreeProps {
   onNavigate: (page: SidebarPage) => void;
   onToggle: (id: SidebarPage) => void;
   hasUpdate?: boolean;
+  hasLockAccess: boolean;
 }
 
-function NavTree({ item, depth, current, expanded, onNavigate, onToggle, hasUpdate }: NavTreeProps): React.ReactElement {
+function NavTree({ item, depth, current, expanded, onNavigate, onToggle, hasUpdate, hasLockAccess }: NavTreeProps): React.ReactElement {
   const active = item.id === current;
   const hasChildren = !!item.children && item.children.length > 0;
   const open = expanded.has(item.id);
@@ -263,6 +286,7 @@ function NavTree({ item, depth, current, expanded, onNavigate, onToggle, hasUpda
           onNavigate={onNavigate}
           onToggle={onToggle}
           hasUpdate={hasUpdate}
+          hasLockAccess={hasLockAccess}
         />
       ))}
     </>

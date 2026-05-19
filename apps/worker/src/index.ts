@@ -9,6 +9,7 @@ import { handleLeagueCutoffs } from "./routes/cutoffs";
 import { handleTTS } from "./routes/tts";
 import { handleAnnouncement } from "./routes/announcement";
 import { handleSounds } from "./routes/sounds";
+import { handleVip } from "./routes/vip";
 import type { Env } from "./lib/auth";
 
 export { OverlayRoom } from "./durable/OverlayRoom";
@@ -61,6 +62,9 @@ export default {
       if (path === "/announcement") return handleAnnouncement(request, env);
       if (path === "/sounds/index" || path === "/sounds/search" || path === "/sounds/play") {
         return handleSounds(request, ctx);
+      }
+      if (path === "/vip" || path === "/vip/check" || path === "/vip/list") {
+        return handleVip(request, env);
       }
 
       return errorResponse("Not Found", 404);

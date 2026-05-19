@@ -337,6 +337,53 @@ export function registerIpcHandlers(
     } catch (err) { return { error: err instanceof Error ? err.message : String(err) }; }
   });
 
+  // ── VIP 사용자 관리 ──────────────────────────────────────────────────────
+  ipcMain.handle("tikke:vip:check", async (_e: IpcMainInvokeEvent, email: unknown) => {
+    if (typeof email !== "string" || !email.trim()) return { vip: false };
+    try {
+      const res = await browserFetch(`${WORKER_BASE}/vip/check?email=${encodeURIComponent(email.trim())}`);
+      if (!res.ok) return { vip: false };
+      const d = await res.json() as { vip?: boolean };
+      return { vip: !!d.vip };
+    } catch { return { vip: false }; }
+  });
+  ipcMain.handle("tikke:vip:list", async () => {
+    const secret = process.env.TIKKE_ADMIN_SECRET || "tikke-admin-gm0laqge";
+    try {
+      const res = await browserFetch(`${WORKER_BASE}/vip/list`, { headers: { "Authorization": `Bearer ${secret}` } });
+      if (!res.ok) return { error: `HTTP ${res.status}` };
+      return await res.json();
+    } catch (err) { return { error: err instanceof Error ? err.message : String(err) }; }
+  });
+  ipcMain.handle("tikke:vip:add", async (_e: IpcMainInvokeEvent, email: unknown) => {
+    if (typeof email !== "string" || !email.trim()) return { error: "email 필수" };
+    const secret = process.env.TIKKE_ADMIN_SECRET || "tikke-admin-gm0laqge";
+    try {
+      const res = await browserFetch(`${WORKER_BASE}/vip`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "Authorization": `Bearer ${secret}` },
+        body: JSON.stringify({ email: email.trim() }),
+      });
+      const d = await res.json() as Record<string, unknown>;
+      if (!res.ok) return { error: (d.error as string) ?? `HTTP ${res.status}` };
+      return d;
+    } catch (err) { return { error: err instanceof Error ? err.message : String(err) }; }
+  });
+  ipcMain.handle("tikke:vip:remove", async (_e: IpcMainInvokeEvent, email: unknown) => {
+    if (typeof email !== "string" || !email.trim()) return { error: "email 필수" };
+    const secret = process.env.TIKKE_ADMIN_SECRET || "tikke-admin-gm0laqge";
+    try {
+      const res = await browserFetch(`${WORKER_BASE}/vip`, {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json", "Authorization": `Bearer ${secret}` },
+        body: JSON.stringify({ email: email.trim() }),
+      });
+      const d = await res.json() as Record<string, unknown>;
+      if (!res.ok) return { error: (d.error as string) ?? `HTTP ${res.status}` };
+      return d;
+    } catch (err) { return { error: err instanceof Error ? err.message : String(err) }; }
+  });
+
   // ── TikFinity 선물 스크래핑 ──────────────────────────────────────────────
   ipcMain.handle("tikke:gifts:fetch", async () => {
     try {

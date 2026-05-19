@@ -141,6 +141,16 @@ contextBridge.exposeInMainWorld("tikke", {
     getLeaderboard: (limit?: number): Promise<{ leaderboard: unknown[] }> =>
       ipcRenderer.invoke("tikke:topDonor:getLeaderboard", limit),
   },
+  vip: {
+    check: (email: string): Promise<{ vip: boolean }> =>
+      ipcRenderer.invoke("tikke:vip:check", email),
+    list: (): Promise<{ emails?: string[]; error?: string }> =>
+      ipcRenderer.invoke("tikke:vip:list"),
+    add: (email: string): Promise<{ ok?: boolean; emails?: string[]; error?: string }> =>
+      ipcRenderer.invoke("tikke:vip:add", email),
+    remove: (email: string): Promise<{ ok?: boolean; emails?: string[]; error?: string }> =>
+      ipcRenderer.invoke("tikke:vip:remove", email),
+  },
   announcement: {
     get: (): Promise<{ announcement: unknown; error?: string }> =>
       ipcRenderer.invoke("tikke:announcement:get"),

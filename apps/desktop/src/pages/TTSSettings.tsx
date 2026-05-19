@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from "react";
+import { useHasLockAccess } from "../hooks/useAccessTier";
 import { useTTSStore, type TTSConfig, type TTSProvider, type MvpUser, DEFAULT_MVP_USER } from "../stores/ttsStore";
 import { stopTTS } from "../hooks/useTTSEngine";
 
@@ -422,7 +423,6 @@ interface SupertonePanelProps {
 const SUPERTONE_VOICES_CACHE_KEY = "supertoneVoicesCache";
 
 function SupertonePanel({ config, update, inputStyle, externalVoices }: SupertonePanelProps): React.ReactElement {
-  const [tokenSaved, setTokenSaved] = React.useState(false);
   type VoiceStyle = { id: string; name: string };
   type Voice = { id: string; name: string; styles: VoiceStyle[] };
 
@@ -523,19 +523,6 @@ function SupertonePanel({ config, update, inputStyle, externalVoices }: Superton
           {loginError}
         </div>
       )}
-
-      {/* 또는 토큰 직접 붙여넣기 */}
-      <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-        <label style={{ fontSize: 11, color: "var(--text-muted)" }}>Bearer 토큰 (로그인 버튼으로 자동 입력됨)</label>
-        <input type="password"
-          value={config.supertoneToken ?? ""}
-          onChange={(e) => void update("supertoneToken" as keyof TTSConfig, e.target.value as TTSConfig[keyof TTSConfig])}
-          onBlur={() => { setTokenSaved(true); setTimeout(() => setTokenSaved(false), 1500); }}
-          placeholder="eyJ..."
-          style={inputStyle}
-        />
-        {tokenSaved && <span style={{ fontSize: 11, color: "#34D399" }}>✓ 저장됨</span>}
-      </div>
 
       {/* 음성 선택 */}
       <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
@@ -712,7 +699,12 @@ function TikTokLoginPanel({ config, update, inputStyle, webSpeechVoices }: TikTo
 
 // ── Main Page ─────────────────────────────────────────────────────────────────
 
+function useLockAccessSafe(): boolean {
+  try { return useHasLockAccess(); } catch { return false; }
+}
+
 export function TTSSettings(): React.ReactElement {
+  const hasLockAccess = useLockAccessSafe();
   const { config, queue, speaking, currentItem, setConfig, clearQueue, mvpQueue, mvpSpeaking, mvpCurrentItem, clearMvpQueue } = useTTSStore();
   const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
   const [supertoneVoices, setSupertoneVoices] = useState<{ id: string; name: string; styles: { id: string; name: string }[] }[]>([]);
@@ -950,12 +942,19 @@ export function TTSSettings(): React.ReactElement {
           <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 6 }}>음성 엔진 선택</div>
           <select
             value={config.provider}
-            onChange={(e) => void update("provider", e.target.value as TTSProvider)}
+            onChange={(e) => {
+              const v = e.target.value as TTSProvider;
+              if (v === "supertone" && !hasLockAccess) {
+                alert("🔒 VIP/관리자 전용 기능입니다.");
+                return;
+              }
+              void update("provider", v);
+            }}
             style={{ ...inputStyle, width: "100%" }}
           >
             <option value="webspeech">🌐 웹 브라우저 (Web Speech API)</option>
             <option value="tiktok">🎵 TikTok TTS (틱톡 + Edge Neural 음성)</option>
-            <option value="supertone">🎙 감정 표현 AI 음성</option>
+            <option value="supertone" disabled={!hasLockAccess}>🎙 감정 표현 AI 음성 🔒{!hasLockAccess ? " (VIP 전용)" : ""}</option>
           </select>
         </div>
 
@@ -1138,11 +1137,15 @@ export function TTSSettings(): React.ReactElement {
                       {/* 엔진 */}
                       <div>
                         <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>음성 엔진</div>
-                        <select value={mvpUser.provider} onChange={(e) => updateMvpUser(mvpUser.uniqueId, { provider: e.target.value as TTSProvider | "" })} style={{ ...inputStyle, width: "100%" }}>
+                        <select value={mvpUser.provider} onChange={(e) => {
+                          const v = e.target.value as TTSProvider | "";
+                          if (v === "supertone" && !hasLockAccess) { alert("🔒 VIP/관리자 전용 기능입니다."); return; }
+                          updateMvpUser(mvpUser.uniqueId, { provider: v });
+                        }} style={{ ...inputStyle, width: "100%" }}>
                           <option value="">기본 엔진 사용</option>
                           <option value="webspeech">🌐 웹 브라우저 (Web Speech API)</option>
                           <option value="tiktok">🎵 TikTok TTS (틱톡 + Edge Neural 음성)</option>
-                          <option value="supertone">🎙 감정 표현 AI 음성</option>
+                          <option value="supertone" disabled={!hasLockAccess}>🎙 감정 표현 AI 음성 🔒{!hasLockAccess ? " (VIP 전용)" : ""}</option>
                         </select>
                       </div>
 
