@@ -218,7 +218,7 @@ export function Dashboard(): React.ReactElement {
         {!isConnected ? (
           <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
             <div style={{ fontSize: 11, padding: "3px 8px", borderRadius: 5, background: "rgba(251,191,36,0.1)", border: "1px solid rgba(251,191,36,0.3)", color: "#FBBF24", fontWeight: 600 }}>
-              ⚠ @ 없이 아이디만 입력 (예: tiktoklive123)
+              ⚠ @ 없이 아이디만 입력 (예: tiktoklive123) &nbsp;·&nbsp; <span style={{ color: "#94A3B8", fontWeight: 500 }}>*라이브 스타트 후에 연결*</span>
             </div>
             <div style={{ display: "flex", gap: 8 }}>
             <input

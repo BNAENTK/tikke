@@ -137,7 +137,7 @@ export function Connection(): React.ReactElement {
             TikTok 사용자 이름
           </label>
           <div style={{ fontSize: 11, marginBottom: 8, padding: "4px 8px", borderRadius: 5, background: "rgba(251,191,36,0.1)", border: "1px solid rgba(251,191,36,0.3)", color: "#FBBF24", fontWeight: 600 }}>
-            ⚠ @ 없이 아이디만 입력하세요 (예: tiktoklive123)
+            ⚠ @ 없이 아이디만 입력하세요 (예: tiktoklive123) &nbsp;·&nbsp; <span style={{ color: "#94A3B8", fontWeight: 500 }}>*라이브 스타트 후에 연결*</span>
           </div>
           <div style={{ display: "flex", gap: 8 }}>
             <input
