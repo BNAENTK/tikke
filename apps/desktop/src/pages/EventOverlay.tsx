@@ -92,23 +92,10 @@ const RECOMMENDED_SIZE: Record<string, string> = {
   "video":          "900 × 600",
   "top-gift":       "600 × 700",
   "top-gift-card":  "400 × 700",
-  "gift-jar":       "500 × 700",
   "roulette":       "800 × 480",
 };
 
 const OVERLAYS: OverlayCard[] = [
-  {
-    id: "gift-jar",
-    name: "🫙 선물담기",
-    description: "선물 이미지가 물리 엔진으로 유리병 안에 쌓이는 오버레이. 항아리·어항 컨테이너 선택 가능.",
-    path: "/overlay/gift-jar",
-    testQuery: "?test=1&scale=0.45",
-    tags: ["선물", "효과"],
-    testActions: [
-      { label: "선물 투하", color: "#FF0050", send: { type: "gift", payload: { user: { nickname: "테스터", uniqueId: "tester" }, giftName: "장미", repeatCount: 1, diamondCount: 1, giftPictureUrl: "https://p16-webcast.tiktokcdn.com/img/maliva/webcast-va/eba3a9bb85c33e017f3648eaf88d7189~tplv-obj.webp", type: "gift", id: "tg1", timestamp: Date.now() } } },
-      { label: "초기화", color: "#94A3B8", send: { type: "gift-jar-clear" } },
-    ],
-  },
   {
     id: "top-gift",
     name: "🏆 TOP GIFT",
@@ -264,7 +251,6 @@ export function EventOverlay(): React.ReactElement {
     "fireworks": "불꽃", "translation": "번역 자막",
     "menu-board": "메뉴판", "timer": "타이머", "video": "영상",
     "top-gift": "TOP GIFT", "top-gift-card": "TOP GIFT 카드",
-    "gift-jar": "선물담기",
     "roulette": "벌칙 머신",
   };
 
@@ -560,52 +546,6 @@ export function EventOverlay(): React.ReactElement {
         )}
 
 
-        {/* 선물담기 설정 */}
-        {card.id === "gift-jar" && (
-          <>
-            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-              <div style={{ display: "flex", flexDirection: "column", gap: 4, flex: 1 }}>
-                <label style={{ fontSize: 11, color: "var(--text-muted)" }}>컨테이너</label>
-                <select
-                  value={String(config.giftJarContainer ?? "jar")}
-                  onChange={(e) => { setConfig(prev => ({ ...prev, giftJarContainer: e.target.value })); void saveSetting("giftJarContainer", e.target.value); }}
-                  style={baseInput}
-                >
-                  <option value="jar">🫙 항아리</option>
-                  <option value="bowl">🐟 어항</option>
-                </select>
-              </div>
-              <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-                <label style={{ fontSize: 11, color: "var(--text-muted)" }}>최소 다이아</label>
-                <input type="number" min={0} style={{ ...baseInput, width: 80 }}
-                  value={Number(config.giftJarMinValue ?? 0)}
-                  onChange={(e) => setConfig(prev => ({ ...prev, giftJarMinValue: Number(e.target.value) }))}
-                  onBlur={(e) => void saveSetting("giftJarMinValue", Number(e.target.value))} />
-              </div>
-            </div>
-            <button
-              onClick={() => {
-                const container = String(config.giftJarContainer ?? "jar");
-                const minValue = Number(config.giftJarMinValue ?? 0);
-                const msg = { type: "gift-jar-config", container, minGiftValue: minValue };
-                // 미리보기 iframe 업데이트
-                const iframe = iframeRefs.current[card.id];
-                if (iframe?.contentWindow) {
-                  iframe.contentWindow.postMessage(msg, "*");
-                } else if (iframe) {
-                  const url = new URL(iframe.src);
-                  url.searchParams.set("container", container);
-                  url.searchParams.set("minGiftValue", String(minValue));
-                  iframe.src = url.toString();
-                }
-                // 실제 클라우드 오버레이에도 전송
-                const tikke = (window as unknown as TikkeWindow).tikke;
-                void tikke?.overlay?.send(msg);
-              }}
-              style={{ padding: "7px 16px", fontSize: 12, fontWeight: 700, borderRadius: 6, cursor: "pointer", background: "rgba(255,0,80,0.1)", border: "1px solid rgba(255,0,80,0.3)", color: "#FF0050", alignSelf: "flex-start" }}
-            >▷ 미리보기 적용</button>
-          </>
-        )}
 
         {/* 벌칙 머신 설정 */}
         {card.id === "roulette" && (() => {
@@ -777,7 +717,7 @@ export function EventOverlay(): React.ReactElement {
         )}
 
         {/* 설정 없는 오버레이 */}
-        {!dc && card.id !== "menu-board" && card.id !== "roulette" && card.id !== "gift-jar" && (
+        {!dc && card.id !== "menu-board" && card.id !== "roulette" && (
           <p style={{ fontSize: 12, color: "var(--text-muted)", margin: 0, lineHeight: 1.6 }}>
             {card.id === "translation" && "번역 자막 페이지에서 세부 설정을 변경할 수 있습니다."}
             {card.id === "menu-board" && "선물 브라우저 → 메뉴판 탭에서 설정합니다."}
