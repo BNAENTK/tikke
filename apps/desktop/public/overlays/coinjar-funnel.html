@@ -20,7 +20,7 @@ html,body{background:transparent;overflow:hidden;width:100%;height:100%}
 }
 .funnel-top::before{content:'';position:absolute;inset:0;clip-path:polygon(4% 0%,5.5% 0%,46% 100%,43% 100%);background:linear-gradient(180deg,rgba(255,255,255,0.2),transparent)}
 .funnel-tube{
-  width:92px;height:220px;
+  width:56px;height:220px;
   background:linear-gradient(90deg,rgba(80,160,255,0.12),rgba(40,120,255,0.22));
   border:2px solid rgba(100,180,255,0.55);
   border-top:none;
@@ -80,18 +80,16 @@ function cx(){return window.innerWidth/2}
 function cy(){return window.innerHeight/2}
 function staticOpts(){return{isStatic:true,render:{fillStyle:'transparent'}}}
 
-// 깔때기 물리: 위 넓음(±270), 아래 좁음(±46), 튜브 220px
+// 깔때기 물리: 위 넓음(±270), 아래 좁음(±26), 튜브 220px, 바닥 없음(코인 빠져나감)
 // CSS 레이아웃: rim(14) + funnel-top(280) + funnel-tube(220) = 514px, 뷰포트 중심 정렬
 // → fTop = cy - (514/2 - 14)*sc = cy - 243*sc
 function createFunnelWalls(x,y,sc){
   const s=()=>staticOpts();
-  const fTopHW=270*sc,fBotHW=46*sc,fH=280*sc,tubeH=220*sc,wt=18*sc;
-  const fTop=y-243*sc,fBot=fTop+fH,tubeBot=fBot+tubeH;
+  const fTopHW=270*sc,fBotHW=26*sc,fH=280*sc,tubeH=220*sc,wt=18*sc;
+  const fTop=y-243*sc,fBot=fTop+fH;
   const dx=fTopHW-fBotHW,dy=fH;
   const len=Math.sqrt(dx*dx+dy*dy);
-  // wallAngle: local y축이 (dx,dy) 방향을 가리키도록
-  // left벽: (dx,dy)=(224,280), right벽: (-224,280)
-  const wallAngle=Math.atan2(dx,dy);  // atan2(224,280) ≈ 0.676 rad
+  const wallAngle=Math.atan2(dx,dy);
   const midX_L=x-(fTopHW+fBotHW)/2,midX_R=x+(fTopHW+fBotHW)/2;
   const midY=fTop+fH/2;
   return[
@@ -99,14 +97,15 @@ function createFunnelWalls(x,y,sc){
     Bodies.rectangle(midX_R,midY,wt,len,{...s(),angle:+wallAngle}), // 오른쪽 깔때기 벽
     Bodies.rectangle(x-fBotHW-wt/2,fBot+tubeH/2,wt,tubeH,s()),      // 튜브 왼쪽
     Bodies.rectangle(x+fBotHW+wt/2,fBot+tubeH/2,wt,tubeH,s()),      // 튜브 오른쪽
-    Bodies.rectangle(x,tubeBot+wt/2,fBotHW*2+wt*2,wt,s()),          // 바닥
+    // 바닥 없음 — 코인이 튜브 아래로 빠져나감
   ]
 }
-function floorY(sc){return cy()+257*sc+25}
+// 튜브 하단(cy+257) 아래로 코인이 떨어지므로 화면 바닥 근처에 floor
+function floorY(sc){return window.innerHeight+25}
 function createOuterWalls(w,h,sc){const o=staticOpts(),fy=floorY(sc)+25;return[Bodies.rectangle(w/2,fy,w*2,50,o),Bodies.rectangle(-25,h/2,50,h*2,o),Bodies.rectangle(w+25,h/2,50,h*2,o)]}
 function spawnArea(x,y,sc){const hw=255*sc;return{left:x-hw,right:x+hw,top:y-310*sc}}
-// 코인 크기 제한: 깔때기 출구(46px) 통과 가능한 크기
-function coinRadius(d,sc){const S=(d-1)/99999,I=Math.pow(S,0.6);const r=11+89*Math.tanh(I*8);return Math.min(r,36)*sc}
+// 코인 크기 제한: 튜브 출구(52px) 통과 가능한 크기
+function coinRadius(d,sc){const S=(d-1)/99999,I=Math.pow(S,0.6);const r=11+89*Math.tanh(I*8);return Math.min(r,22)*sc}
 const imgCache=new Map();
 function preloadImg(src){if(imgCache.has(src))return Promise.resolve(imgCache.get(src));return new Promise((r,j)=>{const i=new Image();i.src=src;i.onload=()=>{const d={w:i.naturalWidth};imgCache.set(src,d);r(d)};i.onerror=j})}
 function spawnCoin(tex,diamonds){const x=cx(),y=cy(),radius=coinRadius(diamonds,jarScale),area=spawnArea(x,y,jarScale);const sx=area.left+radius+5+Math.random()*Math.max(0,area.right-area.left-(radius+5)*2),sy=area.top-radius;
