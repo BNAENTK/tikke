@@ -8,6 +8,7 @@ export type SidebarPage =
   | "gifts"
   | "giftbrowser"
   | "sounds"
+  | "soundbrowser"
   | "tts"
   | "translation"
   | "overlays"
@@ -54,6 +55,7 @@ const NAV_SECTIONS: NavSection[] = [
     title: "미디어",
     items: [
       { id: "sounds", label: "사운드", icon: "🔊" },
+      { id: "soundbrowser", label: "사운드 브라우저", icon: "🌐" },
       { id: "timer", label: "타이머", icon: "⏱️" },
       { id: "tts", label: "TTS", icon: "🗣️" },
       { id: "translation", label: "번역 자막", icon: "🌐" },

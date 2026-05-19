@@ -8,12 +8,13 @@ import { handleDownload } from "./routes/download";
 import { handleLeagueCutoffs } from "./routes/cutoffs";
 import { handleTTS } from "./routes/tts";
 import { handleAnnouncement } from "./routes/announcement";
+import { handleSounds } from "./routes/sounds";
 import type { Env } from "./lib/auth";
 
 export { OverlayRoom } from "./durable/OverlayRoom";
 
 export default {
-  async fetch(request: Request, env: Env): Promise<Response> {
+  async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     // CORS preflight
     if (request.method === "OPTIONS") {
       return new Response(null, { status: 204, headers: CORS_HEADERS });
@@ -58,6 +59,9 @@ export default {
       if (path === "/events/ingest") return handleEventsIngest(request, env);
       if (path === "/api/tts") return handleTTS(request, env);
       if (path === "/announcement") return handleAnnouncement(request, env);
+      if (path === "/sounds/index" || path === "/sounds/search" || path === "/sounds/play") {
+        return handleSounds(request, ctx);
+      }
 
       return errorResponse("Not Found", 404);
     } catch (err) {

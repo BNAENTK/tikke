@@ -5,6 +5,7 @@ import { EventFeed } from "../components/EventFeed";
 import { Dashboard } from "../pages/Dashboard";
 import { EventLog } from "../pages/EventLog";
 import { SoundLibrary } from "../pages/SoundLibrary";
+import { SoundBrowser } from "../pages/SoundBrowser";
 import { TTSSettings } from "../pages/TTSSettings";
 import { OverlaySettings } from "../pages/OverlaySettings";
 import { CommandSettings } from "../pages/CommandSettings";
@@ -328,6 +329,7 @@ export function App(): React.ReactElement {
       case "gifts": return <GiftViewer />;
       case "giftbrowser": return <GiftBrowser />;
       case "sounds": return <SoundLibrary />;
+      case "soundbrowser": return <SoundBrowser />;
       case "tts": return <TTSSettings />;
       case "translation": return <TranslationOverlay />;
       case "timer":       return <TimerSettings />;
