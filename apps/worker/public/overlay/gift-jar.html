@@ -124,7 +124,11 @@ const CFG = {
 
 // ── Matter.js 초기화 ──────────────────────────────────────────────────────────
 const { Engine, Bodies, Body, Composite, World, Runner } = Matter;
-const engine = Engine.create({ gravity: { y: 1.8 } });
+const engine = Engine.create({
+  gravity: { y: 1.8 },
+  positionIterations: 10,
+  velocityIterations: 10,
+});
 const world  = engine.world;
 const runner = Runner.create();
 Runner.run(runner, engine);
@@ -170,16 +174,16 @@ function buildPhysicsWalls() {
   walls = [];
   if (!JAR) return;
   const { neckCx, neckW, neckBot, bodyL, bodyR, bodyTop, botY } = JAR;
-  const t = 18;
+  const t = 100; // 두껍게 — 터널링 방지
   const bW = bodyR - bodyL;
   const bCx = (bodyL + bodyR) / 2;
 
-  // 바닥
-  walls.push(Bodies.rectangle(bCx, botY + t/2, bW, t, { isStatic:true, friction:0.5, restitution:0.2, render:{visible:false} }));
-  // 왼쪽 벽
-  walls.push(Bodies.rectangle(bodyL - t/2, (bodyTop+botY)/2, t, botY-bodyTop+t, { isStatic:true, friction:0.5, restitution:0.2, render:{visible:false} }));
-  // 오른쪽 벽
-  walls.push(Bodies.rectangle(bodyR + t/2, (bodyTop+botY)/2, t, botY-bodyTop+t, { isStatic:true, friction:0.5, restitution:0.2, render:{visible:false} }));
+  // 바닥: 내부 경계(botY)에서 아래로 t만큼 두께
+  walls.push(Bodies.rectangle(bCx, botY + t/2, bW + t*2, t, { isStatic:true, friction:0.5, restitution:0.15, render:{visible:false} }));
+  // 왼쪽 벽: bodyL 기준 바깥쪽으로 t만큼
+  walls.push(Bodies.rectangle(bodyL - t/2, (bodyTop+botY)/2, t, botY-bodyTop+t, { isStatic:true, friction:0.5, restitution:0.15, render:{visible:false} }));
+  // 오른쪽 벽: bodyR 기준 바깥쪽으로 t만큼
+  walls.push(Bodies.rectangle(bodyR + t/2, (bodyTop+botY)/2, t, botY-bodyTop+t, { isStatic:true, friction:0.5, restitution:0.15, render:{visible:false} }));
   // 어깨 (목→몸통 전환) 좌
   const shoulderL = neckCx - neckW/2;
   if (shoulderL > bodyL + 2) {
@@ -293,7 +297,7 @@ function addGift(ev) {
   const spawnY = JAR.neckTop - r - 5;
 
   const body = Bodies.circle(spawnX, spawnY, r, {
-    friction: 0.45, restitution: 0.25, density: 0.002, render: { visible: false },
+    friction: 0.45, restitution: 0.25, density: 0.002, frictionAir: 0.03, render: { visible: false },
   });
   World.add(world, body);
 
