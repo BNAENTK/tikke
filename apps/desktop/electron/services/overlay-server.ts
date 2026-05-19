@@ -74,7 +74,6 @@ class OverlayServer {
   private httpPort = 18181;
   private wsPort = 18182;
   private overlaysDir = "";
-  private overlaysFallbackDir = "";
   private connectHandlers: ((sendFn: (msg: OverlayMessage) => void) => void)[] = [];
   private messageHandlers: ((msg: unknown, sender: WebSocket) => void)[] = [];
   private overlayConnectHandlers: ((overlayId: string, connected: boolean) => void)[] = [];
@@ -88,12 +87,6 @@ class OverlayServer {
     if (app.isPackaged) {
       return join(process.resourcesPath, "overlays");
     }
-    // dev: worker/public/overlay를 primary로 사용 — 단일 소스
-    return join(app.getAppPath(), "..", "worker", "public", "overlay");
-  }
-
-  private resolveOverlaysFallbackDir(): string {
-    if (app.isPackaged) return "";
     return join(app.getAppPath(), "public", "overlays");
   }
 
@@ -102,7 +95,6 @@ class OverlayServer {
     this.httpPort = httpPort;
     this.wsPort = wsPort;
     this.overlaysDir = this.resolveOverlaysDir();
-    this.overlaysFallbackDir = this.resolveOverlaysFallbackDir();
 
     this.startHttp();
     this.startWS();
@@ -128,22 +120,9 @@ class OverlayServer {
       }
 
       if (!existsSync(filePath)) {
-        // dev fallback: desktop/public/overlays에서 재시도
-        if (this.overlaysFallbackDir) {
-          const rel = filePath.slice(this.overlaysDir.length);
-          const fb  = join(this.overlaysFallbackDir, rel);
-          if (existsSync(fb)) {
-            filePath = fb;
-          } else {
-            res.writeHead(404, { "Content-Type": "text/plain" });
-            res.end("Overlay not found");
-            return;
-          }
-        } else {
-          res.writeHead(404, { "Content-Type": "text/plain" });
-          res.end("Overlay not found");
-          return;
-        }
+        res.writeHead(404, { "Content-Type": "text/plain" });
+        res.end("Overlay not found");
+        return;
       }
 
       const ext = extname(filePath);
