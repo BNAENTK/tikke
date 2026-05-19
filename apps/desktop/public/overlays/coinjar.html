@@ -129,10 +129,16 @@ function staticOpts() {
   return { isStatic: true, render: { fillStyle: 'transparent' } };
 }
 
-function createOuterWalls(w, h) {
+// jarBottomY: 유리병 바닥 물리 벽 상단 Y — 넘친 코인이 이 높이에서 멈춤
+function jarBottomY(sc) {
+  return cy() + (JAR_H / 2 + 45) * sc;
+}
+
+function createOuterWalls(w, h, sc) {
   const o = staticOpts();
+  const floorY = jarBottomY(sc) + 25;
   return [
-    Bodies.rectangle(w / 2, h + 25, w * 2, 50, o),
+    Bodies.rectangle(w / 2, floorY, w * 2, 50, o),
     Bodies.rectangle(-25, h / 2, 50, h * 2, o),
     Bodies.rectangle(w + 25, h / 2, 50, h * 2, o),
   ];
@@ -227,7 +233,7 @@ function initPhysics() {
   Render.run(render);
   render.canvas.style.background = 'transparent';
 
-  outerWalls = createOuterWalls(w, h);
+  outerWalls = createOuterWalls(w, h, jarScale);
   jarWalls   = createJarWalls(cx(), cy(), jarScale);
   World.add(engine.world, [...outerWalls, ...jarWalls]);
 }
@@ -246,7 +252,7 @@ function handleResize() {
   render.options.height = h;
   World.remove(engine.world, outerWalls);
   World.remove(engine.world, jarWalls);
-  outerWalls = createOuterWalls(w, h);
+  outerWalls = createOuterWalls(w, h, jarScale);
   jarWalls   = createJarWalls(cx(), cy(), jarScale);
   World.add(engine.world, [...outerWalls, ...jarWalls]);
 }
