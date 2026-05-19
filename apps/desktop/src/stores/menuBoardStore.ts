@@ -13,6 +13,7 @@ export interface MenuCell {
   col: number;
   row: number;
   title: string;
+  titleEn?: string;   // 영어 버전 제목 (뒤집기 기능)
   backgroundColor: string;
   textColor: string;
   fontSize: number;
@@ -37,6 +38,8 @@ export interface MenuBoard {
   shadowBlur: number;  // 텍스트 그림자 블러 (0-24)
   shadowColor: string; // 외곽선·그림자 색상
   textImgGap: number;  // 폰트↔이미지 간격 (px)
+  flipEnabled?: boolean;      // 한/영 뒤집기 활성화
+  flipIntervalMs?: number;    // 각 언어 표시 시간 (ms)
   cells: MenuCell[];
   createdAt: string;
   updatedAt: string;

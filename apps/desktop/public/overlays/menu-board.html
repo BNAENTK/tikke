@@ -21,6 +21,7 @@
       display: flex;
       flex-wrap: wrap;
       pointer-events: none;
+      transition: opacity 0.5s ease;
     }
     .cell {
       display: flex;
@@ -94,6 +95,31 @@ const _sc=parseFloat(new URLSearchParams(location.search).get('scale')||'1');if(
     let board = null;
     let activeCells = new Set();
     const boardEl = document.getElementById('board');
+    let flipTimer = null;
+    let currentLang = 'ko';
+    const FADE_MS = 500;
+
+    function stopFlip() { clearTimeout(flipTimer); flipTimer = null; }
+
+    function startFlip() {
+      stopFlip();
+      if (!board?.flipEnabled || !board.flipIntervalMs) return;
+      const hasEn = board.cells.some(c => c.titleEn);
+      if (!hasEn) return;
+      const interval = board.flipIntervalMs;
+      function cycle() {
+        boardEl.style.opacity = '0';
+        flipTimer = setTimeout(() => {
+          currentLang = currentLang === 'ko' ? 'en' : 'ko';
+          document.querySelectorAll('.cell-label').forEach(el => {
+            el.textContent = (currentLang === 'en' && el.dataset.en) ? el.dataset.en : (el.dataset.ko || '');
+          });
+          boardEl.style.opacity = '1';
+          flipTimer = setTimeout(cycle, interval);
+        }, FADE_MS);
+      }
+      flipTimer = setTimeout(cycle, interval);
+    }
 
     function esc(s) {
       return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
@@ -153,14 +179,21 @@ const _sc=parseFloat(new URLSearchParams(location.search).get('scale')||'1');if(
             const imgUrl = cell.giftImageUrl || '';
             const imgSize = imgPx;
             const fontSize = cell.fontSize || 13;
+            const labelStyle = `position:absolute;bottom:${textImgGap}px;left:0;right:0;font-size:${fontSize}px;color:${esc(cell.textColor||'#fff')};${textEffect}`;
+            const koTitle = esc(cell.title||'');
+            const enTitle = esc(cell.titleEn||'');
+            const labelHtml = `<span class="cell-label" data-ko="${koTitle}" data-en="${enTitle}" style="${labelStyle}">${koTitle}</span>`;
             div.innerHTML = imgUrl
-              ? `<div class="cell-img-wrap"><img class="cell-img" src="${esc(imgUrl)}" width="${imgSize}" height="${imgSize}" /></div>
-                 <span class="cell-label" style="position:absolute;bottom:${textImgGap}px;left:0;right:0;font-size:${fontSize}px;color:${esc(cell.textColor||'#fff')};${textEffect}">${esc(cell.title||'')}</span>`
-              : `<span class="cell-label" style="position:absolute;bottom:${textImgGap}px;left:0;right:0;font-size:${fontSize}px;color:${esc(cell.textColor||'#fff')};${textEffect}">${esc(cell.title||'')}</span>`;
+              ? `<div class="cell-img-wrap"><img class="cell-img" src="${esc(imgUrl)}" width="${imgSize}" height="${imgSize}" /></div>${labelHtml}`
+              : labelHtml;
           }
-          boardEl.appendChild(div);
+              boardEl.appendChild(div);
         }
       }
+      // 렌더 후 한국어로 초기화 → flip 재시작
+      currentLang = 'ko';
+      boardEl.style.opacity = '1';
+      startFlip();
     }
 
     function activateGift(giftId) {
@@ -171,7 +204,9 @@ const _sc=parseFloat(new URLSearchParams(location.search).get('scale')||'1');if(
 
     function handleMsg(msg) {
       if (msg.type === 'menu_board_sync' && msg.payload) {
-        board = msg.payload; renderBoard();
+        board = msg.payload; stopFlip(); renderBoard();
+      } else if (msg.type === 'menu_board_grayscale') {
+        document.getElementById('board').style.filter = msg.grayscale ? 'grayscale(1)' : '';
       } else if (msg.type === 'gift' && msg.payload) {
         const giftId = msg.payload.giftId;
         if (giftId != null && board?.cells?.some(c => c.giftId === giftId)) activateGift(giftId);

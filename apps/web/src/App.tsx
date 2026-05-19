@@ -1013,8 +1013,8 @@ function Download(): React.ReactElement {
               </div>
               <div className="download-meta">
                 <span>버전 <b>v{version}</b></span>
-                <span>업데이트 <b>2026.05.12</b></span>
-                <span>크기 <b>92 MB</b></span>
+                <span>업데이트 <b>2026.05.19</b></span>
+                <span>크기 <b>168 MB</b></span>
                 <span>지원 OS <b>Windows · macOS</b></span>
               </div>
             </div>

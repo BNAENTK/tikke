@@ -709,6 +709,7 @@ function MenuBoardTab(): React.ReactElement {
   const [overlayUrl, setOverlayUrl] = useState("");
   const [copyStatus, setCopyStatus] = useState<"idle" | "copied">("idle");
   const [syncStatus, setSyncStatus] = useState<"idle" | "syncing" | "synced">("idle");
+  const [grayscale, setGrayscale] = useState(false);
   const [importStatus, setImportStatus] = useState<"idle" | "ok" | "err">("idle");
   const [downloading, setDownloading] = useState(false);
   const syncTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -1094,8 +1095,6 @@ function MenuBoardTab(): React.ReactElement {
               <input type="color" value={bulkBgColor === "transparent" ? "#000000" : bulkBgColor}
                 onChange={(e) => { setBulkBgColor(e.target.value); applyColorToAll(board.id, "backgroundColor", e.target.value); }}
                 style={{ width: 30, height: 24, borderRadius: 4, border: "1px solid var(--border)", cursor: "pointer", background: "transparent" }} />
-              <button onClick={() => applyColorToAll(board.id, "backgroundColor", bulkBgColor)}
-                style={{ padding: "3px 9px", fontSize: 11, fontWeight: 700, borderRadius: 4, cursor: "pointer", background: "rgba(0,242,234,0.1)", border: "1px solid rgba(0,242,234,0.3)", color: "var(--primary)" }}>적용</button>
               <button onClick={() => { setBulkBgColor("transparent"); applyColorToAll(board.id, "backgroundColor", "transparent"); }}
                 style={{ padding: "3px 9px", fontSize: 11, fontWeight: 700, borderRadius: 4, cursor: "pointer", background: bulkBgColor === "transparent" ? "rgba(167,139,250,0.2)" : "rgba(167,139,250,0.08)", border: `1px solid ${bulkBgColor === "transparent" ? "rgba(167,139,250,0.6)" : "rgba(167,139,250,0.3)"}`, color: "#A78BFA" }}>투명</button>
             </div>
@@ -1104,8 +1103,6 @@ function MenuBoardTab(): React.ReactElement {
               <input type="color" value={bulkTextColor}
                 onChange={(e) => { setBulkTextColor(e.target.value); applyColorToAll(board.id, "textColor", e.target.value); }}
                 style={{ width: 30, height: 24, borderRadius: 4, border: "1px solid var(--border)", cursor: "pointer", background: "transparent" }} />
-              <button onClick={() => applyColorToAll(board.id, "textColor", bulkTextColor)}
-                style={{ padding: "3px 9px", fontSize: 11, fontWeight: 700, borderRadius: 4, cursor: "pointer", background: "rgba(0,242,234,0.1)", border: "1px solid rgba(0,242,234,0.3)", color: "var(--primary)" }}>적용</button>
             </div>
             <div style={{ display: "flex", alignItems: "center", gap: 5 }}>
               <span style={{ fontSize: 11, color: "var(--text-muted)" }}>폰트 크기</span>
@@ -1113,8 +1110,6 @@ function MenuBoardTab(): React.ReactElement {
                 onChange={(e) => { setBulkFontSize(Number(e.target.value)); applyFontSizeToAll(board.id, Number(e.target.value)); }}
                 style={{ width: 70, accentColor: "var(--primary)" }} />
               <span style={{ fontSize: 11, color: "var(--text-dim)", minWidth: 28 }}>{bulkFontSize}px</span>
-              <button onClick={() => applyFontSizeToAll(board.id, bulkFontSize)}
-                style={{ padding: "3px 9px", fontSize: 11, fontWeight: 700, borderRadius: 4, cursor: "pointer", background: "rgba(0,242,234,0.1)", border: "1px solid rgba(0,242,234,0.3)", color: "var(--primary)" }}>적용</button>
             </div>
             <div style={{ display: "flex", alignItems: "center", gap: 5 }}>
               <span style={{ fontSize: 11, color: "var(--text-muted)" }}>두께</span>
@@ -1129,13 +1124,22 @@ function MenuBoardTab(): React.ReactElement {
                 }}
                 style={{ width: 70, accentColor: "var(--primary)" }} />
               <span style={{ fontSize: 11, color: "var(--text-dim)", minWidth: 28 }}>{bulkThickness}</span>
-              <button onClick={() => {
-                const fw = Math.min(900, bulkThickness * 100);
-                const sw = Math.max(0, bulkThickness - 9);
-                applyFontWeightToAll(board.id, fw);
-                updateBoard({ ...board, strokeWidth: sw });
-              }} style={{ padding: "3px 9px", fontSize: 11, fontWeight: 700, borderRadius: 4, cursor: "pointer", background: "rgba(0,242,234,0.1)", border: "1px solid rgba(0,242,234,0.3)", color: "var(--primary)" }}>적용</button>
             </div>
+            <button
+              onClick={() => {
+                const next = !grayscale;
+                setGrayscale(next);
+                const tikke = (window as unknown as TikkeWindow).tikke;
+                void tikke?.overlay?.send({ type: "menu_board_grayscale", grayscale: next });
+              }}
+              style={{
+                padding: "3px 10px", fontSize: 11, fontWeight: 700, borderRadius: 4, cursor: "pointer",
+                background: grayscale ? "rgba(255,255,255,0.12)" : "rgba(255,255,255,0.05)",
+                border: `1px solid ${grayscale ? "rgba(255,255,255,0.35)" : "rgba(255,255,255,0.12)"}`,
+                color: grayscale ? "#fff" : "var(--text-muted)",
+                whiteSpace: "nowrap" as const,
+              }}
+            >{grayscale ? "🎨 컬러" : "⬛ 흑백"}</button>
           </div>
 
           {/* 텍스트 스타일 — 외곽선·그림자 */}
@@ -1162,12 +1166,47 @@ function MenuBoardTab(): React.ReactElement {
             </div>
           </div>
 
+          {/* 한/영 뒤집기 설정 */}
+          <div style={{ padding: "8px 10px", background: "rgba(255,255,255,0.03)", borderRadius: 8, border: "1px solid var(--border)", display: "flex", flexDirection: "column", gap: 8 }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+              <span style={{ fontSize: 11, fontWeight: 700, color: "var(--text-muted)", flex: 1 }}>🔄 한/영 뒤집기</span>
+              <button
+                onClick={() => updateBoard({ ...board, flipEnabled: !board.flipEnabled })}
+                style={{
+                  padding: "3px 12px", fontSize: 11, fontWeight: 700, borderRadius: 4, cursor: "pointer",
+                  background: board.flipEnabled ? "rgba(0,229,255,0.15)" : "rgba(255,255,255,0.05)",
+                  border: `1px solid ${board.flipEnabled ? "rgba(0,229,255,0.4)" : "rgba(255,255,255,0.12)"}`,
+                  color: board.flipEnabled ? "var(--primary)" : "var(--text-muted)",
+                }}
+              >{board.flipEnabled ? "ON" : "OFF"}</button>
+            </div>
+            {board.flipEnabled && (
+              <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                <span style={{ fontSize: 11, color: "var(--text-muted)", minWidth: 60 }}>표시 시간</span>
+                <input type="range" min={1000} max={30000} step={500}
+                  value={board.flipIntervalMs ?? 5000}
+                  onChange={(e) => updateBoard({ ...board, flipIntervalMs: Number(e.target.value) })}
+                  style={{ flex: 1, accentColor: "var(--primary)", height: 3 }} />
+                <span style={{ fontSize: 11, color: "var(--text-dim)", minWidth: 40 }}>
+                  {((board.flipIntervalMs ?? 5000) / 1000).toFixed(1)}s
+                </span>
+              </div>
+            )}
+            {board.flipEnabled && (
+              <span style={{ fontSize: 10, color: "var(--text-dim)" }}>
+                셀 편집에서 영어 제목(EN) 입력 → 오버레이가 한/영을 페이드로 전환
+              </span>
+            )}
+          </div>
+
           {/* 오버레이 미리보기 */}
           <div ref={previewRef} style={{
             width: "100%", overflow: "hidden",
             background: "rgba(0,0,0,0.45)", borderRadius: 10,
             border: "1px solid var(--border)", padding: "16px",
             minHeight: 220,
+            filter: grayscale ? "grayscale(1)" : undefined,
+            transition: "filter 0.3s ease",
           }}>
           <div style={{
             display: "flex",
@@ -1304,11 +1343,21 @@ function MenuBoardTab(): React.ReactElement {
             </div>
 
             <div>
-              <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>제목 (Enter로 줄바꿈)</div>
+              <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>제목 KO (Enter로 줄바꿈)</div>
               <textarea
                 value={editCell.title}
                 onChange={(e) => setEditCell({ ...editCell, title: e.target.value })}
                 rows={2}
+                style={{ ...inputStyle, width: "100%", resize: "none", lineHeight: 1.5 }}
+              />
+            </div>
+            <div>
+              <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>제목 EN <span style={{ color: "var(--text-dim)" }}>(뒤집기 영어 버전)</span></div>
+              <textarea
+                value={editCell.titleEn ?? ""}
+                onChange={(e) => setEditCell({ ...editCell, titleEn: e.target.value })}
+                rows={2}
+                placeholder="English title"
                 style={{ ...inputStyle, width: "100%", resize: "none", lineHeight: 1.5 }}
               />
             </div>
