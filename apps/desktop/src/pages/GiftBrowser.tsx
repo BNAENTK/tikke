@@ -467,15 +467,15 @@ function GiftSoundTab(): React.ReactElement {
           <button
             onClick={() => { setShowForm((v) => !v); setError(null); }}
             style={{ padding: "6px 12px", fontSize: 12, fontWeight: 700, borderRadius: 6, cursor: "pointer", background: "rgba(0,242,234,0.1)", border: "1px solid rgba(0,242,234,0.3)", color: "var(--primary)" }}
-          >+ 매핑 추가</button>
+          >+ 선물 추가</button>
         </div>
       </div>
 
       <div style={{ flex: 1, overflowY: "auto", padding: 14, display: "flex", flexDirection: "column", gap: 8 }}>
-        {/* 매핑 추가 폼 */}
+        {/* 선물 추가 폼 */}
         {showForm && (
           <div style={{ padding: 14, background: "rgba(0,242,234,0.04)", border: "1px solid rgba(0,242,234,0.2)", borderRadius: 8, display: "flex", flexDirection: "column", gap: 10 }}>
-            <div style={{ fontSize: 12, fontWeight: 700, color: "var(--primary)" }}>선물 → 사운드 매핑 추가</div>
+            <div style={{ fontSize: 12, fontWeight: 700, color: "var(--primary)" }}>선물 → 사운드 추가</div>
 
             {error && <div style={{ fontSize: 11, color: "var(--secondary)", padding: "4px 8px", background: "rgba(255,0,80,0.08)", borderRadius: 5 }}>{error}</div>}
 
