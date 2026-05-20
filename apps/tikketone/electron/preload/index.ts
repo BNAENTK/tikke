@@ -1,6 +1,17 @@
 // Tikketone 프리로드 — 렌더러에 안전한 API 노출
 import { contextBridge, ipcRenderer } from "electron";
 
+type Handler = (data: unknown) => void;
+const handlers = new Map<string, Handler[]>();
+ipcRenderer.on("tt:model:installLog", (_e, data) => handlers.get("tt:model:installLog")?.forEach((h) => h(data)));
+ipcRenderer.on("tt:model:downloadProgress", (_e, data) => handlers.get("tt:model:downloadProgress")?.forEach((h) => h(data)));
+
+function on(channel: string, handler: Handler): () => void {
+  if (!handlers.has(channel)) handlers.set(channel, []);
+  handlers.get(channel)!.push(handler);
+  return () => { const arr = handlers.get(channel); if (arr) { const i = arr.indexOf(handler); if (i >= 0) arr.splice(i, 1); } };
+}
+
 contextBridge.exposeInMainWorld("tikketone", {
   app: {
     version: () => ipcRenderer.invoke("tt:app:version"),
@@ -25,6 +36,19 @@ contextBridge.exposeInMainWorld("tikketone", {
   settings: {
     get: (key: string) => ipcRenderer.invoke("tt:settings:get", key),
     set: (key: string, value: unknown) => ipcRenderer.invoke("tt:settings:set", key, value),
+  },
+  model: {
+    pythonStatus: () => ipcRenderer.invoke("tt:model:pythonStatus"),
+    info: (engine: "qwen3" | "fish") => ipcRenderer.invoke("tt:model:info", engine),
+    installPackages: (engine: "qwen3" | "fish") => ipcRenderer.invoke("tt:model:installPackages", engine),
+    download: (engine: "qwen3" | "fish") => ipcRenderer.invoke("tt:model:download", engine),
+    onInstallLog: (handler: (line: string) => void) => on("tt:model:installLog", handler as Handler),
+    onDownloadProgress: (handler: (data: { pct: number; msg: string }) => void) => on("tt:model:downloadProgress", handler as Handler),
+  },
+  auth: {
+    signIn: () => ipcRenderer.invoke("tt:auth:signIn"),
+    signOut: () => ipcRenderer.invoke("tt:auth:signOut"),
+    getUser: () => ipcRenderer.invoke("tt:auth:getUser"),
   },
   cloud: {
     login: (userId: string) => ipcRenderer.invoke("tt:cloud:login", userId),

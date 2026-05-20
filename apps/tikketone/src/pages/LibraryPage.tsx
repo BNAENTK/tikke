@@ -82,14 +82,18 @@ export function LibraryPage(): React.ReactElement {
   }
 
   async function handleCloudLogin() {
-    const id = prompt("tikke.kr에서 로그인한 Google 계정 ID를 입력하세요:\n(tikke.kr/voice-clone 페이지 URL에서 user_id 파라미터)");
-    if (!id?.trim()) return;
     const tt = (window as unknown as TikketoneWindow).tikketone;
     if (!tt) return;
-    await tt.settings?.set("cloudUserId", id.trim());
-    setUserId(id.trim());
-    await tt.cloud?.login(id.trim());
-    loadCloudVoices(id.trim());
+    // 이미 로그인된 경우 확인
+    const user = await (tt as unknown as { auth?: { getUser: () => Promise<{ id: string; email: string } | null> } }).auth?.getUser();
+    if (user) {
+      setUserId(user.id);
+      await tt.cloud?.login(user.id);
+      loadCloudVoices(user.id);
+    } else {
+      alert("설정 탭에서 먼저 Google 로그인을 완료하세요.");
+      appState.setPage("settings");
+    }
   }
 
   async function handleDownload(voice: CloudVoice) {

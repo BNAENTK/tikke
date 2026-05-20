@@ -3,6 +3,8 @@ import { ipcMain, app, BrowserWindow } from "electron";
 import { EngineManager } from "../services/engine-manager";
 import { VoiceStore } from "../services/voice-store";
 import { setCloudUser, startCloudSync } from "../services/cloud-sync";
+import { signInWithGoogle, signOut, getCurrentUser, tryAutoLogin } from "../services/auth";
+import { checkPython, installPythonPackages, getModelInfo, downloadModel } from "../services/model-manager";
 
 const voiceStore = new VoiceStore();
 
@@ -20,12 +22,51 @@ export function registerIpcHandlers(engineManager: EngineManager): void {
     if (win?.isMaximized()) win.unmaximize(); else win?.maximize();
   });
 
+  // ── 모델/Python ──────────────────────────────────────────────────────────────
+  ipcMain.handle("tt:model:pythonStatus", () => checkPython());
+  ipcMain.handle("tt:model:info", (_e, engine: "qwen3" | "fish") => getModelInfo(engine));
+  ipcMain.handle("tt:model:installPackages", (e, engine: "qwen3" | "fish") => {
+    const sender = e.sender;
+    return installPythonPackages(engine, (line) => {
+      sender.send("tt:model:installLog", line);
+    });
+  });
+  ipcMain.handle("tt:model:download", (e, engine: "qwen3" | "fish") => {
+    const sender = e.sender;
+    return downloadModel(engine, (pct, msg) => {
+      sender.send("tt:model:downloadProgress", { pct, msg });
+    });
+  });
+
   // ── 엔진 ────────────────────────────────────────────────────────────────────
   ipcMain.handle("tt:engine:status", () => engineManager.getStatus());
   ipcMain.handle("tt:engine:initialize", async (_e, engineType: "qwen3" | "fish") => {
     return engineManager.initialize(engineType);
   });
   ipcMain.handle("tt:engine:getGpuInfo", () => engineManager.getGpuInfo());
+
+  // ── 인증 ─────────────────────────────────────────────────────────────────────
+  ipcMain.handle("tt:auth:signIn", async (e) => {
+    const win = BrowserWindow.fromWebContents(e.sender);
+    const result = await signInWithGoogle(win);
+    if (result.user) {
+      setCloudUser(result.user.id);
+      startCloudSync();
+    }
+    return result;
+  });
+
+  ipcMain.handle("tt:auth:signOut", async () => {
+    await signOut();
+    return { ok: true };
+  });
+
+  ipcMain.handle("tt:auth:getUser", async () => {
+    let user = getCurrentUser();
+    if (!user) user = await tryAutoLogin();
+    if (user) { setCloudUser(user.id); startCloudSync(); }
+    return user;
+  });
 
   // ── 클라우드 ─────────────────────────────────────────────────────────────────
   ipcMain.handle("tt:cloud:login", (_e, userId: string) => {
