@@ -1,6 +1,8 @@
 import { WebcastPushConnection } from "tiktok-live-connector";
 import type { TikkeEvent } from "@tikke/shared";
 import { normalizeEvent } from "./tiklive-normalizer";
+import { collectUser, resetSession } from "./league-collector";
+import { startSession, endSession, recordGift, recordLike, recordViewers } from "./session-tracker";
 
 function mapTikLiveError(msg: string): string {
   if (msg.includes("Missing cursor")) return "현재 라이브 중인 방송이 없습니다. 라이브 중인 아이디를 입력하세요.";
@@ -107,12 +109,31 @@ class TikLiveService {
         } catch (err) {
           console.error(`[tiklive] normalize error (${eventType}):`, err);
         }
+        // 이벤트 데이터 수집
+        if (eventType === "gift") {
+          const d = data as { uniqueId?: string; userId?: string; nickname?: string; giftId?: number; giftName?: string; repeatCount?: number; diamondCount?: number; isStreakEnd?: boolean };
+          if (d?.uniqueId) void collectUser(d.uniqueId, d.userId, d.nickname);
+          if (d?.uniqueId && d.isStreakEnd !== false) {
+            recordGift(d.uniqueId ?? "", d.nickname ?? "", d.giftId ?? 0, d.giftName ?? "", d.repeatCount ?? 1, d.diamondCount ?? 0);
+          }
+        } else if (eventType === "like") {
+          const d = data as { uniqueId?: string; userId?: string; nickname?: string; likeCount?: number };
+          if (d?.uniqueId) void collectUser(d.uniqueId, d.userId, d.nickname);
+          recordLike(d.likeCount ?? 1);
+        } else if (eventType === "chat") {
+          const d = data as { uniqueId?: string; userId?: string; nickname?: string };
+          if (d?.uniqueId) void collectUser(d.uniqueId, d.userId, d.nickname);
+        } else if (eventType === "roomUser") {
+          const d = data as { viewerCount?: number };
+          if (d?.viewerCount) recordViewers(d.viewerCount);
+        }
       });
     }
 
     this.connection.on("disconnected", () => {
       this.connectedUsername = null;
       this.setStatus("disconnected");
+      void endSession();
     });
 
     this.connection.on("error", (err: Error) => {
@@ -124,6 +145,10 @@ class TikLiveService {
       await this.connection.connect();
       this.setStatus("connected");
       void this.fetchAndEmitGiftImages();
+      // 스트리머 리그 데이터 수집 + 세션 시작
+      resetSession();
+      void collectUser(clean);
+      void startSession(clean);
     } catch (err) {
       this.connection = null;
       this.connectedUsername = null;
@@ -168,6 +193,7 @@ class TikLiveService {
     this.connection = null;
     this.connectedUsername = null;
     this.setStatus("idle");
+    void endSession();
   }
 }
 

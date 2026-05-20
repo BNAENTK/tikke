@@ -3,6 +3,7 @@ import React from "react";
 import { useHasLockAccess } from "../hooks/useAccessTier";
 
 export type SidebarPage =
+  | "broadcasthistory"
   | "dashboard"
   | "connection"
   | "eventlog"
@@ -74,6 +75,12 @@ const NAV_SECTIONS: NavSection[] = [
       { id: "commands", label: "명령어", icon: "⌨️" },
     ],
   },
+  ...(import.meta.env.DEV ? [{
+    title: "개발자",
+    items: [
+      { id: "broadcasthistory" as SidebarPage, label: "방송 기록", icon: "📈" },
+    ],
+  }] : []),
   {
     title: "시스템",
     items: [

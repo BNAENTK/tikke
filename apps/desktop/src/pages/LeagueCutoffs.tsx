@@ -1,4 +1,4 @@
-// TikTok LIVE 리그 조각컷 — tikdo.kr API 실시간 조회
+// TikTok LIVE 리그 조각컷 — 실시간 조회
 import React, { useState, useEffect, useCallback } from "react";
 
 interface CutoffEntry {
@@ -221,6 +221,7 @@ export function LeagueCutoffs(): React.ReactElement {
   const [myClassType, setMyClassType] = useState<number | null>(null);
   const [connectedUsername, setConnectedUsername] = useState<string | null>(null);
   const retryTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+  const dataRef = React.useRef<CutoffResponse | null>(null);
 
   const fetchData = useCallback(async (isRetry = false): Promise<void> => {
     const tikke = (window as unknown as TikkeWindow).tikke;
@@ -231,7 +232,7 @@ export function LeagueCutoffs(): React.ReactElement {
       const result = await tikke.league.cutoffs();
       if (result.error) {
         const is403 = result.error.includes("403") || result.error.includes("Access denied");
-        if (is403 && data) {
+        if (is403 && dataRef.current) {
           setTempWarn("일시적 접근 제한 (자동 재시도 중...)");
           if (!isRetry) {
             retryTimerRef.current = setTimeout(() => void fetchData(true), 60_000);
@@ -241,17 +242,19 @@ export function LeagueCutoffs(): React.ReactElement {
         }
         return;
       }
-      setData(result.data as CutoffResponse);
+      const parsed = result.data as CutoffResponse;
+      dataRef.current = parsed;
+      setData(parsed);
       setLastUpdated(new Date());
       setError(null);
       setTempWarn(null);
     } catch (e) {
-      if (data) { setTempWarn("일시적 오류 — 다음 갱신 시 재시도"); }
+      if (dataRef.current) { setTempWarn("일시적 오류 — 다음 갱신 시 재시도"); }
       else { setError(String(e)); }
     } finally {
       setLoading(false);
     }
-  }, [data]);
+  }, []); // data 의존성 제거 → 5분 interval만 동작
 
   useEffect(() => {
     void fetchData();
@@ -260,7 +263,7 @@ export function LeagueCutoffs(): React.ReactElement {
       clearInterval(t);
       if (retryTimerRef.current) clearTimeout(retryTimerRef.current);
     };
-  }, [fetchData]);
+  }, []); // 마운트 1회만 실행, fetchData는 stable ref
 
   useEffect(() => {
     const tikke = (window as unknown as TikkeWindow).tikke;

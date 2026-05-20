@@ -735,113 +735,85 @@ export function registerIpcHandlers(
     }
   });
 
-  // ── League Cutoffs (stealth Chrome 재사용) ───────────────────────────────
-  let _leagueBrowser: import("puppeteer-core").Browser | null = null;
-  let _leagueBrowserInitializing = false;
-
-  // URL은 런타임에 조합 — 번들 정적 분석으로 평문 노출 방지
-  function _lcUrl(): string {
-    const parts = ["htt", "ps://", atob("dGlrZG8ua3I="), "/league/cutoffs"];
-    return parts.join("");
-  }
-  function _lcApi(): string {
-    const h = atob("dGlrZG8ua3I=");
-    return `https://${h}/api/league/cutoffs/compare?leagues=2000,1900,1800,1500,1400,1300,1200,1100,1000,900,800,700,600,500,400,300,200,100`;
-  }
-
-  async function getLeagueBrowser(): Promise<import("puppeteer-core").Browser> {
-    if (_leagueBrowser) {
-      try { await _leagueBrowser.version(); return _leagueBrowser; } catch { _leagueBrowser = null; }
-    }
-    if (_leagueBrowserInitializing) {
-      await new Promise<void>((r) => setTimeout(r, 3_000));
-      if (_leagueBrowser) return _leagueBrowser;
-    }
-    _leagueBrowserInitializing = true;
-    try {
-      const CHROME_PATHS = [
-        "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
-        "C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe",
-        "C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe",
-      ];
-      const { existsSync, copyFileSync, mkdirSync } = await import("fs");
-      const { join } = await import("path");
-
-      const chromePath = CHROME_PATHS.find((p) => existsSync(p));
-      if (!chromePath) throw new Error("Chrome/Edge 설치 경로를 찾을 수 없습니다");
-
-      // Task Manager에서 chrome.exe로 보이지 않도록 앱 캐시 디렉토리에 다른 이름으로 복사
-      const cacheDir = join(app.getPath("userData"), "rc");
-      mkdirSync(cacheDir, { recursive: true });
-      const maskedExe = join(cacheDir, "tikke-rc.exe");
-      if (!existsSync(maskedExe)) {
-        copyFileSync(chromePath, maskedExe);
-      }
-
-      const puppeteerExtra = await import("puppeteer-extra");
-      const StealthPlugin = (await import("puppeteer-extra-plugin-stealth")).default;
-      puppeteerExtra.default.use(StealthPlugin());
-
-      _leagueBrowser = await puppeteerExtra.default.launch({
-        executablePath: maskedExe,
-        headless: true,
-        args: ["--no-sandbox", "--disable-setuid-sandbox"],
-      } as Parameters<typeof puppeteerExtra.default.launch>[0]) as unknown as import("puppeteer-core").Browser;
-
-      // 앱 종료 시 브라우저 정리
-      app.once("before-quit", () => { void _leagueBrowser?.close(); _leagueBrowser = null; });
-      return _leagueBrowser;
-    } finally {
-      _leagueBrowserInitializing = false;
-    }
-  }
-
+  // ── League Cutoffs ────────────────────────────────────────────────────────
   ipcMain.handle("tikke:league:cutoffs", async () => {
-    const API_FRAGMENT = "/api/league/cutoffs/compare";
+    // 리그 조각컷 데이터 — Supabase 직접 쿼리
+    const sbUrl = atob("aHR0cHM6Ly94c2FidGdza2V5a3Bpb2prZGRxbC5zdXBhYmFzZS5jbw==");
+    const sbKey = atob("ZXlKaGJHY2lPaUpJVXpJMU5pSXNJblI1Y0NJNklrcFhWQ0o5LmV5SnBjM01pT2lKemRYQmhZbUZ6WlNJc0luSmxaaUk2SW5oellXSjBaM05yWlhscmNHbHZhbXRrWkhGc0lpd2ljbTlzWlNJNkltRnViMjRpTENKcFlYUWlPakUzTlRneE9UTTVNellzSW1WNGNDSTZNakEzTXpjMk9Ua3pObjAuT0w2TXpSWTVjbjRzN3gtSENXT0RvcTQ2ZFd5WVp1eUxIR1JfRjhVZXhCRQ==");
+
     try {
-      const browser = await getLeagueBrowser();
-      const page = await browser.newPage();
+      const headers = { "apikey": sbKey, "Authorization": `Bearer ${sbKey}` };
+      const today = new Date().toISOString().slice(0, 10);
+      const yesterday = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
 
-      try {
-        const dataPromise = new Promise<unknown>((resolve, reject) => {
-          const timer = setTimeout(() => reject(new Error("timeout 20s")), 20_000);
-          page.on("response", async (response) => {
-            if (!response.url().includes(API_FRAGMENT)) return;
-            if (!response.ok()) {
-              clearTimeout(timer);
-              reject(new Error(`upstream ${response.status()}`));
-              return;
-            }
-            try {
-              const json = await response.json() as unknown;
-              clearTimeout(timer);
-              resolve(json);
-            } catch (e) { clearTimeout(timer); reject(e); }
-          });
-        });
+      type Row = { class_type: number; percentile: number; cutoff_score: number; league_tier_id: string; created_at: string };
 
-        await page.goto(_lcUrl(), { waitUntil: "networkidle2", timeout: 20_000 });
-        const data = await dataPromise;
-        return { data };
-      } finally {
-        await page.close();
+      // 오늘 전체 + 어제 최종 + 어제 intraday 병렬 조회
+      const [todayRes, yesterdayRes, samTimeRes] = await Promise.all([
+        // 오늘: 각 class_type별 최신값 확보를 위해 충분히 많이 조회
+        browserFetch(`${sbUrl}/rest/v1/league_cutoffs?league_date=eq.${today}&order=id.desc&limit=500`, { headers }),
+        browserFetch(`${sbUrl}/rest/v1/league_cutoffs?league_date=eq.${yesterday}&history_yn=eq.Y`, { headers }),
+        browserFetch(`${sbUrl}/rest/v1/league_cutoffs?league_date=eq.${yesterday}&history_yn=is.null&order=created_at.desc&limit=200`, { headers }),
+      ]);
+
+      if (!todayRes.ok) return { error: `Supabase ${todayRes.status}` };
+      const allTodayRows = (await todayRes.json()) as Row[];
+      if (allTodayRows.length === 0) return { error: "오늘 데이터 없음" };
+
+      // class_type + percentile 조합별 최신(id 기준) 1개만 선택
+      const latestByKey = new Map<string, Row>();
+      for (const r of allTodayRows) {
+        const k = `${r.class_type}_${r.percentile}`;
+        if (!latestByKey.has(k)) latestByKey.set(k, r); // id.desc 정렬이므로 첫 번째 = 최신
       }
+      const todayRows = Array.from(latestByKey.values());
+      const yestRows = (await yesterdayRes.json()) as Row[];
+      const samTimeRows = (await samTimeRes.json()) as Row[];
+
+      // 어제 동시간 = 현재 시각(UTC)에 가장 가까운 타임스탬프 그룹
+      const nowSec = new Date().getUTCHours() * 3600 + new Date().getUTCMinutes() * 60;
+      const stGroups = [...new Set(samTimeRows.map((r) => r.created_at))];
+      const closestTs = stGroups.reduce((best, ts) => {
+        const t = new Date(ts);
+        const sec = t.getUTCHours() * 3600 + t.getUTCMinutes() * 60;
+        const prev = new Date(best);
+        const prevSec = prev.getUTCHours() * 3600 + prev.getUTCMinutes() * 60;
+        return Math.abs(sec - nowSec) < Math.abs(prevSec - nowSec) ? ts : best;
+      }, stGroups[0] ?? "");
+      const samTimeFiltered = samTimeRows.filter((r) => r.created_at === closestTs);
+
+      // Record<classType, {today, yesterday, yesterdaySameTime}> 변환
+      const toEntry = (r: Row) => ({ class_type: r.class_type, percentile: r.percentile, cutoff_score: r.cutoff_score, league_tier_id: r.league_tier_id });
+      const result: Record<string, { today: ReturnType<typeof toEntry>[]; yesterday: ReturnType<typeof toEntry>[]; yesterdaySameTime: ReturnType<typeof toEntry>[] }> = {};
+
+      const classTypes = [...new Set([...todayRows, ...yestRows].map((r) => r.class_type))];
+      for (const ct of classTypes) {
+        result[String(ct)] = {
+          today: todayRows.filter((r) => r.class_type === ct).map(toEntry),
+          yesterday: yestRows.filter((r) => r.class_type === ct).map(toEntry),
+          yesterdaySameTime: samTimeFiltered.filter((r) => r.class_type === ct).map(toEntry),
+        };
+      }
+
+      return { data: result };
     } catch (err) {
-      // 브라우저 오류 시 다음 호출에서 재생성
-      if (_leagueBrowser) { try { await _leagueBrowser.close(); } catch { /* ignore */ } _leagueBrowser = null; }
       return { error: err instanceof Error ? err.message : String(err) };
     }
   });
 
-  // 연결 계정의 리그 tier 조회 — tikdo.kr user API
+  // 연결 계정의 리그 tier 조회 — Supabase tiktok_users 테이블
   ipcMain.handle("tikke:league:userTier", async (_e: IpcMainInvokeEvent, username: unknown) => {
     if (!username || typeof username !== "string") return { error: "username 없음" };
-    const url = `https://tikdo.kr/api/user/info?username=${encodeURIComponent(username)}`;
+    const sbUrl = atob("aHR0cHM6Ly94c2FidGdza2V5a3Bpb2prZGRxbC5zdXBhYmFzZS5jbw==");
+    const sbKey = atob("ZXlKaGJHY2lPaUpJVXpJMU5pSXNJblI1Y0NJNklrcFhWQ0o5LmV5SnBjM01pT2lKemRYQmhZbUZ6WlNJc0luSmxaaUk2SW5oellXSjBaM05yWlhscmNHbHZhbXRrWkhGc0lpd2ljbTlzWlNJNkltRnViMjRpTENKcFlYUWlPakUzTlRneE9UTTVNellzSW1WNGNDSTZNakEzTXpjMk9Ua3pObjAuT0w2TXpSWTVjbjRzN3gtSENXT0RvcTQ2ZFd5WVp1eUxIR1JfRjhVZXhCRQ==");
     try {
-      const res = await browserFetch(url);
+      const res = await browserFetch(
+        `${sbUrl}/rest/v1/tiktok_users?unique_id=eq.${encodeURIComponent(username)}&order=league_date.desc&limit=1`,
+        { headers: { "apikey": sbKey, "Authorization": `Bearer ${sbKey}` } }
+      );
       if (!res.ok) return { error: `HTTP ${res.status}` };
-      const data = await res.json() as { class_type?: number; league_tier_id?: string; classType?: number; [k: string]: unknown };
-      const classType = data.class_type ?? data.classType ?? null;
+      const rows = await res.json() as { class_type?: number }[];
+      const classType = rows[0]?.class_type ?? null;
       return { classType };
     } catch (err) {
       return { error: err instanceof Error ? err.message : String(err) };
