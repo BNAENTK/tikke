@@ -160,6 +160,7 @@ function setupEventPipeline(): void {
       name,
       coins,
       giftName: String(ev["giftName"] || ""),
+      giftPictureUrl: String(ev["giftPictureUrl"] || ""),
     };
     overlayServer.broadcast(topGiftMsg as unknown as import("../services/overlay-server").OverlayMessage);
     void cloudOverlayService.broadcastMessage(topGiftMsg as unknown as import("../services/overlay-server").OverlayMessage);
@@ -167,6 +168,7 @@ function setupEventPipeline(): void {
 
   // 9. TikTok 선물 이미지 맵 → 렌더러 전송
   tikLiveService.onGiftImages((map) => {
+    tikLiveService.updateGiftImageCache(map);
     mainWindow?.webContents.send("tikke:live:giftImages", map);
   });
 }

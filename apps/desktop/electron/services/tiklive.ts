@@ -39,9 +39,14 @@ class TikLiveService {
   private giftImagesHandlers: GiftImagesHandler[] = [];
   private currentStatus: TikLiveStatus = "idle";
   private connectedUsername: string | null = null;
+  private giftImageCache: Record<number, string> = {};
 
   getStatus(): TikLiveStatus {
     return this.currentStatus;
+  }
+
+  updateGiftImageCache(map: Record<number, string>): void {
+    this.giftImageCache = { ...this.giftImageCache, ...map };
   }
 
   getUsername(): string | null {
@@ -105,7 +110,16 @@ class TikLiveService {
       this.connection.on(eventType, (data: unknown) => {
         try {
           const event = normalizeEvent(eventType, data);
-          if (event) this.emitEvent(event);
+          if (event) {
+            // gift 이벤트: 선물 브라우저 이미지 캐시로 URL 보완
+            if (event.type === "gift") {
+              const giftEv = event as typeof event & { giftId?: number; giftPictureUrl?: string };
+              if ((!giftEv.giftPictureUrl) && giftEv.giftId && this.giftImageCache[giftEv.giftId]) {
+                giftEv.giftPictureUrl = this.giftImageCache[giftEv.giftId];
+              }
+            }
+            this.emitEvent(event);
+          }
         } catch (err) {
           console.error(`[tiklive] normalize error (${eventType}):`, err);
         }
@@ -173,6 +187,7 @@ class TikLiveService {
         if (id && url) map[id] = url;
       }
       if (Object.keys(map).length > 0) {
+        this.giftImageCache = { ...this.giftImageCache, ...map };
         for (const h of this.giftImagesHandlers) {
           try { h(map); } catch {}
         }

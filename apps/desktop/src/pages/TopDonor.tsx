@@ -581,6 +581,7 @@ export function TopDonor(): React.ReactElement {
   const [settingsCard, setSettingsCard] = useState<DonorSettings>(defaultsB());
   const [loading, setLoading] = useState(true);
   const [status, setStatus] = useState<string | null>(null);
+  const [roomKey, setRoomKey] = useState<string>("");
   const [previewGiftId, setPreviewGiftId] = useState<number | null>(null);
   const [previewScale, setPreviewScale] = useState(0.55);
   const tikfinityGifts = useTikfinityGiftStore((s) => s.gifts);
@@ -615,16 +616,19 @@ export function TopDonor(): React.ReactElement {
     const ipc = getIpc();
     if (!ipc) { setLoading(false); return; }
     try {
-      const [a, b, an, c] = await Promise.all([
+      const tikke = (window as unknown as { tikke?: { cloudOverlay?: { getRoomKey: () => Promise<string> } } }).tikke;
+      const [a, b, an, c, key] = await Promise.all([
         ipc.getSettings("a"),
         ipc.getSettings("b"),
         ipc.getSettings("anim"),
         ipc.getSettings("card"),
+        tikke?.cloudOverlay?.getRoomKey() ?? Promise.resolve(""),
       ]);
       if (a.settings) setSettingsA({ ...defaultsA(), ...a.settings });
       if (b.settings) setSettingsB({ ...defaultsB(), ...b.settings });
       if (an.settings) setSettingsAnim({ ...defaultsA(), ...an.settings });
       if (c.settings) setSettingsCard({ ...defaultsB(), ...c.settings });
+      if (key) setRoomKey(key);
     } catch (err) {
       console.error("[top-donor] load:", err);
     } finally {
@@ -700,12 +704,19 @@ export function TopDonor(): React.ReactElement {
     return `${LOCAL_BASE}/overlay/${overlaySlug(t)}.html`;
   }
   function cloudUrl(t: TabKind): string {
-    return `${WORKER_BASE}/overlay/${overlaySlug(t)}?room=ROOM_KEY`;
+    return roomKey ? `${WORKER_BASE}/overlay/${overlaySlug(t)}?room=${roomKey}` : "(룸 키 미설정)";
   }
 
   async function copyUrl(url: string): Promise<void> {
-    try { await navigator.clipboard.writeText(url); setStatus("URL 복사됨"); setTimeout(() => setStatus(null), 1500); }
-    catch { setStatus("복사 실패"); }
+    if (!url || url === "(룸 키 미설정)") { setStatus("룸 키를 먼저 설정하세요"); setTimeout(() => setStatus(null), 2000); return; }
+    const tikke = (window as unknown as { tikke?: { clipboard?: { write: (t: string) => Promise<void> } } }).tikke;
+    try {
+      await tikke?.clipboard?.write(url);
+      setStatus("URL 복사됨");
+    } catch {
+      try { await navigator.clipboard.writeText(url); setStatus("URL 복사됨"); } catch { setStatus("복사 실패"); }
+    }
+    setTimeout(() => setStatus(null), 1500);
   }
 
   const active: DonorSettings = (() => {
