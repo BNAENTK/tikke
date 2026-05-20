@@ -225,10 +225,10 @@ class TopDonorService {
   }
 
   private broadcastReset(): void {
-    for (const overlay of ["top-donor-a", "top-donor-b"] as const) {
+    for (const overlay of ["top-donor-a", "top-donor-b", "top-gift", "top-gift-card"] as const) {
       const msg = { type: overlay, action: "reset" as const };
-      overlayServer.broadcast(msg);
-      void cloudOverlayService.broadcastMessage(msg);
+      overlayServer.broadcast(msg as Parameters<typeof overlayServer.broadcast>[0]);
+      void cloudOverlayService.broadcastMessage(msg as Parameters<typeof cloudOverlayService.broadcastMessage>[0]);
     }
   }
 

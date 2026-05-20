@@ -674,6 +674,16 @@ export function TopDonor(): React.ReactElement {
     setTimeout(() => setStatus(null), 2500);
   }
 
+  function handleResetSettings(t: TabKind): void {
+    if (!confirm(`[${t === "a" ? "Type A" : t === "b" ? "Type B" : t === "anim" ? "애니메이션" : "TOP GIFT 카드"}] 설정을 기본값으로 초기화하시겠습니까?`)) return;
+    if (t === "a") { setSettingsA(defaultsA()); }
+    else if (t === "b") { setSettingsB(defaultsB()); }
+    else if (t === "anim") { setSettingsAnim(defaultsA()); }
+    else { setSettingsCard(defaultsB()); }
+    setStatus("설정 초기화됨");
+    setTimeout(() => setStatus(null), 1800);
+  }
+
   function overlaySlug(t: TabKind): string {
     if (t === "a") return "top-donor-a";
     if (t === "b") return "top-donor-b";
@@ -740,6 +750,23 @@ export function TopDonor(): React.ReactElement {
         <span style={{ fontSize: 11, color: "var(--text-muted)" }}>방송 시작 ~ 종료 (일별) 누적 최고 후원자 오버레이</span>
         <div style={{ flex: 1 }} />
         {status && <span style={{ fontSize: 11, color: "var(--primary)", padding: "3px 8px", background: "rgba(0,229,255,0.1)", borderRadius: 5 }}>{status}</span>}
+        <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
+          {([
+            { id: "a", label: "A" },
+            { id: "b", label: "B" },
+            { id: "anim", label: "애니" },
+            { id: "card", label: "카드" },
+          ] as const).map((t) => (
+            <button
+              key={t.id}
+              onClick={() => handleResetSettings(t.id)}
+              title={`${t.label} 탭 설정 기본값으로 초기화`}
+              style={{ padding: "5px 10px", fontSize: 11, fontWeight: 700, borderRadius: 5, cursor: "pointer", background: "rgba(0,229,255,0.06)", border: "1px solid rgba(0,229,255,0.2)", color: "var(--text-muted)" }}
+            >
+              ↺ {t.label}
+            </button>
+          ))}
+        </div>
         <button
           onClick={() => void handleReset()}
           style={{ padding: "6px 12px", fontSize: 12, fontWeight: 700, borderRadius: 6, cursor: "pointer", background: "rgba(255,0,80,0.08)", border: "1px solid rgba(255,0,80,0.3)", color: "#FF0050" }}
