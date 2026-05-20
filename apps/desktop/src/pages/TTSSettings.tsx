@@ -955,6 +955,7 @@ export function TTSSettings(): React.ReactElement {
             <option value="webspeech">🌐 웹 브라우저 (Web Speech API)</option>
             <option value="tiktok">🎵 TikTok TTS (틱톡 + Edge Neural 음성)</option>
             <option value="supertone" disabled={!hasLockAccess}>🎙 감정 표현 AI 음성 🔒{!hasLockAccess ? " (VIP 전용)" : ""}</option>
+            <option value="tikketone">🔮 Tikketone (로컬 보이스 클로닝)</option>
           </select>
         </div>
 
@@ -1146,6 +1147,7 @@ export function TTSSettings(): React.ReactElement {
                           <option value="webspeech">🌐 웹 브라우저 (Web Speech API)</option>
                           <option value="tiktok">🎵 TikTok TTS (틱톡 + Edge Neural 음성)</option>
                           <option value="supertone" disabled={!hasLockAccess}>🎙 감정 표현 AI 음성 🔒{!hasLockAccess ? " (VIP 전용)" : ""}</option>
+                          <option value="tikketone">🔮 Tikketone (로컬 보이스 클로닝)</option>
                         </select>
                       </div>
 

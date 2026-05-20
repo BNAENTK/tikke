@@ -1101,13 +1101,39 @@ interface SynthesizeRequest {
   supertoneLanguage?: string;
 }
 
+// Tikketone 로컬 엔진 연동 (localhost:18183)
+async function synthesizeTikketone(text: string): Promise<{ audioBase64?: string; error?: string }> {
+  try {
+    const res = await fetch("http://127.0.0.1:18183/synthesize", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text }),
+      signal: AbortSignal.timeout(15000),
+    });
+    if (!res.ok) return { error: `Tikketone 오류 (${res.status})` };
+    return await res.json() as { audioBase64?: string; error?: string };
+  } catch {
+    return { error: "Tikketone이 실행 중이지 않습니다. Tikketone 앱을 먼저 실행하세요." };
+  }
+}
+
 async function synthesizeExternalTTS(req: unknown): Promise<{ audioBase64?: string; audioUrl?: string; error?: string }> {
   if (!req || typeof req !== "object") return { error: "Invalid request" };
   const r = req as SynthesizeRequest;
   if (!r.text?.trim()) return { error: "Empty text" };
 
   try {
-    if (r.provider === "supertone") return await synthesizeSupertone(r);
+    if (r.provider === "supertone") {
+      const result = await synthesizeSupertone(r);
+      // 401/세션 만료 → 자동 갱신 후 재시도
+      if (result.error?.includes("세션 만료") || result.error?.includes("401")) {
+        const newToken = await silentRefreshSupertoneToken();
+        if (newToken) {
+          return synthesizeSupertone({ ...r, supertoneToken: newToken });
+        }
+      }
+      return result;
+    }
     if (r.provider === "tiktok") {
       // Neural 음성 ID → Edge TTS로 자동 라우팅
       const vid = r.tiktokVoiceId ?? "";
@@ -1116,6 +1142,7 @@ async function synthesizeExternalTTS(req: unknown): Promise<{ audioBase64?: stri
     }
     if (r.provider === "edge") return await synthesizeEdge(r);
     if (r.provider === "google-speech-v2") return await synthesizeGoogleSpeechV2(r);
+    if (r.provider === "tikketone") return await synthesizeTikketone(r.text);
     return { error: "Unknown provider" };
   } catch (e) {
     return { error: String(e) };
@@ -1514,6 +1541,28 @@ async function synthesizeSupertonePreview(
   return { error: "TTS 실패" };
 }
 
+// Supertone 동시 합성 제한 — 최대 1개 in-flight (rate limit 방지)
+let _supertoneQueue: Array<() => void> = [];
+let _supertoneInFlight = 0;
+const SUPERTONE_MAX_CONCURRENT = 1;
+
+function supertoneAcquire(): Promise<void> {
+  return new Promise<void>((resolve) => {
+    if (_supertoneInFlight < SUPERTONE_MAX_CONCURRENT) {
+      _supertoneInFlight++;
+      resolve();
+    } else {
+      _supertoneQueue.push(() => { _supertoneInFlight++; resolve(); });
+    }
+  });
+}
+
+function supertoneRelease(): void {
+  _supertoneInFlight--;
+  const next = _supertoneQueue.shift();
+  if (next) next();
+}
+
 // 프로젝트+라인 캐시 — 재사용으로 데이터 누적 방지
 let _supertoneProjectId: string | null = null;
 let _supertoneLineId: string | null = null;
@@ -1542,6 +1591,8 @@ async function synthesizeSupertone(r: SynthesizeRequest): Promise<{ audioBase64?
   };
 
   try {
+    await supertoneAcquire();
+    try {
     // 1. 프로젝트 확보 (캐시 우선)
     if (!_supertoneProjectId) {
       const projRes = await fetch("https://play.voiceapi.net/project/v3/create-project", {
@@ -1549,7 +1600,10 @@ async function synthesizeSupertone(r: SynthesizeRequest): Promise<{ audioBase64?
         body: JSON.stringify({ name: "Tikke TTS", language }),
         signal: AbortSignal.timeout(10000),
       });
-      if (!projRes.ok) return { error: `프로젝트 생성 실패 (${projRes.status})` };
+      if (!projRes.ok) {
+        if (projRes.status === 401) return { error: "세션 만료. 재로그인 중..." };
+        return { error: `프로젝트 생성 실패 (${projRes.status})` };
+      }
       const proj = await projRes.json() as { id?: string; projectId?: string };
       _supertoneProjectId = proj.id || proj.projectId || null;
       if (!_supertoneProjectId) return { error: "프로젝트 ID 획득 실패" };
@@ -1646,6 +1700,9 @@ async function synthesizeSupertone(r: SynthesizeRequest): Promise<{ audioBase64?
     supertoneCache(cacheKey, audioBase64);
     return { audioBase64 };
 
+   } finally {
+    supertoneRelease();
+   }
   } catch (e) {
     return { error: `TTS 요청 실패: ${(e as Error).message}` };
   }
@@ -1655,6 +1712,56 @@ async function synthesizeSupertone(r: SynthesizeRequest): Promise<{ audioBase64?
 
 // 메인 프로세스 레벨 토큰 캐시 — 렌더러 전달 실패 시 폴백
 let _supertoneTokenCache: string | null = null;
+let _supertoneRefreshing: Promise<string | null> | null = null;
+
+// 30분마다 세션 자동 갱신 (세션 만료 방지)
+setInterval(async () => {
+  if (!_supertoneTokenCache) return; // 로그인 안 된 상태면 스킵
+  const newToken = await silentRefreshSupertoneToken().catch(() => null);
+  if (newToken) console.log("[supertone] 세션 자동 갱신 완료");
+}, 30 * 60 * 1000);
+
+// persist:supertone-tts 세션 쿠키로 토큰 자동 갱신 (로그인 창 없이)
+async function silentRefreshSupertoneToken(): Promise<string | null> {
+  if (_supertoneRefreshing) return _supertoneRefreshing;
+  _supertoneRefreshing = (async () => {
+    try {
+      const { session } = await import("electron");
+      const ses = session.fromPartition("persist:supertone-tts");
+      return await new Promise<string | null>((resolve) => {
+        const timeout = setTimeout(() => { cleanup(); resolve(null); }, 8000);
+        const cleanup = () => {
+          ses.webRequest.onBeforeSendHeaders({ urls: ["*://play.voiceapi.net/*"] }, null as unknown as Parameters<typeof ses.webRequest.onBeforeSendHeaders>[1]);
+          clearTimeout(timeout);
+        };
+        ses.webRequest.onBeforeSendHeaders(
+          { urls: ["*://play.voiceapi.net/*"] },
+          (details, callback) => {
+            const headers = details.requestHeaders as Record<string, string>;
+            const auth = headers["authorization"] || headers["Authorization"];
+            if (auth?.startsWith("Bearer ") && auth.length > 60) {
+              const token = auth.slice(7).trim();
+              _supertoneTokenCache = token;
+              setSetting("ttsSupertoneToken", token);
+              cleanup();
+              resolve(token);
+            }
+            callback({ requestHeaders: details.requestHeaders });
+          }
+        );
+        // 인증된 요청 트리거
+        ses.fetch("https://play.voiceapi.net/user/get-user-credit-balance", {
+          headers: { "x-timezone": "Asia/Seoul" },
+        }).catch(() => {});
+      });
+    } catch {
+      return null;
+    } finally {
+      _supertoneRefreshing = null;
+    }
+  })();
+  return _supertoneRefreshing;
+}
 
 function openSupertoneLoginWindow(
   parent: BrowserWindow | null

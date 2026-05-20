@@ -20,7 +20,7 @@ export interface AppSettings {
 
   // TTS
   ttsEnabled: boolean;
-  ttsProvider: "webspeech" | "google" | "elevenlabs" | "naver" | "tiktok" | "edge" | "supertone";
+  ttsProvider: "webspeech" | "google" | "elevenlabs" | "naver" | "tiktok" | "edge" | "supertone" | "tikketone";
   ttsVoiceName: string;
   ttsRate: number;
   ttsPitch: number;
