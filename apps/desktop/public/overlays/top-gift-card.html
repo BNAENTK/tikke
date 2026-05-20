@@ -285,28 +285,17 @@
 
   function update(opts) {
     opts = opts || {};
-    const name    = esc(opts.name    || CONFIG.name);
-    const coins   = parseInt(opts.coins   || CONFIG.coins,  10) || 0;
+    const name    = esc(opts.name != null ? opts.name : CONFIG.name);
+    const coins   = typeof opts.coins === 'number' ? opts.coins : (parseInt(opts.coins || CONFIG.coins, 10) || 0);
     const giftImg = opts.giftPictureUrl || opts.giftImg || CONFIG.giftImg || '';
-    const scale   = parseFloat(opts.scale || CONFIG.scale) || 1;
 
     nameEl.textContent  = name;
     coinsEl.textContent = fmt(coins);
     setGiftImage(giftImg);
-    document.documentElement.style.setProperty('--scale', String(scale));
-
-    // 팝 효과 (opacity 절대 건드리지 않음)
-    card.style.animationPlayState = 'paused';
-    card.style.transition = 'none';
-    card.style.transform  = `scale(calc(${scale} * 0.85))`;
-    void card.offsetWidth;
-    card.style.transition = 'transform 0.5s cubic-bezier(0.34,1.56,0.64,1)';
-    card.style.transform  = `scale(${scale})`;
-    setTimeout(() => { card.style.animationPlayState = 'running'; }, 600);
   }
 
   // 초기 표시
-  update({ name: CONFIG.name, coins: CONFIG.coins, giftImg: CONFIG.test ? ROSE_IMG : CONFIG.giftImg });
+  update({ name: CONFIG.name, coins: CONFIG.coins, giftImg: CONFIG.test ? ROSE_IMG : (CONFIG.giftImg || '') });
 
   // WS
   const WORKER = 'wss://api.tikke.kr';
@@ -456,8 +445,6 @@
         return;
       }
     }
-    if (ev.type !== 'top-gift') return;
-    update(ev);
   }
 
   function connectCloud() {
