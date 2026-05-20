@@ -38,10 +38,19 @@ jobs:
           restore-keys: |
             electron-${{ runner.os }}-
 
+      - name: Cache node_modules
+        id: nm-cache
+        uses: actions/cache@v4
+        with:
+          path: node_modules
+          key: nm-${{ runner.os }}-${{ hashFiles('**/pnpm-lock.yaml') }}
+
       - name: Install dependencies
-        run: pnpm install --shamefully-hoist --prefer-offline --frozen-lockfile
+        if: steps.nm-cache.outputs.cache-hit != 'true'
+        run: pnpm install --shamefully-hoist --frozen-lockfile
         env:
           npm_config_shamefully_hoist: "true"
+          npm_config_package_import_method: "hardlink"
 
       - name: Build & Package
         run: pnpm --filter @tikke/desktop dist:win
