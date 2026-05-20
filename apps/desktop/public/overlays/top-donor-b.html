@@ -383,7 +383,8 @@
           avatarFallback.textContent = (data.nickname || "?").charAt(0).toUpperCase();
         }
         const giftEnabled = !settings || settings.giftEnabled !== false;
-        const giftUrl = useMaxGift ? (data.maxGiftPictureUrl || data.lastGiftPictureUrl) : data.lastGiftPictureUrl;
+        const useMaxGiftImg = settings && settings.giftDisplayMode === 'max_gift';
+        const giftUrl = useMaxGiftImg ? (data.maxGiftPictureUrl || data.lastGiftPictureUrl) : (data.topFreqGiftPictureUrl || data.lastGiftPictureUrl);
         if (giftEnabled && giftUrl) {
           giftBadgeImg.src = giftUrl;
           giftBadge.classList.add("show");

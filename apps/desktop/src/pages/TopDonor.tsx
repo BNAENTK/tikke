@@ -43,6 +43,7 @@ interface DonorSettings {
   counterMode: "total" | "max_gift";
   coinsAlias: string;
   giftEnabled: boolean;
+  giftDisplayMode: "last" | "max_gift";
   giftOpacity: number;
   giftYOffset: number;
   giftXOffset: number;
@@ -157,6 +158,7 @@ function defaultsA(): DonorSettings {
     counterMode: "total",
     coinsAlias: "💎",
     giftEnabled: true,
+    giftDisplayMode: "last",
     giftOpacity: 100,
     giftYOffset: 30,
     giftXOffset: 0,
@@ -459,6 +461,16 @@ function SettingsPanel({ settings, update, type, tabKind, gifts, previewGiftId, 
         {showGiftImageSection && (
           <Section title="🎁 선물 이미지">
             <Row label="표시"><Toggle value={settings.giftEnabled} onChange={(v) => update({ giftEnabled: v })} /></Row>
+            <Row label="표시 방식">
+              <select
+                value={settings.giftDisplayMode ?? "last"}
+                onChange={(e) => update({ giftDisplayMode: e.target.value as "last" | "max_gift" })}
+                style={{ background: "var(--surface)", border: "1px solid var(--border)", borderRadius: 5, padding: "4px 8px", color: "var(--text)", fontSize: 12, outline: "none" }}
+              >
+                <option value="last">많이 누적된 선물</option>
+                <option value="max_gift">제일 비싼 선물</option>
+              </select>
+            </Row>
             <Row label="투명도"><NumInput value={settings.giftOpacity} onChange={(v) => update({ giftOpacity: v })} min={0} max={100} suffix="%" /></Row>
             <Row label="Y 오프셋"><NumInput value={settings.giftYOffset} onChange={(v) => update({ giftYOffset: v })} suffix="px" /></Row>
             <Row label="X 오프셋"><NumInput value={settings.giftXOffset ?? 0} onChange={(v) => update({ giftXOffset: v })} suffix="px" /></Row>

@@ -438,11 +438,12 @@
       // top-donor-service update
       if (ev.action === 'update' && ev.data) {
         const d = ev.data;
-        const useMax = _donorSettings && _donorSettings.counterMode === 'max_gift';
+        const useMaxCoins = _donorSettings && _donorSettings.counterMode === 'max_gift';
+        const useMaxGiftImg = _donorSettings && _donorSettings.giftDisplayMode === 'max_gift';
         update({
           name: d.nickname,
-          coins: useMax ? (d.maxGiftCoins || 0) : (d.totalCoins || 0),
-          giftPictureUrl: useMax ? (d.maxGiftPictureUrl || d.lastGiftPictureUrl) : d.lastGiftPictureUrl,
+          coins: useMaxCoins ? (d.maxGiftCoins || 0) : (d.totalCoins || 0),
+          giftPictureUrl: useMaxGiftImg ? (d.maxGiftPictureUrl || d.lastGiftPictureUrl) : (d.topFreqGiftPictureUrl || d.lastGiftPictureUrl),
         });
         return;
       }

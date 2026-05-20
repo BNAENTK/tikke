@@ -14,6 +14,9 @@ interface DonorEntry {
   maxSingleCoins: number;
   maxSingleGiftName: string;
   maxSingleGiftPictureUrl: string;
+  topFreqGiftName: string;
+  topFreqGiftPictureUrl: string;
+  giftFreq: Record<string, { count: number; name: string; pictureUrl: string }>;
   lastGiftName: string;
   lastGiftPictureUrl: string;
   lastUpdatedAt: number;
@@ -32,6 +35,8 @@ interface TopDonorPayload {
   maxGiftCoins: number;
   maxGiftName: string;
   maxGiftPictureUrl: string;
+  topFreqGiftName: string;
+  topFreqGiftPictureUrl: string;
   lastGiftName: string;
   lastGiftPictureUrl: string;
 }
@@ -125,6 +130,15 @@ class TopDonorService {
 
     const existing = this.state.entries[id];
     const isNewMax = coins > (existing?.maxSingleCoins ?? 0);
+    const giftKey = String(gift.giftId ?? gift.giftName ?? "?");
+    const prevFreq = existing?.giftFreq ?? {};
+    const prevEntry = prevFreq[giftKey] ?? { count: 0, name: gift.giftName || "", pictureUrl: gift.giftPictureUrl || "" };
+    const newFreq = {
+      ...prevFreq,
+      [giftKey]: { count: prevEntry.count + repeat, name: gift.giftName || prevEntry.name, pictureUrl: gift.giftPictureUrl || prevEntry.pictureUrl },
+    };
+    const topFreqEntry = Object.values(newFreq).reduce((a, b) => b.count > a.count ? b : a);
+
     const next: DonorEntry = existing
       ? {
           ...existing,
@@ -134,6 +148,9 @@ class TopDonorService {
           maxSingleCoins: isNewMax ? coins : existing.maxSingleCoins,
           maxSingleGiftName: isNewMax ? (gift.giftName || existing.maxSingleGiftName) : existing.maxSingleGiftName,
           maxSingleGiftPictureUrl: isNewMax ? (gift.giftPictureUrl || existing.maxSingleGiftPictureUrl) : existing.maxSingleGiftPictureUrl,
+          topFreqGiftName: topFreqEntry.name,
+          topFreqGiftPictureUrl: topFreqEntry.pictureUrl,
+          giftFreq: newFreq,
           lastGiftName: gift.giftName || existing.lastGiftName,
           lastGiftPictureUrl: gift.giftPictureUrl || existing.lastGiftPictureUrl,
           lastUpdatedAt: Date.now(),
@@ -147,6 +164,9 @@ class TopDonorService {
           maxSingleCoins: coins,
           maxSingleGiftName: gift.giftName || "",
           maxSingleGiftPictureUrl: gift.giftPictureUrl || "",
+          topFreqGiftName: gift.giftName || "",
+          topFreqGiftPictureUrl: gift.giftPictureUrl || "",
+          giftFreq: newFreq,
           lastGiftName: gift.giftName || "",
           lastGiftPictureUrl: gift.giftPictureUrl || "",
           lastUpdatedAt: Date.now(),
@@ -192,6 +212,8 @@ class TopDonorService {
       maxGiftCoins: top.maxSingleCoins ?? top.totalCoins,
       maxGiftName: top.maxSingleGiftName ?? top.lastGiftName,
       maxGiftPictureUrl: top.maxSingleGiftPictureUrl ?? top.lastGiftPictureUrl,
+      topFreqGiftName: top.topFreqGiftName ?? top.lastGiftName,
+      topFreqGiftPictureUrl: top.topFreqGiftPictureUrl ?? top.lastGiftPictureUrl,
       lastGiftName: top.lastGiftName,
       lastGiftPictureUrl: top.lastGiftPictureUrl,
     };
