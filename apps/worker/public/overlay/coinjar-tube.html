@@ -118,8 +118,8 @@ function initPhysics(){const w=window.innerWidth,h=window.innerHeight;
   outerWalls=createOuterWalls(w,h,jarScale);tubeWalls=createTubeWalls(cx(),cy(),jarScale);World.add(engine.world,[...outerWalls,...tubeWalls])}
 function resetJar(){World.remove(engine.world,engine.world.bodies.filter(b=>!b.isStatic));totalCoins=0;document.getElementById('coin-count').textContent='0'}
 function handleResize(){const w=window.innerWidth,h=window.innerHeight;render.canvas.width=w;render.canvas.height=h;render.options.width=w;render.options.height=h;World.remove(engine.world,outerWalls);World.remove(engine.world,tubeWalls);outerWalls=createOuterWalls(w,h,jarScale);tubeWalls=createTubeWalls(cx(),cy(),jarScale);World.add(engine.world,[...outerWalls,...tubeWalls])}
-const giftQueue=[];let processing=false;
-function enqueueGift(ev){giftQueue.push(ev);if(!processing)processQueue()}
+const giftQueue=[];let processing=false;const _seenIds=new Set();
+function enqueueGift(ev){const eid=ev.id||ev.timestamp;if(eid&&_seenIds.has(eid))return;if(eid){_seenIds.add(eid);if(_seenIds.size>200)_seenIds.delete(_seenIds.values().next().value)}giftQueue.push(ev);if(!processing)processQueue()}
 function processQueue(){if(!giftQueue.length){processing=false;return}processing=true;const ev=giftQueue.shift();const diamonds=(ev.diamondCount||ev.value||1)*(ev.repeatCount||1),texture=ev.giftPictureUrl||'https://assets.tikfinity.com/widget/coin-match/images/coin.png',count=Math.min(ev.repeatCount||1,30);
   for(let i=0;i<count;i++)setTimeout(()=>spawnCoin(texture,diamonds),i*100);
   totalCoins+=diamonds;document.getElementById('coin-count').textContent=totalCoins.toLocaleString();setTimeout(processQueue,count*100+200)}

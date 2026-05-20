@@ -259,9 +259,16 @@ function handleResize() {
 
 // 기프트 이벤트 큐
 const giftQueue = [];
+const _seenIds = new Set();
 let processing = false;
 
 function enqueueGift(ev) {
+  const eid = ev.id || ev.timestamp;
+  if (eid && _seenIds.has(eid)) return;
+  if (eid) {
+    _seenIds.add(eid);
+    if (_seenIds.size > 200) _seenIds.delete(_seenIds.values().next().value);
+  }
   giftQueue.push(ev);
   if (!processing) processQueue();
 }
