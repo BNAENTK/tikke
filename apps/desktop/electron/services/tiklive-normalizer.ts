@@ -28,7 +28,7 @@ export function normalizeEvent(type: string, data: unknown): TikkeEvent | null {
       return {
         ...base,
         type: "gift",
-        giftId: raw.giftId as number | undefined,
+        giftId: raw.giftId != null ? Number(raw.giftId) : undefined,
         giftName: raw.giftName as string | undefined,
         giftPictureUrl: (raw.giftPictureUrl ?? raw.giftPicture ?? raw.pictureUrl) as string | undefined,
         repeatCount: raw.repeatCount as number | undefined,

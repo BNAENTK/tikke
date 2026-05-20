@@ -77,10 +77,16 @@ function isAllowedExtension(filePath: string): boolean {
 
 function matchCondition(event: TikkeEvent, cond: SoundCondition): boolean {
   const e = event as unknown as Record<string, unknown>;
-  if (cond.giftId !== undefined && e["giftId"] !== cond.giftId) return false;
-  if (cond.giftName !== undefined && e["giftName"] !== cond.giftName) return false;
+  if (cond.giftId !== undefined) {
+    // giftId 우선: 일치하면 giftName 체크 불필요
+    if (Number(e["giftId"]) !== Number(cond.giftId)) return false;
+  } else if (cond.giftName !== undefined) {
+    // giftId 없을 때만 giftName 체크 (대소문자 무시)
+    const evName = typeof e["giftName"] === "string" ? e["giftName"].toLowerCase() : "";
+    if (evName !== cond.giftName.toLowerCase()) return false;
+  }
   if (cond.minDiamonds !== undefined) {
-    const d = typeof e["diamondCount"] === "number" ? e["diamondCount"] : 0;
+    const d = Number(e["diamondCount"]) || 0;
     if (d < cond.minDiamonds) return false;
   }
   if (cond.contains !== undefined) {
@@ -105,7 +111,7 @@ class SoundService {
     const db = getDb();
     this.files = new Map(db.getSoundFiles().map((r) => [r.id, rowToFile(r)]));
     this.rules = db.getSoundRules().map(rowToRule);
-    console.log(`[sound] Loaded ${this.files.size} files, ${this.rules.length} rules`);
+    console.log(`[sound] loaded ${this.files.size} files, ${this.rules.length} rules`);
   }
 
   handleEvent(event: TikkeEvent): void {
@@ -134,9 +140,8 @@ class SoundService {
         console.warn(`[sound] File not found: ${file.filePath}`);
         continue;
       }
-
       this.pushPlay(rule.id, file);
-      break; // first matching rule wins per event
+      break;
     }
   }
 
