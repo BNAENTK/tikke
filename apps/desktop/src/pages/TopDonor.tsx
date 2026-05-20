@@ -562,6 +562,7 @@ export function TopDonor(): React.ReactElement {
   const [loading, setLoading] = useState(true);
   const [status, setStatus] = useState<string | null>(null);
   const [roomKey, setRoomKey] = useState<string>("");
+  const [previewResetTick, setPreviewResetTick] = useState(0);
   const [previewGiftId, setPreviewGiftId] = useState<number | null>(null);
   const [previewScale, setPreviewScale] = useState(0.55);
   const tikfinityGifts = useTikfinityGiftStore((s) => s.gifts);
@@ -670,6 +671,7 @@ export function TopDonor(): React.ReactElement {
     if (!ipc) return;
     const r = await ipc.reset();
     if (r.error) { setStatus(`오류: ${r.error}`); return; }
+    setPreviewResetTick((n) => n + 1);
     setStatus("초기화 완료");
     setTimeout(() => setStatus(null), 2500);
   }
@@ -851,6 +853,7 @@ export function TopDonor(): React.ReactElement {
             scale={previewScale}
             settings={active}
             previewGiftUrl={tab === "card" ? previewGiftUrl : ""}
+            resetTick={previewResetTick}
           />
         )}
       </div>
@@ -863,7 +866,7 @@ export function TopDonor(): React.ReactElement {
   );
 }
 
-function TopGiftPreview({ slug, scale, settings, previewGiftUrl }: { slug: string; scale: number; settings: DonorSettings; previewGiftUrl: string }): React.ReactElement {
+function TopGiftPreview({ slug, scale, settings, previewGiftUrl, resetTick }: { slug: string; scale: number; settings: DonorSettings; previewGiftUrl: string; resetTick?: number }): React.ReactElement {
   const baseScale = slug === "top-gift" ? 0.22 : 0.35;
   const extra = scale / baseScale;
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
@@ -880,6 +883,14 @@ function TopGiftPreview({ slug, scale, settings, previewGiftUrl }: { slug: strin
     });
     return () => cancelAnimationFrame(rafId);
   }, [settings, slug, loadedTick]);
+
+  // 일별 데이터 초기화 시 iframe에 직접 reset 전송
+  useEffect(() => {
+    if (!resetTick) return;
+    const win = iframeRef.current?.contentWindow;
+    if (!win) return;
+    try { win.postMessage({ type: slug, action: "reset" }, "*"); } catch {}
+  }, [resetTick, slug]);
 
   // 카드 탭만: 미리보기 선물 URL 즉시 푸시
   useEffect(() => {

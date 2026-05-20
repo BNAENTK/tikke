@@ -433,7 +433,7 @@
     if (ev.type === 'top-gift-card' || ev.type === 'tikke:top-gift-card') {
       if (ev.action === 'settings') { _donorSettings = ev.data; applyDonorSettings(ev.data); return; }
       if (ev.action === 'reset') {
-        nameEl.textContent = '';
+        nameEl.textContent = '---';
         coinsEl.textContent = '0';
         setGiftImage('');
         return;

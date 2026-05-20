@@ -448,6 +448,13 @@
           applyDonorSettings(m.data);
           return;
         }
+        if ((m.type === 'top-gift' || m.type === 'tikke:top-gift') && m.action === 'reset') {
+          currentData.name = '';
+          currentData.coins = 0;
+          nameEl.textContent = '---';
+          coinsEl.textContent = '0';
+          return;
+        }
         if (m.type === 'top-gift' || m.type === 'tikke:top-gift') {
           window.showTopGiftOverlay(m);
         }
@@ -561,7 +568,7 @@
       if ((ev.type === 'top-gift' || ev.type === 'tikke:top-gift') && ev.action === 'reset') {
         currentData.name = '';
         currentData.coins = 0;
-        nameEl.textContent = '';
+        nameEl.textContent = '---';
         coinsEl.textContent = '0';
         return;
       }
