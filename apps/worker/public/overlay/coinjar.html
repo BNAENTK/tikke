@@ -286,7 +286,7 @@ function processQueue() {
 function handleEvent(ev) {
   if (!ev || !ev.type) return;
   if (ev.type === 'reset') { resetJar(); return; }
-  if (ev.type === 'gift')  { enqueueGift(ev); return; }
+  if (ev.type === 'gift' && ev.isStreakEnd !== false) { enqueueGift(ev); return; }
 }
 
 // WebSocket (cloud)

@@ -31,7 +31,14 @@
       --td-anim-speed: 1;
       --td-gift-opacity: 1;
       --td-gift-y: 0px;
+      --td-gift-x: 0px;
       --td-gift-size: 1;
+      --td-counter-x: 0px;
+      --td-counter-y: 0px;
+      --td-counter-stroke-color: #000000;
+      --td-counter-stroke-width: 1px;
+      --td-counter-ml: 0px;
+      --td-counter-mt: 0px;
     }
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
     html, body {
@@ -158,7 +165,9 @@
       font-weight: 900;
       display: flex; align-items: baseline;
       gap: 6px;
-      -webkit-text-stroke: var(--td-stroke-width) var(--td-stroke-color);
+      -webkit-text-stroke: var(--td-counter-stroke-width) var(--td-counter-stroke-color);
+      margin-left: var(--td-counter-x);
+      margin-top: var(--td-counter-y);
     }
     #counterAlias {
       font-size: calc(var(--td-counter-size) * 0.75);
@@ -166,7 +175,7 @@
 
     #giftBadge {
       position: absolute;
-      top: calc(-8px - var(--td-gift-y)); right: -8px;
+      top: calc(-8px - var(--td-gift-y)); right: calc(-8px - var(--td-gift-x));
       width: calc(44px * var(--td-gift-size, 1));
       height: calc(44px * var(--td-gift-size, 1));
       background: #fff;
@@ -336,7 +345,15 @@
         if (s.coinsAlias) counterAlias.textContent = s.coinsAlias;
         setVar("--td-gift-opacity", (s.giftOpacity ?? 100) / 100);
         setVar("--td-gift-y", s.giftYOffset, "px");
+        setVar("--td-gift-x", s.giftXOffset, "px");
         setVar("--td-gift-size", (s.giftSize ?? 100) / 100);
+        setVar("--td-counter-x", s.counterXOffset, "px");
+        setVar("--td-counter-y", s.counterYOffset, "px");
+        setVar("--td-counter-stroke-color", s.counterStrokeColor);
+        setVar("--td-counter-stroke-width", s.counterStrokeWidth, "px");
+        // showGiftValue: false면 카운터 숨김
+        document.getElementById("counter").style.display =
+          s.showGiftValue === false ? "none" : "flex";
         if (typeof s.motionSpeed === "number" && s.motionSpeed > 0) {
           root.style.setProperty("--td-anim-speed", String(s.motionSpeed));
         }
@@ -355,7 +372,8 @@
       function renderTop(data) {
         currentTop = data;
         usernameEl.textContent = data.nickname || "—";
-        counterValue.textContent = formatNum(data.totalCoins || 0);
+        const useMaxGift = settings && settings.counterMode === "max_gift";
+        counterValue.textContent = formatNum(useMaxGift ? (data.maxGiftCoins || 0) : (data.totalCoins || 0));
         if (data.profilePictureUrl) {
           avatar.src = data.profilePictureUrl;
           avatarFallback.style.display = "none";
@@ -365,8 +383,9 @@
           avatarFallback.textContent = (data.nickname || "?").charAt(0).toUpperCase();
         }
         const giftEnabled = !settings || settings.giftEnabled !== false;
-        if (giftEnabled && data.lastGiftPictureUrl) {
-          giftBadgeImg.src = data.lastGiftPictureUrl;
+        const giftUrl = useMaxGift ? (data.maxGiftPictureUrl || data.lastGiftPictureUrl) : data.lastGiftPictureUrl;
+        if (giftEnabled && giftUrl) {
+          giftBadgeImg.src = giftUrl;
           giftBadge.classList.add("show");
         } else {
           giftBadge.classList.remove("show");

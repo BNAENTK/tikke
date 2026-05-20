@@ -79,7 +79,7 @@ function enqueueGift(ev){giftQueue.push(ev);if(!processing)processQueue()}
 function processQueue(){if(!giftQueue.length){processing=false;return}processing=true;const ev=giftQueue.shift();const diamonds=(ev.diamondCount||ev.value||1)*(ev.repeatCount||1),texture=ev.giftPictureUrl||'https://assets.tikfinity.com/widget/coin-match/images/coin.png',count=Math.min(ev.repeatCount||1,30);
   for(let i=0;i<count;i++)setTimeout(()=>spawnCoin(texture,diamonds),i*80);
   totalCoins+=diamonds;document.getElementById('coin-count').textContent=totalCoins.toLocaleString();setTimeout(processQueue,count*80+200)}
-function handleEvent(ev){if(!ev||!ev.type)return;if(ev.type==='reset'){resetJar();return}if(ev.type==='gift')enqueueGift(ev)}
+function handleEvent(ev){if(!ev||!ev.type)return;if(ev.type==='reset'){resetJar();return}if(ev.type==='gift'&&ev.isStreakEnd!==false)enqueueGift(ev)}
 const WORKER='wss://api.tikke.kr';let ws,pingTimer;
 function connect(){if(!room)return;ws=new WebSocket(`${WORKER}/overlay/rooms/${room}/ws`);ws.onopen=()=>{clearInterval(pingTimer);pingTimer=setInterval(()=>{if(ws.readyState===1)ws.send('{"type":"ping"}')},25000)};ws.onmessage=e=>{try{const d=JSON.parse(e.data);if(d.type==='events')d.events.forEach(handleEvent);else handleEvent(d)}catch{}};ws.onclose=()=>{clearInterval(pingTimer);setTimeout(connect,3000)};ws.onerror=()=>ws.close()}
 window.addEventListener('message',e=>{try{const m=typeof e.data==='string'?JSON.parse(e.data):e.data;handleEvent(m)}catch{}});

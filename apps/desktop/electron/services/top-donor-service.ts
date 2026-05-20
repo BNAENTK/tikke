@@ -11,6 +11,9 @@ interface DonorEntry {
   nickname: string;
   profilePictureUrl: string;
   totalCoins: number;
+  maxSingleCoins: number;
+  maxSingleGiftName: string;
+  maxSingleGiftPictureUrl: string;
   lastGiftName: string;
   lastGiftPictureUrl: string;
   lastUpdatedAt: number;
@@ -26,6 +29,9 @@ interface TopDonorPayload {
   uniqueId: string;
   profilePictureUrl: string;
   totalCoins: number;
+  maxGiftCoins: number;
+  maxGiftName: string;
+  maxGiftPictureUrl: string;
   lastGiftName: string;
   lastGiftPictureUrl: string;
 }
@@ -118,12 +124,16 @@ class TopDonorService {
     this.checkDayRollover();
 
     const existing = this.state.entries[id];
+    const isNewMax = coins > (existing?.maxSingleCoins ?? 0);
     const next: DonorEntry = existing
       ? {
           ...existing,
           nickname: user.nickname || existing.nickname,
           profilePictureUrl: user.profilePictureUrl || existing.profilePictureUrl,
           totalCoins: existing.totalCoins + coins,
+          maxSingleCoins: isNewMax ? coins : existing.maxSingleCoins,
+          maxSingleGiftName: isNewMax ? (gift.giftName || existing.maxSingleGiftName) : existing.maxSingleGiftName,
+          maxSingleGiftPictureUrl: isNewMax ? (gift.giftPictureUrl || existing.maxSingleGiftPictureUrl) : existing.maxSingleGiftPictureUrl,
           lastGiftName: gift.giftName || existing.lastGiftName,
           lastGiftPictureUrl: gift.giftPictureUrl || existing.lastGiftPictureUrl,
           lastUpdatedAt: Date.now(),
@@ -134,6 +144,9 @@ class TopDonorService {
           nickname: user.nickname || "익명",
           profilePictureUrl: user.profilePictureUrl || "",
           totalCoins: coins,
+          maxSingleCoins: coins,
+          maxSingleGiftName: gift.giftName || "",
+          maxSingleGiftPictureUrl: gift.giftPictureUrl || "",
           lastGiftName: gift.giftName || "",
           lastGiftPictureUrl: gift.giftPictureUrl || "",
           lastUpdatedAt: Date.now(),
@@ -176,13 +189,16 @@ class TopDonorService {
       uniqueId: top.uniqueId,
       profilePictureUrl: top.profilePictureUrl,
       totalCoins: top.totalCoins,
+      maxGiftCoins: top.maxSingleCoins ?? top.totalCoins,
+      maxGiftName: top.maxSingleGiftName ?? top.lastGiftName,
+      maxGiftPictureUrl: top.maxSingleGiftPictureUrl ?? top.lastGiftPictureUrl,
       lastGiftName: top.lastGiftName,
       lastGiftPictureUrl: top.lastGiftPictureUrl,
     };
-    for (const overlay of ["top-donor-a", "top-donor-b"] as const) {
+    for (const overlay of ["top-donor-a", "top-donor-b", "top-gift", "top-gift-card"] as const) {
       const msg = { type: overlay, action: "update" as const, data: payload };
-      overlayServer.broadcast(msg);
-      void cloudOverlayService.broadcastMessage(msg);
+      overlayServer.broadcast(msg as Parameters<typeof overlayServer.broadcast>[0]);
+      void cloudOverlayService.broadcastMessage(msg as Parameters<typeof cloudOverlayService.broadcastMessage>[0]);
     }
   }
 

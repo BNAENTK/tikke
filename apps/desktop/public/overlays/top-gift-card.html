@@ -424,13 +424,26 @@
     }
   }
 
+  let _donorSettings = null;
+
   function handleWsEvent(ev) {
     if (!ev) return;
     if (ev.type === 'top-gift-card' || ev.type === 'tikke:top-gift-card') {
-      if (ev.action === 'settings') { applyDonorSettings(ev.data); return; }
+      if (ev.action === 'settings') { _donorSettings = ev.data; applyDonorSettings(ev.data); return; }
       if (ev.action === 'preview-gift') {
         const url = (ev.data && typeof ev.data.url === 'string') ? ev.data.url : '';
         setGiftImage(url);
+        return;
+      }
+      // top-donor-service update
+      if (ev.action === 'update' && ev.data) {
+        const d = ev.data;
+        const useMax = _donorSettings && _donorSettings.counterMode === 'max_gift';
+        update({
+          name: d.nickname,
+          coins: useMax ? (d.maxGiftCoins || 0) : (d.totalCoins || 0),
+          giftPictureUrl: useMax ? (d.maxGiftPictureUrl || d.lastGiftPictureUrl) : d.lastGiftPictureUrl,
+        });
         return;
       }
     }

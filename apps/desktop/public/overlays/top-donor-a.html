@@ -326,10 +326,13 @@
         usernameEl.textContent = data.nickname || "—";
         const alias = (settings && settings.coinsAlias) || "💎";
         const showVal = !settings || settings.showGiftValue !== false;
-        counterEl.textContent = showVal ? `${formatNum(data.totalCoins)} ${alias}` : `${formatNum(data.totalCoins)}`;
+        const useMaxGift = settings && settings.counterMode === "max_gift";
+        const coins = useMaxGift ? (data.maxGiftCoins || 0) : (data.totalCoins || 0);
+        counterEl.textContent = showVal ? `${formatNum(coins)} ${alias}` : `${formatNum(coins)}`;
         const giftEnabled = !settings || settings.giftEnabled !== false;
-        if (giftEnabled && data.lastGiftPictureUrl) {
-          giftImg.src = data.lastGiftPictureUrl;
+        const giftUrl = useMaxGift ? (data.maxGiftPictureUrl || data.lastGiftPictureUrl) : data.lastGiftPictureUrl;
+        if (giftEnabled && giftUrl) {
+          giftImg.src = giftUrl;
           giftImg.classList.add("show");
         } else {
           giftImg.classList.remove("show");

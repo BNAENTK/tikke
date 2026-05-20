@@ -549,11 +549,21 @@
       }
     }
 
+    let _donorSettings = null;
+
     function handleWsEvent(ev) {
       if (!ev) return;
-      // settings-update 이벤트 (Donor 설정과 공유)
       if ((ev.type === 'top-gift' || ev.type === 'tikke:top-gift') && ev.action === 'settings') {
+        _donorSettings = ev.data;
         applyDonorSettings(ev.data);
+        return;
+      }
+      // top-donor-service에서 오는 update (action === "update", data = payload)
+      if ((ev.type === 'top-gift' || ev.type === 'tikke:top-gift') && ev.action === 'update' && ev.data) {
+        const d = ev.data;
+        const useMax = _donorSettings && _donorSettings.counterMode === 'max_gift';
+        const coins = useMax ? (d.maxGiftCoins || 0) : (d.totalCoins || 0);
+        window.showTopGiftOverlay({ name: d.nickname, coins });
         return;
       }
       if (ev.type !== 'top-gift') return;

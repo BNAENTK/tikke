@@ -40,10 +40,12 @@ interface DonorSettings {
   counterStrokeColor: string;
   counterStrokeWidth: number;
   showGiftValue: boolean;
+  counterMode: "total" | "max_gift";
   coinsAlias: string;
   giftEnabled: boolean;
   giftOpacity: number;
   giftYOffset: number;
+  giftXOffset: number;
   giftSize: number;
   enableBorder: boolean;
   borderColor: string;
@@ -152,10 +154,12 @@ function defaultsA(): DonorSettings {
     counterStrokeColor: "#001a26",
     counterStrokeWidth: 2,
     showGiftValue: true,
+    counterMode: "total",
     coinsAlias: "💎",
     giftEnabled: true,
     giftOpacity: 100,
     giftYOffset: 30,
+    giftXOffset: 0,
     giftSize: 100,
     enableBorder: false,
     borderColor: "#00E5FF",
@@ -457,6 +461,7 @@ function SettingsPanel({ settings, update, type, tabKind, gifts, previewGiftId, 
             <Row label="표시"><Toggle value={settings.giftEnabled} onChange={(v) => update({ giftEnabled: v })} /></Row>
             <Row label="투명도"><NumInput value={settings.giftOpacity} onChange={(v) => update({ giftOpacity: v })} min={0} max={100} suffix="%" /></Row>
             <Row label="Y 오프셋"><NumInput value={settings.giftYOffset} onChange={(v) => update({ giftYOffset: v })} suffix="px" /></Row>
+            <Row label="X 오프셋"><NumInput value={settings.giftXOffset ?? 0} onChange={(v) => update({ giftXOffset: v })} suffix="px" /></Row>
             <Row label="크기"><NumInput value={settings.giftSize ?? 100} onChange={(v) => update({ giftSize: v })} min={20} max={300} suffix="%" /></Row>
             <Row label="미리보기 선물">
               <GiftPreviewPicker gifts={gifts} value={previewGiftId} onChange={setPreviewGiftId} />
@@ -512,9 +517,19 @@ function SettingsPanel({ settings, update, type, tabKind, gifts, previewGiftId, 
         </Section>
 
         <Section title="💎 카운터">
+          <Row label="표시 방식">
+            <select
+              value={settings.counterMode ?? "total"}
+              onChange={(e) => update({ counterMode: e.target.value as "total" | "max_gift" })}
+              style={{ background: "var(--surface)", border: "1px solid var(--border)", borderRadius: 5, padding: "4px 8px", color: "var(--text)", fontSize: 12, outline: "none" }}
+            >
+              <option value="total">누적 다이아</option>
+              <option value="max_gift">제일 비싼 선물</option>
+            </select>
+          </Row>
           <Row label="색상"><ColorInput value={settings.counterColor} onChange={(v) => update({ counterColor: v })} /></Row>
           <Row label="크기"><NumInput value={settings.counterSize} onChange={(v) => update({ counterSize: v })} min={10} max={120} suffix="px" /></Row>
-          {type === "a" && showOffsets && (
+          {showOffsets && (
             <>
               <Row label="Y 오프셋"><NumInput value={settings.counterYOffset} onChange={(v) => update({ counterYOffset: v })} suffix="px" /></Row>
               <Row label="X 오프셋"><NumInput value={settings.counterXOffset} onChange={(v) => update({ counterXOffset: v })} suffix="px" /></Row>
@@ -894,6 +909,7 @@ function TopGiftPreview({ slug, scale, settings, previewGiftUrl }: { slug: strin
 const MOCK = {
   nickname: "테스트유저",
   totalCoins: 12345,
+  maxGiftCoins: 1000,
   lastGiftPictureUrl: "",
   profilePictureUrl: "",
 };
@@ -1164,21 +1180,24 @@ function PreviewB({ settings: s, giftImageUrl }: { settings: DonorSettings; gift
             {MOCK.nickname}
           </div>
         )}
-        <div style={{
-          fontSize: s.counterSize, color: s.counterColor, fontWeight: 900,
-          display: "flex", alignItems: "baseline", gap: 6,
-          WebkitTextStroke: `${s.strokeWidth}px ${s.strokeColor}`,
-        }}>
-          <span>{MOCK.totalCoins.toLocaleString("ko-KR")}</span>
-          <span style={{ fontSize: s.counterSize * 0.75 }}>{s.coinsAlias || "💎"}</span>
-        </div>
+        {s.showGiftValue !== false && (
+          <div style={{
+            fontSize: s.counterSize, color: s.counterColor, fontWeight: 900,
+            display: "flex", alignItems: "baseline", gap: 6,
+            WebkitTextStroke: `${s.counterStrokeWidth ?? s.strokeWidth}px ${s.counterStrokeColor ?? s.strokeColor}`,
+            transform: `translate(${s.counterXOffset ?? 0}px, ${s.counterYOffset ?? 0}px)`,
+          }}>
+            <span>{(s.counterMode === "max_gift" ? MOCK.maxGiftCoins : MOCK.totalCoins).toLocaleString("ko-KR")}</span>
+            <span style={{ fontSize: s.counterSize * 0.75 }}>{s.coinsAlias || "💎"}</span>
+          </div>
+        )}
       </div>
 
       {/* 선물 배지 (우상단) — Type A와 동일하게 opacity/yOffset/size 반영 */}
       {s.giftEnabled && giftImageUrl && (
         <div style={{
           position: "absolute",
-          top: -8 - s.giftYOffset, right: -8,
+          top: -8 - s.giftYOffset, right: -8 - (s.giftXOffset ?? 0),
           width: 44 * ((s.giftSize ?? 100) / 100),
           height: 44 * ((s.giftSize ?? 100) / 100),
           background: "#fff",
