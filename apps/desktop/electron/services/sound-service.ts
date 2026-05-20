@@ -3,6 +3,7 @@ import { randomUUID } from "crypto";
 import type { BrowserWindow } from "electron";
 import type { TikkeEvent } from "@tikke/shared";
 import { getDb, type SoundFileRow, type SoundRuleRow } from "./db";
+import { getSetting } from "./settings";
 
 export interface SoundFile {
   id: string;
@@ -93,6 +94,7 @@ class SoundService {
   private files = new Map<string, SoundFile>();
   private rules: SoundRule[] = [];
   private win: BrowserWindow | null = null;
+  private lastEmoteTime = 0; // 이모티콘 첫 번째만 재생 — 직전 이모티콘 처리 시각
 
   init(win: BrowserWindow): void {
     this.win = win;
@@ -111,6 +113,15 @@ class SoundService {
     if (event.type === "gift") {
       const g = event as unknown as { isStreakEnd?: boolean };
       if (g.isStreakEnd === false) return;
+    }
+    // 이모티콘 중복 방지
+    if (event.type === "emote") {
+      const dedupMs = getSetting("soundEmoteDedupeMs") ?? 300;
+      if (dedupMs > 0) {
+        const now = Date.now();
+        if (now - this.lastEmoteTime < dedupMs) return;
+        this.lastEmoteTime = now;
+      }
     }
     for (const rule of this.rules) {
       if (!rule.enabled) continue;

@@ -5,6 +5,9 @@ export interface AppSettings {
   overlayPort: number;
   wsPort: number;
   soundEnabled: boolean;
+  soundSimultaneous: boolean;   // true=동시재생, false=큐 모드
+  soundMaxQueue: number;        // 최대 대기열 길이
+  soundEmoteDedupeMs: number;   // 이모티콘 중복 방지 창 (ms, 0=비활성)
 
   // Telegram
   telegramEnabled: boolean;
@@ -165,6 +168,9 @@ const DEFAULTS: AppSettings = {
   overlayPort: 18181,
   wsPort: 18182,
   soundEnabled: true,
+  soundSimultaneous: true,
+  soundMaxQueue: 5,
+  soundEmoteDedupeMs: 300,
 
   telegramEnabled: false,
   telegramBotToken: "",

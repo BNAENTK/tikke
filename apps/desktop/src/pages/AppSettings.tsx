@@ -249,6 +249,40 @@ export function AppSettings(): React.ReactElement {
         </div>
       </section>
 
+      {/* Sound playback */}
+      <section style={{ marginBottom: 28 }}>
+        <h2 style={{ fontSize: 13, fontWeight: 700, color: "var(--text-muted)", marginBottom: 4, textTransform: "uppercase", letterSpacing: 0.5 }}>
+          사운드 재생 방식
+        </h2>
+        <div style={{ background: "var(--surface)", border: "1px solid var(--border)", borderRadius: 10, padding: "0 16px" }}>
+          <Row label="동시 재생">
+            <Toggle value={settings.soundSimultaneous ?? true} onChange={(v) => void update("soundSimultaneous", v)} />
+          </Row>
+          <Row label="최대 대기열 길이">
+            <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+              <input
+                type="number" min={1} max={50}
+                value={settings.soundMaxQueue ?? 5}
+                onChange={(e) => { const v = Math.max(1, Math.min(50, parseInt(e.target.value) || 5)); void update("soundMaxQueue", v); }}
+                style={{ width: 64, background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: 5, padding: "4px 8px", color: "var(--text)", fontSize: 13, textAlign: "center" }}
+              />
+              <span style={{ fontSize: 12, color: "var(--text-muted)" }}>개</span>
+            </div>
+          </Row>
+          <Row label="이모티콘 중복 방지 (ms)">
+            <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+              <input
+                type="number" min={0} max={5000} step={50}
+                value={settings.soundEmoteDedupeMs ?? 300}
+                onChange={(e) => { const v = Math.max(0, parseInt(e.target.value) || 0); void update("soundEmoteDedupeMs", v); }}
+                style={{ width: 80, background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: 5, padding: "4px 8px", color: "var(--text)", fontSize: 13, textAlign: "center" }}
+              />
+              <span style={{ fontSize: 12, color: "var(--text-muted)" }}>ms (0 = 비활성)</span>
+            </div>
+          </Row>
+        </div>
+      </section>
+
       {/* Ports */}
       <section style={{ marginBottom: 28 }}>
         <h2 style={{ fontSize: 13, fontWeight: 700, color: "var(--text-muted)", marginBottom: 4, textTransform: "uppercase", letterSpacing: 0.5 }}>
