@@ -50,6 +50,9 @@ export function TimerSettings(): React.ReactElement {
     }).catch(() => {});
   }, []);
 
+  // 마운트 시 현재 상태 즉시 동기화 (탭 복귀 시 오버레이 재동기화)
+  useEffect(() => { syncOverlay(); }, []);
+
   // 스타일/설정 변경 시 오버레이 즉시 동기화
   useEffect(() => { syncOverlay(); }, [mode, targetMs, fontSize, color, bgColor, bgOpacity, showMs, align]);
 
@@ -112,74 +115,85 @@ export function TimerSettings(): React.ReactElement {
   const displayStr = formatTime(displayMs, showMs);
   const pct = mode === "countdown" && targetMs > 0 ? Math.max(0, Math.min(1, displayMs / targetMs)) : null;
 
+  const tabs: { id: TimerMode; icon: string; label: string }[] = [
+    { id: "countdown", icon: "⏱", label: "카운트다운" },
+    { id: "countup",   icon: "⏫", label: "카운트업" },
+  ];
+
   return (
-    <div style={{ padding: "20px 24px", overflowY: "auto", flex: 1 }}>
-      <h1 style={{ fontSize: 20, fontWeight: 800, marginBottom: 16, letterSpacing: -0.5 }}>타이머</h1>
+    <div style={{ display: "flex", flexDirection: "column", flex: 1, minHeight: 0 }}>
 
-      {/* 오버레이 URL — 카운트다운 / 카운트업 분리 */}
-      {(urlCountdown || urlCountup) && (
-        <div style={card}>
-          {[
-            { label: "⏱ 카운트다운 URL", url: urlCountdown, key: "copied" as const },
-            { label: "⏫ 카운트업 URL",   url: urlCountup,   key: "copied-up" as const },
-          ].map(({ label, url, key }) => url && (
-            <div key={key} style={{ display: "flex", gap: 8, alignItems: "center", marginBottom: 6 }}>
-              <span style={{ fontSize: 10, color: "var(--text-muted)", minWidth: 90, fontWeight: 700 }}>{label}</span>
-              <input readOnly value={url} style={{ ...inputStyle, flex: 1, fontSize: 10, fontFamily: "monospace" }} />
-              <button onClick={() => handleCopy(url, key)} style={{
-                padding: "5px 10px", fontSize: 11, fontWeight: 700, borderRadius: 6, cursor: "pointer", whiteSpace: "nowrap",
-                background: copyStatus === key ? "rgba(52,211,153,0.12)" : "rgba(0,242,234,0.1)",
-                border: `1px solid ${copyStatus === key ? "rgba(52,211,153,0.4)" : "rgba(0,242,234,0.3)"}`,
-                color: copyStatus === key ? "#34D399" : "var(--primary)",
-              }}>{copyStatus === key ? "✓" : "복사"}</button>
+      {/* 탭 헤더 */}
+      <div style={{ display: "flex", borderBottom: "1px solid var(--border)", flexShrink: 0 }}>
+        {tabs.map((t) => {
+          const active = mode === t.id;
+          return (
+            <button key={t.id} onClick={() => { setMode(t.id); syncOverlay(); }} style={{
+              padding: "12px 24px", fontSize: 13, fontWeight: 700,
+              borderRadius: "8px 8px 0 0", cursor: "pointer",
+              background: active ? "rgba(0,242,234,0.08)" : "transparent",
+              border: `1px solid ${active ? "rgba(0,242,234,0.3)" : "transparent"}`,
+              borderBottom: "none",
+              color: active ? "var(--primary)" : "var(--text-muted)",
+            }}>
+              {t.icon} {t.label}
+            </button>
+          );
+        })}
+      </div>
+
+      {/* 탭 컨텐츠 */}
+      <div style={{ padding: "20px 24px", overflowY: "auto", flex: 1 }}>
+
+        {/* URL */}
+        {(() => {
+          const url = mode === "countdown" ? urlCountdown : urlCountup;
+          const key = mode === "countdown" ? "copied" as const : "copied-up" as const;
+          return url ? (
+            <div style={card}>
+              <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+                <input readOnly value={url} style={{ ...inputStyle, flex: 1, fontSize: 10, fontFamily: "monospace" }} />
+                <button onClick={() => handleCopy(url, key)} style={{
+                  padding: "5px 12px", fontSize: 11, fontWeight: 700, borderRadius: 6, cursor: "pointer", whiteSpace: "nowrap",
+                  background: copyStatus === key ? "rgba(52,211,153,0.12)" : "rgba(0,242,234,0.1)",
+                  border: `1px solid ${copyStatus === key ? "rgba(52,211,153,0.4)" : "rgba(0,242,234,0.3)"}`,
+                  color: copyStatus === key ? "#34D399" : "var(--primary)",
+                }}>{copyStatus === key ? "✓ 복사됨" : "복사"}</button>
+              </div>
             </div>
-          ))}
-        </div>
-      )}
+          ) : null;
+        })()}
 
-      {/* 타이머 디스플레이 */}
-      <div style={{ ...card, textAlign: "center" }}>
-        <div style={{
-          fontSize: 56, fontWeight: 900, letterSpacing: -2,
-          color: mode === "countdown" && displayMs < 10000 && displayMs > 0 ? "#FF0050" : "var(--text)",
-          fontVariantNumeric: "tabular-nums",
-          transition: "color 0.3s",
-        }}>
-          {displayStr}
-        </div>
-        {pct !== null && (
-          <div style={{ marginTop: 8, height: 4, background: "var(--surface-2)", borderRadius: 2, overflow: "hidden" }}>
-            <div style={{ height: "100%", width: `${pct * 100}%`, background: pct < 0.2 ? "#FF0050" : "var(--primary)", borderRadius: 2, transition: "width 0.2s linear" }} />
+        {/* 타이머 디스플레이 */}
+        <div style={{ ...card, textAlign: "center" }}>
+          <div style={{
+            fontSize: 56, fontWeight: 900, letterSpacing: -2,
+            color: mode === "countdown" && displayMs < 10000 && displayMs > 0 ? "#FF0050" : "var(--text)",
+            fontVariantNumeric: "tabular-nums",
+            transition: "color 0.3s",
+          }}>
+            {displayStr}
           </div>
-        )}
-      </div>
-
-      {/* 컨트롤 버튼 */}
-      <div style={{ display: "flex", gap: 8, marginBottom: 12 }}>
-        {!isRunning ? (
-          <button onClick={handleStart} style={{ ...btnBase, background: "rgba(0,242,234,0.15)", color: "var(--primary)" }}>▶ 시작</button>
-        ) : (
-          <button onClick={handleStop} style={{ ...btnBase, background: "rgba(251,191,36,0.15)", color: "#FBBF24" }}>⏸ 일시정지</button>
-        )}
-        <button onClick={handleReset} style={{ ...btnBase, background: "rgba(255,255,255,0.05)", color: "var(--text-muted)" }}>↺ 초기화</button>
-      </div>
-
-      {/* 모드 + 목표 시간 */}
-      <div style={card}>
-        <span style={label}>모드</span>
-        <div style={{ display: "flex", gap: 8, marginBottom: 14 }}>
-          {(["countdown", "countup"] as TimerMode[]).map((m) => (
-            <button key={m} onClick={() => setMode(m)} style={{
-              flex: 1, padding: "7px 0", borderRadius: 6, cursor: "pointer", fontSize: 13, fontWeight: 700,
-              background: mode === m ? "rgba(0,242,234,0.12)" : "var(--surface-2)",
-              border: `1px solid ${mode === m ? "rgba(0,242,234,0.4)" : "var(--border)"}`,
-              color: mode === m ? "var(--primary)" : "var(--text-muted)",
-            }}>{m === "countdown" ? "⏱ 카운트다운" : "⏫ 카운트업"}</button>
-          ))}
+          {pct !== null && (
+            <div style={{ marginTop: 8, height: 4, background: "var(--surface-2)", borderRadius: 2, overflow: "hidden" }}>
+              <div style={{ height: "100%", width: `${pct * 100}%`, background: pct < 0.2 ? "#FF0050" : "var(--primary)", borderRadius: 2, transition: "width 0.2s linear" }} />
+            </div>
+          )}
         </div>
 
+        {/* 컨트롤 버튼 */}
+        <div style={{ display: "flex", gap: 8, marginBottom: 12 }}>
+          {!isRunning ? (
+            <button onClick={handleStart} style={{ ...btnBase, background: "rgba(0,242,234,0.15)", color: "var(--primary)" }}>▶ 시작</button>
+          ) : (
+            <button onClick={handleStop} style={{ ...btnBase, background: "rgba(251,191,36,0.15)", color: "#FBBF24" }}>⏸ 일시정지</button>
+          )}
+          <button onClick={handleReset} style={{ ...btnBase, background: "rgba(255,255,255,0.05)", color: "var(--text-muted)" }}>↺ 초기화</button>
+        </div>
+
+        {/* 카운트다운 전용: 목표 시간 */}
         {mode === "countdown" && (
-          <>
+          <div style={card}>
             <span style={label}>목표 시간 (MM:SS)</span>
             <input
               value={targetInput}
@@ -198,63 +212,63 @@ export function TimerSettings(): React.ReactElement {
                 }}>+{label2}</button>
               ))}
             </div>
-          </>
+          </div>
         )}
-      </div>
 
-      {/* 스타일 */}
-      <div style={card}>
-        <span style={label}>오버레이 스타일</span>
-        <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-            <span style={{ fontSize: 12, color: "var(--text-muted)", width: 64 }}>글자 크기</span>
-            <input type="range" min={24} max={200} value={fontSize} onChange={(e) => setStyle({ fontSize: Number(e.target.value) })}
-              style={{ flex: 1, accentColor: "var(--primary)" }} />
-            <span style={{ fontSize: 11, color: "var(--text-dim)", width: 40 }}>{fontSize}px</span>
-          </div>
-
-          <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-            <span style={{ fontSize: 12, color: "var(--text-muted)", width: 64 }}>배경 투명도</span>
-            <input type="range" min={0} max={100} value={bgOpacity} onChange={(e) => setStyle({ bgOpacity: Number(e.target.value) })}
-              style={{ flex: 1, accentColor: "var(--primary)" }} />
-            <span style={{ fontSize: 11, color: "var(--text-dim)", width: 40 }}>{bgOpacity}%</span>
-          </div>
-
-          <div style={{ display: "flex", gap: 16, flexWrap: "wrap" }}>
-            <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-              <span style={{ fontSize: 12, color: "var(--text-muted)" }}>글자색</span>
-              <input type="color" value={color} onChange={(e) => setStyle({ color: e.target.value })}
-                style={{ width: 36, height: 28, borderRadius: 5, border: "1px solid var(--border)", cursor: "pointer", background: "transparent" }} />
+        {/* 스타일 (공유) */}
+        <div style={card}>
+          <span style={label}>오버레이 스타일</span>
+          <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+              <span style={{ fontSize: 12, color: "var(--text-muted)", width: 64 }}>글자 크기</span>
+              <input type="range" min={24} max={200} value={fontSize} onChange={(e) => setStyle({ fontSize: Number(e.target.value) })}
+                style={{ flex: 1, accentColor: "var(--primary)" }} />
+              <span style={{ fontSize: 11, color: "var(--text-dim)", width: 40 }}>{fontSize}px</span>
             </div>
-            <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-              <span style={{ fontSize: 12, color: "var(--text-muted)" }}>배경색</span>
-              <input type="color" value={bgColor} onChange={(e) => setStyle({ bgColor: e.target.value })}
-                style={{ width: 36, height: 28, borderRadius: 5, border: "1px solid var(--border)", cursor: "pointer", background: "transparent" }} />
-            </div>
-          </div>
 
-          <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-            <span style={{ fontSize: 12, color: "var(--text-muted)", width: 64 }}>정렬</span>
-            <div style={{ display: "flex", gap: 4 }}>
-              {(["left", "center", "right"] as const).map((a) => {
-                const icons = { left: "⬅", center: "↔", right: "➡" };
-                return (
-                  <button key={a} onClick={() => setStyle({ align: a })} style={{
-                    padding: "4px 10px", fontSize: 12, borderRadius: 5, cursor: "pointer",
-                    background: align === a ? "rgba(0,242,234,0.12)" : "var(--surface-2)",
-                    border: `1px solid ${align === a ? "rgba(0,242,234,0.4)" : "var(--border)"}`,
-                    color: align === a ? "var(--primary)" : "var(--text-muted)",
-                  }}>{icons[a]}</button>
-                );
-              })}
+            <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+              <span style={{ fontSize: 12, color: "var(--text-muted)", width: 64 }}>배경 투명도</span>
+              <input type="range" min={0} max={100} value={bgOpacity} onChange={(e) => setStyle({ bgOpacity: Number(e.target.value) })}
+                style={{ flex: 1, accentColor: "var(--primary)" }} />
+              <span style={{ fontSize: 11, color: "var(--text-dim)", width: 40 }}>{bgOpacity}%</span>
             </div>
-          </div>
 
-          <label style={{ display: "flex", alignItems: "center", gap: 8, cursor: "pointer", fontSize: 13, color: "var(--text-muted)" }}>
-            <input type="checkbox" checked={showMs} onChange={(e) => setStyle({ showMs: e.target.checked })}
-              style={{ accentColor: "var(--primary)" }} />
-            밀리초 표시 (.00)
-          </label>
+            <div style={{ display: "flex", gap: 16, flexWrap: "wrap" }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                <span style={{ fontSize: 12, color: "var(--text-muted)" }}>글자색</span>
+                <input type="color" value={color} onChange={(e) => setStyle({ color: e.target.value })}
+                  style={{ width: 36, height: 28, borderRadius: 5, border: "1px solid var(--border)", cursor: "pointer", background: "transparent" }} />
+              </div>
+              <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                <span style={{ fontSize: 12, color: "var(--text-muted)" }}>배경색</span>
+                <input type="color" value={bgColor} onChange={(e) => setStyle({ bgColor: e.target.value })}
+                  style={{ width: 36, height: 28, borderRadius: 5, border: "1px solid var(--border)", cursor: "pointer", background: "transparent" }} />
+              </div>
+            </div>
+
+            <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+              <span style={{ fontSize: 12, color: "var(--text-muted)", width: 64 }}>정렬</span>
+              <div style={{ display: "flex", gap: 4 }}>
+                {(["left", "center", "right"] as const).map((a) => {
+                  const icons = { left: "⬅", center: "↔", right: "➡" };
+                  return (
+                    <button key={a} onClick={() => setStyle({ align: a })} style={{
+                      padding: "4px 10px", fontSize: 12, borderRadius: 5, cursor: "pointer",
+                      background: align === a ? "rgba(0,242,234,0.12)" : "var(--surface-2)",
+                      border: `1px solid ${align === a ? "rgba(0,242,234,0.4)" : "var(--border)"}`,
+                      color: align === a ? "var(--primary)" : "var(--text-muted)",
+                    }}>{icons[a]}</button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <label style={{ display: "flex", alignItems: "center", gap: 8, cursor: "pointer", fontSize: 13, color: "var(--text-muted)" }}>
+              <input type="checkbox" checked={showMs} onChange={(e) => setStyle({ showMs: e.target.checked })}
+                style={{ accentColor: "var(--primary)" }} />
+              밀리초 표시 (.00)
+            </label>
+          </div>
         </div>
       </div>
     </div>
