@@ -94,7 +94,6 @@ function diffColor(diff: number): string {
   return diff > 0 ? "#f87171" : "#34D399";
 }
 
-// 점수 셀: 오늘 + 어제동시간 diff(실시간) + 어제최종
 function ScoreCell({
   todayScore, sameTimeScore, finalScore, color,
 }: {
@@ -111,7 +110,6 @@ function ScoreCell({
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
-      {/* 오늘 점수 + 실시간 비교 (동시간 대비) */}
       <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
         <span style={{ fontWeight: 700, color, fontSize: 13 }}>{formatScore(todayScore)}</span>
         {stDiff !== null && stDiff !== 0 && (
@@ -120,7 +118,6 @@ function ScoreCell({
           </span>
         )}
       </div>
-      {/* 어제 최종 */}
       {finalScore !== null && (
         <div style={{ display: "flex", alignItems: "center", gap: 3 }}>
           <span style={{ fontSize: 10, color: "rgba(255,255,255,0.3)" }}>어제</span>
@@ -137,7 +134,6 @@ function ScoreCell({
 }
 
 function LeagueGroup({ group, data, myClassType }: { group: TierGroup; data: CutoffResponse; myClassType: number | null }): React.ReactElement {
-  const colCount = group.cols.length + 1; // +1 for tier badge
   const gridCols = `70px ${group.cols.map(() => "1fr").join(" ")}`;
 
   return (
@@ -154,7 +150,6 @@ function LeagueGroup({ group, data, myClassType }: { group: TierGroup; data: Cut
         border: `1px solid ${group.border}`,
         borderRadius: 10, overflow: "hidden",
       }}>
-        {/* 헤더 */}
         <div style={{
           display: "grid", gridTemplateColumns: gridCols,
           padding: "8px 14px", gap: 8,
@@ -168,7 +163,6 @@ function LeagueGroup({ group, data, myClassType }: { group: TierGroup; data: Cut
           ))}
         </div>
 
-        {/* 데이터 행 */}
         {group.classTypes.map((ct, idx) => {
           const entry = data[String(ct)];
           if (!entry) return null;
@@ -191,7 +185,6 @@ function LeagueGroup({ group, data, myClassType }: { group: TierGroup; data: Cut
                 } : {}),
               }}
             >
-              {/* 리그 배지 */}
               <div>
                 <span style={{
                   display: "inline-block",
@@ -202,8 +195,6 @@ function LeagueGroup({ group, data, myClassType }: { group: TierGroup; data: Cut
                   {tierId}
                 </span>
               </div>
-
-              {/* 점수 셀 */}
               {group.cols.map((col) => (
                 <ScoreCell
                   key={col.percentile}
@@ -241,7 +232,6 @@ export function LeagueCutoffs(): React.ReactElement {
       if (result.error) {
         const is403 = result.error.includes("403") || result.error.includes("Access denied");
         if (is403 && data) {
-          // 기존 데이터 유지 — 작은 경고만 표시, 60초 후 자동 재시도
           setTempWarn("일시적 접근 제한 (자동 재시도 중...)");
           if (!isRetry) {
             retryTimerRef.current = setTimeout(() => void fetchData(true), 60_000);
@@ -272,7 +262,6 @@ export function LeagueCutoffs(): React.ReactElement {
     };
   }, [fetchData]);
 
-  // 연결 계정 감지 → tikdo.kr에서 리그 tier 조회
   useEffect(() => {
     const tikke = (window as unknown as TikkeWindow).tikke;
     if (!tikke?.live?.getStatus) return;
@@ -289,7 +278,6 @@ export function LeagueCutoffs(): React.ReactElement {
     }
 
     void detectLeague();
-    // 연결 상태 변화 감지: 30초마다 체크
     const t = setInterval(() => void detectLeague(), 30_000);
     return () => clearInterval(t);
   }, []);
@@ -299,7 +287,6 @@ export function LeagueCutoffs(): React.ReactElement {
 
   return (
     <div style={{ padding: 24, overflowY: "auto", flex: 1, display: "flex", flexDirection: "column", gap: 16 }}>
-      {/* 헤더 */}
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 8 }}>
         <div>
           <h1 style={{ fontSize: 22, fontWeight: 700, marginBottom: 2 }}>리그 조각컷</h1>
@@ -327,7 +314,6 @@ export function LeagueCutoffs(): React.ReactElement {
         </div>
       </div>
 
-      {/* 범례 */}
       <div style={{
         display: "flex", gap: 16, flexWrap: "wrap",
         padding: "8px 12px",
@@ -367,7 +353,6 @@ export function LeagueCutoffs(): React.ReactElement {
         </div>
       )}
 
-      {/* 내 리그 선택 */}
       <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 12px", background: "var(--surface)", border: "1px solid var(--border)", borderRadius: 8 }}>
         <span style={{ fontSize: 12, color: "var(--text-muted)", flexShrink: 0 }}>내 리그</span>
         {connectedUsername && (

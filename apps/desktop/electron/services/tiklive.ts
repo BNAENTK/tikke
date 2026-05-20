@@ -2,13 +2,16 @@ import { WebcastPushConnection } from "tiktok-live-connector";
 import type { TikkeEvent } from "@tikke/shared";
 import { normalizeEvent } from "./tiklive-normalizer";
 
-// 외부 서명 서버(eulerstream.com, zerody.one)가 불안정/타임아웃될 수 있음.
-// 공개 TikTok 라이브는 서명 없이 연결 가능 — 서명 비활성화로 안정성 확보.
-try {
-  // eslint-disable-next-line @typescript-eslint/no-require-imports, @typescript-eslint/no-explicit-any
-  const sigProvider = require("tiktok-live-connector/dist/lib/tiktokSignatureProvider") as any;
-  if (sigProvider?.config) sigProvider.config.enabled = false;
-} catch { /* 패키지 구조 변경 시 무시 */ }
+function mapTikLiveError(msg: string): string {
+  if (msg.includes("Missing cursor")) return "현재 라이브 중인 방송이 없습니다. 라이브 중인 아이디를 입력하세요.";
+  if (msg.includes("ENOTFOUND") || msg.includes("getaddrinfo")) return "네트워크 연결을 확인하세요.";
+  if (msg.includes("not found") || msg.includes("404")) return "존재하지 않는 아이디입니다.";
+  if (msg.includes("timed out") || msg.includes("timeout")) return "연결 시간이 초과되었습니다. 다시 시도하세요.";
+  if (msg.includes("rate limit") || msg.includes("429")) return "요청이 너무 많습니다. 잠시 후 다시 시도하세요.";
+  return msg;
+}
+
+// TikTok API가 서명 없이는 cursor를 반환하지 않음 — 서명 프로바이더 활성화 필요
 
 export type TikLiveStatus =
   | "idle"
@@ -76,7 +79,7 @@ class TikLiveService {
     }
   }
 
-  async connect(username: string): Promise<void> {
+  async connect(username: string, sessionId?: string): Promise<void> {
     if (this.connection) {
       await this.disconnect();
     }
@@ -92,7 +95,8 @@ class TikLiveService {
       enableExtendedGiftInfo: true,
       enableWebsocketUpgrade: true,
       requestPollingIntervalMs: 2000,
-    });
+      ...(sessionId ? { sessionId } : {}),
+    } as Parameters<typeof WebcastPushConnection>[1]);
 
     for (const eventType of LIVE_EVENTS) {
       this.connection.on(eventType, (data: unknown) => {
@@ -122,7 +126,8 @@ class TikLiveService {
     } catch (err) {
       this.connection = null;
       this.connectedUsername = null;
-      const msg = err instanceof Error ? err.message : String(err);
+      const raw = err instanceof Error ? err.message : String(err);
+      const msg = mapTikLiveError(raw);
       this.setStatus("error", msg);
       throw new Error(msg);
     }
