@@ -46,7 +46,7 @@ export function useSoundPlayer(): void {
           tikke.settings?.get("soundMaxQueue"),
         ]);
         cfgRef.current.simultaneous = sim !== false;
-        cfgRef.current.maxQueue = typeof mq === "number" ? Math.max(1, mq) : 5;
+        cfgRef.current.maxQueue = typeof mq === "number" ? Math.max(1, Math.min(1000, mq)) : 5;
       } catch {}
     })();
 

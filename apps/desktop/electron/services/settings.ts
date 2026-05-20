@@ -170,7 +170,7 @@ const DEFAULTS: AppSettings = {
   soundEnabled: true,
   soundSimultaneous: true,
   soundMaxQueue: 5,
-  soundEmoteDedupeMs: 300,
+  soundEmoteDedupeMs: 100,
 
   telegramEnabled: false,
   telegramBotToken: "",
