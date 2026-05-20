@@ -1190,6 +1190,7 @@ function MenuBoardTab(): React.ReactElement {
             background: "rgba(0,0,0,0.45)", borderRadius: 10,
             border: "1px solid var(--border)", padding: "16px",
             minHeight: 220,
+            display: "flex", alignItems: "center", justifyContent: "center",
             filter: grayscale ? "grayscale(1)" : undefined,
             opacity: flipFading ? 0 : 1,
             transition: "filter 0.3s ease, opacity 0.5s ease",
