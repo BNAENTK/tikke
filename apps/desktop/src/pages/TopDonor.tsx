@@ -564,6 +564,7 @@ export function TopDonor(): React.ReactElement {
   const [status, setStatus] = useState<string | null>(null);
   const [roomKey, setRoomKey] = useState<string>("");
   const [previewResetTick, setPreviewResetTick] = useState(0);
+  const [currentTop, setCurrentTop] = useState<unknown>(null);
   const [previewGiftId, setPreviewGiftId] = useState<number | null>(null);
   const [previewScales, setPreviewScales] = useState<Record<TabKind, number>>({ a: 0.55, b: 0.55, anim: 0.22, card: 0.35 });
   const tikfinityGifts = useTikfinityGiftStore((s) => s.gifts);
@@ -599,18 +600,20 @@ export function TopDonor(): React.ReactElement {
     if (!ipc) { setLoading(false); return; }
     try {
       const tikke = (window as unknown as { tikke?: { cloudOverlay?: { getRoomKey: () => Promise<string> } } }).tikke;
-      const [a, b, an, c, key] = await Promise.all([
+      const [a, b, an, c, key, topRes] = await Promise.all([
         ipc.getSettings("a"),
         ipc.getSettings("b"),
         ipc.getSettings("anim"),
         ipc.getSettings("card"),
         tikke?.cloudOverlay?.getRoomKey() ?? Promise.resolve(""),
+        ipc.getTop(),
       ]);
       if (a.settings) setSettingsA({ ...defaultsA(), ...a.settings });
       if (b.settings) setSettingsB({ ...defaultsB(), ...b.settings });
       if (an.settings) setSettingsAnim({ ...defaultsA(), ...an.settings });
       if (c.settings) setSettingsCard({ ...defaultsB(), ...c.settings });
       if (key) setRoomKey(key);
+      if (topRes.top) setCurrentTop(topRes.top);
     } catch (err) {
       console.error("[top-donor] load:", err);
     } finally {
@@ -672,6 +675,7 @@ export function TopDonor(): React.ReactElement {
     if (!ipc) return;
     const r = await ipc.reset();
     if (r.error) { setStatus(`오류: ${r.error}`); return; }
+    setCurrentTop(null);
     setPreviewResetTick((n) => n + 1);
     setStatus("초기화 완료");
     setTimeout(() => setStatus(null), 2500);
@@ -855,6 +859,7 @@ export function TopDonor(): React.ReactElement {
             settings={active}
             previewGiftUrl={tab === "card" ? previewGiftUrl : ""}
             resetTick={previewResetTick}
+            currentTop={currentTop}
           />
         )}
       </div>
@@ -867,7 +872,7 @@ export function TopDonor(): React.ReactElement {
   );
 }
 
-function TopGiftPreview({ slug, scale, settings, previewGiftUrl, resetTick }: { slug: string; scale: number; settings: DonorSettings; previewGiftUrl: string; resetTick?: number }): React.ReactElement {
+function TopGiftPreview({ slug, scale, settings, previewGiftUrl, resetTick, currentTop }: { slug: string; scale: number; settings: DonorSettings; previewGiftUrl: string; resetTick?: number; currentTop?: unknown }): React.ReactElement {
   const baseScale = slug === "top-gift" ? 0.22 : 0.35;
   const extra = scale / baseScale;
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
@@ -884,6 +889,14 @@ function TopGiftPreview({ slug, scale, settings, previewGiftUrl, resetTick }: { 
     });
     return () => cancelAnimationFrame(rafId);
   }, [settings, slug, loadedTick]);
+
+  // iframe 로드 시 현재 top donor 데이터 재전송 (탭 이탈 후 복귀 시 이미지 복원)
+  useEffect(() => {
+    if (!currentTop || !loadedTick) return;
+    const win = iframeRef.current?.contentWindow;
+    if (!win) return;
+    try { win.postMessage({ type: slug, action: "update", data: currentTop }, "*"); } catch {}
+  }, [loadedTick, slug, currentTop]);
 
   // 일별 데이터 초기화 시 iframe에 직접 reset 전송
   useEffect(() => {
