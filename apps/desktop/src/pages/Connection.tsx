@@ -221,6 +221,53 @@ export function Connection(): React.ReactElement {
             </span>
           </div>
 
+          {/* Session ID 직접 입력 (LIVE Studio 세션용) */}
+          <div style={{ marginTop: 8 }}>
+            <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>
+              Session ID 직접 입력 (TikTok LIVE Studio 세션)
+            </div>
+            <input
+              type="password"
+              placeholder="sessionid 쿠키 값 붙여넣기"
+              style={{
+                width: "100%", padding: "7px 10px", borderRadius: 6, fontSize: 12,
+                background: "var(--surface)", border: "1px solid var(--border)",
+                color: "var(--text)", outline: "none", boxSizing: "border-box",
+              }}
+              onBlur={(e) => {
+                const val = e.currentTarget.value.trim();
+                if (val) {
+                  const t = (window as unknown as TikkeWindow).tikke;
+                  void t?.settings?.set("tiktokSessionId", val).then(() => setSessionReady(true));
+                }
+              }}
+            />
+          </div>
+
+          {/* Studio 전체 쿠키 (랭킹 수집용) */}
+          <div style={{ marginTop: 8 }}>
+            <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>
+              Studio 쿠키 전체 붙여넣기 (Fiddler → Cookie 헤더 전체)
+            </div>
+            <textarea
+              placeholder="multi_sids=...; uid_tt=...; sessionid=...; odin_tt=...; ..."
+              rows={3}
+              style={{
+                width: "100%", padding: "7px 10px", borderRadius: 6, fontSize: 11,
+                background: "var(--surface)", border: "1px solid var(--border)",
+                color: "var(--text)", outline: "none", resize: "vertical",
+                fontFamily: "monospace", boxSizing: "border-box",
+              }}
+              onBlur={(e) => {
+                const val = e.currentTarget.value.trim();
+                if (val) {
+                  const t = (window as unknown as TikkeWindow).tikke;
+                  void t?.settings?.set("tiktokStudioCookies", val);
+                }
+              }}
+            />
+          </div>
+
           {(connectError ?? (status === "error" && error)) && (
             <div style={{
               marginTop: 10,

@@ -10,11 +10,16 @@ import { handleTTS } from "./routes/tts";
 import { handleAnnouncement } from "./routes/announcement";
 import { handleSounds } from "./routes/sounds";
 import { handleVip } from "./routes/vip";
+import { runRankCron, updateActiveRoom } from "./lib/rank-cron";
 import type { Env } from "./lib/auth";
 
 export { OverlayRoom } from "./durable/OverlayRoom";
 
 export default {
+  async scheduled(_event: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
+    ctx.waitUntil(runRankCron(env));
+  },
+
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     // CORS preflight
     if (request.method === "OPTIONS") {
@@ -65,6 +70,30 @@ export default {
       }
       if (path === "/vip" || path === "/vip/check" || path === "/vip/list") {
         return handleVip(request, env);
+      }
+
+      // 관리자 수동 랭킹 수집 트리거
+      if (path === "/admin/rank/collect" && request.method === "POST") {
+        const secret = request.headers.get("x-admin-secret");
+        if (!secret || secret !== env.ADMIN_SECRET) {
+          return errorResponse("Forbidden", 403);
+        }
+        ctx.waitUntil(runRankCron(env));
+        return jsonResponse({ ok: true, message: "rank cron triggered" });
+      }
+
+      // 데스크탑 연결 시 활성 room 업데이트
+      if (path === "/admin/rank/update-room" && request.method === "POST") {
+        const secret = request.headers.get("x-admin-secret");
+        if (!secret || secret !== env.ADMIN_SECRET) {
+          return errorResponse("Forbidden", 403);
+        }
+        const body = await request.json<{ roomId?: string; anchorId?: string }>();
+        if (!body.roomId || !body.anchorId) {
+          return errorResponse("roomId and anchorId required", 400);
+        }
+        await updateActiveRoom(env, body.roomId, body.anchorId);
+        return jsonResponse({ ok: true });
       }
 
       return errorResponse("Not Found", 404);

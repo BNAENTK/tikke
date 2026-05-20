@@ -3,6 +3,7 @@ import type { TikkeEvent } from "@tikke/shared";
 import { normalizeEvent } from "./tiklive-normalizer";
 import { collectUser, resetSession } from "./league-collector";
 import { startSession, endSession, recordGift, recordLike, recordViewers } from "./session-tracker";
+import { collectRankSnapshot } from "./rank-collector";
 
 function mapTikLiveError(msg: string): string {
   if (msg.includes("Missing cursor")) return "현재 라이브 중인 방송이 없습니다. 라이브 중인 아이디를 입력하세요.";
@@ -40,6 +41,8 @@ class TikLiveService {
   private currentStatus: TikLiveStatus = "idle";
   private connectedUsername: string | null = null;
   private giftImageCache: Record<number, string> = {};
+  private lastRoomId: string | null = null;
+  private lastAnchorId: string | null = null;
 
   getStatus(): TikLiveStatus {
     return this.currentStatus;
@@ -51,6 +54,11 @@ class TikLiveService {
 
   getUsername(): string | null {
     return this.connectedUsername;
+  }
+
+  getLastRoomInfo(): { roomId: string; anchorId: string } | null {
+    if (!this.lastRoomId || !this.lastAnchorId) return null;
+    return { roomId: this.lastRoomId, anchorId: this.lastAnchorId };
   }
 
   onStatus(handler: StatusHandler): () => void {
@@ -102,7 +110,11 @@ class TikLiveService {
       processInitialData: false,
       enableExtendedGiftInfo: true,
       enableWebsocketUpgrade: true,
-      requestPollingIntervalMs: 2000,
+      enableRequestPolling: true,
+      requestPollingIntervalMs: 250,
+      websocketHeaders: {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) TikTokLIVEStudio/1.27.0 Chrome/136.0.7103.59 Electron/36.4.0-alpha.17 TTElectron/36.4.0-alpha.17 Safari/537.36",
+      },
       ...(sessionId ? { sessionId } : {}),
     } as Parameters<typeof WebcastPushConnection>[1]);
 
@@ -150,19 +162,40 @@ class TikLiveService {
       void endSession();
     });
 
-    this.connection.on("error", (err: Error) => {
-      console.error("[tiklive] error:", err);
-      this.setStatus("error", err?.message ?? "알 수 없는 오류");
+    this.connection.on("error", (err: unknown) => {
+      const info = (err as { info?: string })?.info ?? (err as Error)?.message ?? JSON.stringify(err) ?? "알 수 없는 오류";
+      // 폴링 관련 에러는 WebSocket 연결 유지되면 무시
+      if (info.includes("Missing cursor") || info.includes("fetch response")) {
+        console.warn("[tiklive] polling error (무시):", info);
+        return;
+      }
+      console.error("[tiklive] error event:", info, err);
+      this.setStatus("error", info);
     });
 
     try {
-      await this.connection.connect();
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const connectResult: any = await this.connection.connect();
+      const roomId = String(connectResult?.roomId ?? "");
+      const ownerRaw = (connectResult?.roomInfo as Record<string,unknown>)?.owner as Record<string,unknown> ?? {};
+      const ownerId = String(ownerRaw?.id_str ?? ownerRaw?.id ?? "");
+
+      // ipc.ts에서 getLastRoomInfo()로 읽어 Worker KV 업데이트
+      if (roomId && ownerId) {
+        this.lastRoomId = roomId;
+        this.lastAnchorId = ownerId;
+      }
+
       this.setStatus("connected");
       void this.fetchAndEmitGiftImages();
       // 스트리머 리그 데이터 수집 + 세션 시작
       resetSession();
       void collectUser(clean);
       void startSession(clean);
+      // 일간 랭킹 스냅샷 수집 (sessionId + roomId + ownerId 필요)
+      if (sessionId && roomId && ownerId) {
+        void collectRankSnapshot(sessionId, roomId, ownerId);
+      }
     } catch (err) {
       this.connection = null;
       this.connectedUsername = null;

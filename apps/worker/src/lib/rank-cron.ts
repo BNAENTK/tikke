@@ -1,0 +1,203 @@
+// 일간 TikTok 랭킹 전수 수집 — Cloudflare Worker Cron용
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore — nodejs_compat 활성화 시 사용 가능
+import { createHash } from "node:crypto";
+import type { Env } from "./auth";
+
+const STUDIO_DEVICE_ID = "7554000689589044756";
+const STUDIO_INSTALL_ID = "7554001404097169173";
+
+interface RankEntry {
+  broadcaster_unique_id: string;
+  display_id: string;
+  nickname: string;
+  rank: number;
+  score: number;
+  snapshot_date: string;
+  period_end: number;
+}
+
+function md5Hex(text: string): string {
+  return createHash("md5").update(text).digest("hex");
+}
+
+async function fetchRankList(
+  sessionId: string,
+  roomId: string,
+  anchorId: string,
+  gapInterval = -1,
+): Promise<RankEntry[]> {
+  const body = new URLSearchParams({
+    room_id: roomId,
+    rank_type: "8", // TypeDailyRank
+    anchor_id: anchorId,
+    gap_interval: String(gapInterval), // -1 = 전일 최종 데이터
+  }).toString();
+
+  const ssStub = md5Hex(body);
+  const khronos = Math.floor(Date.now() / 1000).toString();
+
+  const urlParams = new URLSearchParams({
+    aid: "8311",
+    app_name: "tiktok_live_studio",
+    device_id: STUDIO_DEVICE_ID,
+    install_id: STUDIO_INSTALL_ID,
+    channel: "studio",
+    version_code: "1.27.0",
+    device_platform: "windows",
+    timezone_name: "Asia/Seoul",
+    language: "ko-KR",
+    app_language: "ko-KR",
+    webcast_language: "ko-KR",
+    priority_region: "kr",
+    webcast_sdk_version: "1270",
+    live_mode: "6",
+  }).toString();
+
+  const url = `https://webcast22-normal-c-alisg.tiktokv.com/webcast/ranklist/list/v2/?${urlParams}`;
+
+  const res = await fetch(url, {
+    method: "POST",
+    headers: {
+      "User-Agent":
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) TikTokLIVEStudio/1.27.0 Chrome/136.0.7103.59 Electron/36.4.0-alpha.17 TTElectron/36.4.0-alpha.17 Safari/537.36",
+      "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8",
+      Accept: "application/json, text/plain, */*",
+      Cookie: `sessionid=${sessionId}; sessionid_ss=${sessionId}; sid_tt=${sessionId}; store-idc=alisg; store-country-code=kr; tt-target-idc=alisg`,
+      "x-ss-stub": ssStub,
+      "x-khronos": khronos,
+      "x-tt-store-region": "kr",
+      "Sec-Fetch-Site": "cross-site",
+    },
+    body,
+  });
+
+  if (!res.ok) {
+    console.error(`[rank-cron] ranklist API ${res.status}`);
+    return [];
+  }
+
+  const json = (await res.json()) as Record<string, unknown>;
+  const data = json?.data as Record<string, unknown>;
+  const rankView = data?.rank_view as Record<string, unknown> | undefined;
+  if (!rankView) {
+    console.error("[rank-cron] rank_view missing", JSON.stringify(json).slice(0, 200));
+    return [];
+  }
+
+  const today = new Date().toISOString().slice(0, 10);
+  const periodEnd = (rankView.next_period_time_stamp as number) ?? 0;
+  const ranks = (rankView.ranks as Record<string, unknown>[]) ?? [];
+  const ownerRank = rankView.owner_rank as Record<string, unknown> | undefined;
+
+  const entries: RankEntry[] = [];
+
+  // 전체 랭킹 목록
+  for (const r of ranks) {
+    const u = r.user as Record<string, unknown> | undefined;
+    if (!u?.id_str) continue;
+    entries.push({
+      broadcaster_unique_id: String(u.id_str),
+      display_id: String(u.display_id ?? ""),
+      nickname: String(u.nickname ?? ""),
+      rank: Number(r.rank ?? 0),
+      score: Number(r.score ?? 0),
+      snapshot_date: today,
+      period_end: periodEnd,
+    });
+  }
+
+  // owner_rank (기준 방송의 앵커 — 랭킹 밖이어도 포함)
+  if (ownerRank) {
+    const u = ownerRank.user as Record<string, unknown> | undefined;
+    const uid = String(u?.id_str ?? "");
+    if (uid && !entries.find((e) => e.broadcaster_unique_id === uid)) {
+      entries.push({
+        broadcaster_unique_id: uid,
+        display_id: String(u?.display_id ?? ""),
+        nickname: String(u?.nickname ?? ""),
+        rank: Number(ownerRank.rank ?? 0),
+        score: Number(ownerRank.score ?? 0),
+        snapshot_date: today,
+        period_end: periodEnd,
+      });
+    }
+  }
+
+  return entries;
+}
+
+async function upsertToSupabase(
+  entries: RankEntry[],
+  supabaseUrl: string,
+  supabaseKey: string,
+): Promise<void> {
+  const BATCH = 500;
+  for (let i = 0; i < entries.length; i += BATCH) {
+    const batch = entries.slice(i, i + BATCH);
+    const res = await fetch(`${supabaseUrl}/rest/v1/broadcaster_rank_snapshots`, {
+      method: "POST",
+      headers: {
+        apikey: supabaseKey,
+        Authorization: `Bearer ${supabaseKey}`,
+        "Content-Type": "application/json",
+        Prefer: "resolution=merge-duplicates",
+      },
+      body: JSON.stringify(batch),
+    });
+    if (!res.ok) {
+      const text = await res.text();
+      console.error(`[rank-cron] upsert batch ${i} failed ${res.status}: ${text.slice(0, 200)}`);
+    } else {
+      console.log(`[rank-cron] upserted batch ${i}~${i + batch.length - 1}`);
+    }
+  }
+}
+
+export async function updateActiveRoom(env: Env, roomId: string, anchorId: string): Promise<void> {
+  await env.TIKKE_SETTINGS.put("rank:active_room", JSON.stringify({ roomId, anchorId }));
+}
+
+export async function runRankCron(env: Env): Promise<void> {
+  const stripBom = (s: string) => s.replace(/^﻿/, "");
+  const sessionId = stripBom(env.TIKTOK_SESSION_ID ?? "");
+  const supabaseUrl = stripBom(env.SUPABASE_URL || "https://ihdubmvdpggiecnmhpsu.supabase.co");
+  const supabaseKey = stripBom(env.SUPABASE_ANON_KEY ?? "");
+
+  if (!sessionId) {
+    console.error("[rank-cron] TIKTOK_SESSION_ID secret missing");
+    return;
+  }
+
+  // KV에서 최근 활성 room 읽기 (데스크탑 연결 시 저장됨)
+  const stored = await env.TIKKE_SETTINGS.get("rank:active_room");
+  const activeRoom = stored ? (JSON.parse(stored) as { roomId?: string; anchorId?: string }) : null;
+  const roomId = activeRoom?.roomId || env.TIKTOK_ROOM_ID;
+  const anchorId = activeRoom?.anchorId || env.TIKTOK_ANCHOR_ID;
+
+  if (!roomId || !anchorId) {
+    console.error("[rank-cron] room/anchor not found in KV or env secrets");
+    return;
+  }
+
+  console.log(`[rank-cron] start — roomId=${roomId} anchorId=${anchorId} (from KV: ${!!stored})`);
+
+  // gap_interval=-1: 전일 최종 데이터
+  const entries = await fetchRankList(sessionId, roomId, anchorId, -1);
+
+  if (entries.length === 0) {
+    // 전일 데이터 없으면 당일 데이터로 재시도
+    console.log("[rank-cron] gap_interval=-1 empty, retry with gap_interval=0");
+    const fallback = await fetchRankList(sessionId, roomId, anchorId, 0);
+    if (fallback.length === 0) {
+      console.error("[rank-cron] no entries collected");
+      return;
+    }
+    await upsertToSupabase(fallback, supabaseUrl, supabaseKey);
+    console.log(`[rank-cron] done (fallback) — ${fallback.length} entries`);
+    return;
+  }
+
+  await upsertToSupabase(entries, supabaseUrl, supabaseKey);
+  console.log(`[rank-cron] done — ${entries.length} entries`);
+}

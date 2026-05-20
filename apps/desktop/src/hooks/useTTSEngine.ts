@@ -156,6 +156,10 @@ const KOREAN_VOICE_PRIORITY = [
   "Sora",
 ];
 
+// 즉시 합성 결과 캐시 — 큐에 들어오면 바로 합성 시작, 재생 차례엔 결과만 await
+type SynthResult = { audioBase64?: string; audioUrl?: string; error?: string; useWebSpeech?: boolean; wsVoiceName?: string; rateApplied?: boolean; [key: string]: unknown };
+const synthCache = new Map<string, Promise<SynthResult>>();
+
 // MDN 패턴: Chrome은 voiceschanged 이벤트 전까지 getVoices() → [] 반환
 // speak 시점이 아닌 로딩 시점에 캐시해야 음성 누락 방지
 let cachedVoices: SpeechSynthesisVoice[] = [];
@@ -170,6 +174,31 @@ function pickKoreanVoice(): SpeechSynthesisVoice | null {
     if (v) return v;
   }
   return cachedVoices.find((v) => v.lang.startsWith("ko")) ?? null;
+}
+
+function prefetchSynth(text: string, cfg: TTSConfig): void {
+  if (cfg.provider === "webspeech") return; // 동기 합성, prefetch 불필요
+  const cacheKey = `${cfg.provider}|${cfg.supertoneVoiceId ?? ""}|${text}`;
+  if (synthCache.has(cacheKey)) return;
+  const tikke = (window as unknown as TikkeWindow).tikke;
+  if (!tikke?.tts?.synthesize) return;
+  const promise = tikke.tts.synthesize({
+    provider: cfg.provider, text,
+    tiktokSessionId: cfg.tiktokSessionId, tiktokVoiceId: cfg.tiktokVoiceId,
+    edgeVoiceName: cfg.edgeVoiceName,
+    googleSpeechV2Key: cfg.googleSpeechV2Key, googleSpeechV2Lang: cfg.googleSpeechV2Lang,
+    googleSpeechV2Gender: cfg.googleSpeechV2Gender, googleSpeechV2Speed: cfg.googleSpeechV2Speed,
+    googleSpeechV2Pitch: cfg.googleSpeechV2Pitch,
+    rate: cfg.rate, pitch: cfg.pitch,
+    supertoneToken: cfg.supertoneToken, supertoneVoiceId: cfg.supertoneVoiceId,
+    supertoneStyle: cfg.supertoneStyle, supertoneModel: cfg.supertoneModel,
+    supertoneLanguage: cfg.supertoneLanguage,
+  });
+  synthCache.set(cacheKey, promise);
+  if (synthCache.size > 20) {
+    const first = synthCache.keys().next().value;
+    if (first) synthCache.delete(first);
+  }
 }
 
 // ── Hook ──────────────────────────────────────────────────────────────────────
@@ -334,6 +363,9 @@ export function useTTSEngine(): void {
         isMvp,
         mvpUniqueId: isMvp ? userUniqueId : undefined,
       };
+
+      // 즉시 합성 시작 (큐에 들어오자마자 API 호출 → 재생 차례엔 결과만 await)
+      prefetchSynth(text, cfg);
 
       if (isMvp) {
         useTTSStore.getState().enqueueMvp(item);
@@ -511,7 +543,10 @@ async function speakExternal(
     return;
   }
 
-  const result = await tikke.tts.synthesize({
+  const cacheKey = `${cfg.provider}|${cfg.supertoneVoiceId ?? ""}|${text}`;
+  const cached = synthCache.get(cacheKey);
+  if (cached) synthCache.delete(cacheKey);
+  const result = await (cached ?? tikke.tts.synthesize({
     provider: cfg.provider,
     text,
     tiktokSessionId: cfg.tiktokSessionId,
@@ -529,7 +564,7 @@ async function speakExternal(
     supertoneStyle: cfg.supertoneStyle,
     supertoneModel: cfg.supertoneModel,
     supertoneLanguage: cfg.supertoneLanguage,
-  });
+  }));
 
   // useWebSpeech: google_female 또는 webspeech:* — Web Speech API로 재생
   if (result.useWebSpeech) {

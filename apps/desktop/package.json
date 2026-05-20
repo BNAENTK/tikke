@@ -1,6 +1,6 @@
 {
   "name": "@tikke/desktop",
-  "version": "1.3.33",
+  "version": "1.3.34",
   "private": true,
   "main": "./out/main/index.js",
   "scripts": {
@@ -25,7 +25,7 @@
     "puppeteer-extra": "^3.3.6",
     "puppeteer-extra-plugin-stealth": "^2.11.2",
     "sql.js": "^1.14.1",
-    "tiktok-live-connector": "^1.1.9",
+    "tiktok-live-connector": "2.1.1-beta1",
     "ws": "^8.17.0"
   },
   "devDependencies": {

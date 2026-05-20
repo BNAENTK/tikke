@@ -29,6 +29,10 @@ class_name = "OverlayRoom"
 tag = "v1"
 new_sqlite_classes = ["OverlayRoom"]
 
+# 일간 랭킹 전수 수집 Cron (매일 00:05 UTC = 09:05 KST)
+[triggers]
+crons = ["5 0 * * *"]
+
 # Environment variables (set secrets with: wrangler secret put SUPABASE_URL)
 [vars]
 TIKKE_APP_VERSION = "0.1.0"

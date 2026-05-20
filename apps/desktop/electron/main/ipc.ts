@@ -205,6 +205,15 @@ export function registerIpcHandlers(
     try {
       const sessionId = getSetting("tiktokSessionId") ?? undefined;
       await tikLiveService.connect(username, sessionId || undefined);
+      // Worker KV에 활성 room 저장 — Cron이 읽어서 전수 수집
+      const roomInfo = tikLiveService.getLastRoomInfo();
+      if (roomInfo) {
+        void browserFetch("https://api.tikke.kr/admin/rank/update-room", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "x-admin-secret": "tikke-admin-2024" },
+          body: JSON.stringify(roomInfo),
+        }).catch((e) => console.error("[ipc] update-room failed:", e));
+      }
       return { ok: true };
     } catch (err) {
       return { error: err instanceof Error ? err.message : String(err) };
@@ -820,6 +829,55 @@ export function registerIpcHandlers(
     }
   });
 
+
+  // ── 방송 기록 — Tikke 자체 Supabase 조회 (live_sessions + broadcaster_rank_snapshots) ──
+  ipcMain.handle("tikke:league:broadcasterHistory", async (_e: IpcMainInvokeEvent, username: unknown) => {
+    if (!username || typeof username !== "string") return { error: "username 없음" };
+    const sbUrl = "https://ihdubmvdpggiecnmhpsu.supabase.co";
+    const sbKey = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImloZHVibXZkcGdnaWVjbm1ocHN1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzcyOTcyNjUsImV4cCI6MjA5Mjg3MzI2NX0._ub-ddK3VMOgDGIfFZxhi4KFwikFWzImvWXNI3J_wcc";
+    const headers = { "apikey": sbKey, "Authorization": `Bearer ${sbKey}` };
+    const raw = username.trim();
+    const isNumericId = /^\d+$/.test(raw);
+    const uid = encodeURIComponent(raw);
+    // 숫자 ID면 broadcaster_unique_id로, 문자 아이디면 display_id로 랭킹 조회
+    const rankFilter = isNumericId
+      ? `broadcaster_unique_id=eq.${uid}`
+      : `display_id=eq.${uid}`;
+    try {
+      const [sessionsRes, rankRes] = await Promise.all([
+        browserFetch(
+          `${sbUrl}/rest/v1/live_sessions?broadcaster_unique_id=eq.${uid}&order=started_at.desc&limit=500`,
+          { headers }
+        ),
+        browserFetch(
+          `${sbUrl}/rest/v1/broadcaster_rank_snapshots?${rankFilter}&order=snapshot_date.desc&limit=365`,
+          { headers }
+        ),
+      ]);
+      const sessions = sessionsRes.ok ? await sessionsRes.json() : [];
+      const rankSnapshots = rankRes.ok ? await rankRes.json() : [];
+      return { sessions, rankSnapshots };
+    } catch (err) {
+      return { error: err instanceof Error ? err.message : String(err) };
+    }
+  });
+
+  // 오늘 전체 랭킹 스냅샷 조회
+  ipcMain.handle("tikke:league:todayRank", async () => {
+    const sbUrl = "https://ihdubmvdpggiecnmhpsu.supabase.co";
+    const sbKey = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImloZHVibXZkcGdnaWVjbm1ocHN1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzcyOTcyNjUsImV4cCI6MjA5Mjg3MzI2NX0._ub-ddK3VMOgDGIfFZxhi4KFwikFWzImvWXNI3J_wcc";
+    const today = new Date().toISOString().slice(0, 10);
+    try {
+      const res = await browserFetch(
+        `${sbUrl}/rest/v1/broadcaster_rank_snapshots?snapshot_date=eq.${today}&order=rank.asc&limit=100`,
+        { headers: { "apikey": sbKey, "Authorization": `Bearer ${sbKey}` } }
+      );
+      if (!res.ok) return { error: `HTTP ${res.status}` };
+      return { ranks: await res.json() };
+    } catch (err) {
+      return { error: err instanceof Error ? err.message : String(err) };
+    }
+  });
 
   // ── Minecraft RCON ────────────────────────────────────────────────────────
   ipcMain.handle("tikke:minecraft:test", async (_e: IpcMainInvokeEvent) => {

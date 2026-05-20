@@ -28,6 +28,8 @@ export function useSoundPlayer(): void {
   const clearActiveSounds = useSoundStore((s) => s.clearActiveSounds);
   const activeSounds = useRef<Map<string, { stop: () => void }>>(new Map());
   const audioCtxRef = useRef<AudioContext | null>(null);
+  // 디코딩된 오디오 버퍼 캐시 — 즉시 재생용
+  const bufferCache = useRef<Map<string, AudioBuffer>>(new Map());
   // 큐 모드용
   const queue = useRef<SoundPlayPayload[]>([]);
   const isPlaying = useRef(false);
@@ -76,10 +78,15 @@ export function useSoundPlayer(): void {
       addActiveSound({ id: instanceId, name: payload.name, startedAt: Date.now() });
 
       try {
-        const buffer = await tikke!.sound!.readBuffer(payload.fileId);
-        if (!buffer) { cleanup(); return; }
         const ctx = getCtx();
-        const decoded = await ctx.decodeAudioData(buffer);
+        // 캐시에 있으면 즉시 사용, 없으면 로드 후 캐시
+        let decoded = bufferCache.current.get(payload.fileId) ?? null;
+        if (!decoded) {
+          const buffer = await tikke!.sound!.readBuffer(payload.fileId);
+          if (!buffer) { cleanup(); return; }
+          decoded = await ctx.decodeAudioData(buffer);
+          bufferCache.current.set(payload.fileId, decoded);
+        }
         const source = ctx.createBufferSource();
         const gain = ctx.createGain();
         gain.gain.value = volume;
@@ -96,6 +103,27 @@ export function useSoundPlayer(): void {
         cleanup();
       }
     }
+
+    // 규칙에 등록된 사운드 미리 프리로드 (첫 재생 딜레이 제거)
+    void (async () => {
+      try {
+        const rules = await (window as unknown as TikkeWindow & { tikke?: { settings?: { get: (k: string) => Promise<unknown> } } }).tikke?.settings?.get("soundRules");
+        if (Array.isArray(rules)) {
+          const ctx = getCtx();
+          const ids = [...new Set((rules as { soundId?: string }[]).map((r) => r.soundId).filter(Boolean))] as string[];
+          for (const id of ids) {
+            if (bufferCache.current.has(id)) continue;
+            try {
+              const buf = await tikke!.sound!.readBuffer(id);
+              if (buf) {
+                const decoded = await ctx.decodeAudioData(buf);
+                bufferCache.current.set(id, decoded);
+              }
+            } catch {}
+          }
+        }
+      } catch {}
+    })();
 
     const unsubPlay = tikke.sound.onPlay((payload) => {
       const { simultaneous, maxQueue } = cfgRef.current;

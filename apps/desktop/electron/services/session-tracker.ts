@@ -39,9 +39,6 @@ async function sbFetch(path: string, options: RequestInit): Promise<Response> {
 export async function startSession(broadcasterUniqueId: string): Promise<void> {
   if (state) await endSession(); // 이전 세션 정리
 
-  const token = await getAccessToken();
-  if (!token) return; // 로그인 안 된 경우 수집 안 함
-
   try {
     const res = await sbFetch("/rest/v1/live_sessions", {
       method: "POST",

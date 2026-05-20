@@ -286,6 +286,10 @@ contextBridge.exposeInMainWorld("tikke", {
       ipcRenderer.invoke("tikke:league:cutoffs"),
     userTier: (username: string): Promise<{ classType?: number; error?: string }> =>
       ipcRenderer.invoke("tikke:league:userTier", username),
+    broadcasterHistory: (username: string): Promise<{ daily?: unknown[]; sessions?: unknown[]; rankSnapshots?: unknown[]; error?: string }> =>
+      ipcRenderer.invoke("tikke:league:broadcasterHistory", username),
+    todayRank: (): Promise<{ ranks?: unknown[]; error?: string }> =>
+      ipcRenderer.invoke("tikke:league:todayRank"),
   },
   tiktokLogin: (): Promise<{ sessionId?: string; error?: string }> =>
     ipcRenderer.invoke("tikke:tiktok:login"),
