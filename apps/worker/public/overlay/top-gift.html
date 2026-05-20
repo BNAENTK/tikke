@@ -460,6 +460,10 @@
           coinsEl.textContent = '0';
           return;
         }
+        if ((m.type === 'top-gift' || m.type === 'tikke:top-gift') && m.action === 'update' && m.data) {
+          handleWsEvent(m);
+          return;
+        }
         if (m.type === 'top-gift' || m.type === 'tikke:top-gift') {
           window.showTopGiftOverlay(m);
         }

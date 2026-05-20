@@ -1,5 +1,8 @@
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, useMemo } from "react";
 import { useSoundStore, type SoundFile, type SoundRule, type SoundCondition } from "../stores/soundStore";
+import { useTikfinityGiftStore } from "../stores/tikfinityGiftStore";
+import { useGiftImageStore } from "../stores/giftImageStore";
+import { TIKTOK_GIFTS } from "../data/tiktokGifts";
 
 // ── TikkeWindow type ──────────────────────────────────────────────────────────
 
@@ -32,7 +35,10 @@ function getSound(): NonNullable<NonNullable<TikkeWindow["tikke"]>["sound"]> | n
 function conditionSummary(rule: SoundRule): string {
   const c = rule.condition;
   const parts: string[] = [];
-  if (c.giftId !== undefined) parts.push(`giftId=${c.giftId}`);
+  if (c.giftId !== undefined) {
+    const gift = TIKTOK_GIFTS.find((g) => g.id === c.giftId);
+    parts.push(gift ? `${gift.name} (${gift.diamondCount}💎)` : `giftId=${c.giftId}`);
+  }
   if (c.giftName) parts.push(`선물="${c.giftName}"`);
   if (c.minDiamonds !== undefined) parts.push(`≥${c.minDiamonds}💎`);
   if (c.contains) parts.push(`포함="${c.contains}"`);
@@ -230,6 +236,31 @@ function RuleRow({ rule, fileName, onToggle, onDelete }: RuleRowProps): React.Re
 
 // ── Add Rule Form ─────────────────────────────────────────────────────────────
 
+interface GiftEntry { id: number; name: string; diamondCount: number; imageUrl: string; }
+
+function useAllGifts(): GiftEntry[] {
+  const tikfinityGifts = useTikfinityGiftStore((s) => s.gifts);
+  const runtimeImages = useGiftImageStore((s) => s.images);
+  return useMemo(() => {
+    const tfMap = new Map(tikfinityGifts.map((g) => [g.id, g]));
+    const base: GiftEntry[] = TIKTOK_GIFTS.map((g) => {
+      const tf = tfMap.get(g.id);
+      return tf
+        ? { id: g.id, name: tf.name, diamondCount: tf.diamondCount, imageUrl: tf.imageUrl }
+        : { id: g.id, name: g.name, diamondCount: g.diamondCount, imageUrl: g.image };
+    });
+    const baseIds = new Set(base.map((g) => g.id));
+    for (const tf of tikfinityGifts) {
+      if (!baseIds.has(tf.id)) base.push({ id: tf.id, name: tf.name, diamondCount: tf.diamondCount, imageUrl: tf.imageUrl });
+    }
+    for (const [id, image] of runtimeImages.entries()) {
+      const found = base.find((g) => g.id === id);
+      if (found) found.imageUrl = image;
+    }
+    return base.sort((a, b) => a.diamondCount - b.diamondCount);
+  }, [tikfinityGifts, runtimeImages]);
+}
+
 interface AddRuleFormProps {
   files: SoundFile[];
   onAdd: (rule: SoundRule) => Promise<void>;
@@ -237,145 +268,114 @@ interface AddRuleFormProps {
 }
 
 function AddRuleForm({ files, onAdd, onCancel }: AddRuleFormProps): React.ReactElement {
+  const allGifts = useAllGifts();
   const [eventType, setEventType] = useState("gift");
   const [soundId, setSoundId] = useState(files[0]?.id ?? "");
-  const [giftName, setGiftName] = useState("");
+  const [selectedGiftId, setSelectedGiftId] = useState<number | null>(null);
   const [minDiamonds, setMinDiamonds] = useState("");
   const [contains, setContains] = useState("");
+  const [giftSearch, setGiftSearch] = useState("");
   const [saving, setSaving] = useState(false);
+
+  const filteredGifts = useMemo(() =>
+    giftSearch.trim()
+      ? allGifts.filter((g) => g.name.toLowerCase().includes(giftSearch.toLowerCase()) || String(g.id).includes(giftSearch))
+      : allGifts,
+    [allGifts, giftSearch]
+  );
+
+  const selectedGift = selectedGiftId != null ? allGifts.find((g) => g.id === selectedGiftId) : null;
 
   async function handleSubmit(): Promise<void> {
     if (!soundId) return;
     setSaving(true);
     const condition: SoundCondition = {};
-    if (giftName.trim()) condition.giftName = giftName.trim();
+    if (selectedGiftId != null) condition.giftId = selectedGiftId;
     if (minDiamonds.trim()) condition.minDiamonds = parseInt(minDiamonds, 10);
     if (contains.trim()) condition.contains = contains.trim();
 
     const sound = getSound();
     const id = await sound?.newId() ?? crypto.randomUUID();
-    await onAdd({
-      id,
-      eventType,
-      condition,
-      soundId,
-      enabled: true,
-      createdAt: Date.now(),
-    });
+    await onAdd({ id, eventType, condition, soundId, enabled: true, createdAt: Date.now() });
     setSaving(false);
   }
 
   const inputStyle: React.CSSProperties = {
-    background: "var(--surface)",
-    border: "1px solid var(--border)",
-    borderRadius: 5,
-    padding: "6px 10px",
-    color: "var(--text)",
-    fontSize: 12,
-    outline: "none",
-    width: "100%",
+    background: "var(--surface)", border: "1px solid var(--border)",
+    borderRadius: 5, padding: "6px 10px", color: "var(--text)", fontSize: 12, outline: "none", width: "100%",
   };
 
   return (
-    <div
-      style={{
-        background: "var(--surface)",
-        border: "1px solid rgba(0,242,234,0.2)",
-        borderRadius: 8,
-        padding: 16,
-        display: "flex",
-        flexDirection: "column",
-        gap: 12,
-      }}
-    >
+    <div style={{ background: "var(--surface)", border: "1px solid rgba(0,242,234,0.2)", borderRadius: 8, padding: 16, display: "flex", flexDirection: "column", gap: 12 }}>
       <div style={{ fontSize: 13, fontWeight: 600, color: "var(--primary)" }}>새 규칙 추가</div>
 
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
         <div>
           <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>이벤트 타입</div>
-          <select value={eventType} onChange={(e) => setEventType(e.target.value)} style={{ ...inputStyle }}>
-            {EVENT_TYPE_OPTIONS.map((o) => (
-              <option key={o.value} value={o.value}>{o.label}</option>
-            ))}
+          <select value={eventType} onChange={(e) => setEventType(e.target.value)} style={inputStyle}>
+            {EVENT_TYPE_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
           </select>
         </div>
         <div>
           <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>사운드 파일</div>
-          <select value={soundId} onChange={(e) => setSoundId(e.target.value)} style={{ ...inputStyle }}>
-            {files.map((f) => (
-              <option key={f.id} value={f.id}>{f.name}</option>
-            ))}
+          <select value={soundId} onChange={(e) => setSoundId(e.target.value)} style={inputStyle}>
+            {files.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}
           </select>
         </div>
       </div>
 
       {(eventType === "gift" || eventType === "*") && (
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
+        <>
           <div>
-            <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>선물 이름 (선택)</div>
-            <input
-              type="text"
-              placeholder="예: Rose"
-              value={giftName}
-              onChange={(e) => setGiftName(e.target.value)}
-              style={inputStyle}
-            />
+            <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>
+              선물 선택 <span style={{ color: "var(--text-dim)", fontWeight: 400 }}>(비워두면 모든 선물에 적용)</span>
+            </div>
+            {selectedGift ? (
+              <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "6px 10px", background: "rgba(0,242,234,0.08)", border: "1px solid rgba(0,242,234,0.3)", borderRadius: 6 }}>
+                <img src={selectedGift.imageUrl} alt="" style={{ width: 24, height: 24, objectFit: "contain" }} />
+                <span style={{ fontSize: 13, fontWeight: 600, flex: 1 }}>{selectedGift.name}</span>
+                <span style={{ fontSize: 11, color: "var(--text-muted)" }}>{selectedGift.diamondCount}💎</span>
+                <button onClick={() => setSelectedGiftId(null)} style={{ background: "none", border: "none", cursor: "pointer", color: "var(--text-muted)", fontSize: 14, padding: "0 4px" }}>✕</button>
+              </div>
+            ) : (
+              <>
+                <input type="text" placeholder="선물 이름 검색..." value={giftSearch} onChange={(e) => setGiftSearch(e.target.value)} style={{ ...inputStyle, marginBottom: 4 }} />
+                {(giftSearch.trim() || allGifts.length > 0) && (
+                  <div style={{ maxHeight: 180, overflowY: "auto", border: "1px solid var(--border)", borderRadius: 6, background: "var(--surface-2)" }}>
+                    {filteredGifts.slice(0, 50).map((g) => (
+                      <div key={g.id} onClick={() => { setSelectedGiftId(g.id); setGiftSearch(""); }}
+                        style={{ display: "flex", alignItems: "center", gap: 8, padding: "6px 10px", cursor: "pointer", borderBottom: "1px solid rgba(255,255,255,0.04)" }}
+                        onMouseEnter={(e) => (e.currentTarget.style.background = "rgba(255,255,255,0.05)")}
+                        onMouseLeave={(e) => (e.currentTarget.style.background = "transparent")}
+                      >
+                        <img src={g.imageUrl} alt="" style={{ width: 22, height: 22, objectFit: "contain", flexShrink: 0 }} />
+                        <span style={{ fontSize: 12, flex: 1 }}>{g.name}</span>
+                        <span style={{ fontSize: 11, color: "var(--text-muted)", flexShrink: 0 }}>{g.diamondCount}💎</span>
+                      </div>
+                    ))}
+                    {filteredGifts.length === 0 && <div style={{ padding: "10px 14px", fontSize: 12, color: "var(--text-muted)" }}>검색 결과 없음</div>}
+                  </div>
+                )}
+              </>
+            )}
           </div>
           <div>
             <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>최소 다이아 (선택)</div>
-            <input
-              type="number"
-              placeholder="예: 100"
-              value={minDiamonds}
-              onChange={(e) => setMinDiamonds(e.target.value)}
-              style={inputStyle}
-            />
+            <input type="number" placeholder="예: 100" value={minDiamonds} onChange={(e) => setMinDiamonds(e.target.value)} style={inputStyle} />
           </div>
-        </div>
+        </>
       )}
 
       {eventType === "chat" && (
         <div>
           <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>채팅 포함 문자열 (선택)</div>
-          <input
-            type="text"
-            placeholder="예: !sound"
-            value={contains}
-            onChange={(e) => setContains(e.target.value)}
-            style={inputStyle}
-          />
+          <input type="text" placeholder="예: !sound" value={contains} onChange={(e) => setContains(e.target.value)} style={inputStyle} />
         </div>
       )}
 
       <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
-        <button
-          onClick={onCancel}
-          style={{
-            padding: "6px 16px",
-            background: "transparent",
-            border: "1px solid var(--border)",
-            borderRadius: 5,
-            color: "var(--text-muted)",
-            cursor: "pointer",
-            fontSize: 12,
-          }}
-        >
-          취소
-        </button>
-        <button
-          onClick={() => void handleSubmit()}
-          disabled={!soundId || saving}
-          style={{
-            padding: "6px 16px",
-            background: soundId && !saving ? "var(--primary)" : "rgba(0,242,234,0.15)",
-            color: soundId && !saving ? "#000" : "rgba(0,242,234,0.4)",
-            border: "none",
-            borderRadius: 5,
-            cursor: soundId && !saving ? "pointer" : "not-allowed",
-            fontSize: 12,
-            fontWeight: 700,
-          }}
-        >
+        <button onClick={onCancel} style={{ padding: "6px 16px", background: "transparent", border: "1px solid var(--border)", borderRadius: 5, color: "var(--text-muted)", cursor: "pointer", fontSize: 12 }}>취소</button>
+        <button onClick={() => void handleSubmit()} disabled={!soundId || saving} style={{ padding: "6px 16px", background: soundId && !saving ? "var(--primary)" : "rgba(0,242,234,0.15)", color: soundId && !saving ? "#000" : "rgba(0,242,234,0.4)", border: "none", borderRadius: 5, cursor: soundId && !saving ? "pointer" : "not-allowed", fontSize: 12, fontWeight: 700 }}>
           {saving ? "저장 중..." : "추가"}
         </button>
       </div>

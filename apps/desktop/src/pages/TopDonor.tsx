@@ -859,7 +859,6 @@ export function TopDonor(): React.ReactElement {
             settings={active}
             previewGiftUrl={tab === "card" ? previewGiftUrl : ""}
             resetTick={previewResetTick}
-            currentTop={currentTop}
           />
         )}
       </div>
@@ -872,7 +871,7 @@ export function TopDonor(): React.ReactElement {
   );
 }
 
-function TopGiftPreview({ slug, scale, settings, previewGiftUrl, resetTick, currentTop }: { slug: string; scale: number; settings: DonorSettings; previewGiftUrl: string; resetTick?: number; currentTop?: unknown }): React.ReactElement {
+function TopGiftPreview({ slug, scale, settings, previewGiftUrl, resetTick }: { slug: string; scale: number; settings: DonorSettings; previewGiftUrl: string; resetTick?: number }): React.ReactElement {
   const baseScale = slug === "top-gift" ? 0.22 : 0.35;
   const extra = scale / baseScale;
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
@@ -890,13 +889,22 @@ function TopGiftPreview({ slug, scale, settings, previewGiftUrl, resetTick, curr
     return () => cancelAnimationFrame(rafId);
   }, [settings, slug, loadedTick]);
 
-  // iframe 로드 시 현재 top donor 데이터 재전송 (탭 이탈 후 복귀 시 이미지 복원)
+  // iframe 로드 시 IPC에서 최신 top donor 데이터 fetch → 전송 (settings 적용 후 약간 딜레이)
   useEffect(() => {
-    if (!currentTop || !loadedTick) return;
+    if (!loadedTick) return;
     const win = iframeRef.current?.contentWindow;
     if (!win) return;
-    try { win.postMessage({ type: slug, action: "update", data: currentTop }, "*"); } catch {}
-  }, [loadedTick, slug, currentTop]);
+    const ipc = (window as unknown as { tikke?: { topDonor?: { getTop: () => Promise<{ top: unknown }> } } }).tikke?.topDonor;
+    if (!ipc) return;
+    // settings postMessage(RAF, ~16ms) 이후 도착하도록 약간 지연
+    const t = setTimeout(() => {
+      ipc.getTop().then((res) => {
+        if (!res.top) return;
+        try { win.postMessage({ type: slug, action: "update", data: res.top }, "*"); } catch {}
+      }).catch(() => {});
+    }, 80);
+    return () => clearTimeout(t);
+  }, [loadedTick, slug]);
 
   // 일별 데이터 초기화 시 iframe에 직접 reset 전송
   useEffect(() => {
