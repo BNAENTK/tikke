@@ -376,7 +376,9 @@
     if (giftBoxEl) {
       giftBoxEl.style.display = s.giftEnabled === false ? 'none' : '';
       giftBoxEl.style.opacity = typeof s.giftOpacity === 'number' ? String((s.giftOpacity ?? 100) / 100) : '1';
-      giftBoxEl.style.transform = typeof s.giftYOffset === 'number' ? `translateY(${-s.giftYOffset}px)` : '';
+      const _gx = typeof s.giftXOffset === 'number' ? s.giftXOffset : 0;
+      const _gy = typeof s.giftYOffset === 'number' ? -s.giftYOffset : 0;
+      giftBoxEl.style.transform = (_gx || _gy) ? `translate(${_gx}px, ${_gy}px)` : '';
       // 크기: img 자체를 비율 적용 (giftBox 박스는 그대로, 내부 이미지만 스케일)
       const giftImg = giftBoxEl.querySelector('img');
       if (giftImg) {
