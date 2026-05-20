@@ -461,6 +461,13 @@ function SettingsPanel({ settings, update, type, tabKind, gifts, previewGiftId, 
         {showGiftImageSection && (
           <Section title="🎁 선물 이미지">
             <Row label="표시"><Toggle value={settings.giftEnabled} onChange={(v) => update({ giftEnabled: v })} /></Row>
+            <Row label="이미지 기준">
+              <select value={settings.giftDisplayMode} onChange={(e) => update({ giftDisplayMode: e.target.value as "last" | "max_gift" })}
+                style={{ flex: 1, background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: 5, padding: "5px 8px", color: "var(--text)", fontSize: 12 }}>
+                <option value="max_gift">최고 선물</option>
+                <option value="last">최다 선물</option>
+              </select>
+            </Row>
             <Row label="투명도"><NumInput value={settings.giftOpacity} onChange={(v) => update({ giftOpacity: v })} min={0} max={100} suffix="%" /></Row>
             <Row label="Y 오프셋"><NumInput value={settings.giftYOffset} onChange={(v) => update({ giftYOffset: v })} suffix="px" /></Row>
             <Row label="X 오프셋"><NumInput value={settings.giftXOffset ?? 0} onChange={(v) => update({ giftXOffset: v })} suffix="px" /></Row>
@@ -533,16 +540,19 @@ function SettingsPanel({ settings, update, type, tabKind, gifts, previewGiftId, 
               <Row label="외곽 두께"><NumInput value={settings.counterStrokeWidth} onChange={(v) => update({ counterStrokeWidth: v })} min={0} max={10} step={0.5} suffix="px" /></Row>
             </>
           )}
-          {showCoinsAliasAndValue && (
-            <>
-              <Row label="별칭">
-                <input type="text" value={settings.coinsAlias} onChange={(e) => update({ coinsAlias: e.target.value })}
-                  placeholder="💎" maxLength={6}
-                  style={{ width: 80, background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: 5, padding: "5px 8px", color: "var(--text)", fontSize: 12 }} />
-              </Row>
-              <Row label="값 표시"><Toggle value={settings.showGiftValue} onChange={(v) => update({ showGiftValue: v })} /></Row>
-            </>
-          )}
+          <Row label="기준">
+            <select value={settings.counterMode} onChange={(e) => update({ counterMode: e.target.value as "total" | "max_gift" })}
+              style={{ flex: 1, background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: 5, padding: "5px 8px", color: "var(--text)", fontSize: 12 }}>
+              <option value="total">총합</option>
+              <option value="max_gift">최고 선물</option>
+            </select>
+          </Row>
+          <Row label="별칭">
+            <input type="text" value={settings.coinsAlias} onChange={(e) => update({ coinsAlias: e.target.value })}
+              placeholder="💎" maxLength={6}
+              style={{ width: 80, background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: 5, padding: "5px 8px", color: "var(--text)", fontSize: 12 }} />
+          </Row>
+          <Row label="값 표시"><Toggle value={settings.showGiftValue} onChange={(v) => update({ showGiftValue: v })} /></Row>
         </Section>
       </div>
     </div>
@@ -564,7 +574,7 @@ export function TopDonor(): React.ReactElement {
   const [roomKey, setRoomKey] = useState<string>("");
   const [previewResetTick, setPreviewResetTick] = useState(0);
   const [previewGiftId, setPreviewGiftId] = useState<number | null>(null);
-  const [previewScale, setPreviewScale] = useState(0.55);
+  const [previewScales, setPreviewScales] = useState<Record<TabKind, number>>({ a: 0.55, b: 0.55, anim: 0.22, card: 0.35 });
   const tikfinityGifts = useTikfinityGiftStore((s) => s.gifts);
   const runtimeImages = useGiftImageStore((s) => s.images);
 
@@ -832,25 +842,25 @@ export function TopDonor(): React.ReactElement {
           <span>🎬 미리보기</span>
           <span style={{ fontSize: 10, color: "var(--text-dim)" }}>(테스트 데이터)</span>
           <div style={{ flex: 1 }} />
-          <span style={{ fontSize: 11, color: "var(--text-muted)" }}>배율 {previewScale.toFixed(2)}x</span>
+          <span style={{ fontSize: 11, color: "var(--text-muted)" }}>배율 {previewScales[tab].toFixed(2)}x</span>
           <input
-            type="range" min={0.1} max={1.5} step={0.01} value={previewScale}
-            onChange={(e) => setPreviewScale(parseFloat(e.target.value))}
+            type="range" min={0.1} max={1.5} step={0.01} value={previewScales[tab]}
+            onChange={(e) => setPreviewScales((s) => ({ ...s, [tab]: parseFloat(e.target.value) }))}
             style={{ width: 140, accentColor: "#00E5FF", cursor: "pointer" }}
           />
           <button
-            onClick={() => setPreviewScale(isDonorTab ? 0.55 : (tab === "anim" ? 0.22 : 0.35))}
+            onClick={() => setPreviewScales((s) => ({ ...s, [tab]: tab === "a" || tab === "b" ? 0.55 : tab === "anim" ? 0.22 : 0.35 }))}
             style={{ padding: "3px 8px", fontSize: 10, fontWeight: 600, borderRadius: 4, cursor: "pointer", background: "transparent", border: "1px solid var(--border)", color: "var(--text-muted)" }}
           >
             리셋
           </button>
         </div>
         {isDonorTab ? (
-          <PreviewStage settings={active} type={type} previewGiftUrl={previewGiftUrl} scale={previewScale} />
+          <PreviewStage settings={active} type={type} previewGiftUrl={previewGiftUrl} scale={previewScales[tab]} />
         ) : (
           <TopGiftPreview
             slug={overlaySlug(tab)}
-            scale={previewScale}
+            scale={previewScales[tab]}
             settings={active}
             previewGiftUrl={tab === "card" ? previewGiftUrl : ""}
             resetTick={previewResetTick}

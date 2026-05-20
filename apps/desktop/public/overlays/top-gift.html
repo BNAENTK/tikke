@@ -394,7 +394,8 @@
     // ── 데이터 업데이트 (애니메이션 없이 즉시) ────────────────────────────────
     function applyData(d) {
       nameEl.textContent  = d.name;
-      coinsEl.textContent = formatCoins(d.coins);
+      const alias = (_donorSettings && _donorSettings.coinsAlias) || '💎';
+      coinsEl.textContent = formatCoins(d.coins) + ' ' + alias;
       applyVars(d);
       inner.style.transform = '';
     }
@@ -412,7 +413,8 @@
       };
 
       nameEl.textContent  = currentData.name;
-      coinsEl.textContent = formatCoins(currentData.coins);
+      const _alias = (_donorSettings && _donorSettings.coinsAlias) || '💎';
+      coinsEl.textContent = formatCoins(currentData.coins) + ' ' + _alias;
       applyVars(currentData);
 
       // CSS transition으로 팝 효과 — animation 사용 안 함 (opacity 절대 불변)
@@ -515,6 +517,7 @@
       }
       if (coinsEl) {
         if (typeof s.counterSize === 'number') coinsEl.style.fontSize = (s.counterSize * 2.2) + 'px';
+        coinsEl.style.display = s.showGiftValue === false ? 'none' : '';
       }
 
       // ── 테두리 ─────────────────────────────────────────────
