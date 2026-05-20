@@ -123,13 +123,12 @@ class TopDonorService {
 
     const diamonds = gift.diamondCount ?? 0;
     const repeat = gift.repeatCount ?? 1;
-    const coins = diamonds * repeat;
-    if (coins <= 0) return;
+    if (diamonds <= 0) return;
 
     this.checkDayRollover();
 
     const existing = this.state.entries[id];
-    const isNewMax = coins > (existing?.maxSingleCoins ?? 0);
+    const isNewMax = diamonds > (existing?.maxSingleCoins ?? 0);
     const giftKey = String(gift.giftId ?? gift.giftName ?? "?");
     const prevFreq = existing?.giftFreq ?? {};
     const prevEntry = prevFreq[giftKey] ?? { count: 0, name: gift.giftName || "", pictureUrl: gift.giftPictureUrl || "" };
@@ -144,8 +143,8 @@ class TopDonorService {
           ...existing,
           nickname: user.nickname || existing.nickname,
           profilePictureUrl: user.profilePictureUrl || existing.profilePictureUrl,
-          totalCoins: existing.totalCoins + coins,
-          maxSingleCoins: isNewMax ? coins : existing.maxSingleCoins,
+          totalCoins: existing.totalCoins + diamonds,
+          maxSingleCoins: isNewMax ? diamonds : existing.maxSingleCoins,
           maxSingleGiftName: isNewMax ? (gift.giftName || existing.maxSingleGiftName) : existing.maxSingleGiftName,
           maxSingleGiftPictureUrl: isNewMax ? (gift.giftPictureUrl || existing.maxSingleGiftPictureUrl) : existing.maxSingleGiftPictureUrl,
           topFreqGiftName: topFreqEntry.name,
@@ -160,8 +159,8 @@ class TopDonorService {
           uniqueId: user.uniqueId || id,
           nickname: user.nickname || "익명",
           profilePictureUrl: user.profilePictureUrl || "",
-          totalCoins: coins,
-          maxSingleCoins: coins,
+          totalCoins: diamonds,
+          maxSingleCoins: diamonds,
           maxSingleGiftName: gift.giftName || "",
           maxSingleGiftPictureUrl: gift.giftPictureUrl || "",
           topFreqGiftName: gift.giftName || "",

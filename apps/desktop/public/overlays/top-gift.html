@@ -350,6 +350,9 @@
     const nameEl   = document.getElementById('topGiftName');
     const coinsEl  = document.getElementById('topGiftCoins');
 
+    // applyData()보다 먼저 선언 (TDZ 방지)
+    let _donorSettings = null;
+
     if (CONFIG.debug) document.body.classList.add('debug');
 
     // ── CSS 변수 적용 ─────────────────────────────────────────────────────────
@@ -558,8 +561,6 @@
         }
       }
     }
-
-    let _donorSettings = null;
 
     function handleWsEvent(ev) {
       if (!ev) return;
