@@ -45,6 +45,34 @@ export class VoiceStore {
     return { ok: true };
   }
 
+  saveFromBuffer(voiceId: string, userId: string, data: Buffer): { ok: boolean; error?: string } {
+    try {
+      const destPath = join(this.dir, `${voiceId}.bin`);
+      require("fs").writeFileSync(destPath, data);
+      const entries = this.list().filter((e) => e.id !== voiceId);
+
+      // numpy 파일에서 이름 추출 시도
+      let name = voiceId;
+      try {
+        const decoded = JSON.parse(data.toString("utf8").replace(/[\x00-\x1F]/g, ""));
+        if (decoded.name) name = decoded.name;
+      } catch {}
+
+      entries.push({
+        id: voiceId,
+        name,
+        engine: "qwen3",
+        embeddingPath: destPath,
+        createdAt: Date.now(),
+        size: data.length,
+      });
+      this.save(entries);
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, error: String(err) };
+    }
+  }
+
   async download(voiceId: string, url: string): Promise<{ ok: boolean; error?: string }> {
     try {
       const res = await fetch(url);

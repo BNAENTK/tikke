@@ -11,6 +11,7 @@ import { handleAnnouncement } from "./routes/announcement";
 import { handleSounds } from "./routes/sounds";
 import { handleVip } from "./routes/vip";
 import { runRankCron, updateActiveRoom } from "./lib/rank-cron";
+import { handleVoices } from "./routes/voices";
 import type { Env } from "./lib/auth";
 
 export { OverlayRoom } from "./durable/OverlayRoom";
@@ -70,6 +71,10 @@ export default {
       }
       if (path === "/vip" || path === "/vip/check" || path === "/vip/list") {
         return handleVip(request, env);
+      }
+
+      if (path.startsWith("/voices")) {
+        return handleVoices(request, env);
       }
 
       // 관리자 수동 랭킹 수집 트리거

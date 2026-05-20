@@ -40,6 +40,7 @@ function createWindow(): void {
 }
 
 app.whenReady().then(async () => {
+  ttsServer.setEngineManager(engineManager);
   registerIpcHandlers(engineManager);
   await ttsServer.start();
   createWindow();

@@ -1,6 +1,7 @@
 // Tikke 랜딩페이지 앱 루트 — 디자인 시스템 전면 적용
 import React, { useState, useEffect, useRef, useCallback } from "react";
 import { LeagueCutoffs } from "./pages/LeagueCutoffs";
+import { VoiceClone } from "./pages/VoiceClone";
 
 declare const __APP_VERSION__: string;
 
@@ -1327,6 +1328,10 @@ export function App(): React.ReactElement {
 
   if (path === "/cutoffs") {
     return <LeagueCutoffs />;
+  }
+
+  if (path === "/voice-clone" || path === "/voice-clone/") {
+    return <VoiceClone />;
   }
 
   return (

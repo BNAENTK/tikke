@@ -834,6 +834,139 @@ async function runRankCron(env) {
 }
 __name(runRankCron, "runRankCron");
 
+// src/routes/voices.ts
+var SB_URL2 = "https://ihdubmvdpggiecnmhpsu.supabase.co";
+var SB_KEY2 = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImloZHVibXZkcGdnaWVjbm1ocHN1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzcyOTcyNjUsImV4cCI6MjA5Mjg3MzI2NX0._ub-ddK3VMOgDGIfFZxhi4KFwikFWzImvWXNI3J_wcc";
+var sbHeaders = {
+  "apikey": SB_KEY2,
+  "Authorization": `Bearer ${SB_KEY2}`,
+  "Content-Type": "application/json"
+};
+async function sbFetch(path, options = {}) {
+  return fetch(`${SB_URL2}${path}`, {
+    ...options,
+    headers: { ...sbHeaders, ...options.headers ?? {} }
+  });
+}
+__name(sbFetch, "sbFetch");
+async function handleVoices(request, env) {
+  const url = new URL(request.url);
+  const path = url.pathname;
+  if (path === "/voices/list" && request.method === "GET") {
+    const userId = url.searchParams.get("user_id");
+    if (!userId) return errorResponse("user_id required", 400);
+    const res = await sbFetch(
+      `/rest/v1/tikketone_voices?user_id=eq.${encodeURIComponent(userId)}&order=created_at.desc&limit=50`
+    );
+    if (!res.ok) return errorResponse("DB error", 500);
+    return jsonResponse(await res.json());
+  }
+  if (path === "/voices/create" && request.method === "POST") {
+    const body = await request.json();
+    if (!body.user_id || !body.name) return errorResponse("user_id, name required", 400);
+    const res = await sbFetch("/rest/v1/tikketone_voices", {
+      method: "POST",
+      headers: { "Prefer": "return=representation" },
+      body: JSON.stringify({
+        user_id: body.user_id,
+        name: body.name,
+        engine: body.engine ?? "qwen3",
+        status: "pending"
+      })
+    });
+    if (!res.ok) return errorResponse("DB error", 500);
+    const rows = await res.json();
+    return jsonResponse(rows[0] ?? {});
+  }
+  if (path === "/voices/status" && request.method === "PUT") {
+    const body = await request.json();
+    if (!body.id || !body.status) return errorResponse("id, status required", 400);
+    const update = {
+      status: body.status,
+      updated_at: (/* @__PURE__ */ new Date()).toISOString()
+    };
+    if (body.embedding_r2_key) update.embedding_r2_key = body.embedding_r2_key;
+    if (body.audio_r2_key) update.audio_r2_key = body.audio_r2_key;
+    if (body.size_bytes) update.size_bytes = body.size_bytes;
+    if (body.error_message) update.error_message = body.error_message;
+    const res = await sbFetch(`/rest/v1/tikketone_voices?id=eq.${encodeURIComponent(body.id)}`, {
+      method: "PATCH",
+      body: JSON.stringify(update)
+    });
+    if (!res.ok) return errorResponse("DB error", 500);
+    return jsonResponse({ ok: true });
+  }
+  if (path.startsWith("/voices/") && request.method === "DELETE") {
+    const id = path.split("/voices/")[1];
+    if (!id) return errorResponse("id required", 400);
+    await sbFetch(`/rest/v1/tikketone_voices?id=eq.${encodeURIComponent(id)}`, {
+      method: "DELETE"
+    });
+    return jsonResponse({ ok: true });
+  }
+  if (path === "/voices/upload-url" && request.method === "POST") {
+    const body = await request.json();
+    if (!body.voice_id || !body.user_id) return errorResponse("voice_id, user_id required", 400);
+    const storageKey = `${body.user_id}/${body.voice_id}/audio.wav`;
+    const res = await fetch(`${SB_URL2}/storage/v1/object/sign/tikketone-voices/${storageKey}`, {
+      method: "POST",
+      headers: { ...sbHeaders, "x-upsert": "true" },
+      body: JSON.stringify({ expiresIn: 300 })
+    });
+    if (!res.ok) {
+      const err = await res.text();
+      return errorResponse(`Storage error: ${err}`, 500);
+    }
+    const data = await res.json();
+    return jsonResponse({
+      uploadUrl: `${SB_URL2}/storage/v1${data.signedURL}`,
+      storageKey
+    });
+  }
+  if (path === "/voices/embedding-upload" && request.method === "POST") {
+    const body = await request.json();
+    if (!body.voice_id || !body.embedding_b64) return errorResponse("voice_id, embedding_b64 required", 400);
+    const storageKey = `${body.user_id}/${body.voice_id}/embedding.bin`;
+    const embeddingBytes = Uint8Array.from(atob(body.embedding_b64), (c) => c.charCodeAt(0));
+    const uploadRes = await fetch(`${SB_URL2}/storage/v1/object/tikketone-voices/${storageKey}`, {
+      method: "POST",
+      headers: {
+        ...sbHeaders,
+        "Content-Type": "application/octet-stream",
+        "x-upsert": "true"
+      },
+      body: embeddingBytes
+    });
+    if (!uploadRes.ok) return errorResponse("Embedding upload failed", 500);
+    await sbFetch(`/rest/v1/tikketone_voices?id=eq.${encodeURIComponent(body.voice_id)}`, {
+      method: "PATCH",
+      body: JSON.stringify({
+        status: "ready",
+        embedding_r2_key: storageKey,
+        size_bytes: embeddingBytes.length,
+        updated_at: (/* @__PURE__ */ new Date()).toISOString()
+      })
+    });
+    return jsonResponse({ ok: true, storageKey });
+  }
+  if (path.startsWith("/voices/embedding/") && request.method === "GET") {
+    const voiceId = path.split("/voices/embedding/")[1];
+    const userId = url.searchParams.get("user_id");
+    if (!voiceId || !userId) return errorResponse("voice_id, user_id required", 400);
+    const storageKey = `${userId}/${voiceId}/embedding.bin`;
+    const res = await fetch(`${SB_URL2}/storage/v1/object/sign/tikketone-voices/${storageKey}`, {
+      method: "POST",
+      headers: sbHeaders,
+      body: JSON.stringify({ expiresIn: 3600 })
+    });
+    if (!res.ok) return errorResponse("Storage sign error", 500);
+    const data = await res.json();
+    return jsonResponse({ downloadUrl: `${SB_URL2}/storage/v1${data.signedURL}` });
+  }
+  return errorResponse("Not Found", 404);
+}
+__name(handleVoices, "handleVoices");
+
 // src/durable/OverlayRoom.ts
 var OverlayRoom = class {
   constructor(state) {
@@ -1015,6 +1148,9 @@ var src_default = {
       }
       if (path === "/vip" || path === "/vip/check" || path === "/vip/list") {
         return handleVip(request, env);
+      }
+      if (path.startsWith("/voices")) {
+        return handleVoices(request, env);
       }
       if (path === "/admin/rank/collect" && request.method === "POST") {
         const secret = request.headers.get("x-admin-secret");

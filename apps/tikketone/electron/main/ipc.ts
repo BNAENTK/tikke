@@ -1,7 +1,8 @@
 // IPC 핸들러 — 렌더러 ↔ 메인 통신
-import { ipcMain, app } from "electron";
+import { ipcMain, app, BrowserWindow } from "electron";
 import { EngineManager } from "../services/engine-manager";
 import { VoiceStore } from "../services/voice-store";
+import { setCloudUser, startCloudSync } from "../services/cloud-sync";
 
 const voiceStore = new VoiceStore();
 
@@ -25,6 +26,35 @@ export function registerIpcHandlers(engineManager: EngineManager): void {
     return engineManager.initialize(engineType);
   });
   ipcMain.handle("tt:engine:getGpuInfo", () => engineManager.getGpuInfo());
+
+  // ── 클라우드 ─────────────────────────────────────────────────────────────────
+  ipcMain.handle("tt:cloud:login", (_e, userId: string) => {
+    setCloudUser(userId);
+    startCloudSync();
+    return { ok: true };
+  });
+
+  ipcMain.handle("tt:cloud:voices", async (_e, userId: string) => {
+    try {
+      const res = await fetch(`https://api.tikke.kr/voices/list?user_id=${encodeURIComponent(userId)}`);
+      if (!res.ok) return { error: `HTTP ${res.status}` };
+      return { voices: await res.json() };
+    } catch (err) { return { error: String(err) }; }
+  });
+
+  ipcMain.handle("tt:cloud:downloadVoice", async (_e, voiceId: string, userId: string) => {
+    try {
+      const urlRes = await fetch(`https://api.tikke.kr/voices/embedding/${voiceId}?user_id=${encodeURIComponent(userId)}`);
+      if (!urlRes.ok) return { error: "URL 조회 실패" };
+      const { downloadUrl } = await urlRes.json() as { downloadUrl?: string };
+      if (!downloadUrl) return { error: "다운로드 URL 없음" };
+
+      const res = await fetch(downloadUrl);
+      if (!res.ok) return { error: `다운로드 실패 (${res.status})` };
+      const buf = await res.arrayBuffer();
+      return voiceStore.saveFromBuffer(voiceId, userId, Buffer.from(buf));
+    } catch (err) { return { error: String(err) }; }
+  });
 
   // ── 보이스 ──────────────────────────────────────────────────────────────────
   ipcMain.handle("tt:voice:list", () => voiceStore.list());

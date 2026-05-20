@@ -2,6 +2,14 @@
 import React, { useEffect, useState } from "react";
 import { appState, type VoiceEntry } from "../stores/appStore";
 
+interface CloudVoice {
+  id: string;
+  name: string;
+  engine: string;
+  status: string;
+  created_at: string;
+}
+
 type TikketoneWindow = {
   tikketone?: {
     voice: {
@@ -11,6 +19,15 @@ type TikketoneWindow = {
     };
     engine: {
       status: () => Promise<Parameters<typeof appState.setEngineStatus>[0]>;
+    };
+    cloud: {
+      login: (userId: string) => Promise<{ ok: boolean }>;
+      voices: (userId: string) => Promise<{ voices?: CloudVoice[]; error?: string }>;
+      downloadVoice: (voiceId: string, userId: string) => Promise<{ ok: boolean; error?: string }>;
+    };
+    settings: {
+      get: (key: string) => Promise<unknown>;
+      set: (key: string, value: unknown) => Promise<void>;
     };
   };
 };
@@ -29,6 +46,10 @@ export function LibraryPage(): React.ReactElement {
   const [selectedId, setSelectedId] = useState<string | null>(appState.getSelectedVoiceId());
   const [loading, setLoading] = useState<string | null>(null);
   const [engineStatus, setEngineStatus] = useState(appState.getEngineStatus());
+  const [cloudVoices, setCloudVoices] = useState<CloudVoice[]>([]);
+  const [userId, setUserId] = useState<string | null>(null);
+  const [downloading, setDownloading] = useState<string | null>(null);
+  const [tab, setTab] = useState<"local" | "cloud">("local");
 
   useEffect(() => {
     const unsub = appState.subscribe(() => {
@@ -37,8 +58,50 @@ export function LibraryPage(): React.ReactElement {
       setEngineStatus(appState.getEngineStatus());
     });
     reload();
+    loadCloudUser();
     return unsub;
   }, []);
+
+  async function loadCloudUser() {
+    const tt = (window as unknown as TikketoneWindow).tikketone;
+    if (!tt) return;
+    const id = await tt.settings?.get("cloudUserId") as string | null;
+    if (id) {
+      setUserId(id);
+      await tt.cloud?.login(id);
+      loadCloudVoices(id);
+    }
+  }
+
+  async function loadCloudVoices(uid?: string) {
+    const tt = (window as unknown as TikketoneWindow).tikketone;
+    const id = uid ?? userId;
+    if (!tt || !id) return;
+    const res = await tt.cloud?.voices(id);
+    if (res?.voices) setCloudVoices(res.voices);
+  }
+
+  async function handleCloudLogin() {
+    const id = prompt("tikke.kr에서 로그인한 Google 계정 ID를 입력하세요:\n(tikke.kr/voice-clone 페이지 URL에서 user_id 파라미터)");
+    if (!id?.trim()) return;
+    const tt = (window as unknown as TikketoneWindow).tikketone;
+    if (!tt) return;
+    await tt.settings?.set("cloudUserId", id.trim());
+    setUserId(id.trim());
+    await tt.cloud?.login(id.trim());
+    loadCloudVoices(id.trim());
+  }
+
+  async function handleDownload(voice: CloudVoice) {
+    if (!userId) return;
+    const tt = (window as unknown as TikketoneWindow).tikketone;
+    if (!tt) return;
+    setDownloading(voice.id);
+    const res = await tt.cloud?.downloadVoice(voice.id, userId);
+    if (!res?.ok) alert(res?.error ?? "다운로드 실패");
+    else await reload();
+    setDownloading(null);
+  }
 
   async function reload() {
     const tt = (window as unknown as TikketoneWindow).tikketone;
@@ -83,22 +146,42 @@ export function LibraryPage(): React.ReactElement {
             tikke.kr에서 클로닝한 목소리를 다운로드하고 선택하세요
           </p>
         </div>
-        <button
-          onClick={() => window.open("https://tikke.kr/voice-clone", "_blank")}
-          style={{
-            padding: "8px 16px",
-            borderRadius: 8,
-            background: "linear-gradient(135deg, #a855f7, #ec4899)",
-            color: "#fff",
-            fontSize: 12,
-            fontWeight: 700,
-          }}
-        >
-          + 보이스 클로닝
-        </button>
+        <div style={{ display: "flex", gap: 8 }}>
+          <button
+            onClick={() => window.open("https://tikke.kr/voice-clone", "_blank")}
+            style={{ padding: "8px 16px", borderRadius: 8, background: "linear-gradient(135deg, #a855f7, #ec4899)", color: "#fff", fontSize: 12, fontWeight: 700 }}
+          >
+            + 보이스 클로닝
+          </button>
+        </div>
       </div>
 
-      {voices.length === 0 ? (
+      {/* 탭 */}
+      <div style={{ display: "flex", gap: 8, marginBottom: 16 }}>
+        {(["local", "cloud"] as const).map((t) => (
+          <button key={t} onClick={() => setTab(t)} style={{
+            padding: "6px 16px", borderRadius: 7, fontSize: 12, fontWeight: 600, cursor: "pointer",
+            background: tab === t ? "var(--primary-dim)" : "transparent",
+            border: `1px solid ${tab === t ? "var(--primary-border)" : "var(--border)"}`,
+            color: tab === t ? "var(--primary)" : "var(--text-muted)",
+          }}>
+            {t === "local" ? `로컬 (${voices.length})` : `클라우드 (${cloudVoices.filter(v => v.status === "ready").length})`}
+          </button>
+        ))}
+        {tab === "cloud" && !userId && (
+          <button onClick={handleCloudLogin} style={{ padding: "6px 14px", borderRadius: 7, fontSize: 12, fontWeight: 600, background: "var(--accent-dim)", border: "1px solid rgba(236,72,153,0.3)", color: "var(--accent)", cursor: "pointer" }}>
+            계정 연결
+          </button>
+        )}
+        {tab === "cloud" && userId && (
+          <button onClick={() => loadCloudVoices()} style={{ padding: "6px 14px", borderRadius: 7, fontSize: 12, background: "transparent", border: "1px solid var(--border)", color: "var(--text-muted)", cursor: "pointer" }}>
+            새로고침
+          </button>
+        )}
+      </div>
+
+      {/* 로컬 탭 */}
+      {tab === "local" && (voices.length === 0 ? (
         <EmptyState />
       ) : (
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(200px, 1fr))", gap: 12 }}>
@@ -112,6 +195,71 @@ export function LibraryPage(): React.ReactElement {
               onDelete={() => handleDelete(v.id)}
             />
           ))}
+        </div>
+      ))}
+
+      {/* 클라우드 탭 */}
+      {tab === "cloud" && (
+        <div>
+          {!userId ? (
+            <div style={{ textAlign: "center", padding: "60px 0", color: "var(--text-dim)" }}>
+              <div style={{ fontSize: 32, marginBottom: 12 }}>☁️</div>
+              <div style={{ fontSize: 13, color: "var(--text-muted)", marginBottom: 8 }}>tikke.kr 계정과 연결하세요</div>
+              <div style={{ fontSize: 11 }}>tikke.kr/voice-clone에서 업로드한 보이스를 다운로드</div>
+            </div>
+          ) : cloudVoices.length === 0 ? (
+            <div style={{ textAlign: "center", padding: "60px 0", color: "var(--text-dim)" }}>
+              <div style={{ fontSize: 32, marginBottom: 12 }}>🎙</div>
+              <div style={{ fontSize: 13 }}>클라우드에 보이스가 없습니다</div>
+            </div>
+          ) : (
+            <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+              {cloudVoices.map((v) => {
+                const alreadyDownloaded = voices.some((lv) => lv.id === v.id);
+                return (
+                  <div key={v.id} style={{
+                    display: "flex", alignItems: "center", gap: 12,
+                    padding: "12px 16px",
+                    background: "var(--surface)",
+                    border: "1px solid var(--border)",
+                    borderRadius: 10,
+                  }}>
+                    <div style={{ fontSize: 20 }}>🎤</div>
+                    <div style={{ flex: 1 }}>
+                      <div style={{ fontSize: 13, fontWeight: 600 }}>{v.name}</div>
+                      <div style={{ fontSize: 11, color: "var(--text-dim)", marginTop: 2 }}>
+                        {v.engine === "qwen3" ? "Qwen3-TTS" : "Fish Speech"} · {new Date(v.created_at).toLocaleDateString("ko-KR")}
+                      </div>
+                    </div>
+                    <div style={{
+                      fontSize: 11, fontWeight: 600, padding: "3px 10px", borderRadius: 20,
+                      background: v.status === "ready" ? "rgba(52,211,153,0.1)" : "rgba(251,191,36,0.1)",
+                      color: v.status === "ready" ? "var(--success)" : "var(--warning)",
+                    }}>
+                      {v.status === "ready" ? "준비됨" : v.status === "processing" ? "처리 중" : "대기"}
+                    </div>
+                    {v.status === "ready" && !alreadyDownloaded && (
+                      <button
+                        onClick={() => handleDownload(v)}
+                        disabled={downloading === v.id}
+                        style={{
+                          padding: "7px 14px", borderRadius: 7, fontSize: 11, fontWeight: 600,
+                          background: "var(--primary-dim)", border: "1px solid var(--primary-border)",
+                          color: "var(--primary)", cursor: "pointer",
+                          opacity: downloading === v.id ? 0.5 : 1,
+                        }}
+                      >
+                        {downloading === v.id ? "..." : "↓ 다운로드"}
+                      </button>
+                    )}
+                    {alreadyDownloaded && (
+                      <span style={{ fontSize: 11, color: "var(--success)", fontWeight: 600 }}>✓ 로컬에 있음</span>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </div>
       )}
     </div>

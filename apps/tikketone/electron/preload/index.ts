@@ -26,4 +26,9 @@ contextBridge.exposeInMainWorld("tikketone", {
     get: (key: string) => ipcRenderer.invoke("tt:settings:get", key),
     set: (key: string, value: unknown) => ipcRenderer.invoke("tt:settings:set", key, value),
   },
+  cloud: {
+    login: (userId: string) => ipcRenderer.invoke("tt:cloud:login", userId),
+    voices: (userId: string) => ipcRenderer.invoke("tt:cloud:voices", userId),
+    downloadVoice: (voiceId: string, userId: string) => ipcRenderer.invoke("tt:cloud:downloadVoice", voiceId, userId),
+  },
 });
