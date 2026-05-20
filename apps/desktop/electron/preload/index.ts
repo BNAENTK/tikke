@@ -26,6 +26,10 @@ contextBridge.exposeInMainWorld("tikke", {
     set: (key: keyof AppSettings, value: AppSettings[keyof AppSettings]) =>
       ipcRenderer.invoke("tikke:settings:set", key, value),
     getAll: () => ipcRenderer.invoke("tikke:settings:getAll"),
+    export: (): Promise<{ ok: boolean; cancelled?: boolean; error?: string }> =>
+      ipcRenderer.invoke("tikke:settings:export"),
+    import: (): Promise<{ ok: boolean; cancelled?: boolean; count?: number; error?: string }> =>
+      ipcRenderer.invoke("tikke:settings:import"),
   },
   events: {
     mock: (event: TikkeEvent) =>
@@ -283,6 +287,8 @@ contextBridge.exposeInMainWorld("tikke", {
     userTier: (username: string): Promise<{ classType?: number; error?: string }> =>
       ipcRenderer.invoke("tikke:league:userTier", username),
   },
+  tiktokLogin: (): Promise<{ sessionId?: string; error?: string }> =>
+    ipcRenderer.invoke("tikke:tiktok:login"),
   openExternal: (url: string): Promise<void> =>
     ipcRenderer.invoke("tikke:shell:openExternal", url),
   telegram: {

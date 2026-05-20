@@ -4,6 +4,7 @@ import { normalizeEvent } from "./tiklive-normalizer";
 
 function mapTikLiveError(msg: string): string {
   if (msg.includes("Missing cursor")) return "현재 라이브 중인 방송이 없습니다. 라이브 중인 아이디를 입력하세요.";
+  if (msg.includes("sessionId") || msg.includes("websocket upgrade")) return "TikTok Session ID가 필요합니다. 연결 페이지에서 sessionid 쿠키 값을 입력하세요.";
   if (msg.includes("ENOTFOUND") || msg.includes("getaddrinfo")) return "네트워크 연결을 확인하세요.";
   if (msg.includes("not found") || msg.includes("404")) return "존재하지 않는 아이디입니다.";
   if (msg.includes("timed out") || msg.includes("timeout")) return "연결 시간이 초과되었습니다. 다시 시도하세요.";

@@ -64,6 +64,47 @@ export function registerIpcHandlers(
 
   ipcMain.handle("tikke:settings:getAll", () => getAllSettings());
 
+  // 설정 내보내기 — JSON 파일로 저장
+  ipcMain.handle("tikke:settings:export", async () => {
+    const { filePath } = await dialog.showSaveDialog({
+      title: "설정 내보내기",
+      defaultPath: `tikke-settings-${new Date().toISOString().slice(0, 10)}.json`,
+      filters: [{ name: "JSON", extensions: ["json"] }],
+    });
+    if (!filePath) return { ok: false, cancelled: true };
+    try {
+      const { writeFileSync } = await import("fs");
+      writeFileSync(filePath, JSON.stringify(getAllSettings(), null, 2), "utf-8");
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, error: err instanceof Error ? err.message : String(err) };
+    }
+  });
+
+  // 설정 불러오기 — JSON 파일에서 읽어서 적용
+  ipcMain.handle("tikke:settings:import", async () => {
+    const { filePaths } = await dialog.showOpenDialog({
+      title: "설정 불러오기",
+      filters: [{ name: "JSON", extensions: ["json"] }],
+      properties: ["openFile"],
+    });
+    if (!filePaths[0]) return { ok: false, cancelled: true };
+    try {
+      const { readFileSync } = await import("fs");
+      const raw = readFileSync(filePaths[0], "utf-8");
+      const data = JSON.parse(raw) as Partial<AppSettings>;
+      let count = 0;
+      for (const [k, v] of Object.entries(data)) {
+        setSetting(k as keyof AppSettings, v as never);
+        count++;
+      }
+      getDb().persistNow();
+      return { ok: true, count };
+    } catch (err) {
+      return { ok: false, error: err instanceof Error ? err.message : String(err) };
+    }
+  });
+
   // ── Events ────────────────────────────────────────────────────────────────
   ipcMain.handle("tikke:event:mock", (_e: IpcMainInvokeEvent, event: unknown) => {
     if (!isValidEvent(event)) throw new Error("Invalid event payload");
@@ -121,6 +162,42 @@ export function registerIpcHandlers(
   });
 
   // ── TikTok LIVE ───────────────────────────────────────────────────────────
+  // TikTok 로그인 창 — sessionid 쿠키 자동 캡처
+  ipcMain.handle("tikke:tiktok:login", async () => {
+    const tikTokSession = session.fromPartition("persist:tiktok-auth");
+
+    // 기존 저장된 세션에서 먼저 확인
+    const existing = await tikTokSession.cookies.get({ domain: ".tiktok.com", name: "sessionid" });
+    if (existing[0]?.value) {
+      setSetting("tiktokSessionId", existing[0].value);
+      return { sessionId: existing[0].value };
+    }
+
+    return new Promise<{ sessionId?: string; error?: string }>((resolve) => {
+      const loginWin = new BrowserWindow({
+        width: 480,
+        height: 680,
+        webPreferences: { nodeIntegration: false, contextIsolation: true, session: tikTokSession },
+        title: "TikTok 로그인",
+        autoHideMenuBar: true,
+      });
+
+      loginWin.loadURL("https://www.tiktok.com/login").catch(() => {});
+
+      const check = async () => {
+        const cookies = await tikTokSession.cookies.get({ domain: ".tiktok.com", name: "sessionid" });
+        if (cookies[0]?.value) {
+          setSetting("tiktokSessionId", cookies[0].value);
+          loginWin.close();
+          resolve({ sessionId: cookies[0].value });
+        }
+      };
+
+      tikTokSession.cookies.on("changed", () => void check());
+      loginWin.on("closed", () => resolve({ error: "로그인 창이 닫혔습니다." }));
+    });
+  });
+
   ipcMain.handle("tikke:live:connect", async (_e: IpcMainInvokeEvent, username: unknown) => {
     if (typeof username !== "string" || !username.trim()) {
       return { error: "유효한 사용자 이름을 입력하세요." };

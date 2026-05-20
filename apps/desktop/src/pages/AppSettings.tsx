@@ -8,6 +8,8 @@ type TikkeWindow = {
     settings?: {
       getAll: () => Promise<AppSettings>;
       set: (key: keyof AppSettings, value: AppSettings[keyof AppSettings]) => Promise<void>;
+      export: () => Promise<{ ok: boolean; cancelled?: boolean; error?: string }>;
+      import: () => Promise<{ ok: boolean; cancelled?: boolean; count?: number; error?: string }>;
     };
     cloud?: {
       push: () => Promise<{ ok: boolean; error?: string }>;
@@ -84,6 +86,7 @@ export function AppSettings(): React.ReactElement {
   const [settings, setSettings] = useState<AppSettings | null>(null);
   const [saved, setSaved] = useState(false);
   const [cloudStatus, setCloudStatus] = useState<{ ok?: boolean; error?: string; count?: number; action?: string } | null>(null);
+  const [localStatus, setLocalStatus] = useState<{ ok?: boolean; error?: string; count?: number; action?: string } | null>(null);
 
   const tikke = (window as unknown as TikkeWindow).tikke;
 
@@ -96,6 +99,25 @@ export function AppSettings(): React.ReactElement {
     await tikke?.settings?.set(key, value);
     setSaved(true);
     setTimeout(() => setSaved(false), 1500);
+  }
+
+  async function handleLocalExport(): Promise<void> {
+    setLocalStatus({ action: "export" });
+    const result = await tikke?.settings?.export();
+    if (result?.cancelled) { setLocalStatus(null); return; }
+    setLocalStatus({ ...result, action: "export" });
+    setTimeout(() => setLocalStatus(null), 3000);
+  }
+
+  async function handleLocalImport(): Promise<void> {
+    setLocalStatus({ action: "import" });
+    const result = await tikke?.settings?.import();
+    if (result?.cancelled) { setLocalStatus(null); return; }
+    setLocalStatus({ ...result, action: "import" });
+    if (result?.ok) {
+      tikke?.settings?.getAll().then(setSettings).catch(() => {});
+    }
+    setTimeout(() => setLocalStatus(null), 3000);
   }
 
   async function handleCloudPush(): Promise<void> {
@@ -152,6 +174,37 @@ export function AppSettings(): React.ReactElement {
           설정 저장
         </button>
       </div>
+
+      {/* Local Settings Export/Import */}
+      <section style={{ marginBottom: 28 }}>
+        <h2 style={{ fontSize: 13, fontWeight: 700, color: "var(--text-muted)", marginBottom: 4, textTransform: "uppercase", letterSpacing: 0.5 }}>
+          앱 설정 저장 / 불러오기
+        </h2>
+        <p style={{ fontSize: 12, color: "var(--text-muted)", marginBottom: 8 }}>
+          현재 모든 설정을 JSON 파일로 저장하거나 이전에 저장한 파일에서 불러옵니다.
+        </p>
+        <div style={{ background: "var(--surface)", border: "1px solid var(--border)", borderRadius: 10, padding: "16px 20px" }}>
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+            <button onClick={() => void handleLocalExport()} style={btnStyle}
+              disabled={localStatus?.action === "export"}>
+              {localStatus?.action === "export" && localStatus.ok === undefined ? "저장 중..." : "↑ 파일로 내보내기"}
+            </button>
+            <button onClick={() => void handleLocalImport()} style={btnStyle}
+              disabled={localStatus?.action === "import"}>
+              {localStatus?.action === "import" && localStatus.ok === undefined ? "불러오는 중..." : "↓ 파일에서 불러오기"}
+            </button>
+            {localStatus && localStatus.ok !== undefined && (
+              <span style={{ fontSize: 12, fontWeight: 600, color: localStatus.ok ? "#4ade80" : "var(--secondary)" }}>
+                {localStatus.ok
+                  ? localStatus.action === "import"
+                    ? `✓ ${localStatus.count ?? 0}개 설정 불러옴`
+                    : "✓ 저장 완료"
+                  : `✗ ${localStatus.error}`}
+              </span>
+            )}
+          </div>
+        </div>
+      </section>
 
       {/* Cloud Sync */}
       <section style={{ marginBottom: 28 }}>

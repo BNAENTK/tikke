@@ -7,6 +7,7 @@ type TikkeWindow = {
       connect: (u: string) => Promise<{ ok?: boolean; error?: string }>;
       disconnect: () => Promise<void>;
     };
+    tiktokLogin?: () => Promise<{ sessionId?: string; error?: string }>;
     settings?: {
       get: (key: string) => Promise<unknown>;
       set: (key: string, value: unknown) => Promise<void>;
@@ -33,8 +34,8 @@ const STATUS_COLOR: Record<TikLiveStatus, string> = {
 export function Connection(): React.ReactElement {
   const { status, username, error, setStatus, setUsername } = useLiveStore();
   const [input, setInput] = useState("");
-  const [sessionId, setSessionId] = useState("");
-  const [showSession, setShowSession] = useState(false);
+  const [sessionReady, setSessionReady] = useState(false);
+  const [loginBusy, setLoginBusy] = useState(false);
   const [connectError, setConnectError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -43,9 +44,23 @@ export function Connection(): React.ReactElement {
       if (v && typeof v === "string" && v.trim()) setInput(v);
     }).catch(() => {});
     tikke?.settings?.get("tiktokSessionId").then((v) => {
-      if (v && typeof v === "string") setSessionId(v);
+      if (v && typeof v === "string" && v.trim()) setSessionReady(true);
     }).catch(() => {});
   }, []);
+
+  async function handleTikTokLogin(): Promise<void> {
+    const tikke = (window as unknown as TikkeWindow).tikke;
+    if (!tikke?.tiktokLogin) return;
+    setLoginBusy(true);
+    setConnectError(null);
+    const result = await tikke.tiktokLogin();
+    setLoginBusy(false);
+    if (result.sessionId) {
+      setSessionReady(true);
+    } else {
+      setConnectError(result.error ?? "로그인에 실패했습니다.");
+    }
+  }
 
   const isConnected = status === "connected";
   const isBusy = status === "connecting";
@@ -62,9 +77,6 @@ export function Connection(): React.ReactElement {
       setConnectError("live API를 찾을 수 없습니다.");
       setStatus("error", "live API 없음");
       return;
-    }
-    if (sessionId.trim()) {
-      void tikke.settings?.set("tiktokSessionId", sessionId.trim());
     }
     const result = await tikke.live.connect(u);
     if (result.error) {
@@ -186,34 +198,27 @@ export function Connection(): React.ReactElement {
             </button>
           </div>
 
-          {/* Session ID (고급) */}
-          <div style={{ marginTop: 12 }}>
+          {/* TikTok 로그인 — sessionId 자동 획득 */}
+          <div style={{ marginTop: 12, display: "flex", alignItems: "center", gap: 10 }}>
             <button
-              onClick={() => setShowSession((v) => !v)}
-              style={{ background: "none", border: "none", color: "var(--text-muted)", cursor: "pointer", fontSize: 12, padding: 0, display: "flex", alignItems: "center", gap: 4 }}
+              onClick={() => void handleTikTokLogin()}
+              disabled={loginBusy}
+              style={{
+                padding: "8px 18px", borderRadius: 7, fontSize: 13, fontWeight: 700,
+                background: sessionReady ? "rgba(52,211,153,0.12)" : "rgba(255,0,80,0.1)",
+                border: `1px solid ${sessionReady ? "rgba(52,211,153,0.35)" : "rgba(255,0,80,0.3)"}`,
+                color: sessionReady ? "#34D399" : "var(--secondary)",
+                cursor: loginBusy ? "not-allowed" : "pointer",
+                flexShrink: 0,
+              }}
             >
-              {showSession ? "▼" : "▶"} 고급 설정 (TikTok Session ID)
+              {loginBusy ? "로그인 중..." : sessionReady ? "✓ TikTok 로그인됨" : "TikTok 로그인"}
             </button>
-            {showSession && (
-              <div style={{ marginTop: 8 }}>
-                <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 6, lineHeight: 1.6 }}>
-                  연결이 안 될 경우 TikTok 세션 ID 입력.&nbsp;
-                  <span style={{ color: "#FBBF24" }}>tiktok.com 로그인 → 개발자도구 → Application → Cookies → sessionid 값</span>
-                </div>
-                <input
-                  type="password"
-                  placeholder="sessionid 쿠키 값"
-                  value={sessionId}
-                  onChange={(e) => setSessionId(e.target.value)}
-                  style={{
-                    width: "100%", boxSizing: "border-box",
-                    background: "var(--surface-2)", border: "1px solid var(--border)",
-                    borderRadius: 7, padding: "8px 12px",
-                    color: "var(--text)", fontSize: 12, outline: "none",
-                  }}
-                />
-              </div>
-            )}
+            <span style={{ fontSize: 11, color: "var(--text-muted)", lineHeight: 1.5 }}>
+              {sessionReady
+                ? "세션이 저장되어 있습니다. 재로그인은 세션 만료 시에만 필요합니다."
+                : "TikTok API 정책 변경으로 로그인 필수. 버튼을 눌러 로그인하세요."}
+            </span>
           </div>
 
           {(connectError ?? (status === "error" && error)) && (
