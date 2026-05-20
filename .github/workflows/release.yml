@@ -1,9 +1,7 @@
 name: Build & Release Desktop
 
 on:
-  push:
-    tags:
-      - 'v*'
+  workflow_dispatch:
 
 jobs:
   build-win:
