@@ -246,24 +246,26 @@
   const params = new URLSearchParams(location.search);
 
   const CONFIG = {
-    scale:  parseFloat(params.get('scale') || '1'),
-    name:   params.get('name')  || '---',
-    coins:  parseInt(params.get('coins') || '0', 10),
+    scale:   parseFloat(params.get('scale') || '1'),
+    name:    params.get('name')  || '---',
+    coins:   parseInt(params.get('coins') || '0', 10),
     giftImg: params.get('giftImg') || '',
-    room:   params.get('room')  || '',
-    test:   params.get('test')  === '1',
-    debug:  params.get('debug') === '1',
+    room:    params.get('room')  || '',
+    test:    params.get('test')  === '1',
+    debug:   params.get('debug') === '1',
   };
 
   if (CONFIG.debug) document.body.classList.add('debug');
-
-  // CSS 변수 적용
   document.documentElement.style.setProperty('--scale', String(CONFIG.scale));
 
   const nameEl  = document.getElementById('tgcName');
   const coinsEl = document.getElementById('tgcCoins');
   const giftBox = document.getElementById('giftBox');
   const card    = document.getElementById('card');
+
+  let _donorSettings = null;
+  let _currentData   = null;
+  let _prevMotion = null, _prevMotionSpeed = null, _prevFont = null;
 
   function esc(s) {
     return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
@@ -276,6 +278,11 @@
       const img = document.createElement('img');
       img.src = url;
       img.alt = '';
+      if (_donorSettings && typeof _donorSettings.giftSize === 'number') {
+        const sz = _donorSettings.giftSize / 100;
+        img.style.width = `${72 * sz}%`;
+        img.style.height = `${72 * sz}%`;
+      }
       img.onerror = () => { giftBox.innerHTML = '<div class="gift-box-empty"></div>'; };
       giftBox.appendChild(img);
     } else {
@@ -285,40 +292,30 @@
 
   function update(opts) {
     opts = opts || {};
-    const name    = esc(opts.name != null ? opts.name : CONFIG.name);
-    const coins   = typeof opts.coins === 'number' ? opts.coins : (parseInt(opts.coins || CONFIG.coins, 10) || 0);
-    const giftImg = opts.giftPictureUrl || opts.giftImg || CONFIG.giftImg || '';
-
+    const name   = esc(opts.name != null ? opts.name : CONFIG.name);
+    const coins  = typeof opts.coins === 'number' ? opts.coins : (parseInt(opts.coins || CONFIG.coins, 10) || 0);
+    const gifUrl = opts.giftPictureUrl || opts.giftImg || CONFIG.giftImg || '';
+    _currentData = { name, coins, gifUrl };
     nameEl.textContent  = name;
-    const _alias = (_donorSettings && _donorSettings.coinsAlias) || '💎';
-    coinsEl.textContent = fmt(coins) + ' ' + _alias;
-    setGiftImage(giftImg);
+    const alias = (_donorSettings && _donorSettings.coinsAlias) || '💎';
+    coinsEl.textContent = fmt(coins) + ' ' + alias;
+    setGiftImage(gifUrl);
   }
 
-  // 초기 표시
   update({ name: CONFIG.name, coins: CONFIG.coins, giftImg: CONFIG.test ? ROSE_IMG : (CONFIG.giftImg || '') });
 
-  // WS
   const WORKER = 'wss://api.tikke.kr';
   let pingTimer;
 
-  // 이전 적용값 추적 (불필요한 작업 스킵)
-  let _prevMotion = null, _prevMotionSpeed = null, _prevFont = null;
-
   function applyDonorSettings(s) {
     if (!s) return;
-    const root = document.documentElement;
+    const root    = document.documentElement;
     const titleEl = document.querySelector('.title');
-    const nameEl  = document.getElementById('tgcName');
-    const coinsEl = document.getElementById('tgcCoins');
-    const card    = document.getElementById('card');
 
-    // ── 색상 ────────────────────────────────────────────────
     if (s.titleColor)    root.style.setProperty('--c1', s.titleColor);
     if (s.usernameColor) root.style.setProperty('--c2', s.usernameColor);
     if (s.counterColor)  root.style.setProperty('--c3', s.counterColor);
 
-    // ── 폰트 ────────────────────────────────────────────────
     if (s.fontFamily && s.fontFamily !== _prevFont) {
       _prevFont = s.fontFamily;
       document.body.style.fontFamily = s.fontFamily;
@@ -338,7 +335,6 @@
       }
     }
 
-    // ── 타이틀: 텍스트/사이즈/숨기기 ──────────────────────
     if (titleEl) {
       if (typeof s.titleText === 'string' && s.titleText) {
         const sparkles = titleEl.querySelectorAll('span');
@@ -350,115 +346,93 @@
       if (typeof s.titleSize === 'number') titleEl.style.fontSize = (s.titleSize * 1.8) + 'px';
     }
 
-    // ── 닉네임 ────────────────────────────────────────────
-    if (nameEl) {
-      if (typeof s.usernameSize === 'number') nameEl.style.fontSize = (s.usernameSize * 1.7) + 'px';
-      nameEl.style.display = s.hideUsername ? 'none' : '';
+    if (typeof s.usernameSize === 'number') nameEl.style.fontSize = (s.usernameSize * 1.7) + 'px';
+    nameEl.style.display = s.hideUsername ? 'none' : '';
+
+    if (typeof s.counterSize === 'number') coinsEl.style.fontSize = (s.counterSize * 1.6) + 'px';
+    coinsEl.style.display = s.showGiftValue === false ? 'none' : '';
+
+    giftBox.style.display  = s.giftEnabled === false ? 'none' : '';
+    giftBox.style.opacity  = typeof s.giftOpacity === 'number' ? String((s.giftOpacity ?? 100) / 100) : '1';
+    const gx = typeof s.giftXOffset === 'number' ? s.giftXOffset : 0;
+    const gy = typeof s.giftYOffset === 'number' ? -s.giftYOffset : 0;
+    giftBox.style.transform = (gx || gy) ? `translate(${gx}px, ${gy}px)` : '';
+    const existingImg = giftBox.querySelector('img');
+    if (existingImg && typeof s.giftSize === 'number') {
+      const sz = s.giftSize / 100;
+      existingImg.style.width  = `${72 * sz}%`;
+      existingImg.style.height = `${72 * sz}%`;
     }
 
-    // ── 카운터 ────────────────────────────────────────────
-    if (coinsEl) {
-      if (typeof s.counterSize === 'number') coinsEl.style.fontSize = (s.counterSize * 1.6) + 'px';
-      coinsEl.style.display = s.showGiftValue === false ? 'none' : '';
+    if (s.enableBorder && s.borderColor) {
+      card.style.border    = `3px solid ${s.borderColor}`;
+      card.style.boxShadow = `0 0 24px -4px ${s.borderColor}`;
+    } else {
+      card.style.border    = '';
+      card.style.boxShadow = '';
     }
+    if (s.bgColor) card.style.background = s.bgColor;
 
-    // ── 선물 이미지 (giftBox) ─────────────────────────────
-    const giftBoxEl = document.getElementById('giftBox');
-    if (giftBoxEl) {
-      giftBoxEl.style.display = s.giftEnabled === false ? 'none' : '';
-      giftBoxEl.style.opacity = typeof s.giftOpacity === 'number' ? String((s.giftOpacity ?? 100) / 100) : '1';
-      const _gx = typeof s.giftXOffset === 'number' ? s.giftXOffset : 0;
-      const _gy = typeof s.giftYOffset === 'number' ? -s.giftYOffset : 0;
-      giftBoxEl.style.transform = (_gx || _gy) ? `translate(${_gx}px, ${_gy}px)` : '';
-      // 크기: img 자체를 비율 적용 (giftBox 박스는 그대로, 내부 이미지만 스케일)
-      const giftImg = giftBoxEl.querySelector('img');
-      if (giftImg) {
-        const sz = typeof s.giftSize === 'number' ? (s.giftSize / 100) : 1;
-        giftImg.style.width = `${72 * sz}%`;
-        giftImg.style.height = `${72 * sz}%`;
-      }
-    }
-
-    // ── 카드 테두리/배경 ──────────────────────────────────
-    if (card) {
-      if (s.enableBorder && s.borderColor) {
-        card.style.border = `3px solid ${s.borderColor}`;
-        card.style.boxShadow = `0 0 24px -4px ${s.borderColor}`;
+    const speed = (typeof s.motionSpeed === 'number' && s.motionSpeed > 0) ? s.motionSpeed : 1;
+    const kind  = s.motionAnimation;
+    if (kind !== _prevMotion || speed !== _prevMotionSpeed) {
+      _prevMotion = kind; _prevMotionSpeed = speed;
+      const sc = parseFloat(root.style.getPropertyValue('--scale')) || CONFIG.scale || 1;
+      const SC = m => (sc * m).toFixed(4);
+      const KFS = {
+        bounce: [{transform:`scale(${SC(1)}) translateY(0)`},{transform:`scale(${SC(1.08)}) translateY(-10px)`,offset:0.3},{transform:`scale(${SC(0.96)}) translateY(3px)`,offset:0.6},{transform:`scale(${SC(1)}) translateY(0)`}],
+        spin:   [{transform:`scale(${SC(1)}) rotate(0)`},{transform:`scale(${SC(1)}) rotate(360deg)`}],
+        pulse:  [{transform:`scale(${SC(1)})`},{transform:`scale(${SC(1.1)})`,offset:0.5},{transform:`scale(${SC(1)})`}],
+        shake:  [{transform:`scale(${SC(1)}) translateX(0)`},{transform:`scale(${SC(1)}) translateX(-6px)`,offset:0.25},{transform:`scale(${SC(1)}) translateX(6px)`,offset:0.75},{transform:`scale(${SC(1)}) translateX(0)`}],
+        zoom:   [{transform:`scale(${SC(0.8)})`,opacity:0.5},{transform:`scale(${SC(1)})`,opacity:1}],
+        flip3d: [{transform:`scale(${SC(1)}) rotateY(0)`},{transform:`scale(${SC(1)}) rotateY(360deg)`}],
+        glitch: [{transform:`scale(${SC(1)}) translate(0,0)`},{transform:`scale(${SC(1)}) translate(-3px,2px)`,offset:0.2},{transform:`scale(${SC(1)}) translate(3px,-2px)`,offset:0.4},{transform:`scale(${SC(1)}) translate(-2px,-3px)`,offset:0.6},{transform:`scale(${SC(1)}) translate(2px,3px)`,offset:0.8},{transform:`scale(${SC(1)}) translate(0,0)`}],
+      };
+      const DUR = { bounce:600, spin:700, pulse:600, shake:500, zoom:600, flip3d:700, glitch:500 };
+      card.getAnimations().forEach(a => a.cancel());
+      if (kind && kind !== 'none' && KFS[kind]) {
+        card.animate(KFS[kind], { duration: Math.round(DUR[kind] / speed), iterations: Infinity, easing: 'ease-in-out' });
       } else {
-        card.style.border = '';
-        card.style.boxShadow = '';
+        card.style.transform = '';
       }
-      if (s.bgColor) card.style.background = s.bgColor;
-
-      // ── 모션 (무한 루프) — 변경된 경우에만 재시작
-      const speed = (typeof s.motionSpeed === 'number' && s.motionSpeed > 0) ? s.motionSpeed : 1;
-      const kind = s.motionAnimation;
-      if (kind !== _prevMotion || speed !== _prevMotionSpeed) {
-        _prevMotion = kind; _prevMotionSpeed = speed;
-        const baseScale = parseFloat(getComputedStyle(card).getPropertyValue('--scale') || getComputedStyle(document.documentElement).getPropertyValue('--scale')) || 1;
-        const SC = (m) => (baseScale * m).toFixed(4);
-        const ANIM_KFS = {
-          bounce: [{transform:`scale(${SC(1)}) translateY(0)`},{transform:`scale(${SC(1.08)}) translateY(-10px)`,offset:0.3},{transform:`scale(${SC(0.96)}) translateY(3px)`,offset:0.6},{transform:`scale(${SC(1)}) translateY(0)`}],
-          spin:   [{transform:`scale(${SC(1)}) rotate(0)`},{transform:`scale(${SC(1)}) rotate(360deg)`}],
-          pulse:  [{transform:`scale(${SC(1)})`},{transform:`scale(${SC(1.1)})`,offset:0.5},{transform:`scale(${SC(1)})`}],
-          shake:  [{transform:`scale(${SC(1)}) translateX(0)`},{transform:`scale(${SC(1)}) translateX(-6px)`,offset:0.25},{transform:`scale(${SC(1)}) translateX(6px)`,offset:0.75},{transform:`scale(${SC(1)}) translateX(0)`}],
-          zoom:   [{transform:`scale(${SC(0.8)})`,opacity:0.5},{transform:`scale(${SC(1)})`,opacity:1}],
-          flip3d: [{transform:`scale(${SC(1)}) rotateY(0)`},{transform:`scale(${SC(1)}) rotateY(360deg)`}],
-          glitch: [{transform:`scale(${SC(1)}) translate(0,0)`},{transform:`scale(${SC(1)}) translate(-3px,2px)`,offset:0.2},{transform:`scale(${SC(1)}) translate(3px,-2px)`,offset:0.4},{transform:`scale(${SC(1)}) translate(-2px,-3px)`,offset:0.6},{transform:`scale(${SC(1)}) translate(2px,3px)`,offset:0.8},{transform:`scale(${SC(1)}) translate(0,0)`}],
-        };
-        const DUR = { bounce:600, spin:700, pulse:600, shake:500, zoom:600, flip3d:700, glitch:500 };
-        card.getAnimations().forEach(a => a.cancel());
-        if (kind && kind !== 'none' && ANIM_KFS[kind]) {
-          card.animate(ANIM_KFS[kind], { duration: Math.round(DUR[kind] / speed), iterations: Infinity, easing: 'ease-in-out' });
-        } else {
-          card.style.transform = '';
-        }
-      }
+    }
+    if (_currentData) {
+      const alias = (s.coinsAlias) || '💎';
+      coinsEl.textContent = fmt(_currentData.coins) + ' ' + alias;
     }
   }
 
-  let _donorSettings = null;
-
   function handleWsEvent(ev) {
     if (!ev) return;
-    if (ev.type === 'top-gift-card' || ev.type === 'tikke:top-gift-card') {
-      if (ev.action === 'settings') { _donorSettings = ev.data; applyDonorSettings(ev.data); return; }
-      if (ev.action === 'reset') {
-        nameEl.textContent = '---';
-        coinsEl.textContent = '0';
-        setGiftImage('');
-        return;
-      }
-      if (ev.action === 'preview-gift') {
-        const url = (ev.data && typeof ev.data.url === 'string') ? ev.data.url : '';
-        setGiftImage(url);
-        return;
-      }
-      // top-donor-service update
-      if (ev.action === 'update' && ev.data) {
-        const d = ev.data;
-        const useMaxCoins = _donorSettings && _donorSettings.counterMode === 'max_gift';
-        const useMaxGiftImg = _donorSettings && _donorSettings.giftDisplayMode === 'max_gift';
-        update({
-          name: d.nickname,
-          coins: useMaxCoins ? (d.maxGiftCoins || 0) : (d.totalCoins || 0),
-          giftPictureUrl: useMaxGiftImg ? (d.maxGiftPictureUrl || d.lastGiftPictureUrl) : (d.topFreqGiftPictureUrl || d.lastGiftPictureUrl),
-        });
-        return;
-      }
+    if (ev.type !== 'top-gift-card' && ev.type !== 'tikke:top-gift-card') return;
+    if (ev.action === 'settings') { _donorSettings = ev.data; applyDonorSettings(ev.data); return; }
+    if (ev.action === 'reset') {
+      _currentData = null;
+      nameEl.textContent  = '---';
+      coinsEl.textContent = '0';
+      setGiftImage('');
+      return;
+    }
+    if (ev.action === 'preview-gift') {
+      setGiftImage((ev.data && typeof ev.data.url === 'string') ? ev.data.url : '');
+      return;
+    }
+    if (ev.action === 'update' && ev.data) {
+      const d = ev.data;
+      const useMaxGiftImg = _donorSettings && _donorSettings.giftDisplayMode === 'max_gift';
+      update({
+        name: d.nickname,
+        coins: d.maxGiftCoins || 0,
+        giftPictureUrl: useMaxGiftImg ? (d.maxGiftPictureUrl || d.lastGiftPictureUrl) : (d.topFreqGiftPictureUrl || d.lastGiftPictureUrl),
+      });
     }
   }
 
   function connectCloud() {
     if (!CONFIG.room) return;
     const ws = new WebSocket(`${WORKER}/overlay/rooms/${CONFIG.room}/ws`);
-    ws.onopen = () => {
-      clearInterval(pingTimer);
-      pingTimer = setInterval(() => { if (ws.readyState===1) ws.send('{"type":"ping"}'); }, 25000);
-    };
-    ws.onmessage = e => {
-      try { const d=JSON.parse(e.data); if(d.type==='events') d.events.forEach(handleWsEvent); else handleWsEvent(d); } catch {}
-    };
+    ws.onopen  = () => { clearInterval(pingTimer); pingTimer = setInterval(() => { if (ws.readyState===1) ws.send('{"type":"ping"}'); }, 25000); };
+    ws.onmessage = e => { try { const d=JSON.parse(e.data); if(d.type==='events') d.events.forEach(handleWsEvent); else handleWsEvent(d); } catch {} };
     ws.onclose = () => { clearInterval(pingTimer); setTimeout(connectCloud, 3000); };
     ws.onerror = () => ws.close();
   }
@@ -466,35 +440,21 @@
   function connectLocal() {
     const ws = new WebSocket('ws://localhost:18182');
     ws.onmessage = e => { try { handleWsEvent(JSON.parse(e.data)); } catch {} };
-    ws.onclose = () => setTimeout(connectLocal, 2000);
-    ws.onerror = () => ws.close();
+    ws.onclose   = () => setTimeout(connectLocal, 2000);
+    ws.onerror   = () => ws.close();
   }
 
   connectCloud();
   connectLocal();
 
-  window.addEventListener('tikke:top-gift', e => { if (e.detail) update(e.detail); });
   window.addEventListener('message', e => {
     try {
-      const m = typeof e.data==='string' ? JSON.parse(e.data) : e.data;
-      if (!m) return;
-      // settings / preview-gift는 handleWsEvent로 위임
-      if ((m.type === 'top-gift-card' || m.type === 'tikke:top-gift-card') && m.action) {
-        handleWsEvent(m);
-        return;
-      }
-      if (m.type==='top-gift' || m.type==='tikke:top-gift') update(m);
+      const m = typeof e.data === 'string' ? JSON.parse(e.data) : e.data;
+      if (m && (m.type === 'top-gift-card' || m.type === 'tikke:top-gift-card') && m.action) handleWsEvent(m);
     } catch {}
   });
 
   window.showTopGiftCard = update;
-
-  // 안전망
-  setInterval(() => {
-    if (!card.style.transform || card.style.transform === 'none') {
-      card.style.transform = `scale(${CONFIG.scale})`;
-    }
-  }, 2000);
 </script>
 </body>
 </html>

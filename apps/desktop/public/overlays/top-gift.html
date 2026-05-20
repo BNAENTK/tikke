@@ -578,9 +578,7 @@
       // top-donor-service에서 오는 update (action === "update", data = payload)
       if ((ev.type === 'top-gift' || ev.type === 'tikke:top-gift') && ev.action === 'update' && ev.data) {
         const d = ev.data;
-        const useMaxCoins = _donorSettings && _donorSettings.counterMode === 'max_gift';
-        const coins = useMaxCoins ? (d.maxGiftCoins || 0) : (d.totalCoins || 0);
-        window.showTopGiftOverlay({ name: d.nickname, coins });
+        window.showTopGiftOverlay({ name: d.nickname, coins: d.maxGiftCoins || 0 });
         return;
       }
       if (ev.type !== 'top-gift') return;

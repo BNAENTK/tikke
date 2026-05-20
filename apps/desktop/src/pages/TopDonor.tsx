@@ -40,7 +40,6 @@ interface DonorSettings {
   counterStrokeColor: string;
   counterStrokeWidth: number;
   showGiftValue: boolean;
-  counterMode: "total" | "max_gift";
   coinsAlias: string;
   giftEnabled: boolean;
   giftDisplayMode: "last" | "max_gift";
@@ -155,7 +154,6 @@ function defaultsA(): DonorSettings {
     counterStrokeColor: "#001a26",
     counterStrokeWidth: 2,
     showGiftValue: true,
-    counterMode: "max_gift",
     coinsAlias: "💎",
     giftEnabled: true,
     giftDisplayMode: "max_gift",
@@ -540,13 +538,6 @@ function SettingsPanel({ settings, update, type, tabKind, gifts, previewGiftId, 
               <Row label="외곽 두께"><NumInput value={settings.counterStrokeWidth} onChange={(v) => update({ counterStrokeWidth: v })} min={0} max={10} step={0.5} suffix="px" /></Row>
             </>
           )}
-          <Row label="기준">
-            <select value={settings.counterMode} onChange={(e) => update({ counterMode: e.target.value as "total" | "max_gift" })}
-              style={{ flex: 1, background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: 5, padding: "5px 8px", color: "var(--text)", fontSize: 12 }}>
-              <option value="total">총합</option>
-              <option value="max_gift">최고 선물</option>
-            </select>
-          </Row>
           <Row label="별칭">
             <input type="text" value={settings.coinsAlias} onChange={(e) => update({ coinsAlias: e.target.value })}
               placeholder="💎" maxLength={6}
@@ -1238,7 +1229,7 @@ function PreviewB({ settings: s, giftImageUrl }: { settings: DonorSettings; gift
             WebkitTextStroke: `${s.counterStrokeWidth ?? s.strokeWidth}px ${s.counterStrokeColor ?? s.strokeColor}`,
             transform: `translate(${s.counterXOffset ?? 0}px, ${s.counterYOffset ?? 0}px)`,
           }}>
-            <span>{(s.counterMode === "max_gift" ? MOCK.maxGiftCoins : MOCK.totalCoins).toLocaleString("ko-KR")}</span>
+            <span>{MOCK.maxGiftCoins.toLocaleString("ko-KR")}</span>
             <span style={{ fontSize: s.counterSize * 0.75 }}>{s.coinsAlias || "💎"}</span>
           </div>
         )}

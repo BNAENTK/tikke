@@ -372,8 +372,7 @@
       function renderTop(data) {
         currentTop = data;
         usernameEl.textContent = data.nickname || "—";
-        const useMaxGift = settings && settings.counterMode === "max_gift";
-        counterValue.textContent = formatNum(useMaxGift ? (data.maxGiftCoins || 0) : (data.totalCoins || 0));
+        counterValue.textContent = formatNum(data.maxGiftCoins || 0);
         if (data.profilePictureUrl) {
           avatar.src = data.profilePictureUrl;
           avatarFallback.style.display = "none";

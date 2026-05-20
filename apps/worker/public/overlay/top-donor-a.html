@@ -326,8 +326,7 @@
         usernameEl.textContent = data.nickname || "—";
         const alias = (settings && settings.coinsAlias) || "💎";
         const showVal = !settings || settings.showGiftValue !== false;
-        const useMaxGift = settings && settings.counterMode === "max_gift";
-        const coins = useMaxGift ? (data.maxGiftCoins || 0) : (data.totalCoins || 0);
+        const coins = data.maxGiftCoins || 0;
         counterEl.textContent = showVal ? `${formatNum(coins)} ${alias}` : `${formatNum(coins)}`;
         const giftEnabled = !settings || settings.giftEnabled !== false;
         const useMaxGiftImg = settings && settings.giftDisplayMode === 'max_gift';
