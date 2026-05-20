@@ -255,14 +255,31 @@ app.whenReady().then(async () => {
   const wsPort = Number(process.env.TIKKE_WS_PORT) || 18182;
   overlayServer.start(httpPort, wsPort);
 
-  // 신규 WS 클라이언트 연결 시 저장된 메뉴판 상태 즉시 전송
+  // 신규 WS 클라이언트 연결 시 저장된 메뉴판 상태 + top-donor 현재 데이터 즉시 전송
   overlayServer.onClientConnect((send) => {
     try {
       const raw = getSetting("menuBoardData");
-      if (typeof raw !== "string" || !raw) return;
-      const { boards, activeId } = JSON.parse(raw) as { boards: { id: string }[]; activeId: string | null };
-      const active = boards.find((b) => b.id === activeId) ?? boards[0];
-      if (active) send({ type: "menu_board_sync" as const, payload: active });
+      if (typeof raw === "string" && raw) {
+        const { boards, activeId } = JSON.parse(raw) as { boards: { id: string }[]; activeId: string | null };
+        const active = boards.find((b) => b.id === activeId) ?? boards[0];
+        if (active) send({ type: "menu_board_sync" as const, payload: active });
+      }
+    } catch {}
+    // top-donor 현재 데이터 재전송 (OBS 새로고침 시 즉시 복원)
+    try {
+      const top = topDonorService.getCurrentTop();
+      if (top) {
+        for (const overlay of ["top-donor-a", "top-donor-b"] as const) {
+          send({ type: overlay, action: "update" as const, data: top } as Parameters<typeof send>[0]);
+        }
+      }
+      for (const overlayType of ["a", "b", "anim", "card"] as const) {
+        const rawSettings = getSetting(`topDonor:${overlayType}:settings` as never);
+        if (rawSettings && typeof rawSettings === "string") {
+          const overlayKey = { a: "top-donor-a", b: "top-donor-b", anim: "top-gift", card: "top-gift-card" }[overlayType];
+          send({ type: overlayKey, action: "settings" as const, data: JSON.parse(rawSettings) } as Parameters<typeof send>[0]);
+        }
+      }
     } catch {}
   });
 

@@ -193,7 +193,7 @@ class TopDonorService {
 
     let top = entries[0];
     for (const e of entries) {
-      if (e.totalCoins > top.totalCoins) top = e;
+      if (e.maxSingleCoins > top.maxSingleCoins) top = e;
     }
 
     const topId = top.userId;
