@@ -1,23 +1,24 @@
-# Tikketone Fish Speech 1.5 엔진 서버 — 보이스 클로닝 TTS
+# Tikketone Fish Speech 2.0 엔진 서버 — 보이스 클로닝 TTS
 import argparse
 import base64
 import io
 import json
 import os
 import sys
-import tempfile
-import torch
 import numpy as np
 import soundfile as sf
+import torch
 from http.server import HTTPServer, BaseHTTPRequestHandler
 from threading import Lock
 
 parser = argparse.ArgumentParser()
 parser.add_argument("--port", type=int, default=18184)
+parser.add_argument("--engine", type=str, default="fish")
 parser.add_argument("--model-dir", type=str, default="C:/models/fish-speech-1.5")
 args = parser.parse_args()
 
 MODEL_DIR = args.model_dir
+CODEC_PATH = os.path.join(MODEL_DIR, "firefly-gan-vq-fsq-8x1024-21hz-generator.pth")
 
 print("[Fish-Speech] GPU 확인 중...", flush=True)
 device = "cuda" if torch.cuda.is_available() else "cpu"
@@ -26,25 +27,39 @@ if device == "cpu":
     sys.exit(1)
 
 print(f"[Fish-Speech] GPU: {torch.cuda.get_device_name(0)}", flush=True)
-print(f"[Fish-Speech] 모델 디렉토리: {MODEL_DIR}", flush=True)
-print("[Fish-Speech] 모델 로딩 중...", flush=True)
+print(f"[Fish-Speech] 모델 경로: {MODEL_DIR}", flush=True)
 
 try:
-    from fish_speech.models.vqgan.inference import load_model as load_vqgan
-    from fish_speech.models.text2semantic.inference import load_model as load_semantic
-
-    vqgan = load_vqgan(MODEL_DIR, device=device)
-    vqgan.eval()
-
-    semantic_model, decode_one_token = load_semantic(
-        MODEL_DIR, device=device, precision=torch.bfloat16
+    from fish_speech.models.text2semantic.inference import (
+        launch_thread_safe_queue,
+        load_codec_model,
     )
-    semantic_model.eval()
+    from fish_speech.inference_engine import TTSInferenceEngine
+    from fish_speech.utils.schema import ServeTTSRequest, ServeReferenceAudio
+
+    print("[Fish-Speech] 코덱 모델 로딩...", flush=True)
+    codec = load_codec_model(CODEC_PATH, device=device, precision=torch.bfloat16)
+
+    print("[Fish-Speech] 언어 모델 로딩 (백그라운드 스레드)...", flush=True)
+    llama_queue = launch_thread_safe_queue(
+        checkpoint_path=MODEL_DIR,
+        device=device,
+        precision=torch.bfloat16,
+        compile=False,
+    )
+
+    engine = TTSInferenceEngine(
+        llama_queue=llama_queue,
+        decoder_model=codec,
+        precision=torch.bfloat16,
+        compile=False,
+    )
 
     print("[Fish-Speech] 모델 로드 완료", flush=True)
 
 except ImportError as e:
-    print(f"[ERROR] fish-speech 패키지 필요: pip install fish-speech — {e}", file=sys.stderr, flush=True)
+    print(f"[ERROR] 패키지 누락: {e}", file=sys.stderr, flush=True)
+    print("[ERROR] py -m pip install loguru torchaudio hydra-core omegaconf pydantic", file=sys.stderr, flush=True)
     sys.exit(1)
 except Exception as e:
     print(f"[ERROR] 모델 로드 실패: {e}", file=sys.stderr, flush=True)
@@ -53,21 +68,30 @@ except Exception as e:
 # ── 보이스 상태 ────────────────────────────────────────────────────────────────
 
 current_voice_id: str | None = None
-current_prompt_tokens: torch.Tensor | None = None
+current_voice_wav_bytes: bytes | None = None
+current_voice_name: str = "unknown"
 voice_lock = Lock()
-_tmp_dir = tempfile.mkdtemp(prefix="tikketone_fish_")
 
 def load_voice(voice_id: str, embedding_path: str) -> dict:
-    global current_voice_id, current_prompt_tokens
+    global current_voice_id, current_voice_wav_bytes, current_voice_name
     try:
         data = np.load(embedding_path, allow_pickle=True).item()
-        tokens = data.get("tokens")
+        audio = data.get("audio")
+        sr = int(data.get("sample_rate", 44100))
         name = data.get("name", voice_id)
-        if tokens is None:
-            return {"ok": False, "error": "embedding 파일에 tokens 없음"}
+
+        if audio is None:
+            return {"ok": False, "error": "embedding 파일에 audio 없음"}
+
+        buf = io.BytesIO()
+        sf.write(buf, audio.astype(np.float32), sr, format="WAV")
+        wav_bytes = buf.getvalue()
+
         with voice_lock:
             current_voice_id = voice_id
-            current_prompt_tokens = torch.tensor(tokens, dtype=torch.long).to(device)
+            current_voice_wav_bytes = wav_bytes
+            current_voice_name = name
+
         return {"ok": True, "name": name}
     except Exception as e:
         return {"ok": False, "error": str(e)}
@@ -75,41 +99,33 @@ def load_voice(voice_id: str, embedding_path: str) -> dict:
 def synthesize(text: str) -> dict:
     try:
         with voice_lock:
-            prompt = current_prompt_tokens
+            wav_bytes = current_voice_wav_bytes
 
-        if prompt is None:
+        if wav_bytes is None:
             return {"error": "목소리가 선택되지 않았습니다. 먼저 보이스를 선택하세요."}
 
-        from fish_speech.models.text2semantic.inference import InferenceEngine, IterationConfig
-
-        engine = InferenceEngine(
-            model=semantic_model,
-            decode_one_token=decode_one_token,
+        request = ServeTTSRequest(
+            text=text,
+            references=[ServeReferenceAudio(audio=wav_bytes, text="")],
+            max_new_tokens=1024,
+            temperature=0.8,
+            top_p=0.8,
+            repetition_penalty=1.1,
+            streaming=False,
         )
 
-        request = {
-            "text": text,
-            "prompt_tokens": prompt,
-            "max_new_tokens": 2048,
-            "temperature": 0.7,
-            "top_p": 0.9,
-            "repetition_penalty": 1.2,
-        }
+        audio_np = None
+        sample_rate = 44100
 
-        codes = None
         for result in engine.inference(request):
-            if result.action == "final":
-                codes = result.codes
+            if result.code == "final":
+                sample_rate, audio_np = result.audio
                 break
+            elif result.code == "error":
+                raise result.error
 
-        if codes is None:
-            return {"error": "합성 실패: 코드 생성 오류"}
-
-        with torch.no_grad():
-            audio = vqgan.decode(codes.to(device))
-
-        audio_np = audio.cpu().float().numpy().squeeze()
-        sample_rate = 44100  # Fish Speech 기본 샘플레이트
+        if audio_np is None:
+            return {"error": "합성 실패: 오디오 생성되지 않음"}
 
         buf = io.BytesIO()
         sf.write(buf, audio_np, sample_rate, format="WAV")
