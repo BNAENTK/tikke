@@ -37,12 +37,11 @@ function useGoogleUser() {
     const accessToken = params.get("access_token");
     const userId = params.get("user_id");
     const userEmail = params.get("email");
-    if (accessToken && userId) {
+    if (userId) {
       localStorage.setItem("tt_user_id", userId);
       localStorage.setItem("tt_user_email", userEmail ?? "");
       setUserId(userId);
       setEmail(userEmail);
-      // URL hash 제거
       history.replaceState(null, "", window.location.pathname);
     }
   }, []);

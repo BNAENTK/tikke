@@ -30,10 +30,6 @@ export function registerIpcHandlers(engineManager: EngineManager): void {
       "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
     );
     popup.setMenuBarVisibility(false);
-    popup.webContents.openDevTools({ mode: "detach" });
-    popup.webContents.on("did-fail-load", (_e, code, desc) => {
-      console.error("[popup] load failed:", code, desc, url);
-    });
     void popup.loadURL(url);
     return true;
   });
