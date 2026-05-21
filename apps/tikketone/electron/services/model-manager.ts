@@ -7,7 +7,7 @@ import { pipeline } from "stream/promises";
 import { net } from "electron";
 
 export interface ModelInfo {
-  engine: "qwen3" | "fish";
+  engine: "qwen3" | "fish" | "cosyvoice";
   name: string;
   sizeGB: number;
   downloaded: boolean;
@@ -61,7 +61,7 @@ function checkPythonPackages(pythonCmd: string): Record<string, boolean> {
 }
 
 export function installPythonPackages(
-  engine: "qwen3" | "fish",
+  engine: "qwen3" | "fish" | "cosyvoice",
   onLog: (line: string) => void
 ): Promise<{ ok: boolean; error?: string }> {
   return new Promise((resolve) => {
@@ -90,10 +90,12 @@ export function installPythonPackages(
   });
 }
 
-export function getModelInfo(engine: "qwen3" | "fish"): ModelInfo {
+export function getModelInfo(engine: "qwen3" | "fish" | "cosyvoice"): ModelInfo {
   const dir = modelDir(engine);
-  const name = engine === "qwen3" ? "Qwen3-TTS" : "Fish Speech 1.5";
-  const sizeGB = engine === "qwen3" ? 2.1 : 0.5;
+  const nameMap = { qwen3: "Qwen3-TTS", fish: "Fish Speech 1.5", cosyvoice: "CosyVoice 2 (0.5B)" };
+  const sizeMap = { qwen3: 2.1, fish: 0.5, cosyvoice: 1.5 };
+  const name = nameMap[engine];
+  const sizeGB = sizeMap[engine];
 
   let downloaded = false;
   if (existsSync(dir)) {
@@ -107,7 +109,7 @@ export function getModelInfo(engine: "qwen3" | "fish"): ModelInfo {
 }
 
 export function downloadModel(
-  engine: "qwen3" | "fish",
+  engine: "qwen3" | "fish" | "cosyvoice",
   onProgress: (pct: number, msg: string) => void
 ): Promise<{ ok: boolean; error?: string }> {
   return new Promise((resolve) => {
@@ -120,9 +122,12 @@ export function downloadModel(
     const dir = modelDir(engine);
     if (!existsSync(dir)) mkdirSync(dir, { recursive: true });
 
-    const modelId = engine === "qwen3"
-      ? "Qwen/Qwen3-TTS-0.6B"  // 경량 버전
-      : "fishaudio/fish-speech-1.5";
+    const modelIdMap: Record<string, string> = {
+      qwen3: "Qwen/Qwen3-TTS-12Hz-0.6B-CustomVoice",
+      fish: "fishaudio/fish-speech-1.5",
+      cosyvoice: "FunAudioLLM/CosyVoice2-0.5B",
+    };
+    const modelId = modelIdMap[engine] ?? "FunAudioLLM/CosyVoice2-0.5B";
 
     onProgress(0, `${modelId} 다운로드 시작...`);
 

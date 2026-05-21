@@ -14,15 +14,15 @@ type TikketoneWindow = {
       getUser: () => Promise<AuthUser | null>;
     };
     engine: {
-      initialize: (type: "qwen3" | "fish") => Promise<{ ok: boolean; error?: string }>;
+      initialize: (type: "qwen3" | "fish" | "cosyvoice") => Promise<{ ok: boolean; error?: string }>;
       status: () => Promise<Parameters<typeof appState.setEngineStatus>[0]>;
       getGpuInfo: () => Promise<{ available: boolean; name?: string; vram?: number }>;
     };
     model: {
       pythonStatus: () => Promise<PythonStatus>;
-      info: (engine: "qwen3" | "fish") => Promise<ModelInfo>;
-      installPackages: (engine: "qwen3" | "fish") => Promise<{ ok: boolean; error?: string }>;
-      download: (engine: "qwen3" | "fish") => Promise<{ ok: boolean; error?: string }>;
+      info: (engine: "qwen3" | "fish" | "cosyvoice") => Promise<ModelInfo>;
+      installPackages: (engine: "qwen3" | "fish" | "cosyvoice") => Promise<{ ok: boolean; error?: string }>;
+      download: (engine: "qwen3" | "fish" | "cosyvoice") => Promise<{ ok: boolean; error?: string }>;
       onInstallLog: (handler: (line: string) => void) => () => void;
       onDownloadProgress: (handler: (data: { pct: number; msg: string }) => void) => () => void;
     };
@@ -51,7 +51,7 @@ export function SettingsPage(): React.ReactElement {
   const [signingIn, setSigningIn] = useState(false);
   const [pythonStatus, setPythonStatus] = useState<PythonStatus | null>(null);
   const [gpuInfo, setGpuInfo] = useState<{ available: boolean; name?: string; vram?: number } | null>(null);
-  const [selectedEngine, setSelectedEngine] = useState<"qwen3" | "fish">("qwen3");
+  const [selectedEngine, setSelectedEngine] = useState<"qwen3" | "fish" | "cosyvoice">("cosyvoice");
   const [engineStatus, setEngineStatusLocal] = useState(appState.getEngineStatus());
   const [initializing, setInitializing] = useState(false);
   const [modelInfos, setModelInfos] = useState<Record<string, ModelInfo>>({});
@@ -70,17 +70,18 @@ export function SettingsPage(): React.ReactElement {
 
   async function load() {
     if (!tt) return;
-    const [u, py, gpu, q, f] = await Promise.all([
+    const [u, py, gpu, q, f, c] = await Promise.all([
       tt.auth.getUser(),
       tt.model.pythonStatus(),
       tt.engine.getGpuInfo(),
       tt.model.info("qwen3"),
       tt.model.info("fish"),
+      tt.model.info("cosyvoice"),
     ]);
     setUser(u);
     setPythonStatus(py);
     setGpuInfo(gpu);
-    setModelInfos({ qwen3: q, fish: f });
+    setModelInfos({ qwen3: q, fish: f, cosyvoice: c });
   }
 
   async function handleSignIn() {
@@ -97,7 +98,7 @@ export function SettingsPage(): React.ReactElement {
     setUser(null);
   }
 
-  async function handleInstall(engine: "qwen3" | "fish") {
+  async function handleInstall(engine: "qwen3" | "fish" | "cosyvoice") {
     if (!tt) return;
     setInstalling(engine);
     setLogLines([]);
@@ -109,7 +110,7 @@ export function SettingsPage(): React.ReactElement {
     else { setPythonStatus(await tt.model.pythonStatus()); }
   }
 
-  async function handleDownload(engine: "qwen3" | "fish") {
+  async function handleDownload(engine: "qwen3" | "fish" | "cosyvoice") {
     if (!tt) return;
     setDownloading(engine);
     setDownloadProgress({ pct: 0, msg: "시작..." });
@@ -216,14 +217,14 @@ export function SettingsPage(): React.ReactElement {
             </div>
             {!allPkgInstalled && (
               <div style={{ display: "flex", gap: 8 }}>
-                {(["qwen3", "fish"] as const).map((engine) => (
+                {(["qwen3", "fish", "cosyvoice"] as const).map((engine) => (
                   <button
                     key={engine}
                     onClick={() => handleInstall(engine)}
                     disabled={installing === engine}
                     style={{ padding: "7px 14px", borderRadius: 7, fontSize: 11, fontWeight: 600, border: "1px solid var(--primary-border)", background: "var(--primary-dim)", color: "var(--primary)", cursor: "pointer", opacity: installing === engine ? 0.6 : 1 }}
                   >
-                    {installing === engine ? "설치 중..." : `${engine === "qwen3" ? "Qwen3" : "Fish"} 패키지 설치`}
+                    {installing === engine ? "설치 중..." : `${engine === "qwen3" ? "Qwen3" : engine === "fish" ? "Fish" : "CosyVoice"} 패키지 설치`}
                   </button>
                 ))}
               </div>
@@ -240,15 +241,15 @@ export function SettingsPage(): React.ReactElement {
       {/* ── 모델 ── */}
       <div style={card}>
         <div style={sectionLabel}>모델 다운로드</div>
-        {(["qwen3", "fish"] as const).map((engine) => {
+        {(["qwen3", "fish", "cosyvoice"] as const).map((engine) => {
           const info = modelInfos[engine];
           const isDownloading = downloading === engine;
           return (
-            <div key={engine} style={{ display: "flex", alignItems: "center", gap: 12, padding: "10px 0", borderBottom: engine === "qwen3" ? "1px solid var(--border)" : "none" }}>
+            <div key={engine} style={{ display: "flex", alignItems: "center", gap: 12, padding: "10px 0", borderBottom: engine !== "cosyvoice" ? "1px solid var(--border)" : "none" }}>
               <div style={{ flex: 1 }}>
-                <div style={{ fontSize: 13, fontWeight: 600 }}>{engine === "qwen3" ? "Qwen3-TTS (0.6B)" : "Fish Speech 1.5"}</div>
+                <div style={{ fontSize: 13, fontWeight: 600 }}>{engine === "qwen3" ? "Qwen3-TTS (0.6B)" : engine === "fish" ? "Fish Speech 1.5" : "CosyVoice2"}</div>
                 <div style={{ fontSize: 11, color: "var(--text-muted)", marginTop: 2 }}>
-                  ~{engine === "qwen3" ? "1.5" : "0.5"}GB · HuggingFace 자동 다운로드
+                  ~{engine === "qwen3" ? "1.5" : engine === "fish" ? "0.5" : "2.0"}GB · HuggingFace 자동 다운로드
                 </div>
                 {isDownloading && downloadProgress && (
                   <div style={{ marginTop: 6 }}>
@@ -279,7 +280,7 @@ export function SettingsPage(): React.ReactElement {
       <div style={card}>
         <div style={sectionLabel}>TTS 엔진 초기화</div>
         <div style={{ display: "flex", gap: 8, marginBottom: 12 }}>
-          {(["qwen3", "fish"] as const).map((engine) => (
+          {(["qwen3", "fish", "cosyvoice"] as const).map((engine) => (
             <button
               key={engine}
               onClick={() => setSelectedEngine(engine)}
@@ -290,7 +291,7 @@ export function SettingsPage(): React.ReactElement {
                 color: selectedEngine === engine ? "var(--primary)" : "var(--text-muted)",
               }}
             >
-              {engine === "qwen3" ? "Qwen3-TTS" : "Fish Speech"}
+              {engine === "qwen3" ? "Qwen3-TTS" : engine === "fish" ? "Fish Speech" : "CosyVoice2"}
             </button>
           ))}
         </div>
