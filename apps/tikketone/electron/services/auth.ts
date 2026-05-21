@@ -82,26 +82,16 @@ export async function signInWithGoogle(parent: BrowserWindow | null): Promise<{ 
       }
     };
 
-    win.webContents.on("did-navigate", (_e, url) => { void captureToken(url); });
-    win.webContents.on("did-navigate-in-page", (_e, url) => { void captureToken(url); });
-
-    // TtsServer 콜백 페이지 처리 — /auth/callback 로드되면 hash 추출
-    win.webContents.on("did-finish-load", () => {
-      const url = win?.webContents.getURL() ?? "";
-      if (url.includes("/auth/callback")) {
-        win?.webContents.executeJavaScript(`
-          (() => {
-            const hash = window.location.hash;
-            const search = window.location.search;
-            return hash || search;
-          })()
-        `).then((fragment: string) => {
-          if (fragment) {
-            void captureToken(`http://127.0.0.1:18183/auth/callback${fragment}`);
-          }
-        }).catch(() => {});
+    // will-navigate로 리디렉션 URL을 먼저 가로채 토큰 추출 (ERR_CONNECTION_REFUSED 방지)
+    win.webContents.on("will-navigate", (e, url) => {
+      if (url.includes("access_token=")) {
+        e.preventDefault(); // 실제 네비게이션 차단
+        void captureToken(url);
       }
     });
+
+    win.webContents.on("did-navigate", (_e, url) => { void captureToken(url); });
+    win.webContents.on("did-navigate-in-page", (_e, url) => { void captureToken(url); });
 
     // Supabase Google OAuth URL — tikke.kr 콜백 페이지 사용 (이미 등록됨)
     const redirectTo = "https://tikke.kr/auth/callback";
