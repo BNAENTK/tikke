@@ -45,7 +45,7 @@ export function Sidebar({ currentPage, onNavigate }: Props): React.ReactElement 
               : "var(--text-dim)",
           }} />
           <span style={{ fontSize: 11, color: "var(--text-muted)" }}>
-            {status.status === "ready" ? (status.engine === "qwen3" ? "Qwen3-TTS" : "Fish Speech")
+            {status.status === "ready" ? (status.engine === "qwen3" ? "Qwen3-TTS" : status.engine === "cosyvoice" ? "CosyVoice 2" : status.engine === "fish" ? "Fish Speech" : status.engine ?? "준비됨")
               : status.status === "loading" ? "로딩 중..."
               : status.status === "error" ? "오류"
               : "대기"}
