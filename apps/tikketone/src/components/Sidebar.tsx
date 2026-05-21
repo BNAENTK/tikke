@@ -4,8 +4,8 @@ import type { Page } from "../stores/appStore";
 import { appState } from "../stores/appStore";
 
 const NAV_ITEMS: { page: Page; label: string; icon: string }[] = [
+  { page: "studio", label: "스튜디오", icon: "🎚" },
   { page: "library", label: "보이스 라이브러리", icon: "🎙" },
-  { page: "synthesize", label: "TTS 합성", icon: "▶" },
   { page: "settings", label: "설정", icon: "⚙" },
 ];
 

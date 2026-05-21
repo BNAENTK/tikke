@@ -1,7 +1,7 @@
 // 앱 전역 상태
 import { useState, useCallback } from "react";
 
-export type Page = "library" | "clone" | "synthesize" | "settings";
+export type Page = "studio" | "library" | "clone" | "synthesize" | "settings";
 
 export interface VoiceEntry {
   id: string;
@@ -19,7 +19,7 @@ export interface EngineStatus {
 
 // 간단한 전역 상태 (zustand 없이)
 let _listeners: Array<() => void> = [];
-let _page: Page = "library";
+let _page: Page = "studio";
 let _voices: VoiceEntry[] = [];
 let _engineStatus: EngineStatus = { status: "idle", engine: null, voice: null };
 let _selectedVoiceId: string | null = null;

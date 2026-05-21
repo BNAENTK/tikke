@@ -2,6 +2,7 @@
 import React, { useEffect, useState } from "react";
 import { Titlebar } from "../components/Titlebar";
 import { Sidebar } from "../components/Sidebar";
+import { StudioPage } from "../pages/StudioPage";
 import { LibraryPage } from "../pages/LibraryPage";
 import { SynthesizePage } from "../pages/SynthesizePage";
 import { SettingsPage } from "../pages/SettingsPage";
@@ -46,6 +47,7 @@ export function App(): React.ReactElement {
       <div style={{ display: "flex", flex: 1, overflow: "hidden" }}>
         <Sidebar currentPage={page} onNavigate={(p) => appState.setPage(p)} />
         <main style={{ flex: 1, overflow: "hidden", display: "flex", flexDirection: "column" }}>
+          {page === "studio" && <StudioPage />}
           {page === "library" && <LibraryPage />}
           {page === "synthesize" && <SynthesizePage />}
           {page === "settings" && <SettingsPage />}
