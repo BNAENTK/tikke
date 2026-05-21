@@ -14,6 +14,26 @@ export function registerIpcHandlers(engineManager: EngineManager): void {
   ipcMain.handle("tt:app:version", () => app.getVersion());
   ipcMain.handle("tt:app:close", () => app.quit());
   ipcMain.handle("tt:app:openExternal", (_e, url: string) => shell.openExternal(url));
+
+  ipcMain.handle("tt:app:openPopup", (_e, url: string) => {
+    const popup = new BrowserWindow({
+      width: 480,
+      height: 680,
+      title: "Tikketone",
+      resizable: false,
+      webPreferences: {
+        nodeIntegration: false,
+        contextIsolation: true,
+        // User-Agent를 일반 Chrome으로 설정 — Google OAuth 허용
+      },
+    });
+    popup.webContents.setUserAgent(
+      "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
+    );
+    popup.setMenuBarVisibility(false);
+    popup.loadURL(url);
+    return true;
+  });
   ipcMain.handle("tt:app:minimize", (e) => {
     const win = require("electron").BrowserWindow.fromWebContents(e.sender);
     win?.minimize();
