@@ -19,22 +19,31 @@ parser.add_argument("--model-dir", type=str, default="C:/models/cosyvoice2-0.5b"
 args = parser.parse_args()
 
 MODEL_DIR = args.model_dir
+COSYVOICE_REPO = "C:/models/CosyVoice"
 SAMPLE_RATE = 24000
 REF_SAMPLE_RATE = 16000
 
-print("[CosyVoice2] 모델 로딩 중...", flush=True)
+print("[CosyVoice2] 초기화 중...", flush=True)
 
 try:
-    sys.path.insert(0, MODEL_DIR)
-    from cosyvoice.cli.cosyvoice import CosyVoice2
-    from cosyvoice.utils.file_utils import load_wav
+    # CosyVoice repo를 sys.path에 추가
+    for p in [COSYVOICE_REPO, os.path.join(COSYVOICE_REPO, "third_party", "Matcha-TTS")]:
+        if p not in sys.path:
+            sys.path.insert(0, p)
 
-    cosyvoice = CosyVoice2(MODEL_DIR, load_jit=False, load_trt=False, fp16=False)
+    from cosyvoice.cli.cosyvoice import AutoModel
+
+    print(f"[CosyVoice2] 모델 로딩: {MODEL_DIR}", flush=True)
+    cosyvoice = AutoModel(model_dir=MODEL_DIR)
+
+    # Qwen2 LLM 전체를 bfloat16으로 통일 (mixed precision 오류 방지)
+    cosyvoice.model.llm.to(torch.bfloat16)
+
     print("[CosyVoice2] 모델 로드 완료", flush=True)
 
 except ImportError as e:
-    print(f"[ERROR] cosyvoice 패키지 필요: {e}", file=sys.stderr, flush=True)
-    print("[ERROR] requirements.txt 참고하여 설치하세요.", file=sys.stderr, flush=True)
+    print(f"[ERROR] CosyVoice 패키지 누락: {e}", file=sys.stderr, flush=True)
+    print(f"[ERROR] git clone https://github.com/FunAudioLLM/CosyVoice.git {COSYVOICE_REPO}", file=sys.stderr, flush=True)
     sys.exit(1)
 except Exception as e:
     print(f"[ERROR] 모델 로드 실패: {e}", file=sys.stderr, flush=True)
@@ -42,14 +51,11 @@ except Exception as e:
 
 # ── 보이스 상태 ────────────────────────────────────────────────────────────────
 
-current_voice_id: str | None = None
-current_ref_audio: np.ndarray | None = None
-current_transcript: str = ""
-current_voice_name: str = "unknown"
+_loaded_spk_ids: set[str] = set()
+_tmp_dir = tempfile.mkdtemp(prefix="tikketone_cosyvoice_")
 voice_lock = Lock()
 
 def load_voice(voice_id: str, embedding_path: str) -> dict:
-    global current_voice_id, current_ref_audio, current_transcript, current_voice_name
     try:
         data = np.load(embedding_path, allow_pickle=True).item()
         audio = data.get("audio")
@@ -60,6 +66,8 @@ def load_voice(voice_id: str, embedding_path: str) -> dict:
         if audio is None:
             return {"ok": False, "error": "embedding 파일에 audio 없음"}
 
+        audio = audio.astype(np.float32)
+
         # 16kHz로 리샘플
         if sr != REF_SAMPLE_RATE:
             import torchaudio
@@ -67,32 +75,36 @@ def load_voice(voice_id: str, embedding_path: str) -> dict:
             audio_t = torchaudio.functional.resample(audio_t, sr, REF_SAMPLE_RATE)
             audio = audio_t.squeeze().numpy()
 
-        with voice_lock:
-            current_voice_id = voice_id
-            current_ref_audio = audio.astype(np.float32)
-            current_transcript = transcript
-            current_voice_name = name
+        # temp WAV 저장 (CosyVoice는 파일 경로 필요)
+        wav_path = os.path.join(_tmp_dir, f"{voice_id}.wav")
+        sf.write(wav_path, audio, REF_SAMPLE_RATE)
 
-        return {"ok": True, "name": name}
+        # CosyVoice speaker 등록
+        with voice_lock:
+            ok = cosyvoice.add_zero_shot_spk(transcript, wav_path, voice_id)
+            if ok:
+                _loaded_spk_ids.add(voice_id)
+
+        return {"ok": ok, "name": name}
     except Exception as e:
         return {"ok": False, "error": str(e)}
 
-def synthesize(text: str) -> dict:
+def synthesize(text: str, voice_id: str | None = None) -> dict:
     try:
         with voice_lock:
-            ref_audio = current_ref_audio
-            transcript = current_transcript
+            loaded = set(_loaded_spk_ids)
 
-        if ref_audio is None:
+        if not loaded:
             return {"error": "목소리가 선택되지 않았습니다. 보이스를 먼저 선택하세요."}
 
-        ref_tensor = torch.tensor(ref_audio).unsqueeze(0)
+        spk_id = voice_id if voice_id in loaded else next(iter(loaded))
 
         segments = []
         for result in cosyvoice.inference_zero_shot(
             tts_text=text,
-            prompt_text=transcript,
-            prompt_speech_16k=ref_tensor,
+            prompt_text="",
+            prompt_wav="",
+            zero_shot_spk_id=spk_id,
             stream=False,
         ):
             audio_chunk = result["tts_speech"]
@@ -146,7 +158,7 @@ class Handler(BaseHTTPRequestHandler):
             if not text:
                 self.send_json({"error": "text required"}, 400)
                 return
-            self.send_json(synthesize(text))
+            self.send_json(synthesize(text, body.get("voice_id")))
         else:
             self.send_json({"error": "not found"}, 404)
 
