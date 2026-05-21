@@ -66,9 +66,10 @@ function waitForCallbackCode(): Promise<string> {
         }
 
         res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
-        res.end(SUCCESS_HTML);
-        server.close();
-        resolve(code);
+        res.end(SUCCESS_HTML, () => {
+          server.close();
+          resolve(code);
+        });
       } catch (err) {
         res.writeHead(500);
         res.end("Internal error");
@@ -127,11 +128,25 @@ export async function signInWithGoogle(): Promise<{ user?: AuthUser; error?: str
     void popup.loadURL(data.url);
 
     const code = await new Promise<string>((resolve, reject) => {
+      let done = false;
       waitForCallbackCode()
-        .then((c) => { try { popup.close(); } catch {} resolve(c); })
-        .catch((e) => { try { popup.close(); } catch {} reject(e); });
+        .then((c) => {
+          if (done) return;
+          done = true;
+          // SUCCESS_HTML 렌더 후 창 닫기
+          setTimeout(() => { try { popup.close(); } catch {} }, 1200);
+          resolve(c);
+        })
+        .catch((e) => {
+          if (done) return;
+          done = true;
+          try { popup.close(); } catch {}
+          reject(e);
+        });
 
-      popup.on("closed", () => reject(new Error("로그인이 취소됐습니다.")));
+      popup.on("closed", () => {
+        if (!done) { done = true; reject(new Error("로그인이 취소됐습니다.")); }
+      });
     });
 
     const { data: sessionData, error: sessionError } = await supabase.auth.exchangeCodeForSession(code);
