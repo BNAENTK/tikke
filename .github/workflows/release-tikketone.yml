@@ -5,6 +5,13 @@ on:
     tags:
       - 'tikketone-v*'
 
+permissions:
+  contents: write
+
+concurrency:
+  group: release-tikketone
+  cancel-in-progress: true
+
 jobs:
   build-win:
     runs-on: windows-latest
@@ -19,29 +26,52 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 20
-          cache: pnpm
+          cache: 'pnpm'
+
+      - name: Cache electron + electron-builder
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/AppData/Local/electron/Cache
+            ~/AppData/Local/electron-builder/Cache
+          key: electron-tikketone-${{ runner.os }}-${{ hashFiles('**/pnpm-lock.yaml') }}
+          restore-keys: |
+            electron-tikketone-${{ runner.os }}-
+
+      - name: Cache node_modules
+        id: nm-cache
+        uses: actions/cache@v4
+        with:
+          path: node_modules
+          key: nm-${{ runner.os }}-${{ hashFiles('**/pnpm-lock.yaml') }}
 
       - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+        if: steps.nm-cache.outputs.cache-hit != 'true'
+        run: pnpm install --shamefully-hoist --frozen-lockfile
         env:
-          npm_config_virtual_store_dir: C:\pnpm-vstore\tikke
+          npm_config_shamefully_hoist: "true"
+          npm_config_package_import_method: "hardlink"
 
       - name: Build Tikketone
         run: pnpm --filter @tikke/tikketone dist:win
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
           VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
 
-      - name: Upload installer
+      - name: Get version from tag
+        id: version
+        run: echo "VERSION=$($env:GITHUB_REF -replace 'refs/tags/tikketone-v','')" >> $env:GITHUB_OUTPUT
+        shell: pwsh
+
+      - name: Upload installer to tikketone-download
         uses: softprops/action-gh-release@v2
         with:
           repository: BNAENTK/tikketone-download
           tag_name: ${{ github.ref_name }}
-          name: Tikketone ${{ github.ref_name }}
+          name: "Tikketone v${{ steps.version.outputs.VERSION }}"
           files: apps/tikketone/dist/*.exe
           body: |
-            ## Tikketone ${{ github.ref_name }}
+            ## Tikketone v${{ steps.version.outputs.VERSION }}
 
             ### 설치 요구사항
             - Windows 10/11 (64-bit)
