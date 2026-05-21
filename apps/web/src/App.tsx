@@ -3,6 +3,16 @@ import React, { useState, useEffect, useRef, useCallback } from "react";
 import { LeagueCutoffs } from "./pages/LeagueCutoffs";
 import { VoiceClone } from "./pages/VoiceClone";
 
+function AuthCallback(): React.ReactElement {
+  return (
+    <div style={{ minHeight: "100vh", background: "#0a0a14", display: "flex", alignItems: "center", justifyContent: "center", flexDirection: "column", gap: 12, fontFamily: "sans-serif", color: "#f1f0f8" }}>
+      <div style={{ fontSize: 40 }}>✓</div>
+      <div style={{ fontSize: 18, fontWeight: 700, color: "#34d399" }}>로그인 성공</div>
+      <div style={{ fontSize: 13, color: "rgba(241,240,248,0.5)" }}>Tikketone 앱으로 돌아가세요</div>
+    </div>
+  );
+}
+
 declare const __APP_VERSION__: string;
 
 // ======================== 라우팅 ========================
@@ -1332,6 +1342,10 @@ export function App(): React.ReactElement {
 
   if (path === "/voice-clone" || path === "/voice-clone/") {
     return <VoiceClone />;
+  }
+
+  if (path === "/auth/callback") {
+    return <AuthCallback />;
   }
 
   return (

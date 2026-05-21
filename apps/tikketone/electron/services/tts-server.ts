@@ -23,6 +23,24 @@ export class TtsServer {
       res.json({ ok: true, app: "tikketone", version: "0.1.0" });
     });
 
+    // Supabase OAuth 콜백 — access_token을 페이지에 그대로 노출
+    this.app.get("/auth/callback", (req, res) => {
+      res.send(`<!DOCTYPE html><html><head><meta charset="UTF-8">
+<script>
+  // URL hash 또는 query에서 access_token 추출
+  const hash = window.location.hash;
+  const params = new URLSearchParams(hash.slice(1) || window.location.search.slice(1));
+  const token = params.get('access_token');
+  document.title = token ? '로그인 성공' : '처리 중...';
+  if (token) {
+    document.body.innerHTML = '<p style="font-family:sans-serif;color:#34d399;padding:24px">✓ 로그인 성공. 창이 자동으로 닫힙니다.</p>';
+  }
+</script>
+</head><body style="background:#0a0a14;margin:0">
+<p style="font-family:sans-serif;color:rgba(255,255,255,0.5);padding:24px">로그인 처리 중...</p>
+</body></html>`);
+    });
+
     // 현재 선택된 목소리 정보
     this.app.get("/voice", (_req, res) => {
       const info = this.engineManager?.getCurrentVoiceInfo() ?? null;
@@ -54,6 +72,15 @@ export class TtsServer {
       this.server = this.app.listen(this.port, "127.0.0.1", () => {
         console.log(`[tikketone-server] listening on port ${this.port}`);
         resolve();
+      });
+      this.server.on("error", (err: NodeJS.ErrnoException) => {
+        if (err.code === "EADDRINUSE") {
+          console.warn(`[tikketone-server] port ${this.port} already in use, skipping`);
+          resolve();
+        } else {
+          console.error("[tikketone-server] error:", err);
+          resolve();
+        }
       });
     });
   }

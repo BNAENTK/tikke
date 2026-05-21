@@ -52,21 +52,26 @@ export async function signInWithGoogle(parent: BrowserWindow | null): Promise<{ 
       "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
     );
 
-    // access_token 캡처 — Supabase 콜백 URL에서
-    win.webContents.on("did-navigate", async (_e, url) => {
-      if (!url.includes("access_token=")) return;
+    // access_token 캡처 — 콜백 URL navigate 감지
+    const captureToken = async (url: string) => {
+      // hash 또는 query string에서 access_token 추출
+      let accessToken: string | null = null;
       try {
-        const hash = new URL(url).hash.slice(1);
-        const params = new URLSearchParams(hash);
-        const accessToken = params.get("access_token");
-        if (!accessToken) return;
+        const parsed = new URL(url);
+        // hash: #access_token=...
+        const hash = new URLSearchParams(parsed.hash.slice(1));
+        accessToken = hash.get("access_token");
+        // query: ?access_token=...
+        if (!accessToken) accessToken = parsed.searchParams.get("access_token");
+      } catch {}
 
-        // 사용자 정보 조회
+      if (!accessToken) return;
+
+      try {
         const res = await fetch(`${SB_URL}/auth/v1/user`, {
           headers: { "apikey": SB_KEY, "Authorization": `Bearer ${accessToken}` },
         });
         if (!res.ok) { done({ error: "사용자 정보 조회 실패" }); return; }
-
         const data = await res.json() as { id: string; email?: string };
         const user: AuthUser = { id: data.id, email: data.email ?? "", accessToken };
         _currentUser = user;
@@ -75,10 +80,32 @@ export async function signInWithGoogle(parent: BrowserWindow | null): Promise<{ 
       } catch (err) {
         done({ error: String(err) });
       }
+    };
+
+    win.webContents.on("did-navigate", (_e, url) => { void captureToken(url); });
+    win.webContents.on("did-navigate-in-page", (_e, url) => { void captureToken(url); });
+
+    // TtsServer 콜백 페이지 처리 — /auth/callback 로드되면 hash 추출
+    win.webContents.on("did-finish-load", () => {
+      const url = win?.webContents.getURL() ?? "";
+      if (url.includes("/auth/callback")) {
+        win?.webContents.executeJavaScript(`
+          (() => {
+            const hash = window.location.hash;
+            const search = window.location.search;
+            return hash || search;
+          })()
+        `).then((fragment: string) => {
+          if (fragment) {
+            void captureToken(`http://127.0.0.1:18183/auth/callback${fragment}`);
+          }
+        }).catch(() => {});
+      }
     });
 
-    // Supabase Google OAuth URL
-    const authUrl = `${SB_URL}/auth/v1/authorize?provider=google&redirect_to=${encodeURIComponent("tikketone://auth/callback")}`;
+    // Supabase Google OAuth URL — tikke.kr 콜백 페이지 사용 (이미 등록됨)
+    const redirectTo = "https://tikke.kr/auth/callback";
+    const authUrl = `${SB_URL}/auth/v1/authorize?provider=google&redirect_to=${encodeURIComponent(redirectTo)}`;
     win.loadURL(authUrl);
 
     win.on("closed", () => {
