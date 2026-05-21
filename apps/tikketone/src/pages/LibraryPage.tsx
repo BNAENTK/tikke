@@ -170,12 +170,12 @@ export function LibraryPage(): React.ReactElement {
                 if (!result?.user) return;
                 user = result.user;
               }
-              // 토큰 포함 URL로 작은 팝업 창 오픈 — voice-clone 페이지 자동 로그인
+              // 실제 Chrome으로 voice-clone 오픈 — user_id hash로 자동 로그인
               const params = new URLSearchParams({
                 user_id: user.id,
                 email: user.email,
               });
-              tt.app?.openPopup?.(`https://tikke.kr/voice-clone#${params.toString()}`);
+              tt.app?.openExternal?.(`https://tikke.kr/voice-clone#${params.toString()}`);
             }}
             style={{ padding: "8px 16px", borderRadius: 8, background: "linear-gradient(135deg, #a855f7, #ec4899)", color: "#fff", fontSize: 12, fontWeight: 700 }}
           >
