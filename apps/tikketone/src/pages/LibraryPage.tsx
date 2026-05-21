@@ -256,7 +256,7 @@ export function LibraryPage(): React.ReactElement {
                     <div style={{ flex: 1 }}>
                       <div style={{ fontSize: 13, fontWeight: 600 }}>{v.name}</div>
                       <div style={{ fontSize: 11, color: "var(--text-dim)", marginTop: 2 }}>
-                        {v.engine === "qwen3" ? "Qwen3-TTS" : v.engine === "cosyvoice" ? "CosyVoice 2" : "Fish Speech"} · {new Date(v.created_at).toLocaleDateString("ko-KR")}
+                        {v.engine === "qwen3" ? "Qwen3-TTS" : "Fish Speech"} · {new Date(v.created_at).toLocaleDateString("ko-KR")}
                       </div>
                     </div>
                     <div style={{
@@ -334,11 +334,11 @@ function VoiceCard({ voice, selected, loading, onSelect, onDelete }: VoiceCardPr
         position: "absolute", top: 10, right: 10,
         fontSize: 9, fontWeight: 700, padding: "2px 6px",
         borderRadius: 4, letterSpacing: "0.05em",
-        background: voice.engine === "qwen3" ? "rgba(168,85,247,0.2)" : voice.engine === "cosyvoice" ? "rgba(20,184,166,0.2)" : "rgba(236,72,153,0.2)",
-        color: voice.engine === "qwen3" ? "#a855f7" : voice.engine === "cosyvoice" ? "#14b8a6" : "#ec4899",
-        border: `1px solid ${voice.engine === "qwen3" ? "rgba(168,85,247,0.3)" : voice.engine === "cosyvoice" ? "rgba(20,184,166,0.3)" : "rgba(236,72,153,0.3)"}`,
+        background: voice.engine === "qwen3" ? "rgba(168,85,247,0.2)" : "rgba(236,72,153,0.2)",
+        color: voice.engine === "qwen3" ? "#a855f7" : "#ec4899",
+        border: `1px solid ${voice.engine === "qwen3" ? "rgba(168,85,247,0.3)" : "rgba(236,72,153,0.3)"}`,
       }}>
-        {voice.engine === "qwen3" ? "Qwen3" : voice.engine === "cosyvoice" ? "CosyVoice" : "Fish"}
+        {voice.engine === "qwen3" ? "Qwen3" : "Fish"}
       </div>
 
       {/* 아이콘 */}

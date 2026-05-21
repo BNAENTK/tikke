@@ -4,7 +4,7 @@ import { join, dirname } from "path";
 import { app } from "electron";
 import { existsSync } from "fs";
 
-export type EngineType = "qwen3" | "fish" | "cosyvoice";
+export type EngineType = "qwen3" | "fish";
 export type EngineStatus = "idle" | "loading" | "ready" | "error";
 
 interface SynthResult {
@@ -83,13 +83,12 @@ export class EngineManager {
     return new Promise((resolve, reject) => {
       const modelDirMap: Record<EngineType, string> = {
         fish: "C:/models/fish-speech-1.5",
-        qwen3: "C:/models/qwen3-tts",
-        cosyvoice: "C:/models/cosyvoice2-0.5b",
+        qwen3: "C:/models/qwen3-base",
       };
       const modelDir = modelDirMap[engine];
       const scriptArgs = [scriptPath, "--port", String(this.enginePort), "--engine", engine, "--model-dir", modelDir];
-      // fish/cosyvoice: Python 3.12 사용 (3.14 metaclass 호환성 문제)
-      const needsPy312 = engine === "fish" || engine === "cosyvoice";
+      // fish: Python 3.12 사용 (3.14 metaclass 호환성 문제)
+      const needsPy312 = engine === "fish";
       const [pythonCmd, pythonArgs] = process.platform === "win32"
         ? (needsPy312 ? ["py", ["-3.12", ...scriptArgs]] : ["py", scriptArgs])
         : ["python3", scriptArgs];

@@ -6,14 +6,14 @@ export type Page = "library" | "clone" | "synthesize" | "settings";
 export interface VoiceEntry {
   id: string;
   name: string;
-  engine: "qwen3" | "fish" | "cosyvoice";
+  engine: "qwen3" | "fish";
   createdAt: number;
   size: number;
 }
 
 export interface EngineStatus {
   status: "idle" | "loading" | "ready" | "error";
-  engine: "qwen3" | "fish" | "cosyvoice" | null;
+  engine: "qwen3" | "fish" | null;
   voice: { id: string; name: string } | null;
 }
 

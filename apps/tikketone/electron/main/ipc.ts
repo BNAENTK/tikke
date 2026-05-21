@@ -60,7 +60,7 @@ export function registerIpcHandlers(engineManager: EngineManager): void {
 
   // ── 엔진 ────────────────────────────────────────────────────────────────────
   ipcMain.handle("tt:engine:status", () => engineManager.getStatus());
-  ipcMain.handle("tt:engine:initialize", async (_e, engineType: "qwen3" | "fish" | "cosyvoice") => {
+  ipcMain.handle("tt:engine:initialize", async (_e, engineType: "qwen3" | "fish") => {
     return engineManager.initialize(engineType);
   });
   ipcMain.handle("tt:engine:getGpuInfo", () => engineManager.getGpuInfo());

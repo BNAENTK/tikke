@@ -1,118 +1,133 @@
-# Tikketone Qwen3-TTS 엔진 서버 — 로컬 HTTP 추론 서버
-import argparse
-import base64
-import io
-import json
-import os
-import sys
-import tempfile
-import torch
+# Tikketone Qwen3-TTS Base 엔진 서버 — 보이스 클로닝 TTS
+import argparse, base64, io, json, os, sys, tempfile
 import numpy as np
 import soundfile as sf
+import torch
 from http.server import HTTPServer, BaseHTTPRequestHandler
 from threading import Lock
 
 parser = argparse.ArgumentParser()
 parser.add_argument("--port", type=int, default=18184)
 parser.add_argument("--engine", type=str, default="qwen3")
-parser.add_argument("--model-dir", type=str, default="C:/models/qwen3-tts")
+parser.add_argument("--model-dir", type=str, default="C:/models/qwen3-base")
 args = parser.parse_args()
 
-print("[Qwen3-TTS] GPU 확인 중...", flush=True)
-device = "cuda" if torch.cuda.is_available() else "cpu"
-if device == "cpu":
-    print("[ERROR] CUDA GPU가 필요합니다.", file=sys.stderr, flush=True)
-    sys.exit(1)
+MODEL_DIR = args.model_dir
 
-print(f"[Qwen3-TTS] GPU: {torch.cuda.get_device_name(0)}", flush=True)
-print("[Qwen3-TTS] 모델 로딩 중...", flush=True)
+print(f"[Qwen3-TTS] 모델 로딩: {MODEL_DIR}", flush=True)
 
 try:
-    from transformers import Qwen3TtsForConditionalGeneration, AutoTokenizer
-    MODEL_ID = args.model_dir
-    tokenizer = AutoTokenizer.from_pretrained(MODEL_ID)
-    model = Qwen3TtsForConditionalGeneration.from_pretrained(
-        MODEL_ID,
-        torch_dtype=torch.bfloat16,
-        device_map="auto",
+    from qwen_tts import Qwen3TTSModel
+
+    tts = Qwen3TTSModel.from_pretrained(
+        MODEL_DIR,
+        device_map="cuda:0",
+        dtype=torch.bfloat16,
     )
-    model.eval()
     print("[Qwen3-TTS] 모델 로드 완료", flush=True)
+
 except ImportError as e:
-    print(f"[ERROR] 패키지 필요: pip install transformers>=4.52.0 — {e}", file=sys.stderr, flush=True)
+    print(f"[ERROR] qwen-tts 설치 필요: pip install qwen-tts — {e}", file=sys.stderr, flush=True)
+    sys.exit(1)
+except Exception as e:
+    print(f"[ERROR] 모델 로드 실패: {e}", file=sys.stderr, flush=True)
     sys.exit(1)
 
 # ── 보이스 상태 ────────────────────────────────────────────────────────────────
 
 current_voice_id: str | None = None
-current_ref_audio: np.ndarray | None = None
-current_ref_sr: int = 24000
+current_voice_prompt = None   # VoiceClonePromptItem list
+current_voice_name: str = "unknown"
 voice_lock = Lock()
-_tmp_dir = tempfile.mkdtemp(prefix="tikketone_")
 
 def load_voice(voice_id: str, embedding_path: str) -> dict:
-    global current_voice_id, current_ref_audio, current_ref_sr
+    global current_voice_id, current_voice_prompt, current_voice_name
     try:
         data = np.load(embedding_path, allow_pickle=True).item()
         audio = data.get("audio")
-        sr = int(data.get("sample_rate", 24000))
-        name = data.get("name", voice_id)
+        sr = int(data.get("sample_rate", 16000))
+        transcript = str(data.get("transcript", ""))
+        name = str(data.get("name", voice_id))
+
         if audio is None:
             return {"ok": False, "error": "embedding 파일에 audio 없음"}
+
+        audio = audio.astype(np.float32)
+
+        # VoiceClonePromptItem 생성 (메모리 캐시)
+        ref_audio = (audio, sr)
+        if transcript:
+            items = tts.create_voice_clone_prompt(
+                ref_audio=ref_audio,
+                ref_text=transcript,
+                x_vector_only_mode=False,
+            )
+        else:
+            # transcript 없으면 x-vector 모드 (품질 저하 있음)
+            items = tts.create_voice_clone_prompt(
+                ref_audio=ref_audio,
+                x_vector_only_mode=True,
+            )
+
         with voice_lock:
             current_voice_id = voice_id
-            current_ref_audio = audio.astype(np.float32)
-            current_ref_sr = sr
+            current_voice_prompt = items
+            current_voice_name = name
+
         return {"ok": True, "name": name}
     except Exception as e:
         return {"ok": False, "error": str(e)}
 
-def synthesize(text: str) -> dict:
+def synthesize(text: str, fmt: str = "wav") -> dict:
     try:
         with voice_lock:
-            ref_audio = current_ref_audio
-            ref_sr = current_ref_sr
+            prompt = current_voice_prompt
 
-        inputs = tokenizer(text=text, return_tensors="pt").to(device)
+        if prompt is None:
+            return {"error": "목소리가 선택되지 않았습니다. 보이스를 먼저 선택하세요."}
 
-        gen_kwargs: dict = {"max_new_tokens": 4096, "do_sample": True, "temperature": 0.7}
+        wavs, sample_rate = tts.generate_voice_clone(
+            text=text,
+            language="Auto",
+            voice_clone_prompt=prompt,
+        )
 
-        # 참조 음성이 있으면 보이스 클로닝
-        if ref_audio is not None:
-            tmp_path = os.path.join(_tmp_dir, "ref.wav")
-            sf.write(tmp_path, ref_audio, ref_sr)
-            try:
-                from transformers import AutoFeatureExtractor
-                feat_extractor = AutoFeatureExtractor.from_pretrained(MODEL_ID)
-                audio_inputs = feat_extractor(
-                    audios=[ref_audio], sampling_rate=ref_sr, return_tensors="pt"
-                ).to(device)
-                gen_kwargs.update(audio_inputs)
-            except Exception:
-                pass  # 참조 음성 실패 시 기본 TTS로 진행
+        if not wavs:
+            return {"error": "합성 실패: 오디오 생성되지 않음"}
 
-        with torch.no_grad():
-            output = model.generate(**inputs, **gen_kwargs)
-
-        # Qwen3-TTS: generate() → 오디오 텐서 직접 반환
-        if hasattr(output, "waveform"):
-            audio_np = output.waveform[0].cpu().float().numpy()
-            sample_rate = 24000
-        elif isinstance(output, torch.Tensor):
-            audio_np = output[0].cpu().float().numpy().squeeze()
-            sample_rate = 24000
-        else:
-            # token ids → 오디오 디코딩 (모델 버전 따라 다를 수 있음)
-            audio_np = output[0].cpu().float().numpy().squeeze()
-            sample_rate = 24000
+        audio_np = wavs[0].astype(np.float32)
 
         buf = io.BytesIO()
-        sf.write(buf, audio_np, sample_rate, format="WAV")
+        if fmt == "mp3":
+            # WAV → MP3 변환
+            try:
+                from pydub import AudioSegment
+                wav_buf = io.BytesIO()
+                sf.write(wav_buf, audio_np, sample_rate, format="WAV")
+                wav_buf.seek(0)
+                seg = AudioSegment.from_wav(wav_buf)
+                seg.export(buf, format="mp3", bitrate="192k")
+                mime = "audio/mpeg"
+            except Exception:
+                # pydub/ffmpeg 없으면 WAV로 폴백
+                sf.write(buf, audio_np, sample_rate, format="WAV")
+                fmt = "wav"
+                mime = "audio/wav"
+        else:
+            sf.write(buf, audio_np, sample_rate, format="WAV")
+            mime = "audio/wav"
+
         buf.seek(0)
         audio_b64 = base64.b64encode(buf.read()).decode()
         duration = len(audio_np) / sample_rate
 
-        return {"audioBase64": audio_b64, "duration": duration, "sampleRate": sample_rate}
+        return {
+            "audioBase64": audio_b64,
+            "duration": duration,
+            "sampleRate": sample_rate,
+            "format": fmt,
+            "mimeType": mime,
+        }
     except Exception as e:
         return {"error": str(e)}
 
@@ -141,18 +156,15 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         body = self.read_json()
-
         if self.path == "/load_voice":
-            result = load_voice(body.get("voice_id", ""), body.get("embedding_path", ""))
-            self.send_json(result)
-
+            self.send_json(load_voice(body.get("voice_id", ""), body.get("embedding_path", "")))
         elif self.path == "/synthesize":
-            text = body.get("text", "")
-            if not text.strip():
+            text = body.get("text", "").strip()
+            if not text:
                 self.send_json({"error": "text required"}, 400)
                 return
-            self.send_json(synthesize(text))
-
+            fmt = body.get("format", "wav").lower()
+            self.send_json(synthesize(text, fmt))
         else:
             self.send_json({"error": "not found"}, 404)
 
