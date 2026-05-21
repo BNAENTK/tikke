@@ -29,6 +29,24 @@ function useGoogleUser() {
     if (error) alert(error.message);
   }
 
+  // Tikketone 앱에서 access_token을 URL fragment로 전달한 경우 자동 로그인
+  useEffect(() => {
+    const hash = window.location.hash.slice(1);
+    if (!hash) return;
+    const params = new URLSearchParams(hash);
+    const accessToken = params.get("access_token");
+    const userId = params.get("user_id");
+    const userEmail = params.get("email");
+    if (accessToken && userId) {
+      localStorage.setItem("tt_user_id", userId);
+      localStorage.setItem("tt_user_email", userEmail ?? "");
+      setUserId(userId);
+      setEmail(userEmail);
+      // URL hash 제거
+      history.replaceState(null, "", window.location.pathname);
+    }
+  }, []);
+
   useEffect(() => {
     (async () => {
       try {

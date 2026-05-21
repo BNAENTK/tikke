@@ -17,8 +17,8 @@ type TikketoneWindow = {
       openPopup?: (url: string) => void;
     };
     auth?: {
-      signIn?: () => Promise<{ user?: { id: string; email: string } } | null>;
-      getUser?: () => Promise<{ id: string; email: string } | null>;
+      signIn?: () => Promise<{ user?: { id: string; email: string; accessToken?: string } } | null>;
+      getUser?: () => Promise<{ id: string; email: string; accessToken?: string } | null>;
     };
     voice: {
       list: () => Promise<VoiceEntry[]>;
@@ -164,13 +164,18 @@ export function LibraryPage(): React.ReactElement {
               const tt = (window as unknown as TikketoneWindow).tikketone;
               if (!tt) return;
               // 로그인 안 돼있으면 먼저 Google 로그인 (PKCE 팝업)
-              const user = await tt.auth?.getUser?.();
+              let user = await tt.auth?.getUser?.();
               if (!user) {
                 const result = await tt.auth?.signIn?.();
                 if (!result?.user) return;
+                user = result.user;
               }
-              // 로그인 완료 → 시스템 브라우저로 voice-clone 오픈
-              tt.app?.openExternal?.("https://tikke.kr/voice-clone");
+              // 토큰 포함 URL로 작은 팝업 창 오픈 — voice-clone 페이지 자동 로그인
+              const params = new URLSearchParams({
+                user_id: user.id,
+                email: user.email,
+              });
+              tt.app?.openPopup?.(`https://tikke.kr/voice-clone#${params.toString()}`);
             }}
             style={{ padding: "8px 16px", borderRadius: 8, background: "linear-gradient(135deg, #a855f7, #ec4899)", color: "#fff", fontSize: 12, fontWeight: 700 }}
           >
