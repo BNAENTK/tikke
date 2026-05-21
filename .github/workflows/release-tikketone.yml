@@ -36,9 +36,10 @@ jobs:
       - name: Upload installer
         uses: softprops/action-gh-release@v2
         with:
-          files: apps/tikketone/dist/*.exe
+          repository: BNAENTK/tikketone-download
           tag_name: ${{ github.ref_name }}
           name: Tikketone ${{ github.ref_name }}
+          files: apps/tikketone/dist/*.exe
           body: |
             ## Tikketone ${{ github.ref_name }}
 
@@ -47,5 +48,4 @@ jobs:
             - NVIDIA GPU (CUDA 지원)
             - Python 3.12 (python.org에서 설치)
             - 설치 후 앱 내 설정에서 모델 다운로드 필요 (~1.5GB)
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          token: ${{ secrets.GH_PAT }}
