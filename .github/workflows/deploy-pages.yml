@@ -1,8 +1,7 @@
 name: Deploy Cloudflare Pages
 
 on:
-  push:
-    branches: [main]
+  workflow_dispatch: # 수동 배포만 허용 (자동 배포 제외)
 
 jobs:
   deploy:
