@@ -20,18 +20,21 @@ export function registerIpcHandlers(engineManager: EngineManager): void {
       width: 480,
       height: 680,
       title: "Tikketone",
-      resizable: false,
+      resizable: true,
       webPreferences: {
         nodeIntegration: false,
         contextIsolation: true,
-        // User-Agent를 일반 Chrome으로 설정 — Google OAuth 허용
       },
     });
     popup.webContents.setUserAgent(
       "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
     );
     popup.setMenuBarVisibility(false);
-    popup.loadURL(url);
+    popup.webContents.openDevTools({ mode: "detach" });
+    popup.webContents.on("did-fail-load", (_e, code, desc) => {
+      console.error("[popup] load failed:", code, desc, url);
+    });
+    void popup.loadURL(url);
     return true;
   });
   ipcMain.handle("tt:app:minimize", (e) => {
