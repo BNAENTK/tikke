@@ -28,7 +28,14 @@ function engineDir(engine: string): string {
   return join(base, engine);
 }
 
+const FIXED_MODEL_DIRS: Record<string, string> = {
+  cosyvoice: "C:/models/cosyvoice2-0.5b",
+  fish: "C:/models/fish-speech-1.5",
+  qwen3: "C:/models/qwen3-tts",
+};
+
 function modelDir(engine: string): string {
+  if (FIXED_MODEL_DIRS[engine]) return FIXED_MODEL_DIRS[engine];
   return join(app.getPath("userData"), "models", engine);
 }
 
