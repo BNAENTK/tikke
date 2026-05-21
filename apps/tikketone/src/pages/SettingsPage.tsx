@@ -130,11 +130,10 @@ export function SettingsPage(): React.ReactElement {
     if (!tt) return;
     setInitializing(true);
     const result = await tt.engine.initialize(selectedEngine);
+    // 성공/실패 관계없이 항상 실제 엔진 상태 동기화
+    const status = await tt.engine.status();
+    appState.setEngineStatus(status);
     if (!result.ok) alert(result.error ?? "초기화 실패");
-    else {
-      const status = await tt.engine.status();
-      appState.setEngineStatus(status);
-    }
     setInitializing(false);
   }
 
