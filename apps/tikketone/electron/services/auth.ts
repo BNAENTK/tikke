@@ -1,10 +1,12 @@
-// Tikketone Google 로그인 — 시스템 브라우저 + 로컬 HTTP 콜백 서버
-import { shell, session } from "electron";
+// Tikketone Google 로그인 — Tikke와 동일한 방식 (PKCE + 로컬 콜백 서버)
+import { BrowserWindow, session } from "electron";
 import { createServer } from "http";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
 const SB_URL = "https://ihdubmvdpggiecnmhpsu.supabase.co";
 const SB_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImloZHVibXZkcGdnaWVjbm1ocHN1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzcyOTcyNjUsImV4cCI6MjA5Mjg3MzI2NX0._ub-ddK3VMOgDGIfFZxhi4KFwikFWzImvWXNI3J_wcc";
 const CALLBACK_PORT = 18185;
+const LOCAL_CALLBACK_URL = `http://localhost:${CALLBACK_PORT}/auth/callback`;
 
 export interface AuthUser {
   id: string;
@@ -13,6 +15,80 @@ export interface AuthUser {
 }
 
 let _currentUser: AuthUser | null = null;
+let _supabase: SupabaseClient | null = null;
+
+function getSupabase(): SupabaseClient {
+  if (!_supabase) {
+    _supabase = createClient(SB_URL, SB_KEY, {
+      auth: { flowType: "pkce", autoRefreshToken: true, persistSession: false, detectSessionInUrl: false },
+    });
+  }
+  return _supabase;
+}
+
+const SUCCESS_HTML = `<!DOCTYPE html><html lang="ko"><head><meta charset="UTF-8"><title>로그인 완료</title>
+<style>*{margin:0;padding:0;box-sizing:border-box}body{background:#0a0a14;color:#f1f0f8;font-family:-apple-system,sans-serif;display:flex;align-items:center;justify-content:center;height:100vh;flex-direction:column;gap:16px;text-align:center}</style>
+</head><body>
+<div style="font-size:48px">✓</div>
+<h1 style="font-size:22px;font-weight:700;color:#a855f7">Tikketone 로그인 완료</h1>
+<p style="font-size:14px;color:rgba(241,240,248,0.5)">이 창을 닫아도 됩니다.</p>
+<script>setTimeout(()=>window.close(),1500);</script>
+</body></html>`;
+
+const ERROR_HTML = (msg: string) => `<!DOCTYPE html><html><head><meta charset="UTF-8"></head>
+<body style="background:#0a0a14;color:#f87171;font-family:sans-serif;display:flex;align-items:center;justify-content:center;height:100vh;flex-direction:column;gap:12px">
+<h1>로그인 오류</h1><p style="color:rgba(241,240,248,0.5)">${msg}</p>
+</body></html>`;
+
+function waitForCallbackCode(): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const server = createServer((req, res) => {
+      try {
+        const url = new URL(req.url ?? "/", `http://localhost:${CALLBACK_PORT}`);
+        const code = url.searchParams.get("code");
+        const error = url.searchParams.get("error");
+        const errorDesc = url.searchParams.get("error_description");
+
+        if (error) {
+          res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+          res.end(ERROR_HTML(errorDesc ?? error));
+          server.close();
+          reject(new Error(errorDesc ?? error));
+          return;
+        }
+
+        if (!code) {
+          res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+          res.end(ERROR_HTML("인증 코드를 받지 못했습니다."));
+          server.close();
+          reject(new Error("인증 코드 없음"));
+          return;
+        }
+
+        res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+        res.end(SUCCESS_HTML);
+        server.close();
+        resolve(code);
+      } catch (err) {
+        res.writeHead(500);
+        res.end("Internal error");
+        server.close();
+        reject(err);
+      }
+    });
+
+    server.on("error", (err: NodeJS.ErrnoException) => {
+      reject(new Error(`콜백 서버 오류: ${err.message}`));
+    });
+
+    server.listen(CALLBACK_PORT, "127.0.0.1");
+
+    setTimeout(() => {
+      server.close();
+      reject(new Error("로그인 시간 초과 (5분)"));
+    }, 5 * 60 * 1000);
+  });
+}
 
 export function getCurrentUser(): AuthUser | null {
   return _currentUser;
@@ -23,114 +99,67 @@ export function setCurrentUser(user: AuthUser | null): void {
 }
 
 export async function signInWithGoogle(): Promise<{ user?: AuthUser; error?: string }> {
-  return new Promise((resolve) => {
-    let resolved = false;
-    let server: ReturnType<typeof createServer> | null = null;
+  try {
+    const supabase = getSupabase();
 
-    const done = (result: { user?: AuthUser; error?: string }) => {
-      if (resolved) return;
-      resolved = true;
-      try { server?.close(); } catch {}
-      resolve(result);
+    const { data, error } = await supabase.auth.signInWithOAuth({
+      provider: "google",
+      options: { redirectTo: LOCAL_CALLBACK_URL, skipBrowserRedirect: true },
+    });
+    if (error) return { error: error.message };
+    if (!data.url) return { error: "OAuth URL을 받지 못했습니다." };
+
+    // 팝업 창으로 Google 로그인
+    const popup = new BrowserWindow({
+      width: 480,
+      height: 640,
+      resizable: false,
+      minimizable: false,
+      maximizable: false,
+      fullscreenable: false,
+      title: "Google 로그인",
+      webPreferences: {
+        nodeIntegration: false,
+        contextIsolation: true,
+      },
+    });
+    popup.setMenuBarVisibility(false);
+    void popup.loadURL(data.url);
+
+    const code = await new Promise<string>((resolve, reject) => {
+      waitForCallbackCode()
+        .then((c) => { try { popup.close(); } catch {} resolve(c); })
+        .catch((e) => { try { popup.close(); } catch {} reject(e); });
+
+      popup.on("closed", () => reject(new Error("로그인이 취소됐습니다.")));
+    });
+
+    const { data: sessionData, error: sessionError } = await supabase.auth.exchangeCodeForSession(code);
+    if (sessionError) return { error: sessionError.message };
+    if (!sessionData.session) return { error: "세션을 받지 못했습니다." };
+
+    const user: AuthUser = {
+      id: sessionData.session.user.id,
+      email: sessionData.session.user.email ?? "",
+      accessToken: sessionData.session.access_token,
     };
+    _currentUser = user;
+    return { user };
 
-    const timeout = setTimeout(() => done({ error: "로그인 시간 초과 (5분)" }), 5 * 60 * 1000);
-
-    const redirectTo = `http://127.0.0.1:${CALLBACK_PORT}/callback`;
-    const authUrl = `${SB_URL}/auth/v1/authorize?provider=google&redirect_to=${encodeURIComponent(redirectTo)}`;
-
-    // 로컬 HTTP 콜백 서버 — 시스템 브라우저에서 토큰 수신
-    server = createServer(async (req, res) => {
-      const url = new URL(req.url ?? "/", `http://127.0.0.1:${CALLBACK_PORT}`);
-
-      if (url.pathname !== "/callback") {
-        res.writeHead(404); res.end(); return;
-      }
-
-      // Supabase는 fragment(#)로 토큰 전달 → JS가 query로 재전송
-      let accessToken = url.searchParams.get("access_token");
-
-      if (!accessToken) {
-        // fragment를 JS로 query로 변환해서 재요청하게 하는 HTML 반환
-        res.writeHead(200, { "Content-Type": "text/html" });
-        res.end(`<!DOCTYPE html><html><head><meta charset="UTF-8"></head><body>
-<script>
-  const hash = window.location.hash.slice(1);
-  if (hash && hash.includes('access_token')) {
-    window.location.replace('/callback?' + hash);
-  } else {
-    document.body.textContent = '토큰 없음';
+  } catch (err) {
+    return { error: err instanceof Error ? err.message : String(err) };
   }
-</script>
-<p style="font-family:sans-serif;padding:24px;color:#888">처리 중...</p>
-</body></html>`);
-        return;
-      }
-
-      try {
-        const userRes = await fetch(`${SB_URL}/auth/v1/user`, {
-          headers: { "apikey": SB_KEY, "Authorization": `Bearer ${accessToken}` },
-        });
-        if (!userRes.ok) { done({ error: "사용자 정보 조회 실패" }); return; }
-        const data = await userRes.json() as { id: string; email?: string };
-        const user: AuthUser = { id: data.id, email: data.email ?? "", accessToken };
-        _currentUser = user;
-
-        res.writeHead(200, { "Content-Type": "text/html" });
-        res.end(`<!DOCTYPE html><html><head><meta charset="UTF-8"></head><body style="background:#0a0a14;font-family:sans-serif;display:flex;align-items:center;justify-content:center;height:100vh;margin:0">
-<div style="text-align:center;color:#f1f0f8">
-  <div style="font-size:48px;margin-bottom:16px">✓</div>
-  <div style="font-size:20px;font-weight:700;color:#34d399">로그인 성공</div>
-  <div style="font-size:13px;color:rgba(241,240,248,0.5);margin-top:8px">이 탭을 닫으세요</div>
-</div>
-</body></html>`);
-
-        clearTimeout(timeout);
-        done({ user });
-      } catch (err) {
-        done({ error: String(err) });
-      }
-    });
-
-    server.listen(CALLBACK_PORT, "127.0.0.1", () => {
-      // 시스템 기본 브라우저로 OAuth URL 열기
-      void shell.openExternal(authUrl);
-    });
-
-    server.on("error", (err: NodeJS.ErrnoException) => {
-      if (err.code === "EADDRINUSE") {
-        done({ error: `포트 ${CALLBACK_PORT} 사용 중. 잠시 후 다시 시도하세요.` });
-      } else {
-        done({ error: String(err) });
-      }
-    });
-  });
 }
 
 export async function signOut(): Promise<void> {
   _currentUser = null;
+  _supabase = null;
   try {
     const ses = session.fromPartition("persist:tikketone-auth");
     await ses.clearStorageData({ storages: ["cookies", "localstorage"] });
   } catch {}
 }
 
-// 저장된 세션에서 자동 로그인 시도
 export async function tryAutoLogin(): Promise<AuthUser | null> {
-  try {
-    const ses = session.fromPartition("persist:tikketone-auth");
-    const cookies = await ses.cookies.get({ domain: "ihdubmvdpggiecnmhpsu.supabase.co" });
-    const accessToken = cookies.find((c) => c.name === "sb-access-token")?.value;
-    if (!accessToken) return null;
-
-    const res = await fetch(`${SB_URL}/auth/v1/user`, {
-      headers: { "apikey": SB_KEY, "Authorization": `Bearer ${accessToken}` },
-    });
-    if (!res.ok) return null;
-
-    const data = await res.json() as { id: string; email?: string };
-    const user: AuthUser = { id: data.id, email: data.email ?? "", accessToken };
-    _currentUser = user;
-    return user;
-  } catch { return null; }
+  return null; // PKCE 방식은 자동 로그인 없음 — 매번 명시적 로그인 필요
 }
