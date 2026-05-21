@@ -43,6 +43,16 @@ class TikLiveService {
   private giftImageCache: Record<number, string> = {};
   private lastRoomId: string | null = null;
   private lastAnchorId: string | null = null;
+  // tt-target-idc: alisg(아시아/중국 기본), useast1a(미국), useast2a(미국2)
+  private targetIdc: string = "alisg";
+
+  setTargetIdc(idc: string): void {
+    this.targetIdc = idc;
+  }
+
+  getTargetIdc(): string {
+    return this.targetIdc;
+  }
 
   getStatus(): TikLiveStatus {
     return this.currentStatus;
@@ -115,7 +125,8 @@ class TikLiveService {
       websocketHeaders: {
         "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) TikTokLIVEStudio/1.27.0 Chrome/136.0.7103.59 Electron/36.4.0-alpha.17 TTElectron/36.4.0-alpha.17 Safari/537.36",
       },
-      ...(sessionId ? { sessionId, ttTargetIdc: "useast1a" } : {}),
+      // tt-target-idc: 아시아 계정(중국/한국/일본)은 alisg(싱가포르), 미국/유럽은 useast1a
+      ...(sessionId ? { sessionId, ttTargetIdc: this.targetIdc } : {}),
     } as Parameters<typeof WebcastPushConnection>[1]);
 
     for (const eventType of LIVE_EVENTS) {

@@ -204,6 +204,8 @@ export function registerIpcHandlers(
     }
     try {
       const sessionId = getSetting("tiktokSessionId") ?? undefined;
+      const idc = (getSetting("tiktokTargetIdc") as string) || "alisg";
+      tikLiveService.setTargetIdc(idc);
       await tikLiveService.connect(username, sessionId || undefined);
       // Worker KV에 활성 room 저장 — Cron이 읽어서 전수 수집
       const roomInfo = tikLiveService.getLastRoomInfo();
