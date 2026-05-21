@@ -1,9 +1,11 @@
 // 보이스 모델 로컬 저장/관리
 import { app } from "electron";
-import { join } from "path";
-import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync, readFileSync } from "fs";
+import { join, dirname } from "path";
+import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync, readFileSync, statSync } from "fs";
 import { createWriteStream } from "fs";
 import { pipeline } from "stream/promises";
+import { spawn } from "child_process";
+import { randomBytes } from "crypto";
 
 export interface VoiceEntry {
   id: string;
@@ -71,6 +73,58 @@ export class VoiceStore {
     } catch (err) {
       return { ok: false, error: String(err) };
     }
+  }
+
+  /**
+   * 로컬 오디오 파일에서 보이스 추가 — extract_embedding.py 호출
+   * audioPath: 음성 파일 절대 경로 (wav/mp3/flac)
+   * name: 표시 이름
+   * transcript: 녹음 내용 (빈 값이면 Whisper 자동 전사)
+   */
+  async addFromAudio(audioPath: string, name: string, transcript: string): Promise<{ ok: boolean; error?: string; voiceId?: string }> {
+    if (!existsSync(audioPath)) return { ok: false, error: "음성 파일을 찾을 수 없음" };
+
+    const enginePath = app.isPackaged
+      ? join(dirname(app.getPath("exe")), "engine", "qwen3", "extract_embedding.py")
+      : join(__dirname, "../../engine/qwen3/extract_embedding.py");
+    if (!existsSync(enginePath)) return { ok: false, error: `스크립트 없음: ${enginePath}` };
+
+    const voiceId = `voice_${randomBytes(4).toString("hex")}`;
+    const args = [enginePath, "--audio", audioPath, "--name", name];
+    if (transcript.trim()) { args.push("--transcript", transcript.trim()); }
+
+    return new Promise((resolve) => {
+      const proc = spawn("py", args, { stdio: ["pipe", "pipe", "pipe"] });
+      let stdout = "";
+      let stderr = "";
+      proc.stdout?.on("data", (d: Buffer) => { stdout += d.toString(); });
+      proc.stderr?.on("data", (d: Buffer) => { stderr += d.toString(); });
+      proc.on("exit", (code) => {
+        if (code !== 0) {
+          resolve({ ok: false, error: stderr || `Python 종료 코드 ${code}` });
+          return;
+        }
+        try {
+          const binData = Buffer.from(stdout.trim(), "base64");
+          const destPath = join(this.dir, `${voiceId}.bin`);
+          writeFileSync(destPath, binData);
+          const entries = this.list();
+          entries.push({
+            id: voiceId,
+            name,
+            engine: "qwen3",
+            embeddingPath: destPath,
+            createdAt: Date.now(),
+            size: statSync(destPath).size,
+          });
+          this.save(entries);
+          resolve({ ok: true, voiceId });
+        } catch (err) {
+          resolve({ ok: false, error: String(err) });
+        }
+      });
+      setTimeout(() => { proc.kill(); resolve({ ok: false, error: "타임아웃 (3분)" }); }, 3 * 60 * 1000);
+    });
   }
 
   async download(voiceId: string, url: string): Promise<{ ok: boolean; error?: string }> {

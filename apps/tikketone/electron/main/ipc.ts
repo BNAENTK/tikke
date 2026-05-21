@@ -129,6 +129,9 @@ export function registerIpcHandlers(engineManager: EngineManager): void {
   ipcMain.handle("tt:voice:download", async (_e, voiceId: string, url: string) => {
     return voiceStore.download(voiceId, url);
   });
+  ipcMain.handle("tt:voice:addLocal", async (_e, audioPath: string, name: string, transcript: string) => {
+    return voiceStore.addFromAudio(audioPath, name, transcript);
+  });
 
   // ── 합성 ────────────────────────────────────────────────────────────────────
   ipcMain.handle("tt:tts:synthesize", async (_e, text: string, voiceId?: string) => {

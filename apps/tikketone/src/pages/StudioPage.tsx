@@ -1,6 +1,7 @@
 // Tikketone 메인 스튜디오 — Supertone 스타일 단일 페이지 (보이스 + 합성 + 재생)
 import React, { useEffect, useRef, useState } from "react";
 import { appState, type VoiceEntry } from "../stores/appStore";
+import { AddVoiceModal } from "../components/AddVoiceModal";
 
 type TikketoneWindow = {
   tikketone?: {
@@ -48,7 +49,15 @@ export function StudioPage(): React.ReactElement {
   const [history, setHistory] = useState<HistoryItem[]>([]);
   const [playingId, setPlayingId] = useState<string | null>(null);
   const [progress, setProgress] = useState(0);
+  const [showAddModal, setShowAddModal] = useState(false);
   const audioRef = useRef<HTMLAudioElement | null>(null);
+
+  async function refreshVoices() {
+    const tt2 = (window as unknown as TikketoneWindow).tikketone;
+    if (!tt2) return;
+    const list = await tt2.voice.list();
+    appState.setVoices(list);
+  }
 
   useEffect(() => {
     const unsub = appState.subscribe(() => {
@@ -190,19 +199,24 @@ export function StudioPage(): React.ReactElement {
 
         {/* 보이스 선택 캐러셀 */}
         <div>
-          <div style={sectionLabel}>보이스</div>
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 10 }}>
+            <div style={{ ...sectionLabel, marginBottom: 0 }}>보이스</div>
+            <button
+              onClick={() => setShowAddModal(true)}
+              style={{
+                fontSize: 11, fontWeight: 600, padding: "5px 10px", borderRadius: 6,
+                background: "var(--primary-dim)", border: "1px solid var(--primary-border)",
+                color: "var(--primary)", cursor: "pointer",
+              }}
+            >
+              + 보이스 추가
+            </button>
+          </div>
           <div style={{
             display: "flex", gap: 10, overflowX: "auto",
             paddingBottom: 4,
           }}>
-            {voices.length === 0 ? (
-              <div style={{
-                padding: "20px 24px", border: "1px dashed var(--border)",
-                borderRadius: 12, color: "var(--text-muted)", fontSize: 12,
-              }}>
-                보이스가 없습니다. tikke.kr에서 클로닝하거나 라이브러리에서 추가하세요.
-              </div>
-            ) : voices.map((v) => (
+            {voices.map((v) => (
               <VoiceCard
                 key={v.id}
                 voice={v}
@@ -210,6 +224,8 @@ export function StudioPage(): React.ReactElement {
                 onClick={() => handleSelectVoice(v.id)}
               />
             ))}
+            {/* + 카드 (드롭존) */}
+            <AddVoiceDropCard onClick={() => setShowAddModal(true)} />
           </div>
         </div>
 
@@ -314,7 +330,48 @@ export function StudioPage(): React.ReactElement {
         }}
         style={{ display: "none" }}
       />
+
+      {showAddModal && (
+        <AddVoiceModal
+          onClose={() => setShowAddModal(false)}
+          onAdded={() => { void refreshVoices(); }}
+        />
+      )}
     </div>
+  );
+}
+
+// ── 추가 카드 (캐러셀 끝) ───────────────────────────────────────────────────
+
+function AddVoiceDropCard({ onClick }: { onClick: () => void }): React.ReactElement {
+  const [dragOver, setDragOver] = useState(false);
+  return (
+    <button
+      onClick={onClick}
+      onDragOver={(e) => { e.preventDefault(); setDragOver(true); }}
+      onDragLeave={() => setDragOver(false)}
+      onDrop={(e) => { e.preventDefault(); setDragOver(false); onClick(); }}
+      style={{
+        flexShrink: 0, width: 92, padding: "12px 8px",
+        background: dragOver ? "var(--primary-dim)" : "transparent",
+        border: `1px dashed ${dragOver ? "var(--primary)" : "var(--border)"}`,
+        borderRadius: 12, cursor: "pointer",
+        display: "flex", flexDirection: "column", alignItems: "center", gap: 6,
+        transition: "all 0.15s",
+      }}
+    >
+      <div style={{
+        width: 48, height: 48, borderRadius: "50%",
+        background: "var(--surface-2)",
+        display: "flex", alignItems: "center", justifyContent: "center",
+        fontSize: 24, color: "var(--text-muted)",
+      }}>
+        +
+      </div>
+      <div style={{ fontSize: 11, color: "var(--text-muted)", fontWeight: 600 }}>
+        추가
+      </div>
+    </button>
   );
 }
 

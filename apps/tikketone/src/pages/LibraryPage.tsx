@@ -1,6 +1,7 @@
 // 보이스 라이브러리 — 클로닝된 목소리 목록 + 선택
 import React, { useEffect, useState } from "react";
 import { appState, type VoiceEntry } from "../stores/appStore";
+import { AddVoiceModal } from "../components/AddVoiceModal";
 
 interface CloudVoice {
   id: string;
@@ -58,6 +59,7 @@ export function LibraryPage(): React.ReactElement {
   const [userId, setUserId] = useState<string | null>(null);
   const [downloading, setDownloading] = useState<string | null>(null);
   const [tab, setTab] = useState<"local" | "cloud">("local");
+  const [showAddModal, setShowAddModal] = useState(false);
 
   useEffect(() => {
     const unsub = appState.subscribe(() => {
@@ -160,26 +162,10 @@ export function LibraryPage(): React.ReactElement {
         </div>
         <div style={{ display: "flex", gap: 8 }}>
           <button
-            onClick={async () => {
-              const tt = (window as unknown as TikketoneWindow).tikketone;
-              if (!tt) return;
-              // 로그인 안 돼있으면 먼저 Google 로그인 (PKCE 팝업)
-              let user = await tt.auth?.getUser?.();
-              if (!user) {
-                const result = await tt.auth?.signIn?.();
-                if (!result?.user) return;
-                user = result.user;
-              }
-              // 실제 Chrome으로 voice-clone 오픈 — user_id hash로 자동 로그인
-              const params = new URLSearchParams({
-                user_id: user.id,
-                email: user.email,
-              });
-              tt.app?.openExternal?.(`https://tikke.kr/voice-clone#${params.toString()}`);
-            }}
-            style={{ padding: "8px 16px", borderRadius: 8, background: "linear-gradient(135deg, #a855f7, #ec4899)", color: "#fff", fontSize: 12, fontWeight: 700 }}
+            onClick={() => setShowAddModal(true)}
+            style={{ padding: "8px 16px", borderRadius: 8, background: "var(--brand-gradient)", color: "#fff", fontSize: 12, fontWeight: 700, border: "none", cursor: "pointer" }}
           >
-            + 보이스 클로닝
+            + 보이스 추가
           </button>
         </div>
       </div>
@@ -289,6 +275,13 @@ export function LibraryPage(): React.ReactElement {
             </div>
           )}
         </div>
+      )}
+
+      {showAddModal && (
+        <AddVoiceModal
+          onClose={() => setShowAddModal(false)}
+          onAdded={() => { void reload(); }}
+        />
       )}
     </div>
   );
