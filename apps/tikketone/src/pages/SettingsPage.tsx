@@ -303,7 +303,7 @@ export function SettingsPage(): React.ReactElement {
                 : engineStatus.status === "error" ? "var(--error)"
                 : "var(--text-muted)",
             }}>
-              {initializing ? "초기화 중..." : engineStatus.status === "ready" ? `준비됨 (${engineStatus.engine})` : engineStatus.status === "error" ? "오류" : "대기"}
+              {initializing ? "초기화 중..." : engineStatus.status === "ready" ? `준비됨 — ${engineStatus.engine === "cosyvoice" ? "CosyVoice 2" : engineStatus.engine === "fish" ? "Fish Speech" : engineStatus.engine === "qwen3" ? "Qwen3-TTS" : engineStatus.engine}` : engineStatus.status === "error" ? "오류 (초기화 실패)" : "대기"}
             </span>
           </span>
           <button
