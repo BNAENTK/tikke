@@ -11,6 +11,11 @@ type TikkeWindow = {
       connect: (username: string) => Promise<{ ok?: boolean; error?: string }>;
       disconnect: () => Promise<void>;
     };
+    tiktokLogin?: () => Promise<{ sessionId?: string; error?: string }>;
+    settings?: {
+      get: (key: string) => Promise<unknown>;
+      set: (key: string, value: unknown) => Promise<void>;
+    };
     app?: { getVersion: () => Promise<string> };
   };
 };
@@ -107,11 +112,30 @@ export function Dashboard(): React.ReactElement {
   const [inputUsername, setInputUsername] = useState("");
   const [connectError, setConnectError] = useState<string | null>(null);
   const [appVersion, setAppVersion] = useState("");
+  const [sessionReady, setSessionReady] = useState(false);
+  const [loginBusy, setLoginBusy] = useState(false);
 
   useEffect(() => {
     const tikke = (window as unknown as TikkeWindow).tikke;
     void tikke?.app?.getVersion().then((v) => setAppVersion(v));
+    tikke?.settings?.get("lastConnectedUsername").then((v) => {
+      if (v && typeof v === "string" && v.trim()) setInputUsername(v);
+    }).catch(() => {});
+    tikke?.settings?.get("tiktokSessionId").then((v) => {
+      if (v && typeof v === "string" && v.trim()) setSessionReady(true);
+    }).catch(() => {});
   }, []);
+
+  async function handleTikTokLogin(): Promise<void> {
+    const tikke = (window as unknown as TikkeWindow).tikke;
+    if (!tikke?.tiktokLogin) return;
+    setLoginBusy(true);
+    setConnectError(null);
+    const result = await tikke.tiktokLogin();
+    setLoginBusy(false);
+    if (result.sessionId) setSessionReady(true);
+    else setConnectError(result.error ?? "로그인 실패");
+  }
 
   const isConnected = status === "connected";
   const isBusy = status === "connecting";
@@ -138,6 +162,8 @@ export function Dashboard(): React.ReactElement {
       setConnectError(result.error);
       setStatus("error", result.error);
       setUsername(null);
+    } else {
+      void tikke.settings?.set("lastConnectedUsername", u.replace(/^@/, ""));
     }
   }
 
@@ -180,6 +206,127 @@ export function Dashboard(): React.ReactElement {
         <StatCard label="팔로우" value={followCount} color="#A78BFA"          icon="+" />
         <StatCard label="좋아요" value={likeCount}   color="#FF6B9D"          icon="♥" />
       </div>
+
+      {/* TikTok 연결 — Status card */}
+      <div style={{
+        background: "var(--surface)",
+        border: `1px solid ${isConnected ? "rgba(52,211,153,0.3)" : "var(--border)"}`,
+        borderRadius: 10,
+        padding: "20px 24px",
+        marginBottom: 20,
+        display: "flex",
+        alignItems: "center",
+        gap: 14,
+      }}>
+        <div style={{
+          width: 12, height: 12, borderRadius: "50%",
+          background: statusColor, flexShrink: 0,
+          boxShadow: isConnected ? "0 0 8px #34D399" : "none",
+          transition: "all 0.3s",
+        }} />
+        <div style={{ flex: 1 }}>
+          <div style={{ fontWeight: 600, fontSize: 14, color: statusColor }}>
+            {STATUS_LABEL[status]}
+          </div>
+          {isConnected && connectedUsername && (
+            <div style={{ fontSize: 12, color: "var(--text-muted)", marginTop: 2 }}>
+              @{connectedUsername}
+            </div>
+          )}
+        </div>
+        {isConnected && (
+          <button onClick={() => void handleDisconnect()} style={{
+            padding: "7px 18px",
+            background: "rgba(255,0,80,0.1)",
+            color: "var(--secondary)",
+            border: "1px solid rgba(255,0,80,0.25)",
+            borderRadius: 7,
+            fontWeight: 700, cursor: "pointer", fontSize: 13,
+          }}>
+            연결 끊기
+          </button>
+        )}
+      </div>
+
+      {/* 연결 폼 */}
+      {!isConnected && (
+        <div style={{
+          background: "var(--surface)", border: "1px solid var(--border)",
+          borderRadius: 10, padding: "20px 24px", marginBottom: 20,
+        }}>
+          <label style={{ fontSize: 13, fontWeight: 600, display: "block", marginBottom: 4 }}>
+            TikTok 사용자 이름
+          </label>
+          <div style={{ fontSize: 11, marginBottom: 8, padding: "4px 8px", borderRadius: 5, background: "rgba(251,191,36,0.1)", border: "1px solid rgba(251,191,36,0.3)", color: "#FBBF24", fontWeight: 600 }}>
+            ⚠ @ 없이 아이디만 입력 (예: tiktoklive123) &nbsp;·&nbsp; <span style={{ color: "#94A3B8", fontWeight: 500 }}>*라이브 스타트 후에 연결*</span>
+          </div>
+          <div style={{ display: "flex", gap: 8 }}>
+            <input
+              type="text"
+              placeholder="username (@제외)"
+              value={inputUsername}
+              onChange={(e) => setInputUsername(e.target.value)}
+              onKeyDown={(e) => { if (e.key === "Enter") void handleConnect(); }}
+              disabled={isBusy}
+              style={{
+                flex: 1, background: "var(--surface-2)",
+                border: "1px solid var(--border)", borderRadius: 7,
+                padding: "10px 14px", color: "var(--text)",
+                fontSize: 14, outline: "none",
+                opacity: isBusy ? 0.5 : 1,
+              }}
+            />
+            <button
+              onClick={() => void handleConnect()}
+              disabled={isBusy || !inputUsername.trim()}
+              style={{
+                padding: "10px 24px",
+                background: isBusy || !inputUsername.trim() ? "rgba(0,242,234,0.12)" : "var(--primary)",
+                color: isBusy || !inputUsername.trim() ? "rgba(0,242,234,0.4)" : "#000",
+                border: "none", borderRadius: 7,
+                fontWeight: 700, cursor: isBusy || !inputUsername.trim() ? "not-allowed" : "pointer",
+                fontSize: 14, minWidth: 80,
+              }}
+            >
+              {isBusy ? "연결 중..." : "연결"}
+            </button>
+          </div>
+
+          {/* TikTok 로그인 */}
+          <div style={{ marginTop: 12, display: "flex", alignItems: "center", gap: 10 }}>
+            <button
+              onClick={() => void handleTikTokLogin()}
+              disabled={loginBusy}
+              style={{
+                padding: "8px 18px", borderRadius: 7, fontSize: 13, fontWeight: 700,
+                background: sessionReady ? "rgba(52,211,153,0.12)" : "rgba(255,0,80,0.1)",
+                border: `1px solid ${sessionReady ? "rgba(52,211,153,0.35)" : "rgba(255,0,80,0.3)"}`,
+                color: sessionReady ? "#34D399" : "var(--secondary)",
+                cursor: loginBusy ? "not-allowed" : "pointer",
+                flexShrink: 0,
+              }}
+            >
+              {loginBusy ? "로그인 중..." : sessionReady ? "✓ TikTok 로그인됨" : "TikTok 로그인"}
+            </button>
+            <span style={{ fontSize: 11, color: "var(--text-muted)", lineHeight: 1.5 }}>
+              {sessionReady
+                ? "세션이 저장되어 있습니다. 만료 시 재로그인."
+                : "TikTok API 정책 변경으로 로그인 필수."}
+            </span>
+          </div>
+
+          {errorMsg && (
+            <div style={{
+              marginTop: 10, padding: "8px 12px",
+              background: "rgba(255,0,80,0.08)",
+              border: "1px solid rgba(255,0,80,0.2)",
+              borderRadius: 6, fontSize: 12, color: "var(--secondary)",
+            }}>
+              {errorMsg}
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Dev panel */}
       {process.env.NODE_ENV !== "production" && (

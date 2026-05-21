@@ -44,7 +44,6 @@ const NAV_SECTIONS: NavSection[] = [
   {
     items: [
       { id: "dashboard", label: "대시보드", icon: "📊" },
-      { id: "connection", label: "TikTok 연결", icon: "📡" },
     ],
   },
   {
