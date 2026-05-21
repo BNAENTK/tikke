@@ -39,18 +39,23 @@ function modelDir(engine: string): string {
   return join(app.getPath("userData"), "models", engine);
 }
 
+let _pythonCache: PythonStatus | null = null;
+
 export function checkPython(): PythonStatus {
-  const cmds = ["python", "python3", "py"];
+  if (_pythonCache) return _pythonCache;
+  const cmds = ["py", "python", "python3"];
   for (const cmd of cmds) {
     try {
-      const version = execSync(`${cmd} --version`, { timeout: 5000 }).toString().trim();
+      const version = execSync(`${cmd} --version`, { timeout: 2000 }).toString().trim();
       if (version.includes("3.")) {
         const packages = checkPythonPackages(cmd);
-        return { available: true, version, path: cmd, packagesInstalled: packages };
+        _pythonCache = { available: true, version, path: cmd, packagesInstalled: packages };
+        return _pythonCache;
       }
     } catch {}
   }
-  return { available: false, packagesInstalled: {} };
+  _pythonCache = { available: false, packagesInstalled: {} };
+  return _pythonCache;
 }
 
 function checkPythonPackages(pythonCmd: string): Record<string, boolean> {
@@ -58,7 +63,7 @@ function checkPythonPackages(pythonCmd: string): Record<string, boolean> {
   const result: Record<string, boolean> = {};
   for (const pkg of packages) {
     try {
-      execSync(`${pythonCmd} -c "import ${pkg}"`, { timeout: 5000 });
+      execSync(`${pythonCmd} -c "import ${pkg}"`, { timeout: 2000 });
       result[pkg] = true;
     } catch {
       result[pkg] = false;
