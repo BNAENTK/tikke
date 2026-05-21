@@ -46,9 +46,8 @@ export function registerIpcHandlers(engineManager: EngineManager): void {
   ipcMain.handle("tt:engine:getGpuInfo", () => engineManager.getGpuInfo());
 
   // ── 인증 ─────────────────────────────────────────────────────────────────────
-  ipcMain.handle("tt:auth:signIn", async (e) => {
-    const win = BrowserWindow.fromWebContents(e.sender);
-    const result = await signInWithGoogle(win);
+  ipcMain.handle("tt:auth:signIn", async () => {
+    const result = await signInWithGoogle();
     if (result.user) {
       setCloudUser(result.user.id);
       startCloudSync();
