@@ -79,11 +79,16 @@ def load_voice(voice_id: str, embedding_path: str) -> dict:
         wav_path = os.path.join(_tmp_dir, f"{voice_id}.wav")
         sf.write(wav_path, audio, REF_SAMPLE_RATE)
 
-        # CosyVoice speaker 등록
+        # CosyVoice speaker 등록 + 전역 상태 업데이트
+        ok = cosyvoice.add_zero_shot_spk(transcript, wav_path, voice_id)
         with voice_lock:
-            ok = cosyvoice.add_zero_shot_spk(transcript, wav_path, voice_id)
             if ok:
                 _loaded_spk_ids.add(voice_id)
+            global current_voice_id, current_ref_wav_path, current_transcript, current_voice_name
+            current_voice_id = voice_id
+            current_ref_wav_path = wav_path
+            current_transcript = transcript
+            current_voice_name = name
 
         return {"ok": ok, "name": name}
     except Exception as e:
@@ -99,13 +104,19 @@ def synthesize(text: str, voice_id: str | None = None) -> dict:
 
         spk_id = voice_id if voice_id in loaded else next(iter(loaded))
 
+        with voice_lock:
+            ref_wav = current_ref_wav_path
+            transcript = current_transcript
+
+        # inline 방식: text_frontend=False로 한국어 정규화 우회
         segments = []
         for result in cosyvoice.inference_zero_shot(
             tts_text=text,
-            prompt_text="",
-            prompt_wav="",
-            zero_shot_spk_id=spk_id,
+            prompt_text=transcript,
+            prompt_wav=ref_wav,
+            zero_shot_spk_id="",
             stream=False,
+            text_frontend=False,
         ):
             audio_chunk = result["tts_speech"]
             if isinstance(audio_chunk, torch.Tensor):

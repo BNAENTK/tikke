@@ -60,7 +60,7 @@ export class TtsServer {
           res.status(500).json({ error: result?.error ?? "synthesis failed" });
           return;
         }
-        res.json({ audioBase64: result.audioBase64, sampleRate: 24000 });
+        res.json({ audioBase64: result.audioBase64, sampleRate: 24000, rateApplied: true });
       } catch (err) {
         res.status(500).json({ error: String(err) });
       }

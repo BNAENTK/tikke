@@ -1111,7 +1111,7 @@ async function synthesizeTikketone(text: string): Promise<{ audioBase64?: string
       signal: AbortSignal.timeout(15000),
     });
     if (!res.ok) return { error: `Tikketone 오류 (${res.status})` };
-    return await res.json() as { audioBase64?: string; error?: string };
+    return await res.json() as { audioBase64?: string; error?: string; rateApplied?: boolean };
   } catch {
     return { error: "Tikketone이 실행 중이지 않습니다. Tikketone 앱을 먼저 실행하세요." };
   }
