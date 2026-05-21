@@ -75,7 +75,7 @@ export class EngineManager {
   private getEngineDir(engineType: EngineType): string {
     const base = app.isPackaged
       ? join(dirname(app.getPath("exe")), "engine")
-      : join(__dirname, "../../../engine");
+      : join(__dirname, "../../engine");
     return join(base, engineType);
   }
 
