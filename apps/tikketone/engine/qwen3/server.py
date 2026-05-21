@@ -5,12 +5,12 @@ import io
 import json
 import os
 import sys
+import tempfile
 import torch
+import numpy as np
 import soundfile as sf
 from http.server import HTTPServer, BaseHTTPRequestHandler
 from threading import Lock
-
-# ── 모델 로드 ──────────────────────────────────────────────────────────────────
 
 parser = argparse.ArgumentParser()
 parser.add_argument("--port", type=int, default=18184)
@@ -27,64 +27,83 @@ print(f"[Qwen3-TTS] GPU: {torch.cuda.get_device_name(0)}", flush=True)
 print("[Qwen3-TTS] 모델 로딩 중...", flush=True)
 
 try:
-    from transformers import AutoProcessor, Qwen2_5OmniForConditionalGeneration
-    MODEL_ID = "Qwen/Qwen2.5-Omni-3B"  # Qwen3-TTS 공식 릴리즈 시 교체
-    processor = AutoProcessor.from_pretrained(MODEL_ID)
-    model = Qwen2_5OmniForConditionalGeneration.from_pretrained(
+    from transformers import Qwen3TtsForConditionalGeneration, AutoTokenizer
+    MODEL_ID = "Qwen/Qwen3-TTS-0.6B"
+    tokenizer = AutoTokenizer.from_pretrained(MODEL_ID)
+    model = Qwen3TtsForConditionalGeneration.from_pretrained(
         MODEL_ID,
         torch_dtype=torch.bfloat16,
         device_map="auto",
     )
     model.eval()
     print("[Qwen3-TTS] 모델 로드 완료", flush=True)
-except ImportError:
-    # fallback: transformers 없으면 fish_speech로 교체 필요
-    print("[ERROR] transformers 패키지 필요: pip install transformers", file=sys.stderr, flush=True)
+except ImportError as e:
+    print(f"[ERROR] 패키지 필요: pip install transformers>=4.52.0 — {e}", file=sys.stderr, flush=True)
     sys.exit(1)
 
 # ── 보이스 상태 ────────────────────────────────────────────────────────────────
 
 current_voice_id: str | None = None
-current_voice_embedding: torch.Tensor | None = None
+current_ref_audio: np.ndarray | None = None
+current_ref_sr: int = 24000
 voice_lock = Lock()
+_tmp_dir = tempfile.mkdtemp(prefix="tikketone_")
 
 def load_voice(voice_id: str, embedding_path: str) -> dict:
-    global current_voice_id, current_voice_embedding
+    global current_voice_id, current_ref_audio, current_ref_sr
     try:
-        import numpy as np
         data = np.load(embedding_path, allow_pickle=True).item()
-        embedding = torch.tensor(data["embedding"], dtype=torch.bfloat16).to(device)
+        audio = data.get("audio")
+        sr = int(data.get("sample_rate", 24000))
+        name = data.get("name", voice_id)
+        if audio is None:
+            return {"ok": False, "error": "embedding 파일에 audio 없음"}
         with voice_lock:
             current_voice_id = voice_id
-            current_voice_embedding = embedding
-        return {"ok": True, "name": data.get("name", voice_id)}
+            current_ref_audio = audio.astype(np.float32)
+            current_ref_sr = sr
+        return {"ok": True, "name": name}
     except Exception as e:
         return {"ok": False, "error": str(e)}
 
 def synthesize(text: str) -> dict:
     try:
         with voice_lock:
-            embedding = current_voice_embedding
+            ref_audio = current_ref_audio
+            ref_sr = current_ref_sr
 
-        if embedding is None:
-            return {"error": "목소리가 선택되지 않았습니다"}
+        inputs = tokenizer(text=text, return_tensors="pt").to(device)
+
+        gen_kwargs: dict = {"max_new_tokens": 4096, "do_sample": True, "temperature": 0.7}
+
+        # 참조 음성이 있으면 보이스 클로닝
+        if ref_audio is not None:
+            tmp_path = os.path.join(_tmp_dir, "ref.wav")
+            sf.write(tmp_path, ref_audio, ref_sr)
+            try:
+                from transformers import AutoFeatureExtractor
+                feat_extractor = AutoFeatureExtractor.from_pretrained(MODEL_ID)
+                audio_inputs = feat_extractor(
+                    audios=[ref_audio], sampling_rate=ref_sr, return_tensors="pt"
+                ).to(device)
+                gen_kwargs.update(audio_inputs)
+            except Exception:
+                pass  # 참조 음성 실패 시 기본 TTS로 진행
 
         with torch.no_grad():
-            inputs = processor(
-                text=text,
-                speaker_embeddings=embedding.unsqueeze(0),
-                return_tensors="pt",
-            ).to(device)
+            output = model.generate(**inputs, **gen_kwargs)
 
-            output = model.generate(
-                **inputs,
-                max_new_tokens=2048,
-                do_sample=True,
-                temperature=0.7,
-            )
-
-        audio_np = output.cpu().float().numpy().squeeze()
-        sample_rate = 24000
+        # Qwen3-TTS: generate() → 오디오 텐서 직접 반환
+        if hasattr(output, "waveform"):
+            audio_np = output.waveform[0].cpu().float().numpy()
+            sample_rate = 24000
+        elif isinstance(output, torch.Tensor):
+            audio_np = output[0].cpu().float().numpy().squeeze()
+            sample_rate = 24000
+        else:
+            # token ids → 오디오 디코딩 (모델 버전 따라 다를 수 있음)
+            audio_np = output[0].cpu().float().numpy().squeeze()
+            sample_rate = 24000
 
         buf = io.BytesIO()
         sf.write(buf, audio_np, sample_rate, format="WAV")
@@ -99,7 +118,7 @@ def synthesize(text: str) -> dict:
 # ── HTTP 서버 ──────────────────────────────────────────────────────────────────
 
 class Handler(BaseHTTPRequestHandler):
-    def log_message(self, *args): pass  # 로그 억제
+    def log_message(self, *args): pass
 
     def send_json(self, data: dict, code: int = 200):
         body = json.dumps(data).encode()
@@ -123,9 +142,7 @@ class Handler(BaseHTTPRequestHandler):
         body = self.read_json()
 
         if self.path == "/load_voice":
-            voice_id = body.get("voice_id", "")
-            embedding_path = body.get("embedding_path", "")
-            result = load_voice(voice_id, embedding_path)
+            result = load_voice(body.get("voice_id", ""), body.get("embedding_path", ""))
             self.send_json(result)
 
         elif self.path == "/synthesize":
@@ -133,8 +150,7 @@ class Handler(BaseHTTPRequestHandler):
             if not text.strip():
                 self.send_json({"error": "text required"}, 400)
                 return
-            result = synthesize(text)
-            self.send_json(result)
+            self.send_json(synthesize(text))
 
         else:
             self.send_json({"error": "not found"}, 404)

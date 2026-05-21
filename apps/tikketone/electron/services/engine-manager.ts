@@ -115,14 +115,14 @@ export class EngineManager {
     });
   }
 
-  async loadVoice(voiceId: string): Promise<{ ok: boolean; error?: string }> {
+  async loadVoice(voiceId: string, embeddingPath: string): Promise<{ ok: boolean; error?: string }> {
     if (this.status !== "ready") return { ok: false, error: "엔진이 준비되지 않음" };
 
     try {
       const res = await fetch(`http://127.0.0.1:${this.enginePort}/load_voice`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ voice_id: voiceId }),
+        body: JSON.stringify({ voice_id: voiceId, embedding_path: embeddingPath }),
       });
       const data = await res.json() as { ok: boolean; error?: string; name?: string };
       if (data.ok) {

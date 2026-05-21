@@ -119,7 +119,9 @@ export function registerIpcHandlers(engineManager: EngineManager): void {
   // ── 보이스 ──────────────────────────────────────────────────────────────────
   ipcMain.handle("tt:voice:list", () => voiceStore.list());
   ipcMain.handle("tt:voice:select", (_e, voiceId: string) => {
-    return engineManager.loadVoice(voiceId);
+    const entry = voiceStore.list().find((v) => v.id === voiceId);
+    if (!entry) return { ok: false, error: "보이스를 찾을 수 없음" };
+    return engineManager.loadVoice(voiceId, entry.embeddingPath);
   });
   ipcMain.handle("tt:voice:delete", (_e, voiceId: string) => {
     return voiceStore.delete(voiceId);
