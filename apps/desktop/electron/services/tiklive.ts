@@ -115,7 +115,7 @@ class TikLiveService {
       websocketHeaders: {
         "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) TikTokLIVEStudio/1.27.0 Chrome/136.0.7103.59 Electron/36.4.0-alpha.17 TTElectron/36.4.0-alpha.17 Safari/537.36",
       },
-      ...(sessionId ? { sessionId } : {}),
+      ...(sessionId ? { sessionId, ttTargetIdc: "useast1a" } : {}),
     } as Parameters<typeof WebcastPushConnection>[1]);
 
     for (const eventType of LIVE_EVENTS) {
