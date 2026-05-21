@@ -1,0 +1,51 @@
+name: Release Tikketone
+
+on:
+  push:
+    tags:
+      - 'tikketone-v*'
+
+jobs:
+  build-win:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v3
+        with:
+          version: 10
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+        env:
+          npm_config_virtual_store_dir: C:\pnpm-vstore\tikke
+
+      - name: Build Tikketone
+        run: pnpm --filter @tikke/tikketone dist:win
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+
+      - name: Upload installer
+        uses: softprops/action-gh-release@v2
+        with:
+          files: apps/tikketone/dist/*.exe
+          tag_name: ${{ github.ref_name }}
+          name: Tikketone ${{ github.ref_name }}
+          body: |
+            ## Tikketone ${{ github.ref_name }}
+
+            ### 설치 요구사항
+            - Windows 10/11 (64-bit)
+            - NVIDIA GPU (CUDA 지원)
+            - Python 3.12 (python.org에서 설치)
+            - 설치 후 앱 내 설정에서 모델 다운로드 필요 (~1.5GB)
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
