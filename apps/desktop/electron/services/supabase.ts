@@ -27,7 +27,7 @@ export function getSupabaseClient(): SupabaseClient {
   return client;
 }
 
-const CALLBACK_PORT = 18183;
+const CALLBACK_PORT = 18186; // 18183은 Tikketone TTS 브릿지 서버 포트로 사용 중
 export const LOCAL_CALLBACK_URL = `http://localhost:${CALLBACK_PORT}/auth/callback`;
 
 const SUCCESS_HTML = `<!DOCTYPE html>
