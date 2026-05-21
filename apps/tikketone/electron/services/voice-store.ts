@@ -127,6 +127,66 @@ export class VoiceStore {
     });
   }
 
+  /**
+   * 녹음된 WAV 버퍼를 받아 보이스 추가
+   * wavBytes: PCM WAV ArrayBuffer
+   * saveFormat: 'wav' | 'mp3' (mp3 선택 시 pydub로 변환해 audio/ 폴더에도 저장)
+   */
+  async addFromBuffer(
+    wavBytes: Uint8Array,
+    name: string,
+    transcript: string,
+    saveFormat: "wav" | "mp3",
+  ): Promise<{ ok: boolean; error?: string; voiceId?: string; audioPath?: string }> {
+    const voiceId = `voice_${randomBytes(4).toString("hex")}`;
+    const audioDir = join(this.dir, "audio");
+    if (!existsSync(audioDir)) mkdirSync(audioDir, { recursive: true });
+
+    const wavPath = join(audioDir, `${voiceId}.wav`);
+    writeFileSync(wavPath, Buffer.from(wavBytes));
+
+    // MP3 선택 시 변환
+    let savedAudioPath = wavPath;
+    if (saveFormat === "mp3") {
+      const mp3Path = join(audioDir, `${voiceId}.mp3`);
+      const convResult = await this.convertWavToMp3(wavPath, mp3Path);
+      if (convResult.ok) {
+        savedAudioPath = mp3Path;
+        rmSync(wavPath, { force: true });
+      }
+    }
+
+    // extract_embedding.py 호출 (저장된 파일 사용)
+    const addResult = await this.addFromAudio(savedAudioPath, name, transcript);
+    if (!addResult.ok) {
+      return { ok: false, error: addResult.error };
+    }
+    return { ok: true, voiceId: addResult.voiceId, audioPath: savedAudioPath };
+  }
+
+  private async convertWavToMp3(wavPath: string, mp3Path: string): Promise<{ ok: boolean; error?: string }> {
+    return new Promise((resolve) => {
+      const script = `
+import sys
+try:
+    from pydub import AudioSegment
+    seg = AudioSegment.from_wav(r"${wavPath.replace(/\\/g, "\\\\")}")
+    seg.export(r"${mp3Path.replace(/\\/g, "\\\\")}", format="mp3", bitrate="192k")
+    print("OK")
+except Exception as e:
+    print(f"ERR: {e}", file=sys.stderr)
+    sys.exit(1)
+`;
+      const proc = spawn("py", ["-c", script], { stdio: ["pipe", "pipe", "pipe"] });
+      let stderr = "";
+      proc.stderr?.on("data", (d: Buffer) => { stderr += d.toString(); });
+      proc.on("exit", (code) => {
+        resolve(code === 0 ? { ok: true } : { ok: false, error: stderr });
+      });
+      setTimeout(() => { proc.kill(); resolve({ ok: false, error: "변환 타임아웃" }); }, 60000);
+    });
+  }
+
   async download(voiceId: string, url: string): Promise<{ ok: boolean; error?: string }> {
     try {
       const res = await fetch(url);

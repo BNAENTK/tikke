@@ -32,6 +32,7 @@ contextBridge.exposeInMainWorld("tikketone", {
     delete: (voiceId: string) => ipcRenderer.invoke("tt:voice:delete", voiceId),
     download: (voiceId: string, url: string) => ipcRenderer.invoke("tt:voice:download", voiceId, url),
     addLocal: (audioPath: string, name: string, transcript: string) => ipcRenderer.invoke("tt:voice:addLocal", audioPath, name, transcript),
+    addFromBuffer: (wavBytes: Uint8Array, name: string, transcript: string, saveFormat: "wav" | "mp3") => ipcRenderer.invoke("tt:voice:addFromBuffer", wavBytes, name, transcript, saveFormat),
   },
   tts: {
     synthesize: (text: string, voiceId?: string) => ipcRenderer.invoke("tt:tts:synthesize", text, voiceId),
