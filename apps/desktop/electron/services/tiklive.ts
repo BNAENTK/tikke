@@ -169,6 +169,11 @@ class TikLiveService {
         console.warn("[tiklive] polling error (무시):", info);
         return;
       }
+      // fallback 메시지는 정보성 — 다음 소스로 자동 전환됨
+      if (info.includes("falling back to") || info.includes("falling back")) {
+        console.warn("[tiklive] fallback (무시):", info);
+        return;
+      }
       console.error("[tiklive] error event:", info, err);
       this.setStatus("error", info);
     });
