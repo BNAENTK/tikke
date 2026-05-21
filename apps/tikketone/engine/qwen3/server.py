@@ -15,6 +15,7 @@ from threading import Lock
 parser = argparse.ArgumentParser()
 parser.add_argument("--port", type=int, default=18184)
 parser.add_argument("--engine", type=str, default="qwen3")
+parser.add_argument("--model-dir", type=str, default="C:/models/qwen3-tts")
 args = parser.parse_args()
 
 print("[Qwen3-TTS] GPU 확인 중...", flush=True)
@@ -28,7 +29,7 @@ print("[Qwen3-TTS] 모델 로딩 중...", flush=True)
 
 try:
     from transformers import Qwen3TtsForConditionalGeneration, AutoTokenizer
-    MODEL_ID = "Qwen/Qwen3-TTS-0.6B"
+    MODEL_ID = args.model_dir
     tokenizer = AutoTokenizer.from_pretrained(MODEL_ID)
     model = Qwen3TtsForConditionalGeneration.from_pretrained(
         MODEL_ID,

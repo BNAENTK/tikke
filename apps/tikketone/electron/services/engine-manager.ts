@@ -81,8 +81,9 @@ export class EngineManager {
 
   private async startPythonProcess(scriptPath: string, engine: EngineType): Promise<void> {
     return new Promise((resolve, reject) => {
-      const pythonCmd = process.platform === "win32" ? "python" : "python3";
-      this.process = spawn(pythonCmd, [scriptPath, "--port", String(this.enginePort), "--engine", engine], {
+      const pythonCmd = process.platform === "win32" ? "py" : "python3";
+      const modelDir = engine === "fish" ? "C:/models/fish-speech-1.5" : "C:/models/qwen3-tts";
+      this.process = spawn(pythonCmd, [scriptPath, "--port", String(this.enginePort), "--engine", engine, "--model-dir", modelDir], {
         stdio: ["pipe", "pipe", "pipe"],
       });
 
