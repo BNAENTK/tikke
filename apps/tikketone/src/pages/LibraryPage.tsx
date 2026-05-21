@@ -152,7 +152,7 @@ export function LibraryPage(): React.ReactElement {
         </div>
         <div style={{ display: "flex", gap: 8 }}>
           <button
-            onClick={() => window.open("https://tikke.kr/voice-clone", "_blank")}
+            onClick={() => (window as unknown as { tikketone?: { app?: { openExternal?: (url: string) => void } } }).tikketone?.app?.openExternal?.("https://tikke.kr/voice-clone")}
             style={{ padding: "8px 16px", borderRadius: 8, background: "linear-gradient(135deg, #a855f7, #ec4899)", color: "#fff", fontSize: 12, fontWeight: 700 }}
           >
             + 보이스 클로닝

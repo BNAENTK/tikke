@@ -18,6 +18,7 @@ contextBridge.exposeInMainWorld("tikketone", {
     close: () => ipcRenderer.invoke("tt:app:close"),
     minimize: () => ipcRenderer.invoke("tt:app:minimize"),
     maximize: () => ipcRenderer.invoke("tt:app:maximize"),
+    openExternal: (url: string) => ipcRenderer.invoke("tt:app:openExternal", url),
   },
   engine: {
     status: () => ipcRenderer.invoke("tt:engine:status"),

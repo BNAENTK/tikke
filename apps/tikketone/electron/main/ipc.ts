@@ -1,5 +1,5 @@
 // IPC 핸들러 — 렌더러 ↔ 메인 통신
-import { ipcMain, app, BrowserWindow } from "electron";
+import { ipcMain, app, BrowserWindow, shell } from "electron";
 import { EngineManager } from "../services/engine-manager";
 import { VoiceStore } from "../services/voice-store";
 import { setCloudUser, startCloudSync } from "../services/cloud-sync";
@@ -13,6 +13,7 @@ export function registerIpcHandlers(engineManager: EngineManager): void {
   // ── 앱 ──────────────────────────────────────────────────────────────────────
   ipcMain.handle("tt:app:version", () => app.getVersion());
   ipcMain.handle("tt:app:close", () => app.quit());
+  ipcMain.handle("tt:app:openExternal", (_e, url: string) => shell.openExternal(url));
   ipcMain.handle("tt:app:minimize", (e) => {
     const win = require("electron").BrowserWindow.fromWebContents(e.sender);
     win?.minimize();
