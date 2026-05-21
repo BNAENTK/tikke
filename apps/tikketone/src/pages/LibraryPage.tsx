@@ -152,7 +152,12 @@ export function LibraryPage(): React.ReactElement {
         </div>
         <div style={{ display: "flex", gap: 8 }}>
           <button
-            onClick={() => (window as unknown as { tikketone?: { app?: { openPopup?: (url: string) => void } } }).tikketone?.app?.openPopup?.("https://tikke.kr/voice-clone")}
+            onClick={() => {
+              const sbUrl = "https://ihdubmvdpggiecnmhpsu.supabase.co";
+              const redirectTo = encodeURIComponent("https://tikke.kr/voice-clone");
+              const oauthUrl = `${sbUrl}/auth/v1/authorize?provider=google&redirect_to=${redirectTo}`;
+              (window as unknown as { tikketone?: { app?: { openPopup?: (url: string) => void } } }).tikketone?.app?.openPopup?.(oauthUrl);
+            }}
             style={{ padding: "8px 16px", borderRadius: 8, background: "linear-gradient(135deg, #a855f7, #ec4899)", color: "#fff", fontSize: 12, fontWeight: 700 }}
           >
             + 보이스 클로닝
