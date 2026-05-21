@@ -12,6 +12,14 @@ interface CloudVoice {
 
 type TikketoneWindow = {
   tikketone?: {
+    app?: {
+      openExternal?: (url: string) => void;
+      openPopup?: (url: string) => void;
+    };
+    auth?: {
+      signIn?: () => Promise<{ user?: { id: string; email: string } } | null>;
+      getUser?: () => Promise<{ id: string; email: string } | null>;
+    };
     voice: {
       list: () => Promise<VoiceEntry[]>;
       select: (id: string) => Promise<{ ok: boolean; error?: string }>;
@@ -152,11 +160,17 @@ export function LibraryPage(): React.ReactElement {
         </div>
         <div style={{ display: "flex", gap: 8 }}>
           <button
-            onClick={() => {
-              const sbUrl = "https://ihdubmvdpggiecnmhpsu.supabase.co";
-              const redirectTo = encodeURIComponent("https://tikke.kr/voice-clone");
-              const oauthUrl = `${sbUrl}/auth/v1/authorize?provider=google&redirect_to=${redirectTo}`;
-              (window as unknown as { tikketone?: { app?: { openPopup?: (url: string) => void } } }).tikketone?.app?.openPopup?.(oauthUrl);
+            onClick={async () => {
+              const tt = (window as unknown as TikketoneWindow).tikketone;
+              if (!tt) return;
+              // 로그인 안 돼있으면 먼저 Google 로그인 (PKCE 팝업)
+              const user = await tt.auth?.getUser?.();
+              if (!user) {
+                const result = await tt.auth?.signIn?.();
+                if (!result?.user) return;
+              }
+              // 로그인 완료 → 시스템 브라우저로 voice-clone 오픈
+              tt.app?.openExternal?.("https://tikke.kr/voice-clone");
             }}
             style={{ padding: "8px 16px", borderRadius: 8, background: "linear-gradient(135deg, #a855f7, #ec4899)", color: "#fff", fontSize: 12, fontWeight: 700 }}
           >
