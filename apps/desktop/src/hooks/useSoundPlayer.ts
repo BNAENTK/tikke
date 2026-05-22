@@ -22,9 +22,6 @@ type TikkeWindow = {
   };
 };
 
-// 최대 동시 재생 수 — 오디오 과부하 방지 상한선
-const MAX_CONCURRENT = 20;
-
 export function useSoundPlayer(): void {
   const addActiveSound = useSoundStore((s) => s.addActiveSound);
   const removeActiveSound = useSoundStore((s) => s.removeActiveSound);
@@ -32,10 +29,26 @@ export function useSoundPlayer(): void {
   const activeSounds = useRef<Map<string, { stop: () => void }>>(new Map());
   const audioCtxRef = useRef<AudioContext | null>(null);
   const bufferCache = useRef<Map<string, AudioBuffer>>(new Map());
+  const queue = useRef<SoundPlayPayload[]>([]);
+  const isPlaying = useRef(false);
+  // simultaneous: true = 동시재생, false = 순서대로
+  // maxQueue: 동시재생 시 최대 동시 수 / 순서재생 시 최대 대기열 수
+  const cfgRef = useRef({ simultaneous: true, maxQueue: 10 });
 
   useEffect(() => {
     const tikke = (window as unknown as TikkeWindow).tikke;
     if (!tikke?.sound) return;
+
+    void (async () => {
+      try {
+        const [sim, mq] = await Promise.all([
+          tikke.settings?.get("soundSimultaneous"),
+          tikke.settings?.get("soundMaxQueue"),
+        ]);
+        cfgRef.current.simultaneous = sim !== false;
+        cfgRef.current.maxQueue = typeof mq === "number" ? Math.max(1, Math.min(1000, mq)) : 10;
+      } catch {}
+    })();
 
     function getCtx(): AudioContext {
       if (!audioCtxRef.current || audioCtxRef.current.state === "closed") {
@@ -51,6 +64,11 @@ export function useSoundPlayer(): void {
       function cleanup() {
         activeSounds.current.delete(instanceId);
         removeActiveSound(instanceId);
+        if (!cfgRef.current.simultaneous) {
+          isPlaying.current = false;
+          const next = queue.current.shift();
+          if (next) { isPlaying.current = true; void playOne(next); }
+        }
       }
 
       activeSounds.current.set(instanceId, { stop: cleanup });
@@ -82,7 +100,6 @@ export function useSoundPlayer(): void {
       }
     }
 
-    // 사운드 규칙 미리 프리로드 (첫 재생 딜레이 제거)
     void (async () => {
       try {
         const rules = await tikke.settings?.get("soundRules");
@@ -103,13 +120,25 @@ export function useSoundPlayer(): void {
       } catch {}
     })();
 
-    // 모든 소리를 즉시 동시 재생 — 큐/순서 없음
     const unsubPlay = tikke.sound.onPlay((payload) => {
-      if (activeSounds.current.size >= MAX_CONCURRENT) return;
-      void playOne(payload);
+      const { simultaneous, maxQueue } = cfgRef.current;
+      if (simultaneous) {
+        if (activeSounds.current.size >= maxQueue) return;
+        void playOne(payload);
+      } else {
+        if (!isPlaying.current) {
+          isPlaying.current = true;
+          void playOne(payload);
+        } else {
+          if (queue.current.length >= maxQueue) return;
+          queue.current.push(payload);
+        }
+      }
     });
 
     const unsubStop = tikke.sound.onStopAll(() => {
+      queue.current = [];
+      isPlaying.current = false;
       for (const s of activeSounds.current.values()) {
         try { s.stop(); } catch {}
       }
