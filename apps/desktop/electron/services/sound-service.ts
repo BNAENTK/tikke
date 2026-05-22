@@ -115,11 +115,6 @@ class SoundService {
   }
 
   handleEvent(event: TikkeEvent): void {
-    // streak 중간 이벤트 skip (isStreakEnd === false → 아직 streak 진행 중)
-    if (event.type === "gift") {
-      const g = event as unknown as { isStreakEnd?: boolean };
-      if (g.isStreakEnd === false) return;
-    }
     // 이모티콘 중복 방지
     if (event.type === "emote") {
       const dedupMs = getSetting("soundEmoteDedupeMs") ?? 300;
