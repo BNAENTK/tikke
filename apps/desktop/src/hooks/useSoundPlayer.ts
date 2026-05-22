@@ -72,7 +72,12 @@ export function useSoundPlayer(): void {
       function cleanup() {
         activeSounds.current.delete(instanceId);
         removeActiveSound(instanceId);
-        if (!cfgRef.current.simultaneous) {
+        if (cfgRef.current.simultaneous) {
+          // 동시재생 모드: 슬롯 빌 때 큐에서 꺼내 재생
+          const next = queue.current.shift();
+          if (next) void playOne(next);
+        } else {
+          // 순서재생 모드
           isPlaying.current = false;
           const next = queue.current.shift();
           if (next) { isPlaying.current = true; void playOne(next); }
@@ -131,14 +136,18 @@ export function useSoundPlayer(): void {
     const unsubPlay = tikke.sound.onPlay((payload) => {
       const { simultaneous, maxQueue } = cfgRef.current;
       if (simultaneous) {
-        if (activeSounds.current.size >= maxQueue) return;
-        void playOne(payload);
+        if (activeSounds.current.size < maxQueue) {
+          // 동시 슬롯 여유 있음 → 즉시 재생
+          void playOne(payload);
+        } else {
+          // 동시 슬롯 초과 → 큐에 쌓아서 슬롯 빌 때 재생
+          queue.current.push(payload);
+        }
       } else {
         if (!isPlaying.current) {
           isPlaying.current = true;
           void playOne(payload);
         } else {
-          if (queue.current.length >= maxQueue) return;
           queue.current.push(payload);
         }
       }
