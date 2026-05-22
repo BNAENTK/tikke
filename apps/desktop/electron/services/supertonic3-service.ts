@@ -27,6 +27,18 @@ function findPython(): Promise<string> {
   });
 }
 
+// supertonic CLI 실행 파일 경로 탐색
+async function findSupertonicExe(): Promise<string | null> {
+  const py = await findPython();
+  return new Promise((resolve) => {
+    execFile(py, ["-c", "import shutil, sys; p=shutil.which('supertonic'); print(p or '')"], (err, stdout) => {
+      if (err) { resolve(null); return; }
+      const p = stdout.trim();
+      resolve(p || null);
+    });
+  });
+}
+
 export async function checkInstalled(): Promise<boolean> {
   const py = await findPython();
   return new Promise((resolve) => {
@@ -77,14 +89,34 @@ export async function startServer(
   }
 
   _status = "starting";
+
+  // supertonic CLI 실행 파일 탐색 (python -m supertonic은 __main__ 미지원)
+  const exePath = await findSupertonicExe();
   const py = await findPython();
-  serverProcess = spawn(py, ["-m", "supertonic", "serve", "--host", HOST, "--port", String(PORT)], {
-    shell: false,
-    detached: false,
-  });
+
+  if (exePath) {
+    serverProcess = spawn(exePath, ["serve", "--host", HOST, "--port", String(PORT)], {
+      shell: false, detached: false,
+    });
+  } else {
+    // 폴백: python -c로 직접 임포트 실행
+    serverProcess = spawn(py, [
+      "-c",
+      `from supertonic.server import app; import uvicorn; uvicorn.run(app, host="${HOST}", port=${PORT})`,
+    ], { shell: false, detached: false });
+  }
 
   return new Promise((resolve) => {
     let started = false;
+    let stderr = "";
+
+    serverProcess!.stderr?.on("data", (d: Buffer) => {
+      stderr += d.toString();
+      onLog?.(d.toString());
+    });
+    serverProcess!.stdout?.on("data", (d: Buffer) => {
+      onLog?.(d.toString());
+    });
 
     const checkReady = async () => {
       // 첫 실행 시 모델 다운로드 가능 → 최대 10분 대기
@@ -114,7 +146,11 @@ export async function startServer(
     serverProcess!.on("close", (code) => {
       _status = "stopped";
       serverProcess = null;
-      if (!started) { started = true; resolve({ ok: false, error: `프로세스 종료 (code ${code})` }); }
+      if (!started) {
+        started = true;
+        const detail = stderr.trim().slice(-400);
+        resolve({ ok: false, error: `프로세스 종료 (code ${code})${detail ? `\n${detail}` : ""}` });
+      }
     });
 
     void checkReady();
