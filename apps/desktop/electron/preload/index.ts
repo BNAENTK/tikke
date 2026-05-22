@@ -127,6 +127,9 @@ contextBridge.exposeInMainWorld("tikke", {
   },
   savePng: (base64: string, defaultName: string): Promise<{ canceled: boolean; filePath?: string }> =>
     ipcRenderer.invoke("tikke:savePng", base64, defaultName),
+  image: {
+    openDialog: (): Promise<string | null> => ipcRenderer.invoke("tikke:image:openDialog"),
+  },
   sounds: {
     index: (lang: string, page: number): Promise<{ items?: unknown[]; error?: string }> =>
       ipcRenderer.invoke("tikke:sounds:index", lang, page),

@@ -367,6 +367,29 @@ export function registerIpcHandlers(
 
   ipcMain.handle("tikke:sound:newId", () => randomUUID());
 
+  // ── 로컬 이미지 선택 → base64 data URL 반환 ───────────────────────────────
+  ipcMain.handle("tikke:image:openDialog", async (e: IpcMainInvokeEvent) => {
+    const win = BrowserWindow.fromWebContents(e.sender);
+    const result = await dialog.showOpenDialog(win ?? BrowserWindow.getAllWindows()[0], {
+      title: "이미지 파일 선택",
+      filters: [
+        { name: "이미지", extensions: ["png", "jpg", "jpeg", "gif", "webp", "svg"] },
+        { name: "모든 파일", extensions: ["*"] },
+      ],
+      properties: ["openFile"],
+    });
+    if (result.canceled || !result.filePaths[0]) return null;
+    const filePath = result.filePaths[0];
+    const ext = (filePath.split(".").pop() ?? "png").toLowerCase();
+    const mimeMap: Record<string, string> = {
+      png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg",
+      gif: "image/gif", webp: "image/webp", svg: "image/svg+xml",
+    };
+    const mime = mimeMap[ext] ?? "image/png";
+    const data = readFileSync(filePath);
+    return `data:${mime};base64,${data.toString("base64")}`;
+  });
+
   // ── PNG 저장 ──────────────────────────────────────────────────────────────
   ipcMain.handle("tikke:savePng", async (e: IpcMainInvokeEvent, base64: unknown, defaultName: unknown) => {
     const win = BrowserWindow.fromWebContents(e.sender);

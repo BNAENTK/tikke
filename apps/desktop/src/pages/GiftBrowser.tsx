@@ -33,6 +33,9 @@ type TikkeWindow = {
     clipboard?: { write: (text: string) => Promise<void> };
     translate?: (text: string, source: string, target: string) => Promise<{ text?: string; error?: string }>;
     savePng?: (base64: string, defaultName: string) => Promise<{ canceled: boolean; filePath?: string }>;
+    image?: {
+      openDialog: () => Promise<string | null>;
+    };
     tikfinityGifts?: {
       fetch: () => Promise<{ gifts?: { id: number; name: string; diamondCount: number; imageUrl: string }[]; error?: string }>;
       startPolling: (intervalMs?: number) => Promise<{ ok: boolean }>;
@@ -1456,6 +1459,35 @@ function MenuBoardTab(): React.ReactElement {
               <span style={{ fontSize: 11, color: "var(--text-dim)", minWidth: 28 }}>
                 {Math.min(20, Math.round(editCell.fontWeight / 100) + Math.max(0, board.strokeWidth ?? 0))}
               </span>
+            </div>
+
+            {/* 로컬 이미지 */}
+            <div>
+              <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 6 }}>이미지</div>
+              <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
+                {editCell.giftImageUrl && (
+                  <img
+                    src={editCell.giftImageUrl}
+                    style={{ width: 40, height: 40, objectFit: "contain", borderRadius: 6, border: "1px solid var(--border)", background: "rgba(0,0,0,0.3)", flexShrink: 0 }}
+                  />
+                )}
+                <button
+                  onClick={async () => {
+                    const tikke = (window as unknown as TikkeWindow).tikke;
+                    const dataUrl = await tikke?.image?.openDialog?.();
+                    if (dataUrl) setEditCell((prev) => prev ? { ...prev, giftImageUrl: dataUrl } : prev);
+                  }}
+                  style={{ flex: 1, padding: "6px 10px", background: "rgba(167,139,250,0.1)", border: "1px solid rgba(167,139,250,0.3)", borderRadius: 6, color: "#A78BFA", cursor: "pointer", fontSize: 11, fontWeight: 700 }}>
+                  📁 {editCell.giftImageUrl ? "이미지 변경" : "로컬 이미지 선택"}
+                </button>
+                {editCell.giftImageUrl && (
+                  <button
+                    onClick={() => setEditCell((prev) => prev ? { ...prev, giftImageUrl: undefined } : prev)}
+                    style={{ padding: "6px 10px", background: "rgba(255,0,80,0.06)", border: "1px solid rgba(255,0,80,0.2)", borderRadius: 6, color: "var(--secondary)", cursor: "pointer", fontSize: 11 }}>
+                    제거
+                  </button>
+                )}
+              </div>
             </div>
 
             <div style={{ display: "flex", gap: 8, marginTop: 4 }}>
