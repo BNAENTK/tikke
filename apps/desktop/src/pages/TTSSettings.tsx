@@ -58,6 +58,9 @@ const CONFIG_KEY_MAP: Record<keyof TTSConfig, string> = {
   supertoneStyle: "ttsSupertoneStyle",
   supertoneModel: "ttsSupertoneModel",
   supertoneLanguage: "ttsSupertoneLanguage",
+  supertonic3Voice: "ttsSupertonic3Voice",
+  supertonic3Lang: "ttsSupertonic3Lang",
+  supertonic3Steps: "ttsSupertonic3Steps",
 };
 
 const TIKTOK_VOICES: { group: string; voices: { value: string; label: string }[] }[] = [
@@ -408,8 +411,146 @@ type TikkeWindowFull = {
       tiktokLogin: () => Promise<{ sessionId?: string; error?: string }>;
       supertoneLogin: () => Promise<{ token?: string; error?: string }>;
     };
+    supertonic3?: {
+      status: () => Promise<"stopped" | "starting" | "running" | "error">;
+      checkInstalled: () => Promise<boolean>;
+      install: () => Promise<{ ok: boolean; log: string }>;
+      start: () => Promise<{ ok: boolean; error?: string }>;
+      stop: () => Promise<{ ok: boolean }>;
+    };
   };
 };
+
+// ── Supertonic 3 Panel ────────────────────────────────────────────────────────
+
+const SUPERTONIC3_VOICES = ["M1","M2","M3","M4","M5","F1","F2","F3","F4","F5"];
+const SUPERTONIC3_LANGS = [
+  { code: "ko", label: "한국어" }, { code: "en", label: "English" },
+  { code: "ja", label: "日本語" }, { code: "zh", label: "中文" },
+  { code: "es", label: "Español" }, { code: "fr", label: "Français" },
+  { code: "de", label: "Deutsch" }, { code: "it", label: "Italiano" },
+  { code: "pt", label: "Português" }, { code: "ru", label: "Русский" },
+  { code: "na", label: "자동 감지" },
+];
+
+interface Supertonic3PanelProps {
+  config: TTSConfig;
+  update: <K extends keyof TTSConfig>(key: K, value: TTSConfig[K]) => Promise<void>;
+  inputStyle: React.CSSProperties;
+}
+
+function Supertonic3Panel({ config, update, inputStyle }: Supertonic3PanelProps): React.ReactElement {
+  const [serverStatus, setServerStatus] = React.useState<"stopped"|"starting"|"running"|"error">("stopped");
+  const [installed, setInstalled] = React.useState<boolean | null>(null);
+  const [installing, setInstalling] = React.useState(false);
+  const [installLog, setInstallLog] = React.useState("");
+  const [starting, setStarting] = React.useState(false);
+  const [errMsg, setErrMsg] = React.useState("");
+
+  const tikke = (window as unknown as TikkeWindowFull).tikke;
+
+  React.useEffect(() => {
+    void (async () => {
+      const st = await tikke?.supertonic3?.status?.();
+      if (st) setServerStatus(st);
+      const inst = await tikke?.supertonic3?.checkInstalled?.();
+      setInstalled(inst ?? false);
+    })();
+  }, []);
+
+  const statusColor = serverStatus === "running" ? "#00FFA3" : serverStatus === "starting" ? "#FFC857" : serverStatus === "error" ? "#FF2D87" : "#7A7A90";
+  const statusLabel = serverStatus === "running" ? "실행 중" : serverStatus === "starting" ? "시작 중..." : serverStatus === "error" ? "오류" : "정지";
+
+  async function handleInstall(): Promise<void> {
+    setInstalling(true); setInstallLog("설치 중...");
+    const res = await tikke?.supertonic3?.install?.();
+    setInstallLog(res?.log ?? "");
+    setInstalling(false);
+    if (res?.ok) setInstalled(true);
+  }
+
+  async function handleStart(): Promise<void> {
+    setStarting(true); setErrMsg(""); setServerStatus("starting");
+    const res = await tikke?.supertonic3?.start?.();
+    setStarting(false);
+    if (res?.ok) { setServerStatus("running"); }
+    else { setServerStatus("error"); setErrMsg(res?.error ?? "시작 실패"); }
+  }
+
+  async function handleStop(): Promise<void> {
+    await tikke?.supertonic3?.stop?.();
+    setServerStatus("stopped");
+  }
+
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+      {/* 서버 상태 */}
+      <div style={{ padding: "10px 14px", background: "rgba(255,255,255,0.03)", border: "1px solid var(--border)", borderRadius: 8, display: "flex", flexDirection: "column", gap: 8 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+          <span style={{ width: 8, height: 8, borderRadius: "50%", background: statusColor, boxShadow: serverStatus === "running" ? `0 0 8px ${statusColor}` : "none", display: "inline-block", flexShrink: 0 }} />
+          <span style={{ fontSize: 12, fontWeight: 700, flex: 1 }}>Supertonic 3 서버 — {statusLabel}</span>
+          {serverStatus !== "running" ? (
+            <button onClick={() => void handleStart()} disabled={starting || !installed}
+              style={{ padding: "4px 12px", fontSize: 11, fontWeight: 700, borderRadius: 5, cursor: (!starting && installed) ? "pointer" : "not-allowed", background: "rgba(0,255,163,0.1)", border: "1px solid rgba(0,255,163,0.3)", color: "#00FFA3" }}>
+              {starting ? "시작 중..." : "▶ 시작"}
+            </button>
+          ) : (
+            <button onClick={() => void handleStop()}
+              style={{ padding: "4px 12px", fontSize: 11, fontWeight: 700, borderRadius: 5, cursor: "pointer", background: "rgba(255,45,135,0.1)", border: "1px solid rgba(255,45,135,0.3)", color: "var(--secondary)" }}>
+              ■ 정지
+            </button>
+          )}
+        </div>
+        {errMsg && <div style={{ fontSize: 11, color: "var(--secondary)" }}>{errMsg}</div>}
+        <div style={{ fontSize: 11, color: "var(--text-dim)", lineHeight: 1.5 }}>
+          포트 7788 · 첫 시작 시 모델 다운로드 (~400MB, HuggingFace). 이후 로컬에서 완전 오프라인 동작.
+        </div>
+      </div>
+
+      {/* 미설치 안내 */}
+      {installed === false && (
+        <div style={{ padding: "10px 14px", background: "rgba(255,200,87,0.06)", border: "1px solid rgba(255,200,87,0.25)", borderRadius: 8, display: "flex", flexDirection: "column", gap: 8 }}>
+          <div style={{ fontSize: 12, color: "#FFC857", fontWeight: 700 }}>⚠ supertonic 미설치</div>
+          <div style={{ fontSize: 11, color: "var(--text-muted)" }}>
+            Python + pip 환경이 필요합니다. 아래 버튼으로 자동 설치하거나 터미널에서 직접 실행:<br />
+            <code style={{ background: "rgba(0,0,0,0.3)", padding: "1px 5px", borderRadius: 3 }}>pip install supertonic[serve]</code>
+          </div>
+          <button onClick={() => void handleInstall()} disabled={installing}
+            style={{ padding: "6px 14px", fontSize: 12, fontWeight: 700, borderRadius: 6, cursor: installing ? "not-allowed" : "pointer", background: "rgba(255,200,87,0.12)", border: "1px solid rgba(255,200,87,0.35)", color: "#FFC857", alignSelf: "flex-start" }}>
+            {installing ? "설치 중..." : "⬇ 자동 설치"}
+          </button>
+          {installLog && <pre style={{ fontSize: 10, color: "var(--text-dim)", whiteSpace: "pre-wrap", maxHeight: 100, overflowY: "auto", background: "rgba(0,0,0,0.3)", padding: 6, borderRadius: 4, margin: 0 }}>{installLog}</pre>}
+        </div>
+      )}
+
+      {/* 음성 설정 */}
+      <div style={{ display: "flex", gap: 10 }}>
+        <div style={{ flex: 1 }}>
+          <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>내장 음성</div>
+          <select value={config.supertonic3Voice ?? "M1"} onChange={(e) => void update("supertonic3Voice" as keyof TTSConfig, e.target.value as TTSConfig[keyof TTSConfig])} style={{ ...inputStyle, width: "100%" }}>
+            {SUPERTONIC3_VOICES.map(v => <option key={v} value={v}>{v.startsWith("M") ? `🎤 ${v} (남성)` : `🎙 ${v} (여성)`}</option>)}
+          </select>
+        </div>
+        <div style={{ flex: 1 }}>
+          <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>언어</div>
+          <select value={config.supertonic3Lang ?? "ko"} onChange={(e) => void update("supertonic3Lang" as keyof TTSConfig, e.target.value as TTSConfig[keyof TTSConfig])} style={{ ...inputStyle, width: "100%" }}>
+            {SUPERTONIC3_LANGS.map(l => <option key={l.code} value={l.code}>{l.label}</option>)}
+          </select>
+        </div>
+      </div>
+
+      {/* 품질 */}
+      <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+        <span style={{ fontSize: 11, color: "var(--text-muted)", minWidth: 60 }}>품질 (steps)</span>
+        <input type="range" min={5} max={12} step={1} value={config.supertonic3Steps ?? 8}
+          onChange={(e) => void update("supertonic3Steps" as keyof TTSConfig, Number(e.target.value) as TTSConfig[keyof TTSConfig])}
+          style={{ flex: 1, accentColor: "var(--primary)" }} />
+        <span style={{ fontSize: 11, color: "var(--text-dim)", minWidth: 24 }}>{config.supertonic3Steps ?? 8}</span>
+      </div>
+      <div style={{ fontSize: 11, color: "var(--text-dim)" }}>5 = 빠름/저품질 · 12 = 느림/고품질 (기본 8)</div>
+    </div>
+  );
+}
 
 // ── Supertone Panel ───────────────────────────────────────────────────────────
 
@@ -956,6 +1097,7 @@ export function TTSSettings(): React.ReactElement {
             <option value="tiktok">🎵 TikTok TTS (틱톡 + Edge Neural 음성)</option>
             <option value="supertone" disabled={!hasLockAccess}>🎙 감정 표현 AI 음성 🔒{!hasLockAccess ? " (VIP 전용)" : ""}</option>
             <option value="tikketone">🔮 Tikketone 🔒 (로컬 보이스 클로닝)</option>
+            <option value="supertonic3">⚡ Supertonic 3 (로컬 온디바이스 · 31개 언어)</option>
           </select>
         </div>
 
@@ -990,6 +1132,10 @@ export function TTSSettings(): React.ReactElement {
         {/* Supertone TTS */}
         {config.provider === "supertone" && (
           <SupertonePanel config={config} update={update} inputStyle={inputStyle} externalVoices={supertoneVoices} />
+        )}
+
+        {config.provider === "supertonic3" && (
+          <Supertonic3Panel config={config} update={update} inputStyle={inputStyle} />
         )}
 
       </div>

@@ -265,8 +265,23 @@ contextBridge.exposeInMainWorld("tikke", {
       supertoneStyle?: string;
       supertoneModel?: string;
       supertoneLanguage?: string;
+      supertonic3Voice?: string;
+      supertonic3Lang?: string;
+      supertonic3Steps?: number;
     }): Promise<{ audioBase64?: string; audioUrl?: string; useWebSpeech?: boolean; wsVoiceName?: string; rateApplied?: boolean; error?: string }> =>
       ipcRenderer.invoke("tikke:tts:synthesize", req),
+  },
+  supertonic3: {
+    status: (): Promise<"stopped" | "starting" | "running" | "error"> =>
+      ipcRenderer.invoke("tikke:supertonic3:status"),
+    checkInstalled: (): Promise<boolean> =>
+      ipcRenderer.invoke("tikke:supertonic3:checkInstalled"),
+    install: (): Promise<{ ok: boolean; log: string }> =>
+      ipcRenderer.invoke("tikke:supertonic3:install"),
+    start: (): Promise<{ ok: boolean; error?: string }> =>
+      ipcRenderer.invoke("tikke:supertonic3:start"),
+    stop: (): Promise<{ ok: boolean }> =>
+      ipcRenderer.invoke("tikke:supertonic3:stop"),
   },
   cloudOverlay: {
     getUrls: (): Promise<Record<string, string>> =>

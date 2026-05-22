@@ -1,6 +1,6 @@
 import { create } from "zustand";
 
-export type TTSProvider = "webspeech" | "tiktok" | "edge" | "supertone";
+export type TTSProvider = "webspeech" | "tiktok" | "edge" | "supertone" | "supertonic3";
 
 // MVP 사용자별 개별 TTS 설정
 export interface MvpUser {
@@ -51,6 +51,10 @@ export interface TTSConfig {
   supertoneStyle: string;
   supertoneModel: string;
   supertoneLanguage: string;
+  // Supertonic 3 로컬 TTS
+  supertonic3Voice: string;
+  supertonic3Lang: string;
+  supertonic3Steps: number;
   // Google Speech API v2
   googleSpeechV2Key: string;
   googleSpeechV2Lang: string;
@@ -109,6 +113,9 @@ export const TTS_CONFIG_DEFAULTS: TTSConfig = {
   supertoneStyle: "",
   supertoneModel: "sona_speech_1",
   supertoneLanguage: "ko",
+  supertonic3Voice: "M1",
+  supertonic3Lang: "ko",
+  supertonic3Steps: 8,
   googleSpeechV2Key: "",
   googleSpeechV2Lang: "ko-KR",
   googleSpeechV2Gender: "female",

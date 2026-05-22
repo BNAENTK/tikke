@@ -30,6 +30,9 @@ type TikkeWindow = {
         supertoneStyle?: string;
         supertoneModel?: string;
         supertoneLanguage?: string;
+        supertonic3Voice?: string;
+        supertonic3Lang?: string;
+        supertonic3Steps?: number;
       }) => Promise<{ audioBase64?: string; audioUrl?: string; useWebSpeech?: boolean; wsVoiceName?: string; rateApplied?: boolean; error?: string }>;
     };
   };
@@ -432,6 +435,9 @@ export function useTTSEngine(): void {
         supertoneStyle: String(all["ttsSupertoneStyle"] ?? ""),
         supertoneModel: String(all["ttsSupertoneModel"] ?? "sona_speech_1"),
         supertoneLanguage: String(all["ttsSupertoneLanguage"] ?? "ko"),
+        supertonic3Voice: String(all["ttsSupertonic3Voice"] ?? "M1"),
+        supertonic3Lang: String(all["ttsSupertonic3Lang"] ?? "ko"),
+        supertonic3Steps: Number(all["ttsSupertonic3Steps"] ?? 8),
         mvpUsers: (() => {
           try { return JSON.parse(String(all["ttsMvpUsers"] ?? "[]")) as import("../stores/ttsStore").MvpUser[]; }
           catch { return []; }
@@ -569,6 +575,9 @@ async function speakExternal(
     supertoneStyle: cfg.supertoneStyle,
     supertoneModel: cfg.supertoneModel,
     supertoneLanguage: cfg.supertoneLanguage,
+    supertonic3Voice: cfg.supertonic3Voice,
+    supertonic3Lang: cfg.supertonic3Lang,
+    supertonic3Steps: cfg.supertonic3Steps,
   }));
 
   // useWebSpeech: google_female 또는 webspeech:* — Web Speech API로 재생

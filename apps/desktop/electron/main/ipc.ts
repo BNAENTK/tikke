@@ -3,6 +3,7 @@ import { randomUUID, randomBytes, createHash } from "crypto";
 import WebSocket from "ws";
 import { readFileSync, existsSync } from "fs";
 import { checkForUpdates, downloadUpdate, installUpdate } from "../services/updater";
+import * as supertonic3 from "../services/supertonic3-service";
 import { sendTelegramMessage } from "../services/telegram";
 import { rconSendCommand } from "../services/minecraft";
 import { gtaPost } from "../services/gta-bridge";
@@ -712,6 +713,13 @@ export function registerIpcHandlers(
     return openTikTokLoginWindow(BrowserWindow.fromWebContents(e.sender));
   });
 
+  // ── Supertonic 3 로컬 TTS ─────────────────────────────────────────────────
+  ipcMain.handle("tikke:supertonic3:status", () => supertonic3.getStatus());
+  ipcMain.handle("tikke:supertonic3:checkInstalled", () => supertonic3.checkInstalled());
+  ipcMain.handle("tikke:supertonic3:install", () => supertonic3.installSupertonic());
+  ipcMain.handle("tikke:supertonic3:start", () => supertonic3.startServer());
+  ipcMain.handle("tikke:supertonic3:stop", () => { supertonic3.stopServer(); return { ok: true }; });
+
   ipcMain.handle("tikke:tts:supertoneLogin", async (e: IpcMainInvokeEvent) => {
     return openSupertoneLoginWindow(BrowserWindow.fromWebContents(e.sender));
   });
@@ -1136,6 +1144,9 @@ interface SynthesizeRequest {
   supertoneStyle?: string;
   supertoneModel?: string;
   supertoneLanguage?: string;
+  supertonic3Voice?: string;
+  supertonic3Lang?: string;
+  supertonic3Steps?: number;
 }
 
 // Tikketone 로컬 엔진 연동 (localhost:18183)
@@ -1180,6 +1191,13 @@ async function synthesizeExternalTTS(req: unknown): Promise<{ audioBase64?: stri
     if (r.provider === "edge") return await synthesizeEdge(r);
     if (r.provider === "google-speech-v2") return await synthesizeGoogleSpeechV2(r);
     if (r.provider === "tikketone") return await synthesizeTikketone(r.text);
+    if (r.provider === "supertonic3") return await supertonic3.synthesize({
+      text: r.text,
+      voice: r.supertonic3Voice,
+      lang: r.supertonic3Lang,
+      steps: r.supertonic3Steps,
+      speed: r.rate ?? 1.0,
+    });
     return { error: "Unknown provider" };
   } catch (e) {
     return { error: String(e) };
