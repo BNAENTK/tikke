@@ -2,7 +2,7 @@ import { app, BrowserWindow, shell, protocol, net } from "electron";
 import { join, resolve } from "path";
 import { readFileSync } from "fs";
 import { registerIpcHandlers } from "./ipc";
-import { restoreSession, isSupabaseConfigured } from "../services/supabase";
+import { restoreSession, isSupabaseConfigured, setupSessionPersistence } from "../services/supabase";
 import { saveSession, loadStoredTokens, clearSession } from "../services/session-store";
 import { initDb, closeDb, getDb } from "../services/db";
 import { tikLiveService } from "../services/tiklive";
@@ -220,6 +220,12 @@ app.whenReady().then(async () => {
   // synchronously on mount and receive the already-set session.
   let restoredSession: Session | null = null;
   if (isSupabaseConfigured()) {
+    // TOKEN_REFRESHED 시 새 토큰 자동 저장 (refresh token rotation 대응)
+    setupSessionPersistence(
+      (session) => saveSession(session),
+      () => clearSession(),
+    );
+
     const stored = loadStoredTokens();
     if (stored) {
       restoredSession = await restoreSession(stored.accessToken, stored.refreshToken);

@@ -1,7 +1,9 @@
 // Tikketone Google 로그인 — Tikke와 동일한 방식 (PKCE + 로컬 콜백 서버)
-import { BrowserWindow, session } from "electron";
+import { BrowserWindow, session, app } from "electron";
 import { createServer } from "http";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { join } from "path";
+import { readFileSync, writeFileSync, unlinkSync, existsSync } from "fs";
 
 const SB_URL = "https://ihdubmvdpggiecnmhpsu.supabase.co";
 const SB_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImloZHVibXZkcGdnaWVjbm1ocHN1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzcyOTcyNjUsImV4cCI6MjA5Mjg3MzI2NX0._ub-ddK3VMOgDGIfFZxhi4KFwikFWzImvWXNI3J_wcc";
@@ -17,10 +19,56 @@ export interface AuthUser {
 let _currentUser: AuthUser | null = null;
 let _supabase: SupabaseClient | null = null;
 
+function sessionFilePath(): string {
+  return join(app.getPath("userData"), "tikketone-session.json");
+}
+
+interface PersistedSession {
+  accessToken: string;
+  refreshToken: string;
+  userId: string;
+  email: string;
+}
+
+function saveSession(user: AuthUser, refreshToken: string): void {
+  try {
+    const data: PersistedSession = { accessToken: user.accessToken, refreshToken, userId: user.id, email: user.email };
+    writeFileSync(sessionFilePath(), JSON.stringify(data), "utf-8");
+  } catch {}
+}
+
+function loadSession(): PersistedSession | null {
+  try {
+    const p = sessionFilePath();
+    if (!existsSync(p)) return null;
+    return JSON.parse(readFileSync(p, "utf-8")) as PersistedSession;
+  } catch { return null; }
+}
+
+function deleteSession(): void {
+  try { unlinkSync(sessionFilePath()); } catch {}
+}
+
 function getSupabase(): SupabaseClient {
   if (!_supabase) {
     _supabase = createClient(SB_URL, SB_KEY, {
       auth: { flowType: "pkce", autoRefreshToken: true, persistSession: false, detectSessionInUrl: false },
+    });
+    // TOKEN_REFRESHED 시 새 토큰 저장 (refresh token rotation 대응)
+    _supabase.auth.onAuthStateChange((event, session) => {
+      if (event === "TOKEN_REFRESHED" && session) {
+        const user: AuthUser = {
+          id: session.user.id,
+          email: session.user.email ?? "",
+          accessToken: session.access_token,
+        };
+        _currentUser = user;
+        saveSession(user, session.refresh_token);
+      }
+      if (event === "SIGNED_OUT") {
+        _currentUser = null;
+        deleteSession();
+      }
     });
   }
   return _supabase;
@@ -159,6 +207,7 @@ export async function signInWithGoogle(): Promise<{ user?: AuthUser; error?: str
       accessToken: sessionData.session.access_token,
     };
     _currentUser = user;
+    saveSession(user, sessionData.session.refresh_token);
     return { user };
 
   } catch (err) {
@@ -169,6 +218,7 @@ export async function signInWithGoogle(): Promise<{ user?: AuthUser; error?: str
 export async function signOut(): Promise<void> {
   _currentUser = null;
   _supabase = null;
+  deleteSession();
   try {
     const ses = session.fromPartition("persist:tikketone-auth");
     await ses.clearStorageData({ storages: ["cookies", "localstorage"] });
@@ -176,5 +226,30 @@ export async function signOut(): Promise<void> {
 }
 
 export async function tryAutoLogin(): Promise<AuthUser | null> {
-  return null; // PKCE 방식은 자동 로그인 없음 — 매번 명시적 로그인 필요
+  const saved = loadSession();
+  if (!saved) return null;
+
+  try {
+    const supabase = getSupabase();
+    const { data, error } = await supabase.auth.setSession({
+      access_token: saved.accessToken,
+      refresh_token: saved.refreshToken,
+    });
+    if (error || !data.session) {
+      deleteSession();
+      return null;
+    }
+    const user: AuthUser = {
+      id: data.session.user.id,
+      email: data.session.user.email ?? saved.email,
+      accessToken: data.session.access_token,
+    };
+    _currentUser = user;
+    // 갱신된 토큰 재저장
+    saveSession(user, data.session.refresh_token);
+    return user;
+  } catch {
+    deleteSession();
+    return null;
+  }
 }

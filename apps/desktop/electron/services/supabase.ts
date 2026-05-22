@@ -27,6 +27,18 @@ export function getSupabaseClient(): SupabaseClient {
   return client;
 }
 
+// TOKEN_REFRESHED 이벤트 시 새 토큰을 자동 저장 — 순환 임포트 방지를 위해 콜백 방식
+export function setupSessionPersistence(
+  onRefresh: (session: Session) => void,
+  onSignOut: () => void,
+): void {
+  if (!isSupabaseConfigured()) return;
+  getSupabaseClient().auth.onAuthStateChange((event, session) => {
+    if (event === "TOKEN_REFRESHED" && session) onRefresh(session);
+    if (event === "SIGNED_OUT") onSignOut();
+  });
+}
+
 const CALLBACK_PORT = 18186; // 18183은 Tikketone TTS 브릿지 서버 포트로 사용 중
 export const LOCAL_CALLBACK_URL = `http://localhost:${CALLBACK_PORT}/auth/callback`;
 
