@@ -192,21 +192,7 @@ export function Sidebar({ current, onNavigate, hasUpdate }: SidebarProps): React
           gap: 10,
         }}
       >
-        <div
-          style={{
-            width: 28,
-            height: 28,
-            borderRadius: 7,
-            background: "radial-gradient(120% 80% at 0% 0%, rgba(0,229,255,0.25) 0%, transparent 60%), radial-gradient(120% 80% at 100% 100%, rgba(255,45,135,0.25) 0%, transparent 60%), #07070f",
-            position: "relative",
-            overflow: "hidden",
-            flexShrink: 0,
-            boxShadow: "0 0 0 1px rgba(255,255,255,0.08) inset, 0 4px 16px -6px rgba(0,229,255,0.5), 0 4px 16px -6px rgba(255,45,135,0.5)",
-          }}
-        >
-          <div style={{ position: "absolute", inset: 4, background: "linear-gradient(135deg, #00E5FF 0%, #7C3AED 50%, #FF2D87 100%)", clipPath: "polygon(50% 0%, 100% 50%, 50% 100%, 0% 50%)" }} />
-          <div style={{ position: "absolute", inset: 4, background: "linear-gradient(180deg, rgba(255,255,255,0.85) 0%, rgba(255,255,255,0.15) 38%, transparent 50%)", clipPath: "polygon(50% 0%, 100% 50%, 50% 100%, 0% 50%)", mixBlendMode: "overlay" }} />
-        </div>
+        <img src="logo.png" alt="Tikke" style={{ width: 28, height: 28, borderRadius: 7, flexShrink: 0, objectFit: "cover" }} />
         <span
           style={{
             fontSize: 16,
