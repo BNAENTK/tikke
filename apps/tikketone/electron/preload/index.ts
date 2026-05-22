@@ -23,7 +23,8 @@ contextBridge.exposeInMainWorld("tikketone", {
   },
   engine: {
     status: () => ipcRenderer.invoke("tt:engine:status"),
-    initialize: (type: "qwen3" | "fish") => ipcRenderer.invoke("tt:engine:initialize", type),
+    initialize: (type: "tikketone" | "fish") => ipcRenderer.invoke("tt:engine:initialize", type),
+    stop: () => ipcRenderer.invoke("tt:engine:stop"),
     getGpuInfo: () => ipcRenderer.invoke("tt:engine:getGpuInfo"),
   },
   voice: {
@@ -33,9 +34,10 @@ contextBridge.exposeInMainWorld("tikketone", {
     download: (voiceId: string, url: string) => ipcRenderer.invoke("tt:voice:download", voiceId, url),
     addLocal: (audioPath: string, name: string, transcript: string) => ipcRenderer.invoke("tt:voice:addLocal", audioPath, name, transcript),
     addFromBuffer: (wavBytes: Uint8Array, name: string, transcript: string, saveFormat: "wav" | "mp3") => ipcRenderer.invoke("tt:voice:addFromBuffer", wavBytes, name, transcript, saveFormat),
+    transcribe: (audioBytes: Uint8Array, format: "wav" | "webm") => ipcRenderer.invoke("tt:voice:transcribe", audioBytes, format),
   },
   tts: {
-    synthesize: (text: string, voiceId?: string) => ipcRenderer.invoke("tt:tts:synthesize", text, voiceId),
+    synthesize: (text: string, voiceId?: string, speed?: number) => ipcRenderer.invoke("tt:tts:synthesize", text, voiceId, speed),
   },
   settings: {
     get: (key: string) => ipcRenderer.invoke("tt:settings:get", key),
@@ -43,9 +45,9 @@ contextBridge.exposeInMainWorld("tikketone", {
   },
   model: {
     pythonStatus: () => ipcRenderer.invoke("tt:model:pythonStatus"),
-    info: (engine: "qwen3" | "fish") => ipcRenderer.invoke("tt:model:info", engine),
-    installPackages: (engine: "qwen3" | "fish") => ipcRenderer.invoke("tt:model:installPackages", engine),
-    download: (engine: "qwen3" | "fish") => ipcRenderer.invoke("tt:model:download", engine),
+    info: (engine: "tikketone" | "fish") => ipcRenderer.invoke("tt:model:info", engine),
+    installPackages: (engine: "tikketone" | "fish") => ipcRenderer.invoke("tt:model:installPackages", engine),
+    download: (engine: "tikketone" | "fish") => ipcRenderer.invoke("tt:model:download", engine),
     onInstallLog: (handler: (line: string) => void) => on("tt:model:installLog", handler as Handler),
     onDownloadProgress: (handler: (data: { pct: number; msg: string }) => void) => on("tt:model:downloadProgress", handler as Handler),
   },
@@ -53,6 +55,9 @@ contextBridge.exposeInMainWorld("tikketone", {
     signIn: () => ipcRenderer.invoke("tt:auth:signIn"),
     signOut: () => ipcRenderer.invoke("tt:auth:signOut"),
     getUser: () => ipcRenderer.invoke("tt:auth:getUser"),
+  },
+  server: {
+    status: () => ipcRenderer.invoke("tt:server:status"),
   },
   cloud: {
     login: (userId: string) => ipcRenderer.invoke("tt:cloud:login", userId),

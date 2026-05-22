@@ -1,5 +1,6 @@
-# Tikketone Qwen3-TTS Base 엔진 서버 — 보이스 클로닝 TTS
-import argparse, base64, io, json, os, sys, tempfile
+# Tikketone TTS 엔진 서버 — 보이스 클로닝 TTS
+import argparse, base64, io, json, os, sys, tempfile, time
+from socketserver import ThreadingMixIn
 import numpy as np
 import soundfile as sf
 import torch
@@ -8,13 +9,13 @@ from threading import Lock
 
 parser = argparse.ArgumentParser()
 parser.add_argument("--port", type=int, default=18184)
-parser.add_argument("--engine", type=str, default="qwen3")
-parser.add_argument("--model-dir", type=str, default="C:/models/qwen3-base")
+parser.add_argument("--engine", type=str, default="tikketone")
+parser.add_argument("--model-dir", type=str, default="C:/models/tikketone-base")
 args = parser.parse_args()
 
 MODEL_DIR = args.model_dir
 
-print(f"[Qwen3-TTS] 모델 로딩: {MODEL_DIR}", flush=True)
+print(f"[Tikketone-TTS] 모델 로딩: {MODEL_DIR}", flush=True)
 
 try:
     from qwen_tts import Qwen3TTSModel
@@ -24,7 +25,17 @@ try:
         device_map="cuda:0",
         dtype=torch.bfloat16,
     )
-    print("[Qwen3-TTS] 모델 로드 완료", flush=True)
+
+    # torch.compile — reduce-overhead 모드로 ~25% 속도 향상
+    # 첫 합성 시 컴파일 비용 발생, 이후 워밍업으로 해결
+    try:
+        if hasattr(tts, "model"):
+            tts.model = torch.compile(tts.model, mode="reduce-overhead")
+            print("[Tikketone-TTS] torch.compile 적용됨", flush=True)
+    except Exception as ce:
+        print(f"[Tikketone-TTS] torch.compile 스킵 ({ce})", flush=True)
+
+    print("[Tikketone-TTS] 모델 로드 완료", flush=True)
 
 except ImportError as e:
     print(f"[ERROR] qwen-tts 설치 필요: pip install qwen-tts — {e}", file=sys.stderr, flush=True)
@@ -54,7 +65,6 @@ def load_voice(voice_id: str, embedding_path: str) -> dict:
 
         audio = audio.astype(np.float32)
 
-        # VoiceClonePromptItem 생성 (메모리 캐시)
         ref_audio = (audio, sr)
         if transcript:
             items = tts.create_voice_clone_prompt(
@@ -78,7 +88,7 @@ def load_voice(voice_id: str, embedding_path: str) -> dict:
     except Exception as e:
         return {"ok": False, "error": str(e)}
 
-def synthesize(text: str, fmt: str = "wav") -> dict:
+def synthesize(text: str, fmt: str = "wav", speed: float = 1.0) -> dict:
     try:
         with voice_lock:
             prompt = current_voice_prompt
@@ -86,20 +96,38 @@ def synthesize(text: str, fmt: str = "wav") -> dict:
         if prompt is None:
             return {"error": "목소리가 선택되지 않았습니다. 보이스를 먼저 선택하세요."}
 
-        wavs, sample_rate = tts.generate_voice_clone(
-            text=text,
-            language="Auto",
-            voice_clone_prompt=prompt,
-        )
+        speed = max(0.5, min(2.0, float(speed)))
+
+        t0 = time.monotonic()
+
+        # speed 파라미터 — 지원 여부에 따라 자동 폴백
+        try:
+            wavs, sample_rate = tts.generate_voice_clone(
+                text=text,
+                language="Auto",
+                voice_clone_prompt=prompt,
+                speed=speed,
+            )
+        except TypeError:
+            # 구버전 qwen-tts: speed 미지원
+            wavs, sample_rate = tts.generate_voice_clone(
+                text=text,
+                language="Auto",
+                voice_clone_prompt=prompt,
+            )
+
+        elapsed = time.monotonic() - t0
 
         if not wavs:
             return {"error": "합성 실패: 오디오 생성되지 않음"}
 
         audio_np = wavs[0].astype(np.float32)
+        duration = len(audio_np) / sample_rate
+        rtf = elapsed / max(duration, 0.001)
+        print(f"[Tikketone-TTS] 합성 완료 — {duration:.2f}s 오디오, {elapsed:.2f}s 소요, RTF={rtf:.2f}", flush=True)
 
         buf = io.BytesIO()
         if fmt == "mp3":
-            # WAV → MP3 변환
             try:
                 from pydub import AudioSegment
                 wav_buf = io.BytesIO()
@@ -109,7 +137,6 @@ def synthesize(text: str, fmt: str = "wav") -> dict:
                 seg.export(buf, format="mp3", bitrate="192k")
                 mime = "audio/mpeg"
             except Exception:
-                # pydub/ffmpeg 없으면 WAV로 폴백
                 sf.write(buf, audio_np, sample_rate, format="WAV")
                 fmt = "wav"
                 mime = "audio/wav"
@@ -119,7 +146,6 @@ def synthesize(text: str, fmt: str = "wav") -> dict:
 
         buf.seek(0)
         audio_b64 = base64.b64encode(buf.read()).decode()
-        duration = len(audio_np) / sample_rate
 
         return {
             "audioBase64": audio_b64,
@@ -127,11 +153,26 @@ def synthesize(text: str, fmt: str = "wav") -> dict:
             "sampleRate": sample_rate,
             "format": fmt,
             "mimeType": mime,
+            "rtf": rtf,
         }
     except Exception as e:
         return {"error": str(e)}
 
-# ── HTTP 서버 ──────────────────────────────────────────────────────────────────
+def warmup() -> None:
+    """서버 시작 시 모델 워밍업 — 첫 요청 지연 제거."""
+    print("[Tikketone-TTS] 워밍업 중...", flush=True)
+    try:
+        # 보이스 없이는 합성 불가 → 더미 텍스트로 토크나이저/그래프만 예열
+        # generate_voice_clone은 prompt 필수라 내부 텍스트 인코더만 워밍업
+        if hasattr(tts, "tokenizer") and hasattr(tts, "model"):
+            dummy = tts.tokenizer("안녕", return_tensors="pt").to("cuda:0")
+            with torch.no_grad():
+                _ = tts.model(**dummy)
+        print("[Tikketone-TTS] 워밍업 완료", flush=True)
+    except Exception as e:
+        print(f"[Tikketone-TTS] 워밍업 스킵 ({e})", flush=True)
+
+# ── HTTP 서버 (멀티스레드) ─────────────────────────────────────────────────────
 
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, *args): pass
@@ -150,7 +191,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         if self.path == "/health":
-            self.send_json({"ok": True, "engine": "qwen3"})
+            self.send_json({"ok": True, "engine": "tikketone"})
         else:
             self.send_json({"error": "not found"}, 404)
 
@@ -164,12 +205,17 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_json({"error": "text required"}, 400)
                 return
             fmt = body.get("format", "wav").lower()
-            self.send_json(synthesize(text, fmt))
+            speed = body.get("speed", 1.0)
+            self.send_json(synthesize(text, fmt, speed))
         else:
             self.send_json({"error": "not found"}, 404)
 
+class ThreadedHTTPServer(ThreadingMixIn, HTTPServer):
+    daemon_threads = True
+
 # ── 시작 ───────────────────────────────────────────────────────────────────────
 
-server = HTTPServer(("127.0.0.1", args.port), Handler)
+warmup()
+server = ThreadedHTTPServer(("127.0.0.1", args.port), Handler)
 print(f"TIKKETONE_READY port={args.port}", flush=True)
 server.serve_forever()

@@ -4,14 +4,14 @@ import { join } from "path";
 import { existsSync, readFileSync, writeFileSync } from "fs";
 
 interface Settings {
-  engine: "qwen3" | "fish";
+  engine: "tikketone" | "fish";
   selectedVoiceId: string | null;
   volume: number;
   speed: number;
 }
 
 const DEFAULTS: Settings = {
-  engine: "qwen3",
+  engine: "tikketone",
   selectedVoiceId: null,
   volume: 1.0,
   speed: 1.0,

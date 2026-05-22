@@ -59,6 +59,51 @@ export function normalizeEvent(type: string, data: unknown): TikkeEvent | null {
     case "roomUser":
       return { ...base, type: "roomUser" };
 
+    case "emote":
+      return {
+        ...base,
+        type: "emote",
+        emoteId: raw.emoteId as string | undefined,
+        emoteImageUrl: raw.emoteImageUrl as string | undefined,
+      };
+
+    case "envelope":
+      return {
+        ...base,
+        type: "envelope",
+        coins: raw.coins as number | undefined,
+        canOpen: raw.canOpen as boolean | undefined,
+      };
+
+    case "questionNew":
+      return {
+        ...base,
+        type: "questionNew",
+        questionText: raw.questionText as string | undefined,
+      };
+
+    case "liveIntro":
+      return {
+        ...base,
+        type: "liveIntro",
+        description: raw.description as string | undefined,
+      };
+
+    case "linkMicBattle":
+      return {
+        ...base,
+        type: "linkMicBattle",
+        battleUsers: raw.battleUsers as { userId?: string; uniqueId?: string; nickname?: string }[] | undefined,
+      };
+
+    case "linkMicArmies":
+      return {
+        ...base,
+        type: "linkMicArmies",
+        battleStatus: raw.battleStatus as number | undefined,
+        battleArmies: raw.battleArmies as { hostUserId?: string; points?: number }[] | undefined,
+      };
+
     case "streamEnd":
       return { ...base, type: "streamEnd" };
 

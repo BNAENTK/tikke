@@ -1,4 +1,4 @@
-# Qwen3-TTS-0.6B 출력 타입 확인용 테스트 스크립트
+# Tikketone TTS 출력 타입 확인용 테스트 스크립트
 import torch
 import soundfile as sf
 import numpy as np
@@ -6,7 +6,7 @@ import numpy as np
 print("transformers 로드 중...", flush=True)
 from transformers import AutoModel, AutoTokenizer, AutoProcessor
 
-model_id = "C:/models/qwen3-tts"
+model_id = "C:/models/tikketone-tts"
 print("토크나이저 로드...", flush=True)
 try:
     tokenizer = AutoProcessor.from_pretrained(model_id, trust_remote_code=True)

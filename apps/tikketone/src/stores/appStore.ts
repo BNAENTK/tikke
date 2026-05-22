@@ -6,14 +6,14 @@ export type Page = "main";
 export interface VoiceEntry {
   id: string;
   name: string;
-  engine: "qwen3" | "fish";
+  engine: "tikketone" | "fish";
   createdAt: number;
   size: number;
 }
 
 export interface EngineStatus {
   status: "idle" | "loading" | "ready" | "error";
-  engine: "qwen3" | "fish" | null;
+  engine: "tikketone" | "fish" | null;
   voice: { id: string; name: string } | null;
 }
 

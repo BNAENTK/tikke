@@ -7,6 +7,11 @@ export type TikkeEventType =
   | "share"
   | "subscribe"
   | "emote"
+  | "envelope"
+  | "questionNew"
+  | "liveIntro"
+  | "linkMicBattle"
+  | "linkMicArmies"
   | "roomUser"
   | "streamEnd"
   | "command"
@@ -36,6 +41,7 @@ export interface GiftEvent extends TikkeEventBase {
   type: "gift";
   giftId?: number;
   giftName?: string;
+  giftPictureUrl?: string;
   repeatCount?: number;
   diamondCount?: number;
   isStreakEnd?: boolean;
@@ -63,6 +69,39 @@ export interface SubscribeEvent extends TikkeEventBase {
   type: "subscribe";
 }
 
+export interface EmoteEvent extends TikkeEventBase {
+  type: "emote";
+  emoteId?: string;
+  emoteImageUrl?: string;
+}
+
+export interface EnvelopeEvent extends TikkeEventBase {
+  type: "envelope";
+  coins?: number;
+  canOpen?: boolean;
+}
+
+export interface QuestionNewEvent extends TikkeEventBase {
+  type: "questionNew";
+  questionText?: string;
+}
+
+export interface LiveIntroEvent extends TikkeEventBase {
+  type: "liveIntro";
+  description?: string;
+}
+
+export interface LinkMicBattleEvent extends TikkeEventBase {
+  type: "linkMicBattle";
+  battleUsers?: { userId?: string; uniqueId?: string; nickname?: string }[];
+}
+
+export interface LinkMicArmiesEvent extends TikkeEventBase {
+  type: "linkMicArmies";
+  battleStatus?: number;
+  battleArmies?: { hostUserId?: string; points?: number }[];
+}
+
 export interface SystemEvent extends TikkeEventBase {
   type: "system";
   message: string;
@@ -76,5 +115,11 @@ export type TikkeEvent =
   | FollowEvent
   | ShareEvent
   | SubscribeEvent
+  | EmoteEvent
+  | EnvelopeEvent
+  | QuestionNewEvent
+  | LiveIntroEvent
+  | LinkMicBattleEvent
+  | LinkMicArmiesEvent
   | SystemEvent
   | TikkeEventBase;

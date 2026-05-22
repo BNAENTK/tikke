@@ -1,6 +1,7 @@
 // IPC 핸들러 — 렌더러 ↔ 메인 통신
 import { ipcMain, app, BrowserWindow, shell } from "electron";
 import { EngineManager } from "../services/engine-manager";
+import { TtsServer } from "../services/tts-server";
 import { VoiceStore } from "../services/voice-store";
 import { setCloudUser, startCloudSync } from "../services/cloud-sync";
 import { signInWithGoogle, signOut, getCurrentUser, tryAutoLogin } from "../services/auth";
@@ -8,7 +9,7 @@ import { checkPython, installPythonPackages, getModelInfo, downloadModel } from 
 
 const voiceStore = new VoiceStore();
 
-export function registerIpcHandlers(engineManager: EngineManager): void {
+export function registerIpcHandlers(engineManager: EngineManager, ttsServer: TtsServer): void {
 
   // ── 앱 ──────────────────────────────────────────────────────────────────────
   ipcMain.handle("tt:app:version", () => app.getVersion());
@@ -44,14 +45,14 @@ export function registerIpcHandlers(engineManager: EngineManager): void {
 
   // ── 모델/Python ──────────────────────────────────────────────────────────────
   ipcMain.handle("tt:model:pythonStatus", () => checkPython());
-  ipcMain.handle("tt:model:info", (_e, engine: "qwen3" | "fish") => getModelInfo(engine));
-  ipcMain.handle("tt:model:installPackages", (e, engine: "qwen3" | "fish") => {
+  ipcMain.handle("tt:model:info", (_e, engine: "tikketone" | "fish") => getModelInfo(engine));
+  ipcMain.handle("tt:model:installPackages", (e, engine: "tikketone" | "fish") => {
     const sender = e.sender;
     return installPythonPackages(engine, (line) => {
       sender.send("tt:model:installLog", line);
     });
   });
-  ipcMain.handle("tt:model:download", (e, engine: "qwen3" | "fish") => {
+  ipcMain.handle("tt:model:download", (e, engine: "tikketone" | "fish") => {
     const sender = e.sender;
     return downloadModel(engine, (pct, msg) => {
       sender.send("tt:model:downloadProgress", { pct, msg });
@@ -60,9 +61,10 @@ export function registerIpcHandlers(engineManager: EngineManager): void {
 
   // ── 엔진 ────────────────────────────────────────────────────────────────────
   ipcMain.handle("tt:engine:status", () => engineManager.getStatus());
-  ipcMain.handle("tt:engine:initialize", async (_e, engineType: "qwen3" | "fish") => {
+  ipcMain.handle("tt:engine:initialize", async (_e, engineType: "tikketone" | "fish") => {
     return engineManager.initialize(engineType);
   });
+  ipcMain.handle("tt:engine:stop", () => engineManager.stop());
   ipcMain.handle("tt:engine:getGpuInfo", () => engineManager.getGpuInfo());
 
   // ── 인증 ─────────────────────────────────────────────────────────────────────
@@ -135,11 +137,17 @@ export function registerIpcHandlers(engineManager: EngineManager): void {
   ipcMain.handle("tt:voice:addFromBuffer", async (_e, wavBytes: Uint8Array, name: string, transcript: string, saveFormat: "wav" | "mp3") => {
     return voiceStore.addFromBuffer(wavBytes, name, transcript, saveFormat);
   });
+  ipcMain.handle("tt:voice:transcribe", async (_e, audioBytes: Uint8Array, format: "wav" | "webm") => {
+    return voiceStore.transcribe(audioBytes, format);
+  });
 
   // ── 합성 ────────────────────────────────────────────────────────────────────
-  ipcMain.handle("tt:tts:synthesize", async (_e, text: string, voiceId?: string) => {
-    return engineManager.synthesize(text, voiceId);
+  ipcMain.handle("tt:tts:synthesize", async (_e, text: string, voiceId?: string, speed?: number) => {
+    return engineManager.synthesize(text, voiceId, speed);
   });
+
+  // ── 서버 상태 ─────────────────────────────────────────────────────────────────
+  ipcMain.handle("tt:server:status", () => ttsServer.getConnectionStatus());
 
   // ── 설정 ────────────────────────────────────────────────────────────────────
   ipcMain.handle("tt:settings:get", (_e, key: string) => {

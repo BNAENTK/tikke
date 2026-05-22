@@ -1,16 +1,19 @@
-// TTS 엔진 관리 — Qwen3 / Fish Speech / CosyVoice 2 전환 및 합성 처리
+// TTS 엔진 관리 — Tikketone / Fish Speech 전환 및 합성 처리
 import { spawn, ChildProcess } from "child_process";
-import { join, dirname } from "path";
+import { join, dirname, basename } from "path";
 import { app } from "electron";
-import { existsSync } from "fs";
+import { existsSync, copyFileSync } from "fs";
+import { tmpdir } from "os";
 
-export type EngineType = "qwen3" | "fish";
+export type EngineType = "tikketone" | "fish";
 export type EngineStatus = "idle" | "loading" | "ready" | "error";
 
 interface SynthResult {
   audioBase64?: string;
   error?: string;
   duration?: number;
+  sampleRate?: number;
+  rtf?: number;
 }
 
 interface VoiceInfo {
@@ -63,7 +66,11 @@ export class EngineManager {
         return { ok: false, error: `엔진 스크립트 없음: ${scriptPath}` };
       }
 
-      await this.startPythonProcess(scriptPath, engineType);
+      // 한글/비ASCII 경로에서 py 실행 시 인코딩 오류 방어 — tmpdir로 복사
+      const safeScriptPath = /[^\x00-\x7F]/.test(scriptPath)
+        ? (() => { const dst = join(tmpdir(), basename(scriptPath)); copyFileSync(scriptPath, dst); return dst; })()
+        : scriptPath;
+      await this.startPythonProcess(safeScriptPath, engineType);
       this.status = "ready";
       return { ok: true };
     } catch (err) {
@@ -83,7 +90,7 @@ export class EngineManager {
     return new Promise((resolve, reject) => {
       const modelDirMap: Record<EngineType, string> = {
         fish: "C:/models/fish-speech-1.5",
-        qwen3: "C:/models/qwen3-base",
+        tikketone: "C:/models/tikketone-base",
       };
       const modelDir = modelDirMap[engine];
       const scriptArgs = [scriptPath, "--port", String(this.enginePort), "--engine", engine, "--model-dir", modelDir];
@@ -144,20 +151,32 @@ export class EngineManager {
     }
   }
 
-  async synthesize(text: string, voiceId?: string): Promise<SynthResult> {
+  async synthesize(text: string, voiceId?: string, speed?: number): Promise<SynthResult> {
     if (this.status !== "ready") return { error: "엔진이 준비되지 않음" };
 
     try {
       const res = await fetch(`http://127.0.0.1:${this.enginePort}/synthesize`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text, voice_id: voiceId ?? this.currentVoice?.id }),
+        body: JSON.stringify({
+          text,
+          voice_id: voiceId ?? this.currentVoice?.id,
+          speed: speed ?? 1.0,
+        }),
       });
       const data = await res.json() as SynthResult;
       return data;
     } catch (err) {
       return { error: String(err) };
     }
+  }
+
+  async stop(): Promise<{ ok: boolean }> {
+    await this.stopProcess();
+    this.status = "idle";
+    this.currentEngine = null;
+    this.currentVoice = null;
+    return { ok: true };
   }
 
   private async stopProcess(): Promise<void> {
@@ -168,6 +187,6 @@ export class EngineManager {
   }
 
   shutdown(): void {
-    this.stopProcess();
+    void this.stopProcess();
   }
 }

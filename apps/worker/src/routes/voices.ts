@@ -45,7 +45,7 @@ export async function handleVoices(request: Request, env: Env): Promise<Response
       body: JSON.stringify({
         user_id: body.user_id,
         name: body.name,
-        engine: body.engine ?? "qwen3",
+        engine: body.engine ?? "tikketone",
         status: "pending",
       }),
     });

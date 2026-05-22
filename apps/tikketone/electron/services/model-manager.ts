@@ -7,7 +7,7 @@ import { pipeline } from "stream/promises";
 import { net } from "electron";
 
 export interface ModelInfo {
-  engine: "qwen3" | "fish";
+  engine: "tikketone" | "fish";
   name: string;
   sizeGB: number;
   downloaded: boolean;
@@ -30,7 +30,7 @@ function engineDir(engine: string): string {
 
 const FIXED_MODEL_DIRS: Record<string, string> = {
   fish: "C:/models/fish-speech-1.5",
-  qwen3: "C:/models/qwen3-base",
+  tikketone: "C:/models/tikketone-base",
 };
 
 function modelDir(engine: string): string {
@@ -72,7 +72,7 @@ function checkPythonPackages(pythonCmd: string): Record<string, boolean> {
 }
 
 export function installPythonPackages(
-  engine: "qwen3" | "fish",
+  engine: "tikketone" | "fish",
   onLog: (line: string) => void
 ): Promise<{ ok: boolean; error?: string }> {
   return new Promise((resolve) => {
@@ -101,10 +101,10 @@ export function installPythonPackages(
   });
 }
 
-export function getModelInfo(engine: "qwen3" | "fish"): ModelInfo {
+export function getModelInfo(engine: "tikketone" | "fish"): ModelInfo {
   const dir = modelDir(engine);
-  const nameMap = { qwen3: "Qwen3-TTS Base (0.6B)", fish: "Fish Speech 1.5" };
-  const sizeMap = { qwen3: 2.0, fish: 0.5 };
+  const nameMap = { tikketone: "Tikketone-TTS (0.6B)", fish: "Fish Speech 1.5" };
+  const sizeMap = { tikketone: 2.0, fish: 0.5 };
   const name = nameMap[engine];
   const sizeGB = sizeMap[engine];
 
@@ -120,7 +120,7 @@ export function getModelInfo(engine: "qwen3" | "fish"): ModelInfo {
 }
 
 export function downloadModel(
-  engine: "qwen3" | "fish",
+  engine: "tikketone" | "fish",
   onProgress: (pct: number, msg: string) => void
 ): Promise<{ ok: boolean; error?: string }> {
   return new Promise((resolve) => {
@@ -134,7 +134,7 @@ export function downloadModel(
     if (!existsSync(dir)) mkdirSync(dir, { recursive: true });
 
     const modelIdMap: Record<string, string> = {
-      qwen3: "Qwen/Qwen3-TTS-12Hz-0.6B-Base",
+      tikketone: "Qwen/Qwen3-TTS-12Hz-0.6B-Base",
       fish: "fishaudio/fish-speech-1.5",
     };
     const modelId = modelIdMap[engine] ?? "Qwen/Qwen3-TTS-12Hz-0.6B-Base";

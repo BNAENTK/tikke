@@ -1,0 +1,19 @@
+Tikke
+Copyright (c) 2025-2026 Tikke
+
+This product includes the following third-party software:
+
+--------------------------------------------------------------------------------
+Qwen3-TTS
+Copyright (c) Alibaba Cloud (Qwen Team)
+Licensed under the Apache License, Version 2.0
+https://github.com/QwenLM/Qwen3-TTS
+
+qwen-tts (Python package)
+Copyright (c) Alibaba Cloud (Qwen Team)
+Licensed under the Apache License, Version 2.0
+https://pypi.org/project/qwen-tts/
+
+A copy of the Apache License 2.0 is available at:
+https://www.apache.org/licenses/LICENSE-2.0
+--------------------------------------------------------------------------------

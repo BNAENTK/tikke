@@ -30,7 +30,9 @@ type GiftImagesHandler = (map: Record<number, string>) => void;
 
 const LIVE_EVENTS = [
   "chat", "gift", "like", "member", "follow",
-  "share", "subscribe", "roomUser", "streamEnd",
+  "share", "subscribe", "emote", "envelope",
+  "questionNew", "liveIntro", "linkMicBattle", "linkMicArmies",
+  "roomUser", "streamEnd",
 ];
 
 class TikLiveService {

@@ -1,16 +1,17 @@
 // 보이스 모델 로컬 저장/관리
 import { app } from "electron";
-import { join, dirname } from "path";
-import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync, readFileSync, statSync } from "fs";
+import { join, dirname, basename } from "path";
+import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync, readFileSync, statSync, copyFileSync } from "fs";
 import { createWriteStream } from "fs";
 import { pipeline } from "stream/promises";
 import { spawn } from "child_process";
 import { randomBytes } from "crypto";
+import { tmpdir } from "os";
 
 export interface VoiceEntry {
   id: string;
   name: string;
-  engine: "qwen3" | "fish";
+  engine: "tikketone" | "fish";
   embeddingPath: string;
   createdAt: number;
   size: number;
@@ -63,7 +64,7 @@ export class VoiceStore {
       entries.push({
         id: voiceId,
         name,
-        engine: "qwen3",
+        engine: "tikketone",
         embeddingPath: destPath,
         createdAt: Date.now(),
         size: data.length,
@@ -84,10 +85,14 @@ export class VoiceStore {
   async addFromAudio(audioPath: string, name: string, transcript: string): Promise<{ ok: boolean; error?: string; voiceId?: string }> {
     if (!existsSync(audioPath)) return { ok: false, error: "음성 파일을 찾을 수 없음" };
 
-    const enginePath = app.isPackaged
-      ? join(dirname(app.getPath("exe")), "engine", "qwen3", "extract_embedding.py")
-      : join(__dirname, "../../engine/qwen3/extract_embedding.py");
-    if (!existsSync(enginePath)) return { ok: false, error: `스크립트 없음: ${enginePath}` };
+    const rawEnginePath = app.isPackaged
+      ? join(dirname(app.getPath("exe")), "engine", "tikketone", "extract_embedding.py")
+      : join(__dirname, "../../engine/tikketone/extract_embedding.py");
+    if (!existsSync(rawEnginePath)) return { ok: false, error: `스크립트 없음: ${rawEnginePath}` };
+    // 한글 경로 방어 — py가 non-ASCII 경로 파일 못 열 때 tmpdir 복사
+    const enginePath = /[^\x00-\x7F]/.test(rawEnginePath)
+      ? (() => { const dst = join(tmpdir(), basename(rawEnginePath)); copyFileSync(rawEnginePath, dst); return dst; })()
+      : rawEnginePath;
 
     const voiceId = `voice_${randomBytes(4).toString("hex")}`;
     const args = [enginePath, "--audio", audioPath, "--name", name];
@@ -112,7 +117,7 @@ export class VoiceStore {
           entries.push({
             id: voiceId,
             name,
-            engine: "qwen3",
+            engine: "tikketone",
             embeddingPath: destPath,
             createdAt: Date.now(),
             size: statSync(destPath).size,
@@ -187,6 +192,49 @@ except Exception as e:
     });
   }
 
+  /**
+   * 오디오 파일/버퍼 → Whisper 자동 전사 텍스트만 반환 (.bin 생성 없음)
+   */
+  async transcribe(audioBytes: Uint8Array, format: "wav" | "webm" = "wav"): Promise<{ ok: boolean; text?: string; error?: string }> {
+    const tmpDir = join(this.dir, "tmp");
+    if (!existsSync(tmpDir)) mkdirSync(tmpDir, { recursive: true });
+    const tmpPath = join(tmpDir, `transcribe_${randomBytes(4).toString("hex")}.${format}`);
+    writeFileSync(tmpPath, Buffer.from(audioBytes));
+
+    const rawEnginePath2 = app.isPackaged
+      ? join(dirname(app.getPath("exe")), "engine", "tikketone", "extract_embedding.py")
+      : join(__dirname, "../../engine/tikketone/extract_embedding.py");
+    if (!existsSync(rawEnginePath2)) {
+      rmSync(tmpPath, { force: true });
+      return { ok: false, error: `스크립트 없음: ${rawEnginePath2}` };
+    }
+    const enginePath = /[^\x00-\x7F]/.test(rawEnginePath2)
+      ? (() => { const dst = join(tmpdir(), basename(rawEnginePath2)); copyFileSync(rawEnginePath2, dst); return dst; })()
+      : rawEnginePath2;
+
+    return new Promise((resolve) => {
+      const proc = spawn("py", [enginePath, "--audio", tmpPath, "--transcribe-only"], { stdio: ["pipe", "pipe", "pipe"] });
+      let stdout = "";
+      let stderr = "";
+      proc.stdout?.on("data", (d: Buffer) => { stdout += d.toString(); });
+      proc.stderr?.on("data", (d: Buffer) => { stderr += d.toString(); });
+      proc.on("exit", (code) => {
+        rmSync(tmpPath, { force: true });
+        if (code !== 0) {
+          resolve({ ok: false, error: stderr || `Python 종료 코드 ${code}` });
+          return;
+        }
+        try {
+          const parsed = JSON.parse(stdout.trim()) as { ok: boolean; text?: string; error?: string };
+          resolve(parsed);
+        } catch (err) {
+          resolve({ ok: false, error: `파싱 실패: ${String(err)}` });
+        }
+      });
+      setTimeout(() => { proc.kill(); resolve({ ok: false, error: "타임아웃 (2분)" }); }, 2 * 60 * 1000);
+    });
+  }
+
   async download(voiceId: string, url: string): Promise<{ ok: boolean; error?: string }> {
     try {
       const res = await fetch(url);
@@ -205,7 +253,7 @@ except Exception as e:
       entries.push({
         id: voiceId,
         name: parsed.name ?? voiceId,
-        engine: (parsed.engine as "qwen3" | "fish") ?? "qwen3",
+        engine: (parsed.engine as "tikketone" | "fish") ?? "tikketone",
         embeddingPath: destPath,
         createdAt: Date.now(),
         size,
