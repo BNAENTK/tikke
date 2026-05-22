@@ -165,8 +165,9 @@ export async function startServer(
     let stderr = "";
 
     serverProcess!.stderr?.on("data", (d: Buffer) => {
-      stderr += d.toString();
-      onLog?.(d.toString());
+      const line = d.toString();
+      stderr += line;
+      onLog?.(line);
     });
     serverProcess!.stdout?.on("data", (d: Buffer) => {
       onLog?.(d.toString());
@@ -188,22 +189,47 @@ export async function startServer(
       if (!started) {
         started = true;
         _status = "error";
-        resolve({ ok: false, error: "서버 시작 타임아웃 (10분)" });
+        resolve({ ok: false, error: "서버를 시작할 수 없습니다. Python이 설치되어 있는지 확인하세요." });
       }
     };
 
-    serverProcess!.on("error", (e) => {
+    serverProcess!.on("error", () => {
       _status = "error";
-      if (!started) { started = true; resolve({ ok: false, error: e.message }); }
-    });
-
-    serverProcess!.on("close", (code) => {
-      _status = "stopped";
-      serverProcess = null;
       if (!started) {
         started = true;
-        const detail = stderr.trim().slice(-400);
-        resolve({ ok: false, error: `프로세스 종료 (code ${code})${detail ? `\n${detail}` : ""}` });
+        resolve({ ok: false, error: "supertonic 실행 파일을 찾을 수 없습니다. Python이 올바르게 설치되어 있는지 확인하세요." });
+      }
+    });
+
+    serverProcess!.on("close", async (code) => {
+      serverProcess = null;
+
+      // 포트 충돌 감지 → 자동으로 포트 킬 후 재시도
+      if (!started && stderr.includes("10048")) {
+        onLog?.("포트 충돌 감지 → 자동 재시작 중...\n");
+        await killPortProcess(PORT);
+        await new Promise((r) => setTimeout(r, 800));
+        _status = "stopped";
+        started = true;
+        resolve(await startServer(onLog));
+        return;
+      }
+
+      // 정상 종료 후 재기동 (running 상태 중 예기치 않게 종료된 경우)
+      if (_status === "running") {
+        _status = "stopped";
+        setTimeout(() => void startServer(onLog), 2000);
+        return;
+      }
+
+      _status = "stopped";
+      if (!started) {
+        started = true;
+        if (code === 0) {
+          resolve({ ok: false, error: "서버가 예기치 않게 종료되었습니다. 잠시 후 다시 시작하세요." });
+        } else {
+          resolve({ ok: false, error: "서버를 시작할 수 없습니다. 로그를 확인하세요." });
+        }
       }
     });
 
