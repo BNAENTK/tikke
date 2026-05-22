@@ -189,16 +189,13 @@ export async function startServer(
       if (!started) {
         started = true;
         _status = "error";
-        resolve({ ok: false, error: "서버를 시작할 수 없습니다. Python이 설치되어 있는지 확인하세요." });
+        resolve({ ok: false, error: "서버 시작 타임아웃 (10분)" });
       }
     };
 
-    serverProcess!.on("error", () => {
+    serverProcess!.on("error", (e) => {
       _status = "error";
-      if (!started) {
-        started = true;
-        resolve({ ok: false, error: "supertonic 실행 파일을 찾을 수 없습니다. Python이 올바르게 설치되어 있는지 확인하세요." });
-      }
+      if (!started) { started = true; resolve({ ok: false, error: e.message }); }
     });
 
     serverProcess!.on("close", async (code) => {
@@ -225,11 +222,7 @@ export async function startServer(
       _status = "stopped";
       if (!started) {
         started = true;
-        if (code === 0) {
-          resolve({ ok: false, error: "서버가 예기치 않게 종료되었습니다. 잠시 후 다시 시작하세요." });
-        } else {
-          resolve({ ok: false, error: "서버를 시작할 수 없습니다. 로그를 확인하세요." });
-        }
+        resolve({ ok: false, error: `프로세스 종료 (code ${code})` });
       }
     });
 
