@@ -13,8 +13,10 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  release:
+  build-win:
     runs-on: windows-latest
+    outputs:
+      version: ${{ steps.version.outputs.VERSION }}
     steps:
       - uses: actions/checkout@v4
 
@@ -52,7 +54,7 @@ jobs:
           npm_config_shamefully_hoist: "true"
           npm_config_package_import_method: "hardlink"
 
-      - name: Build & Package
+      - name: Build & Package (Windows)
         run: pnpm --filter @tikke/desktop dist:win
         env:
           VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
@@ -63,7 +65,7 @@ jobs:
         run: echo "VERSION=$($env:GITHUB_REF -replace 'refs/tags/v','')" >> $env:GITHUB_OUTPUT
         shell: pwsh
 
-      - name: Upload release assets
+      - name: Upload release assets to tikke main
         uses: softprops/action-gh-release@v2
         with:
           name: "Tikke v${{ steps.version.outputs.VERSION }}"
@@ -83,40 +85,124 @@ jobs:
           $releases = gh release list --repo ${{ github.repository }} --limit 100 --json tagName,isPrerelease | ConvertFrom-Json
           $versions = $releases | Where-Object { -not $_.isPrerelease } | ForEach-Object { $_.tagName -replace '^v','' } | Where-Object { $_ -match '^\d+\.\d+\.\d+$' }
           $highest = $versions | Sort-Object { [System.Version]$_ } | Select-Object -Last 1
-          Write-Host "Current: $current  /  Highest semver: $highest"
           if ([System.Version]$current -ge [System.Version]$highest) {
             gh release edit "v$current" --repo ${{ github.repository }} --latest
-            Write-Host "v$current marked as latest"
-          } else {
-            Write-Host "v$current is not the highest — skipping latest mark"
           }
 
-      - name: Deploy installer to tikke-download (exe + latest.yml + blockmap)
+      - name: Save Windows artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: win-release
+          path: |
+            apps/desktop/release/*.exe
+            apps/desktop/release/*.exe.blockmap
+            apps/desktop/release/latest.yml
+          retention-days: 1
+
+  build-mac:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v3
+        with:
+          version: 10
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: 'pnpm'
+
+      - name: Cache electron + electron-builder
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/Library/Caches/electron
+            ~/Library/Caches/electron-builder
+          key: electron-${{ runner.os }}-${{ hashFiles('**/pnpm-lock.yaml') }}
+          restore-keys: |
+            electron-${{ runner.os }}-
+
+      - name: Cache node_modules
+        id: nm-cache
+        uses: actions/cache@v4
+        with:
+          path: node_modules
+          key: nm-${{ runner.os }}-${{ hashFiles('**/pnpm-lock.yaml') }}
+
+      - name: Install dependencies
+        if: steps.nm-cache.outputs.cache-hit != 'true'
+        run: pnpm install --shamefully-hoist --frozen-lockfile
+        env:
+          npm_config_shamefully_hoist: "true"
+          npm_config_package_import_method: "hardlink"
+
+      - name: Build & Package (macOS)
+        run: pnpm --filter @tikke/desktop dist:mac
+        env:
+          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+
+      - name: Get version from tag
+        id: version
+        run: echo "VERSION=${GITHUB_REF#refs/tags/v}" >> $GITHUB_OUTPUT
+
+      - name: Upload macOS assets to tikke main
+        uses: softprops/action-gh-release@v2
+        with:
+          name: "Tikke v${{ steps.version.outputs.VERSION }}"
+          make_latest: "false"
+          files: |
+            apps/desktop/release/*.dmg
+            apps/desktop/release/latest-mac.yml
+          fail_on_unmatched_files: false
+
+      - name: Save macOS artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: mac-release
+          path: |
+            apps/desktop/release/*.dmg
+            apps/desktop/release/latest-mac.yml
+          retention-days: 1
+
+  deploy-download:
+    needs: [build-win, build-mac]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download Windows artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: win-release
+          path: release/win
+
+      - name: Download macOS artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: mac-release
+          path: release/mac
+
+      - name: Get version from tag
+        id: version
+        run: echo "VERSION=${GITHUB_REF#refs/tags/v}" >> $GITHUB_OUTPUT
+
+      - name: Deploy to tikke-download
         env:
           GH_TOKEN: ${{ secrets.DOWNLOAD_REPO_TOKEN }}
-        shell: pwsh
         run: |
-          $version = "${{ steps.version.outputs.VERSION }}"
-          $releaseDir = "apps/desktop/release"
+          VERSION="${{ steps.version.outputs.VERSION }}"
 
-          $exe = Get-Item "$releaseDir/Tikke-Setup-*.exe" -ErrorAction SilentlyContinue
-          if (-not $exe) {
-            $exe = Get-Item "$releaseDir/*.exe" | Where-Object { $_.Name -notlike "*.blockmap" } | Select-Object -First 1
-          }
-          if (-not $exe) { Write-Host "No exe found"; exit 1 }
+          FILES=""
+          for f in release/win/* release/mac/*; do
+            [ -f "$f" ] && FILES="$FILES $f"
+          done
 
-          $latestYml  = Get-Item "$releaseDir/latest.yml" -ErrorAction SilentlyContinue
-          $blockmap   = Get-Item "$releaseDir/*.exe.blockmap" | Select-Object -First 1
-
-          $files = @($exe.FullName)
-          if ($latestYml)  { $files += $latestYml.FullName }
-          if ($blockmap)   { $files += $blockmap.FullName }
-
-          Write-Host "Uploading to BNAENTK/tikke-download: $($files -join ', ')"
-          gh release delete "v$version" --repo BNAENTK/tikke-download --yes 2>$null
-          gh release create "v$version" `
-            --repo BNAENTK/tikke-download `
-            --title "Tikke v$version" `
-            --notes "Tikke v$version 설치 파일입니다." `
-            --latest `
-            @files
+          gh release delete "v$VERSION" --repo BNAENTK/tikke-download --yes 2>/dev/null || true
+          gh release create "v$VERSION" \
+            --repo BNAENTK/tikke-download \
+            --title "Tikke v$VERSION" \
+            --notes "" \
+            --latest \
+            $FILES
