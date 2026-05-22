@@ -100,7 +100,9 @@ class SoundService {
   private files = new Map<string, SoundFile>();
   private rules: SoundRule[] = [];
   private win: BrowserWindow | null = null;
-  private lastEmoteTime = 0; // 이모티콘 첫 번째만 재생 — 직전 이모티콘 처리 시각
+  private lastEmoteTime = 0;
+  // 선물 streak 추적: "userId:giftId" → 직전 repeatCount
+  private giftStreakCounts = new Map<string, number>();
 
   init(win: BrowserWindow): void {
     this.win = win;
@@ -124,6 +126,24 @@ class SoundService {
         this.lastEmoteTime = now;
       }
     }
+
+    // 선물 재생 횟수 계산 (streak/배치 모두 정확하게)
+    let playTimes = 1;
+    if (event.type === "gift") {
+      const g = event as unknown as { giftId?: number; isStreakEnd?: boolean; repeatCount?: number };
+      const uid = (event.user?.userId ?? event.user?.uniqueId) ?? "anon";
+      const key = `${uid}:${g.giftId ?? 0}`;
+      const prev = this.giftStreakCounts.get(key) ?? 0;
+      const curr = g.repeatCount ?? 1;
+      // delta = 이번 이벤트로 새로 추가된 선물 수
+      playTimes = Math.min(Math.max(1, curr - prev), 500);
+      if (g.isStreakEnd !== false) {
+        this.giftStreakCounts.delete(key);
+      } else {
+        this.giftStreakCounts.set(key, curr);
+      }
+    }
+
     for (const rule of this.rules) {
       if (!rule.enabled) continue;
       if (rule.eventType !== "*" && rule.eventType !== event.type) continue;
@@ -135,7 +155,9 @@ class SoundService {
         console.warn(`[sound] File not found: ${file.filePath}`);
         continue;
       }
-      this.pushPlay(rule.id, file);
+      for (let i = 0; i < playTimes; i++) {
+        this.pushPlay(rule.id, file);
+      }
       break;
     }
   }

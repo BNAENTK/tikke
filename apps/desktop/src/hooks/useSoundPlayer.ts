@@ -50,6 +50,14 @@ export function useSoundPlayer(): void {
       } catch {}
     })();
 
+    // 설정 변경 시 즉시 반영
+    const onConfigChanged = (e: Event): void => {
+      const { simultaneous, maxQueue } = (e as CustomEvent<{ simultaneous: boolean; maxQueue: number }>).detail;
+      cfgRef.current.simultaneous = simultaneous;
+      cfgRef.current.maxQueue = maxQueue;
+    };
+    window.addEventListener("tikke:sound:configChanged", onConfigChanged);
+
     function getCtx(): AudioContext {
       if (!audioCtxRef.current || audioCtxRef.current.state === "closed") {
         audioCtxRef.current = new AudioContext();
@@ -149,6 +157,7 @@ export function useSoundPlayer(): void {
     return () => {
       unsubPlay();
       unsubStop();
+      window.removeEventListener("tikke:sound:configChanged", onConfigChanged);
     };
   }, [addActiveSound, removeActiveSound, clearActiveSounds]);
 }

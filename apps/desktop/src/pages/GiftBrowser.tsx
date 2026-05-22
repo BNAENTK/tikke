@@ -392,6 +392,10 @@ export function GiftSoundTab(): React.ReactElement {
     void (window as unknown as TikkeWindow).tikke?.settings?.set(key, value);
   }
 
+  function dispatchSoundConfig(sim: boolean, mq: number): void {
+    window.dispatchEvent(new CustomEvent("tikke:sound:configChanged", { detail: { simultaneous: sim, maxQueue: mq } }));
+  }
+
   useEffect(() => {
     const sound = (window as unknown as TikkeWindow).tikke?.sound;
     if (!sound) { setLoading(false); return; }
@@ -482,7 +486,7 @@ export function GiftSoundTab(): React.ReactElement {
         <div style={{ display: "flex", flexWrap: "wrap", gap: 14, alignItems: "center" }}>
           <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
             <span style={{ fontSize: 11, color: "var(--text-muted)" }}>동시 재생</span>
-            <button onClick={() => { const v = !simultaneous; setSimultaneous(v); saveSetting("soundSimultaneous", v); }}
+            <button onClick={() => { const v = !simultaneous; setSimultaneous(v); saveSetting("soundSimultaneous", v); dispatchSoundConfig(v, maxQueue); }}
               style={{ width: 36, height: 20, borderRadius: 10, background: simultaneous ? "var(--primary)" : "var(--border)", border: "none", cursor: "pointer", position: "relative", transition: "background 0.2s" }}>
               <div style={{ position: "absolute", top: 2, left: simultaneous ? 18 : 2, width: 16, height: 16, borderRadius: "50%", background: simultaneous ? "#000" : "var(--text-muted)", transition: "left 0.2s" }} />
             </button>
@@ -490,7 +494,7 @@ export function GiftSoundTab(): React.ReactElement {
           <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
             <span style={{ fontSize: 11, color: "var(--text-muted)" }}>{simultaneous ? "최대 동시 재생" : "최대 대기열"}</span>
             <input type="number" min={1} max={1000} value={maxQueue}
-              onChange={(e) => { const v = Math.max(1, Math.min(1000, parseInt(e.target.value) || 10)); setMaxQueue(v); saveSetting("soundMaxQueue", v); }}
+              onChange={(e) => { const v = Math.max(1, Math.min(1000, parseInt(e.target.value) || 10)); setMaxQueue(v); saveSetting("soundMaxQueue", v); dispatchSoundConfig(simultaneous, v); }}
               style={{ width: 52, background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: 4, padding: "2px 5px", color: "var(--text)", fontSize: 11, textAlign: "center" }} />
             <span style={{ fontSize: 10, color: "var(--text-muted)" }}>개</span>
           </div>
@@ -1353,7 +1357,7 @@ function MenuBoardTab(): React.ReactElement {
                           fontWeight: cell.fontWeight,
                           color: cell.textColor,
                           fontFamily: board.fontFamily,
-                          textAlign: "center", lineHeight: 1.2, padding: "0 4px",
+                          textAlign: "center", lineHeight: cell.lineHeight ?? 1.2, padding: "0 4px",
                           overflow: "hidden", wordBreak: "break-all",
                           whiteSpace: "pre-line",
                           display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical",
@@ -1517,6 +1521,13 @@ function MenuBoardTab(): React.ReactElement {
               <input type="range" min={4} max={60} value={editCell.fontSize} onChange={(e) => setEditCell({ ...editCell, fontSize: Number(e.target.value) })}
                 style={{ flex: 1, accentColor: "var(--primary)" }} />
               <span style={{ fontSize: 11, color: "var(--text-dim)", minWidth: 28 }}>{editCell.fontSize}px</span>
+            </div>
+            <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+              <span style={{ fontSize: 11, color: "var(--text-muted)", minWidth: 48 }}>줄 간격</span>
+              <input type="range" min={0.8} max={3} step={0.1} value={editCell.lineHeight ?? 1.2}
+                onChange={(e) => setEditCell({ ...editCell, lineHeight: Number(e.target.value) })}
+                style={{ flex: 1, accentColor: "var(--primary)" }} />
+              <span style={{ fontSize: 11, color: "var(--text-dim)", minWidth: 28 }}>{(editCell.lineHeight ?? 1.2).toFixed(1)}</span>
             </div>
             <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
               <span style={{ fontSize: 11, color: "var(--text-muted)", minWidth: 48 }}>두께</span>
