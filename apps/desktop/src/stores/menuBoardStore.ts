@@ -18,6 +18,7 @@ export interface MenuCell {
   textColor: string;
   fontSize: number;
   fontWeight: number;
+  lineHeight?: number;
   giftId?: number;
   giftName?: string;
   giftImageUrl?: string;

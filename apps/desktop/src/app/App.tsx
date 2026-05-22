@@ -509,6 +509,11 @@ export function App(): React.ReactElement {
         status={liveStatus}
         username={profile?.display_name ?? session.user.email}
         onSignOut={() => void handleSignOut()}
+        onPresetApplied={() => {
+          // 프리셋 적용 시 settings 새로고침 (페이지 이동 트리거)
+          const tikke = (window as unknown as { tikke?: { settings?: { getAll: () => Promise<Record<string, unknown>> } } }).tikke;
+          void tikke?.settings?.getAll();
+        }}
       />
       <div style={{ display: "flex", flex: 1, minHeight: 0, overflow: "hidden" }}>
         <Sidebar current={page} onNavigate={setPage} hasUpdate={hasUpdate} />

@@ -181,7 +181,8 @@ const _sc=parseFloat(new URLSearchParams(location.search).get('scale')||'1');if(
             const imgUrl = cell.giftImageUrl || '';
             const imgSize = imgPx;
             const fontSize = cell.fontSize || 13;
-            const labelStyle = `position:absolute;bottom:${textImgGap}px;left:0;right:0;font-size:${fontSize}px;color:${esc(cell.textColor||'#fff')};${textEffect}`;
+            const lineHeight = typeof cell.lineHeight === 'number' ? cell.lineHeight : 1.2;
+            const labelStyle = `position:absolute;bottom:${textImgGap}px;left:0;right:0;font-size:${fontSize}px;line-height:${lineHeight};color:${esc(cell.textColor||'#fff')};${textEffect}`;
             const koTitle = esc(cell.title||'');
             const enTitle = esc(cell.titleEn||'');
             const labelHtml = `<span class="cell-label" data-ko="${koTitle}" data-en="${enTitle}" style="${labelStyle}">${koTitle}</span>`;

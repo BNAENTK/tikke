@@ -62,6 +62,18 @@ export interface AppSettings {
   ttsSupertoneStyle: string;
   ttsSupertoneModel: string;
   ttsSupertoneLanguage: string;
+  // Google Speech V2
+  ttsGoogleSpeechV2Key: string;
+  ttsGoogleSpeechV2Lang: string;
+  ttsGoogleSpeechV2Gender: string;
+  ttsGoogleSpeechV2Speed: number;
+  ttsGoogleSpeechV2Pitch: number;
+  // 이모지 필터
+  ttsFilterEmoji: boolean;
+  // Supertonic 3
+  ttsSupertonic3Voice: string;
+  ttsSupertonic3Lang: string;
+  ttsSupertonic3Steps: number;
 
   // Translation overlay
   translationProvider: "google" | "libre" | "papago";
@@ -167,6 +179,7 @@ export interface AppSettings {
   tiktokSessionId: string;
   // TikTok 데이터센터 (alisg/useast1a/useast2a)
   tiktokTargetIdc: string;
+  appPresets: string; // JSON — 프리셋 배열
 }
 
 const DEFAULTS: AppSettings = {
@@ -229,6 +242,15 @@ const DEFAULTS: AppSettings = {
   ttsSupertoneStyle: "",
   ttsSupertoneModel: "sona_speech_1",
   ttsSupertoneLanguage: "ko",
+  ttsGoogleSpeechV2Key: "",
+  ttsGoogleSpeechV2Lang: "ko-KR",
+  ttsGoogleSpeechV2Gender: "female",
+  ttsGoogleSpeechV2Speed: 0.50,
+  ttsGoogleSpeechV2Pitch: 0.50,
+  ttsFilterEmoji: false,
+  ttsSupertonic3Voice: "M1",
+  ttsSupertonic3Lang: "ko",
+  ttsSupertonic3Steps: 8,
 
   translationProvider: "google",
   translationShowOriginal: true,
@@ -322,6 +344,7 @@ const DEFAULTS: AppSettings = {
   tiktokStudioCookies: "",
   tiktokSessionId: "",
   tiktokTargetIdc: "alisg",
+  appPresets: "[]",
 };
 
 export function getSetting<K extends keyof AppSettings>(key: K): AppSettings[K] {

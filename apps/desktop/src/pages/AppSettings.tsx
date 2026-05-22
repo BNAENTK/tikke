@@ -10,6 +10,7 @@ type TikkeWindow = {
       set: (key: keyof AppSettings, value: AppSettings[keyof AppSettings]) => Promise<void>;
       export: () => Promise<{ ok: boolean; cancelled?: boolean; error?: string }>;
       import: () => Promise<{ ok: boolean; cancelled?: boolean; count?: number; error?: string }>;
+      persistNow: () => Promise<{ ok: boolean }>;
     };
     cloud?: {
       push: () => Promise<{ ok: boolean; error?: string }>;
@@ -158,6 +159,7 @@ export function AppSettings(): React.ReactElement {
             if (!tikke?.settings || !settings) return;
             const entries = Object.entries(settings) as [keyof AppSettings, AppSettings[keyof AppSettings]][];
             await Promise.all(entries.map(([k, v]) => tikke.settings!.set(k, v)));
+            await tikke.settings!.persistNow();
             setSaved(true);
             setTimeout(() => setSaved(false), 2000);
           })()}

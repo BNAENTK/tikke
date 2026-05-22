@@ -209,3 +209,11 @@ html, body, #root {
   background: var(--border);
   margin: 0;
 }
+
+
+/* ─── Supertonic 진행바 ─── */
+@keyframes supertonic-indeterminate {
+  0%   { transform: translateX(-100%); width: 60%; }
+  50%  { transform: translateX(80%);  width: 60%; }
+  100% { transform: translateX(-100%); width: 60%; }
+}

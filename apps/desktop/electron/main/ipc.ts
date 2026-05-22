@@ -64,6 +64,73 @@ export function registerIpcHandlers(
   );
 
   ipcMain.handle("tikke:settings:getAll", () => getAllSettings());
+  ipcMain.handle("tikke:settings:persistNow", () => { getDb().persistNow(); return { ok: true }; });
+
+  // ── 프리셋 (설정 전체 스냅샷) ────────────────────────────────────────────
+  // 프리셋 저장/적용에서 제외할 키 (계정/세션/프리셋 목록 자체)
+  const PRESET_EXCLUDE = new Set([
+    "appPresets", "ttsSupertoneToken", "ttsTiktokSessionId", "tiktokSessionId",
+    "tiktokStudioCookies", "cloudOverlayRoomKey", "lastConnectedUsername",
+    "ttsGoogleApiKey", "ttsElevenLabsApiKey", "ttsNaverClientId", "ttsNaverClientSecret",
+    "telegramBotToken", "telegramChatId", "speechGoogleApiKey",
+    "gtaSecret", "minecraftPassword",
+  ]);
+
+  interface Preset { id: string; name: string; settings: Record<string, unknown>; }
+
+  function loadPresets(): Preset[] {
+    try {
+      const raw = getSetting("appPresets");
+      return JSON.parse(typeof raw === "string" ? raw : "[]") as Preset[];
+    } catch { return []; }
+  }
+
+  function savePresets(list: Preset[]): void {
+    setSetting("appPresets", JSON.stringify(list));
+    getDb().persistNow();
+  }
+
+  function snapshotSettings(): Record<string, unknown> {
+    const all = getAllSettings() as Record<string, unknown>;
+    return Object.fromEntries(Object.entries(all).filter(([k]) => !PRESET_EXCLUDE.has(k)));
+  }
+
+  ipcMain.handle("tikke:presets:list", () => {
+    try { return loadPresets().map((p) => ({ id: p.id, name: p.name })); }
+    catch { return []; }
+  });
+  ipcMain.handle("tikke:presets:save", (_e: IpcMainInvokeEvent, name: unknown) => {
+    try {
+      if (typeof name !== "string" || !name.trim()) return { error: "이름을 입력하세요" };
+      const presets = loadPresets();
+      const id = randomUUID();
+      presets.push({ id, name: name.trim(), settings: snapshotSettings() });
+      savePresets(presets);
+      return { ok: true, id };
+    } catch (e) { return { error: String(e) }; }
+  });
+  ipcMain.handle("tikke:presets:apply", (_e: IpcMainInvokeEvent, id: unknown) => {
+    try {
+      const preset = loadPresets().find((p) => p.id === id);
+      if (!preset) return { error: "프리셋 없음" };
+      for (const [k, v] of Object.entries(preset.settings)) {
+        if (PRESET_EXCLUDE.has(k)) continue;
+        try { setSetting(k as keyof import("../services/settings").AppSettings, v as never); } catch {}
+      }
+      getDb().persistNow();
+      return { ok: true, settings: getAllSettings() };
+    } catch (e) { return { error: String(e) }; }
+  });
+  ipcMain.handle("tikke:presets:delete", (_e: IpcMainInvokeEvent, id: unknown) => {
+    try { savePresets(loadPresets().filter((p) => p.id !== id)); return { ok: true }; }
+    catch (e) { return { error: String(e) }; }
+  });
+  ipcMain.handle("tikke:presets:rename", (_e: IpcMainInvokeEvent, id: unknown, name: unknown) => {
+    try {
+      savePresets(loadPresets().map((p) => p.id === id ? { ...p, name: String(name).trim() } : p));
+      return { ok: true };
+    } catch (e) { return { error: String(e) }; }
+  });
 
   // 설정 내보내기 — JSON 파일로 저장
   ipcMain.handle("tikke:settings:export", async () => {
@@ -718,16 +785,24 @@ export function registerIpcHandlers(
   ipcMain.handle("tikke:supertonic3:checkInstalled", () => supertonic3.checkInstalled());
   ipcMain.handle("tikke:supertonic3:install", (e: IpcMainInvokeEvent) => {
     const win = BrowserWindow.fromWebContents(e.sender);
-    return supertonic3.installSupertonic((line) => {
-      win?.webContents.send("tikke:supertonic3:installLog", line);
-    });
+    const safeLog = (line: string) => {
+      try { if (win && !win.isDestroyed()) win.webContents.send("tikke:supertonic3:installLog", line); } catch {}
+    };
+    return supertonic3.installSupertonic(safeLog);
   });
   ipcMain.handle("tikke:supertonic3:start", (e: IpcMainInvokeEvent) => {
     const win = BrowserWindow.fromWebContents(e.sender);
-    // 설치 로그를 렌더러로 스트리밍
-    return supertonic3.startServer((line: string) => {
-      win?.webContents.send("tikke:supertonic3:installLog", line);
-    });
+    const safeLog = (line: string) => {
+      try { if (win && !win.isDestroyed()) win.webContents.send("tikke:supertonic3:installLog", line); } catch {}
+    };
+    const safePush = (result: { ok: boolean; error?: string }) => {
+      try { if (win && !win.isDestroyed()) win.webContents.send("tikke:supertonic3:started", result); } catch {}
+    };
+    // 즉시 반환 — 완료 시 push 이벤트로 통보 (IPC 블로킹 방지 → 메인 프로세스 크래시 방지)
+    void supertonic3.startServer(safeLog)
+      .then((r) => safePush(r))
+      .catch((e2: unknown) => safePush({ ok: false, error: String(e2) }));
+    return { ok: true, status: "starting" };
   });
   ipcMain.handle("tikke:supertonic3:stop", () => { supertonic3.stopServer(); return { ok: true }; });
 
@@ -1204,9 +1279,10 @@ async function synthesizeExternalTTS(req: unknown): Promise<{ audioBase64?: stri
     if (r.provider === "tikketone") return await synthesizeTikketone(r.text);
     if (r.provider === "supertonic3") return await supertonic3.synthesize({
       text: r.text,
-      voice: r.supertonic3Voice,
-      lang: r.supertonic3Lang,
-      steps: r.supertonic3Steps,
+      // DB에서 직접 읽어 renderer 캐시 stale 문제 방지
+      voice: String(getSetting("ttsSupertonic3Voice") ?? r.supertonic3Voice ?? "M1"),
+      lang: String(getSetting("ttsSupertonic3Lang") ?? r.supertonic3Lang ?? "ko"),
+      steps: Number(getSetting("ttsSupertonic3Steps") ?? r.supertonic3Steps ?? 8),
       speed: r.rate ?? 1.0,
     });
     return { error: "Unknown provider" };

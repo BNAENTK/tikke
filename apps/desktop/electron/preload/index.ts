@@ -30,6 +30,20 @@ contextBridge.exposeInMainWorld("tikke", {
       ipcRenderer.invoke("tikke:settings:export"),
     import: (): Promise<{ ok: boolean; cancelled?: boolean; count?: number; error?: string }> =>
       ipcRenderer.invoke("tikke:settings:import"),
+    persistNow: (): Promise<{ ok: boolean }> =>
+      ipcRenderer.invoke("tikke:settings:persistNow"),
+  },
+  presets: {
+    list: (): Promise<{ id: string; name: string }[]> =>
+      ipcRenderer.invoke("tikke:presets:list"),
+    save: (name: string): Promise<{ ok?: boolean; id?: string; error?: string }> =>
+      ipcRenderer.invoke("tikke:presets:save", name),
+    apply: (id: string): Promise<{ ok?: boolean; settings?: Record<string, unknown>; error?: string }> =>
+      ipcRenderer.invoke("tikke:presets:apply", id),
+    delete: (id: string): Promise<{ ok: boolean }> =>
+      ipcRenderer.invoke("tikke:presets:delete", id),
+    rename: (id: string, name: string): Promise<{ ok: boolean }> =>
+      ipcRenderer.invoke("tikke:presets:rename", id, name),
   },
   events: {
     mock: (event: TikkeEvent) =>
@@ -278,7 +292,7 @@ contextBridge.exposeInMainWorld("tikke", {
       ipcRenderer.invoke("tikke:supertonic3:checkInstalled"),
     install: (): Promise<{ ok: boolean; log: string }> =>
       ipcRenderer.invoke("tikke:supertonic3:install"),
-    start: (): Promise<{ ok: boolean; error?: string }> =>
+    start: (): Promise<{ ok: boolean; status?: string; error?: string }> =>
       ipcRenderer.invoke("tikke:supertonic3:start"),
     stop: (): Promise<{ ok: boolean }> =>
       ipcRenderer.invoke("tikke:supertonic3:stop"),
@@ -286,6 +300,11 @@ contextBridge.exposeInMainWorld("tikke", {
       const handler = (_: Electron.IpcRendererEvent, line: string) => cb(line);
       ipcRenderer.on("tikke:supertonic3:installLog", handler);
       return () => ipcRenderer.removeListener("tikke:supertonic3:installLog", handler);
+    },
+    onStarted: (cb: (result: { ok: boolean; error?: string }) => void): (() => void) => {
+      const handler = (_: Electron.IpcRendererEvent, result: { ok: boolean; error?: string }) => cb(result);
+      ipcRenderer.on("tikke:supertonic3:started", handler);
+      return () => ipcRenderer.removeListener("tikke:supertonic3:started", handler);
     },
   },
   cloudOverlay: {

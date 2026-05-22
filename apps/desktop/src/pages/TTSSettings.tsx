@@ -415,9 +415,10 @@ type TikkeWindowFull = {
       status: () => Promise<"stopped" | "starting" | "running" | "error">;
       checkInstalled: () => Promise<boolean>;
       install: () => Promise<{ ok: boolean; log: string }>;
-      start: () => Promise<{ ok: boolean; error?: string }>;
+      start: () => Promise<{ ok: boolean; status?: string; error?: string }>;
       stop: () => Promise<{ ok: boolean }>;
       onInstallLog: (cb: (line: string) => void) => (() => void);
+        onStarted: (cb: (result: { ok: boolean; status?: string; error?: string }) => void) => (() => void);
     };
   };
 };
@@ -440,24 +441,47 @@ interface Supertonic3PanelProps {
   inputStyle: React.CSSProperties;
 }
 
+function parseProgress(log: string): number {
+  // tqdm 형식에서 퍼센트 추출: "N%" 또는 "N/M"
+  const lines = log.split("\n");
+  for (let i = lines.length - 1; i >= 0; i--) {
+    const line = lines[i];
+    const pctMatch = line.match(/(\d+)%/);
+    if (pctMatch) return Math.min(100, parseInt(pctMatch[1]));
+    const fracMatch = line.match(/(\d+)\/(\d+)/);
+    if (fracMatch) {
+      const cur = parseInt(fracMatch[1]), total = parseInt(fracMatch[2]);
+      if (total > 0) return Math.min(100, Math.round(cur / total * 100));
+    }
+  }
+  return 0;
+}
+
 function Supertonic3Panel({ config, update, inputStyle }: Supertonic3PanelProps): React.ReactElement {
   const [serverStatus, setServerStatus] = React.useState<"stopped"|"starting"|"running"|"error">("stopped");
   const [busy, setBusy] = React.useState(false);
   const [phase, setPhase] = React.useState<"idle"|"installing"|"starting">("idle");
   const [installLog, setInstallLog] = React.useState("");
+  const [progress, setProgress] = React.useState(0);
   const [errMsg, setErrMsg] = React.useState("");
-  const logRef = React.useRef<HTMLPreElement>(null);
 
   const tikke = (window as unknown as TikkeWindowFull).tikke;
 
   React.useEffect(() => {
     void tikke?.supertonic3?.status?.().then((st) => { if (st) setServerStatus(st); });
-    // 로그 스트림 구독
-    const unsub = tikke?.supertonic3?.onInstallLog?.((line) => {
-      setInstallLog((prev) => prev + line);
-      setTimeout(() => { logRef.current?.scrollTo(0, logRef.current.scrollHeight); }, 0);
+    const unsubLog = tikke?.supertonic3?.onInstallLog?.((line) => {
+      setInstallLog((prev) => {
+        const next = prev + line;
+        setProgress(parseProgress(next));
+        return next;
+      });
     });
-    return () => { unsub?.(); };
+    const unsubStarted = tikke?.supertonic3?.onStarted?.((result) => {
+      setPhase("idle"); setBusy(false); setProgress(0);
+      if (result.ok) { setServerStatus("running"); setErrMsg(""); }
+      else { setServerStatus("error"); setErrMsg(result.error ?? "시작 실패"); }
+    });
+    return () => { unsubLog?.(); unsubStarted?.(); };
   }, []);
 
   const statusColor = serverStatus === "running" ? "#00FFA3" : serverStatus === "starting" ? "#FFC857" : serverStatus === "error" ? "#FF2D87" : "#7A7A90";
@@ -466,11 +490,17 @@ function Supertonic3Panel({ config, update, inputStyle }: Supertonic3PanelProps)
   async function handleStart(): Promise<void> {
     setBusy(true); setErrMsg(""); setInstallLog(""); setServerStatus("starting");
     setPhase("installing");
+    // IPC 즉시 반환 — 실제 완료는 onStarted 이벤트로 수신
     const res = await tikke?.supertonic3?.start?.();
-    setPhase("idle");
-    setBusy(false);
-    if (res?.ok) { setServerStatus("running"); }
-    else { setServerStatus("error"); setErrMsg(res?.error ?? "시작 실패"); }
+    if (res?.status === "starting") {
+      // 정상: 백그라운드 진행 중, onStarted 이벤트 대기
+      setPhase("starting");
+    } else {
+      // 오류 (이미 실행 중 등)
+      setPhase("idle"); setBusy(false);
+      if (res?.ok) setServerStatus("running");
+      else { setServerStatus("error"); setErrMsg(res?.error ?? "시작 실패"); }
+    }
   }
 
   async function handleStop(): Promise<void> {
@@ -498,10 +528,22 @@ function Supertonic3Panel({ config, update, inputStyle }: Supertonic3PanelProps)
           )}
         </div>
         {errMsg && <div style={{ fontSize: 11, color: "var(--secondary)", whiteSpace: "pre-wrap" }}>{errMsg}</div>}
-        {installLog && (
-          <pre ref={logRef} style={{ fontSize: 10, color: "var(--text-dim)", whiteSpace: "pre-wrap", maxHeight: 120, overflowY: "auto", background: "rgba(0,0,0,0.3)", padding: 6, borderRadius: 4, margin: 0 }}>
-            {installLog}
-          </pre>
+        {busy && (
+          <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+            <div style={{ display: "flex", justifyContent: "space-between", fontSize: 10, color: "var(--text-dim)" }}>
+              <span>{phase === "installing" ? "설치 / 다운로드 중..." : "서버 시작 중..."}</span>
+              {progress > 0 && <span>{progress}%</span>}
+            </div>
+            <div style={{ height: 4, background: "rgba(255,255,255,0.08)", borderRadius: 2, overflow: "hidden" }}>
+              <div style={{
+                height: "100%", borderRadius: 2,
+                background: "linear-gradient(90deg, var(--primary), #7C3AED)",
+                width: progress > 0 ? `${progress}%` : "100%",
+                transition: progress > 0 ? "width 0.3s ease" : "none",
+                animation: progress === 0 ? "supertonic-indeterminate 1.5s ease-in-out infinite" : "none",
+              }} />
+            </div>
+          </div>
         )}
         <div style={{ fontSize: 11, color: "var(--text-dim)", lineHeight: 1.5 }}>
           Python 필요 · 미설치 시 자동 설치 진행 · 첫 시작 시 모델 ~400MB 다운로드 (이후 완전 오프라인)
@@ -868,6 +910,8 @@ export function TTSSettings(): React.ReactElement {
 
   async function update<K extends keyof TTSConfig>(key: K, value: TTSConfig[K]): Promise<void> {
     setConfig({ [key]: value });
+    // useTTSStore 즉시 반영 → useTTSEngine.configRef 동기화 (재시작 없이 음성 변경 적용)
+    useTTSStore.getState().setConfig({ [key]: value });
     await saveSetting(key, value);
   }
 
