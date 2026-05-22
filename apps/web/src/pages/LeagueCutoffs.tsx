@@ -1,7 +1,7 @@
 // 리그 조각컷 웹 페이지 — 비밀번호 보호 + 실시간 조회
 import React, { useState, useEffect, useCallback } from "react";
 
-const WORKER = "https://tikke-worker.tikke.workers.dev";
+const WORKER = "https://api.tikke.kr";
 // 비밀번호는 base64로 저장 (소스 평문 노출 방지)
 const PW_B64 = "Ym5hZHBkbHdqc3Rs";
 const SESSION_KEY = "tikke_cutoffs_auth";
