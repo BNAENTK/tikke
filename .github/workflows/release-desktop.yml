@@ -99,77 +99,10 @@ jobs:
             apps/desktop/release/latest.yml
           retention-days: 1
 
-  build-mac:
-    runs-on: macos-latest
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Install pnpm
-        uses: pnpm/action-setup@v3
-        with:
-          version: 10
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 20
-          cache: 'pnpm'
-
-      - name: Cache electron + electron-builder
-        uses: actions/cache@v4
-        with:
-          path: |
-            ~/Library/Caches/electron
-            ~/Library/Caches/electron-builder
-          key: electron-${{ runner.os }}-${{ hashFiles('**/pnpm-lock.yaml') }}
-          restore-keys: |
-            electron-${{ runner.os }}-
-
-      - name: Cache node_modules
-        id: nm-cache
-        uses: actions/cache@v4
-        with:
-          path: node_modules
-          key: nm-${{ runner.os }}-${{ hashFiles('**/pnpm-lock.yaml') }}
-
-      - name: Install dependencies
-        if: steps.nm-cache.outputs.cache-hit != 'true'
-        run: pnpm install --shamefully-hoist --frozen-lockfile
-        env:
-          npm_config_shamefully_hoist: "true"
-          npm_config_package_import_method: "hardlink"
-
-      - name: Build & Package (macOS)
-        run: pnpm --filter @tikke/desktop dist:mac
-        env:
-          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
-          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
-          CSC_IDENTITY_AUTO_DISCOVERY: "false"
-
-      - name: Get version from tag
-        id: version
-        run: echo "VERSION=${GITHUB_REF#refs/tags/v}" >> $GITHUB_OUTPUT
-
-      - name: Upload macOS assets to tikke main
-        uses: softprops/action-gh-release@v2
-        with:
-          name: "Tikke v${{ steps.version.outputs.VERSION }}"
-          make_latest: "false"
-          files: |
-            apps/desktop/release/*.dmg
-            apps/desktop/release/latest-mac.yml
-          fail_on_unmatched_files: false
-
-      - name: Save macOS artifacts
-        uses: actions/upload-artifact@v4
-        with:
-          name: mac-release
-          path: |
-            apps/desktop/release/*.dmg
-            apps/desktop/release/latest-mac.yml
-          retention-days: 1
+  # build-mac: 비활성화
 
   deploy-download:
-    needs: [build-win, build-mac]
+    needs: [build-win]
     runs-on: ubuntu-latest
     steps:
       - name: Download Windows artifacts
@@ -177,12 +110,6 @@ jobs:
         with:
           name: win-release
           path: release/win
-
-      - name: Download macOS artifacts
-        uses: actions/download-artifact@v4
-        with:
-          name: mac-release
-          path: release/mac
 
       - name: Get version from tag
         id: version
@@ -195,7 +122,7 @@ jobs:
           VERSION="${{ steps.version.outputs.VERSION }}"
 
           FILES=""
-          for f in release/win/* release/mac/*; do
+          for f in release/win/*; do
             [ -f "$f" ] && FILES="$FILES $f"
           done
 
