@@ -204,9 +204,21 @@ export function registerIpcHandlers(
     }
     try {
       const sessionId = getSetting("tiktokSessionId") ?? undefined;
-      const idc = (getSetting("tiktokTargetIdc") as string) || "alisg";
-      tikLiveService.setTargetIdc(idc);
-      await tikLiveService.connect(username, sessionId || undefined);
+      const IDC_LIST = ["alisg", "useast1a", "useast2a"];
+      let lastErr: Error | null = null;
+      let connected = false;
+      for (const idc of IDC_LIST) {
+        try {
+          tikLiveService.setTargetIdc(idc);
+          await tikLiveService.connect(username, sessionId || undefined);
+          setSetting("tiktokTargetIdc", idc);
+          connected = true;
+          break;
+        } catch (e) {
+          lastErr = e instanceof Error ? e : new Error(String(e));
+        }
+      }
+      if (!connected) throw lastErr;
       // Worker KV에 활성 room 저장 — Cron이 읽어서 전수 수집
       const roomInfo = tikLiveService.getLastRoomInfo();
       if (roomInfo) {

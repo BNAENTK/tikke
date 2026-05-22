@@ -114,7 +114,6 @@ export function Dashboard(): React.ReactElement {
   const [appVersion, setAppVersion] = useState("");
   const [sessionReady, setSessionReady] = useState(false);
   const [loginBusy, setLoginBusy] = useState(false);
-  const [targetIdc, setTargetIdc] = useState<string>("alisg");
 
   useEffect(() => {
     const tikke = (window as unknown as TikkeWindow).tikke;
@@ -125,16 +124,7 @@ export function Dashboard(): React.ReactElement {
     tikke?.settings?.get("tiktokSessionId").then((v) => {
       if (v && typeof v === "string" && v.trim()) setSessionReady(true);
     }).catch(() => {});
-    tikke?.settings?.get("tiktokTargetIdc").then((v) => {
-      if (v && typeof v === "string") setTargetIdc(v);
-    }).catch(() => {});
   }, []);
-
-  function handleIdcChange(idc: string): void {
-    setTargetIdc(idc);
-    const tikke = (window as unknown as TikkeWindow).tikke;
-    void tikke?.settings?.set("tiktokTargetIdc", idc);
-  }
 
   async function handleTikTokLogin(): Promise<void> {
     const tikke = (window as unknown as TikkeWindow).tikke;
@@ -325,32 +315,6 @@ export function Dashboard(): React.ReactElement {
             </span>
           </div>
 
-          {/* TikTok 데이터센터 (IDC) — 계정 지역별 */}
-          <div style={{ marginTop: 12, display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-            <span style={{ fontSize: 11, color: "var(--text-muted)" }}>데이터센터:</span>
-            {[
-              { v: "alisg", l: "아시아 (싱가포르)" },
-              { v: "useast1a", l: "미국 동부" },
-              { v: "useast2a", l: "미국 동부 2" },
-            ].map((opt) => (
-              <button
-                key={opt.v}
-                onClick={() => handleIdcChange(opt.v)}
-                style={{
-                  padding: "5px 10px", borderRadius: 6, fontSize: 11, fontWeight: 600,
-                  background: targetIdc === opt.v ? "rgba(0,242,234,0.12)" : "transparent",
-                  border: `1px solid ${targetIdc === opt.v ? "var(--primary)" : "var(--border)"}`,
-                  color: targetIdc === opt.v ? "var(--primary)" : "var(--text-muted)",
-                  cursor: "pointer",
-                }}
-              >
-                {opt.l}
-              </button>
-            ))}
-            <span style={{ fontSize: 10, color: "var(--text-dim)" }}>
-              연결 실패 시 다른 데이터센터 시도
-            </span>
-          </div>
 
           {errorMsg && (
             <div style={{
