@@ -28,10 +28,27 @@ function findPython(): Promise<string> {
 }
 
 // supertonic CLI 실행 파일 경로 탐색
+// shutil.which → Scripts 폴더 직접 탐색 → 없으면 null
 async function findSupertonicExe(): Promise<string | null> {
   const py = await findPython();
   return new Promise((resolve) => {
-    execFile(py, ["-c", "import shutil, sys; p=shutil.which('supertonic'); print(p or '')"], (err, stdout) => {
+    const script = `
+import shutil, sys, os
+p = shutil.which('supertonic')
+if not p:
+    # Python Scripts 디렉터리 직접 탐색
+    base = os.path.dirname(sys.executable)
+    for candidate in [
+        os.path.join(base, 'Scripts', 'supertonic.exe'),
+        os.path.join(base, 'Scripts', 'supertonic'),
+        os.path.join(base, 'bin', 'supertonic'),
+    ]:
+        if os.path.exists(candidate):
+            p = candidate
+            break
+print(p or '')
+`.trim();
+    execFile(py, ["-c", script], (err, stdout) => {
       if (err) { resolve(null); return; }
       const p = stdout.trim();
       resolve(p || null);
@@ -99,10 +116,10 @@ export async function startServer(
       shell: false, detached: false,
     });
   } else {
-    // 폴백: python -c로 직접 임포트 실행
+    // 폴백: supertonic 패키지 내부 serve 진입점 직접 호출
     serverProcess = spawn(py, [
       "-c",
-      `from supertonic.server import app; import uvicorn; uvicorn.run(app, host="${HOST}", port=${PORT})`,
+      `from supertonic.cli import serve; serve(host="${HOST}", port=${PORT})`,
     ], { shell: false, detached: false });
   }
 
