@@ -90,6 +90,7 @@ function Nav(): React.ReactElement {
           <a href="#preview">미리보기</a>
           <a href="#how">사용법</a>
           <a href="#faq">FAQ</a>
+          <a href="#investors">투자</a>
         </nav>
         <div className="nav-cta">
           <a className="btn sm btn-primary" href="#download">
@@ -1102,6 +1103,78 @@ function Partner(): React.ReactElement {
   );
 }
 
+// ======================== INVESTORS ========================
+function Investors(): React.ReactElement {
+  return (
+    <section className="section" id="investors">
+      <div className="container">
+        <div className="section-eyebrow">
+          <Icon name="spark" size={12} /> 투자자 정보 / INVESTORS
+        </div>
+        <h2 className="section-title">TikTok LIVE 크리에이터 이코노미의<br /><em>인프라</em>를 함께 만들어가요.</h2>
+        <p className="section-lead">Tikke는 전 세계 수백만 명의 TikTok 방송자를 위한 올인원 컨트롤 룸입니다. 지금 Seed 라운드 파트너를 찾고 있습니다.</p>
+
+        <div className="features-grid" style={{ marginBottom: 32 }}>
+          <div className="feature md" style={{ "--c": "var(--cyan)" } as React.CSSProperties}>
+            <div className="ic"><Icon name="users" size={20} /></div>
+            <h3>시장 규모</h3>
+            <p>TikTok MAU 15억. 2024 라이브 선물 수익 $3.8B (+32% YoY). 한국 TikTok 스트리머 180만+. TAM $2.4B.</p>
+          </div>
+          <div className="feature md" style={{ "--c": "var(--pink)" } as React.CSSProperties}>
+            <div className="ic"><Icon name="gift" size={20} /></div>
+            <h3>현재 진행 상황</h3>
+            <p>v1.0.56 Windows 배포 완료. Phase 1–13 전 기능 구현. Cloudflare Workers + Pages 운영 중. GitHub Actions CI/CD 자동화.</p>
+          </div>
+          <div className="feature md" style={{ "--c": "var(--gold)" } as React.CSSProperties}>
+            <div className="ic"><Icon name="broadcast" size={20} /></div>
+            <h3>비즈니스 모델</h3>
+            <p>Freemium SaaS. Pro ₩9,900/월 · Agency ₩29,900/월. 플러그인 마켓플레이스 (수수료 30%). MCN 엔터프라이즈 계약.</p>
+          </div>
+        </div>
+
+        <div className="partner" style={{ flexDirection: "column", gap: 24, alignItems: "flex-start" }}>
+          <div style={{ display: "flex", gap: 32, flexWrap: "wrap" }}>
+            <div>
+              <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: "2px", textTransform: "uppercase", color: "var(--t-3)", marginBottom: 8 }}>Seed Round 목표</div>
+              <div style={{ fontSize: 48, fontWeight: 900, lineHeight: 1, background: "linear-gradient(90deg, var(--cyan), var(--pink))", WebkitBackgroundClip: "text", WebkitTextFillColor: "transparent", backgroundClip: "text" }}>₩300M</div>
+            </div>
+            <div style={{ display: "flex", gap: 20, flexWrap: "wrap", alignItems: "center" }}>
+              <div style={{ background: "rgba(255,255,255,0.03)", border: "1px solid var(--border-clr)", borderRadius: 12, padding: "16px 20px" }}>
+                <div style={{ fontSize: 20, fontWeight: 800, color: "var(--cyan)" }}>40%</div>
+                <div style={{ fontSize: 11, color: "var(--t-3)" }}>제품 & 엔지니어링</div>
+              </div>
+              <div style={{ background: "rgba(255,255,255,0.03)", border: "1px solid var(--border-clr)", borderRadius: 12, padding: "16px 20px" }}>
+                <div style={{ fontSize: 20, fontWeight: 800, color: "var(--pink)" }}>35%</div>
+                <div style={{ fontSize: 11, color: "var(--t-3)" }}>크리에이터 마케팅</div>
+              </div>
+              <div style={{ background: "rgba(255,255,255,0.03)", border: "1px solid var(--border-clr)", borderRadius: 12, padding: "16px 20px" }}>
+                <div style={{ fontSize: 20, fontWeight: 800, color: "var(--gold)" }}>25%</div>
+                <div style={{ fontSize: 11, color: "var(--t-3)" }}>운영 & 글로벌 확장</div>
+              </div>
+            </div>
+          </div>
+          <div style={{ fontSize: 13, color: "var(--t-3)", lineHeight: 1.7 }}>
+            목표 런웨이 18개월 · Pro 플랜 론칭 · ARR <strong style={{ color: "var(--t-1)" }}>₩500M</strong> 달성
+          </div>
+          <div style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "center" }}>
+            <a className="btn lg btn-primary" href="https://tikke.kr/pitch/" target="_blank" rel="noopener noreferrer">
+              <Icon name="layout" size={16} /> Pitch Deck 보기
+              <span className="arrow"><Icon name="arrow" size={16} color="#001318" /></span>
+            </a>
+            <a className="btn lg btn-ghost" href="https://tikke.kr/onepager/" target="_blank" rel="noopener noreferrer">
+              <Icon name="download" size={14} /> One-Pager PDF
+            </a>
+            <a className="btn lg btn-kakao" href="https://open.kakao.com/me/choiwkyuwon" target="_blank" rel="noopener noreferrer">
+              <Icon name="kakao" size={18} color="#181600" />
+              카카오톡: choiwkyuwon
+            </a>
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}
+
 // ======================== FAQ ========================
 const FAQ_ITEMS = [
   { q: "TikTok Live에서 정말 사용할 수 있나요?", a: "네. Tikke는 TikTok 라이브 인터페이스에 연결되도록 설계되었습니다. 계정 인증 한 번이면 라이브 세션을 자동으로 감지합니다." },
@@ -1363,6 +1436,7 @@ export function App(): React.ReactElement {
       <StepsSection />
       <Download />
       <Partner />
+      <Investors />
       <FAQ />
       <Footer />
       <StickyCta />
