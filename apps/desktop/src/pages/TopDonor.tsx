@@ -788,7 +788,6 @@ export function TopDonor(): React.ReactElement {
           { id: "a", label: "Type A · 수직" },
           { id: "b", label: "Type B · 카드형" },
           { id: "anim", label: "🏆 애니메이션" },
-          { id: "card", label: "🃏 TOP GIFT 카드" },
         ] as const).map((t) => {
           const active = tab === t.id;
           return (

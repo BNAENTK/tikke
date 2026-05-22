@@ -181,6 +181,7 @@ function Placeholder({ title }: { title: string }): React.ReactElement {
 
 export function App(): React.ReactElement {
   const [page, setPage] = useState<SidebarPage>("dashboard");
+  const [presetKey, setPresetKey] = useState(0);
   const [hasUpdate, setHasUpdate] = useState(false);
   const [updaterState, setUpdaterState] = useState<UpdaterState | null>(null);
   const [updateDismissed, setUpdateDismissed] = useState(false);
@@ -510,14 +511,25 @@ export function App(): React.ReactElement {
         username={profile?.display_name ?? session.user.email}
         onSignOut={() => void handleSignOut()}
         onPresetApplied={() => {
-          // 프리셋 적용 시 settings 새로고침 (페이지 이동 트리거)
           const tikke = (window as unknown as { tikke?: { settings?: { getAll: () => Promise<Record<string, unknown>> } } }).tikke;
-          void tikke?.settings?.getAll();
+          void tikke?.settings?.getAll().then((all) => {
+            // TTS store 리로드
+            window.dispatchEvent(new CustomEvent("tikke:preset:applied"));
+            // 사운드 설정 즉시 반영
+            window.dispatchEvent(new CustomEvent("tikke:sound:configChanged", {
+              detail: {
+                simultaneous: all["soundSimultaneous"] === true,
+                maxQueue: typeof all["soundMaxQueue"] === "number" ? all["soundMaxQueue"] : 1000,
+              },
+            }));
+            // 모든 설정 페이지 리마운트 → DB에서 새로 읽음
+            setPresetKey((k) => k + 1);
+          });
         }}
       />
       <div style={{ display: "flex", flex: 1, minHeight: 0, overflow: "hidden" }}>
         <Sidebar current={page} onNavigate={setPage} hasUpdate={hasUpdate} />
-        <main style={{ flex: 1, minHeight: 0, overflow: "hidden", display: "flex" }}>
+        <main key={presetKey} style={{ flex: 1, minHeight: 0, overflow: "hidden", display: "flex" }}>
           {renderPage()}
         </main>
         <EventFeed />

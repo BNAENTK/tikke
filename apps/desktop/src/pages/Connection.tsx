@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef, useCallback } from "react";
 import { useLiveStore, type TikLiveStatus } from "../stores/liveStore";
 
 type TikkeWindow = {
@@ -37,6 +37,10 @@ export function Connection(): React.ReactElement {
   const [sessionReady, setSessionReady] = useState(false);
   const [loginBusy, setLoginBusy] = useState(false);
   const [connectError, setConnectError] = useState<string | null>(null);
+  const [autoConnect, setAutoConnect] = useState(false);
+  const [autoConnectIntervalMs, setAutoConnectIntervalMs] = useState(30000);
+  const pollingRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const isConnectedRef = useRef(false);
 
   useEffect(() => {
     const tikke = (window as unknown as TikkeWindow).tikke;
@@ -46,7 +50,18 @@ export function Connection(): React.ReactElement {
     tikke?.settings?.get("tiktokSessionId").then((v) => {
       if (v && typeof v === "string" && v.trim()) setSessionReady(true);
     }).catch(() => {});
+    tikke?.settings?.get("autoConnect").then((v) => {
+      if (v === true) setAutoConnect(true);
+    }).catch(() => {});
+    tikke?.settings?.get("autoConnectIntervalMs").then((v) => {
+      if (typeof v === "number" && v > 0) setAutoConnectIntervalMs(v);
+    }).catch(() => {});
   }, []);
+
+  // status 변화 추적
+  useEffect(() => {
+    isConnectedRef.current = status === "connected";
+  }, [status]);
 
   async function handleTikTokLogin(): Promise<void> {
     const tikke = (window as unknown as TikkeWindow).tikke;
@@ -92,6 +107,37 @@ export function Connection(): React.ReactElement {
     const tikke = (window as unknown as TikkeWindow).tikke;
     await tikke?.live?.disconnect();
   }
+
+  // 자동연결 폴링
+  const tryAutoConnect = useCallback(async () => {
+    if (isConnectedRef.current) return;
+    const u = input.trim().replace(/^@/, "");
+    if (!u) return;
+    const tikke = (window as unknown as TikkeWindow).tikke;
+    if (!tikke?.live) return;
+    setStatus("connecting");
+    setUsername(u);
+    setConnectError(null);
+    const result = await tikke.live.connect(u);
+    if (result.error) {
+      // 라이브 중이 아님 — 조용히 대기 상태로 복귀
+      setStatus("idle");
+      setUsername(null);
+    } else {
+      void tikke.settings?.set("lastConnectedUsername", u);
+    }
+  }, [input, setStatus, setUsername]);
+
+  useEffect(() => {
+    if (pollingRef.current) { clearInterval(pollingRef.current); pollingRef.current = null; }
+    if (!autoConnect || !input.trim()) return;
+    // 연결 안 된 상태면 즉시 1회 시도 후 인터벌 시작
+    if (!isConnectedRef.current) void tryAutoConnect();
+    pollingRef.current = setInterval(() => {
+      if (!isConnectedRef.current) void tryAutoConnect();
+    }, autoConnectIntervalMs);
+    return () => { if (pollingRef.current) clearInterval(pollingRef.current); };
+  }, [autoConnect, autoConnectIntervalMs, input, tryAutoConnect]);
 
   return (
     <div style={{ padding: 24, flex: 1, overflowY: "auto" }}>
@@ -164,7 +210,11 @@ export function Connection(): React.ReactElement {
               type="text"
               placeholder="username (@제외)"
               value={input}
-              onChange={(e) => setInput(e.target.value)}
+              onChange={(e) => {
+                const v = e.target.value;
+                setInput(v);
+                void (window as unknown as TikkeWindow).tikke?.settings?.set("lastConnectedUsername", v);
+              }}
               onKeyDown={(e) => { if (e.key === "Enter") void handleConnect(); }}
               disabled={isBusy}
               style={{
@@ -196,6 +246,48 @@ export function Connection(): React.ReactElement {
             >
               {isBusy ? "연결 중..." : "연결"}
             </button>
+          </div>
+
+          {/* 자동연결 */}
+          <div style={{ marginTop: 10, display: "flex", alignItems: "center", gap: 14, flexWrap: "wrap" }}>
+            <label style={{ display: "flex", alignItems: "center", gap: 6, cursor: "pointer", fontSize: 13, userSelect: "none" }}>
+              <input
+                type="checkbox"
+                checked={autoConnect}
+                onChange={(e) => {
+                  const v = e.target.checked;
+                  setAutoConnect(v);
+                  void (window as unknown as TikkeWindow).tikke?.settings?.set("autoConnect", v);
+                }}
+                style={{ accentColor: "var(--primary)", width: 15, height: 15, cursor: "pointer" }}
+              />
+              <span style={{ color: autoConnect ? "var(--primary)" : "var(--text-muted)", fontWeight: 600 }}>
+                자동연결
+              </span>
+            </label>
+            {autoConnect && (
+              <div style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12, color: "var(--text-muted)" }}>
+                <span>폴링 간격</span>
+                <select
+                  value={autoConnectIntervalMs}
+                  onChange={(e) => {
+                    const v = Number(e.target.value);
+                    setAutoConnectIntervalMs(v);
+                    void (window as unknown as TikkeWindow).tikke?.settings?.set("autoConnectIntervalMs", v);
+                  }}
+                  style={{ background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: 5, padding: "2px 6px", color: "var(--text)", fontSize: 12, cursor: "pointer" }}
+                >
+                  <option value={10000}>10초</option>
+                  <option value={30000}>30초</option>
+                  <option value={60000}>1분</option>
+                  <option value={120000}>2분</option>
+                  <option value={300000}>5분</option>
+                </select>
+                {autoConnect && !isConnectedRef.current && (
+                  <span style={{ color: "#FFC857", fontSize: 11 }}>● 라이브 감지 중...</span>
+                )}
+              </div>
+            )}
           </div>
 
           {/* TikTok 로그인 — sessionId 자동 획득 */}

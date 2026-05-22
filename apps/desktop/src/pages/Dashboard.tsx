@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef, useCallback } from "react";
 import { useEventStore } from "../stores/eventStore";
 import { useLiveStore } from "../stores/liveStore";
 import type { TikkeEvent } from "@tikke/shared";
@@ -114,6 +114,12 @@ export function Dashboard(): React.ReactElement {
   const [appVersion, setAppVersion] = useState("");
   const [sessionReady, setSessionReady] = useState(false);
   const [loginBusy, setLoginBusy] = useState(false);
+  const [autoConnect, setAutoConnect] = useState(false);
+  const autoConnectIntervalMs = 5000;
+  const pollingRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const isConnectedRef = useRef(false);
+
+  useEffect(() => { isConnectedRef.current = status === "connected"; }, [status]);
 
   useEffect(() => {
     const tikke = (window as unknown as TikkeWindow).tikke;
@@ -123,6 +129,9 @@ export function Dashboard(): React.ReactElement {
     }).catch(() => {});
     tikke?.settings?.get("tiktokSessionId").then((v) => {
       if (v && typeof v === "string" && v.trim()) setSessionReady(true);
+    }).catch(() => {});
+    tikke?.settings?.get("autoConnect").then((v) => {
+      if (v === true) setAutoConnect(true);
     }).catch(() => {});
   }, []);
 
@@ -171,6 +180,34 @@ export function Dashboard(): React.ReactElement {
     const tikke = (window as unknown as TikkeWindow).tikke;
     await tikke?.live?.disconnect();
   }
+
+  const tryAutoConnect = useCallback(async () => {
+    if (isConnectedRef.current) return;
+    const u = inputUsername.trim().replace(/^@/, "");
+    if (!u) return;
+    const tikke = (window as unknown as TikkeWindow).tikke;
+    if (!tikke?.live) return;
+    setStatus("connecting");
+    setUsername(u);
+    setConnectError(null);
+    const result = await tikke.live.connect(u);
+    if (result.error) {
+      setStatus("idle");
+      setUsername(null);
+    } else {
+      void tikke.settings?.set("lastConnectedUsername", u);
+    }
+  }, [inputUsername, setStatus, setUsername]);
+
+  useEffect(() => {
+    if (pollingRef.current) { clearInterval(pollingRef.current); pollingRef.current = null; }
+    if (!autoConnect || !inputUsername.trim()) return;
+    if (!isConnectedRef.current) void tryAutoConnect();
+    pollingRef.current = setInterval(() => {
+      if (!isConnectedRef.current) void tryAutoConnect();
+    }, autoConnectIntervalMs);
+    return () => { if (pollingRef.current) clearInterval(pollingRef.current); };
+  }, [autoConnect, autoConnectIntervalMs, inputUsername, tryAutoConnect]);
 
   function sendMock(type: TikkeEvent["type"]): void {
     const tikke = (window as unknown as TikkeWindow).tikke;
@@ -290,6 +327,31 @@ export function Dashboard(): React.ReactElement {
             >
               {isBusy ? "연결 중..." : "연결"}
             </button>
+          </div>
+
+          {/* 자동연결 */}
+          <div style={{ marginTop: 10, display: "flex", alignItems: "center", gap: 14, flexWrap: "wrap" }}>
+            <label style={{ display: "flex", alignItems: "center", gap: 6, cursor: "pointer", fontSize: 13, userSelect: "none" }}>
+              <input
+                type="checkbox"
+                checked={autoConnect}
+                onChange={(e) => {
+                  const v = e.target.checked;
+                  setAutoConnect(v);
+                  void (window as unknown as TikkeWindow).tikke?.settings?.set("autoConnect", v);
+                }}
+                style={{ accentColor: "var(--primary)", width: 15, height: 15, cursor: "pointer" }}
+              />
+              <span style={{ color: autoConnect ? "var(--primary)" : "var(--text-muted)", fontWeight: 600 }}>
+                자동연결
+              </span>
+              <span style={{ fontSize: 11, color: "var(--text-dim)", fontWeight: 400 }}>
+                라이브 인식 되면 다음 부터 자동연결
+              </span>
+            </label>
+            {autoConnect && !isConnectedRef.current && (
+              <span style={{ color: "#FFC857", fontSize: 11 }}>● 라이브 감지 중...</span>
+            )}
           </div>
 
           {/* TikTok 로그인 */}

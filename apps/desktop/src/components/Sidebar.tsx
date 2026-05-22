@@ -61,8 +61,13 @@ const NAV_SECTIONS: NavSection[] = [
     items: [
       { id: "giftbrowser", label: "선물 브라우저", icon: "🎁" },
       { id: "menuboard", label: "메뉴판 설정", icon: "🎛" },
-      { id: "giftsound", label: "선물 사운드", icon: "🔊" },
-      { id: "soundbrowser", label: "사운드 브라우저", icon: "🌐" },
+      {
+        id: "giftsound", label: "선물 사운드", icon: "🔊",
+        children: [
+          { id: "soundbrowser", label: "사운드 브라우저", icon: "🌐" },
+          { id: "sounds", label: "사운드 관리", icon: "🎵" },
+        ],
+      },
       {
         id: "eventoverlay", label: "이벤트 오버레이", icon: "🎬",
         children: [
@@ -85,7 +90,6 @@ const NAV_SECTIONS: NavSection[] = [
   {
     title: "시스템",
     items: [
-      { id: "sounds", label: "사운드", icon: "🔊" },
       { id: "integrations", label: "연동 🔒", icon: "🔗", locked: true },
       { id: "gta5", label: "GTA5 🔒", icon: "🎮", locked: true },
       { id: "settings", label: "설정", icon: "⚙️" },

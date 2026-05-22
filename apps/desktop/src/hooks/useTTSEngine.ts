@@ -385,17 +385,13 @@ export function useTTSEngine(): void {
     });
   }, [processQueue]);
 
-  // Load config from settings on mount
-  useEffect(() => {
+  // Load config from settings — 프리셋 적용 시에도 재호출
+  const loadConfig = useCallback(async () => {
     const tikke = (window as unknown as TikkeWindow).tikke;
-    if (!tikke?.settings) {
-      useTTSStore.getState().setLoaded(true);
-      return;
-    }
-
-    tikke.settings.getAll().then((all: Record<string, unknown>) => {
-      const s = useTTSStore.getState();
-      s.setConfig({
+    if (!tikke?.settings) { useTTSStore.getState().setLoaded(true); return; }
+    const all = await tikke.settings.getAll() as Record<string, unknown>;
+    const s = useTTSStore.getState();
+    s.setConfig({
         enabled: Boolean(all["ttsEnabled"] ?? true),
         provider: (String(all["ttsProvider"] ?? "tiktok")) as import("../stores/ttsStore").TTSProvider,
         voiceName: String(all["ttsVoiceName"] ?? ""),
@@ -446,12 +442,19 @@ export function useTTSEngine(): void {
           try { return JSON.parse(String(all["ttsBlockedUsers"] ?? "[]")) as string[]; }
           catch { return []; }
         })(),
-      });
-      s.setLoaded(true);
-    }).catch(() => {
-      useTTSStore.getState().setLoaded(true);
     });
-  }, []);
+    s.setLoaded(true);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []); // loadConfig ends
+
+  useEffect(() => { void loadConfig(); }, [loadConfig]);
+
+  // 프리셋 적용 시 config 리로드
+  useEffect(() => {
+    const handler = () => { void loadConfig(); };
+    window.addEventListener("tikke:preset:applied", handler);
+    return () => window.removeEventListener("tikke:preset:applied", handler);
+  }, [loadConfig]);
 
   // Receive TTS speak requests from main process (e.g. command engine)
   useEffect(() => {

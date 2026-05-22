@@ -76,7 +76,15 @@ export function registerIpcHandlers(
     "gtaSecret", "minecraftPassword",
   ]);
 
-  interface Preset { id: string; name: string; settings: Record<string, unknown>; }
+  interface Preset {
+    id: string;
+    name: string;
+    settings: Record<string, unknown>;
+    soundFiles?: string;    // JSON — sound_files 테이블
+    soundRules?: string;    // JSON — sound_rules 테이블
+    overlayRules?: string;  // JSON — overlay_rules 테이블
+    commands?: string;      // JSON — commands 테이블
+  }
 
   function loadPresets(): Preset[] {
     try {
@@ -99,25 +107,82 @@ export function registerIpcHandlers(
     try { return loadPresets().map((p) => ({ id: p.id, name: p.name })); }
     catch { return []; }
   });
+  function snapshotTable<T>(rows: T[]): string { return JSON.stringify(rows); }
+
   ipcMain.handle("tikke:presets:save", (_e: IpcMainInvokeEvent, name: unknown) => {
     try {
       if (typeof name !== "string" || !name.trim()) return { error: "이름을 입력하세요" };
+      const db = getDb();
       const presets = loadPresets();
       const id = randomUUID();
-      presets.push({ id, name: name.trim(), settings: snapshotSettings() });
+      presets.push({
+        id,
+        name: name.trim(),
+        settings: snapshotSettings(),
+        soundFiles: snapshotTable(db.getSoundFiles()),
+        soundRules: snapshotTable(db.getSoundRules()),
+        overlayRules: snapshotTable(db.getOverlayRules()),
+        commands: snapshotTable(db.getCommands()),
+      });
       savePresets(presets);
       return { ok: true, id };
     } catch (e) { return { error: String(e) }; }
   });
+
+  function replaceTable<T extends { id: string }>(
+    getAll: () => T[],
+    del: (id: string) => void,
+    add: (row: T) => void,
+    json: string | undefined,
+  ): void {
+    if (json === undefined) return;
+    try {
+      const rows = JSON.parse(json) as T[];
+      for (const r of getAll()) del(r.id);
+      for (const r of rows) add(r);
+    } catch {}
+  }
+
   ipcMain.handle("tikke:presets:apply", (_e: IpcMainInvokeEvent, id: unknown) => {
     try {
       const preset = loadPresets().find((p) => p.id === id);
       if (!preset) return { error: "프리셋 없음" };
+      const db = getDb();
+
+      // AppSettings 복원
       for (const [k, v] of Object.entries(preset.settings)) {
         if (PRESET_EXCLUDE.has(k)) continue;
         try { setSetting(k as keyof import("../services/settings").AppSettings, v as never); } catch {}
       }
-      getDb().persistNow();
+
+      // DB 테이블 복원
+      replaceTable(
+        () => db.getSoundFiles(),
+        (id2) => db.deleteSoundFile(id2),
+        (r) => db.addSoundFile(r as import("../services/db").SoundFileRow),
+        preset.soundFiles,
+      );
+      replaceTable(
+        () => db.getSoundRules(),
+        (id2) => db.deleteSoundRule(id2),
+        (r) => db.addSoundRule(r as import("../services/db").SoundRuleRow),
+        preset.soundRules,
+      );
+      replaceTable(
+        () => db.getOverlayRules(),
+        (id2) => db.deleteOverlayRule(id2),
+        (r) => db.addOverlayRule(r as import("../services/db").OverlayRuleRow),
+        preset.overlayRules,
+      );
+      replaceTable(
+        () => db.getCommands(),
+        (id2) => db.deleteCommand(id2),
+        (r) => db.addCommand(r as import("../services/db").CommandRow),
+        preset.commands,
+      );
+
+      soundService.reload();
+      db.persistNow();
       return { ok: true, settings: getAllSettings() };
     } catch (e) { return { error: String(e) }; }
   });

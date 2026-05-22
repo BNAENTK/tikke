@@ -127,6 +127,8 @@ export interface AppSettings {
 
   // Connection
   lastConnectedUsername: string;
+  autoConnect: boolean;
+  autoConnectIntervalMs: number; // 폴링 간격 (ms), 기본 30000
 
   // STT (Speech-to-Text)
   speechGoogleApiKey: string;
@@ -338,6 +340,8 @@ const DEFAULTS: AppSettings = {
   dbMeterAlarmSoundId: "default",
 
   lastConnectedUsername: "",
+  autoConnect: false,
+  autoConnectIntervalMs: 30000,
   slotMachineTitle: "",
   slotMachineItems: "😈 벌칙 1 (30)\n🔥 벌칙 2 (25)\n💀 벌칙 3 (20)\n🍀 행운 (15)\n✨ 면제 (10)",
   slotMachineSpinMs: 2400,
