@@ -84,7 +84,7 @@ const NAV_SECTIONS: NavSection[] = [
     title: "시스템",
     items: [
       { id: "sounds", label: "사운드", icon: "🔊" },
-      { id: "integrations", label: "연동", icon: "🔗" },
+      { id: "integrations", label: "연동 🔒", icon: "🔗", locked: true },
       { id: "gta5", label: "GTA5 🔒", icon: "🎮", locked: true },
       { id: "settings", label: "설정", icon: "⚙️" },
       { id: "overlays", label: "오버레이 URL 설정 🔒", icon: "🔧", locked: true },
