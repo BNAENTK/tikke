@@ -13,7 +13,7 @@ import { BuildInfo } from "../pages/BuildInfo";
 import { Connection } from "../pages/Connection";
 import { ChatViewer } from "../pages/ChatViewer";
 import { GiftViewer } from "../pages/GiftViewer";
-import { GiftBrowser, GiftSoundTab } from "../pages/GiftBrowser";
+import { GiftBrowser, GiftSoundTab, MenuBoard } from "../pages/GiftBrowser";
 import { TopDonor } from "../pages/TopDonor";
 import { AppSettings } from "../pages/AppSettings";
 import { TranslationOverlay } from "../pages/TranslationOverlay";
@@ -330,6 +330,7 @@ export function App(): React.ReactElement {
       case "chat": return <ChatViewer />;
       case "gifts": return <GiftViewer />;
       case "giftbrowser": return <GiftBrowser />;
+      case "menuboard": return <MenuBoard />;
       case "giftsound": return <GiftSoundTab />;
       case "topdonor": return <TopDonor />;
       case "sounds": return <SoundLibrary />;

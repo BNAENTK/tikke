@@ -373,16 +373,16 @@ export function GiftSoundTab(): React.ReactElement {
   const [error, setError] = useState<string | null>(null);
 
   // 재생 방식 설정
-  const [simultaneous, setSimultaneous] = useState(true);
-  const [maxQueue, setMaxQueue] = useState(5);
-  const [emoteDedupeMs, setEmoteDedupeMs] = useState(100);
+  const [simultaneous, setSimultaneous] = useState(false);
+  const [maxQueue, setMaxQueue] = useState(1000);
+  const [emoteDedupeMs, setEmoteDedupeMs] = useState(0);
 
   useEffect(() => {
     const s = (window as unknown as TikkeWindow).tikke?.settings;
     if (!s) return;
     void Promise.all([s.get("soundSimultaneous"), s.get("soundMaxQueue"), s.get("soundEmoteDedupeMs")])
       .then(([sim, mq, em]) => {
-        if (sim !== undefined) setSimultaneous(sim !== false);
+        if (sim !== undefined && sim !== null) setSimultaneous(sim === true);
         if (typeof mq === "number") setMaxQueue(mq);
         if (typeof em === "number") setEmoteDedupeMs(em);
       });
@@ -681,9 +681,10 @@ export function GiftSoundTab(): React.ReactElement {
 }
 
 function MenuBoardTab(): React.ReactElement {
-  const { boards, activeId, activatedCells, addBoard, updateBoard, removeBoard, setActive, getActive, upsertCell, removeCell, applyColorToAll, applyFontSizeToAll, applyFontWeightToAll, swapCells } = useMenuBoardStore();
+  const { boards, activeId, activatedCells, addBoard, updateBoard, removeBoard, setActive, getActive, upsertCell, removeCell, applyColorToAll, applyFontSizeToAll, applyFontWeightToAll, swapCells, grayscale, setGrayscale } = useMenuBoardStore();
   const [dragSrc, setDragSrc] = useState<{ row: number; col: number } | null>(null);
   const [pickerCell, setPickerCell] = useState<{ row: number; col: number } | null>(null);
+  const [typePickerCell, setTypePickerCell] = useState<{ row: number; col: number } | null>(null);
   const [bulkBgColor, setBulkBgColor] = useState("#1E293B");
   const [bulkTextColor, setBulkTextColor] = useState("#FFFFFF");
   const [bulkFontSize, setBulkFontSize] = useState(14);
@@ -696,7 +697,6 @@ function MenuBoardTab(): React.ReactElement {
   const [overlayUrl, setOverlayUrl] = useState("");
   const [copyStatus, setCopyStatus] = useState<"idle" | "copied">("idle");
   const [syncStatus, setSyncStatus] = useState<"idle" | "syncing" | "synced">("idle");
-  const [grayscale, setGrayscale] = useState(false);
   const [flipLang, setFlipLang] = useState<"ko" | "en">("ko");
   const [flipFading, setFlipFading] = useState(false);
   const [importStatus, setImportStatus] = useState<"idle" | "ok" | "err">("idle");
@@ -973,8 +973,28 @@ function MenuBoardTab(): React.ReactElement {
         })();
       }
     } else {
-      setPickerCell({ row, col });
+      setTypePickerCell({ row, col });
     }
+  }
+
+  async function handleLocalImagePick(row: number, col: number): Promise<void> {
+    setTypePickerCell(null);
+    const tikke = (window as unknown as TikkeWindow).tikke;
+    const dataUrl = await tikke?.image?.openDialog?.();
+    if (!dataUrl || !board) return;
+    const cellId = typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+      ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    const cell: MenuCell = {
+      id: cellId,
+      row,
+      col,
+      title: "",
+      giftImageUrl: dataUrl,
+      ...DEFAULT_CELL_STYLE,
+    };
+    upsertCell(board.id, cell);
+    // 편집 모달 바로 열기 (제목 입력 유도)
+    setEditCell(cell);
   }
 
   function handleGiftPick(giftId: number, giftName: string, giftImageUrl: string): void {
@@ -1172,21 +1192,6 @@ function MenuBoardTab(): React.ReactElement {
                 style={{ width: 70, accentColor: "var(--primary)" }} />
               <span style={{ fontSize: 11, color: "var(--text-dim)", minWidth: 28 }}>{bulkThickness}</span>
             </div>
-            <button
-              onClick={() => {
-                const next = !grayscale;
-                setGrayscale(next);
-                const tikke = (window as unknown as TikkeWindow).tikke;
-                void tikke?.overlay?.send({ type: "menu_board_grayscale", grayscale: next });
-              }}
-              style={{
-                padding: "3px 10px", fontSize: 11, fontWeight: 700, borderRadius: 4, cursor: "pointer",
-                background: grayscale ? "rgba(255,255,255,0.12)" : "rgba(255,255,255,0.05)",
-                border: `1px solid ${grayscale ? "rgba(255,255,255,0.35)" : "rgba(255,255,255,0.12)"}`,
-                color: grayscale ? "#fff" : "var(--text-muted)",
-                whiteSpace: "nowrap" as const,
-              }}
-            >{grayscale ? "🎨 컬러" : "⬛ 흑백"}</button>
           </div>
 
           {/* 텍스트 스타일 — 외곽선·그림자 */}
@@ -1226,6 +1231,21 @@ function MenuBoardTab(): React.ReactElement {
                   color: board.flipEnabled ? "var(--primary)" : "var(--text-muted)",
                 }}
               >{board.flipEnabled ? "ON" : "OFF"}</button>
+              <button
+                onClick={() => {
+                  const next = !grayscale;
+                  setGrayscale(next);
+                  const tikke = (window as unknown as TikkeWindow).tikke;
+                  void tikke?.overlay?.send({ type: "menu_board_grayscale", grayscale: next });
+                }}
+                style={{
+                  padding: "3px 10px", fontSize: 11, fontWeight: 700, borderRadius: 4, cursor: "pointer",
+                  background: grayscale ? "rgba(255,255,255,0.12)" : "rgba(255,255,255,0.05)",
+                  border: `1px solid ${grayscale ? "rgba(255,255,255,0.35)" : "rgba(255,255,255,0.12)"}`,
+                  color: grayscale ? "#fff" : "var(--text-muted)",
+                  whiteSpace: "nowrap" as const,
+                }}
+              >{grayscale ? "🎨 컬러" : "⬛ 흑백"}</button>
             </div>
             {board.flipEnabled && (
               <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
@@ -1268,7 +1288,7 @@ function MenuBoardTab(): React.ReactElement {
               Array.from({ length: board.cols }, (_, col) => {
                 const cell = board.cells.find((c) => c.row === row && c.col === col);
                 const isActive = cell?.giftId != null && activatedCells.has(cell.giftId);
-                const imgUrl = cell?.giftId != null ? (runtimeImages.get(cell.giftId) ?? cell.giftImageUrl) : undefined;
+                const imgUrl = cell?.giftId != null ? (runtimeImages.get(cell.giftId) ?? cell.giftImageUrl) : cell?.giftImageUrl;
 
                 const isSrcCell = dragSrc?.row === row && dragSrc?.col === col;
                 const isDragOver = dragSrc && !isSrcCell && dragSrc.row === row && dragSrc.col === col;
@@ -1376,6 +1396,45 @@ function MenuBoardTab(): React.ReactElement {
             </button>
           </div>
         </div>
+        </div>
+      )}
+
+      {/* 셀 타입 선택 모달 */}
+      {typePickerCell && (
+        <div
+          style={{ position: "fixed", inset: 0, zIndex: 999, background: "rgba(0,0,0,0.65)", display: "flex", alignItems: "center", justifyContent: "center" }}
+          onClick={() => setTypePickerCell(null)}
+        >
+          <div
+            style={{ background: "var(--surface)", border: "1px solid var(--border)", borderRadius: 14, padding: 24, width: 280, display: "flex", flexDirection: "column", gap: 12 }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div style={{ fontSize: 14, fontWeight: 700, marginBottom: 4 }}>셀에 추가할 항목 선택</div>
+            <button
+              onClick={() => { setPickerCell(typePickerCell); setTypePickerCell(null); }}
+              style={{ padding: "12px 16px", background: "rgba(0,242,234,0.08)", border: "1px solid rgba(0,242,234,0.25)", borderRadius: 10, color: "var(--primary)", cursor: "pointer", fontSize: 13, fontWeight: 700, textAlign: "left", display: "flex", alignItems: "center", gap: 10 }}
+            >
+              <span style={{ fontSize: 20 }}>🎁</span>
+              <div>
+                <div>선물 선택</div>
+                <div style={{ fontSize: 11, color: "var(--text-dim)", fontWeight: 400 }}>TikTok 선물 목록에서 선택</div>
+              </div>
+            </button>
+            <button
+              onClick={() => void handleLocalImagePick(typePickerCell.row, typePickerCell.col)}
+              style={{ padding: "12px 16px", background: "rgba(167,139,250,0.08)", border: "1px solid rgba(167,139,250,0.25)", borderRadius: 10, color: "#A78BFA", cursor: "pointer", fontSize: 13, fontWeight: 700, textAlign: "left", display: "flex", alignItems: "center", gap: 10 }}
+            >
+              <span style={{ fontSize: 20 }}>📁</span>
+              <div>
+                <div>로컬 이미지</div>
+                <div style={{ fontSize: 11, color: "var(--text-dim)", fontWeight: 400 }}>내 컴퓨터에서 이미지 파일 선택</div>
+              </div>
+            </button>
+            <button
+              onClick={() => setTypePickerCell(null)}
+              style={{ padding: "7px 0", background: "transparent", border: "1px solid var(--border)", borderRadius: 8, color: "var(--text-muted)", cursor: "pointer", fontSize: 12 }}
+            >취소</button>
+          </div>
         </div>
       )}
 
@@ -1517,7 +1576,7 @@ function MenuBoardTab(): React.ReactElement {
                 삭제 <span style={{ fontSize: 10, opacity: 0.6 }}>Del</span>
               </button>
               <button
-                onClick={() => { setPickerCell({ row: editCell.row, col: editCell.col }); removeCell(board.id, editCell.id); setEditCell(null); }}
+                onClick={() => { setTypePickerCell({ row: editCell.row, col: editCell.col }); removeCell(board.id, editCell.id); setEditCell(null); }}
                 style={{ padding: "8px 14px", background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: 6, color: "var(--text-muted)", cursor: "pointer", fontSize: 11 }}>
                 교체
               </button>
@@ -1531,28 +1590,17 @@ function MenuBoardTab(): React.ReactElement {
 
 // ── 메인 컴포넌트 ─────────────────────────────────────────────────────────────
 
+export function MenuBoard(): React.ReactElement {
+  return <MenuBoardTab />;
+}
+
 export function GiftBrowser(): React.ReactElement {
-  const [tab, setTab] = useState<"list" | "board">("list");
-
-  const tabBtn = (id: "list" | "board", label: string): React.ReactElement => (
-    <button onClick={() => setTab(id)} style={{
-      padding: "6px 16px", fontSize: 12, fontWeight: 700, borderRadius: 6, cursor: "pointer",
-      background: tab === id ? "rgba(0,242,234,0.12)" : "transparent",
-      border: `1px solid ${tab === id ? "rgba(0,242,234,0.4)" : "transparent"}`,
-      color: tab === id ? "var(--primary)" : "var(--text-muted)",
-    }}>{label}</button>
-  );
-
   return (
     <div style={{ display: "flex", flexDirection: "column", flex: 1, minHeight: 0, overflow: "hidden" }}>
-      {/* 탭 헤더 */}
-      <div style={{ padding: "10px 16px 0", borderBottom: "1px solid var(--border)", flexShrink: 0, display: "flex", alignItems: "center", gap: 4 }}>
-        <h1 style={{ fontSize: 15, fontWeight: 700, marginRight: 12 }}>선물 브라우저</h1>
-        {tabBtn("list", "선물 목록")}
-        {tabBtn("board", "🎛 메뉴판 설정")}
+      <div style={{ padding: "10px 16px 0", borderBottom: "1px solid var(--border)", flexShrink: 0 }}>
+        <h1 style={{ fontSize: 15, fontWeight: 700 }}>선물 브라우저</h1>
       </div>
-
-      {tab === "list" ? <GiftListTab /> : <MenuBoardTab />}
+      <GiftListTab />
     </div>
   );
 }

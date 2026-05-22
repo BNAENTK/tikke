@@ -33,7 +33,7 @@ export function useSoundPlayer(): void {
   const isPlaying = useRef(false);
   // simultaneous: true = 동시재생, false = 순서대로
   // maxQueue: 동시재생 시 최대 동시 수 / 순서재생 시 최대 대기열 수
-  const cfgRef = useRef({ simultaneous: true, maxQueue: 10 });
+  const cfgRef = useRef({ simultaneous: false, maxQueue: 1000 });
 
   useEffect(() => {
     const tikke = (window as unknown as TikkeWindow).tikke;
@@ -45,8 +45,8 @@ export function useSoundPlayer(): void {
           tikke.settings?.get("soundSimultaneous"),
           tikke.settings?.get("soundMaxQueue"),
         ]);
-        cfgRef.current.simultaneous = sim !== false;
-        cfgRef.current.maxQueue = typeof mq === "number" ? Math.max(1, Math.min(1000, mq)) : 10;
+        cfgRef.current.simultaneous = sim === true;
+        cfgRef.current.maxQueue = typeof mq === "number" ? Math.max(1, Math.min(1000, mq)) : 1000;
       } catch {}
     })();
 

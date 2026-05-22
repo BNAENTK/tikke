@@ -88,6 +88,7 @@ interface MenuBoardStore {
   boards: MenuBoard[];
   activeId: string | null;
   activatedCells: Set<number>; // giftId set — flash 상태
+  grayscale: boolean; // 미리보기 흑백 모드
 
   addBoard: () => MenuBoard;
   updateBoard: (board: MenuBoard) => void;
@@ -97,6 +98,7 @@ interface MenuBoardStore {
   upsertCell: (boardId: string, cell: MenuCell) => void;
   removeCell: (boardId: string, cellId: string) => void;
   activateGift: (giftId: number) => void;
+  setGrayscale: (v: boolean) => void;
   applyColorToAll: (boardId: string, field: "backgroundColor" | "textColor", color: string) => void;
   applyFontSizeToAll: (boardId: string, fontSize: number) => void;
   applyFontWeightToAll: (boardId: string, fontWeight: number) => void;
@@ -107,6 +109,7 @@ export const useMenuBoardStore = create<MenuBoardStore>((set, get) => ({
   boards: [],
   activeId: null,
   activatedCells: new Set(),
+  grayscale: false,
 
   addBoard: () => {
     const now = new Date().toISOString();
@@ -182,6 +185,8 @@ export const useMenuBoardStore = create<MenuBoardStore>((set, get) => ({
       });
     }, 1500);
   },
+
+  setGrayscale: (v) => set({ grayscale: v }),
 
   applyColorToAll: (boardId, field, color) =>
     set((s) => ({
