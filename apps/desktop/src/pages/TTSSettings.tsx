@@ -417,6 +417,7 @@ type TikkeWindowFull = {
       install: () => Promise<{ ok: boolean; log: string }>;
       start: () => Promise<{ ok: boolean; error?: string }>;
       stop: () => Promise<{ ok: boolean }>;
+      onInstallLog: (cb: (line: string) => void) => (() => void);
     };
   };
 };
@@ -441,45 +442,40 @@ interface Supertonic3PanelProps {
 
 function Supertonic3Panel({ config, update, inputStyle }: Supertonic3PanelProps): React.ReactElement {
   const [serverStatus, setServerStatus] = React.useState<"stopped"|"starting"|"running"|"error">("stopped");
-  const [installed, setInstalled] = React.useState<boolean | null>(null);
-  const [installing, setInstalling] = React.useState(false);
+  const [busy, setBusy] = React.useState(false);
+  const [phase, setPhase] = React.useState<"idle"|"installing"|"starting">("idle");
   const [installLog, setInstallLog] = React.useState("");
-  const [starting, setStarting] = React.useState(false);
   const [errMsg, setErrMsg] = React.useState("");
+  const logRef = React.useRef<HTMLPreElement>(null);
 
   const tikke = (window as unknown as TikkeWindowFull).tikke;
 
   React.useEffect(() => {
-    void (async () => {
-      const st = await tikke?.supertonic3?.status?.();
-      if (st) setServerStatus(st);
-      const inst = await tikke?.supertonic3?.checkInstalled?.();
-      setInstalled(inst ?? false);
-    })();
+    void tikke?.supertonic3?.status?.().then((st) => { if (st) setServerStatus(st); });
+    // 로그 스트림 구독
+    const unsub = tikke?.supertonic3?.onInstallLog?.((line) => {
+      setInstallLog((prev) => prev + line);
+      setTimeout(() => { logRef.current?.scrollTo(0, logRef.current.scrollHeight); }, 0);
+    });
+    return () => { unsub?.(); };
   }, []);
 
   const statusColor = serverStatus === "running" ? "#00FFA3" : serverStatus === "starting" ? "#FFC857" : serverStatus === "error" ? "#FF2D87" : "#7A7A90";
-  const statusLabel = serverStatus === "running" ? "실행 중" : serverStatus === "starting" ? "시작 중..." : serverStatus === "error" ? "오류" : "정지";
-
-  async function handleInstall(): Promise<void> {
-    setInstalling(true); setInstallLog("설치 중...");
-    const res = await tikke?.supertonic3?.install?.();
-    setInstallLog(res?.log ?? "");
-    setInstalling(false);
-    if (res?.ok) setInstalled(true);
-  }
+  const statusLabel = serverStatus === "running" ? "실행 중" : phase === "installing" ? "설치 중..." : phase === "starting" ? "모델 로딩..." : serverStatus === "error" ? "오류" : "정지";
 
   async function handleStart(): Promise<void> {
-    setStarting(true); setErrMsg(""); setServerStatus("starting");
+    setBusy(true); setErrMsg(""); setInstallLog(""); setServerStatus("starting");
+    setPhase("installing");
     const res = await tikke?.supertonic3?.start?.();
-    setStarting(false);
+    setPhase("idle");
+    setBusy(false);
     if (res?.ok) { setServerStatus("running"); }
     else { setServerStatus("error"); setErrMsg(res?.error ?? "시작 실패"); }
   }
 
   async function handleStop(): Promise<void> {
     await tikke?.supertonic3?.stop?.();
-    setServerStatus("stopped");
+    setServerStatus("stopped"); setPhase("idle"); setInstallLog("");
   }
 
   return (
@@ -488,11 +484,11 @@ function Supertonic3Panel({ config, update, inputStyle }: Supertonic3PanelProps)
       <div style={{ padding: "10px 14px", background: "rgba(255,255,255,0.03)", border: "1px solid var(--border)", borderRadius: 8, display: "flex", flexDirection: "column", gap: 8 }}>
         <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
           <span style={{ width: 8, height: 8, borderRadius: "50%", background: statusColor, boxShadow: serverStatus === "running" ? `0 0 8px ${statusColor}` : "none", display: "inline-block", flexShrink: 0 }} />
-          <span style={{ fontSize: 12, fontWeight: 700, flex: 1 }}>Supertonic 3 서버 — {statusLabel}</span>
+          <span style={{ fontSize: 12, fontWeight: 700, flex: 1 }}>Supertonic 3 — {statusLabel}</span>
           {serverStatus !== "running" ? (
-            <button onClick={() => void handleStart()} disabled={starting || !installed}
-              style={{ padding: "4px 12px", fontSize: 11, fontWeight: 700, borderRadius: 5, cursor: (!starting && installed) ? "pointer" : "not-allowed", background: "rgba(0,255,163,0.1)", border: "1px solid rgba(0,255,163,0.3)", color: "#00FFA3" }}>
-              {starting ? "시작 중..." : "▶ 시작"}
+            <button onClick={() => void handleStart()} disabled={busy}
+              style={{ padding: "4px 12px", fontSize: 11, fontWeight: 700, borderRadius: 5, cursor: busy ? "not-allowed" : "pointer", background: "rgba(0,255,163,0.1)", border: "1px solid rgba(0,255,163,0.3)", color: "#00FFA3" }}>
+              {busy ? "..." : "▶ 시작"}
             </button>
           ) : (
             <button onClick={() => void handleStop()}
@@ -501,27 +497,16 @@ function Supertonic3Panel({ config, update, inputStyle }: Supertonic3PanelProps)
             </button>
           )}
         </div>
-        {errMsg && <div style={{ fontSize: 11, color: "var(--secondary)" }}>{errMsg}</div>}
+        {errMsg && <div style={{ fontSize: 11, color: "var(--secondary)", whiteSpace: "pre-wrap" }}>{errMsg}</div>}
+        {installLog && (
+          <pre ref={logRef} style={{ fontSize: 10, color: "var(--text-dim)", whiteSpace: "pre-wrap", maxHeight: 120, overflowY: "auto", background: "rgba(0,0,0,0.3)", padding: 6, borderRadius: 4, margin: 0 }}>
+            {installLog}
+          </pre>
+        )}
         <div style={{ fontSize: 11, color: "var(--text-dim)", lineHeight: 1.5 }}>
-          포트 7788 · 첫 시작 시 모델 다운로드 (~400MB, HuggingFace). 이후 로컬에서 완전 오프라인 동작.
+          Python 필요 · 미설치 시 자동 설치 진행 · 첫 시작 시 모델 ~400MB 다운로드 (이후 완전 오프라인)
         </div>
       </div>
-
-      {/* 미설치 안내 */}
-      {installed === false && (
-        <div style={{ padding: "10px 14px", background: "rgba(255,200,87,0.06)", border: "1px solid rgba(255,200,87,0.25)", borderRadius: 8, display: "flex", flexDirection: "column", gap: 8 }}>
-          <div style={{ fontSize: 12, color: "#FFC857", fontWeight: 700 }}>⚠ supertonic 미설치</div>
-          <div style={{ fontSize: 11, color: "var(--text-muted)" }}>
-            Python + pip 환경이 필요합니다. 아래 버튼으로 자동 설치하거나 터미널에서 직접 실행:<br />
-            <code style={{ background: "rgba(0,0,0,0.3)", padding: "1px 5px", borderRadius: 3 }}>pip install supertonic[serve]</code>
-          </div>
-          <button onClick={() => void handleInstall()} disabled={installing}
-            style={{ padding: "6px 14px", fontSize: 12, fontWeight: 700, borderRadius: 6, cursor: installing ? "not-allowed" : "pointer", background: "rgba(255,200,87,0.12)", border: "1px solid rgba(255,200,87,0.35)", color: "#FFC857", alignSelf: "flex-start" }}>
-            {installing ? "설치 중..." : "⬇ 자동 설치"}
-          </button>
-          {installLog && <pre style={{ fontSize: 10, color: "var(--text-dim)", whiteSpace: "pre-wrap", maxHeight: 100, overflowY: "auto", background: "rgba(0,0,0,0.3)", padding: 6, borderRadius: 4, margin: 0 }}>{installLog}</pre>}
-        </div>
-      )}
 
       {/* 음성 설정 */}
       <div style={{ display: "flex", gap: 10 }}>

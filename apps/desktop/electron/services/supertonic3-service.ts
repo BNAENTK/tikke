@@ -1,5 +1,5 @@
 // Supertonic 3 로컬 TTS 서버 관리 — supertonic serve 프로세스 래핑
-import { ChildProcess, spawn } from "child_process";
+import { ChildProcess, spawn, execFile } from "child_process";
 
 const PORT = 7788;
 const HOST = "127.0.0.1";
@@ -7,40 +7,79 @@ const BASE_URL = `http://${HOST}:${PORT}`;
 
 let serverProcess: ChildProcess | null = null;
 let _status: "stopped" | "starting" | "running" | "error" = "stopped";
+// 설치 진행 중 로그 스트림 (IPC push용)
+let _installLog = "";
+let _installing = false;
 
-export function getStatus(): "stopped" | "starting" | "running" | "error" {
-  return _status;
+export function getStatus(): "stopped" | "starting" | "running" | "error" { return _status; }
+export function getInstallLog(): string { return _installLog; }
+export function isInstalling(): boolean { return _installing; }
+
+// python 실행 파일 탐색 (python3 → python 순)
+function findPython(): Promise<string> {
+  return new Promise((resolve) => {
+    execFile("python3", ["--version"], (err) => {
+      if (!err) { resolve("python3"); return; }
+      execFile("python", ["--version"], (err2) => {
+        resolve(err2 ? "python" : "python");
+      });
+    });
+  });
 }
 
 export async function checkInstalled(): Promise<boolean> {
+  const py = await findPython();
   return new Promise((resolve) => {
-    const p = spawn("supertonic", ["--version"], { shell: true });
-    p.on("error", () => resolve(false));
-    p.on("close", (code) => resolve(code === 0));
+    execFile(py, ["-c", "import supertonic"], (err) => resolve(!err));
   });
 }
 
-export async function installSupertonic(): Promise<{ ok: boolean; log: string }> {
+export async function installSupertonic(
+  onLog?: (line: string) => void,
+): Promise<{ ok: boolean; log: string }> {
+  _installing = true;
+  _installLog = "";
+  const py = await findPython();
   return new Promise((resolve) => {
-    const p = spawn("pip", ["install", "supertonic[serve]"], { shell: true });
+    // Windows 대괄호 이스케이프 문제 → python -m pip 사용, 패키지명 따옴표 불필요
+    const p = spawn(py, ["-m", "pip", "install", "supertonic[serve]", "--progress-bar", "off"], {
+      shell: false,
+    });
     let log = "";
-    p.stdout?.on("data", (d: Buffer) => { log += d.toString(); });
-    p.stderr?.on("data", (d: Buffer) => { log += d.toString(); });
-    p.on("close", (code) => resolve({ ok: code === 0, log }));
-    p.on("error", (e) => resolve({ ok: false, log: e.message }));
+    const append = (d: Buffer) => {
+      const line = d.toString();
+      log += line;
+      _installLog += line;
+      onLog?.(line);
+    };
+    p.stdout?.on("data", append);
+    p.stderr?.on("data", append);
+    p.on("close", (code) => { _installing = false; resolve({ ok: code === 0, log }); });
+    p.on("error", (e) => { _installing = false; resolve({ ok: false, log: e.message }); });
   });
 }
 
-export async function startServer(): Promise<{ ok: boolean; error?: string }> {
+export async function startServer(
+  onLog?: (line: string) => void,
+): Promise<{ ok: boolean; error?: string }> {
   if (_status === "running") return { ok: true };
   if (_status === "starting") return { ok: false, error: "이미 시작 중" };
 
+  // 미설치 시 자동 설치
   const installed = await checkInstalled();
-  if (!installed) return { ok: false, error: "supertonic 미설치. pip install supertonic[serve] 필요" };
+  if (!installed) {
+    _status = "starting";
+    const { ok, log } = await installSupertonic(onLog);
+    if (!ok) {
+      _status = "stopped";
+      return { ok: false, error: `설치 실패:\n${log.slice(-300)}` };
+    }
+  }
 
   _status = "starting";
-  serverProcess = spawn("supertonic", ["serve", "--host", HOST, "--port", String(PORT)], {
-    shell: true,
+  const py = await findPython();
+  serverProcess = spawn(py, ["-m", "supertonic", "serve", "--host", HOST, "--port", String(PORT)], {
+    shell: false,
     detached: false,
   });
 
@@ -48,10 +87,11 @@ export async function startServer(): Promise<{ ok: boolean; error?: string }> {
     let started = false;
 
     const checkReady = async () => {
-      for (let i = 0; i < 30; i++) {
+      // 첫 실행 시 모델 다운로드 가능 → 최대 10분 대기
+      for (let i = 0; i < 600; i++) {
         await new Promise((r) => setTimeout(r, 1000));
         try {
-          const res = await fetch(`${BASE_URL}/v1/styles`);
+          const res = await fetch(`${BASE_URL}/v1/styles`, { signal: AbortSignal.timeout(2000) });
           if (res.ok) {
             _status = "running";
             if (!started) { started = true; resolve({ ok: true }); }
@@ -62,7 +102,7 @@ export async function startServer(): Promise<{ ok: boolean; error?: string }> {
       if (!started) {
         started = true;
         _status = "error";
-        resolve({ ok: false, error: "서버 시작 타임아웃 (30초)" });
+        resolve({ ok: false, error: "서버 시작 타임아웃 (10분)" });
       }
     };
 

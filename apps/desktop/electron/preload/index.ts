@@ -282,6 +282,11 @@ contextBridge.exposeInMainWorld("tikke", {
       ipcRenderer.invoke("tikke:supertonic3:start"),
     stop: (): Promise<{ ok: boolean }> =>
       ipcRenderer.invoke("tikke:supertonic3:stop"),
+    onInstallLog: (cb: (line: string) => void): (() => void) => {
+      const handler = (_: Electron.IpcRendererEvent, line: string) => cb(line);
+      ipcRenderer.on("tikke:supertonic3:installLog", handler);
+      return () => ipcRenderer.removeListener("tikke:supertonic3:installLog", handler);
+    },
   },
   cloudOverlay: {
     getUrls: (): Promise<Record<string, string>> =>

@@ -716,8 +716,19 @@ export function registerIpcHandlers(
   // ── Supertonic 3 로컬 TTS ─────────────────────────────────────────────────
   ipcMain.handle("tikke:supertonic3:status", () => supertonic3.getStatus());
   ipcMain.handle("tikke:supertonic3:checkInstalled", () => supertonic3.checkInstalled());
-  ipcMain.handle("tikke:supertonic3:install", () => supertonic3.installSupertonic());
-  ipcMain.handle("tikke:supertonic3:start", () => supertonic3.startServer());
+  ipcMain.handle("tikke:supertonic3:install", (e: IpcMainInvokeEvent) => {
+    const win = BrowserWindow.fromWebContents(e.sender);
+    return supertonic3.installSupertonic((line) => {
+      win?.webContents.send("tikke:supertonic3:installLog", line);
+    });
+  });
+  ipcMain.handle("tikke:supertonic3:start", (e: IpcMainInvokeEvent) => {
+    const win = BrowserWindow.fromWebContents(e.sender);
+    // 설치 로그를 렌더러로 스트리밍
+    return supertonic3.startServer((line: string) => {
+      win?.webContents.send("tikke:supertonic3:installLog", line);
+    });
+  });
   ipcMain.handle("tikke:supertonic3:stop", () => { supertonic3.stopServer(); return { ok: true }; });
 
   ipcMain.handle("tikke:tts:supertoneLogin", async (e: IpcMainInvokeEvent) => {
