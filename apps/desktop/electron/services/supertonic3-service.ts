@@ -1,5 +1,5 @@
 // Supertonic 3 로컬 TTS 서버 관리 — supertonic serve 프로세스 래핑
-import { ChildProcess, spawn, execFile } from "child_process";
+import { ChildProcess, spawn, execFile, exec } from "child_process";
 
 const PORT = 7788;
 const HOST = "127.0.0.1";
@@ -88,11 +88,48 @@ export async function installSupertonic(
   });
 }
 
+// 포트에 이미 supertonic 서버가 떠 있는지 확인
+async function isPortAlreadyRunning(): Promise<boolean> {
+  try {
+    const res = await fetch(`${BASE_URL}/v1/styles`, { signal: AbortSignal.timeout(2000) });
+    return res.ok;
+  } catch { return false; }
+}
+
+// 포트 점유 프로세스 강제 종료 (Windows: netstat + taskkill)
+function killPortProcess(port: number): Promise<void> {
+  return new Promise((resolve) => {
+    if (process.platform === "win32") {
+      exec(`netstat -ano | findstr :${port}`, (_err, stdout) => {
+        const pids = [...new Set(
+          stdout.split("\n")
+            .map((l) => l.trim().split(/\s+/).pop() ?? "")
+            .filter((p) => /^\d+$/.test(p) && p !== "0"),
+        )];
+        if (pids.length === 0) { resolve(); return; }
+        exec(`taskkill /F /PID ${pids.join(" /PID ")}`, () => resolve());
+      });
+    } else {
+      exec(`lsof -ti :${port} | xargs kill -9`, () => resolve());
+    }
+  });
+}
+
 export async function startServer(
   onLog?: (line: string) => void,
 ): Promise<{ ok: boolean; error?: string }> {
   if (_status === "running") return { ok: true };
   if (_status === "starting") return { ok: false, error: "이미 시작 중" };
+
+  // 포트 이미 점유 중인 경우
+  if (await isPortAlreadyRunning()) {
+    _status = "running";
+    return { ok: true };
+  }
+
+  // 이전 프로세스가 포트만 잡고 있는 경우 강제 종료
+  await killPortProcess(PORT);
+  await new Promise((r) => setTimeout(r, 500));
 
   // 미설치 시 자동 설치
   const installed = await checkInstalled();
