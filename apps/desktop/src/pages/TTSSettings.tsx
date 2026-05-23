@@ -636,6 +636,19 @@ function Qwen3TTSPanel({ config, update, inputStyle }: Qwen3TTSPanelProps): Reac
     setLoading(false);
   }
 
+  // 현재 선택된 voiceId가 모델 타입과 호환 안 되면 첫 호환 보이스로 자동 변경
+  React.useEffect(() => {
+    if (!health?.model_type || voices.length === 0) return;
+    const wantType = health.model_type === "base" ? "clone" : "preset";
+    const compatible = voices.filter((v) => v.type === wantType);
+    if (compatible.length === 0) return;
+    const current = voices.find((v) => v.voice_id === config.qwenVoiceId);
+    if (!current || current.type !== wantType) {
+      void update("qwenVoiceId" as keyof TTSConfig, compatible[0].voice_id as TTSConfig[keyof TTSConfig]);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [health?.model_type, voices.length]);
+
   // 마운트 시 서버 준비될 때까지 자동 폴링 (최대 60초)
   React.useEffect(() => {
     let cancelled = false;
@@ -718,21 +731,40 @@ function Qwen3TTSPanel({ config, update, inputStyle }: Qwen3TTSPanelProps): Reac
         {err && !isBooting && (
           <div style={{ fontSize: 11, color: "var(--secondary)", marginBottom: 8 }}>⚠ {err}</div>
         )}
-        <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 6 }}>목소리 선택</div>
+        <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 6 }}>
+          목소리 선택
+          {health?.model_type && (
+            <span style={{ marginLeft: 6, color: "var(--text-dim)" }}>
+              · {health.model_type === "base" ? "클론 보이스만 가능" : "프리셋 보이스만 가능"}
+            </span>
+          )}
+        </div>
         <select
           value={config.qwenVoiceId ?? "default"}
           onChange={(e) => void update("qwenVoiceId" as keyof TTSConfig, e.target.value as TTSConfig[keyof TTSConfig])}
           style={{ ...inputStyle, width: "100%" }}
           disabled={voices.length === 0 || switching}
         >
-          {voices.length === 0
-            ? <option value="default">— 서버 연결 후 목록 로드 —</option>
-            : voices.map((v) => (
+          {(() => {
+            if (voices.length === 0) {
+              return <option value="default">— 서버 연결 후 목록 로드 —</option>;
+            }
+            // 모델 타입에 호환되는 보이스만 필터링
+            const compatible = voices.filter((v) => {
+              if (!health?.model_type) return true;
+              if (health.model_type === "base") return v.type === "clone";
+              if (health.model_type === "custom_voice") return v.type === "preset";
+              return true;
+            });
+            if (compatible.length === 0) {
+              return <option value="">— 호환되는 보이스 없음 (모델 전환 또는 보이스 추가) —</option>;
+            }
+            return compatible.map((v) => (
               <option key={v.voice_id} value={v.voice_id}>
                 {v.display_name} ({v.type})
               </option>
-            ))
-          }
+            ));
+          })()}
         </select>
         <div style={{ fontSize: 10, color: "var(--text-dim)", marginTop: 8 }}>
           port 18186 · {currentModelPath || "모델 경로 로딩 중…"}

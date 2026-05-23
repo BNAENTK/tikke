@@ -144,6 +144,19 @@ def _run_tts(
             error=f"존재하지 않는 voice_id: {voice_id}. GET /voices 로 목록 확인.",
         )
 
+    # 모델 타입 ↔ 보이스 타입 호환성 검증
+    model_type = model_mod.get_model_type()
+    if voice.type == "preset" and model_type == "base":
+        return TTSResponse(
+            success=False,
+            error=f"'{voice_id}'는 프리셋 보이스 — 현재 base(클로닝) 모델 로드됨. 클론 보이스를 선택하거나 프리셋 모델로 전환하세요.",
+        )
+    if voice.type == "clone" and model_type == "custom_voice":
+        return TTSResponse(
+            success=False,
+            error=f"'{voice_id}'는 클론 보이스 — 현재 custom_voice(프리셋) 모델 로드됨. 프리셋 보이스를 선택하거나 클로닝 모델로 전환하세요.",
+        )
+
     # 캐시 확인
     cached_path = cache_mod.get_cached(text, voice_id, speed, MODEL_NAME)
     if cached_path:
