@@ -360,7 +360,7 @@
         applyMotionClass(s.motionAnimation);
 
         if (currentTop) renderTop(currentTop);
-        else if (TEST) renderTop({ nickname: "테스트유저", totalCoins: 12345, profilePictureUrl: "", lastGiftPictureUrl: "" });
+        else if (TEST) renderTop({ nickname: "테스트유저", totalCoins: 0, maxGiftCoins: 0, profilePictureUrl: "", lastGiftPictureUrl: "" });
         showStage();
       }
 
@@ -464,7 +464,7 @@
 
       if (TEST) {
         applySettings({});
-        renderTop({ nickname: "테스트유저", totalCoins: 12345, profilePictureUrl: "", lastGiftPictureUrl: "" });
+        renderTop({ nickname: "테스트유저", totalCoins: 0, maxGiftCoins: 0, profilePictureUrl: "", lastGiftPictureUrl: "" });
       }
     })();
   </script>

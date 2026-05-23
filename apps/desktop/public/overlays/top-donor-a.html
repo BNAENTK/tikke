@@ -300,7 +300,7 @@
         applyMotionClass(s.motionAnimation);
 
         if (currentTop) renderTop(currentTop);
-        else if (TEST) renderTop({ nickname: "테스트유저", totalCoins: 12345, lastGiftPictureUrl: "" });
+        else if (TEST) renderTop({ nickname: "테스트유저", totalCoins: 0, maxGiftCoins: 0, lastGiftPictureUrl: "" });
         showStage();
       }
 
@@ -412,7 +412,7 @@
       // ── 테스트 모드 ──────────────────────────────────────────
       if (TEST) {
         applySettings({});
-        renderTop({ nickname: "테스트유저", totalCoins: 12345, lastGiftPictureUrl: "" });
+        renderTop({ nickname: "테스트유저", totalCoins: 0, maxGiftCoins: 0, lastGiftPictureUrl: "" });
       }
     })();
   </script>

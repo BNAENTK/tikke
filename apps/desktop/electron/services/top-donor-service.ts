@@ -181,7 +181,8 @@ class TopDonorService {
   }
 
   private recomputeTop(silent = false): void {
-    const entries = Object.values(this.state.entries);
+    // 단일 선물 최대 다이아 0인 entries 제외 (옛 데이터/카운트 안 된 사용자)
+    const entries = Object.values(this.state.entries).filter((e) => (e.maxSingleCoins ?? 0) > 0);
     if (entries.length === 0) {
       if (this.currentTopId !== null) {
         this.currentTopId = null;
@@ -192,7 +193,7 @@ class TopDonorService {
 
     let top = entries[0];
     for (const e of entries) {
-      if (e.maxSingleCoins > top.maxSingleCoins) top = e;
+      if ((e.maxSingleCoins ?? 0) > (top.maxSingleCoins ?? 0)) top = e;
     }
 
     const topId = top.userId;
@@ -208,11 +209,11 @@ class TopDonorService {
       uniqueId: top.uniqueId,
       profilePictureUrl: top.profilePictureUrl,
       totalCoins: top.totalCoins,
-      maxGiftCoins: top.maxSingleCoins ?? top.totalCoins,
-      maxGiftName: top.maxSingleGiftName || top.lastGiftName,
-      maxGiftPictureUrl: top.maxSingleGiftPictureUrl || top.lastGiftPictureUrl,
-      topFreqGiftName: top.topFreqGiftName || top.lastGiftName,
-      topFreqGiftPictureUrl: top.topFreqGiftPictureUrl || top.lastGiftPictureUrl,
+      maxGiftCoins: top.maxSingleCoins ?? 0,  // 단일 선물 최대 다이아만 (누적 합계 fallback 제거)
+      maxGiftName: top.maxSingleGiftName,
+      maxGiftPictureUrl: top.maxSingleGiftPictureUrl,
+      topFreqGiftName: top.topFreqGiftName,
+      topFreqGiftPictureUrl: top.topFreqGiftPictureUrl,
       lastGiftName: top.lastGiftName,
       lastGiftPictureUrl: top.lastGiftPictureUrl,
     };

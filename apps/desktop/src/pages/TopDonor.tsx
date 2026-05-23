@@ -916,19 +916,24 @@ function TopGiftPreview({ slug, scale, settings, previewGiftUrl, resetTick }: { 
     return () => cancelAnimationFrame(rafId);
   }, [settings, slug, loadedTick]);
 
-  // iframe 로드 시 IPC에서 최신 top donor 데이터 fetch → 전송 (settings 적용 후 약간 딜레이)
+  // iframe 미리보기는 항상 mock 데이터 표시 (실제 DB top donor 사용 안 함)
   useEffect(() => {
     if (!loadedTick) return;
     const win = iframeRef.current?.contentWindow;
     if (!win) return;
-    const ipc = (window as unknown as { tikke?: { topDonor?: { getTop: () => Promise<{ top: unknown }> } } }).tikke?.topDonor;
-    if (!ipc) return;
-    // settings postMessage(RAF, ~16ms) 이후 도착하도록 약간 지연
+    const mockTop = {
+      nickname: "테스트유저",
+      uniqueId: "test_user",
+      profilePictureUrl: "",
+      totalCoins: 0,
+      maxGiftCoins: 0,
+      maxGiftName: "",
+      maxGiftPictureUrl: "",
+      lastGiftName: "",
+      lastGiftPictureUrl: "",
+    };
     const t = setTimeout(() => {
-      ipc.getTop().then((res) => {
-        if (!res.top) return;
-        try { win.postMessage({ type: slug, action: "update", data: res.top }, "*"); } catch {}
-      }).catch(() => {});
+      try { win.postMessage({ type: slug, action: "update", data: mockTop }, "*"); } catch {}
     }, 80);
     return () => clearTimeout(t);
   }, [loadedTick, slug]);
@@ -998,8 +1003,8 @@ function TopGiftPreview({ slug, scale, settings, previewGiftUrl, resetTick }: { 
 
 const MOCK = {
   nickname: "테스트유저",
-  totalCoins: 12345,
-  maxGiftCoins: 1000,
+  totalCoins: 0,
+  maxGiftCoins: 0,
   lastGiftPictureUrl: "",
   profilePictureUrl: "",
 };
