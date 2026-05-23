@@ -10,7 +10,7 @@ permissions:
 
 concurrency:
   group: release-desktop
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   build-win:
@@ -24,11 +24,26 @@ jobs:
         uses: pnpm/action-setup@v3
         with:
           version: 10
+          run_install: false
 
       - uses: actions/setup-node@v4
         with:
           node-version: 20
-          cache: 'pnpm'
+
+      - name: Get pnpm store directory
+        id: pnpm-store
+        shell: pwsh
+        run: |
+          $store = (pnpm store path --silent).Trim()
+          echo "STORE_PATH=$store" >> $env:GITHUB_OUTPUT
+
+      - name: Cache pnpm store
+        uses: actions/cache@v4
+        with:
+          path: ${{ steps.pnpm-store.outputs.STORE_PATH }}
+          key: pnpm-store-${{ runner.os }}-${{ hashFiles('**/pnpm-lock.yaml') }}
+          restore-keys: |
+            pnpm-store-${{ runner.os }}-
 
       - name: Cache electron + electron-builder
         uses: actions/cache@v4
@@ -36,20 +51,26 @@ jobs:
           path: |
             ~/AppData/Local/electron/Cache
             ~/AppData/Local/electron-builder/Cache
-          key: electron-${{ runner.os }}-${{ hashFiles('**/pnpm-lock.yaml') }}
+          key: electron-${{ runner.os }}-${{ hashFiles('apps/desktop/package.json') }}
           restore-keys: |
             electron-${{ runner.os }}-
 
-      - name: Cache node_modules
+      - name: Cache node_modules (root + apps/desktop)
         id: nm-cache
         uses: actions/cache@v4
         with:
-          path: node_modules
+          path: |
+            node_modules
+            apps/desktop/node_modules
+            apps/desktop/electron/node_modules
+            packages/*/node_modules
           key: nm-${{ runner.os }}-${{ hashFiles('**/pnpm-lock.yaml') }}
+          restore-keys: |
+            nm-${{ runner.os }}-
 
       - name: Install dependencies
         if: steps.nm-cache.outputs.cache-hit != 'true'
-        run: pnpm install --shamefully-hoist --frozen-lockfile
+        run: pnpm install --shamefully-hoist --frozen-lockfile --prefer-offline
         env:
           npm_config_shamefully_hoist: "true"
           npm_config_package_import_method: "hardlink"
