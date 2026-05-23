@@ -1,0 +1,16 @@
+{
+  "model": "C:/models/qwen3-tts",
+  "device": "cuda",
+  "port": 18186,
+  "max_text_length": 500,
+  "default_voice_id": "default",
+  "output_dir": "outputs/tts",
+  "cache_db": "outputs/cache.db",
+  "cache_enabled": true,
+  "cache_max_age_hours": 48,
+  "sentence_split_max_len": 150,
+  "_note_models": {
+    "custom_voice": "C:/models/qwen3-tts (프리셋 스피커, generate_custom_voice)",
+    "base": "C:/models/tikketone-base (보이스 클로닝, generate_voice_clone)"
+  }
+}

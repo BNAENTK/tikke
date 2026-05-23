@@ -1,12 +1,22 @@
-// TTS 엔진 관리 — Tikketone / Fish Speech 전환 및 합성 처리
-import { spawn, ChildProcess } from "child_process";
-import { join, dirname, basename } from "path";
+// Tikketone Python TTS 엔진 프로세스 관리 — qwen3 엔진
+import { spawn, ChildProcess, execFile } from "child_process";
+import * as path from "path";
 import { app } from "electron";
-import { existsSync, copyFileSync } from "fs";
-import { tmpdir } from "os";
 
-export type EngineType = "tikketone" | "fish";
+export type EngineType = "tikketone";
 export type EngineStatus = "idle" | "loading" | "ready" | "error";
+
+const ENGINE_PORT = 18184;
+const ENGINE_HOST = "127.0.0.1";
+const ENGINE_BASE = `http://${ENGINE_HOST}:${ENGINE_PORT}`;
+
+const ENGINE_SCRIPT: Record<EngineType, string> = {
+  tikketone: "engine/tikketone/server.py",
+};
+
+const ENGINE_MODEL_DIR: Record<EngineType, string> = {
+  tikketone: "C:/models/tikketone-base",
+};
 
 interface SynthResult {
   audioBase64?: string;
@@ -27,8 +37,6 @@ export class EngineManager {
   private status: EngineStatus = "idle";
   private currentEngine: EngineType | null = null;
   private currentVoice: VoiceInfo | null = null;
-  private enginePort = 18184;
-  private pendingRequests = new Map<string, { resolve: (r: SynthResult) => void; reject: (e: Error) => void }>();
 
   getStatus(): { status: EngineStatus; engine: EngineType | null; voice: VoiceInfo | null } {
     return { status: this.status, engine: this.currentEngine, voice: this.currentVoice };
@@ -41,7 +49,10 @@ export class EngineManager {
   async getGpuInfo(): Promise<{ available: boolean; name?: string; vram?: number }> {
     try {
       const { execSync } = await import("child_process");
-      const out = execSync("nvidia-smi --query-gpu=name,memory.total --format=csv,noheader,nounits", { timeout: 5000 }).toString().trim();
+      const out = execSync(
+        "nvidia-smi --query-gpu=name,memory.total --format=csv,noheader,nounits",
+        { timeout: 5000 },
+      ).toString().trim();
       const [name, vram] = out.split(",").map((s) => s.trim());
       return { available: true, name, vram: parseInt(vram) };
     } catch {
@@ -49,144 +60,231 @@ export class EngineManager {
     }
   }
 
-  async initialize(engineType: EngineType): Promise<{ ok: boolean; error?: string }> {
+  private findPython(): Promise<string> {
+    // sys.executable로 실제 경로 반환 — spawn shell:false 호환
+    const candidates: Array<{ cmd: string; args: string[] }> = [
+      { cmd: "py", args: ["-3.12"] },
+      { cmd: "py", args: [] },
+      { cmd: "python3", args: [] },
+      { cmd: "python", args: [] },
+    ];
+    return new Promise((resolve) => {
+      const tryNext = (i: number) => {
+        if (i >= candidates.length) { resolve("python"); return; }
+        const { cmd, args } = candidates[i];
+        execFile(cmd, [...args, "-c", "import sys; print(sys.executable)"], (err, stdout) => {
+          if (!err && stdout.trim()) resolve(stdout.trim());
+          else tryNext(i + 1);
+        });
+      };
+      tryNext(0);
+    });
+  }
+
+  /** Python 엔진 프로세스 시작. stdout에서 TIKKETONE_READY 신호 대기. */
+  async initialize(
+    engineType: EngineType,
+    onLog?: (line: string) => void,
+  ): Promise<{ ok: boolean; error?: string }> {
     if (this.status === "loading") return { ok: false, error: "이미 로딩 중" };
+
+    // 이미 같은 엔진 준비 상태라면 재사용
+    if (this.status === "ready" && this.currentEngine === engineType) {
+      return { ok: true };
+    }
 
     this.status = "loading";
     this.currentEngine = engineType;
 
     try {
-      await this.stopProcess();
+      await this._stopProcess();
+      // 포트에 잔존 프로세스 있으면 강제 종료 후 새 서버 시작
+      // (재사용 금지 — 코드 변경 반영 안 될 수 있음)
 
-      const engineDir = this.getEngineDir(engineType);
-      const scriptPath = join(engineDir, "server.py");
+      const scriptPath = this._resolveScriptPath(engineType);
+      const modelDir = ENGINE_MODEL_DIR[engineType];
+      const pyCmd = await this.findPython();
 
-      if (!existsSync(scriptPath)) {
-        this.status = "error";
-        return { ok: false, error: `엔진 스크립트 없음: ${scriptPath}` };
-      }
+      onLog?.(`[engine] 시작: ${pyCmd} ${scriptPath}\n`);
+      onLog?.(`[engine] 모델: ${modelDir}\n`);
 
-      // 한글/비ASCII 경로에서 py 실행 시 인코딩 오류 방어 — tmpdir로 복사
-      const safeScriptPath = /[^\x00-\x7F]/.test(scriptPath)
-        ? (() => { const dst = join(tmpdir(), basename(scriptPath)); copyFileSync(scriptPath, dst); return dst; })()
-        : scriptPath;
-      await this.startPythonProcess(safeScriptPath, engineType);
-      this.status = "ready";
-      return { ok: true };
+      // pyCmd = 실제 python.exe 전체 경로
+      const cmdArgs = [
+        scriptPath,
+        "--port", String(ENGINE_PORT),
+        "--engine", engineType,
+        "--model-dir", modelDir,
+      ];
+
+      this.process = spawn(pyCmd, cmdArgs, {
+        shell: false,
+        cwd: this._appRoot(),
+        env: { ...process.env, PYTHONIOENCODING: "utf-8", PYTHONUTF8: "1" },
+      });
+
+      return await new Promise<{ ok: boolean; error?: string }>((resolve) => {
+        let resolved = false;
+        const timeout = setTimeout(() => {
+          if (!resolved) {
+            resolved = true;
+            this.status = "error";
+            resolve({ ok: false, error: "엔진 시작 타임아웃 (5분)" });
+          }
+        }, 5 * 60 * 1000);
+
+        const done = (ok: boolean, error?: string) => {
+          if (resolved) return;
+          resolved = true;
+          clearTimeout(timeout);
+          if (ok) this.status = "ready";
+          else this.status = "error";
+          resolve(ok ? { ok: true } : { ok: false, error });
+        };
+
+        this.process!.stdout?.on("data", (d: Buffer) => {
+          const line = d.toString();
+          onLog?.(line);
+          if (line.includes("TIKKETONE_READY")) done(true);
+        });
+
+        this.process!.stderr?.on("data", (d: Buffer) => {
+          const line = d.toString();
+          onLog?.(line);
+          // GPU 없음 오류 감지
+          if (line.includes("[ERROR]")) done(false, line.trim());
+        });
+
+        this.process!.on("error", (e) => done(false, e.message));
+
+        this.process!.on("close", (code) => {
+          if (!resolved) done(false, `프로세스 종료 (code ${code})`);
+        });
+      });
     } catch (err) {
       this.status = "error";
       return { ok: false, error: String(err) };
     }
   }
 
-  private getEngineDir(engineType: EngineType): string {
-    const base = app.isPackaged
-      ? join(dirname(app.getPath("exe")), "engine")
-      : join(__dirname, "../../engine");
-    return join(base, engineType);
-  }
-
-  private async startPythonProcess(scriptPath: string, engine: EngineType): Promise<void> {
-    return new Promise((resolve, reject) => {
-      const modelDirMap: Record<EngineType, string> = {
-        fish: "C:/models/fish-speech-1.5",
-        tikketone: "C:/models/tikketone-base",
-      };
-      const modelDir = modelDirMap[engine];
-      const scriptArgs = [scriptPath, "--port", String(this.enginePort), "--engine", engine, "--model-dir", modelDir];
-      // fish: Python 3.12 사용 (3.14 metaclass 호환성 문제)
-      const needsPy312 = engine === "fish";
-      const [pythonCmd, pythonArgs] = process.platform === "win32"
-        ? (needsPy312 ? ["py", ["-3.12", ...scriptArgs]] : ["py", scriptArgs])
-        : ["python3", scriptArgs];
-      this.process = spawn(pythonCmd, pythonArgs, {
-        stdio: ["pipe", "pipe", "pipe"],
-      });
-
-      let ready = false;
-      const timeout = setTimeout(() => {
-        if (!ready) reject(new Error("엔진 시작 타임아웃 (30초)"));
-      }, 30000);
-
-      this.process.stdout?.on("data", (data: Buffer) => {
-        const line = data.toString();
-        console.log(`[engine:${engine}]`, line.trim());
-        if (line.includes("TIKKETONE_READY") && !ready) {
-          ready = true;
-          clearTimeout(timeout);
-          resolve();
-        }
-      });
-
-      this.process.stderr?.on("data", (data: Buffer) => {
-        console.error(`[engine:${engine}:err]`, data.toString().trim());
-      });
-
-      this.process.on("exit", (code) => {
-        if (!ready) {
-          clearTimeout(timeout);
-          reject(new Error(`엔진 프로세스 종료 (code: ${code})`));
-        }
-        this.status = "idle";
-      });
-    });
-  }
-
-  async loadVoice(voiceId: string, embeddingPath: string): Promise<{ ok: boolean; error?: string }> {
-    if (this.status !== "ready") return { ok: false, error: "엔진이 준비되지 않음" };
+  async loadVoice(
+    voiceId: string,
+    embeddingPath: string,
+  ): Promise<{ ok: boolean; error?: string; name?: string }> {
+    if (this.status !== "ready") return { ok: false, error: "엔진 준비 안 됨" };
 
     try {
-      const res = await fetch(`http://127.0.0.1:${this.enginePort}/load_voice`, {
+      const res = await fetch(`${ENGINE_BASE}/load_voice`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ voice_id: voiceId, embedding_path: embeddingPath }),
+        signal: AbortSignal.timeout(120000), // 첫 로드 시 워밍업 포함 최대 2분
       });
-      const data = await res.json() as { ok: boolean; error?: string; name?: string };
+      const data = await res.json() as { ok?: boolean; error?: string; name?: string };
       if (data.ok) {
-        this.currentVoice = { id: voiceId, name: data.name ?? voiceId, engine: this.currentEngine! };
+        this.currentVoice = {
+          id: voiceId,
+          name: data.name ?? voiceId,
+          engine: this.currentEngine ?? "tikketone",
+        };
       }
-      return data;
+      return data.ok
+        ? { ok: true, name: data.name }
+        : { ok: false, error: data.error };
     } catch (err) {
       return { ok: false, error: String(err) };
     }
   }
 
-  async synthesize(text: string, voiceId?: string, speed?: number): Promise<SynthResult> {
+  async synthesize(
+    text: string,
+    _voiceId?: string,
+    speed?: number,
+  ): Promise<SynthResult> {
     if (this.status !== "ready") return { error: "엔진이 준비되지 않음" };
 
     try {
-      const res = await fetch(`http://127.0.0.1:${this.enginePort}/synthesize`, {
+      const res = await fetch(`${ENGINE_BASE}/synthesize`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          text,
-          voice_id: voiceId ?? this.currentVoice?.id,
-          speed: speed ?? 1.0,
-        }),
+        body: JSON.stringify({ text, speed: speed ?? 1.0, format: "wav" }),
+        signal: AbortSignal.timeout(60000),
       });
-      const data = await res.json() as SynthResult;
-      return data;
+      const data = await res.json() as SynthResult & { error?: string };
+      if (data.error) return { error: data.error };
+      return {
+        audioBase64: data.audioBase64,
+        duration: data.duration,
+        sampleRate: data.sampleRate,
+        rtf: data.rtf,
+      };
     } catch (err) {
       return { error: String(err) };
     }
   }
 
+  /**
+   * 문장 단위 스트리밍 합성.
+   * SSE 스트림을 Node.js ReadableStream으로 반환.
+   * tts-server.ts에서 클라이언트에 그대로 파이프.
+   */
+  async synthesizeStream(
+    text: string,
+    speed?: number,
+  ): Promise<Response> {
+    if (this.status !== "ready") {
+      return new Response(
+        JSON.stringify({ error: "엔진이 준비되지 않음" }),
+        { status: 503, headers: { "Content-Type": "application/json" } },
+      );
+    }
+    // Python SSE 스트림 그대로 반환 — tts-server.ts에서 파이프
+    return fetch(`${ENGINE_BASE}/synthesize_stream`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text, speed: speed ?? 1.0 }),
+      signal: AbortSignal.timeout(120000),
+    });
+  }
+
   async stop(): Promise<{ ok: boolean }> {
-    await this.stopProcess();
+    await this._stopProcess();
     this.status = "idle";
     this.currentEngine = null;
     this.currentVoice = null;
     return { ok: true };
   }
 
-  private async stopProcess(): Promise<void> {
+  shutdown(): void {
+    void this._stopProcess();
+  }
+
+  // ── private helpers ─────────────────────────────────────────────────────────
+
+  private async _stopProcess(): Promise<void> {
     if (this.process) {
-      this.process.kill();
+      try { this.process.kill(); } catch { /* 이미 종료됨 */ }
       this.process = null;
     }
   }
 
-  shutdown(): void {
-    void this.stopProcess();
+  private async _isPortReady(): Promise<boolean> {
+    try {
+      const res = await fetch(`${ENGINE_BASE}/health`, {
+        signal: AbortSignal.timeout(1500),
+      });
+      return res.ok;
+    } catch { return false; }
+  }
+
+  private _appRoot(): string {
+    // electron-vite dev: __dirname = out/main/ → ../.. = apps/tikketone/
+    // 패키징: process.resourcesPath 기준
+    if (app.isPackaged) return process.resourcesPath;
+    return path.resolve(__dirname, "../..");
+  }
+
+  private _resolveScriptPath(engineType: EngineType): string {
+    const rel = ENGINE_SCRIPT[engineType];
+    return path.resolve(this._appRoot(), rel);
   }
 }

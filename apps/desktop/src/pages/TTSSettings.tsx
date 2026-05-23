@@ -3,6 +3,8 @@ import { useHasLockAccess } from "../hooks/useAccessTier";
 import { useTTSStore, type TTSConfig, type TTSProvider, type MvpUser, DEFAULT_MVP_USER } from "../stores/ttsStore";
 import { stopTTS } from "../hooks/useTTSEngine";
 
+type StreamChunk = { audioBase64?: string; sampleRate?: number; sentence?: string; done?: boolean; error?: string };
+
 type TikkeWindow = {
   tikke?: {
     settings?: {
@@ -10,6 +12,9 @@ type TikkeWindow = {
     };
     tts?: {
       synthesize: (req: Record<string, unknown>) => Promise<{ audioBase64?: string; audioUrl?: string; useWebSpeech?: boolean; wsVoiceName?: string; error?: string }>;
+      synthesizeStreamTikketone: (
+        req: { text: string; voiceId?: string; speed?: number },
+      ) => Promise<string>;
     };
   };
 };
@@ -55,9 +60,14 @@ const CONFIG_KEY_MAP: Record<keyof TTSConfig, string> = {
   googleSpeechV2Pitch: "ttsGoogleSpeechV2Pitch",
   supertoneToken: "ttsSupertoneToken",
   supertoneVoiceId: "ttsSupertoneVoiceId",
+  supertoneCloneVoiceId: "ttsSupertoneCloneVoiceId",
   supertoneStyle: "ttsSupertoneStyle",
   supertoneModel: "ttsSupertoneModel",
   supertoneLanguage: "ttsSupertoneLanguage",
+  tikketoneVoiceId: "ttsTikketoneVoiceId",
+  qwenVoiceId: "ttsQwenVoiceId",
+  qwenModelCustomPath: "ttsQwenModelCustomPath",
+  qwenModelBasePath: "ttsQwenModelBasePath",
   tikketonicVoice: "ttsTikketonicVoice",
   tikketonicLang: "ttsTikketonicLang",
   tikketonicSteps: "ttsTikketonicSteps",
@@ -410,6 +420,14 @@ type TikkeWindowFull = {
     tts?: {
       tiktokLogin: () => Promise<{ sessionId?: string; error?: string }>;
       supertoneLogin: () => Promise<{ token?: string; error?: string }>;
+      tikketoneVoices: () => Promise<{ voices?: { id: string; name: string; createdAt: number; size: number }[]; error?: string }>;
+      qwenHealth?: () => Promise<{ ok: boolean; model_loaded: boolean; model_type: string; device: string; error?: string }>;
+      qwenVoices?: () => Promise<{ voices?: { voice_id: string; display_name: string; type: string }[]; supported_speakers?: string[]; error?: string }>;
+      qwenSynthesize?: (req: { text: string; voiceId?: string; speed?: number; format?: "wav" | "mp3" }) => Promise<{ audioBase64?: string; error?: string }>;
+      qwenSaveVoice?: (opts: { voiceId: string; displayName: string; refText: string; wavBuffer: ArrayBuffer }) => Promise<{ ok: boolean; voiceId: string; error?: string }>;
+      qwenDeleteVoice?: (voiceId: string) => Promise<{ ok: boolean; error?: string }>;
+      qwenGetConfig?: () => Promise<{ model: string; device: string } | null>;
+      qwenSwitchModel?: (modelPath: string) => Promise<{ ok: boolean; error?: string }>;
     };
     tikketonic?: {
       status: () => Promise<"stopped" | "starting" | "running" | "error">;
@@ -422,6 +440,621 @@ type TikkeWindowFull = {
     };
   };
 };
+
+// ── Tikketone Panel (로컬 보이스 클로닝) ──────────────────────────────────────
+
+interface TikketonePanelProps {
+  config: TTSConfig;
+  update: <K extends keyof TTSConfig>(key: K, value: TTSConfig[K]) => Promise<void>;
+  inputStyle: React.CSSProperties;
+}
+
+function TikketonePanel({ config, update, inputStyle }: TikketonePanelProps): React.ReactElement {
+  const [voices, setVoices] = React.useState<{ id: string; name: string }[]>([]);
+  const [loading, setLoading] = React.useState(false);
+  const [err, setErr] = React.useState<string | null>(null);
+  const tikke = (window as unknown as TikkeWindowFull).tikke;
+
+  async function fetchVoices(): Promise<void> {
+    setLoading(true);
+    setErr(null);
+    const res = await tikke?.tts?.tikketoneVoices();
+    if (res?.error) { setErr(res.error); }
+    else { setVoices((res?.voices ?? []) as { id: string; name: string }[]); }
+    setLoading(false);
+  }
+
+  React.useEffect(() => { void fetchVoices(); }, []);
+
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+      <div style={{ padding: "10px 14px", background: "rgba(255,255,255,0.03)", border: "1px solid var(--border)", borderRadius: 8 }}>
+        <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 6 }}>
+          Tikketone 앱에서 클로닝한 보이스를 선택합니다. Tikketone 앱이 실행 중이어야 합니다.
+        </div>
+        {err && (
+          <div style={{ fontSize: 11, color: "var(--secondary)", marginBottom: 8 }}>
+            ⚠ {err}
+          </div>
+        )}
+        <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+          <select
+            value={config.tikketoneVoiceId ?? ""}
+            onChange={(e) => void update("tikketoneVoiceId" as keyof TTSConfig, e.target.value as TTSConfig[keyof TTSConfig])}
+            style={{ ...inputStyle, flex: 1 }}
+            disabled={voices.length === 0}
+          >
+            <option value="">— 보이스 선택 —</option>
+            {voices.map((v) => (
+              <option key={v.id} value={v.id}>{v.name}</option>
+            ))}
+          </select>
+          <button
+            onClick={() => void fetchVoices()}
+            disabled={loading}
+            style={{ padding: "6px 12px", fontSize: 11, borderRadius: 6, border: "1px solid var(--border)", background: "rgba(255,255,255,0.04)", color: "var(--text-muted)", cursor: "pointer" }}
+          >
+            {loading ? "…" : "🔄"}
+          </button>
+        </div>
+        {voices.length === 0 && !err && !loading && (
+          <div style={{ fontSize: 11, color: "var(--text-dim)", marginTop: 8 }}>
+            Tikketone 앱에서 보이스를 먼저 클로닝하세요. (1·참조 음성 → 라이브러리에 저장)
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// ── ModelSwitchPanel (Qwen3-TTS 모델 전환) ────────────────────────────────────
+
+interface ModelSwitchPanelProps {
+  currentModelPath: string;
+  customPath: string;
+  basePath: string;
+  onCustomPathChange: (v: string) => void;
+  onBasePathChange: (v: string) => void;
+  onSwitch: (path: string) => Promise<void>;
+  switching: boolean;
+}
+
+function ModelSwitchPanel({
+  currentModelPath,
+  customPath,
+  basePath,
+  onCustomPathChange,
+  onBasePathChange,
+  onSwitch,
+  switching,
+}: ModelSwitchPanelProps): React.ReactElement {
+  const isCustom = currentModelPath === customPath || currentModelPath.includes("qwen3-tts");
+  const isBase = !isCustom;
+
+  const btnBase: React.CSSProperties = {
+    flex: 1, padding: "10px 8px", borderRadius: 8, cursor: switching ? "not-allowed" : "pointer",
+    fontSize: 12, fontWeight: 600, transition: "background 0.15s",
+    display: "flex", flexDirection: "column", alignItems: "center", gap: 3,
+  };
+  const activeStyle: React.CSSProperties = { ...btnBase, border: "2px solid #2563eb", background: "rgba(37,99,235,0.15)", color: "#60a5fa" };
+  const inactiveStyle: React.CSSProperties = { ...btnBase, border: "1px solid var(--border)", background: "rgba(255,255,255,0.03)", color: "var(--text-muted)" };
+
+  const inputStyle2: React.CSSProperties = {
+    background: "rgba(255,255,255,0.06)", border: "1px solid var(--border)",
+    borderRadius: 6, color: "var(--text)", padding: "5px 8px", fontSize: 11, width: "100%", boxSizing: "border-box",
+  };
+
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 10, padding: "12px 14px", background: "rgba(255,255,255,0.03)", border: "1px solid var(--border)", borderRadius: 8 }}>
+      <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 2 }}>모델 선택 (전환 시 서버 자동 재시작)</div>
+
+      {/* 두 모델 토글 버튼 */}
+      <div style={{ display: "flex", gap: 8 }}>
+        <button
+          onClick={() => !isCustom && !switching && void onSwitch(customPath)}
+          style={isCustom ? activeStyle : inactiveStyle}
+          disabled={switching || isCustom}
+        >
+          <span style={{ fontSize: 18 }}>🎭</span>
+          <span>프리셋 보이스</span>
+          <span style={{ fontSize: 10, opacity: 0.7 }}>9개 스피커</span>
+        </button>
+        <button
+          onClick={() => !isBase && !switching && void onSwitch(basePath)}
+          style={isBase ? activeStyle : inactiveStyle}
+          disabled={switching || isBase}
+        >
+          <span style={{ fontSize: 18 }}>🎙</span>
+          <span>보이스 클로닝</span>
+          <span style={{ fontSize: 10, opacity: 0.7 }}>내 목소리 사용</span>
+        </button>
+      </div>
+
+      {switching && (
+        <div style={{ fontSize: 11, color: "#60a5fa", textAlign: "center" }}>⏳ 모델 전환 중… 잠시 기다려 주세요.</div>
+      )}
+
+      {/* 경로 설정 (접기/펼치기) */}
+      <details style={{ fontSize: 11 }}>
+        <summary style={{ color: "var(--text-dim)", cursor: "pointer", userSelect: "none" }}>⚙ 모델 경로 설정</summary>
+        <div style={{ display: "flex", flexDirection: "column", gap: 6, marginTop: 8 }}>
+          <div>
+            <div style={{ color: "var(--text-muted)", marginBottom: 3 }}>프리셋 모델 경로</div>
+            <input type="text" value={customPath} onChange={(e) => onCustomPathChange(e.target.value)} style={inputStyle2} placeholder="C:/models/qwen3-tts" />
+          </div>
+          <div>
+            <div style={{ color: "var(--text-muted)", marginBottom: 3 }}>클로닝 모델 경로</div>
+            <input type="text" value={basePath} onChange={(e) => onBasePathChange(e.target.value)} style={inputStyle2} placeholder="C:/models/tikketone-base" />
+          </div>
+        </div>
+      </details>
+    </div>
+  );
+}
+
+// ── Qwen3-TTS Panel (로컬 서버) ───────────────────────────────────────────────
+
+interface Qwen3TTSPanelProps {
+  config: TTSConfig;
+  update: <K extends keyof TTSConfig>(key: K, value: TTSConfig[K]) => Promise<void>;
+  inputStyle: React.CSSProperties;
+}
+
+function Qwen3TTSPanel({ config, update, inputStyle }: Qwen3TTSPanelProps): React.ReactElement {
+  const [voices, setVoices] = React.useState<{ voice_id: string; display_name: string; type: string }[]>([]);
+  const [health, setHealth] = React.useState<{ ok: boolean; model_loaded: boolean; model_type: string; device: string } | null>(null);
+  const [loading, setLoading] = React.useState(false);
+  const [err, setErr] = React.useState<string | null>(null);
+  const [showRecord, setShowRecord] = React.useState(false);
+  const [switching, setSwitching] = React.useState(false);
+  const [currentModelPath, setCurrentModelPath] = React.useState("");
+  const tikke = (window as unknown as TikkeWindowFull).tikke;
+
+  const customPath = (config as unknown as Record<string, string>).qwenModelCustomPath || "C:/models/qwen3-tts";
+  const basePath = (config as unknown as Record<string, string>).qwenModelBasePath || "C:/models/tikketone-base";
+
+  async function fetchStatus(): Promise<void> {
+    setLoading(true);
+    setErr(null);
+    try {
+      // config JSON에서 현재 모델 경로 읽기
+      const cfg = await tikke?.tts?.qwenGetConfig?.();
+      if (cfg?.model) setCurrentModelPath(cfg.model);
+
+      const h = await tikke?.tts?.qwenHealth?.();
+      setHealth(h ?? null);
+      if (h?.model_loaded) {
+        const v = await tikke?.tts?.qwenVoices?.();
+        if (v?.error) setErr(v.error);
+        else setVoices(v?.voices ?? []);
+      } else {
+        setErr(h?.error ?? "서버가 실행 중이지 않습니다. (port 18186)");
+      }
+    } catch (e) {
+      setErr(String(e));
+    }
+    setLoading(false);
+  }
+
+  // 마운트 시 서버 준비될 때까지 자동 폴링 (최대 60초)
+  React.useEffect(() => {
+    let cancelled = false;
+    let tries = 0;
+    const poll = async (): Promise<void> => {
+      if (cancelled) return;
+      await fetchStatus();
+      // 현재 상태 직접 읽기 — closure 안 health 사용 시 stale 가능성
+      const h = await tikke?.tts?.qwenHealth?.().catch(() => null);
+      if (h?.model_loaded) return;
+      if (tries++ < 30) {
+        setTimeout(() => void poll(), 2000);
+      }
+    };
+    void poll();
+    return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  async function handleSwitchModel(modelPath: string): Promise<void> {
+    setSwitching(true);
+    setErr(null);
+    setVoices([]);
+    setHealth(null);
+    const res = await tikke?.tts?.qwenSwitchModel?.(modelPath);
+    if (!res?.ok) {
+      setErr(res?.error ?? "전환 실패");
+      setSwitching(false);
+      return;
+    }
+    // 서버 재시작 대기 (모델 로딩 최대 60초)
+    let tries = 0;
+    const poll = async (): Promise<void> => {
+      const h = await tikke?.tts?.qwenHealth?.().catch(() => null);
+      if (h?.model_loaded) {
+        setSwitching(false);
+        setCurrentModelPath(modelPath);
+        await fetchStatus();
+      } else if (tries++ < 30) {
+        setTimeout(() => void poll(), 2000);
+      } else {
+        setErr("서버 시작 타임아웃. 수동으로 새로고침하세요.");
+        setSwitching(false);
+      }
+    };
+    setTimeout(() => void poll(), 3000);
+  }
+
+  const isBooting = !health?.model_loaded && (loading || !!err?.match(/fetch failed|ECONNREFUSED|미연결|timeout/i));
+  const statusColor = health?.model_loaded ? "#39d353" : (isBooting ? "#60a5fa" : "var(--secondary)");
+  const statusText = health?.model_loaded
+    ? `✅ 준비됨 (${health.device})`
+    : (isBooting ? "⏳ 서버 부팅 중… (모델 로딩 6~10초)" : "⚠ 서버 미연결");
+
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+      {/* 모델 전환 패널 */}
+      <ModelSwitchPanel
+        currentModelPath={currentModelPath}
+        customPath={customPath}
+        basePath={basePath}
+        onCustomPathChange={(v) => void update("qwenModelCustomPath" as keyof TTSConfig, v as TTSConfig[keyof TTSConfig])}
+        onBasePathChange={(v) => void update("qwenModelBasePath" as keyof TTSConfig, v as TTSConfig[keyof TTSConfig])}
+        onSwitch={handleSwitchModel}
+        switching={switching}
+      />
+
+      {/* 서버 상태 + 목소리 선택 */}
+      <div style={{ padding: "10px 14px", background: "rgba(255,255,255,0.03)", border: "1px solid var(--border)", borderRadius: 8 }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
+          <span style={{ fontSize: 11, color: statusColor }}>{statusText}</span>
+          <button
+            onClick={() => void fetchStatus()}
+            disabled={loading || switching}
+            style={{ padding: "4px 10px", fontSize: 11, borderRadius: 6, border: "1px solid var(--border)", background: "rgba(255,255,255,0.04)", color: "var(--text-muted)", cursor: "pointer" }}
+          >
+            {loading ? "…" : "🔄"}
+          </button>
+        </div>
+        {err && !isBooting && (
+          <div style={{ fontSize: 11, color: "var(--secondary)", marginBottom: 8 }}>⚠ {err}</div>
+        )}
+        <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 6 }}>목소리 선택</div>
+        <select
+          value={config.qwenVoiceId ?? "default"}
+          onChange={(e) => void update("qwenVoiceId" as keyof TTSConfig, e.target.value as TTSConfig[keyof TTSConfig])}
+          style={{ ...inputStyle, width: "100%" }}
+          disabled={voices.length === 0 || switching}
+        >
+          {voices.length === 0
+            ? <option value="default">— 서버 연결 후 목록 로드 —</option>
+            : voices.map((v) => (
+              <option key={v.voice_id} value={v.voice_id}>
+                {v.display_name} ({v.type})
+              </option>
+            ))
+          }
+        </select>
+        <div style={{ fontSize: 10, color: "var(--text-dim)", marginTop: 8 }}>
+          port 18186 · {currentModelPath || "모델 경로 로딩 중…"}
+        </div>
+      </div>
+
+      {/* 내 목소리 추가 (클로닝 모드일 때만 활성화) */}
+      <button
+        onClick={() => setShowRecord((v) => !v)}
+        disabled={switching}
+        style={{ padding: "7px 14px", borderRadius: 6, border: "1px solid var(--border)", background: showRecord ? "rgba(37,99,235,0.15)" : "rgba(255,255,255,0.04)", color: showRecord ? "#60a5fa" : "var(--text-muted)", cursor: switching ? "not-allowed" : "pointer", fontSize: 12, textAlign: "left" }}
+      >
+        🎙 내 목소리 추가 {showRecord ? "▲" : "▼"}
+      </button>
+      {showRecord && (
+        <VoiceRecordPanel
+          modelType={health?.model_type ?? ""}
+          onSaved={() => void fetchStatus()}
+        />
+      )}
+    </div>
+  );
+}
+
+// ── VoiceRecordPanel (Qwen3-TTS 목소리 녹음 + 저장) ──────────────────────────
+
+// 보이스 클로닝 참조 텍스트 기본값 — 다양한 발음 + 자연스러운 운율 포함 (~180자)
+const DEFAULT_REF_TEXT =
+  "안녕하세요, 저는 오늘 여러분께 제 목소리를 들려드리려고 합니다. " +
+  "평소에 자주 사용하는 자연스러운 말투로 또박또박 읽어주시면 좋은 결과가 나옵니다. " +
+  "너무 빠르지도 너무 느리지도 않게, 일상에서 대화하듯이 편안하게 읽어주세요. " +
+  "음높이 변화도 자연스럽게 살리고, 다양한 발음을 골고루 포함하면 더 좋은 목소리가 만들어집니다. 감사합니다.";
+
+interface VoiceRecordPanelProps {
+  modelType: string; // "custom_voice" | "base" | ""
+  onSaved: () => void; // 저장 완료 후 목소리 목록 새로고침
+}
+
+function VoiceRecordPanel({ modelType, onSaved }: VoiceRecordPanelProps): React.ReactElement {
+  const tikke = (window as unknown as TikkeWindowFull).tikke;
+
+  const [voiceId, setVoiceId] = React.useState("");
+  const [displayName, setDisplayName] = React.useState("");
+  const [refText, setRefText] = React.useState(DEFAULT_REF_TEXT);
+  const [recording, setRecording] = React.useState(false);
+  const [recorded, setRecorded] = React.useState<ArrayBuffer | null>(null);
+  const [recordSec, setRecordSec] = React.useState(0);
+  const [saving, setSaving] = React.useState(false);
+  const [status, setStatus] = React.useState<string | null>(null);
+
+  // 클론 목소리 목록 (삭제용)
+  const [cloneVoices, setCloneVoices] = React.useState<{ voice_id: string; display_name: string }[]>([]);
+  const [loadingVoices, setLoadingVoices] = React.useState(false);
+
+  const mediaRecorderRef = React.useRef<MediaRecorder | null>(null);
+  const chunksRef = React.useRef<Blob[]>([]);
+  const timerRef = React.useRef<ReturnType<typeof setInterval> | null>(null);
+
+  // 클론 보이스 목록 로드
+  async function fetchCloneVoices(): Promise<void> {
+    setLoadingVoices(true);
+    try {
+      const res = await tikke?.tts?.qwenVoices?.();
+      const all = res?.voices ?? [];
+      setCloneVoices(all.filter((v) => v.type === "clone"));
+    } catch { /* ignore */ }
+    setLoadingVoices(false);
+  }
+
+  React.useEffect(() => { void fetchCloneVoices(); }, []);
+
+  async function startRecording(): Promise<void> {
+    setStatus(null);
+    setRecorded(null);
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      chunksRef.current = [];
+      const mr = new MediaRecorder(stream, { mimeType: "audio/webm;codecs=opus" });
+      mr.ondataavailable = (e) => { if (e.data.size > 0) chunksRef.current.push(e.data); };
+      mr.onstop = () => {
+        stream.getTracks().forEach((t) => t.stop());
+        void encodeToWav();
+      };
+      mr.start(100);
+      mediaRecorderRef.current = mr;
+      setRecording(true);
+      setRecordSec(0);
+      timerRef.current = setInterval(() => setRecordSec((s) => s + 1), 1000);
+    } catch (e) {
+      setStatus(`마이크 오류: ${String(e)}`);
+    }
+  }
+
+  function stopRecording(): void {
+    if (timerRef.current) { clearInterval(timerRef.current); timerRef.current = null; }
+    mediaRecorderRef.current?.stop();
+    setRecording(false);
+  }
+
+  async function encodeToWav(): Promise<void> {
+    const blob = new Blob(chunksRef.current, { type: "audio/webm" });
+    const arrayBuf = await blob.arrayBuffer();
+    // AudioContext로 디코딩 후 PCM → WAV 인코딩
+    const ctx = new AudioContext();
+    try {
+      const decoded = await ctx.decodeAudioData(arrayBuf);
+      const wav = pcmToWav(decoded);
+      setRecorded(wav);
+      setStatus(`녹음 완료 (${decoded.duration.toFixed(1)}초, ${decoded.sampleRate}Hz)`);
+    } catch (e) {
+      setStatus(`오디오 디코딩 실패: ${String(e)}`);
+    } finally {
+      await ctx.close();
+    }
+  }
+
+  function pcmToWav(buffer: AudioBuffer): ArrayBuffer {
+    const numCh = 1; // mono
+    const sampleRate = buffer.sampleRate;
+    // mix down to mono
+    const raw = buffer.getChannelData(0);
+    const numSamples = raw.length;
+    const byteLength = 44 + numSamples * 2;
+    const out = new ArrayBuffer(byteLength);
+    const view = new DataView(out);
+    function writeStr(offset: number, s: string): void {
+      for (let i = 0; i < s.length; i++) view.setUint8(offset + i, s.charCodeAt(i));
+    }
+    writeStr(0, "RIFF");
+    view.setUint32(4, byteLength - 8, true);
+    writeStr(8, "WAVE");
+    writeStr(12, "fmt ");
+    view.setUint32(16, 16, true);
+    view.setUint16(20, 1, true);         // PCM
+    view.setUint16(22, numCh, true);
+    view.setUint32(24, sampleRate, true);
+    view.setUint32(28, sampleRate * numCh * 2, true);
+    view.setUint16(32, numCh * 2, true);
+    view.setUint16(34, 16, true);
+    writeStr(36, "data");
+    view.setUint32(40, numSamples * 2, true);
+    for (let i = 0; i < numSamples; i++) {
+      const s = Math.max(-1, Math.min(1, raw[i]));
+      view.setInt16(44 + i * 2, s < 0 ? s * 0x8000 : s * 0x7FFF, true);
+    }
+    return out;
+  }
+
+  async function saveVoice(): Promise<void> {
+    if (!recorded) { setStatus("먼저 녹음하세요."); return; }
+    if (!voiceId.trim()) { setStatus("보이스 ID를 입력하세요."); return; }
+    setSaving(true);
+    setStatus(null);
+    const res = await tikke?.tts?.qwenSaveVoice?.({
+      voiceId: voiceId.trim(),
+      displayName: displayName.trim() || voiceId.trim(),
+      refText: refText.trim(),
+      wavBuffer: recorded,
+    });
+    setSaving(false);
+    if (res?.ok) {
+      setStatus(`✅ 저장됨 (${res.voiceId})`);
+      setRecorded(null);
+      setVoiceId("");
+      setDisplayName("");
+      setRefText("");
+      await fetchCloneVoices();
+      onSaved();
+    } else {
+      setStatus(`❌ ${res?.error ?? "저장 실패"}`);
+    }
+  }
+
+  async function deleteVoice(id: string): Promise<void> {
+    const res = await tikke?.tts?.qwenDeleteVoice?.(id);
+    if (res?.ok) {
+      await fetchCloneVoices();
+      onSaved();
+    } else {
+      setStatus(`삭제 실패: ${res?.error ?? ""}`);
+    }
+  }
+
+  const boxStyle: React.CSSProperties = {
+    padding: "10px 14px",
+    background: "rgba(255,255,255,0.03)",
+    border: "1px solid var(--border)",
+    borderRadius: 8,
+  };
+  const labelStyle: React.CSSProperties = { fontSize: 11, color: "var(--text-muted)", marginBottom: 4 };
+  const inputStyle2: React.CSSProperties = {
+    background: "rgba(255,255,255,0.06)",
+    border: "1px solid var(--border)",
+    borderRadius: 6,
+    color: "var(--text)",
+    padding: "6px 10px",
+    fontSize: 12,
+    width: "100%",
+    boxSizing: "border-box",
+  };
+
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+      {/* base 모델 아닐 때 경고 */}
+      {modelType && modelType !== "base" && (
+        <div style={{ padding: "8px 12px", background: "rgba(255,180,0,0.08)", border: "1px solid rgba(255,180,0,0.3)", borderRadius: 8, fontSize: 11, color: "#ffb400" }}>
+          ⚠ 보이스 클로닝은 <strong>base</strong> 모델이 필요합니다. 현재 모델: <strong>{modelType}</strong>.
+          config/tts_config.json → "model": "C:/models/tikketone-base" 로 변경 후 서버 재시작.
+        </div>
+      )}
+
+      {/* 녹음 영역 */}
+      <div style={boxStyle}>
+        <div style={{ ...labelStyle, marginBottom: 10 }}>🎙 내 목소리 녹음 (5~15초 권장)</div>
+        <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+          {!recording ? (
+            <button
+              onClick={() => void startRecording()}
+              style={{ padding: "7px 16px", borderRadius: 6, border: "none", background: "#e63946", color: "#fff", cursor: "pointer", fontSize: 12, fontWeight: 600 }}
+            >
+              ● 녹음 시작
+            </button>
+          ) : (
+            <button
+              onClick={stopRecording}
+              style={{ padding: "7px 16px", borderRadius: 6, border: "none", background: "#444", color: "#fff", cursor: "pointer", fontSize: 12, fontWeight: 600 }}
+            >
+              ■ 정지 ({recordSec}s)
+            </button>
+          )}
+          {recorded && !recording && (
+            <span style={{ fontSize: 11, color: "#39d353" }}>✅ 녹음됨</span>
+          )}
+        </div>
+        {status && (
+          <div style={{ fontSize: 11, marginTop: 8, color: status.startsWith("✅") ? "#39d353" : status.startsWith("❌") ? "var(--secondary)" : "var(--text-muted)" }}>
+            {status}
+          </div>
+        )}
+      </div>
+
+      {/* 참조 텍스트 (대본) */}
+      <div style={boxStyle}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 4 }}>
+          <div style={labelStyle}>📜 녹음용 대본 (이 문장을 읽으면서 녹음하세요)</div>
+          <button
+            onClick={() => setRefText(DEFAULT_REF_TEXT)}
+            style={{ padding: "2px 8px", fontSize: 10, borderRadius: 4, border: "1px solid var(--border)", background: "rgba(255,255,255,0.04)", color: "var(--text-muted)", cursor: "pointer" }}
+          >
+            기본값
+          </button>
+        </div>
+        <textarea
+          value={refText}
+          onChange={(e) => setRefText(e.target.value)}
+          rows={6}
+          style={{ ...inputStyle2, minHeight: 130, resize: "vertical", lineHeight: 1.6, fontFamily: "inherit" }}
+        />
+        <div style={{ fontSize: 10, color: "var(--text-dim)", marginTop: 4, textAlign: "right" }}>
+          {refText.length}자
+        </div>
+      </div>
+
+      {/* 보이스 정보 */}
+      <div style={boxStyle}>
+        <div style={{ display: "flex", gap: 8 }}>
+          <div style={{ flex: 1 }}>
+            <div style={labelStyle}>보이스 ID (영문/숫자/_)</div>
+            <input
+              type="text"
+              value={voiceId}
+              onChange={(e) => setVoiceId(e.target.value.replace(/[^a-zA-Z0-9_가-힣]/g, ""))}
+              placeholder="my_voice"
+              style={inputStyle2}
+            />
+          </div>
+          <div style={{ flex: 1 }}>
+            <div style={labelStyle}>표시 이름</div>
+            <input
+              type="text"
+              value={displayName}
+              onChange={(e) => setDisplayName(e.target.value)}
+              placeholder="내 목소리"
+              style={inputStyle2}
+            />
+          </div>
+        </div>
+        <button
+          onClick={() => void saveVoice()}
+          disabled={saving || !recorded || !voiceId.trim()}
+          style={{ marginTop: 10, padding: "7px 20px", borderRadius: 6, border: "none", background: (!recorded || !voiceId.trim()) ? "rgba(255,255,255,0.08)" : "#2563eb", color: "#fff", cursor: (!recorded || !voiceId.trim()) ? "not-allowed" : "pointer", fontSize: 12, fontWeight: 600 }}
+        >
+          {saving ? "저장 중…" : "💾 저장"}
+        </button>
+      </div>
+
+      {/* 등록된 클론 보이스 목록 */}
+      {(cloneVoices.length > 0 || loadingVoices) && (
+        <div style={boxStyle}>
+          <div style={{ ...labelStyle, marginBottom: 8 }}>등록된 클론 보이스</div>
+          {loadingVoices ? (
+            <div style={{ fontSize: 11, color: "var(--text-dim)" }}>불러오는 중…</div>
+          ) : (
+            <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+              {cloneVoices.map((v) => (
+                <div key={v.voice_id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "4px 8px", background: "rgba(255,255,255,0.03)", borderRadius: 4 }}>
+                  <span style={{ fontSize: 12 }}>{v.display_name} <span style={{ fontSize: 10, color: "var(--text-dim)" }}>({v.voice_id})</span></span>
+                  <button
+                    onClick={() => void deleteVoice(v.voice_id)}
+                    style={{ padding: "3px 10px", fontSize: 11, borderRadius: 4, border: "1px solid rgba(220,50,50,0.4)", background: "rgba(220,50,50,0.1)", color: "#e05", cursor: "pointer" }}
+                  >
+                    삭제
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
 
 // ── Tikketonic Panel ────────────────────────────────────────────────────────
 
@@ -755,6 +1388,166 @@ function SupertonePanel({ config, update, inputStyle, externalVoices }: Superton
   );
 }
 
+// ── SupertoneClonePanel ────────────────────────────────────────────────────────
+
+interface SupertoneClonePanelProps {
+  config: TTSConfig;
+  update: <K extends keyof TTSConfig>(key: K, value: TTSConfig[K]) => Promise<void>;
+  inputStyle: React.CSSProperties;
+}
+
+const SUPERTONE_CLONE_VOICES_CACHE_KEY = "supertoneCustomVoicesCache";
+
+function SupertoneClonePanel({ config, update, inputStyle }: SupertoneClonePanelProps): React.ReactElement {
+  type VoiceStyle = { id: string; name: string };
+  type Voice = { id: string; name: string; styles: VoiceStyle[] };
+
+  const [voices, setVoices] = React.useState<Voice[]>([]);
+  const [loading, setLoading] = React.useState(false);
+  const [error, setError] = React.useState("");
+
+  type SupTikke = { tts?: { supertoneCustomVoices: (token: string) => Promise<{ items?: unknown[]; error?: string }> } };
+  const tikke = (window as unknown as { tikke?: SupTikke }).tikke;
+
+  const isLoggedIn = !!config.supertoneToken;
+
+  React.useEffect(() => {
+    if (!isLoggedIn) return;
+    const cached = sessionStorage.getItem(SUPERTONE_CLONE_VOICES_CACHE_KEY);
+    if (cached) {
+      try { setVoices(JSON.parse(cached)); return; } catch {}
+    }
+    setLoading(true);
+    setError("");
+    const doLoad = async () => {
+      try {
+        const result = await tikke?.tts?.supertoneCustomVoices(config.supertoneToken);
+        if (!result || result.error) { setError(result?.error ?? "불러오기 실패"); return; }
+        if (!result.items?.length) { setError("클로닝된 음성이 없습니다. Supertone Play에서 먼저 생성하세요."); return; }
+        type RawVoice = { id: string; name: string; styles?: { id: string; style: string }[] };
+        const list = (result.items as RawVoice[]).map(v => ({
+          id: v.id,
+          name: v.name,
+          styles: (v.styles ?? []).map(s => ({ id: s.id, name: s.style })),
+        }));
+        setVoices(list);
+        sessionStorage.setItem(SUPERTONE_CLONE_VOICES_CACHE_KEY, JSON.stringify(list));
+      } catch (e) { setError(String(e)); }
+      setLoading(false);
+    };
+    void doLoad();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isLoggedIn, config.supertoneToken]);
+
+  const selectedVoice = voices.find(v => v.id === config.supertoneCloneVoiceId);
+
+  if (!isLoggedIn) {
+    return (
+      <div style={{ fontSize: 12, color: "var(--text-muted)", padding: "10px", background: "rgba(96,165,250,0.05)", borderRadius: 6, border: "1px solid rgba(96,165,250,0.15)" }}>
+        먼저 🎙 감정 표현 AI 음성 탭에서 로그인하세요.
+      </div>
+    );
+  }
+
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+      <div style={{ fontSize: 12, color: "var(--text-muted)", lineHeight: 1.6, padding: "8px 10px", background: "rgba(96,165,250,0.05)", borderRadius: 6, border: "1px solid rgba(96,165,250,0.15)" }}>
+        Supertone Play에서 클로닝한 본인 음성으로 합성.
+      </div>
+
+      {error && (
+        <div style={{ fontSize: 11, color: "#f87171", padding: "5px 10px", background: "rgba(248,113,113,0.08)", border: "1px solid rgba(248,113,113,0.2)", borderRadius: 5 }}>
+          {error}
+        </div>
+      )}
+
+      <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+        <label style={{ fontSize: 11, color: "var(--text-muted)" }}>클로닝 음성 {loading && "(로딩 중...)"}</label>
+        <select
+          value={config.supertoneCloneVoiceId ?? ""}
+          onChange={(e) => void update("supertoneCloneVoiceId" as keyof TTSConfig, e.target.value as TTSConfig[keyof TTSConfig])}
+          style={inputStyle}
+        >
+          <option value="">음성 선택...</option>
+          {voices.map(v => (
+            <option key={v.id} value={v.id}>{v.name}</option>
+          ))}
+        </select>
+      </div>
+
+      {selectedVoice && selectedVoice.styles.length > 0 && (
+        <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+          <label style={{ fontSize: 11, color: "var(--text-muted)" }}>감정 스타일</label>
+          <select
+            value={config.supertoneStyle ?? ""}
+            onChange={(e) => void update("supertoneStyle" as keyof TTSConfig, e.target.value as TTSConfig[keyof TTSConfig])}
+            style={inputStyle}
+          >
+            <option value="">기본 (default)</option>
+            {selectedVoice.styles.map(s => (
+              <option key={s.id} value={s.name}>{s.name}</option>
+            ))}
+          </select>
+        </div>
+      )}
+
+      <div style={{ display: "flex", gap: 8 }}>
+        <div style={{ flex: 1, display: "flex", flexDirection: "column", gap: 4 }}>
+          <label style={{ fontSize: 11, color: "var(--text-muted)" }}>언어</label>
+          <select
+            value={config.supertoneLanguage ?? "ko"}
+            onChange={(e) => void update("supertoneLanguage" as keyof TTSConfig, e.target.value as TTSConfig[keyof TTSConfig])}
+            style={inputStyle}
+          >
+            <option value="ko">🇰🇷 한국어</option>
+            <option value="en">🇺🇸 English</option>
+            <option value="ja">🇯🇵 日本語</option>
+          </select>
+        </div>
+        <div style={{ flex: 1, display: "flex", flexDirection: "column", gap: 4 }}>
+          <label style={{ fontSize: 11, color: "var(--text-muted)" }}>모델</label>
+          <select
+            value={config.supertoneModel ?? "sona_speech_1"}
+            onChange={(e) => void update("supertoneModel" as keyof TTSConfig, e.target.value as TTSConfig[keyof TTSConfig])}
+            style={inputStyle}
+          >
+            <option value="sona_speech_1">sona_speech_1</option>
+            <option value="sona_speech_2">sona_speech_2</option>
+            <option value="sona_speech_2_flash">sona_speech_2_flash</option>
+          </select>
+        </div>
+      </div>
+
+      <button
+        onClick={() => {
+          sessionStorage.removeItem(SUPERTONE_CLONE_VOICES_CACHE_KEY);
+          setVoices([]);
+          setError("");
+          setLoading(true);
+          const doReload = async () => {
+            try {
+              const result = await tikke?.tts?.supertoneCustomVoices(config.supertoneToken);
+              if (!result || result.error) { setError(result?.error ?? "불러오기 실패"); return; }
+              type RawVoice = { id: string; name: string; styles?: { id: string; style: string }[] };
+              const list = (result.items as RawVoice[] ?? []).map(v => ({
+                id: v.id, name: v.name,
+                styles: (v.styles ?? []).map(s => ({ id: s.id, name: s.style })),
+              }));
+              setVoices(list);
+              sessionStorage.setItem(SUPERTONE_CLONE_VOICES_CACHE_KEY, JSON.stringify(list));
+            } catch (e) { setError(String(e)); }
+            setLoading(false);
+          };
+          void doReload();
+        }}
+        style={{ padding: "5px 12px", fontSize: 11, borderRadius: 6, cursor: "pointer", background: "rgba(96,165,250,0.1)", border: "1px solid rgba(96,165,250,0.3)", color: "#60A5FA", alignSelf: "flex-start" }}
+      >
+        새로고침
+      </button>
+    </div>
+  );
+}
+
 interface TikTokLoginPanelProps {
   config: TTSConfig;
   update: <K extends keyof TTSConfig>(key: K, value: TTSConfig[K]) => Promise<void>;
@@ -937,6 +1730,63 @@ export function TTSSettings(): React.ReactElement {
         utterance.lang = "ko-KR";
       }
       speechSynthesis.speak(utterance);
+    } else if (config.provider === "tikketone") {
+      // Tikketone — 문장 단위 스트리밍으로 첫 청크부터 즉시 재생
+      try {
+        const tikke = (window as unknown as TikkeWindow).tikke;
+        if (!tikke?.tts) { setTestError("TTS IPC 없음. 앱 재시작 필요."); return; }
+
+        if (!tikke.tts.synthesizeStreamTikketone) {
+          // 구버전 preload — 일반 합성으로 fallback
+          const r = await tikke.tts.synthesize({ provider: "tikketone", text: testText, tikketoneVoiceId: config.tikketoneVoiceId });
+          if (r.error) { setTestError(r.error); return; }
+          if (r.audioBase64) await playBase64Audio(r.audioBase64, config.volume, 1.0, 1.0);
+          return;
+        }
+
+        const audioCtx = new AudioContext();
+        let nextStart = audioCtx.currentTime;
+        let hasError = false;
+
+        const invId = await tikke.tts.synthesizeStreamTikketone(
+          { text: testText, voiceId: config.tikketoneVoiceId, speed: config.rate },
+        );
+
+        const chunkHandler = async (e: Event) => {
+          const raw = (e as CustomEvent<string>).detail;
+          const chunk: StreamChunk = typeof raw === "string" ? JSON.parse(raw) as StreamChunk : raw as unknown as StreamChunk;
+          if (chunk.error) {
+            if (!hasError) { hasError = true; setTestError(chunk.error); void audioCtx.close(); }
+            return;
+          }
+          if (chunk.audioBase64) {
+            try {
+              const binary = atob(chunk.audioBase64);
+              const bytes = new Uint8Array(binary.length);
+              for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+              const buf = await audioCtx.decodeAudioData(bytes.buffer.slice(0));
+              const src = audioCtx.createBufferSource();
+              src.buffer = buf;
+              const gain = audioCtx.createGain();
+              gain.gain.value = config.volume;
+              src.connect(gain);
+              gain.connect(audioCtx.destination);
+              const startAt = Math.max(nextStart, audioCtx.currentTime + 0.02);
+              src.start(startAt);
+              nextStart = startAt + buf.duration;
+            } catch (err) {
+              if (!hasError) { hasError = true; setTestError(`재생 오류: ${String(err)}`); }
+            }
+          }
+          if (chunk.done) {
+            window.removeEventListener(`tikketone-chunk-${invId}`, chunkHandler);
+            void audioCtx.close();
+          }
+        };
+        window.addEventListener(`tikketone-chunk-${invId}`, chunkHandler);
+      } catch (err) {
+        setTestError(`Tikketone 오류: ${String(err)}`);
+      }
     } else {
       // tiktok, naver, edge, google-cloud 모두 IPC 경로
       const tikke = (window as unknown as TikkeWindow).tikke;
@@ -959,6 +1809,7 @@ export function TTSSettings(): React.ReactElement {
         supertoneStyle: config.supertoneStyle,
         supertoneModel: config.supertoneModel,
         supertoneLanguage: config.supertoneLanguage,
+        qwenVoiceId: config.qwenVoiceId,
       });
       if (result.error) { setTestError(result.error); return; }
       if (result.useWebSpeech) {
@@ -1122,8 +1973,10 @@ export function TTSSettings(): React.ReactElement {
             <option value="webspeech">🌐 웹 브라우저 (Web Speech API)</option>
             <option value="tiktok">🎵 TikTok TTS (틱톡 + Edge Neural 음성)</option>
             <option value="supertone" disabled={!hasLockAccess}>🎙 감정 표현 AI 음성 🔒{!hasLockAccess ? " (VIP 전용)" : ""}</option>
+            <option value="supertone-clone" disabled={!hasLockAccess}>🎭 감정 표현 AI 음성 (클로닝) 🔒{!hasLockAccess ? " (VIP 전용)" : ""}</option>
             <option value="tikketone">🔮 Tikketone 🔒 (로컬 보이스 클로닝)</option>
             <option value="tikketonic" disabled={!hasLockAccess}>⚡ Tikketonic 🔒{!hasLockAccess ? " (VIP 전용)" : " (로컬 온디바이스 · 31개 언어)"}</option>
+            <option value="qwen3-tts">🧠 Qwen3-TTS 🔒 (로컬 GPU · 9개 스피커)</option>
           </select>
         </div>
 
@@ -1160,8 +2013,21 @@ export function TTSSettings(): React.ReactElement {
           <SupertonePanel config={config} update={update} inputStyle={inputStyle} externalVoices={supertoneVoices} />
         )}
 
+        {/* Supertone 클로닝 TTS */}
+        {config.provider === "supertone-clone" && (
+          <SupertoneClonePanel config={config} update={update} inputStyle={inputStyle} />
+        )}
+
+        {config.provider === "tikketone" && (
+          <TikketonePanel config={config} update={update} inputStyle={inputStyle} />
+        )}
+
         {config.provider === "tikketonic" && (
           <TikketonicPanel config={config} update={update} inputStyle={inputStyle} />
+        )}
+
+        {config.provider === "qwen3-tts" && (
+          <Qwen3TTSPanel config={config} update={update} inputStyle={inputStyle} />
         )}
 
       </div>
@@ -1319,8 +2185,10 @@ export function TTSSettings(): React.ReactElement {
                           <option value="webspeech">🌐 웹 브라우저 (Web Speech API)</option>
                           <option value="tiktok">🎵 TikTok TTS (틱톡 + Edge Neural 음성)</option>
                           <option value="supertone" disabled={!hasLockAccess}>🎙 감정 표현 AI 음성 🔒{!hasLockAccess ? " (VIP 전용)" : ""}</option>
+                          <option value="supertone-clone" disabled={!hasLockAccess}>🎭 감정 표현 AI 음성 (클로닝) 🔒{!hasLockAccess ? " (VIP 전용)" : ""}</option>
                           <option value="tikketone">🔮 Tikketone 🔒 (로컬 보이스 클로닝)</option>
                           <option value="tikketonic" disabled={!hasLockAccess}>⚡ Tikketonic 🔒{!hasLockAccess ? " (VIP 전용)" : ""}</option>
+                          <option value="qwen3-tts">🧠 Qwen3-TTS 🔒 (로컬 GPU)</option>
                         </select>
                       </div>
 

@@ -7,7 +7,7 @@ import { pipeline } from "stream/promises";
 import { net } from "electron";
 
 export interface ModelInfo {
-  engine: "tikketone" | "fish";
+  engine: "tikketone";
   name: string;
   sizeGB: number;
   downloaded: boolean;
@@ -29,7 +29,6 @@ function engineDir(engine: string): string {
 }
 
 const FIXED_MODEL_DIRS: Record<string, string> = {
-  fish: "C:/models/fish-speech-1.5",
   tikketone: "C:/models/tikketone-base",
 };
 
@@ -42,13 +41,21 @@ let _pythonCache: PythonStatus | null = null;
 
 export function checkPython(): PythonStatus {
   if (_pythonCache) return _pythonCache;
-  const cmds = ["py", "python", "python3"];
-  for (const cmd of cmds) {
+  // py -3.12 우선 (엔진 실행과 동일 버전 사용)
+  const cmds = [
+    { cmd: "py", args: ["-3.12"] },
+    { cmd: "py", args: [] },
+    { cmd: "python3", args: [] },
+    { cmd: "python", args: [] },
+  ];
+  for (const { cmd, args } of cmds) {
     try {
-      const version = execSync(`${cmd} --version`, { timeout: 2000 }).toString().trim();
+      const fullCmd = [cmd, ...args, "--version"].join(" ");
+      const version = execSync(fullCmd, { timeout: 2000 }).toString().trim();
       if (version.includes("3.")) {
-        const packages = checkPythonPackages(cmd);
-        _pythonCache = { available: true, version, path: cmd, packagesInstalled: packages };
+        const path = args.length ? `${cmd} ${args.join(" ")}` : cmd;
+        const packages = checkPythonPackages(path);
+        _pythonCache = { available: true, version, path, packagesInstalled: packages };
         return _pythonCache;
       }
     } catch {}
@@ -71,40 +78,53 @@ function checkPythonPackages(pythonCmd: string): Record<string, boolean> {
   return result;
 }
 
-export function installPythonPackages(
-  engine: "tikketone" | "fish",
-  onLog: (line: string) => void
+function runPip(
+  python: PythonStatus,
+  args: string[],
+  onLog: (line: string) => void,
+  timeoutMs = 10 * 60 * 1000,
 ): Promise<{ ok: boolean; error?: string }> {
   return new Promise((resolve) => {
-    const reqPath = join(engineDir(engine), "requirements.txt");
-    if (!existsSync(reqPath)) {
-      resolve({ ok: false, error: "requirements.txt 없음" });
-      return;
-    }
-
-    const python = checkPython();
-    if (!python.available) {
-      resolve({ ok: false, error: "Python 3.x가 필요합니다. python.org에서 설치하세요." });
-      return;
-    }
-
-    const proc = spawn(python.path!, ["pip", "install", "-r", reqPath, "--progress-bar", "off"], {
+    // "py -3.12" 형태 분리
+    const [pyExe, ...pyExtraArgs] = (python.path ?? "python").split(" ");
+    const proc = spawn(pyExe, [...pyExtraArgs, "-m", "pip", ...args], {
       stdio: ["pipe", "pipe", "pipe"],
     });
-
     proc.stdout?.on("data", (d: Buffer) => onLog(d.toString().trim()));
     proc.stderr?.on("data", (d: Buffer) => onLog(d.toString().trim()));
     proc.on("exit", (code) => {
       resolve(code === 0 ? { ok: true } : { ok: false, error: `pip 종료 코드: ${code}` });
     });
-    setTimeout(() => { proc.kill(); resolve({ ok: false, error: "설치 타임아웃 (10분)" }); }, 10 * 60 * 1000);
+    setTimeout(() => { proc.kill(); resolve({ ok: false, error: "설치 타임아웃" }); }, timeoutMs);
   });
 }
 
-export function getModelInfo(engine: "tikketone" | "fish"): ModelInfo {
+export async function installPythonPackages(
+  engine: "tikketone",
+  onLog: (line: string) => void
+): Promise<{ ok: boolean; error?: string }> {
+  const reqPath = join(engineDir(engine), "requirements.txt");
+  if (!existsSync(reqPath)) {
+    return { ok: false, error: "requirements.txt 없음" };
+  }
+
+  const python = checkPython();
+  if (!python.available) {
+    return { ok: false, error: "Python 3.x가 필요합니다. python.org에서 설치하세요." };
+  }
+
+  onLog("패키지 설치 중...");
+  const pipArgs = ["install", "-r", reqPath, "-q"];
+  const base = await runPip(python, pipArgs, onLog);
+  if (!base.ok) return base;
+
+  return { ok: true };
+}
+
+export function getModelInfo(engine: "tikketone"): ModelInfo {
   const dir = modelDir(engine);
-  const nameMap = { tikketone: "Tikketone-TTS (0.6B)", fish: "Fish Speech 1.5" };
-  const sizeMap = { tikketone: 2.0, fish: 0.5 };
+  const nameMap = { tikketone: "Tikketone-TTS (0.6B)" };
+  const sizeMap = { tikketone: 2.0 };
   const name = nameMap[engine];
   const sizeGB = sizeMap[engine];
 
@@ -120,7 +140,7 @@ export function getModelInfo(engine: "tikketone" | "fish"): ModelInfo {
 }
 
 export function downloadModel(
-  engine: "tikketone" | "fish",
+  engine: "tikketone",
   onProgress: (pct: number, msg: string) => void
 ): Promise<{ ok: boolean; error?: string }> {
   return new Promise((resolve) => {
@@ -135,7 +155,6 @@ export function downloadModel(
 
     const modelIdMap: Record<string, string> = {
       tikketone: "Qwen/Qwen3-TTS-12Hz-0.6B-Base",
-      fish: "fishaudio/fish-speech-1.5",
     };
     const modelId = modelIdMap[engine] ?? "Qwen/Qwen3-TTS-12Hz-0.6B-Base";
 
@@ -159,7 +178,8 @@ snapshot_download(
 print("DOWNLOAD_COMPLETE", flush=True)
 `;
 
-    const proc = spawn(python.path!, ["-c", script], { stdio: ["pipe", "pipe", "pipe"] });
+    const [dlPyExe, ...dlPyArgs] = (python.path ?? "python").split(" ");
+    const proc = spawn(dlPyExe, [...dlPyArgs, "-c", script], { stdio: ["pipe", "pipe", "pipe"] });
     let pct = 0;
 
     proc.stdout?.on("data", (d: Buffer) => {

@@ -27,9 +27,11 @@ type TikkeWindow = {
         pitch?: number;
         supertoneToken?: string;
         supertoneVoiceId?: string;
+        supertoneCloneVoiceId?: string;
         supertoneStyle?: string;
         supertoneModel?: string;
         supertoneLanguage?: string;
+        tikketoneVoiceId?: string;
         tikketonicVoice?: string;
         tikketonicLang?: string;
         tikketonicSteps?: number;
@@ -183,11 +185,12 @@ function pickKoreanVoice(): SpeechSynthesisVoice | null {
 function prefetchSynth(text: string, cfg: TTSConfig): void {
   if (cfg.provider === "webspeech") return; // 동기 합성, prefetch 불필요
   // 토큰/키 없으면 prefetch 스킵 (401 방지)
-  if (cfg.provider === "supertone" && !cfg.supertoneToken?.trim()) return;
+  if ((cfg.provider === "supertone" || cfg.provider === "supertone-clone") && !cfg.supertoneToken?.trim()) return;
   if ((cfg.provider as string) === "google" && !cfg.googleSpeechV2Key?.trim()) return;
   // 캐시에 이미 3개 이상 대기 중이면 스킵 (rate limit 방지)
   if (synthCache.size >= 3) return;
-  const cacheKey = `${cfg.provider}|${cfg.supertoneVoiceId ?? ""}|${text}`;
+  const voiceIdForKey = cfg.provider === "supertone-clone" ? (cfg.supertoneCloneVoiceId ?? "") : (cfg.supertoneVoiceId ?? "");
+  const cacheKey = `${cfg.provider}|${voiceIdForKey}|${text}`;
   if (synthCache.has(cacheKey)) return;
   const tikke = (window as unknown as TikkeWindow).tikke;
   if (!tikke?.tts?.synthesize) return;
@@ -200,8 +203,10 @@ function prefetchSynth(text: string, cfg: TTSConfig): void {
     googleSpeechV2Pitch: cfg.googleSpeechV2Pitch,
     rate: cfg.rate, pitch: cfg.pitch,
     supertoneToken: cfg.supertoneToken, supertoneVoiceId: cfg.supertoneVoiceId,
+    supertoneCloneVoiceId: cfg.supertoneCloneVoiceId,
     supertoneStyle: cfg.supertoneStyle, supertoneModel: cfg.supertoneModel,
     supertoneLanguage: cfg.supertoneLanguage,
+    tikketoneVoiceId: cfg.tikketoneVoiceId,
   });
   synthCache.set(cacheKey, promise);
   if (synthCache.size > 20) {
@@ -429,9 +434,11 @@ export function useTTSEngine(): void {
         googleSpeechV2Pitch: Number(all["ttsGoogleSpeechV2Pitch"] ?? 0.50),
         supertoneToken: String(all["ttsSupertoneToken"] ?? ""),
         supertoneVoiceId: String(all["ttsSupertoneVoiceId"] ?? ""),
+        supertoneCloneVoiceId: String(all["ttsSupertoneCloneVoiceId"] ?? ""),
         supertoneStyle: String(all["ttsSupertoneStyle"] ?? ""),
         supertoneModel: String(all["ttsSupertoneModel"] ?? "sona_speech_1"),
         supertoneLanguage: String(all["ttsSupertoneLanguage"] ?? "ko"),
+        tikketoneVoiceId: String(all["ttsTikketoneVoiceId"] ?? ""),
         tikketonicVoice: String(all["ttsTikketonicVoice"] ?? "M1"),
         tikketonicLang: String(all["ttsTikketonicLang"] ?? "ko"),
         tikketonicSteps: Number(all["ttsTikketonicSteps"] ?? 8),
@@ -562,7 +569,8 @@ async function speakExternal(
     return;
   }
 
-  const cacheKey = `${cfg.provider}|${cfg.supertoneVoiceId ?? ""}|${text}`;
+  const voiceIdForKey = cfg.provider === "supertone-clone" ? (cfg.supertoneCloneVoiceId ?? "") : (cfg.supertoneVoiceId ?? "");
+  const cacheKey = `${cfg.provider}|${voiceIdForKey}|${text}`;
   const cached = synthCache.get(cacheKey);
   if (cached) synthCache.delete(cacheKey);
   const result = await (cached ?? tikke.tts.synthesize({
@@ -580,9 +588,11 @@ async function speakExternal(
     pitch: cfg.pitch,
     supertoneToken: cfg.supertoneToken,
     supertoneVoiceId: cfg.supertoneVoiceId,
+    supertoneCloneVoiceId: cfg.supertoneCloneVoiceId,
     supertoneStyle: cfg.supertoneStyle,
     supertoneModel: cfg.supertoneModel,
     supertoneLanguage: cfg.supertoneLanguage,
+    tikketoneVoiceId: cfg.tikketoneVoiceId,
     tikketonicVoice: cfg.tikketonicVoice,
     tikketonicLang: cfg.tikketonicLang,
     tikketonicSteps: cfg.tikketonicSteps,

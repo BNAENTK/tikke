@@ -20,7 +20,7 @@ export interface AppSettings {
 
   // TTS
   ttsEnabled: boolean;
-  ttsProvider: "webspeech" | "google" | "elevenlabs" | "naver" | "tiktok" | "edge" | "supertone" | "tikketone" | "tikketonic";
+  ttsProvider: "webspeech" | "google" | "elevenlabs" | "naver" | "tiktok" | "edge" | "supertone" | "supertone-clone" | "tikketone" | "tikketonic" | "qwen3-tts";
   ttsVoiceName: string;
   ttsRate: number;
   ttsPitch: number;
@@ -59,6 +59,7 @@ export interface AppSettings {
   ttsEdgeVoiceName: string;
   ttsSupertoneToken: string;
   ttsSupertoneVoiceId: string;
+  ttsSupertoneCloneVoiceId: string;
   ttsSupertoneStyle: string;
   ttsSupertoneModel: string;
   ttsSupertoneLanguage: string;
@@ -70,6 +71,12 @@ export interface AppSettings {
   ttsGoogleSpeechV2Pitch: number;
   // 이모지 필터
   ttsFilterEmoji: boolean;
+  // Tikketone 로컬 보이스 클로닝
+  ttsTikketoneVoiceId: string;
+  // Qwen3-TTS 로컬 서버
+  ttsQwenVoiceId: string;
+  ttsQwenModelCustomPath: string;  // custom_voice 모델 경로
+  ttsQwenModelBasePath: string;    // base (클로닝) 모델 경로
   // Tikketonic
   ttsTikketonicVoice: string;
   ttsTikketonicLang: string;
@@ -245,6 +252,7 @@ const DEFAULTS: AppSettings = {
   ttsEdgeVoiceName: "ko-KR-SunHiNeural",
   ttsSupertoneToken: "",
   ttsSupertoneVoiceId: "",
+  ttsSupertoneCloneVoiceId: "",
   ttsSupertoneStyle: "",
   ttsSupertoneModel: "sona_speech_1",
   ttsSupertoneLanguage: "ko",
@@ -254,6 +262,10 @@ const DEFAULTS: AppSettings = {
   ttsGoogleSpeechV2Speed: 0.50,
   ttsGoogleSpeechV2Pitch: 0.50,
   ttsFilterEmoji: false,
+  ttsTikketoneVoiceId: "",
+  ttsQwenVoiceId: "default",
+  ttsQwenModelCustomPath: "C:/models/qwen3-tts",
+  ttsQwenModelBasePath: "C:/models/tikketone-base",
   ttsTikketonicVoice: "M1",
   ttsTikketonicLang: "ko",
   ttsTikketonicSteps: 8,

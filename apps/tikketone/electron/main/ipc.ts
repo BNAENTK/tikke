@@ -6,6 +6,7 @@ import { VoiceStore } from "../services/voice-store";
 import { setCloudUser, startCloudSync } from "../services/cloud-sync";
 import { signInWithGoogle, signOut, getCurrentUser, tryAutoLogin } from "../services/auth";
 import { checkPython, installPythonPackages, getModelInfo, downloadModel } from "../services/model-manager";
+import { settingsStore } from "../services/settings";
 
 const voiceStore = new VoiceStore();
 
@@ -62,7 +63,18 @@ export function registerIpcHandlers(engineManager: EngineManager, ttsServer: Tts
   // ── 엔진 ────────────────────────────────────────────────────────────────────
   ipcMain.handle("tt:engine:status", () => engineManager.getStatus());
   ipcMain.handle("tt:engine:initialize", async (_e, engineType: "tikketone" | "fish") => {
-    return engineManager.initialize(engineType);
+    const result = await engineManager.initialize(engineType);
+    // 엔진 준비 완료 후 마지막 보이스 자동 로드
+    if (result.ok) {
+      const lastVoiceId = settingsStore.get("selectedVoiceId");
+      if (lastVoiceId) {
+        const entry = voiceStore.list().find((v) => v.id === lastVoiceId);
+        if (entry?.embeddingPath) {
+          void engineManager.loadVoice(lastVoiceId, entry.embeddingPath);
+        }
+      }
+    }
+    return result;
   });
   ipcMain.handle("tt:engine:stop", () => engineManager.stop());
   ipcMain.handle("tt:engine:getGpuInfo", () => engineManager.getGpuInfo());
@@ -120,10 +132,12 @@ export function registerIpcHandlers(engineManager: EngineManager, ttsServer: Tts
 
   // ── 보이스 ──────────────────────────────────────────────────────────────────
   ipcMain.handle("tt:voice:list", () => voiceStore.list());
-  ipcMain.handle("tt:voice:select", (_e, voiceId: string) => {
+  ipcMain.handle("tt:voice:select", async (_e, voiceId: string) => {
     const entry = voiceStore.list().find((v) => v.id === voiceId);
     if (!entry) return { ok: false, error: "보이스를 찾을 수 없음" };
-    return engineManager.loadVoice(voiceId, entry.embeddingPath);
+    const result = await engineManager.loadVoice(voiceId, entry.embeddingPath);
+    if (result.ok) settingsStore.set("selectedVoiceId", voiceId);
+    return result;
   });
   ipcMain.handle("tt:voice:delete", (_e, voiceId: string) => {
     return voiceStore.delete(voiceId);

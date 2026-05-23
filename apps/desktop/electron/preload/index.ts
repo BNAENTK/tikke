@@ -258,6 +258,38 @@ contextBridge.exposeInMainWorld("tikke", {
       ipcRenderer.invoke("tikke:tts:supertoneLogin"),
     supertoneVoices: (): Promise<{ items?: unknown[]; error?: string }> =>
       ipcRenderer.invoke("tikke:tts:supertoneVoices"),
+    supertoneCustomVoices: (token: string): Promise<{ items?: unknown[]; error?: string }> =>
+      ipcRenderer.invoke("tikke:tts:supertoneCustomVoices", token),
+    tikketoneVoices: (): Promise<{ voices?: { id: string; name: string; createdAt: number; size: number }[]; error?: string }> =>
+      ipcRenderer.invoke("tikke:tts:tikketoneVoices"),
+    qwenHealth: (): Promise<{ ok: boolean; model_loaded: boolean; model_type: string; device: string; error?: string }> =>
+      ipcRenderer.invoke("tikke:tts:qwenHealth"),
+    qwenVoices: (): Promise<{ voices?: { voice_id: string; display_name: string; type: string }[]; supported_speakers?: string[]; error?: string }> =>
+      ipcRenderer.invoke("tikke:tts:qwenVoices"),
+    qwenSynthesize: (req: { text: string; voiceId?: string; speed?: number; format?: "wav" | "mp3" }): Promise<{ audioBase64?: string; error?: string }> =>
+      ipcRenderer.invoke("tikke:tts:qwenSynthesize", req),
+    qwenSaveVoice: (opts: { voiceId: string; displayName: string; refText: string; wavBuffer: ArrayBuffer }): Promise<{ ok: boolean; voiceId: string; error?: string }> =>
+      ipcRenderer.invoke("tikke:qwen:saveVoicePrompt", opts),
+    qwenDeleteVoice: (voiceId: string): Promise<{ ok: boolean; error?: string }> =>
+      ipcRenderer.invoke("tikke:qwen:deleteVoice", voiceId),
+    qwenGetConfig: (): Promise<{ model: string; device: string } | null> =>
+      ipcRenderer.invoke("tikke:qwen:getConfig"),
+    qwenSwitchModel: (modelPath: string): Promise<{ ok: boolean; error?: string }> =>
+      ipcRenderer.invoke("tikke:qwen:switchModel", modelPath),
+    synthesizeStreamTikketone: (
+      req: { text: string; voiceId?: string; speed?: number },
+    ): Promise<string> =>
+      ipcRenderer.invoke("tikke:tts:tikketoneStream", req).then((invId: string) => {
+        const channel = `tikke:tts:streamChunk:${invId}`;
+        const handler = (_: Electron.IpcRendererEvent, chunk: unknown) => {
+          // contextIsolation 경계: detail을 JSON string으로 직렬화해야 renderer에서 읽을 수 있음
+          window.dispatchEvent(new CustomEvent(`tikketone-chunk-${invId}`, {
+            detail: JSON.stringify(chunk),
+          }));
+        };
+        ipcRenderer.on(channel, handler);
+        return invId;
+      }),
     synthesize: (req: {
       provider: string;
       text: string;
@@ -276,9 +308,11 @@ contextBridge.exposeInMainWorld("tikke", {
       pitch?: number;
       supertoneToken?: string;
       supertoneVoiceId?: string;
+      supertoneCloneVoiceId?: string;
       supertoneStyle?: string;
       supertoneModel?: string;
       supertoneLanguage?: string;
+      tikketoneVoiceId?: string;
       tikketonicVoice?: string;
       tikketonicLang?: string;
       tikketonicSteps?: number;

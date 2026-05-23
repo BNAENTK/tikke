@@ -4,7 +4,7 @@ import { join } from "path";
 import { existsSync, readFileSync, writeFileSync } from "fs";
 
 interface Settings {
-  engine: "tikketone" | "fish";
+  engine: "tikketone";
   selectedVoiceId: string | null;
   volume: number;
   speed: number;

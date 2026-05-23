@@ -1,17 +1,16 @@
-// 보이스 모델 로컬 저장/관리
+// 보이스 모델 로컬 저장/관리 — supertonic-3 기반 (참조 음성 .wav 저장)
 import { app } from "electron";
-import { join, dirname, basename } from "path";
-import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync, readFileSync, statSync, copyFileSync } from "fs";
+import { join } from "path";
+import { existsSync, mkdirSync, rmSync, writeFileSync, readFileSync, statSync, copyFileSync } from "fs";
 import { createWriteStream } from "fs";
 import { pipeline } from "stream/promises";
 import { spawn } from "child_process";
 import { randomBytes } from "crypto";
-import { tmpdir } from "os";
 
 export interface VoiceEntry {
   id: string;
   name: string;
-  engine: "tikketone" | "fish";
+  engine: "tikketone";
   embeddingPath: string;
   createdAt: number;
   size: number;
@@ -77,123 +76,70 @@ export class VoiceStore {
   }
 
   /**
-   * 로컬 오디오 파일에서 보이스 추가 — extract_embedding.py 호출
-   * audioPath: 음성 파일 절대 경로 (wav/mp3/flac)
-   * name: 표시 이름
-   * transcript: 녹음 내용 (빈 값이면 Whisper 자동 전사)
+   * 로컬 오디오 파일에서 보이스 추가 — 파일 복사 후 메타 등록 (supertonic은 합성 시 직접 .wav 경로 사용)
    */
-  async addFromAudio(audioPath: string, name: string, transcript: string): Promise<{ ok: boolean; error?: string; voiceId?: string }> {
+  async addFromAudio(audioPath: string, name: string, _transcript: string): Promise<{ ok: boolean; error?: string; voiceId?: string }> {
     if (!existsSync(audioPath)) return { ok: false, error: "음성 파일을 찾을 수 없음" };
 
-    const rawEnginePath = app.isPackaged
-      ? join(dirname(app.getPath("exe")), "engine", "tikketone", "extract_embedding.py")
-      : join(__dirname, "../../engine/tikketone/extract_embedding.py");
-    if (!existsSync(rawEnginePath)) return { ok: false, error: `스크립트 없음: ${rawEnginePath}` };
-    // 한글 경로 방어 — py가 non-ASCII 경로 파일 못 열 때 tmpdir 복사
-    const enginePath = /[^\x00-\x7F]/.test(rawEnginePath)
-      ? (() => { const dst = join(tmpdir(), basename(rawEnginePath)); copyFileSync(rawEnginePath, dst); return dst; })()
-      : rawEnginePath;
-
     const voiceId = `voice_${randomBytes(4).toString("hex")}`;
-    const args = [enginePath, "--audio", audioPath, "--name", name];
-    if (transcript.trim()) { args.push("--transcript", transcript.trim()); }
+    const audioDir = join(this.dir, "audio");
+    if (!existsSync(audioDir)) mkdirSync(audioDir, { recursive: true });
 
-    return new Promise((resolve) => {
-      const proc = spawn("py", args, { stdio: ["pipe", "pipe", "pipe"] });
-      let stdout = "";
-      let stderr = "";
-      proc.stdout?.on("data", (d: Buffer) => { stdout += d.toString(); });
-      proc.stderr?.on("data", (d: Buffer) => { stderr += d.toString(); });
-      proc.on("exit", (code) => {
-        if (code !== 0) {
-          resolve({ ok: false, error: stderr || `Python 종료 코드 ${code}` });
-          return;
-        }
-        try {
-          const binData = Buffer.from(stdout.trim(), "base64");
-          const destPath = join(this.dir, `${voiceId}.bin`);
-          writeFileSync(destPath, binData);
-          const entries = this.list();
-          entries.push({
-            id: voiceId,
-            name,
-            engine: "tikketone",
-            embeddingPath: destPath,
-            createdAt: Date.now(),
-            size: statSync(destPath).size,
-          });
-          this.save(entries);
-          resolve({ ok: true, voiceId });
-        } catch (err) {
-          resolve({ ok: false, error: String(err) });
-        }
+    // 확장자 유지하며 voices/audio 디렉터리로 복사
+    const ext = audioPath.split(".").pop() ?? "wav";
+    const destPath = join(audioDir, `${voiceId}.${ext}`);
+    try {
+      copyFileSync(audioPath, destPath);
+      const entries = this.list();
+      entries.push({
+        id: voiceId,
+        name,
+        engine: "tikketone",
+        embeddingPath: destPath, // 참조 음성 .wav 경로
+        createdAt: Date.now(),
+        size: statSync(destPath).size,
       });
-      setTimeout(() => { proc.kill(); resolve({ ok: false, error: "타임아웃 (3분)" }); }, 3 * 60 * 1000);
-    });
+      this.save(entries);
+      return { ok: true, voiceId };
+    } catch (err) {
+      return { ok: false, error: String(err) };
+    }
   }
 
   /**
-   * 녹음된 WAV 버퍼를 받아 보이스 추가
-   * wavBytes: PCM WAV ArrayBuffer
-   * saveFormat: 'wav' | 'mp3' (mp3 선택 시 pydub로 변환해 audio/ 폴더에도 저장)
+   * 녹음된 WAV 버퍼를 받아 보이스 추가 — .wav 저장 후 메타 등록
    */
   async addFromBuffer(
     wavBytes: Uint8Array,
     name: string,
-    transcript: string,
-    saveFormat: "wav" | "mp3",
+    _transcript: string,
+    _saveFormat: "wav" | "mp3",
   ): Promise<{ ok: boolean; error?: string; voiceId?: string; audioPath?: string }> {
     const voiceId = `voice_${randomBytes(4).toString("hex")}`;
     const audioDir = join(this.dir, "audio");
     if (!existsSync(audioDir)) mkdirSync(audioDir, { recursive: true });
 
     const wavPath = join(audioDir, `${voiceId}.wav`);
-    writeFileSync(wavPath, Buffer.from(wavBytes));
-
-    // MP3 선택 시 변환
-    let savedAudioPath = wavPath;
-    if (saveFormat === "mp3") {
-      const mp3Path = join(audioDir, `${voiceId}.mp3`);
-      const convResult = await this.convertWavToMp3(wavPath, mp3Path);
-      if (convResult.ok) {
-        savedAudioPath = mp3Path;
-        rmSync(wavPath, { force: true });
-      }
-    }
-
-    // extract_embedding.py 호출 (저장된 파일 사용)
-    const addResult = await this.addFromAudio(savedAudioPath, name, transcript);
-    if (!addResult.ok) {
-      return { ok: false, error: addResult.error };
-    }
-    return { ok: true, voiceId: addResult.voiceId, audioPath: savedAudioPath };
-  }
-
-  private async convertWavToMp3(wavPath: string, mp3Path: string): Promise<{ ok: boolean; error?: string }> {
-    return new Promise((resolve) => {
-      const script = `
-import sys
-try:
-    from pydub import AudioSegment
-    seg = AudioSegment.from_wav(r"${wavPath.replace(/\\/g, "\\\\")}")
-    seg.export(r"${mp3Path.replace(/\\/g, "\\\\")}", format="mp3", bitrate="192k")
-    print("OK")
-except Exception as e:
-    print(f"ERR: {e}", file=sys.stderr)
-    sys.exit(1)
-`;
-      const proc = spawn("py", ["-c", script], { stdio: ["pipe", "pipe", "pipe"] });
-      let stderr = "";
-      proc.stderr?.on("data", (d: Buffer) => { stderr += d.toString(); });
-      proc.on("exit", (code) => {
-        resolve(code === 0 ? { ok: true } : { ok: false, error: stderr });
+    try {
+      writeFileSync(wavPath, Buffer.from(wavBytes));
+      const entries = this.list();
+      entries.push({
+        id: voiceId,
+        name,
+        engine: "tikketone",
+        embeddingPath: wavPath, // 참조 음성 경로
+        createdAt: Date.now(),
+        size: statSync(wavPath).size,
       });
-      setTimeout(() => { proc.kill(); resolve({ ok: false, error: "변환 타임아웃" }); }, 60000);
-    });
+      this.save(entries);
+      return { ok: true, voiceId, audioPath: wavPath };
+    } catch (err) {
+      return { ok: false, error: String(err) };
+    }
   }
 
   /**
-   * 오디오 파일/버퍼 → Whisper 자동 전사 텍스트만 반환 (.bin 생성 없음)
+   * 오디오 버퍼 → Whisper 전사 (텍스트만 반환)
    */
   async transcribe(audioBytes: Uint8Array, format: "wav" | "webm" = "wav"): Promise<{ ok: boolean; text?: string; error?: string }> {
     const tmpDir = join(this.dir, "tmp");
@@ -201,37 +147,30 @@ except Exception as e:
     const tmpPath = join(tmpDir, `transcribe_${randomBytes(4).toString("hex")}.${format}`);
     writeFileSync(tmpPath, Buffer.from(audioBytes));
 
-    const rawEnginePath2 = app.isPackaged
-      ? join(dirname(app.getPath("exe")), "engine", "tikketone", "extract_embedding.py")
-      : join(__dirname, "../../engine/tikketone/extract_embedding.py");
-    if (!existsSync(rawEnginePath2)) {
-      rmSync(tmpPath, { force: true });
-      return { ok: false, error: `스크립트 없음: ${rawEnginePath2}` };
-    }
-    const enginePath = /[^\x00-\x7F]/.test(rawEnginePath2)
-      ? (() => { const dst = join(tmpdir(), basename(rawEnginePath2)); copyFileSync(rawEnginePath2, dst); return dst; })()
-      : rawEnginePath2;
+    const script = `
+import sys, json
+try:
+    import whisper
+    model = whisper.load_model("base")
+    result = model.transcribe(r"${tmpPath.replace(/\\/g, "\\\\")}", language=None)
+    print(json.dumps({"ok": True, "text": result["text"].strip()}, ensure_ascii=False), end="", flush=True)
+except Exception as e:
+    print(json.dumps({"ok": False, "error": str(e)}, ensure_ascii=False), end="", flush=True)
+`.trim();
 
     return new Promise((resolve) => {
-      const proc = spawn("py", [enginePath, "--audio", tmpPath, "--transcribe-only"], { stdio: ["pipe", "pipe", "pipe"] });
+      const proc = spawn("py", ["-c", script], { stdio: ["pipe", "pipe", "pipe"] });
       let stdout = "";
-      let stderr = "";
       proc.stdout?.on("data", (d: Buffer) => { stdout += d.toString(); });
-      proc.stderr?.on("data", (d: Buffer) => { stderr += d.toString(); });
-      proc.on("exit", (code) => {
+      proc.on("exit", () => {
         rmSync(tmpPath, { force: true });
-        if (code !== 0) {
-          resolve({ ok: false, error: stderr || `Python 종료 코드 ${code}` });
-          return;
-        }
         try {
-          const parsed = JSON.parse(stdout.trim()) as { ok: boolean; text?: string; error?: string };
-          resolve(parsed);
-        } catch (err) {
-          resolve({ ok: false, error: `파싱 실패: ${String(err)}` });
+          resolve(JSON.parse(stdout.trim()) as { ok: boolean; text?: string; error?: string });
+        } catch {
+          resolve({ ok: false, error: "전사 결과 파싱 실패" });
         }
       });
-      setTimeout(() => { proc.kill(); resolve({ ok: false, error: "타임아웃 (2분)" }); }, 2 * 60 * 1000);
+      setTimeout(() => { proc.kill(); rmSync(tmpPath, { force: true }); resolve({ ok: false, error: "타임아웃 (2분)" }); }, 2 * 60 * 1000);
     });
   }
 
@@ -253,7 +192,7 @@ except Exception as e:
       entries.push({
         id: voiceId,
         name: parsed.name ?? voiceId,
-        engine: (parsed.engine as "tikketone" | "fish") ?? "tikketone",
+        engine: "tikketone",
         embeddingPath: destPath,
         createdAt: Date.now(),
         size,

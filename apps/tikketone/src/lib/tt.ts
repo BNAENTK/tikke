@@ -2,7 +2,7 @@
 export interface VoiceEntry {
   id: string;
   name: string;
-  engine: "tikketone" | "fish";
+  engine: "tikketone";
   embeddingPath: string;
   createdAt: number;
   size: number;
@@ -12,13 +12,29 @@ export type EngineStatusValue = "idle" | "loading" | "ready" | "error";
 
 export interface EngineStatus {
   status: EngineStatusValue;
-  engine: "tikketone" | "fish" | null;
-  voice: { id: string; name: string; engine: "tikketone" | "fish" } | null;
+  engine: "tikketone" | null;
+  voice: { id: string; name: string; engine: "tikketone" } | null;
 }
 
 export interface GpuInfo { available: boolean; name?: string; vram?: number }
 
+export interface ModelInfo {
+  engine: "tikketone";
+  name: string;
+  sizeGB: number;
+  downloaded: boolean;
+  downloadPath: string;
+}
+
 export interface TikketoneApi {
+  model: {
+    info: (engine: "tikketone") => Promise<ModelInfo>;
+    download: (engine: "tikketone") => Promise<{ ok: boolean; error?: string }>;
+    installPackages: (engine: "tikketone") => Promise<{ ok: boolean; error?: string }>;
+    pythonStatus: () => Promise<{ available: boolean; version?: string }>;
+    onInstallLog: (handler: (line: string) => void) => () => void;
+    onDownloadProgress: (handler: (data: { pct: number; msg: string }) => void) => () => void;
+  };
   app: {
     version: () => Promise<string>;
     minimize: () => Promise<void>;
@@ -28,7 +44,7 @@ export interface TikketoneApi {
   };
   engine: {
     status: () => Promise<EngineStatus>;
-    initialize: (type: "tikketone" | "fish") => Promise<{ ok: boolean; error?: string }>;
+    initialize: (type: "tikketone") => Promise<{ ok: boolean; error?: string }>;
     stop: () => Promise<{ ok: boolean }>;
     getGpuInfo: () => Promise<GpuInfo>;
   };

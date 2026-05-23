@@ -30,7 +30,7 @@ function createWindow(): void {
   });
 
   if (process.env.NODE_ENV === "development") {
-    mainWindow.loadURL("http://localhost:5173");
+    mainWindow.loadURL(process.env["ELECTRON_RENDERER_URL"] ?? "http://localhost:5174");
     mainWindow.webContents.openDevTools({ mode: "detach" });
   } else {
     mainWindow.loadFile(join(__dirname, "../../out/renderer/index.html"));

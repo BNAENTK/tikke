@@ -15,6 +15,7 @@ import { overlayRulesService } from "../services/overlay-rules-service";
 import { commandService } from "../services/command-service";
 import { initUpdater, checkForUpdates } from "../services/updater";
 import { stopServer as stopTikketonic } from "../services/tikketonic-service";
+import { startQwenTTSServer, stopQwenTTSServer } from "../services/qwen-tts-manager";
 import { cloudOverlayService } from "../services/cloud-overlay";
 import { getSetting } from "../services/settings";
 import { initTelegram } from "../services/telegram";
@@ -254,6 +255,12 @@ app.whenReady().then(async () => {
   initGtaBridge();
   topDonorService.start();
 
+  // Qwen3-TTS 로컬 서버 시작 (ttsProvider가 qwen3-tts일 때만)
+  const ttsProvider = String(getSetting("ttsProvider") ?? "");
+  if (ttsProvider === "qwen3-tts") {
+    startQwenTTSServer();
+  }
+
   // Load overlay rules from DB
   overlayRulesService.reload();
 
@@ -325,6 +332,7 @@ app.on("second-instance", () => {
 app.on("window-all-closed", () => {
   overlayServer.stop();
   stopTikketonic();
+  stopQwenTTSServer();
   closeDb();
   if (process.platform !== "darwin") app.quit();
 });

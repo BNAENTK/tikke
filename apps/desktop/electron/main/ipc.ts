@@ -27,6 +27,7 @@ import { commandService, type Command } from "../services/command-service";
 import { recognizePCM } from "../services/stt-service";
 import { fetchTikfinityGifts, startPolling, stopPolling, isPolling } from "../services/tikfinity-gift-service";
 import { topDonorService } from "../services/top-donor-service";
+import { qwenTTSHealth, qwenTTSVoices, qwenTTSSynthesize, saveVoicePrompt, deleteCloneVoice, switchQwenModel, getQwenConfig } from "../services/qwen-tts-manager";
 import type { AppSettings } from "../services/settings";
 import type { TikkeEvent } from "@tikke/shared";
 import type { Session } from "../services/supabase";
@@ -888,6 +889,137 @@ export function registerIpcHandlers(
     }
   });
 
+  ipcMain.handle("tikke:tts:supertoneCustomVoices", async (_e, token: unknown) => {
+    if (typeof token !== "string" || !token) return { error: "no_token" };
+    try {
+      const res = await fetch("https://play.voiceapi.net/voice/get-custom-voices?pageSize=499", {
+        headers: { Authorization: `Bearer ${token}` },
+        signal: AbortSignal.timeout(10000),
+      });
+      if (!res.ok) return { error: `HTTP ${res.status}` };
+      const data = await res.json() as { items?: unknown[] };
+      return { items: data.items ?? [] };
+    } catch (e) {
+      return { error: (e as Error).message };
+    }
+  });
+
+  // Tikketone 스트리밍 합성 — 문장별 청크를 렌더러로 전송
+  ipcMain.handle("tikke:tts:tikketoneStream", (event, req: { text?: string; voiceId?: string; speed?: number }) => {
+    const invId = Math.random().toString(36).slice(2);
+    const channel = `tikke:tts:streamChunk:${invId}`;
+
+    void (async () => {
+      try {
+        const body: Record<string, unknown> = { text: req.text ?? "" };
+        if (req.voiceId) body.voiceId = req.voiceId;
+        if (req.speed) body.speed = req.speed;
+
+        const res = await fetch("http://127.0.0.1:18183/synthesize_stream", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+          signal: AbortSignal.timeout(120000),
+        });
+
+        if (!res.ok) {
+          // 503 등 오류 — JSON body에서 error 메시지 추출
+          let errMsg = `HTTP ${res.status}`;
+          try {
+            const data = await res.json() as { error?: string };
+            if (data.error) errMsg = data.error;
+          } catch { /* body 파싱 실패 무시 */ }
+          event.sender.send(channel, { error: errMsg, done: true });
+          return;
+        }
+        if (!res.body) {
+          event.sender.send(channel, { error: "스트림 없음", done: true });
+          return;
+        }
+
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder();
+        let buf = "";
+
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          buf += decoder.decode(value, { stream: true });
+          const lines = buf.split("\n");
+          buf = lines.pop() ?? "";
+          for (const line of lines) {
+            if (!line.startsWith("data: ")) continue;
+            try {
+              const chunk = JSON.parse(line.slice(6)) as Record<string, unknown>;
+              event.sender.send(channel, chunk);
+            } catch { /* 파싱 실패 무시 */ }
+          }
+        }
+        // 스트림 종료
+        event.sender.send(channel, { done: true });
+      } catch (err) {
+        event.sender.send(channel, { error: String(err), done: true });
+      }
+    })();
+
+    return invId;
+  });
+
+  // Tikketone 클로닝 보이스 목록
+  ipcMain.handle("tikke:tts:tikketoneVoices", async () => {
+    try {
+      const res = await fetch("http://127.0.0.1:18183/voices", { signal: AbortSignal.timeout(5000) });
+      if (!res.ok) return { error: `HTTP ${res.status}` };
+      const data = await res.json() as { voices?: unknown[] };
+      return { voices: data.voices ?? [] };
+    } catch {
+      return { error: "Tikketone이 실행 중이지 않습니다." };
+    }
+  });
+
+  // ── Qwen3-TTS 로컬 서버 ───────────────────────────────────────────────────
+  ipcMain.handle("tikke:tts:qwenHealth", async () => qwenTTSHealth());
+
+  ipcMain.handle("tikke:tts:qwenVoices", async () => qwenTTSVoices());
+
+  ipcMain.handle("tikke:tts:qwenSynthesize", async (
+    _e: IpcMainInvokeEvent,
+    req: { text?: string; voiceId?: string; speed?: number; format?: "wav" | "mp3" }
+  ) => {
+    const text = String(req?.text ?? "").trim();
+    if (!text) return { error: "text required" };
+    return qwenTTSSynthesize(
+      text,
+      req?.voiceId ?? "default",
+      req?.speed ?? 1.0,
+      req?.format ?? "wav",
+    );
+  });
+
+  ipcMain.handle("tikke:qwen:saveVoicePrompt", async (
+    _e: IpcMainInvokeEvent,
+    opts: { voiceId: string; displayName: string; refText: string; wavBuffer: ArrayBuffer }
+  ) => {
+    return saveVoicePrompt(opts);
+  });
+
+  ipcMain.handle("tikke:qwen:deleteVoice", async (
+    _e: IpcMainInvokeEvent,
+    voiceId: string
+  ) => {
+    return deleteCloneVoice(voiceId);
+  });
+
+  ipcMain.handle("tikke:qwen:getConfig", async () => getQwenConfig());
+
+  ipcMain.handle("tikke:qwen:switchModel", async (
+    _e: IpcMainInvokeEvent,
+    modelPath: string
+  ) => {
+    if (typeof modelPath !== "string" || !modelPath.trim()) return { ok: false, error: "modelPath required" };
+    return switchQwenModel(modelPath.trim());
+  });
+
   // ── Cloud Overlay ─────────────────────────────────────────────────────────
   ipcMain.handle("tikke:cloudOverlay:getUrls", () => cloudOverlayService.getUrls());
   ipcMain.handle("tikke:cloudOverlay:getRoomKey", () => cloudOverlayService.getRoomKey());
@@ -1294,27 +1426,47 @@ interface SynthesizeRequest {
   pitch?: number;
   supertoneToken?: string;
   supertoneVoiceId?: string;
+  supertoneCloneVoiceId?: string;
   supertoneStyle?: string;
   supertoneModel?: string;
   supertoneLanguage?: string;
+  tikketoneVoiceId?: string;
   tikketonicVoice?: string;
   tikketonicLang?: string;
   tikketonicSteps?: number;
+  qwenVoiceId?: string;
 }
 
 // Tikketone 로컬 엔진 연동 (localhost:18183)
-async function synthesizeTikketone(text: string): Promise<{ audioBase64?: string; error?: string }> {
+async function synthesizeTikketone(text: string, voiceId?: string): Promise<{ audioBase64?: string; error?: string }> {
   try {
+    const body: Record<string, unknown> = { text };
+    const effectiveVoiceId = voiceId?.trim() || String(getSetting("ttsTikketoneVoiceId") ?? "");
+    if (effectiveVoiceId) body.voiceId = effectiveVoiceId;
     const res = await fetch("http://127.0.0.1:18183/synthesize", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ text }),
-      signal: AbortSignal.timeout(15000),
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(120000),
     });
-    if (!res.ok) return { error: `Tikketone 오류 (${res.status})` };
+    if (res.status === 503) {
+      const data = await res.json().catch(() => ({})) as { error?: string };
+      return { error: data.error ?? "Tikketone 엔진이 준비되지 않았습니다. 엔진을 먼저 시작하세요." };
+    }
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({})) as { error?: string };
+      return { error: data.error ?? `Tikketone 오류 (${res.status})` };
+    }
     return await res.json() as { audioBase64?: string; error?: string; rateApplied?: boolean };
-  } catch {
-    return { error: "Tikketone이 실행 중이지 않습니다. Tikketone 앱을 먼저 실행하세요." };
+  } catch (e) {
+    const msg = String(e);
+    if (msg.includes("ECONNREFUSED") || msg.includes("fetch failed")) {
+      return { error: "Tikketone이 실행 중이지 않습니다. Tikketone 앱을 먼저 실행하세요." };
+    }
+    if (msg.includes("TimeoutError") || msg.includes("AbortError")) {
+      return { error: "Tikketone 합성 타임아웃. 텍스트가 너무 길거나 엔진이 응답하지 않습니다." };
+    }
+    return { error: `Tikketone 오류: ${msg}` };
   }
 }
 
@@ -1335,6 +1487,19 @@ async function synthesizeExternalTTS(req: unknown): Promise<{ audioBase64?: stri
       }
       return result;
     }
+    if (r.provider === "supertone-clone") {
+      // 클로닝 voice — voiceId를 supertoneCloneVoiceId로 교체, 나머지 동일
+      const cloneVoiceId = r.supertoneCloneVoiceId?.trim() || String(getSetting("ttsSupertoneCloneVoiceId") ?? "");
+      if (!cloneVoiceId) return { error: "클로닝 음성을 선택해주세요." };
+      const result = await synthesizeSupertone({ ...r, supertoneVoiceId: cloneVoiceId });
+      if (result.error?.includes("세션 만료") || result.error?.includes("401")) {
+        const newToken = await silentRefreshSupertoneToken();
+        if (newToken) {
+          return synthesizeSupertone({ ...r, supertoneToken: newToken, supertoneVoiceId: cloneVoiceId });
+        }
+      }
+      return result;
+    }
     if (r.provider === "tiktok") {
       // Neural 음성 ID → Edge TTS로 자동 라우팅
       const vid = r.tiktokVoiceId ?? "";
@@ -1343,7 +1508,13 @@ async function synthesizeExternalTTS(req: unknown): Promise<{ audioBase64?: stri
     }
     if (r.provider === "edge") return await synthesizeEdge(r);
     if (r.provider === "google-speech-v2") return await synthesizeGoogleSpeechV2(r);
-    if (r.provider === "tikketone") return await synthesizeTikketone(r.text);
+    if (r.provider === "tikketone") return await synthesizeTikketone(r.text, r.tikketoneVoiceId);
+    if (r.provider === "qwen3-tts") return await qwenTTSSynthesize(
+      r.text,
+      String(getSetting("ttsQwenVoiceId") ?? r.qwenVoiceId ?? "default"),
+      r.rate ?? 1.0,
+      "wav",
+    );
     if (r.provider === "tikketonic") return await tikketonic.synthesize({
       text: r.text,
       // DB에서 직접 읽어 renderer 캐시 stale 문제 방지
@@ -1718,10 +1889,12 @@ function supertoneCache(key: string, audio?: string): string | null {
   return null;
 }
 
-// preview API rate limit 전역 cooldown — 429 발생 시 다음 요청도 대기
+// preview API 프로액티브 throttle — 60초 슬라이딩 윈도우, 요청 간 최소 6초 간격 (분당 10회 이하 유지)
+const PREVIEW_MIN_INTERVAL_MS = 6000;
+let _previewLastCallTime = 0;
 let _previewRateLimitUntil = 0;
 
-// preview API (무료 플랜 폴백 / rate limit 있음)
+// preview API (무료 플랜 폴백 / rate limit: 60초 윈도우)
 async function synthesizeSupertonePreview(
   token: string,
   opts: { voiceId: string; text: string; language: string; style: string }
@@ -1729,46 +1902,40 @@ async function synthesizeSupertonePreview(
   const body: Record<string, unknown> = { voiceId: opts.voiceId, text: opts.text, language: opts.language };
   if (opts.style && opts.style.length <= 20) body.style = opts.style.toLowerCase();
 
-  // 전역 rate limit cooldown — 429 발생 후 일정 시간 내 요청은 즉시 실패 반환 (큐 block 방지)
-  const now = Date.now();
-  if (_previewRateLimitUntil > now) {
+  // 429로 설정된 cooldown이 남아 있으면 즉시 실패 (큐 block 방지)
+  if (_previewRateLimitUntil > Date.now()) {
     return { error: "rate_limited" };
   }
 
-  for (let attempt = 1; attempt <= 2; attempt++) {
-    try {
-      const res = await fetch("https://play.voiceapi.net/voice/generate-preview-tts", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}`, "x-timezone": "Asia/Seoul", "x-client-version": "2026-05-14_15:44:26_4023b2b" },
-        body: JSON.stringify(body),
-        signal: AbortSignal.timeout(20000),
-      });
-      if (res.status === 429) {
-        // Retry-After 헤더 있으면 우선 사용, 없으면 15s cooldown
-        const retryAfter = Number(res.headers.get("Retry-After") ?? 0);
-        const waitMs = retryAfter > 0 ? retryAfter * 1000 : 15000;
-        _previewRateLimitUntil = Date.now() + waitMs;
-        // rate limit 디버그 — 응답 헤더/바디 전부 출력
-        const allHeaders: Record<string, string> = {};
-        res.headers.forEach((v, k) => { allHeaders[k] = v; });
-        const bodyText = await res.text().catch(() => "(read error)");
-        console.warn("[supertone:429] headers:", JSON.stringify(allHeaders));
-        console.warn("[supertone:429] body:", bodyText);
-        console.warn("[supertone:429] Retry-After:", retryAfter, "/ waitMs:", waitMs);
-        if (attempt < 2) { await new Promise<void>(r => setTimeout(r, 3000)); continue; }
-        return { error: "rate_limited" };
-      }
-      if (!res.ok) {
-        const t = await res.text().catch(() => "");
-        if (res.status === 401) return { error: "세션 만료. 다시 로그인하세요." };
-        return { error: `TTS 실패 (${res.status}): ${t.slice(0, 80)}` };
-      }
-      const audio = Buffer.from(await res.arrayBuffer()).toString("base64");
-      supertoneCache(`${opts.voiceId}|${opts.language}|${opts.style}|${opts.text}`, audio);
-      return { audioBase64: audio };
-    } catch (e) { return { error: `TTS 요청 실패: ${(e as Error).message}` }; }
+  // 프로액티브 throttle — 이전 요청으로부터 최소 6초 대기 (429 자체를 안 맞힘)
+  const sinceLastCall = Date.now() - _previewLastCallTime;
+  if (sinceLastCall < PREVIEW_MIN_INTERVAL_MS) {
+    await new Promise<void>(r => setTimeout(r, PREVIEW_MIN_INTERVAL_MS - sinceLastCall));
   }
-  return { error: "TTS 실패" };
+  _previewLastCallTime = Date.now();
+
+  try {
+    const res = await fetch("https://play.voiceapi.net/voice/generate-preview-tts", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}`, "x-timezone": "Asia/Seoul", "x-client-version": "2026-05-14_15:44:26_4023b2b" },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(20000),
+    });
+    if (res.status === 429) {
+      const retryAfter = Number(res.headers.get("Retry-After") ?? 60);
+      _previewRateLimitUntil = Date.now() + retryAfter * 1000;
+      console.warn("[supertone:429] Retry-After:", retryAfter, "s — cooldown 설정됨");
+      return { error: "rate_limited" };
+    }
+    if (!res.ok) {
+      const t = await res.text().catch(() => "");
+      if (res.status === 401) return { error: "세션 만료. 다시 로그인하세요." };
+      return { error: `TTS 실패 (${res.status}): ${t.slice(0, 80)}` };
+    }
+    const audio = Buffer.from(await res.arrayBuffer()).toString("base64");
+    supertoneCache(`${opts.voiceId}|${opts.language}|${opts.style}|${opts.text}`, audio);
+    return { audioBase64: audio };
+  } catch (e) { return { error: `TTS 요청 실패: ${(e as Error).message}` }; }
 }
 
 // Supertone 동시 합성 제한 — 최대 1개 in-flight (rate limit 방지)

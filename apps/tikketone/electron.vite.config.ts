@@ -26,6 +26,7 @@ export default defineConfig({
   renderer: {
     plugins: [react()],
     root: ".",
+    server: { port: 5174 },
     build: {
       rollupOptions: {
         input: {

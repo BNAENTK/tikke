@@ -1,6 +1,6 @@
 import { create } from "zustand";
 
-export type TTSProvider = "webspeech" | "tiktok" | "edge" | "supertone" | "tikketone" | "tikketonic";
+export type TTSProvider = "webspeech" | "tiktok" | "edge" | "supertone" | "supertone-clone" | "tikketone" | "tikketonic" | "qwen3-tts";
 
 // MVP 사용자별 개별 TTS 설정
 export interface MvpUser {
@@ -10,6 +10,7 @@ export interface MvpUser {
   edgeVoiceName: string;
   tiktokVoiceId: string;
   supertoneVoiceId: string;
+  supertoneCloneVoiceId: string;
   supertoneStyle: string;
   supertoneLanguage: string;
   supertoneModel: string;
@@ -24,6 +25,7 @@ export const DEFAULT_MVP_USER: Omit<MvpUser, "uniqueId"> = {
   edgeVoiceName: "ko-KR-SunHiNeural",
   tiktokVoiceId: "gspeech:ko-KR:female",
   supertoneVoiceId: "",
+  supertoneCloneVoiceId: "",
   supertoneStyle: "",
   supertoneLanguage: "ko",
   supertoneModel: "",
@@ -48,9 +50,16 @@ export interface TTSConfig {
   // Supertone TTS
   supertoneToken: string;
   supertoneVoiceId: string;
+  supertoneCloneVoiceId: string;
   supertoneStyle: string;
   supertoneModel: string;
   supertoneLanguage: string;
+  // Tikketone 로컬 보이스 클로닝
+  tikketoneVoiceId: string;
+  // Qwen3-TTS 로컬 서버
+  qwenVoiceId: string;
+  qwenModelCustomPath: string;
+  qwenModelBasePath: string;
   // Tikketonic 로컬 TTS
   tikketonicVoice: string;
   tikketonicLang: string;
@@ -110,9 +119,14 @@ export const TTS_CONFIG_DEFAULTS: TTSConfig = {
   edgeVoiceName: "ko-KR-SunHiNeural",
   supertoneToken: "",
   supertoneVoiceId: "",
+  supertoneCloneVoiceId: "",
   supertoneStyle: "",
   supertoneModel: "sona_speech_1",
   supertoneLanguage: "ko",
+  tikketoneVoiceId: "",
+  qwenVoiceId: "default",
+  qwenModelCustomPath: "C:/models/qwen3-tts",
+  qwenModelBasePath: "C:/models/tikketone-base",
   tikketonicVoice: "M1",
   tikketonicLang: "ko",
   tikketonicSteps: 8,
