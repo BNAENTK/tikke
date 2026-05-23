@@ -9,21 +9,12 @@ import os
 import sys
 import threading
 
-# ── 부모 프로세스 watchdog (좀비 방지) ─────────────────────────────────────────
-
-def _watchdog_stdin() -> None:
-    try:
-        sys.stdin.read()
-    except Exception:
-        pass
-    print("[watchdog] 부모 stdin 닫힘 — 종료", flush=True)
-    os._exit(0)
-
+# ── 부모 프로세스 PID watchdog (좀비 방지) ─────────────────────────────────────
 
 def _watchdog_pid(parent_pid: int) -> None:
     import time
     while True:
-        time.sleep(5)
+        time.sleep(2)
         try:
             if os.name == "nt":
                 try:
@@ -40,7 +31,6 @@ def _watchdog_pid(parent_pid: int) -> None:
     os._exit(0)
 
 
-threading.Thread(target=_watchdog_stdin, daemon=True).start()
 _parent_pid_env = os.environ.get("TIKKE_PARENT_PID")
 if _parent_pid_env:
     try:

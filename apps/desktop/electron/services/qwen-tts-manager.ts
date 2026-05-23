@@ -119,13 +119,12 @@ export function startQwenTTSServer(): void {
   const python = getPythonExecutable();
   console.log(`[qwen-tts] 서버 시작: ${python} ${serverScript}`);
 
-  // stdin을 "pipe"로 → Electron 비정상 종료 시 OS가 파이프 닫음 → Python EOF 감지 → 자살
+  // 부모 PID 환경변수로 전달 → child Python watchdog가 부모 죽으면 자살
   _proc = spawn(python, [serverScript], {
     cwd: engineDir,
     env: { ...process.env, TIKKE_PARENT_PID: String(process.pid) },
-    stdio: ["pipe", "pipe", "pipe"],
+    stdio: ["ignore", "pipe", "pipe"],
   });
-  // stdin은 열어만 두고 안 씀 — child가 EOF 감지하려면 부모가 close 안 해야 함
 
   _proc.stdout?.on("data", (d: Buffer) => {
     const line = d.toString().trim();
