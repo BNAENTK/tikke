@@ -66,10 +66,18 @@ type EventHandler = (event: TikkeEvent) => void;
 type GiftImagesHandler = (map: Record<number, string>) => void;
 
 const LIVE_EVENTS = [
+  // 기본
   "chat", "gift", "like", "member", "follow",
   "share", "subscribe", "emote", "envelope",
   "questionNew", "liveIntro", "linkMicBattle", "linkMicArmies",
   "roomUser", "streamEnd",
+  // v2.x 추가 이벤트 — 30+ 다이아 선물이 다른 이름으로 올 가능성
+  "social", "barrage", "controlMessage", "hourlyRank", "goalUpdate",
+  "roomMessage", "captionMessage", "imDelete", "inRoomBanner",
+  "rankUpdate", "pollMessage", "rankText", "linkMicBattlePunishFinish",
+  "linkMicBattleTask", "linkMicFanTicketMethod", "linkMicMethod",
+  "unauthorizedMember", "oecLiveShopping", "msgDetect", "linkMessage",
+  "roomVerify", "linkLayer", "roomPin", "superFan",
 ];
 
 class TikLiveService {
@@ -175,10 +183,21 @@ class TikLiveService {
           if (event) {
             // gift 이벤트: 선물 브라우저 이미지 캐시로 URL 보완
             if (event.type === "gift") {
-              const giftEv = event as typeof event & { giftId?: number; giftPictureUrl?: string };
+              const giftEv = event as typeof event & {
+                giftId?: number;
+                giftPictureUrl?: string;
+                giftName?: string;
+                diamondCount?: number;
+                isStreakEnd?: boolean;
+              };
               if ((!giftEv.giftPictureUrl) && giftEv.giftId && this.giftImageCache[giftEv.giftId]) {
                 giftEv.giftPictureUrl = this.giftImageCache[giftEv.giftId];
               }
+              // 진단 로그 — 받는 모든 선물 이벤트
+              console.log(
+                `[gift] id=${giftEv.giftId} name=${giftEv.giftName} dia=${giftEv.diamondCount} ` +
+                `streakEnd=${giftEv.isStreakEnd} pic=${giftEv.giftPictureUrl ? "O" : "X"}`
+              );
             }
             this.emitEvent(event);
           }

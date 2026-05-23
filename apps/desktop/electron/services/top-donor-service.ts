@@ -74,6 +74,9 @@ class TopDonorService {
   private currentTopId: string | null = null;
   private persistTimer: NodeJS.Timeout | null = null;
   private lastBroadcastPayload: string = ""; // payload hash — 동일 broadcast 중복 방지
+  // streak dedup — groupId별 누적 repeatCount 추적 (TTL 60초)
+  private streakSeen: Map<string, { repeat: number; ts: number }> = new Map();
+  private readonly STREAK_TTL_MS = 60_000;
 
   start(): void {
     this.loadFromDb();
@@ -155,14 +158,13 @@ class TopDonorService {
     if (event.type !== "gift") return;
     const gift = event as TikkeEvent & {
       giftName?: string;
+      giftId?: number;
       diamondCount?: number;
       repeatCount?: number;
       isStreakEnd?: boolean;
       giftPictureUrl?: string;
+      groupId?: string;
     };
-
-    // streak가 끝났을 때만 카운트 (중복 방지)
-    if (gift.isStreakEnd === false) return;
 
     const user = event.user;
     if (!user) return;
@@ -186,16 +188,41 @@ class TopDonorService {
     const repeat = gift.repeatCount ?? 1;
     if (diamonds <= 0) return;
 
+    // ── streak dedup via groupId ──────────────────────────────────────────
+    // 핸드 하트 같은 일부 선물은 streakEnd=true 안 옴. groupId 기반 누적 차이로 카운트.
+    // 같은 groupId 후속 이벤트: prev.repeat → new repeat 증가분만 가산 (중복 방지).
+    const streakKey = `${id}:${gift.groupId ?? gift.giftId ?? "?"}`;
+    const now = Date.now();
+    // TTL 정리
+    for (const [k, v] of this.streakSeen) {
+      if (now - v.ts > this.STREAK_TTL_MS) this.streakSeen.delete(k);
+    }
+    const prevStreak = this.streakSeen.get(streakKey);
+    let effectiveRepeat: number;
+    if (prevStreak) {
+      // 같은 streak 이미 본 적 있음. repeat 증가분만 처리
+      effectiveRepeat = Math.max(0, repeat - prevStreak.repeat);
+      if (effectiveRepeat <= 0) {
+        // 증가 없음 = 중복/streak end 이벤트. 무시
+        return;
+      }
+    } else {
+      effectiveRepeat = repeat;
+    }
+    this.streakSeen.set(streakKey, { repeat, ts: now });
+
     this.checkDayRollover();
 
     const existing = this.state.entries[id];
+    // 실제 추가될 다이아: 단일 다이아 × 증가분 (streak end 못 받는 케이스 대응)
+    const addedDiamonds = diamonds * effectiveRepeat;
     const isNewMax = diamonds > (existing?.maxSingleCoins ?? 0);
     const giftKey = String(gift.giftId ?? gift.giftName ?? "?");
     const prevFreq = existing?.giftFreq ?? {};
     const prevEntry = prevFreq[giftKey] ?? { count: 0, name: gift.giftName || "", pictureUrl: gift.giftPictureUrl || "" };
     const newFreq = {
       ...prevFreq,
-      [giftKey]: { count: prevEntry.count + repeat, name: gift.giftName || prevEntry.name, pictureUrl: gift.giftPictureUrl || prevEntry.pictureUrl },
+      [giftKey]: { count: prevEntry.count + effectiveRepeat, name: gift.giftName || prevEntry.name, pictureUrl: gift.giftPictureUrl || prevEntry.pictureUrl },
     };
     const topFreqEntry = Object.values(newFreq).reduce((a, b) => b.count > a.count ? b : a);
 
@@ -204,7 +231,7 @@ class TopDonorService {
           ...existing,
           nickname: user.nickname || existing.nickname,
           profilePictureUrl: user.profilePictureUrl || existing.profilePictureUrl,
-          totalCoins: existing.totalCoins + diamonds,
+          totalCoins: existing.totalCoins + addedDiamonds,
           maxSingleCoins: isNewMax ? diamonds : existing.maxSingleCoins,
           maxSingleGiftName: isNewMax ? (gift.giftName || existing.maxSingleGiftName) : existing.maxSingleGiftName,
           // isNewMax 시 새 picture 우선. 그 외에도 existing이 빈 채면 새 picture로 채움 (옛 데이터 보강)
@@ -223,7 +250,7 @@ class TopDonorService {
           uniqueId: user.uniqueId || id,
           nickname: user.nickname || "익명",
           profilePictureUrl: user.profilePictureUrl || "",
-          totalCoins: diamonds,
+          totalCoins: addedDiamonds,
           maxSingleCoins: diamonds,
           maxSingleGiftName: gift.giftName || "",
           maxSingleGiftPictureUrl: gift.giftPictureUrl || "",

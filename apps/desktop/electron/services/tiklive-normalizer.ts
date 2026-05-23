@@ -34,6 +34,7 @@ export function normalizeEvent(type: string, data: unknown): TikkeEvent | null {
         repeatCount: raw.repeatCount as number | undefined,
         diamondCount: raw.diamondCount as number | undefined,
         isStreakEnd: (raw.repeatEnd ?? raw.isStreakEnd) as boolean | undefined,
+        groupId: raw.groupId as string | undefined,  // streak dedup용
       };
 
     case "like":
