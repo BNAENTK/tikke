@@ -191,28 +191,12 @@ def split_sentences(text: str, max_len: int = 150) -> list[str]:
 
 # ── 합성 내부 함수 ─────────────────────────────────────────────────────────────
 
-def _ensure_terminal_punct(text: str) -> str:
-    """
-    텍스트 끝에 종결 문장부호 없으면 마침표 추가.
-    EOS 토큰 디코딩 안정화 → 마지막 음소 절단 방지.
-    """
-    t = text.rstrip()
-    if not t:
-        return text
-    if t[-1] not in ".!?。！？…,，":
-        t += "."
-    # 트레일링 공백 — 모델 EOS 더 안정적으로 생성
-    return t + " "
-
-
 def _synth_custom_voice(text: str, speaker: Optional[str]) -> tuple[np.ndarray, int]:
     """custom_voice 모델용 합성. generate_custom_voice() 사용."""
     if not speaker:
         speakers = get_supported_speakers()
         speaker = speakers[0] if speakers else "Chelsie"
         logger.warning(f"speaker_name 없음 — fallback: {speaker}")
-
-    text = _ensure_terminal_punct(text)
 
     with torch.inference_mode():
         wavs, sr = _model.generate_custom_voice(
@@ -228,8 +212,6 @@ def _synth_custom_voice(text: str, speaker: Optional[str]) -> tuple[np.ndarray, 
 
 def _synth_voice_clone(text: str, voice_clone_prompt) -> tuple[np.ndarray, int]:
     """base 모델용 합성. generate_voice_clone() 사용."""
-    text = _ensure_terminal_punct(text)
-
     with torch.inference_mode():
         wavs, sr = _model.generate_voice_clone(
             text=text,
@@ -290,10 +272,6 @@ def synthesize_segments(
             merged.append(silence)
 
     audio_combined = np.concatenate(merged)
-
-    # 끝 음소 절단 방지 — 0.3초 무음 패딩 추가
-    tail_padding = np.zeros(int(sample_rate * 0.3), dtype=np.float32)
-    audio_combined = np.concatenate([audio_combined, tail_padding])
 
     # 속도 조절 (후처리)
     if abs(speed - 1.0) >= 0.02:

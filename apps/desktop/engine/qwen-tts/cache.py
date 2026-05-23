@@ -40,7 +40,7 @@ def init_cache(db_path: str) -> None:
 
 
 # 캐시 스키마/합성 로직 변경 시 bump → 기존 캐시 자동 무효화
-_CACHE_VERSION = "v2-tail-pad"
+_CACHE_VERSION = "v3-revert"
 
 
 def _make_key(text: str, voice_id: str, speed: float, model_name: str) -> str:
