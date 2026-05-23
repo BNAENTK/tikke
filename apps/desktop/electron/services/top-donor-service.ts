@@ -74,9 +74,6 @@ class TopDonorService {
   private currentTopId: string | null = null;
   private persistTimer: NodeJS.Timeout | null = null;
   private lastBroadcastPayload: string = ""; // payload hash — 동일 broadcast 중복 방지
-  // streak dedup — groupId별 누적 repeatCount 추적 (TTL 60초)
-  private streakSeen: Map<string, { repeat: number; ts: number }> = new Map();
-  private readonly STREAK_TTL_MS = 60_000;
 
   start(): void {
     this.loadFromDb();
@@ -188,28 +185,8 @@ class TopDonorService {
     const repeat = gift.repeatCount ?? 1;
     if (diamonds <= 0) return;
 
-    // ── streak dedup via groupId ──────────────────────────────────────────
-    // 핸드 하트 같은 일부 선물은 streakEnd=true 안 옴. groupId 기반 누적 차이로 카운트.
-    // 같은 groupId 후속 이벤트: prev.repeat → new repeat 증가분만 가산 (중복 방지).
-    const streakKey = `${id}:${gift.groupId ?? gift.giftId ?? "?"}`;
-    const now = Date.now();
-    // TTL 정리
-    for (const [k, v] of this.streakSeen) {
-      if (now - v.ts > this.STREAK_TTL_MS) this.streakSeen.delete(k);
-    }
-    const prevStreak = this.streakSeen.get(streakKey);
-    let effectiveRepeat: number;
-    if (prevStreak) {
-      // 같은 streak 이미 본 적 있음. repeat 증가분만 처리
-      effectiveRepeat = Math.max(0, repeat - prevStreak.repeat);
-      if (effectiveRepeat <= 0) {
-        // 증가 없음 = 중복/streak end 이벤트. 무시
-        return;
-      }
-    } else {
-      effectiveRepeat = repeat;
-    }
-    this.streakSeen.set(streakKey, { repeat, ts: now });
+    // tiklive.ts에서 이미 streak dedup 처리됨. repeat 자체가 effective 값.
+    const effectiveRepeat = repeat;
 
     this.checkDayRollover();
 

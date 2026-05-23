@@ -90,8 +90,11 @@ class TikLiveService {
   private giftImageCache: Record<number, string> = loadStaticGiftCatalog();
   private lastRoomId: string | null = null;
   private lastAnchorId: string | null = null;
-  // tt-target-idc: alisg(아시아/중국 기본), useast1a(미국), useast2a(미국2)
   private targetIdc: string = "alisg";
+  // streak dedup — groupId별 누적 repeat 추적 (TTL 60초)
+  // streak end 안 오는 선물 케이스 대응 + 모든 subscriber 일관성
+  private streakSeen: Map<string, { repeat: number; ts: number }> = new Map();
+  private readonly STREAK_TTL_MS = 60_000;
 
   setTargetIdc(idc: string): void {
     this.targetIdc = idc;
@@ -181,22 +184,51 @@ class TikLiveService {
         try {
           const event = normalizeEvent(eventType, data);
           if (event) {
-            // gift 이벤트: 선물 브라우저 이미지 캐시로 URL 보완
+            // gift 이벤트 처리: picture fallback + streak dedup
             if (event.type === "gift") {
               const giftEv = event as typeof event & {
                 giftId?: number;
                 giftPictureUrl?: string;
                 giftName?: string;
                 diamondCount?: number;
+                repeatCount?: number;
                 isStreakEnd?: boolean;
+                groupId?: string;
+                user?: { userId?: string; uniqueId?: string };
               };
               if ((!giftEv.giftPictureUrl) && giftEv.giftId && this.giftImageCache[giftEv.giftId]) {
                 giftEv.giftPictureUrl = this.giftImageCache[giftEv.giftId];
               }
-              // 진단 로그 — 받는 모든 선물 이벤트
+
+              // streak dedup — 모든 subscriber 일관성. streak end 안 오는 선물 대응.
+              const userKey = giftEv.user?.userId || giftEv.user?.uniqueId || "anon";
+              const streakKey = `${userKey}:${giftEv.groupId ?? giftEv.giftId ?? "?"}`;
+              const now = Date.now();
+              for (const [k, v] of this.streakSeen) {
+                if (now - v.ts > this.STREAK_TTL_MS) this.streakSeen.delete(k);
+              }
+              const prev = this.streakSeen.get(streakKey);
+              const newRepeat = giftEv.repeatCount ?? 1;
+              let effectiveRepeat: number;
+              if (prev) {
+                effectiveRepeat = newRepeat - prev.repeat;
+                if (effectiveRepeat <= 0) {
+                  // 중복 이벤트(같은 streak 반복) — emit skip
+                  console.log(`[gift] dup skip streak=${streakKey} repeat=${newRepeat} prev=${prev.repeat}`);
+                  return;
+                }
+              } else {
+                effectiveRepeat = newRepeat;
+              }
+              this.streakSeen.set(streakKey, { repeat: newRepeat, ts: now });
+
+              // 모든 subscriber 같은 의미로 받도록 보정 — effective repeat + 항상 streak end true
+              giftEv.repeatCount = effectiveRepeat;
+              giftEv.isStreakEnd = true;
+
               console.log(
                 `[gift] id=${giftEv.giftId} name=${giftEv.giftName} dia=${giftEv.diamondCount} ` +
-                `streakEnd=${giftEv.isStreakEnd} pic=${giftEv.giftPictureUrl ? "O" : "X"}`
+                `repeat=${effectiveRepeat} pic=${giftEv.giftPictureUrl ? "O" : "X"}`
               );
             }
             this.emitEvent(event);
