@@ -1718,6 +1718,9 @@ function supertoneCache(key: string, audio?: string): string | null {
   return null;
 }
 
+// preview API rate limit 전역 cooldown — 429 발생 시 다음 요청도 대기
+let _previewRateLimitUntil = 0;
+
 // preview API (무료 플랜 폴백 / rate limit 있음)
 async function synthesizeSupertonePreview(
   token: string,
@@ -1725,7 +1728,14 @@ async function synthesizeSupertonePreview(
 ): Promise<{ audioBase64?: string; error?: string }> {
   const body: Record<string, unknown> = { voiceId: opts.voiceId, text: opts.text, language: opts.language };
   if (opts.style && opts.style.length <= 20) body.style = opts.style.toLowerCase();
-  for (let attempt = 1; attempt <= 3; attempt++) {
+
+  // 전역 rate limit cooldown — 429 발생 후 일정 시간 내 요청은 즉시 실패 반환 (큐 block 방지)
+  const now = Date.now();
+  if (_previewRateLimitUntil > now) {
+    return { error: "rate_limited" };
+  }
+
+  for (let attempt = 1; attempt <= 2; attempt++) {
     try {
       const res = await fetch("https://play.voiceapi.net/voice/generate-preview-tts", {
         method: "POST",
@@ -1734,8 +1744,19 @@ async function synthesizeSupertonePreview(
         signal: AbortSignal.timeout(20000),
       });
       if (res.status === 429) {
-        if (attempt < 3) { await new Promise<void>(r => setTimeout(r, 2000 * attempt)); continue; }
-        return { error: "요청 제한 초과. 잠시 후 다시 시도하세요." };
+        // Retry-After 헤더 있으면 우선 사용, 없으면 15s cooldown
+        const retryAfter = Number(res.headers.get("Retry-After") ?? 0);
+        const waitMs = retryAfter > 0 ? retryAfter * 1000 : 15000;
+        _previewRateLimitUntil = Date.now() + waitMs;
+        // rate limit 디버그 — 응답 헤더/바디 전부 출력
+        const allHeaders: Record<string, string> = {};
+        res.headers.forEach((v, k) => { allHeaders[k] = v; });
+        const bodyText = await res.text().catch(() => "(read error)");
+        console.warn("[supertone:429] headers:", JSON.stringify(allHeaders));
+        console.warn("[supertone:429] body:", bodyText);
+        console.warn("[supertone:429] Retry-After:", retryAfter, "/ waitMs:", waitMs);
+        if (attempt < 2) { await new Promise<void>(r => setTimeout(r, 3000)); continue; }
+        return { error: "rate_limited" };
       }
       if (!res.ok) {
         const t = await res.text().catch(() => "");
