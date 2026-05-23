@@ -285,6 +285,16 @@ async def reload_voices():
     return {"ok": True, "count": len(voices_mod.list_voices())}
 
 
+@app.delete("/cache/voice/{voice_id}")
+async def invalidate_voice_cache(voice_id: str):
+    """특정 voice_id 캐시 무효화. 보이스 ref_audio 덮어쓰기 후 호출."""
+    deleted = cache_mod.invalidate_voice(voice_id, OUTPUT_DIR)
+    v = voices_mod.get_voice(voice_id)
+    if v is not None:
+        v._clone_prompt = None
+    return {"ok": True, "voice_id": voice_id, "deleted": deleted}
+
+
 @app.delete("/cache")
 async def delete_cache(max_age_hours: int = 24):
     """max_age_hours 이상 오래된 캐시 파일과 DB 항목 삭제."""

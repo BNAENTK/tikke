@@ -119,11 +119,13 @@ export function startQwenTTSServer(): void {
   const python = getPythonExecutable();
   console.log(`[qwen-tts] 서버 시작: ${python} ${serverScript}`);
 
+  // stdin을 "pipe"로 → Electron 비정상 종료 시 OS가 파이프 닫음 → Python EOF 감지 → 자살
   _proc = spawn(python, [serverScript], {
     cwd: engineDir,
-    env: { ...process.env },
-    stdio: ["ignore", "pipe", "pipe"],
+    env: { ...process.env, TIKKE_PARENT_PID: String(process.pid) },
+    stdio: ["pipe", "pipe", "pipe"],
   });
+  // stdin은 열어만 두고 안 씀 — child가 EOF 감지하려면 부모가 close 안 해야 함
 
   _proc.stdout?.on("data", (d: Buffer) => {
     const line = d.toString().trim();
@@ -352,8 +354,9 @@ export async function saveVoicePrompt(opts: {
     };
     fs.writeFileSync(jsonPath, JSON.stringify(voiceConfig, null, 2), "utf-8");
 
-    // 서버에 voices reload 요청
+    // 서버에 voices reload + 옛 wav 캐시 무효화 (같은 voice_id 덮어쓰기 케이스)
     await reloadServerVoices().catch(() => null);
+    await invalidateVoiceCache(safeId);
 
     return { ok: true, voiceId: safeId };
   } catch (e) {
@@ -423,8 +426,9 @@ export async function deleteCloneVoice(voiceId: string): Promise<{ ok: boolean; 
     fs.unlinkSync(targetJson);
     console.log(`[qwen-tts] 클론 보이스 삭제: ${voiceId} (${targetJson})`);
 
-    // 서버 메모리 재로드
+    // 서버 메모리 재로드 + 해당 voice 캐시 무효화 (재등록 시 옛 캐시 hit 방지)
     await reloadServerVoices().catch((e) => console.warn("[qwen-tts] reload 실패:", e));
+    await invalidateVoiceCache(voiceId);
 
     return { ok: true };
   } catch (e) {
@@ -442,5 +446,17 @@ export async function reloadServerVoices(): Promise<{ ok: boolean; error?: strin
     return { ok: res.ok };
   } catch (e) {
     return { ok: false, error: String(e) };
+  }
+}
+
+/** voice_id 캐시 무효화 — ref_audio 변경 후 호출 (옛 wav 캐시 hit 방지) */
+export async function invalidateVoiceCache(voiceId: string): Promise<void> {
+  try {
+    await fetch(`${SERVER_URL}/cache/voice/${encodeURIComponent(voiceId)}`, {
+      method: "DELETE",
+      signal: AbortSignal.timeout(3000),
+    });
+  } catch {
+    // 서버 미실행이면 무시
   }
 }

@@ -19,6 +19,9 @@ pydub>=0.25.1
 # 환경변수 관리 (선택)
 python-dotenv>=1.0.0
 
+# 부모 프로세스 PID 모니터링 (좀비 방지 watchdog)
+psutil>=5.9.0
+
 # PyTorch — CUDA 버전은 별도 설치 필요
 # CUDA 12.1:
 #   pip install torch torchaudio --index-url https://download.pytorch.org/whl/cu121

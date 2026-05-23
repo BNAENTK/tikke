@@ -94,6 +94,34 @@ def set_cached(
     _conn.commit()
 
 
+def invalidate_voice(voice_id: str, output_dir: str = "") -> int:
+    """특정 voice_id의 모든 캐시 항목/파일 삭제. 보이스 ref_audio 변경 시 호출."""
+    if not _conn:
+        return 0
+    rows = _conn.execute(
+        "SELECT cache_key, file_path FROM tts_cache WHERE voice_id = ?",
+        (voice_id,),
+    ).fetchall()
+    deleted = 0
+    for key, fpath in rows:
+        try:
+            if os.path.exists(fpath):
+                if output_dir and not fpath.startswith(os.path.abspath(output_dir)):
+                    continue
+                os.remove(fpath)
+            deleted += 1
+        except OSError as e:
+            logger.warning(f"파일 삭제 실패 [{fpath}]: {e}")
+    if rows:
+        _conn.executemany(
+            "DELETE FROM tts_cache WHERE cache_key = ?",
+            [(r[0],) for r in rows],
+        )
+        _conn.commit()
+    logger.info(f"voice 캐시 무효화: {voice_id} → {deleted}개 항목")
+    return deleted
+
+
 def delete_old_cache(max_age_hours: int = 24, output_dir: str = "") -> int:
     """max_age_hours 이상 오래된 캐시 항목과 파일 삭제. 삭제 수 반환."""
     if not _conn:

@@ -7,6 +7,46 @@
 import argparse
 import os
 import sys
+import threading
+
+# ── 부모 프로세스 watchdog (좀비 방지) ─────────────────────────────────────────
+
+def _watchdog_stdin() -> None:
+    try:
+        sys.stdin.read()
+    except Exception:
+        pass
+    print("[watchdog] 부모 stdin 닫힘 — 종료", flush=True)
+    os._exit(0)
+
+
+def _watchdog_pid(parent_pid: int) -> None:
+    import time
+    while True:
+        time.sleep(5)
+        try:
+            if os.name == "nt":
+                try:
+                    import psutil  # type: ignore
+                    if not psutil.pid_exists(parent_pid):
+                        break
+                except ImportError:
+                    return
+            else:
+                os.kill(parent_pid, 0)
+        except (ProcessLookupError, OSError):
+            break
+    print(f"[watchdog] 부모 PID {parent_pid} 사라짐 — 종료", flush=True)
+    os._exit(0)
+
+
+threading.Thread(target=_watchdog_stdin, daemon=True).start()
+_parent_pid_env = os.environ.get("TIKKE_PARENT_PID")
+if _parent_pid_env:
+    try:
+        threading.Thread(target=_watchdog_pid, args=(int(_parent_pid_env),), daemon=True).start()
+    except ValueError:
+        pass
 
 # .env 로드 (python-dotenv 선택 설치)
 try:

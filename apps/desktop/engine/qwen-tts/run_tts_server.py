@@ -7,6 +7,57 @@
 import argparse
 import os
 import sys
+import threading
+
+# ── 부모 프로세스 watchdog ─────────────────────────────────────────────────────
+# Electron 메인이 비정상 종료 (크래시/강제 kill) 시 자식 고아 → port 점유 좀비.
+# 두 가지 방어:
+#   1) stdin EOF 감지 — 부모 pipe 닫히면 OS가 EOF 발생 → 자살
+#   2) 부모 PID 폴링 — TIKKE_PARENT_PID 환경변수의 프로세스 죽으면 자살
+
+def _watchdog_stdin() -> None:
+    """stdin이 닫히면 (부모 종료) 즉시 종료. cross-platform."""
+    try:
+        # blocking read — 부모 살아있으면 영원히 대기. 부모 죽으면 EOF 반환.
+        sys.stdin.read()
+    except Exception:
+        pass
+    print("[watchdog] 부모 stdin 닫힘 — 종료", flush=True)
+    os._exit(0)
+
+
+def _watchdog_pid(parent_pid: int) -> None:
+    """부모 PID 5초마다 폴링. 죽었으면 종료. Windows에선 stdin watchdog 백업."""
+    import time
+    while True:
+        time.sleep(5)
+        try:
+            if os.name == "nt":
+                # Windows: OpenProcess 권한 없으면 polling 어려움 — psutil 폴백
+                try:
+                    import psutil  # type: ignore
+                    if not psutil.pid_exists(parent_pid):
+                        break
+                except ImportError:
+                    return  # psutil 없으면 stdin watchdog에 의존
+            else:
+                os.kill(parent_pid, 0)  # signal 0 = 존재 확인만
+        except (ProcessLookupError, OSError):
+            break
+    print(f"[watchdog] 부모 PID {parent_pid} 사라짐 — 종료", flush=True)
+    os._exit(0)
+
+
+# stdin watchdog 시작 (모든 OS에서 동작)
+threading.Thread(target=_watchdog_stdin, daemon=True).start()
+
+# 부모 PID 환경변수 있으면 폴링 watchdog 추가 (이중 방어)
+_parent_pid_env = os.environ.get("TIKKE_PARENT_PID")
+if _parent_pid_env:
+    try:
+        threading.Thread(target=_watchdog_pid, args=(int(_parent_pid_env),), daemon=True).start()
+    except ValueError:
+        pass
 
 # .env 로드 (python-dotenv 선택 설치)
 try:
