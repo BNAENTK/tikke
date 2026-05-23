@@ -329,8 +329,7 @@
         const coins = data.maxGiftCoins || 0;
         counterEl.textContent = showVal ? `${formatNum(coins)} ${alias}` : `${formatNum(coins)}`;
         const giftEnabled = !settings || settings.giftEnabled !== false;
-        const useMaxGiftImg = settings && settings.giftDisplayMode === 'max_gift';
-        const giftUrl = useMaxGiftImg ? (data.maxGiftPictureUrl || data.lastGiftPictureUrl) : (data.topFreqGiftPictureUrl || data.lastGiftPictureUrl);
+        const giftUrl = data.maxGiftPictureUrl || data.lastGiftPictureUrl;
         if (giftEnabled && giftUrl) {
           giftImg.src = giftUrl;
           giftImg.classList.add("show");

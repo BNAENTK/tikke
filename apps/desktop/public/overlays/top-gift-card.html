@@ -423,11 +423,10 @@
     }
     if (ev.action === 'update' && ev.data) {
       const d = ev.data;
-      const useMaxGiftImg = _donorSettings && _donorSettings.giftDisplayMode === 'max_gift';
       update({
         name: d.nickname,
         coins: d.maxGiftCoins || 0,
-        giftPictureUrl: useMaxGiftImg ? (d.maxGiftPictureUrl || d.lastGiftPictureUrl) : (d.topFreqGiftPictureUrl || d.lastGiftPictureUrl),
+        giftPictureUrl: d.maxGiftPictureUrl || d.lastGiftPictureUrl,
       });
     }
   }
