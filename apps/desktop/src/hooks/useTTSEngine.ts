@@ -227,6 +227,14 @@ export function useTTSEngine(): void {
   const mvpUtteranceRef = useRef<SpeechSynthesisUtterance | null>(null);
   const mvpStopAudioRef = useRef<(() => void) | null>(null);
 
+  // 양쪽 큐 함수 ref — 콜백에서 cross-trigger용 (호이스팅 회피)
+  const processQueueRef = useRef<() => void>(() => {});
+  const processMvpQueueRef = useRef<() => void>(() => {});
+  const triggerBoth = (): void => {
+    processQueueRef.current();
+    processMvpQueueRef.current();
+  };
+
   const configRef = useRef<TTSConfig>(useTTSStore.getState().config);
 
   useEffect(() => {
@@ -243,7 +251,8 @@ export function useTTSEngine(): void {
   }, []);
 
   const processQueue = useCallback((): void => {
-    if (isSpeakingRef.current) return;
+    // 일반 ↔ MVP 큐 단일 락 공유 — 동시 재생 방지
+    if (isSpeakingRef.current || isMvpSpeakingRef.current) return;
     const state = useTTSStore.getState();
     if (state.queue.length === 0) {
       state.setSpeaking(false);
@@ -277,18 +286,19 @@ export function useTTSEngine(): void {
       const overrideCfg = { ...cfg, provider: "webspeech" as const, voiceName: wsVoiceName };
       speakWebSpeech(text, overrideCfg, utteranceRef, isSpeakingRef, () => {
         useTTSStore.getState().setCurrentItem(null);
-        processQueue();
+        triggerBoth();
       });
     } else {
       void speakExternal(text, cfg, stopAudioRef, isSpeakingRef, () => {
         useTTSStore.getState().setCurrentItem(null);
-        processQueue();
+        triggerBoth();
       });
     }
   }, []);
 
   const processMvpQueue = useCallback((): void => {
-    if (isMvpSpeakingRef.current) return;
+    // 일반 ↔ MVP 큐 단일 락 공유 — 동시 재생 방지
+    if (isSpeakingRef.current || isMvpSpeakingRef.current) return;
     const state = useTTSStore.getState();
     if (state.mvpQueue.length === 0) {
       state.setMvpSpeaking(false);
@@ -343,15 +353,19 @@ export function useTTSEngine(): void {
       const overrideMvpCfg = { ...mvpCfg, provider: "webspeech" as const, voiceName: mvpWsVoiceName };
       speakWebSpeech(text, overrideMvpCfg, mvpUtteranceRef, isMvpSpeakingRef, () => {
         useTTSStore.getState().setMvpCurrentItem(null);
-        processMvpQueue();
+        triggerBoth();
       });
     } else {
       void speakExternal(text, mvpCfg, mvpStopAudioRef, isMvpSpeakingRef, () => {
         useTTSStore.getState().setMvpCurrentItem(null);
-        processMvpQueue();
+        triggerBoth();
       });
     }
   }, []);
+
+  // ref에 최신 함수 저장 — triggerBoth가 항상 최신 호출
+  processQueueRef.current = processQueue;
+  processMvpQueueRef.current = processMvpQueue;
 
   // Subscribe to TikTok events
   useEffect(() => {
