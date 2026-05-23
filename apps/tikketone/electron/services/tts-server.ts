@@ -7,10 +7,17 @@ export class TtsServer {
   private app = express();
   private server: Server | null = null;
   private engineManager: EngineManager | null = null;
+  private lastTikkeCallAt: number | null = null;
 
   constructor(private readonly port: number) {
     this.app.use(express.json());
     this.setupRoutes();
+  }
+
+  getConnectionStatus(): { connected: boolean; lastCallAt: number | null } {
+    const TIMEOUT_MS = 60_000;
+    const connected = this.lastTikkeCallAt !== null && Date.now() - this.lastTikkeCallAt < TIMEOUT_MS;
+    return { connected, lastCallAt: this.lastTikkeCallAt };
   }
 
   setEngineManager(em: EngineManager): void {
@@ -49,6 +56,7 @@ export class TtsServer {
 
     // TTS 합성 — Tikke가 호출
     this.app.post("/synthesize", async (req, res) => {
+      this.lastTikkeCallAt = Date.now();
       const { text, voiceId } = req.body as { text?: string; voiceId?: string };
       if (!text?.trim()) {
         res.status(400).json({ error: "text required" });

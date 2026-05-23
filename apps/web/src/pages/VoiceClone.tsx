@@ -70,7 +70,7 @@ export function VoiceClone(): React.ReactElement {
   const [voices, setVoices] = useState<Voice[]>([]);
   const [uploading, setUploading] = useState(false);
   const [voiceName, setVoiceName] = useState("");
-  const [engine, setEngine] = useState<"qwen3" | "fish">("qwen3");
+  const [engine, setEngine] = useState<"tikketone" | "fish">("tikketone");
   const [audioFile, setAudioFile] = useState<File | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
@@ -234,7 +234,7 @@ export function VoiceClone(): React.ReactElement {
           <div style={{ marginBottom: 14 }}>
             <label style={s.label}>엔진</label>
             <div style={{ display: "flex", gap: 8 }}>
-              {(["qwen3", "fish"] as const).map((e) => (
+              {(["tikketone", "fish"] as const).map((e) => (
                 <button
                   key={e}
                   onClick={() => setEngine(e)}
@@ -245,7 +245,7 @@ export function VoiceClone(): React.ReactElement {
                     color: engine === e ? "#a855f7" : "rgba(241,240,248,0.55)",
                   }}
                 >
-                  {e === "qwen3" ? "Qwen3-TTS" : "Fish Speech"}
+                  {e === "tikketone" ? "Tikketone-TTS" : "Fish Speech"}
                 </button>
               ))}
             </div>
@@ -308,7 +308,7 @@ export function VoiceClone(): React.ReactElement {
                   <div style={{ flex: 1 }}>
                     <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 3 }}>{v.name}</div>
                     <div style={{ fontSize: 11, color: "rgba(241,240,248,0.4)" }}>
-                      {v.engine === "qwen3" ? "Qwen3-TTS" : "Fish Speech"} · {new Date(v.created_at).toLocaleDateString("ko-KR")}
+                      {v.engine === "tikketone" ? "Tikketone-TTS" : "Fish Speech"} · {new Date(v.created_at).toLocaleDateString("ko-KR")}
                     </div>
                     {v.status === "error" && v.error_message && (
                       <div style={{ fontSize: 11, color: "#f87171", marginTop: 2 }}>{v.error_message}</div>

@@ -870,7 +870,7 @@ async function handleVoices(request, env) {
       body: JSON.stringify({
         user_id: body.user_id,
         name: body.name,
-        engine: body.engine ?? "qwen3",
+        engine: body.engine ?? "tikketone",
         status: "pending"
       })
     });

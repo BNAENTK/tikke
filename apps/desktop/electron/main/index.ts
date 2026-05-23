@@ -14,7 +14,7 @@ import { overlayServer } from "../services/overlay-server";
 import { overlayRulesService } from "../services/overlay-rules-service";
 import { commandService } from "../services/command-service";
 import { initUpdater, checkForUpdates } from "../services/updater";
-import { stopServer as stopSupertonic3 } from "../services/supertonic3-service";
+import { stopServer as stopTikketonic } from "../services/tikketonic-service";
 import { cloudOverlayService } from "../services/cloud-overlay";
 import { getSetting } from "../services/settings";
 import { initTelegram } from "../services/telegram";
@@ -324,7 +324,7 @@ app.on("second-instance", () => {
 
 app.on("window-all-closed", () => {
   overlayServer.stop();
-  stopSupertonic3();
+  stopTikketonic();
   closeDb();
   if (process.platform !== "darwin") app.quit();
 });

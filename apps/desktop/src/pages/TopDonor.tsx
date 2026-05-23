@@ -22,6 +22,7 @@ interface DonorSettings {
   titleColor: string;
   titleSize: number;
   titleYOffset: number;
+  titleXOffset: number;
   titleStrokeColor: string;
   titleStrokeWidth: number;
   titleGlow: boolean;
@@ -30,6 +31,7 @@ interface DonorSettings {
   usernameColor: string;
   usernameSize: number;
   usernameYOffset: number;
+  usernameXOffset: number;
   usernameStrokeColor: string;
   usernameStrokeWidth: number;
   usernameGlow: boolean;
@@ -136,6 +138,7 @@ function defaultsA(): DonorSettings {
     titleColor: "#00E5FF",
     titleSize: 28,
     titleYOffset: -55,
+    titleXOffset: 0,
     titleStrokeColor: "#001a26",
     titleStrokeWidth: 2,
     titleGlow: true,
@@ -144,6 +147,7 @@ function defaultsA(): DonorSettings {
     usernameColor: "#FFFFFF",
     usernameSize: 30,
     usernameYOffset: -5,
+    usernameXOffset: 0,
     usernameStrokeColor: "#001a26",
     usernameStrokeWidth: 2,
     usernameGlow: false,
@@ -486,8 +490,11 @@ function SettingsPanel({ settings, update, type, tabKind, gifts, previewGiftId, 
           </Row>
           <Row label="색상"><ColorInput value={settings.titleColor} onChange={(v) => update({ titleColor: v })} /></Row>
           <Row label="크기"><NumInput value={settings.titleSize} onChange={(v) => update({ titleSize: v })} min={10} max={120} suffix="px" /></Row>
-          {type === "a" && showOffsets && (
+          {showOffsets && (
             <Row label="Y 오프셋"><NumInput value={settings.titleYOffset} onChange={(v) => update({ titleYOffset: v })} suffix="px" /></Row>
+          )}
+          {showOffsets && (
+            <Row label="X 오프셋"><NumInput value={settings.titleXOffset ?? 0} onChange={(v) => update({ titleXOffset: v })} suffix="px" /></Row>
           )}
           {showStrokes && (
             <>
@@ -509,8 +516,11 @@ function SettingsPanel({ settings, update, type, tabKind, gifts, previewGiftId, 
           <Row label="숨기기"><Toggle value={settings.hideUsername} onChange={(v) => update({ hideUsername: v })} /></Row>
           <Row label="색상"><ColorInput value={settings.usernameColor} onChange={(v) => update({ usernameColor: v })} /></Row>
           <Row label="크기"><NumInput value={settings.usernameSize} onChange={(v) => update({ usernameSize: v })} min={10} max={120} suffix="px" /></Row>
-          {type === "a" && showOffsets && (
+          {showOffsets && (
             <Row label="Y 오프셋"><NumInput value={settings.usernameYOffset} onChange={(v) => update({ usernameYOffset: v })} suffix="px" /></Row>
+          )}
+          {showOffsets && (
+            <Row label="X 오프셋"><NumInput value={settings.usernameXOffset ?? 0} onChange={(v) => update({ usernameXOffset: v })} suffix="px" /></Row>
           )}
           {showStrokes && (
             <>
@@ -561,6 +571,31 @@ export function TopDonor(): React.ReactElement {
   const [settingsAnim, setSettingsAnim] = useState<DonorSettings>(defaultsA());
   const [settingsCard, setSettingsCard] = useState<DonorSettings>(defaultsB());
   const [loading, setLoading] = useState(true);
+
+  // 언마운트 시 flush용 ref (debounce 취소 방지)
+  const settingsARef = useRef(settingsA);
+  const settingsBRef = useRef(settingsB);
+  const settingsAnimRef = useRef(settingsAnim);
+  const settingsCardRef = useRef(settingsCard);
+  const loadingRef = useRef(loading);
+  useEffect(() => { settingsARef.current = settingsA; }, [settingsA]);
+  useEffect(() => { settingsBRef.current = settingsB; }, [settingsB]);
+  useEffect(() => { settingsAnimRef.current = settingsAnim; }, [settingsAnim]);
+  useEffect(() => { settingsCardRef.current = settingsCard; }, [settingsCard]);
+  useEffect(() => { loadingRef.current = loading; }, [loading]);
+
+  // 언마운트 시 미저장 설정 즉시 flush
+  useEffect(() => {
+    return () => {
+      if (loadingRef.current) return;
+      const ipc = getIpc();
+      if (!ipc) return;
+      void ipc.setSettings("a", settingsARef.current);
+      void ipc.setSettings("b", settingsBRef.current);
+      void ipc.setSettings("anim", settingsAnimRef.current);
+      void ipc.setSettings("card", settingsCardRef.current);
+    };
+  }, []);
   const [status, setStatus] = useState<string | null>(null);
   const [roomKey, setRoomKey] = useState<string>("");
   const [previewResetTick, setPreviewResetTick] = useState(0);
@@ -682,7 +717,7 @@ export function TopDonor(): React.ReactElement {
   }
 
   function handleResetSettings(t: TabKind): void {
-    if (!confirm(`[${t === "a" ? "Type A" : t === "b" ? "Type B" : t === "anim" ? "애니메이션" : "TOP GIFT 카드"}] 설정을 기본값으로 초기화하시겠습니까?`)) return;
+    if (!confirm(`[${t === "a" ? "기본형" : t === "b" ? "카드 가로형" : t === "anim" ? "애니메이션" : "TOP GIFT 카드"}] 설정을 기본값으로 초기화하시겠습니까?`)) return;
     if (t === "a") { setSettingsA(defaultsA()); }
     else if (t === "b") { setSettingsB(defaultsB()); }
     else if (t === "anim") { setSettingsAnim(defaultsA()); }
@@ -785,8 +820,8 @@ export function TopDonor(): React.ReactElement {
       {/* 탭 */}
       <div style={{ display: "flex", padding: "10px 16px 0", borderBottom: "1px solid var(--border)", flexShrink: 0, gap: 4, flexWrap: "wrap" }}>
         {([
-          { id: "a", label: "Type A · 수직" },
-          { id: "b", label: "Type B · 카드형" },
+          { id: "a", label: "기본형 · 수직" },
+          { id: "b", label: "카드 가로형" },
           { id: "anim", label: "🏆 애니메이션" },
         ] as const).map((t) => {
           const active = tab === t.id;
@@ -1127,7 +1162,7 @@ function PreviewA({ settings: s, giftImageUrl }: { settings: DonorSettings; gift
     }}>
       <div style={{
         position: "absolute", left: "50%", top: "50%",
-        transform: `translateX(-50%) translateY(${s.titleYOffset}px)`,
+        transform: `translateX(calc(-50% + ${s.titleXOffset ?? 0}px)) translateY(${s.titleYOffset}px)`,
         whiteSpace: "nowrap",
         fontSize: s.titleSize, fontWeight: 900,
         color: s.titleColor,
@@ -1141,7 +1176,7 @@ function PreviewA({ settings: s, giftImageUrl }: { settings: DonorSettings; gift
       {!s.hideUsername && (
         <div style={{
           position: "absolute", left: "50%", top: "50%",
-          transform: `translateX(-50%) translateY(${s.usernameYOffset}px)`,
+          transform: `translateX(calc(-50% + ${s.usernameXOffset ?? 0}px)) translateY(${s.usernameYOffset}px)`,
           whiteSpace: "nowrap",
           fontSize: s.usernameSize, fontWeight: 900,
           color: s.usernameColor,
@@ -1227,6 +1262,7 @@ function PreviewB({ settings: s, giftImageUrl }: { settings: DonorSettings; gift
           WebkitTextStroke: `${s.strokeWidth}px ${s.strokeColor}`,
           animation: s.titleGlow ? "tdGlowBreathe 2.2s ease-in-out infinite" : undefined,
           ["--td-glow-color" as string]: s.titleColor,
+          transform: `translate(${s.titleXOffset ?? 0}px, ${s.titleYOffset ?? 0}px)`,
         } as React.CSSProperties}>
           <span style={{ fontSize: s.titleSize * 1.1 }}>👑</span>
           {s.titleText}
@@ -1238,6 +1274,7 @@ function PreviewB({ settings: s, giftImageUrl }: { settings: DonorSettings; gift
             WebkitTextStroke: `${s.strokeWidth}px ${s.strokeColor}`,
             animation: s.usernameGlow ? "tdGlowBreathe 2.2s ease-in-out infinite" : undefined,
             ["--td-glow-color" as string]: s.usernameColor,
+            transform: `translate(${s.usernameXOffset ?? 0}px, ${s.usernameYOffset ?? 0}px)`,
           } as React.CSSProperties}>
             {MOCK.nickname}
           </div>

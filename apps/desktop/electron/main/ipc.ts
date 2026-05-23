@@ -3,7 +3,7 @@ import { randomUUID, randomBytes, createHash } from "crypto";
 import WebSocket from "ws";
 import { readFileSync, existsSync } from "fs";
 import { checkForUpdates, downloadUpdate, installUpdate } from "../services/updater";
-import * as supertonic3 from "../services/supertonic3-service";
+import * as tikketonic from "../services/tikketonic-service";
 import { sendTelegramMessage } from "../services/telegram";
 import { rconSendCommand } from "../services/minecraft";
 import { gtaPost } from "../services/gta-bridge";
@@ -845,31 +845,31 @@ export function registerIpcHandlers(
     return openTikTokLoginWindow(BrowserWindow.fromWebContents(e.sender));
   });
 
-  // ── Supertonic 3 로컬 TTS ─────────────────────────────────────────────────
-  ipcMain.handle("tikke:supertonic3:status", () => supertonic3.getStatus());
-  ipcMain.handle("tikke:supertonic3:checkInstalled", () => supertonic3.checkInstalled());
-  ipcMain.handle("tikke:supertonic3:install", (e: IpcMainInvokeEvent) => {
+  // ── Tikketonic 로컬 TTS ─────────────────────────────────────────────────
+  ipcMain.handle("tikke:tikketonic:status", () => tikketonic.getStatus());
+  ipcMain.handle("tikke:tikketonic:checkInstalled", () => tikketonic.checkInstalled());
+  ipcMain.handle("tikke:tikketonic:install", (e: IpcMainInvokeEvent) => {
     const win = BrowserWindow.fromWebContents(e.sender);
     const safeLog = (line: string) => {
-      try { if (win && !win.isDestroyed()) win.webContents.send("tikke:supertonic3:installLog", line); } catch {}
+      try { if (win && !win.isDestroyed()) win.webContents.send("tikke:tikketonic:installLog", line); } catch {}
     };
-    return supertonic3.installSupertonic(safeLog);
+    return tikketonic.installSupertonic(safeLog);
   });
-  ipcMain.handle("tikke:supertonic3:start", (e: IpcMainInvokeEvent) => {
+  ipcMain.handle("tikke:tikketonic:start", (e: IpcMainInvokeEvent) => {
     const win = BrowserWindow.fromWebContents(e.sender);
     const safeLog = (line: string) => {
-      try { if (win && !win.isDestroyed()) win.webContents.send("tikke:supertonic3:installLog", line); } catch {}
+      try { if (win && !win.isDestroyed()) win.webContents.send("tikke:tikketonic:installLog", line); } catch {}
     };
     const safePush = (result: { ok: boolean; error?: string }) => {
-      try { if (win && !win.isDestroyed()) win.webContents.send("tikke:supertonic3:started", result); } catch {}
+      try { if (win && !win.isDestroyed()) win.webContents.send("tikke:tikketonic:started", result); } catch {}
     };
     // 즉시 반환 — 완료 시 push 이벤트로 통보 (IPC 블로킹 방지 → 메인 프로세스 크래시 방지)
-    void supertonic3.startServer(safeLog)
+    void tikketonic.startServer(safeLog)
       .then((r) => safePush(r))
       .catch((e2: unknown) => safePush({ ok: false, error: String(e2) }));
     return { ok: true, status: "starting" };
   });
-  ipcMain.handle("tikke:supertonic3:stop", () => { supertonic3.stopServer(); return { ok: true }; });
+  ipcMain.handle("tikke:tikketonic:stop", () => { tikketonic.stopServer(); return { ok: true }; });
 
   ipcMain.handle("tikke:tts:supertoneLogin", async (e: IpcMainInvokeEvent) => {
     return openSupertoneLoginWindow(BrowserWindow.fromWebContents(e.sender));
@@ -963,7 +963,7 @@ export function registerIpcHandlers(
 
       if (!todayRes.ok) return { error: `Supabase ${todayRes.status}` };
       const allTodayRows = (await todayRes.json()) as Row[];
-      if (allTodayRows.length === 0) return { error: "오늘 데이터 없음" };
+      if (!Array.isArray(allTodayRows) || allTodayRows.length === 0) return { error: "오늘 데이터 없음" };
 
       // class_type + percentile 조합별 최신(id 기준) 1개만 선택
       const latestByKey = new Map<string, Row>();
@@ -972,8 +972,10 @@ export function registerIpcHandlers(
         if (!latestByKey.has(k)) latestByKey.set(k, r); // id.desc 정렬이므로 첫 번째 = 최신
       }
       const todayRows = Array.from(latestByKey.values());
-      const yestRows = (await yesterdayRes.json()) as Row[];
-      const samTimeRows = (await samTimeRes.json()) as Row[];
+      const yestRaw = yesterdayRes.ok ? (await yesterdayRes.json()) : [];
+      const yestRows: Row[] = Array.isArray(yestRaw) ? yestRaw : [];
+      const samRaw = samTimeRes.ok ? (await samTimeRes.json()) : [];
+      const samTimeRows: Row[] = Array.isArray(samRaw) ? samRaw : [];
 
       // 어제 동시간 = 현재 시각(UTC)에 가장 가까운 타임스탬프 그룹
       const nowSec = new Date().getUTCHours() * 3600 + new Date().getUTCMinutes() * 60;
@@ -1295,9 +1297,9 @@ interface SynthesizeRequest {
   supertoneStyle?: string;
   supertoneModel?: string;
   supertoneLanguage?: string;
-  supertonic3Voice?: string;
-  supertonic3Lang?: string;
-  supertonic3Steps?: number;
+  tikketonicVoice?: string;
+  tikketonicLang?: string;
+  tikketonicSteps?: number;
 }
 
 // Tikketone 로컬 엔진 연동 (localhost:18183)
@@ -1342,12 +1344,12 @@ async function synthesizeExternalTTS(req: unknown): Promise<{ audioBase64?: stri
     if (r.provider === "edge") return await synthesizeEdge(r);
     if (r.provider === "google-speech-v2") return await synthesizeGoogleSpeechV2(r);
     if (r.provider === "tikketone") return await synthesizeTikketone(r.text);
-    if (r.provider === "supertonic3") return await supertonic3.synthesize({
+    if (r.provider === "tikketonic") return await tikketonic.synthesize({
       text: r.text,
       // DB에서 직접 읽어 renderer 캐시 stale 문제 방지
-      voice: String(getSetting("ttsSupertonic3Voice") ?? r.supertonic3Voice ?? "M1"),
-      lang: String(getSetting("ttsSupertonic3Lang") ?? r.supertonic3Lang ?? "ko"),
-      steps: Number(getSetting("ttsSupertonic3Steps") ?? r.supertonic3Steps ?? 8),
+      voice: String(getSetting("ttsTikketonicVoice") ?? r.tikketonicVoice ?? "M1"),
+      lang: String(getSetting("ttsTikketonicLang") ?? r.tikketonicLang ?? "ko"),
+      steps: Number(getSetting("ttsTikketonicSteps") ?? r.tikketonicSteps ?? 8),
       speed: r.rate ?? 1.0,
     });
     return { error: "Unknown provider" };

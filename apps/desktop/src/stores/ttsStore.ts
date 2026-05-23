@@ -1,6 +1,6 @@
 import { create } from "zustand";
 
-export type TTSProvider = "webspeech" | "tiktok" | "edge" | "supertone" | "supertonic3";
+export type TTSProvider = "webspeech" | "tiktok" | "edge" | "supertone" | "tikketone" | "tikketonic";
 
 // MVP 사용자별 개별 TTS 설정
 export interface MvpUser {
@@ -19,7 +19,7 @@ export interface MvpUser {
 }
 
 export const DEFAULT_MVP_USER: Omit<MvpUser, "uniqueId"> = {
-  provider: "edge",
+  provider: "",
   voiceName: "",
   edgeVoiceName: "ko-KR-SunHiNeural",
   tiktokVoiceId: "gspeech:ko-KR:female",
@@ -51,10 +51,10 @@ export interface TTSConfig {
   supertoneStyle: string;
   supertoneModel: string;
   supertoneLanguage: string;
-  // Supertonic 3 로컬 TTS
-  supertonic3Voice: string;
-  supertonic3Lang: string;
-  supertonic3Steps: number;
+  // Tikketonic 로컬 TTS
+  tikketonicVoice: string;
+  tikketonicLang: string;
+  tikketonicSteps: number;
   // Google Speech API v2
   googleSpeechV2Key: string;
   googleSpeechV2Lang: string;
@@ -113,9 +113,9 @@ export const TTS_CONFIG_DEFAULTS: TTSConfig = {
   supertoneStyle: "",
   supertoneModel: "sona_speech_1",
   supertoneLanguage: "ko",
-  supertonic3Voice: "M1",
-  supertonic3Lang: "ko",
-  supertonic3Steps: 8,
+  tikketonicVoice: "M1",
+  tikketonicLang: "ko",
+  tikketonicSteps: 8,
   googleSpeechV2Key: "",
   googleSpeechV2Lang: "ko-KR",
   googleSpeechV2Gender: "female",

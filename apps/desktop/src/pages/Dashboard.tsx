@@ -115,25 +115,50 @@ export function Dashboard(): React.ReactElement {
   const [sessionReady, setSessionReady] = useState(false);
   const [loginBusy, setLoginBusy] = useState(false);
   const [autoConnect, setAutoConnect] = useState(false);
+  const [recentUsernames, setRecentUsernames] = useState<string[]>([]);
+  const [showDropdown, setShowDropdown] = useState(false);
   const autoConnectIntervalMs = 5000;
   const pollingRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const isConnectedRef = useRef(false);
+  const dropdownRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => { isConnectedRef.current = status === "connected"; }, [status]);
 
   useEffect(() => {
     const tikke = (window as unknown as TikkeWindow).tikke;
     void tikke?.app?.getVersion().then((v) => setAppVersion(v));
-    tikke?.settings?.get("lastConnectedUsername").then((v) => {
-      if (v && typeof v === "string" && v.trim()) setInputUsername(v);
-    }).catch(() => {});
     tikke?.settings?.get("tiktokSessionId").then((v) => {
       if (v && typeof v === "string" && v.trim()) setSessionReady(true);
     }).catch(() => {});
     tikke?.settings?.get("autoConnect").then((v) => {
       if (v === true) setAutoConnect(true);
     }).catch(() => {});
+    tikke?.settings?.get("recentUsernames").then((v) => {
+      if (typeof v === "string") {
+        try { setRecentUsernames(JSON.parse(v)); } catch {}
+      }
+    }).catch(() => {});
   }, []);
+
+  // 외부 클릭 시 드롭다운 닫기
+  useEffect(() => {
+    function onDown(e: MouseEvent) {
+      if (dropdownRef.current && !dropdownRef.current.contains(e.target as Node)) {
+        setShowDropdown(false);
+      }
+    }
+    document.addEventListener("mousedown", onDown);
+    return () => document.removeEventListener("mousedown", onDown);
+  }, []);
+
+  function addRecentUsername(u: string): void {
+    const tikke = (window as unknown as TikkeWindow).tikke;
+    setRecentUsernames((prev) => {
+      const next = [u, ...prev.filter((x) => x !== u)].slice(0, 5);
+      void tikke?.settings?.set("recentUsernames", JSON.stringify(next));
+      return next;
+    });
+  }
 
   async function handleTikTokLogin(): Promise<void> {
     const tikke = (window as unknown as TikkeWindow).tikke;
@@ -172,7 +197,9 @@ export function Dashboard(): React.ReactElement {
       setStatus("error", result.error);
       setUsername(null);
     } else {
-      void tikke.settings?.set("lastConnectedUsername", u.replace(/^@/, ""));
+      const clean = u.replace(/^@/, "");
+      void tikke.settings?.set("lastConnectedUsername", clean);
+      addRecentUsername(clean);
     }
   }
 
@@ -196,6 +223,7 @@ export function Dashboard(): React.ReactElement {
       setUsername(null);
     } else {
       void tikke.settings?.set("lastConnectedUsername", u);
+      addRecentUsername(u);
     }
   }, [inputUsername, setStatus, setUsername]);
 
@@ -298,21 +326,61 @@ export function Dashboard(): React.ReactElement {
             ⚠ @ 없이 아이디만 입력 (예: tiktoklive123) &nbsp;·&nbsp; <span style={{ color: "#94A3B8", fontWeight: 500 }}>*라이브 스타트 후에 연결*</span>
           </div>
           <div style={{ display: "flex", gap: 8 }}>
-            <input
-              type="text"
-              placeholder="username (@제외)"
-              value={inputUsername}
-              onChange={(e) => setInputUsername(e.target.value)}
-              onKeyDown={(e) => { if (e.key === "Enter") void handleConnect(); }}
-              disabled={isBusy}
-              style={{
-                flex: 1, background: "var(--surface-2)",
-                border: "1px solid var(--border)", borderRadius: 7,
-                padding: "10px 14px", color: "var(--text)",
-                fontSize: 14, outline: "none",
-                opacity: isBusy ? 0.5 : 1,
-              }}
-            />
+            <div ref={dropdownRef} style={{ flex: 1, position: "relative" }}>
+              <input
+                type="text"
+                placeholder="username (@제외)"
+                value={inputUsername}
+                onChange={(e) => setInputUsername(e.target.value)}
+                onFocus={() => { if (recentUsernames.length > 0) setShowDropdown(true); }}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") { setShowDropdown(false); void handleConnect(); }
+                  if (e.key === "Escape") setShowDropdown(false);
+                }}
+                disabled={isBusy}
+                style={{
+                  width: "100%", background: "var(--surface-2)",
+                  border: "1px solid var(--border)", borderRadius: 7,
+                  padding: "10px 14px", color: "var(--text)",
+                  fontSize: 14, outline: "none", boxSizing: "border-box",
+                  opacity: isBusy ? 0.5 : 1,
+                }}
+              />
+              {showDropdown && recentUsernames.length > 0 && (
+                <div style={{
+                  position: "absolute", top: "calc(100% + 4px)", left: 0, right: 0,
+                  background: "var(--surface)", border: "1px solid var(--border)",
+                  borderRadius: 7, overflow: "hidden", zIndex: 100,
+                  boxShadow: "0 8px 24px rgba(0,0,0,0.4)",
+                }}>
+                  <div style={{ padding: "6px 10px 4px", fontSize: 10, color: "var(--text-dim)", fontWeight: 700, letterSpacing: 0.5 }}>
+                    최근 연결
+                  </div>
+                  {recentUsernames.map((u) => (
+                    <button
+                      key={u}
+                      onMouseDown={(e) => {
+                        e.preventDefault();
+                        setInputUsername(u);
+                        setShowDropdown(false);
+                      }}
+                      style={{
+                        display: "flex", alignItems: "center", gap: 8,
+                        width: "100%", padding: "8px 12px", background: "transparent",
+                        border: "none", borderTop: "1px solid rgba(255,255,255,0.05)",
+                        color: "var(--text)", fontSize: 13, cursor: "pointer",
+                        textAlign: "left",
+                      }}
+                      onMouseEnter={(e) => { e.currentTarget.style.background = "rgba(0,242,234,0.08)"; }}
+                      onMouseLeave={(e) => { e.currentTarget.style.background = "transparent"; }}
+                    >
+                      <span style={{ color: "var(--text-muted)", fontSize: 12 }}>@</span>
+                      {u}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
             <button
               onClick={() => void handleConnect()}
               disabled={isBusy || !inputUsername.trim()}

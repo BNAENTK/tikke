@@ -58,9 +58,9 @@ const CONFIG_KEY_MAP: Record<keyof TTSConfig, string> = {
   supertoneStyle: "ttsSupertoneStyle",
   supertoneModel: "ttsSupertoneModel",
   supertoneLanguage: "ttsSupertoneLanguage",
-  supertonic3Voice: "ttsSupertonic3Voice",
-  supertonic3Lang: "ttsSupertonic3Lang",
-  supertonic3Steps: "ttsSupertonic3Steps",
+  tikketonicVoice: "ttsTikketonicVoice",
+  tikketonicLang: "ttsTikketonicLang",
+  tikketonicSteps: "ttsTikketonicSteps",
 };
 
 const TIKTOK_VOICES: { group: string; voices: { value: string; label: string }[] }[] = [
@@ -411,7 +411,7 @@ type TikkeWindowFull = {
       tiktokLogin: () => Promise<{ sessionId?: string; error?: string }>;
       supertoneLogin: () => Promise<{ token?: string; error?: string }>;
     };
-    supertonic3?: {
+    tikketonic?: {
       status: () => Promise<"stopped" | "starting" | "running" | "error">;
       checkInstalled: () => Promise<boolean>;
       install: () => Promise<{ ok: boolean; log: string }>;
@@ -423,10 +423,10 @@ type TikkeWindowFull = {
   };
 };
 
-// ── Supertonic 3 Panel ────────────────────────────────────────────────────────
+// ── Tikketonic Panel ────────────────────────────────────────────────────────
 
-const SUPERTONIC3_VOICES = ["M1","M2","M3","M4","M5","F1","F2","F3","F4","F5"];
-const SUPERTONIC3_LANGS = [
+const TIKKETONIC_VOICES = ["M1","M2","M3","M4","M5","F1","F2","F3","F4","F5"];
+const TIKKETONIC_LANGS = [
   { code: "ko", label: "한국어" }, { code: "en", label: "English" },
   { code: "ja", label: "日本語" }, { code: "zh", label: "中文" },
   { code: "es", label: "Español" }, { code: "fr", label: "Français" },
@@ -435,7 +435,7 @@ const SUPERTONIC3_LANGS = [
   { code: "na", label: "자동 감지" },
 ];
 
-interface Supertonic3PanelProps {
+interface TikketonicPanelProps {
   config: TTSConfig;
   update: <K extends keyof TTSConfig>(key: K, value: TTSConfig[K]) => Promise<void>;
   inputStyle: React.CSSProperties;
@@ -457,7 +457,7 @@ function parseProgress(log: string): number {
   return 0;
 }
 
-function Supertonic3Panel({ config, update, inputStyle }: Supertonic3PanelProps): React.ReactElement {
+function TikketonicPanel({ config, update, inputStyle }: TikketonicPanelProps): React.ReactElement {
   const [serverStatus, setServerStatus] = React.useState<"stopped"|"starting"|"running"|"error">("stopped");
   const [busy, setBusy] = React.useState(false);
   const [phase, setPhase] = React.useState<"idle"|"installing"|"starting">("idle");
@@ -468,15 +468,15 @@ function Supertonic3Panel({ config, update, inputStyle }: Supertonic3PanelProps)
   const tikke = (window as unknown as TikkeWindowFull).tikke;
 
   React.useEffect(() => {
-    void tikke?.supertonic3?.status?.().then((st) => { if (st) setServerStatus(st); });
-    const unsubLog = tikke?.supertonic3?.onInstallLog?.((line) => {
+    void tikke?.tikketonic?.status?.().then((st) => { if (st) setServerStatus(st); });
+    const unsubLog = tikke?.tikketonic?.onInstallLog?.((line) => {
       setInstallLog((prev) => {
         const next = prev + line;
         setProgress(parseProgress(next));
         return next;
       });
     });
-    const unsubStarted = tikke?.supertonic3?.onStarted?.((result) => {
+    const unsubStarted = tikke?.tikketonic?.onStarted?.((result) => {
       setPhase("idle"); setBusy(false); setProgress(0);
       if (result.ok) { setServerStatus("running"); setErrMsg(""); }
       else { setServerStatus("error"); setErrMsg(result.error ?? "시작 실패"); }
@@ -491,7 +491,7 @@ function Supertonic3Panel({ config, update, inputStyle }: Supertonic3PanelProps)
     setBusy(true); setErrMsg(""); setInstallLog(""); setServerStatus("starting");
     setPhase("installing");
     // IPC 즉시 반환 — 실제 완료는 onStarted 이벤트로 수신
-    const res = await tikke?.supertonic3?.start?.();
+    const res = await tikke?.tikketonic?.start?.();
     if (res?.status === "starting") {
       // 정상: 백그라운드 진행 중, onStarted 이벤트 대기
       setPhase("starting");
@@ -504,7 +504,7 @@ function Supertonic3Panel({ config, update, inputStyle }: Supertonic3PanelProps)
   }
 
   async function handleStop(): Promise<void> {
-    await tikke?.supertonic3?.stop?.();
+    await tikke?.tikketonic?.stop?.();
     setServerStatus("stopped"); setPhase("idle"); setInstallLog("");
   }
 
@@ -514,7 +514,7 @@ function Supertonic3Panel({ config, update, inputStyle }: Supertonic3PanelProps)
       <div style={{ padding: "10px 14px", background: "rgba(255,255,255,0.03)", border: "1px solid var(--border)", borderRadius: 8, display: "flex", flexDirection: "column", gap: 8 }}>
         <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
           <span style={{ width: 8, height: 8, borderRadius: "50%", background: statusColor, boxShadow: serverStatus === "running" ? `0 0 8px ${statusColor}` : "none", display: "inline-block", flexShrink: 0 }} />
-          <span style={{ fontSize: 12, fontWeight: 700, flex: 1 }}>Supertonic 3 — {statusLabel}</span>
+          <span style={{ fontSize: 12, fontWeight: 700, flex: 1 }}>Tikketonic — {statusLabel}</span>
           {serverStatus !== "running" ? (
             <button onClick={() => void handleStart()} disabled={busy}
               style={{ padding: "4px 12px", fontSize: 11, fontWeight: 700, borderRadius: 5, cursor: busy ? "not-allowed" : "pointer", background: "rgba(0,255,163,0.1)", border: "1px solid rgba(0,255,163,0.3)", color: "#00FFA3" }}>
@@ -554,14 +554,14 @@ function Supertonic3Panel({ config, update, inputStyle }: Supertonic3PanelProps)
       <div style={{ display: "flex", gap: 10 }}>
         <div style={{ flex: 1 }}>
           <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>내장 음성</div>
-          <select value={config.supertonic3Voice ?? "M1"} onChange={(e) => void update("supertonic3Voice" as keyof TTSConfig, e.target.value as TTSConfig[keyof TTSConfig])} style={{ ...inputStyle, width: "100%" }}>
-            {SUPERTONIC3_VOICES.map(v => <option key={v} value={v}>{v.startsWith("M") ? `🎤 ${v} (남성)` : `🎙 ${v} (여성)`}</option>)}
+          <select value={config.tikketonicVoice ?? "M1"} onChange={(e) => void update("tikketonicVoice" as keyof TTSConfig, e.target.value as TTSConfig[keyof TTSConfig])} style={{ ...inputStyle, width: "100%" }}>
+            {TIKKETONIC_VOICES.map(v => <option key={v} value={v}>{v.startsWith("M") ? `🎤 ${v} (남성)` : `🎙 ${v} (여성)`}</option>)}
           </select>
         </div>
         <div style={{ flex: 1 }}>
           <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>언어</div>
-          <select value={config.supertonic3Lang ?? "ko"} onChange={(e) => void update("supertonic3Lang" as keyof TTSConfig, e.target.value as TTSConfig[keyof TTSConfig])} style={{ ...inputStyle, width: "100%" }}>
-            {SUPERTONIC3_LANGS.map(l => <option key={l.code} value={l.code}>{l.label}</option>)}
+          <select value={config.tikketonicLang ?? "ko"} onChange={(e) => void update("tikketonicLang" as keyof TTSConfig, e.target.value as TTSConfig[keyof TTSConfig])} style={{ ...inputStyle, width: "100%" }}>
+            {TIKKETONIC_LANGS.map(l => <option key={l.code} value={l.code}>{l.label}</option>)}
           </select>
         </div>
       </div>
@@ -569,10 +569,10 @@ function Supertonic3Panel({ config, update, inputStyle }: Supertonic3PanelProps)
       {/* 품질 */}
       <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
         <span style={{ fontSize: 11, color: "var(--text-muted)", minWidth: 60 }}>품질 (steps)</span>
-        <input type="range" min={5} max={12} step={1} value={config.supertonic3Steps ?? 8}
-          onChange={(e) => void update("supertonic3Steps" as keyof TTSConfig, Number(e.target.value) as TTSConfig[keyof TTSConfig])}
+        <input type="range" min={5} max={12} step={1} value={config.tikketonicSteps ?? 8}
+          onChange={(e) => void update("tikketonicSteps" as keyof TTSConfig, Number(e.target.value) as TTSConfig[keyof TTSConfig])}
           style={{ flex: 1, accentColor: "var(--primary)" }} />
-        <span style={{ fontSize: 11, color: "var(--text-dim)", minWidth: 24 }}>{config.supertonic3Steps ?? 8}</span>
+        <span style={{ fontSize: 11, color: "var(--text-dim)", minWidth: 24 }}>{config.tikketonicSteps ?? 8}</span>
       </div>
       <div style={{ fontSize: 11, color: "var(--text-dim)" }}>5 = 빠름/저품질 · 12 = 느림/고품질 (기본 8)</div>
     </div>
@@ -1001,11 +1001,8 @@ export function TTSSettings(): React.ReactElement {
 
   async function handleSaveAll(): Promise<void> {
     setSaveStatus("saving");
-    const tikke = (window as unknown as TikkeWindow).tikke;
-    if (tikke?.settings) {
-      const entries = Object.entries(CONFIG_KEY_MAP) as [keyof TTSConfig, string][];
-      await Promise.all(entries.map(([k, dbKey]) => tikke.settings!.set(dbKey, config[k])));
-    }
+    const entries = Object.entries(CONFIG_KEY_MAP) as [keyof TTSConfig, string][];
+    await Promise.all(entries.map(([k]) => saveSetting(k, config[k])));
     setSaveStatus("saved");
     setTimeout(() => setSaveStatus("idle"), 2000);
   }
@@ -1114,7 +1111,7 @@ export function TTSSettings(): React.ReactElement {
             value={config.provider}
             onChange={(e) => {
               const v = e.target.value as TTSProvider;
-              if ((v === "supertone" || v === "supertonic3") && !hasLockAccess) {
+              if ((v === "supertone" || v === "tikketonic") && !hasLockAccess) {
                 alert("🔒 VIP/관리자 전용 기능입니다.");
                 return;
               }
@@ -1126,7 +1123,7 @@ export function TTSSettings(): React.ReactElement {
             <option value="tiktok">🎵 TikTok TTS (틱톡 + Edge Neural 음성)</option>
             <option value="supertone" disabled={!hasLockAccess}>🎙 감정 표현 AI 음성 🔒{!hasLockAccess ? " (VIP 전용)" : ""}</option>
             <option value="tikketone">🔮 Tikketone 🔒 (로컬 보이스 클로닝)</option>
-            <option value="supertonic3" disabled={!hasLockAccess}>⚡ Supertonic 3 🔒{!hasLockAccess ? " (VIP 전용)" : " (로컬 온디바이스 · 31개 언어)"}</option>
+            <option value="tikketonic" disabled={!hasLockAccess}>⚡ Tikketonic 🔒{!hasLockAccess ? " (VIP 전용)" : " (로컬 온디바이스 · 31개 언어)"}</option>
           </select>
         </div>
 
@@ -1163,8 +1160,8 @@ export function TTSSettings(): React.ReactElement {
           <SupertonePanel config={config} update={update} inputStyle={inputStyle} externalVoices={supertoneVoices} />
         )}
 
-        {config.provider === "supertonic3" && (
-          <Supertonic3Panel config={config} update={update} inputStyle={inputStyle} />
+        {config.provider === "tikketonic" && (
+          <TikketonicPanel config={config} update={update} inputStyle={inputStyle} />
         )}
 
       </div>
@@ -1315,7 +1312,7 @@ export function TTSSettings(): React.ReactElement {
                         <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>음성 엔진</div>
                         <select value={mvpUser.provider} onChange={(e) => {
                           const v = e.target.value as TTSProvider | "";
-                          if ((v === "supertone" || v === "supertonic3") && !hasLockAccess) { alert("🔒 VIP/관리자 전용 기능입니다."); return; }
+                          if ((v === "supertone" || v === "tikketonic") && !hasLockAccess) { alert("🔒 VIP/관리자 전용 기능입니다."); return; }
                           updateMvpUser(mvpUser.uniqueId, { provider: v });
                         }} style={{ ...inputStyle, width: "100%" }}>
                           <option value="">기본 엔진 사용</option>
@@ -1323,7 +1320,7 @@ export function TTSSettings(): React.ReactElement {
                           <option value="tiktok">🎵 TikTok TTS (틱톡 + Edge Neural 음성)</option>
                           <option value="supertone" disabled={!hasLockAccess}>🎙 감정 표현 AI 음성 🔒{!hasLockAccess ? " (VIP 전용)" : ""}</option>
                           <option value="tikketone">🔮 Tikketone 🔒 (로컬 보이스 클로닝)</option>
-                          <option value="supertonic3" disabled={!hasLockAccess}>⚡ Supertonic 3 🔒{!hasLockAccess ? " (VIP 전용)" : ""}</option>
+                          <option value="tikketonic" disabled={!hasLockAccess}>⚡ Tikketonic 🔒{!hasLockAccess ? " (VIP 전용)" : ""}</option>
                         </select>
                       </div>
 
@@ -1480,9 +1477,9 @@ export function TTSSettings(): React.ReactElement {
         )}
       </div>
 
-      <Toggle label="일반 시청자 (Normal)" value={config.allowNormal} onChange={(v) => void update("allowNormal", v)} description="팔로우/구독 없는 일반 시청자" />
+      <Toggle label="모든 시청자 (All Users)" value={config.allowNormal} onChange={(v) => void update("allowNormal", v)} description="체크 시 모든 시청자에게 TTS 허용" />
       <Toggle label="팔로워 (Followers)" value={config.allowFollowers} onChange={(v) => void update("allowFollowers", v)} />
-      <Toggle label="구독자 (Subscribers)" value={config.allowSubscribers} onChange={(v) => void update("allowSubscribers", v)} />
+      <Toggle label="슈퍼팬 / 구독자 (Super Fans / Subscribers)" value={config.allowSubscribers} onChange={(v) => void update("allowSubscribers", v)} />
       <Toggle label="모더레이터 (Moderators)" value={config.allowModerators} onChange={(v) => void update("allowModerators", v)} />
       <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
         <Toggle label="팀 멤버 (Team Members)" value={config.allowTeamMembers} onChange={(v) => void update("allowTeamMembers", v)} />

@@ -484,10 +484,35 @@
       const coinsEl = document.querySelector('.top-gift-coins');
       const inner   = document.getElementById('topGiftInner');
 
-      // ── 색상 → 그라데이션 CSS 변수 ─────────────────────────
-      if (s.titleColor)    root.style.setProperty('--topgift-primary',   s.titleColor);
-      if (s.usernameColor) root.style.setProperty('--topgift-secondary', s.usernameColor);
-      if (s.counterColor)  root.style.setProperty('--topgift-accent',    s.counterColor);
+      // ── 색상 → CSS 변수 + 인라인 background 직접 세팅 ─────
+      const primary   = s.titleColor    || getComputedStyle(root).getPropertyValue('--topgift-primary').trim()   || '#55c7ff';
+      const secondary = s.usernameColor || getComputedStyle(root).getPropertyValue('--topgift-secondary').trim() || '#8b6cff';
+      const accent    = s.counterColor  || getComputedStyle(root).getPropertyValue('--topgift-accent').trim()    || '#ff5cf4';
+      root.style.setProperty('--topgift-primary',   primary);
+      root.style.setProperty('--topgift-secondary', secondary);
+      root.style.setProperty('--topgift-accent',    accent);
+      // CSS animation 중에도 gradient 즉시 반영 (background-clip:text + CSS var 캐싱 우회)
+      if (titleEl) {
+        titleEl.style.background = `linear-gradient(180deg, #ffffff 0%, ${primary} 50%, #cceeFF 100%)`;
+        titleEl.style.webkitBackgroundClip = 'text';
+        titleEl.style.backgroundClip = 'text';
+        titleEl.style.webkitTextFillColor = 'transparent';
+        titleEl.style.filter = `drop-shadow(0 0 12px ${primary}) drop-shadow(0 0 30px ${primary}) drop-shadow(0 0 60px ${secondary})`;
+      }
+      if (nameEl) {
+        nameEl.style.background = `linear-gradient(180deg, #ffffff 0%, #ddbcff 50%, ${secondary} 100%)`;
+        nameEl.style.webkitBackgroundClip = 'text';
+        nameEl.style.backgroundClip = 'text';
+        nameEl.style.webkitTextFillColor = 'transparent';
+        nameEl.style.filter = `drop-shadow(0 0 12px ${secondary}) drop-shadow(0 0 30px ${secondary}) drop-shadow(0 0 60px ${accent})`;
+      }
+      if (coinsEl) {
+        coinsEl.style.background = `linear-gradient(180deg, #ffffff 0%, #ffccff 50%, ${accent} 100%)`;
+        coinsEl.style.webkitBackgroundClip = 'text';
+        coinsEl.style.backgroundClip = 'text';
+        coinsEl.style.webkitTextFillColor = 'transparent';
+        coinsEl.style.filter = `drop-shadow(0 0 12px ${accent}) drop-shadow(0 0 30px ${accent}) drop-shadow(0 0 60px ${accent})`;
+      }
 
       // ── 폰트 ────────────────────────────────────────────────
       if (s.fontFamily && s.fontFamily !== _prevFont) {
@@ -551,14 +576,23 @@
             spin:   [{transform:`scale(${SC(1)}) rotate(0)`},{transform:`scale(${SC(1)}) rotate(360deg)`}],
             pulse:  [{transform:`scale(${SC(1)})`},{transform:`scale(${SC(1.12)})`,offset:0.5},{transform:`scale(${SC(1)})`}],
             shake:  [{transform:`scale(${SC(1)}) translateX(0)`},{transform:`scale(${SC(1)}) translateX(-8px)`,offset:0.25},{transform:`scale(${SC(1)}) translateX(8px)`,offset:0.75},{transform:`scale(${SC(1)}) translateX(0)`}],
-            zoom:   [{transform:`scale(${SC(0.7)})`,opacity:0.4},{transform:`scale(${SC(1)})`,opacity:1}],
+            zoom:   [{transform:`scale(${SC(1)})`},{transform:`scale(${SC(1.14)})`,offset:0.5},{transform:`scale(${SC(1)})`}],
             flip3d: [{transform:`scale(${SC(1)}) rotateY(0)`},{transform:`scale(${SC(1)}) rotateY(360deg)`}],
             glitch: [{transform:`scale(${SC(1)}) translate(0,0)`},{transform:`scale(${SC(1)}) translate(-3px,2px)`,offset:0.2},{transform:`scale(${SC(1)}) translate(3px,-2px)`,offset:0.4},{transform:`scale(${SC(1)}) translate(-2px,-3px)`,offset:0.6},{transform:`scale(${SC(1)}) translate(2px,3px)`,offset:0.8},{transform:`scale(${SC(1)}) translate(0,0)`}],
           };
-          const DUR = { bounce:600, spin:700, pulse:600, shake:500, zoom:600, flip3d:700, glitch:500 };
+          const ANIM_OPTS = {
+            bounce: { direction: 'normal' },
+            spin:   { direction: 'normal' },
+            pulse:  { direction: 'normal' },
+            shake:  { direction: 'normal' },
+            zoom:   { direction: 'normal' },
+            flip3d: { direction: 'normal' },
+            glitch: { direction: 'normal' },
+          };
+          const DUR = { bounce:600, spin:700, pulse:600, shake:500, zoom:1200, flip3d:700, glitch:500 };
           inner.getAnimations().forEach(a => a.cancel());
           if (kind && kind !== 'none' && ANIM_KFS[kind]) {
-            inner.animate(ANIM_KFS[kind], { duration: Math.round(DUR[kind] / speed), iterations: Infinity, easing: 'ease-in-out' });
+            inner.animate(ANIM_KFS[kind], { duration: Math.round(DUR[kind] / speed), iterations: Infinity, easing: 'ease-in-out', ...(ANIM_OPTS[kind] || {}) });
           } else {
             inner.style.transform = '';
           }

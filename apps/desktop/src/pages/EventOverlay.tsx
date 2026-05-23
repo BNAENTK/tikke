@@ -233,7 +233,16 @@ export function EventOverlay(): React.ReactElement {
     const tikke = (window as unknown as TikkeWindow).tikke;
     tikke?.cloudOverlay?.getUrls().then(setCloudUrls).catch(() => {});
     tikke?.overlay?.getStatus().then((s) => setHttpPort(s.httpPort ?? 18181)).catch(() => {});
-    tikke?.settings?.getAll().then(setConfig).catch(() => {});
+    tikke?.settings?.getAll().then((cfg) => {
+      setConfig(cfg);
+      // 저장된 variant 선택 복원
+      try {
+        const saved = cfg.overlaySelectedVariants;
+        if (saved && typeof saved === "string") {
+          setSelectedVariants(JSON.parse(saved));
+        }
+      } catch {}
+    }).catch(() => {});
   }, []);
 
   const saveSetting = useCallback(async (key: string, value: unknown) => {
@@ -836,7 +845,11 @@ export function EventOverlay(): React.ReactElement {
                         {card.variants.map(v => {
                           const isActive = (selectedVariants[card.id] ?? card.variants![0].id) === v.id;
                           return (
-                            <button key={v.id} onClick={() => setSelectedVariants(prev => ({ ...prev, [card.id]: v.id }))}
+                            <button key={v.id} onClick={() => {
+                              const next = { ...selectedVariants, [card.id]: v.id };
+                              setSelectedVariants(next);
+                              void saveSetting("overlaySelectedVariants", JSON.stringify(next));
+                            }}
                               style={{ padding: "3px 10px", fontSize: 11, fontWeight: 700, borderRadius: 5, cursor: "pointer",
                                 background: isActive ? "rgba(0,242,234,0.15)" : "transparent",
                                 border: `1px solid ${isActive ? "rgba(0,242,234,0.4)" : "rgba(255,255,255,0.1)"}`,

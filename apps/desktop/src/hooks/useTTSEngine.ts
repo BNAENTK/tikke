@@ -30,9 +30,9 @@ type TikkeWindow = {
         supertoneStyle?: string;
         supertoneModel?: string;
         supertoneLanguage?: string;
-        supertonic3Voice?: string;
-        supertonic3Lang?: string;
-        supertonic3Steps?: number;
+        tikketonicVoice?: string;
+        tikketonicLang?: string;
+        tikketonicSteps?: number;
       }) => Promise<{ audioBase64?: string; audioUrl?: string; useWebSpeech?: boolean; wsVoiceName?: string; rateApplied?: boolean; error?: string }>;
     };
   };
@@ -89,15 +89,16 @@ function isUserAllowed(event: TikkeEvent, config: TTSConfig): boolean {
   const topGifterRank = Number(raw?.["topGifterRank"] ?? 0);
   const badgeLevel = Number(raw?.["badgeLevel"] ?? raw?.["teamMemberLevel"] ?? 0);
 
+  // All Users — 누구든 허용 (TikFinity "All Users"와 동일 로직)
+  if (config.allowNormal) return true;
+
   const isFollower = followRole >= 1;
-  const isNormal = !isFollower && !isModerator && !isSubscriber;
 
   if (config.allowModerators && isModerator) return true;
   if (config.allowSubscribers && isSubscriber) return true;
   if (config.allowFollowers && isFollower) return true;
   if (config.allowTeamMembers && badgeLevel >= config.teamMembersMinLevel) return true;
   if (config.allowTopGifters && topGifterRank > 0 && topGifterRank <= config.topGiftersTopN) return true;
-  if (config.allowNormal && isNormal) return true;
 
   return false;
 }
@@ -431,15 +432,19 @@ export function useTTSEngine(): void {
         supertoneStyle: String(all["ttsSupertoneStyle"] ?? ""),
         supertoneModel: String(all["ttsSupertoneModel"] ?? "sona_speech_1"),
         supertoneLanguage: String(all["ttsSupertoneLanguage"] ?? "ko"),
-        supertonic3Voice: String(all["ttsSupertonic3Voice"] ?? "M1"),
-        supertonic3Lang: String(all["ttsSupertonic3Lang"] ?? "ko"),
-        supertonic3Steps: Number(all["ttsSupertonic3Steps"] ?? 8),
+        tikketonicVoice: String(all["ttsTikketonicVoice"] ?? "M1"),
+        tikketonicLang: String(all["ttsTikketonicLang"] ?? "ko"),
+        tikketonicSteps: Number(all["ttsTikketonicSteps"] ?? 8),
         mvpUsers: (() => {
-          try { return JSON.parse(String(all["ttsMvpUsers"] ?? "[]")) as import("../stores/ttsStore").MvpUser[]; }
+          const v = all["ttsMvpUsers"];
+          if (Array.isArray(v)) return v as import("../stores/ttsStore").MvpUser[];
+          try { return JSON.parse(String(v ?? "[]")) as import("../stores/ttsStore").MvpUser[]; }
           catch { return []; }
         })(),
         blockedUsers: (() => {
-          try { return JSON.parse(String(all["ttsBlockedUsers"] ?? "[]")) as string[]; }
+          const v = all["ttsBlockedUsers"];
+          if (Array.isArray(v)) return v as string[];
+          try { return JSON.parse(String(v ?? "[]")) as string[]; }
           catch { return []; }
         })(),
     });
@@ -578,9 +583,9 @@ async function speakExternal(
     supertoneStyle: cfg.supertoneStyle,
     supertoneModel: cfg.supertoneModel,
     supertoneLanguage: cfg.supertoneLanguage,
-    supertonic3Voice: cfg.supertonic3Voice,
-    supertonic3Lang: cfg.supertonic3Lang,
-    supertonic3Steps: cfg.supertonic3Steps,
+    tikketonicVoice: cfg.tikketonicVoice,
+    tikketonicLang: cfg.tikketonicLang,
+    tikketonicSteps: cfg.tikketonicSteps,
   }));
 
   // useWebSpeech: google_female 또는 webspeech:* — Web Speech API로 재생

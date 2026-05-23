@@ -20,7 +20,7 @@ export interface AppSettings {
 
   // TTS
   ttsEnabled: boolean;
-  ttsProvider: "webspeech" | "google" | "elevenlabs" | "naver" | "tiktok" | "edge" | "supertone" | "tikketone" | "supertonic3";
+  ttsProvider: "webspeech" | "google" | "elevenlabs" | "naver" | "tiktok" | "edge" | "supertone" | "tikketone" | "tikketonic";
   ttsVoiceName: string;
   ttsRate: number;
   ttsPitch: number;
@@ -70,10 +70,10 @@ export interface AppSettings {
   ttsGoogleSpeechV2Pitch: number;
   // 이모지 필터
   ttsFilterEmoji: boolean;
-  // Supertonic 3
-  ttsSupertonic3Voice: string;
-  ttsSupertonic3Lang: string;
-  ttsSupertonic3Steps: number;
+  // Tikketonic
+  ttsTikketonicVoice: string;
+  ttsTikketonicLang: string;
+  ttsTikketonicSteps: number;
 
   // Translation overlay
   translationProvider: "google" | "libre" | "papago";
@@ -127,8 +127,12 @@ export interface AppSettings {
 
   // Connection
   lastConnectedUsername: string;
+  recentUsernames: string; // JSON 배열
   autoConnect: boolean;
   autoConnectIntervalMs: number; // 폴링 간격 (ms), 기본 30000
+
+  // Overlay UI 상태
+  overlaySelectedVariants: string; // JSON 객체 {cardId: variantId}
 
   // STT (Speech-to-Text)
   speechGoogleApiKey: string;
@@ -189,9 +193,9 @@ const DEFAULTS: AppSettings = {
   overlayPort: 18181,
   wsPort: 18182,
   soundEnabled: true,
-  soundSimultaneous: true,
-  soundMaxQueue: 5,
-  soundEmoteDedupeMs: 100,
+  soundSimultaneous: false,
+  soundMaxQueue: 1000,
+  soundEmoteDedupeMs: 0,
 
   telegramEnabled: false,
   telegramBotToken: "",
@@ -201,7 +205,7 @@ const DEFAULTS: AppSettings = {
   telegramOnSubscribe: true,
   telegramGiftMinDiamonds: 0,
 
-  ttsEnabled: true,
+  ttsEnabled: false,
   ttsProvider: "tiktok",
   ttsVoiceName: "",
   ttsRate: 1.0,
@@ -217,15 +221,15 @@ const DEFAULTS: AppSettings = {
   ttsNaverSpeaker: "nara",
   ttsTiktokSessionId: "",
   ttsTiktokVoiceId: "kr_002",
-  ttsReadUsername: true,
+  ttsReadUsername: false,
   ttsEventChat: true,
   ttsEventGift: true,
-  ttsEventFollow: true,
+  ttsEventFollow: false,
   ttsEventMember: false,
   ttsEventShare: false,
-  ttsEventSubscribe: true,
+  ttsEventSubscribe: false,
   ttsGiftMinDiamonds: 0,
-  ttsMaxTextLength: 100,
+  ttsMaxTextLength: 50,
   ttsProfanityFilter: false,
   ttsAllowNormal: false,
   ttsAllowFollowers: false,
@@ -250,9 +254,9 @@ const DEFAULTS: AppSettings = {
   ttsGoogleSpeechV2Speed: 0.50,
   ttsGoogleSpeechV2Pitch: 0.50,
   ttsFilterEmoji: false,
-  ttsSupertonic3Voice: "M1",
-  ttsSupertonic3Lang: "ko",
-  ttsSupertonic3Steps: 8,
+  ttsTikketonicVoice: "M1",
+  ttsTikketonicLang: "ko",
+  ttsTikketonicSteps: 8,
 
   translationProvider: "google",
   translationShowOriginal: true,
@@ -340,8 +344,10 @@ const DEFAULTS: AppSettings = {
   dbMeterAlarmSoundId: "default",
 
   lastConnectedUsername: "",
+  recentUsernames: "[]",
   autoConnect: false,
   autoConnectIntervalMs: 30000,
+  overlaySelectedVariants: "{}",
   slotMachineTitle: "",
   slotMachineItems: "😈 벌칙 1 (30)\n🔥 벌칙 2 (25)\n💀 벌칙 3 (20)\n🍀 행운 (15)\n✨ 면제 (10)",
   slotMachineSpinMs: 2400,

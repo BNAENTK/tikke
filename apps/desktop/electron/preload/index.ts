@@ -279,32 +279,32 @@ contextBridge.exposeInMainWorld("tikke", {
       supertoneStyle?: string;
       supertoneModel?: string;
       supertoneLanguage?: string;
-      supertonic3Voice?: string;
-      supertonic3Lang?: string;
-      supertonic3Steps?: number;
+      tikketonicVoice?: string;
+      tikketonicLang?: string;
+      tikketonicSteps?: number;
     }): Promise<{ audioBase64?: string; audioUrl?: string; useWebSpeech?: boolean; wsVoiceName?: string; rateApplied?: boolean; error?: string }> =>
       ipcRenderer.invoke("tikke:tts:synthesize", req),
   },
-  supertonic3: {
+  tikketonic: {
     status: (): Promise<"stopped" | "starting" | "running" | "error"> =>
-      ipcRenderer.invoke("tikke:supertonic3:status"),
+      ipcRenderer.invoke("tikke:tikketonic:status"),
     checkInstalled: (): Promise<boolean> =>
-      ipcRenderer.invoke("tikke:supertonic3:checkInstalled"),
+      ipcRenderer.invoke("tikke:tikketonic:checkInstalled"),
     install: (): Promise<{ ok: boolean; log: string }> =>
-      ipcRenderer.invoke("tikke:supertonic3:install"),
+      ipcRenderer.invoke("tikke:tikketonic:install"),
     start: (): Promise<{ ok: boolean; status?: string; error?: string }> =>
-      ipcRenderer.invoke("tikke:supertonic3:start"),
+      ipcRenderer.invoke("tikke:tikketonic:start"),
     stop: (): Promise<{ ok: boolean }> =>
-      ipcRenderer.invoke("tikke:supertonic3:stop"),
+      ipcRenderer.invoke("tikke:tikketonic:stop"),
     onInstallLog: (cb: (line: string) => void): (() => void) => {
       const handler = (_: Electron.IpcRendererEvent, line: string) => cb(line);
-      ipcRenderer.on("tikke:supertonic3:installLog", handler);
-      return () => ipcRenderer.removeListener("tikke:supertonic3:installLog", handler);
+      ipcRenderer.on("tikke:tikketonic:installLog", handler);
+      return () => ipcRenderer.removeListener("tikke:tikketonic:installLog", handler);
     },
     onStarted: (cb: (result: { ok: boolean; error?: string }) => void): (() => void) => {
       const handler = (_: Electron.IpcRendererEvent, result: { ok: boolean; error?: string }) => cb(result);
-      ipcRenderer.on("tikke:supertonic3:started", handler);
-      return () => ipcRenderer.removeListener("tikke:supertonic3:started", handler);
+      ipcRenderer.on("tikke:tikketonic:started", handler);
+      return () => ipcRenderer.removeListener("tikke:tikketonic:started", handler);
     },
   },
   cloudOverlay: {
