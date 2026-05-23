@@ -1,9 +1,46 @@
 import { WebcastPushConnection } from "tiktok-live-connector";
+import { app } from "electron";
+import * as fs from "fs";
+import * as path from "path";
 import type { TikkeEvent } from "@tikke/shared";
 import { normalizeEvent } from "./tiklive-normalizer";
 import { collectUser, resetSession } from "./league-collector";
 import { startSession, endSession, recordGift, recordLike, recordViewers } from "./session-tracker";
 import { collectRankSnapshot } from "./rank-collector";
+
+// ── 정적 선물 카탈로그 (gifts.json) — 라이브 fetch 실패/누락 보완 ───────────────
+
+let _staticGiftCatalog: Record<number, string> | null = null;
+
+function loadStaticGiftCatalog(): Record<number, string> {
+  if (_staticGiftCatalog) return _staticGiftCatalog;
+  const candidates = [
+    path.join(app.getAppPath(), "public", "overlays", "gifts.json"),
+    path.join(app.getAppPath(), "..", "public", "overlays", "gifts.json"),
+    path.join(process.resourcesPath ?? "", "overlays", "gifts.json"),
+  ];
+  for (const p of candidates) {
+    try {
+      if (!fs.existsSync(p)) continue;
+      const raw = fs.readFileSync(p, "utf-8");
+      const list = JSON.parse(raw) as { i?: number; img?: string }[];
+      const map: Record<number, string> = {};
+      for (const g of list) {
+        if (typeof g.i === "number" && typeof g.img === "string" && g.img) {
+          map[g.i] = g.img;
+        }
+      }
+      _staticGiftCatalog = map;
+      console.log(`[tiklive] gifts.json 로드: ${Object.keys(map).length}개 (${p})`);
+      return map;
+    } catch (e) {
+      console.warn(`[tiklive] gifts.json 로드 실패 [${p}]:`, e);
+    }
+  }
+  console.warn("[tiklive] gifts.json 없음 — 정적 카탈로그 fallback 비활성");
+  _staticGiftCatalog = {};
+  return _staticGiftCatalog;
+}
 
 function mapTikLiveError(msg: string): string {
   if (msg.includes("Missing cursor")) return "현재 라이브 중인 방송이 없습니다. 라이브 중인 아이디를 입력하세요.";
@@ -42,7 +79,7 @@ class TikLiveService {
   private giftImagesHandlers: GiftImagesHandler[] = [];
   private currentStatus: TikLiveStatus = "idle";
   private connectedUsername: string | null = null;
-  private giftImageCache: Record<number, string> = {};
+  private giftImageCache: Record<number, string> = loadStaticGiftCatalog();
   private lastRoomId: string | null = null;
   private lastAnchorId: string | null = null;
   // tt-target-idc: alisg(아시아/중국 기본), useast1a(미국), useast2a(미국2)

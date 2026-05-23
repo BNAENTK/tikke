@@ -25,6 +25,7 @@ interface DonorEntry {
 interface TopDonorState {
   day: string;            // YYYY-MM-DD (local timezone)
   entries: Record<string, DonorEntry>;
+  aliases?: Record<string, string>; // 어떤 ID(userId/uniqueId)든 canonical entry id로 매핑
 }
 
 interface TopDonorPayload {
@@ -52,13 +53,27 @@ function todayKey(): string {
 }
 
 function emptyState(): TopDonorState {
-  return { day: todayKey(), entries: {} };
+  return { day: todayKey(), entries: {}, aliases: {} };
+}
+
+/**
+ * userId/uniqueId/oldId 중 가장 안정적인 식별자 결정.
+ * TikDo 패턴: userId(internal, 불변) > uniqueId(username, 변경 가능) > oldId 폴백.
+ */
+function pickCanonicalId(userId?: string, uniqueId?: string, oldId?: string): string {
+  // userId가 숫자 문자열이면 internal id — 가장 안정적
+  if (userId && /^\d+$/.test(userId)) return `u:${userId}`;
+  // uniqueId 있으면 lowercase (case-insensitive 매칭)
+  if (uniqueId) return `n:${uniqueId.toLowerCase()}`;
+  if (userId) return `u:${userId}`;
+  return oldId ? oldId.toLowerCase() : "unknown";
 }
 
 class TopDonorService {
   private state: TopDonorState = emptyState();
   private currentTopId: string | null = null;
   private persistTimer: NodeJS.Timeout | null = null;
+  private lastBroadcastPayload: string = ""; // payload hash — 동일 broadcast 중복 방지
 
   start(): void {
     this.loadFromDb();
@@ -78,7 +93,40 @@ class TopDonorService {
         this.persist();
         return;
       }
-      this.state = parsed;
+      // ID 정규화 + 중복 entry 마이그레이션 + alias 맵 빌드
+      const merged: Record<string, DonorEntry> = {};
+      const aliases: Record<string, string> = { ...(parsed.aliases ?? {}) };
+      for (const [oldId, entry] of Object.entries(parsed.entries ?? {})) {
+        const canon = pickCanonicalId(entry.userId, entry.uniqueId, oldId);
+        // 둘 중 하나가 이미 다른 canonical에 매핑돼 있으면 그쪽으로 통합
+        const existingCanon =
+          (entry.userId && aliases[`u:${entry.userId}`]) ||
+          (entry.uniqueId && aliases[`n:${entry.uniqueId.toLowerCase()}`]) ||
+          canon;
+        if (entry.userId) aliases[`u:${entry.userId}`] = existingCanon;
+        if (entry.uniqueId) aliases[`n:${entry.uniqueId.toLowerCase()}`] = existingCanon;
+
+        const a = merged[existingCanon];
+        if (!a) {
+          merged[existingCanon] = entry;
+        } else {
+          const aMaxBigger = (a.maxSingleCoins ?? 0) >= (entry.maxSingleCoins ?? 0);
+          merged[existingCanon] = {
+            ...(aMaxBigger ? a : entry),
+            totalCoins: (a.totalCoins ?? 0) + (entry.totalCoins ?? 0),
+            maxSingleCoins: Math.max(a.maxSingleCoins ?? 0, entry.maxSingleCoins ?? 0),
+            giftFreq: { ...a.giftFreq, ...entry.giftFreq },
+            lastUpdatedAt: Math.max(a.lastUpdatedAt ?? 0, entry.lastUpdatedAt ?? 0),
+          };
+        }
+      }
+      const beforeCount = Object.keys(parsed.entries ?? {}).length;
+      const afterCount = Object.keys(merged).length;
+      if (beforeCount !== afterCount) {
+        console.log(`[top-donor] entry 마이그레이션: ${beforeCount}개 → ${afterCount}개 (중복 merge)`);
+      }
+      this.state = { day: parsed.day, entries: merged, aliases };
+      this.persist();
       this.recomputeTop(true);
     } catch (err) {
       console.error("[top-donor] load error:", err);
@@ -118,8 +166,21 @@ class TopDonorService {
 
     const user = event.user;
     if (!user) return;
-    const id = user.userId || user.uniqueId || "unknown";
-    if (!id || id === "unknown") return;
+    // canonical ID 결정 — userId(internal, 불변) 우선
+    const canonId = pickCanonicalId(user.userId, user.uniqueId);
+    if (canonId === "unknown") return;
+
+    // alias 등록 — userId/uniqueId 둘 다 canonical에 매핑 (다음 이벤트에서 한쪽만 와도 같은 entry)
+    if (!this.state.aliases) this.state.aliases = {};
+    const aliases = this.state.aliases;
+    // 둘 중 하나가 이미 등록되어 있으면 기존 canonical 사용 (entry 갈라짐 방지)
+    const existingCanon =
+      (user.userId && aliases[`u:${user.userId}`]) ||
+      (user.uniqueId && aliases[`n:${user.uniqueId.toLowerCase()}`]) ||
+      canonId;
+    if (user.userId) aliases[`u:${user.userId}`] = existingCanon;
+    if (user.uniqueId) aliases[`n:${user.uniqueId.toLowerCase()}`] = existingCanon;
+    const id = existingCanon;
 
     const diamonds = gift.diamondCount ?? 0;
     const repeat = gift.repeatCount ?? 1;
@@ -146,7 +207,10 @@ class TopDonorService {
           totalCoins: existing.totalCoins + diamonds,
           maxSingleCoins: isNewMax ? diamonds : existing.maxSingleCoins,
           maxSingleGiftName: isNewMax ? (gift.giftName || existing.maxSingleGiftName) : existing.maxSingleGiftName,
-          maxSingleGiftPictureUrl: isNewMax ? (gift.giftPictureUrl || existing.maxSingleGiftPictureUrl) : existing.maxSingleGiftPictureUrl,
+          // isNewMax 시 새 picture 우선. 그 외에도 existing이 빈 채면 새 picture로 채움 (옛 데이터 보강)
+          maxSingleGiftPictureUrl: isNewMax
+            ? (gift.giftPictureUrl || existing.maxSingleGiftPictureUrl)
+            : (existing.maxSingleGiftPictureUrl || gift.giftPictureUrl || ""),
           topFreqGiftName: topFreqEntry.name,
           topFreqGiftPictureUrl: topFreqEntry.pictureUrl,
           giftFreq: newFreq,
@@ -193,7 +257,16 @@ class TopDonorService {
 
     let top = entries[0];
     for (const e of entries) {
-      if ((e.maxSingleCoins ?? 0) > (top.maxSingleCoins ?? 0)) top = e;
+      const eMax = e.maxSingleCoins ?? 0;
+      const tMax = top.maxSingleCoins ?? 0;
+      if (eMax > tMax) {
+        top = e;
+      } else if (eMax === tMax) {
+        // tie-breaker — totalCoins 더 많은 쪽, 그것도 같으면 더 먼저 등록된 쪽 (lastUpdatedAt 오래된)
+        // 결정적 정렬 → entry 순서/객체 업데이트와 무관하게 top 안정
+        if ((e.totalCoins ?? 0) > (top.totalCoins ?? 0)) top = e;
+        else if ((e.totalCoins ?? 0) === (top.totalCoins ?? 0) && (e.lastUpdatedAt ?? 0) < (top.lastUpdatedAt ?? 0)) top = e;
+      }
     }
 
     const topId = top.userId;
@@ -209,7 +282,7 @@ class TopDonorService {
       uniqueId: top.uniqueId,
       profilePictureUrl: top.profilePictureUrl,
       totalCoins: top.totalCoins,
-      maxGiftCoins: top.maxSingleCoins ?? 0,  // 단일 선물 최대 다이아만 (누적 합계 fallback 제거)
+      maxGiftCoins: top.maxSingleCoins ?? 0,
       maxGiftName: top.maxSingleGiftName,
       maxGiftPictureUrl: top.maxSingleGiftPictureUrl,
       topFreqGiftName: top.topFreqGiftName,
@@ -217,6 +290,12 @@ class TopDonorService {
       lastGiftName: top.lastGiftName,
       lastGiftPictureUrl: top.lastGiftPictureUrl,
     };
+
+    // 동일 payload 중복 broadcast 방지 — oscillation/깜빡임 차단
+    const hash = JSON.stringify(payload);
+    if (hash === this.lastBroadcastPayload) return;
+    this.lastBroadcastPayload = hash;
+
     for (const overlay of ["top-donor-a", "top-donor-b", "top-gift", "top-gift-card"] as const) {
       const msg = { type: overlay, action: "update" as const, data: payload };
       overlayServer.broadcast(msg as Parameters<typeof overlayServer.broadcast>[0]);
@@ -225,6 +304,7 @@ class TopDonorService {
   }
 
   private broadcastReset(): void {
+    this.lastBroadcastPayload = ""; // reset 후 첫 update는 반드시 broadcast
     for (const overlay of ["top-donor-a", "top-donor-b", "top-gift", "top-gift-card"] as const) {
       const msg = { type: overlay, action: "reset" as const };
       overlayServer.broadcast(msg as Parameters<typeof overlayServer.broadcast>[0]);
