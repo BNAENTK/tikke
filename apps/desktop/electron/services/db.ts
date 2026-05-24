@@ -2,6 +2,7 @@ import { app } from "electron";
 import { join } from "path";
 import { readFileSync, writeFileSync, existsSync } from "fs";
 import initSqlJs, { type Database } from "sql.js";
+import { DEFAULT_APP_SETTINGS } from "./default-settings";
 
 export interface EventLogRow {
   id: string;
@@ -149,6 +150,7 @@ class SqlJsDbService implements DbService {
     this.db = db;
     this.dbPath = dbPath;
     this.db.run(MIGRATION_SQL);
+    this.seedDefaults();
     this.flushTimer = setInterval(() => {
       if (this.dirty) this.persist();
     }, 10_000);
@@ -332,6 +334,26 @@ class SqlJsDbService implements DbService {
   }
 
   // ── Internal ───────────────────────────────────────────────────────────────
+
+  // 신규 사용자 — 미존재 키만 default 값으로 seed. 기존 키는 변경 X.
+  private seedDefaults(): void {
+    try {
+      const now = Date.now();
+      const stmt = this.db.prepare(
+        "INSERT OR IGNORE INTO app_settings (key, value, updated_at) VALUES (?, ?, ?)",
+      );
+      let inserted = 0;
+      for (const [k, v] of Object.entries(DEFAULT_APP_SETTINGS)) {
+        stmt.run([k, v, now]);
+        inserted++;
+      }
+      stmt.free();
+      this.dirty = true;
+      console.log(`[db] seeded ${inserted} default settings (existing keys preserved)`);
+    } catch (err) {
+      console.warn("[db] seedDefaults failed:", err);
+    }
+  }
 
   persistNow(): void { this.persist(); }
 
