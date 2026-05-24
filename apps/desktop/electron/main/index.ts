@@ -41,6 +41,14 @@ const EDGE_TTS_WORKER_HTML =
   '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; connect-src wss://speech.platform.bing.com; script-src \'unsafe-inline\'">' +
   '</head><body></body></html>';
 
+// 글로벌 크래시 가드 — 미처리 예외/거부 시 앱 종료 방지
+process.on("uncaughtException", (err) => {
+  try { console.error("[uncaughtException]", err); } catch {}
+});
+process.on("unhandledRejection", (reason) => {
+  try { console.error("[unhandledRejection]", reason); } catch {}
+});
+
 const gotLock = app.requestSingleInstanceLock();
 if (!gotLock) app.quit();
 

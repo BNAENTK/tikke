@@ -151,6 +151,16 @@ export async function startServer(
   await killPortProcess(PORT);
   await new Promise((r) => setTimeout(r, 500));
 
+  // Python 사전 검사 — 없으면 즉시 중단 (auto-install 비활성화 시 더 안전)
+  const pyCheck = await findPython();
+  const pyOk = await new Promise<boolean>((resolve) => {
+    execFile(pyCheck, ["--version"], (err) => resolve(!err));
+  });
+  if (!pyOk) {
+    _status = "stopped";
+    return { ok: false, error: "Python 미설치. python.org에서 Python 3.10+ 설치 후 재시도." };
+  }
+
   // 미설치 시 자동 설치
   const installed = await checkInstalled();
   if (!installed) {
@@ -168,16 +178,25 @@ export async function startServer(
   const exePath = await findSupertonicExe();
   const py = await findPython();
 
-  if (exePath) {
-    serverProcess = spawn(exePath, ["serve", "--host", HOST, "--port", String(PORT)], {
-      shell: false, detached: false,
-    });
-  } else {
-    // 폴백: supertonic 패키지 내부 serve 진입점 직접 호출
-    serverProcess = spawn(py, [
-      "-c",
-      `from supertonic.cli import serve; serve(host="${HOST}", port=${PORT})`,
-    ], { shell: false, detached: false });
+  try {
+    if (exePath) {
+      serverProcess = spawn(exePath, ["serve", "--host", HOST, "--port", String(PORT)], {
+        shell: false, detached: false,
+      });
+    } else {
+      // 폴백: supertonic 패키지 내부 serve 진입점 직접 호출
+      serverProcess = spawn(py, [
+        "-c",
+        `from supertonic.cli import serve; serve(host="${HOST}", port=${PORT})`,
+      ], { shell: false, detached: false });
+    }
+  } catch (spawnErr) {
+    _status = "stopped";
+    return { ok: false, error: `프로세스 실행 실패: ${String(spawnErr)}` };
+  }
+  if (!serverProcess) {
+    _status = "stopped";
+    return { ok: false, error: "프로세스 생성 실패" };
   }
 
   return new Promise((resolve) => {

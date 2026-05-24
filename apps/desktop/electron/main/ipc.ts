@@ -849,22 +849,36 @@ export function registerIpcHandlers(
   // ── Tikketonic 로컬 TTS ─────────────────────────────────────────────────
   ipcMain.handle("tikke:tikketonic:status", () => tikketonic.getStatus());
   ipcMain.handle("tikke:tikketonic:checkInstalled", () => tikketonic.checkInstalled());
+  // 스로틀된 로그 송신기 — 100ms 윈도우, 8KB 최대 버퍼
+  function createThrottledLog(win: BrowserWindow | null): (line: string) => void {
+    let buf = "";
+    let timer: NodeJS.Timeout | null = null;
+    const flush = (): void => {
+      if (!buf) return;
+      const payload = buf;
+      buf = "";
+      try { if (win && !win.isDestroyed()) win.webContents.send("tikke:tikketonic:installLog", payload); } catch {}
+    };
+    return (line: string): void => {
+      buf += line;
+      if (buf.length > 8 * 1024) buf = buf.slice(-8 * 1024);
+      if (!timer) {
+        timer = setTimeout(() => { timer = null; flush(); }, 100);
+      }
+    };
+  }
+
   ipcMain.handle("tikke:tikketonic:install", (e: IpcMainInvokeEvent) => {
     const win = BrowserWindow.fromWebContents(e.sender);
-    const safeLog = (line: string) => {
-      try { if (win && !win.isDestroyed()) win.webContents.send("tikke:tikketonic:installLog", line); } catch {}
-    };
+    const safeLog = createThrottledLog(win);
     return tikketonic.installSupertonic(safeLog);
   });
   ipcMain.handle("tikke:tikketonic:start", (e: IpcMainInvokeEvent) => {
     const win = BrowserWindow.fromWebContents(e.sender);
-    const safeLog = (line: string) => {
-      try { if (win && !win.isDestroyed()) win.webContents.send("tikke:tikketonic:installLog", line); } catch {}
-    };
-    const safePush = (result: { ok: boolean; error?: string }) => {
+    const safeLog = createThrottledLog(win);
+    const safePush = (result: { ok: boolean; error?: string }): void => {
       try { if (win && !win.isDestroyed()) win.webContents.send("tikke:tikketonic:started", result); } catch {}
     };
-    // 즉시 반환 — 완료 시 push 이벤트로 통보 (IPC 블로킹 방지 → 메인 프로세스 크래시 방지)
     void tikketonic.startServer(safeLog)
       .then((r) => safePush(r))
       .catch((e2: unknown) => safePush({ ok: false, error: String(e2) }));
