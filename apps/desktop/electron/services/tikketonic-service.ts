@@ -85,23 +85,34 @@ export async function installSupertonic(
   _installing = true;
   _installLog = "";
   const py = await findPython();
+  onLog?.("supertonic 설치 시작 (수 분 소요)...\n");
   return new Promise((resolve) => {
-    // Windows 대괄호 이스케이프 문제 → python -m pip 사용, 패키지명 따옴표 불필요
-    const p = spawn(py, ["-m", "pip", "install", "supertonic[serve]", "--progress-bar", "off"], {
-      shell: false,
+    let p: ChildProcess;
+    try {
+      // stdio:'ignore' — 파이프 부담 완전 제거 (이전: stdout/stderr 폭주 → Electron 메인 크래시)
+      // 진행 정보는 보여줄 수 없지만 안정성 우선
+      p = spawn(py, ["-m", "pip", "install", "supertonic[serve]", "--quiet", "--progress-bar", "off"], {
+        shell: false, stdio: "ignore",
+      });
+    } catch (spawnErr) {
+      _installing = false;
+      resolve({ ok: false, log: `spawn 실패: ${String(spawnErr)}` });
+      return;
+    }
+    // 진행 표시용 살아있음 신호 (10초마다)
+    const heartbeat = setInterval(() => onLog?.(`설치 진행 중... (${Math.floor(Date.now()/1000)%60}s)\n`), 10_000);
+    p.on("close", (code) => {
+      clearInterval(heartbeat);
+      _installing = false;
+      const ok = code === 0;
+      onLog?.(ok ? "설치 완료.\n" : `설치 실패 (exit ${code}). python -m pip install supertonic[serve] 수동 실행 권장.\n`);
+      resolve({ ok, log: ok ? "ok" : `pip exit ${code}` });
     });
-    let log = "";
-    const append = (d: Buffer) => {
-      const line = d.toString();
-      log += line;
-      if (log.length > INSTALL_LOG_CAP * 4) log = log.slice(-INSTALL_LOG_CAP * 4);
-      appendInstallLog(line);
-      onLog?.(line);
-    };
-    p.stdout?.on("data", append);
-    p.stderr?.on("data", append);
-    p.on("close", (code) => { _installing = false; resolve({ ok: code === 0, log }); });
-    p.on("error", (e) => { _installing = false; resolve({ ok: false, log: e.message }); });
+    p.on("error", (e) => {
+      clearInterval(heartbeat);
+      _installing = false;
+      resolve({ ok: false, log: e.message });
+    });
   });
 }
 
@@ -179,16 +190,17 @@ export async function startServer(
   const py = await findPython();
 
   try {
+    // stdio:'ignore' — Electron 메인 크래시 차단 (이전: ONNX 다운로드 stderr 폭주 → 튕김)
+    // 상태는 BASE_URL fetch 폴링으로 확인
     if (exePath) {
       serverProcess = spawn(exePath, ["serve", "--host", HOST, "--port", String(PORT)], {
-        shell: false, detached: false,
+        shell: false, detached: false, stdio: "ignore",
       });
     } else {
-      // 폴백: supertonic 패키지 내부 serve 진입점 직접 호출
       serverProcess = spawn(py, [
         "-c",
         `from supertonic.cli import serve; serve(host="${HOST}", port=${PORT})`,
-      ], { shell: false, detached: false });
+      ], { shell: false, detached: false, stdio: "ignore" });
     }
   } catch (spawnErr) {
     _status = "stopped";
@@ -198,24 +210,16 @@ export async function startServer(
     _status = "stopped";
     return { ok: false, error: "프로세스 생성 실패" };
   }
+  onLog?.("supertonic 서버 시작 중. 첫 실행 시 ONNX 모델 ~400MB 다운로드 (5~15분).\n");
 
   return new Promise((resolve) => {
     let started = false;
-    let stderr = "";
-
-    serverProcess!.stderr?.on("data", (d: Buffer) => {
-      const line = d.toString();
-      stderr += line;
-      onLog?.(line);
-    });
-    serverProcess!.stdout?.on("data", (d: Buffer) => {
-      onLog?.(d.toString());
-    });
 
     const checkReady = async () => {
-      // 첫 실행 시 모델 다운로드 가능 → 최대 10분 대기
-      for (let i = 0; i < 600; i++) {
+      // 첫 실행 시 모델 ~400MB 다운로드 → 최대 15분 대기
+      for (let i = 0; i < 900; i++) {
         await new Promise((r) => setTimeout(r, 1000));
+        if (i > 0 && i % 15 === 0) onLog?.(`대기 중... ${i}s (모델 다운/로딩)\n`);
         try {
           const res = await fetch(`${BASE_URL}/v1/styles`, { signal: AbortSignal.timeout(2000) });
           if (res.ok) {
@@ -228,7 +232,7 @@ export async function startServer(
       if (!started) {
         started = true;
         _status = "error";
-        resolve({ ok: false, error: "서버 시작 타임아웃 (10분)" });
+        resolve({ ok: false, error: "서버 시작 타임아웃 (15분)" });
       }
     };
 
@@ -237,24 +241,14 @@ export async function startServer(
       if (!started) { started = true; resolve({ ok: false, error: e.message }); }
     });
 
-    serverProcess!.on("close", async (code) => {
+    serverProcess!.on("close", (code) => {
       serverProcess = null;
 
-      // 포트 충돌 감지 → 자동으로 포트 킬 후 재시도
-      if (!started && stderr.includes("10048")) {
-        onLog?.("포트 충돌 감지 → 자동 재시작 중...\n");
-        await killPortProcess(PORT);
-        await new Promise((r) => setTimeout(r, 800));
-        _status = "stopped";
-        started = true;
-        resolve(await startServer(onLog));
-        return;
-      }
-
-      // 정상 종료 후 재기동 (running 상태 중 예기치 않게 종료된 경우)
+      // 정상 동작 중 예기치 않게 종료된 경우 — 재기동 한도 내에서만 시도
       if (_status === "running") {
         _status = "stopped";
         if (canAutoRestart()) {
+          onLog?.(`서버 종료됨 (code ${code}) → 재기동 중...\n`);
           setTimeout(() => void startServer(onLog), 2000);
         } else {
           _status = "error";
@@ -266,7 +260,7 @@ export async function startServer(
       _status = "stopped";
       if (!started) {
         started = true;
-        resolve({ ok: false, error: `프로세스 종료 (code ${code})` });
+        resolve({ ok: false, error: `프로세스 종료 (code ${code}). 포트 7788 점유 가능성 — netstat -ano | findstr 7788 확인` });
       }
     });
 
