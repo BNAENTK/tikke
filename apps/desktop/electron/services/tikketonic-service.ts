@@ -164,21 +164,48 @@ async function isPortAlreadyRunning(): Promise<boolean> {
   } catch { return false; }
 }
 
-// 포트 점유 프로세스 강제 종료 (Windows: netstat + taskkill)
+// 포트 점유 프로세스 강제 종료 — shell pipe 제거 (exec → execFile, JS에서 grep)
+// 이전: exec("netstat | findstr") shell pipe → 일부 환경에서 Electron 메인 크래시
 function killPortProcess(port: number): Promise<void> {
   return new Promise((resolve) => {
-    if (process.platform === "win32") {
-      exec(`netstat -ano | findstr :${port}`, (_err, stdout) => {
-        const pids = [...new Set(
-          stdout.split("\n")
-            .map((l) => l.trim().split(/\s+/).pop() ?? "")
-            .filter((p) => /^\d+$/.test(p) && p !== "0"),
-        )];
-        if (pids.length === 0) { resolve(); return; }
-        exec(`taskkill /F /PID ${pids.join(" /PID ")}`, () => resolve());
-      });
-    } else {
-      exec(`lsof -ti :${port} | xargs kill -9`, () => resolve());
+    let done = false;
+    const finish = (): void => { if (!done) { done = true; resolve(); } };
+    // 5초 안전 타임아웃
+    const timer = setTimeout(finish, 5000);
+    try {
+      if (process.platform === "win32") {
+        execFile("netstat", ["-ano"], { maxBuffer: 4 * 1024 * 1024 }, (err, stdout) => {
+          clearTimeout(timer);
+          try {
+            if (err || !stdout) { finish(); return; }
+            const needle = `:${port}`;
+            const pids = [...new Set(
+              stdout.split("\n")
+                .filter((l) => l.includes(needle))
+                .map((l) => l.trim().split(/\s+/).pop() ?? "")
+                .filter((p) => /^\d+$/.test(p) && p !== "0" && Number(p) !== process.pid),
+            )];
+            if (pids.length === 0) { finish(); return; }
+            const killArgs = ["/F"];
+            for (const pid of pids) { killArgs.push("/PID", pid); }
+            execFile("taskkill", killArgs, () => finish());
+          } catch { finish(); }
+        });
+      } else {
+        execFile("lsof", ["-ti", `:${port}`], (err, stdout) => {
+          clearTimeout(timer);
+          try {
+            if (err || !stdout) { finish(); return; }
+            const pids = stdout.split("\n").map((s) => s.trim()).filter(Boolean);
+            if (pids.length === 0) { finish(); return; }
+            execFile("kill", ["-9", ...pids], () => finish());
+          } catch { finish(); }
+        });
+      }
+    } catch (e) {
+      clearTimeout(timer);
+      flog(`killPortProcess sync throw: ${String(e)}`);
+      finish();
     }
   });
 }
