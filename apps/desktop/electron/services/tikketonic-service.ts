@@ -57,9 +57,9 @@ export function isInstalling(): boolean { return _installing; }
 // python 실행 파일 탐색 (python3 → python 순)
 function findPython(): Promise<string> {
   return new Promise((resolve) => {
-    execFile("python3", ["--version"], (err) => {
+    execFile("python3", ["--version"], { windowsHide: true }, (err) => {
       if (!err) { resolve("python3"); return; }
-      execFile("python", ["--version"], (err2) => {
+      execFile("python", ["--version"], { windowsHide: true }, (err2) => {
         resolve(err2 ? "python" : "python");
       });
     });
@@ -87,7 +87,7 @@ if not p:
             break
 print(p or '')
 `.trim();
-    execFile(py, ["-c", script], (err, stdout) => {
+    execFile(py, ["-c", script], { windowsHide: true }, (err, stdout) => {
       if (err) { resolve(null); return; }
       const p = stdout.trim();
       resolve(p || null);
@@ -98,7 +98,7 @@ print(p or '')
 export async function checkInstalled(): Promise<boolean> {
   const py = await findPython();
   return new Promise((resolve) => {
-    execFile(py, ["-c", "import supertonic"], (err) => resolve(!err));
+    execFile(py, ["-c", "import supertonic"], { windowsHide: true }, (err) => resolve(!err));
   });
 }
 
@@ -124,7 +124,7 @@ export async function installSupertonic(
     try {
       // stdout/stderr 커널이 파일에 직접 기록 → Node 버퍼 부담 0 + 로그 캡처
       p = spawn(py, ["-m", "pip", "install", "supertonic[serve]", "--quiet", "--progress-bar", "off"], {
-        shell: false,
+        shell: false, windowsHide: true,
         stdio: ["ignore", logFd ?? "ignore", logFd ?? "ignore"],
       });
       flog(`pip spawn ok (pid=${p.pid})`);
@@ -174,7 +174,7 @@ function killPortProcess(port: number): Promise<void> {
     const timer = setTimeout(finish, 5000);
     try {
       if (process.platform === "win32") {
-        execFile("netstat", ["-ano"], { maxBuffer: 4 * 1024 * 1024 }, (err, stdout) => {
+        execFile("netstat", ["-ano"], { maxBuffer: 4 * 1024 * 1024, windowsHide: true }, (err, stdout) => {
           clearTimeout(timer);
           try {
             if (err || !stdout) { finish(); return; }
@@ -188,7 +188,7 @@ function killPortProcess(port: number): Promise<void> {
             if (pids.length === 0) { finish(); return; }
             const killArgs = ["/F"];
             for (const pid of pids) { killArgs.push("/PID", pid); }
-            execFile("taskkill", killArgs, () => finish());
+            execFile("taskkill", killArgs, { windowsHide: true }, () => finish());
           } catch { finish(); }
         });
       } else {
@@ -239,7 +239,7 @@ export async function startServer(
   const pyCheck = await findPython();
   flog(`[6✓] findPython → ${pyCheck}`);
   const pyOk = await new Promise<boolean>((resolve) => {
-    execFile(pyCheck, ["--version"], (err) => resolve(!err));
+    execFile(pyCheck, ["--version"], { windowsHide: true }, (err) => resolve(!err));
   });
   flog(`[7] Python --version OK=${pyOk}`);
   if (!pyOk) {
@@ -274,7 +274,7 @@ export async function startServer(
     // stdout/stderr 커널이 파일에 직접 → Node 버퍼 부담 0 + 크래시 원인 로그 캡처
     if (exePath) {
       serverProcess = spawn(exePath, ["serve", "--host", HOST, "--port", String(PORT)], {
-        shell: false, detached: false,
+        shell: false, detached: false, windowsHide: true,
         stdio: ["ignore", serveLogFd ?? "ignore", serveLogFd ?? "ignore"],
       });
     } else {
@@ -282,7 +282,7 @@ export async function startServer(
         "-c",
         `from supertonic.cli import serve; serve(host="${HOST}", port=${PORT})`,
       ], {
-        shell: false, detached: false,
+        shell: false, detached: false, windowsHide: true,
         stdio: ["ignore", serveLogFd ?? "ignore", serveLogFd ?? "ignore"],
       });
     }
