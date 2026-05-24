@@ -12,7 +12,6 @@ import { handleSounds } from "./routes/sounds";
 import { handleVip } from "./routes/vip";
 import { runRankCron, updateActiveRoom } from "./lib/rank-cron";
 import { handleVoices } from "./routes/voices";
-import { handleTikketoneProxy } from "./routes/tikketone-proxy";
 import type { Env } from "./lib/auth";
 
 export { OverlayRoom } from "./durable/OverlayRoom";
@@ -32,11 +31,6 @@ export default {
     const path = url.pathname;
 
     try {
-      // Tikketone (Supertone Voice Builder 리브랜딩 프록시)
-      if (path === "/tikketone" || path.startsWith("/tikketone/")) {
-        return handleTikketoneProxy(request, env);
-      }
-
       if (path === "/health") return handleHealth(request, env);
       if (path === "/download") return handleDownload();
       if (path === "/league/cutoffs") return handleLeagueCutoffs();
