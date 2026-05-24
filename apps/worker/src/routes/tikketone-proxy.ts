@@ -9,6 +9,53 @@ const ROOT_PATH = "/voice-builder";
 const BRAND_NAME = "Tikketone";
 const BRAND_LOGO_URL = "https://tikke.kr/brand/tikketone-logo.svg";
 
+// 클라이언트 사이드 브랜드 패치: DOM 텍스트/로고 교체 (하이드레이션 안전)
+// Tikketone 디자인 토큰: cyan #00E5FF, violet #7C3AED, pink #FF2D87
+const BRAND_PATCH_SCRIPT = `<script>(function(){
+  // Tikketone 색상 변수 강제 주입
+  var style = document.createElement('style');
+  style.textContent = ':root{--tikketone-cyan:#00E5FF;--tikketone-violet:#7C3AED;--tikketone-pink:#FF2D87;}';
+  document.head.appendChild(style);
+
+  function patchText(){
+    var walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, null);
+    var nodes = [];
+    var n;
+    while ((n = walker.nextNode())) {
+      if (n.parentElement && (n.parentElement.tagName === 'SCRIPT' || n.parentElement.tagName === 'STYLE')) continue;
+      if (n.nodeValue && n.nodeValue.indexOf('Supertone') !== -1) nodes.push(n);
+    }
+    nodes.forEach(function(node){ node.nodeValue = node.nodeValue.replace(/Supertone/g, 'Tikketone'); });
+
+    // alt/title/placeholder/aria-label 속성 치환
+    var attrs = ['alt','title','placeholder','aria-label'];
+    document.querySelectorAll('[alt],[title],[placeholder],[aria-label]').forEach(function(el){
+      attrs.forEach(function(a){
+        var v = el.getAttribute(a);
+        if (v && v.indexOf('Supertone') !== -1) el.setAttribute(a, v.replace(/Supertone/g, 'Tikketone'));
+      });
+    });
+  }
+
+  function runPatch(){
+    try { patchText(); } catch(e){ console.error('[tikketone] patch error', e); }
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', runPatch);
+  } else {
+    runPatch();
+  }
+
+  // Next.js 클라이언트 사이드 라우팅/하이드레이션 대비 MutationObserver
+  var debounce = null;
+  var observer = new MutationObserver(function(){
+    if (debounce) clearTimeout(debounce);
+    debounce = setTimeout(runPatch, 50);
+  });
+  observer.observe(document.documentElement, { childList: true, subtree: true, characterData: true });
+})();</script>`;
+
 // 외부 도메인(직접 노출 OK)
 const PASSTHROUGH_HOSTS = new Set([
   "supertone.ai",
@@ -96,7 +143,7 @@ export async function handleTikketoneProxy(request: Request, _env: Env): Promise
       .on('link[rel*="icon"]', { element(el) { el.setAttribute("href", BRAND_LOGO_URL); } })
       // 절대경로 자산 → /tikketone 프리픽스 부여
       .on("link[href], script[src], img[src], source[src], iframe[src], a[href], form[action]", {
-        element: (el) => {
+        element(el) {
           for (const attr of ["href", "src", "action"]) {
             const v = el.getAttribute(attr);
             if (!v) continue;
@@ -105,12 +152,11 @@ export async function handleTikketoneProxy(request: Request, _env: Env): Promise
           }
         },
       })
-      // 브랜드 문자열 교체
-      .on("*", {
-        text: (chunk) => {
-          if (chunk.text.includes("Supertone")) {
-            chunk.replace(chunk.text.replace(/Supertone/g, BRAND_NAME), { html: false });
-          }
+      // <head>에 클라이언트 사이드 브랜드 패치 스크립트 주입
+      // (Next.js 하이드레이션 JSON/스크립트는 절대 건드리지 않음. DOM 텍스트만 교체)
+      .on("head", {
+        element(el) {
+          el.append(BRAND_PATCH_SCRIPT, { html: true });
         },
       });
 
