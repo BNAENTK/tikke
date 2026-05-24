@@ -6,7 +6,10 @@ compatibility_flags = ["nodejs_compat"]
 
 # Custom domain routing
 routes = [
-  { pattern = "api.tikke.kr/*", zone_name = "tikke.kr" }
+  { pattern = "api.tikke.kr/*", zone_name = "tikke.kr" },
+  # Tikketone 리브랜딩 프록시 (Supertone Voice Builder)
+  { pattern = "tikke.kr/tikketone", zone_name = "tikke.kr" },
+  { pattern = "tikke.kr/tikketone/*", zone_name = "tikke.kr" }
 ]
 
 # Static overlay HTML assets
