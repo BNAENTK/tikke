@@ -527,6 +527,10 @@ export function GiftSoundTab(): React.ReactElement {
         </span>
         <div style={{ display: "flex", gap: 6, flexShrink: 0 }}>
           <button
+            onClick={() => void (window as unknown as { tikke?: { openExternal?: (url: string) => Promise<void> } }).tikke?.openExternal?.("https://tikke.kr/guide/gift-sound.html")}
+            style={{ padding: "6px 12px", fontSize: 12, fontWeight: 700, borderRadius: 6, cursor: "pointer", background: "rgba(255,255,255,0.05)", border: "1px solid var(--border)", color: "var(--text-muted)" }}
+          >📖 가이드</button>
+          <button
             onClick={() => void handleAddFiles()}
             style={{ padding: "6px 12px", background: "var(--primary)", border: "none", borderRadius: 6, color: "#000", cursor: "pointer", fontSize: 12, fontWeight: 700 }}
           >+ 파일 추가</button>
@@ -1056,6 +1060,10 @@ function MenuBoardTab(): React.ReactElement {
             border: `1px solid ${importStatus === "ok" ? "rgba(52,211,153,0.4)" : importStatus === "err" ? "rgba(255,0,80,0.3)" : "rgba(167,139,250,0.3)"}`,
             color: importStatus === "ok" ? "#34D399" : importStatus === "err" ? "var(--secondary)" : "#A78BFA",
           }}>{importStatus === "ok" ? "✓ 불러옴" : importStatus === "err" ? "✕ 오류" : "⬆ 불러오기"}</button>
+          <button
+            onClick={() => void (window as unknown as { tikke?: { openExternal?: (url: string) => Promise<void> } }).tikke?.openExternal?.("https://tikke.kr/guide/menu-board.html")}
+            style={{ padding: "5px 10px", fontSize: 11, fontWeight: 700, borderRadius: 5, cursor: "pointer", background: "rgba(255,255,255,0.05)", border: "1px solid var(--border)", color: "var(--text-muted)" }}
+          >📖 가이드</button>
           {/* 자동 동기화 상태 */}
           <div style={{ marginLeft: "auto", display: "flex", alignItems: "center", gap: 5 }}>
             <div style={{

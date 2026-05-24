@@ -229,21 +229,27 @@ export function TranslationOverlay(): React.ReactElement {
             음성 인식은 TikTok 내장 Web Speech API를 사용합니다 (API 키 불필요).
           </p>
         </div>
-        <button
-          onClick={() => void handleSaveAll()}
-          disabled={saveStatus === "saving"}
-          style={{
-            padding: "7px 16px", flexShrink: 0,
-            background: saveStatus === "saved" ? "rgba(52,211,153,0.12)" : "rgba(0,242,234,0.1)",
-            border: `1px solid ${saveStatus === "saved" ? "rgba(52,211,153,0.4)" : "rgba(0,242,234,0.3)"}`,
-            borderRadius: 6,
-            color: saveStatus === "saved" ? "#34D399" : "var(--primary)",
-            cursor: saveStatus === "saving" ? "not-allowed" : "pointer",
-            fontSize: 12, fontWeight: 700,
-          }}
-        >
-          {saveStatus === "saving" ? "저장 중..." : saveStatus === "saved" ? "✓ 저장됨" : "설정 저장"}
-        </button>
+        <div style={{ display: "flex", gap: 6, flexShrink: 0 }}>
+          <button
+            onClick={() => void (window as unknown as { tikke?: { openExternal?: (url: string) => Promise<void> } }).tikke?.openExternal?.("https://tikke.kr/guide/translation.html")}
+            style={{ padding: "7px 12px", fontSize: 12, fontWeight: 700, borderRadius: 6, cursor: "pointer", background: "rgba(255,255,255,0.05)", border: "1px solid var(--border)", color: "var(--text-muted)" }}
+          >📖 가이드</button>
+          <button
+            onClick={() => void handleSaveAll()}
+            disabled={saveStatus === "saving"}
+            style={{
+              padding: "7px 16px",
+              background: saveStatus === "saved" ? "rgba(52,211,153,0.12)" : "rgba(0,242,234,0.1)",
+              border: `1px solid ${saveStatus === "saved" ? "rgba(52,211,153,0.4)" : "rgba(0,242,234,0.3)"}`,
+              borderRadius: 6,
+              color: saveStatus === "saved" ? "#34D399" : "var(--primary)",
+              cursor: saveStatus === "saving" ? "not-allowed" : "pointer",
+              fontSize: 12, fontWeight: 700,
+            }}
+          >
+            {saveStatus === "saving" ? "저장 중..." : saveStatus === "saved" ? "✓ 저장됨" : "설정 저장"}
+          </button>
+        </div>
       </div>
 
       <div style={{ display: "flex", gap: 16, flexWrap: "wrap" }}>
