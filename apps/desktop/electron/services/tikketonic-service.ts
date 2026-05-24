@@ -10,6 +10,22 @@ let _status: "stopped" | "starting" | "running" | "error" = "stopped";
 // 설치 진행 중 로그 스트림 (IPC push용)
 let _installLog = "";
 let _installing = false;
+const INSTALL_LOG_CAP = 4 * 1024;
+// 1분 윈도우 내 자동 재기동 카운터 (무한 루프 방지)
+const RESTART_WINDOW_MS = 60_000;
+const RESTART_LIMIT = 3;
+const _restartTimestamps: number[] = [];
+function canAutoRestart(): boolean {
+  const now = Date.now();
+  while (_restartTimestamps.length && now - _restartTimestamps[0] > RESTART_WINDOW_MS) _restartTimestamps.shift();
+  if (_restartTimestamps.length >= RESTART_LIMIT) return false;
+  _restartTimestamps.push(now);
+  return true;
+}
+function appendInstallLog(line: string): void {
+  _installLog += line;
+  if (_installLog.length > INSTALL_LOG_CAP) _installLog = _installLog.slice(-INSTALL_LOG_CAP);
+}
 
 export function getStatus(): "stopped" | "starting" | "running" | "error" { return _status; }
 export function getInstallLog(): string { return _installLog; }
@@ -78,7 +94,8 @@ export async function installSupertonic(
     const append = (d: Buffer) => {
       const line = d.toString();
       log += line;
-      _installLog += line;
+      if (log.length > INSTALL_LOG_CAP * 4) log = log.slice(-INSTALL_LOG_CAP * 4);
+      appendInstallLog(line);
       onLog?.(line);
     };
     p.stdout?.on("data", append);
@@ -120,6 +137,9 @@ export async function startServer(
 ): Promise<{ ok: boolean; error?: string }> {
   if (_status === "running") return { ok: true };
   if (_status === "starting") return { ok: false, error: "이미 시작 중" };
+
+  // 새 사이클 시작 시 로그/재기동 카운터 리셋
+  _installLog = "";
 
   // 포트 이미 점유 중인 경우
   if (await isPortAlreadyRunning()) {
@@ -215,7 +235,12 @@ export async function startServer(
       // 정상 종료 후 재기동 (running 상태 중 예기치 않게 종료된 경우)
       if (_status === "running") {
         _status = "stopped";
-        setTimeout(() => void startServer(onLog), 2000);
+        if (canAutoRestart()) {
+          setTimeout(() => void startServer(onLog), 2000);
+        } else {
+          _status = "error";
+          onLog?.("자동 재기동 한도 초과 (1분 내 3회). 중단.\n");
+        }
         return;
       }
 

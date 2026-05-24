@@ -1106,9 +1106,11 @@ interface TikketonicPanelProps {
   inputStyle: React.CSSProperties;
 }
 
+const LOG_TAIL_BYTES = 8 * 1024;
+const PARSE_TAIL_BYTES = 1024;
 function parseProgress(log: string): number {
-  // tqdm 형식에서 퍼센트 추출: "N%" 또는 "N/M"
-  const lines = log.split("\n");
+  const tail = log.length > PARSE_TAIL_BYTES ? log.slice(-PARSE_TAIL_BYTES) : log;
+  const lines = tail.split("\n");
   for (let i = lines.length - 1; i >= 0; i--) {
     const line = lines[i];
     const pctMatch = line.match(/(\d+)%/);
@@ -1136,7 +1138,8 @@ function TikketonicPanel({ config, update, inputStyle }: TikketonicPanelProps): 
     void tikke?.tikketonic?.status?.().then((st) => { if (st) setServerStatus(st); });
     const unsubLog = tikke?.tikketonic?.onInstallLog?.((line) => {
       setInstallLog((prev) => {
-        const next = prev + line;
+        let next = prev + line;
+        if (next.length > LOG_TAIL_BYTES) next = next.slice(-LOG_TAIL_BYTES);
         setProgress(parseProgress(next));
         return next;
       });
