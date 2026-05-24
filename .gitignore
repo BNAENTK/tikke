@@ -9,3 +9,6 @@ out
 *.log
 release
 tikke.zip
+
+# wrangler cache
+.wrangler/
