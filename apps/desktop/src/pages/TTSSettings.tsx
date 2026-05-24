@@ -2002,7 +2002,7 @@ export function TTSSettings(): React.ReactElement {
             value={config.provider}
             onChange={(e) => {
               const v = e.target.value as TTSProvider;
-              if ((v === "supertone" || v === "tikketonic") && !hasLockAccess) {
+              if (v === "supertone" && !hasLockAccess) {
                 alert("🔒 VIP/관리자 전용 기능입니다.");
                 return;
               }
@@ -2015,7 +2015,7 @@ export function TTSSettings(): React.ReactElement {
             <option value="supertone" disabled={!hasLockAccess}>🎙 감정 표현 AI 음성 🔒{!hasLockAccess ? " (VIP 전용)" : ""}</option>
             <option value="supertone-clone" disabled={!hasLockAccess}>🎭 감정 표현 AI 음성 (클로닝) 🔒{!hasLockAccess ? " (VIP 전용)" : ""}</option>
             <option value="tikketone">🔮 Tikketone 🔒 (로컬 보이스 클로닝)</option>
-            <option value="tikketonic" disabled={!hasLockAccess}>⚡ Tikketonic 🔒{!hasLockAccess ? " (VIP 전용)" : " (로컬 온디바이스 · 31개 언어)"}</option>
+            <option value="tikketonic">⚡ Tikketonic (로컬 온디바이스 · 31개 언어)</option>
             <option value="qwen3-tts">🧠 Qwen3-TTS 🔒 (로컬 GPU · 9개 스피커)</option>
           </select>
         </div>
@@ -2218,7 +2218,7 @@ export function TTSSettings(): React.ReactElement {
                         <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>음성 엔진</div>
                         <select value={mvpUser.provider} onChange={(e) => {
                           const v = e.target.value as TTSProvider | "";
-                          if ((v === "supertone" || v === "tikketonic") && !hasLockAccess) { alert("🔒 VIP/관리자 전용 기능입니다."); return; }
+                          if (v === "supertone" && !hasLockAccess) { alert("🔒 VIP/관리자 전용 기능입니다."); return; }
                           updateMvpUser(mvpUser.uniqueId, { provider: v });
                         }} style={{ ...inputStyle, width: "100%" }}>
                           <option value="">기본 엔진 사용</option>
@@ -2227,7 +2227,7 @@ export function TTSSettings(): React.ReactElement {
                           <option value="supertone" disabled={!hasLockAccess}>🎙 감정 표현 AI 음성 🔒{!hasLockAccess ? " (VIP 전용)" : ""}</option>
                           <option value="supertone-clone" disabled={!hasLockAccess}>🎭 감정 표현 AI 음성 (클로닝) 🔒{!hasLockAccess ? " (VIP 전용)" : ""}</option>
                           <option value="tikketone">🔮 Tikketone 🔒 (로컬 보이스 클로닝)</option>
-                          <option value="tikketonic" disabled={!hasLockAccess}>⚡ Tikketonic 🔒{!hasLockAccess ? " (VIP 전용)" : ""}</option>
+                          <option value="tikketonic">⚡ Tikketonic</option>
                           <option value="qwen3-tts">🧠 Qwen3-TTS 🔒 (로컬 GPU)</option>
                         </select>
                       </div>
