@@ -885,6 +885,11 @@ export function registerIpcHandlers(
     return { ok: true, status: "starting" };
   });
   ipcMain.handle("tikke:tikketonic:stop", () => { tikketonic.stopServer(); return { ok: true }; });
+  ipcMain.handle("tikke:tikketonic:openLog", () => {
+    const p = tikketonic.getLogFilePath();
+    if (!p) return { ok: false };
+    try { void shell.showItemInFolder(p); return { ok: true, path: p }; } catch (e) { return { ok: false, error: String(e) }; }
+  });
 
   ipcMain.handle("tikke:tts:supertoneLogin", async (e: IpcMainInvokeEvent) => {
     return openSupertoneLoginWindow(BrowserWindow.fromWebContents(e.sender));

@@ -1183,6 +1183,11 @@ function TikketonicPanel({ config, update, inputStyle }: TikketonicPanelProps): 
         <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
           <span style={{ width: 8, height: 8, borderRadius: "50%", background: statusColor, boxShadow: serverStatus === "running" ? `0 0 8px ${statusColor}` : "none", display: "inline-block", flexShrink: 0 }} />
           <span style={{ fontSize: 12, fontWeight: 700, flex: 1 }}>Tikketonic — {statusLabel}</span>
+          <button onClick={() => void (tikke as unknown as { tikketonic?: { openLog?: () => Promise<unknown> } })?.tikketonic?.openLog?.()}
+            title="크래시 로그 폴더 열기"
+            style={{ padding: "4px 10px", fontSize: 11, fontWeight: 600, borderRadius: 5, cursor: "pointer", background: "rgba(255,255,255,0.04)", border: "1px solid var(--border)", color: "var(--text-muted)" }}>
+            📁 로그
+          </button>
           {serverStatus !== "running" ? (
             <button onClick={() => void handleStart()} disabled={busy}
               style={{ padding: "4px 12px", fontSize: 11, fontWeight: 700, borderRadius: 5, cursor: busy ? "not-allowed" : "pointer", background: "rgba(0,255,163,0.1)", border: "1px solid rgba(0,255,163,0.3)", color: "#00FFA3" }}>

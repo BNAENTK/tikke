@@ -1,5 +1,28 @@
 // Tikketonic 로컬 TTS 서버 관리 — supertonic serve 프로세스 래핑
 import { ChildProcess, spawn, execFile, exec } from "child_process";
+import { appendFileSync, mkdirSync, openSync, closeSync } from "fs";
+import { join } from "path";
+import { app } from "electron";
+
+// 디버그 파일 로그 — 크래시 후에도 남도록 fs sync 사용
+let _logPath: string | null = null;
+function getLogPath(): string {
+  if (_logPath) return _logPath;
+  try {
+    const dir = join(app.getPath("userData"), "logs");
+    mkdirSync(dir, { recursive: true });
+    _logPath = join(dir, "tikketonic.log");
+  } catch { _logPath = ""; }
+  return _logPath;
+}
+export function getLogFilePath(): string { return getLogPath(); }
+function flog(msg: string): void {
+  try {
+    const p = getLogPath(); if (!p) return;
+    const ts = new Date().toISOString();
+    appendFileSync(p, `[${ts}] ${msg}\n`, { encoding: "utf-8" });
+  } catch {}
+}
 
 const PORT = 7788;
 const HOST = "127.0.0.1";
@@ -79,23 +102,36 @@ export async function checkInstalled(): Promise<boolean> {
   });
 }
 
+function openLogFd(): number | null {
+  try {
+    const p = getLogPath(); if (!p) return null;
+    return openSync(p, "a");
+  } catch { return null; }
+}
+
 export async function installSupertonic(
   onLog?: (line: string) => void,
 ): Promise<{ ok: boolean; log: string }> {
   _installing = true;
   _installLog = "";
+  flog("installSupertonic 시작");
   const py = await findPython();
+  flog(`findPython → ${py}`);
   onLog?.("supertonic 설치 시작 (수 분 소요)...\n");
   return new Promise((resolve) => {
     let p: ChildProcess;
+    const logFd = openLogFd();
     try {
-      // stdio:'ignore' — 파이프 부담 완전 제거 (이전: stdout/stderr 폭주 → Electron 메인 크래시)
-      // 진행 정보는 보여줄 수 없지만 안정성 우선
+      // stdout/stderr 커널이 파일에 직접 기록 → Node 버퍼 부담 0 + 로그 캡처
       p = spawn(py, ["-m", "pip", "install", "supertonic[serve]", "--quiet", "--progress-bar", "off"], {
-        shell: false, stdio: "ignore",
+        shell: false,
+        stdio: ["ignore", logFd ?? "ignore", logFd ?? "ignore"],
       });
+      flog(`pip spawn ok (pid=${p.pid})`);
     } catch (spawnErr) {
       _installing = false;
+      flog(`pip spawn FAIL: ${String(spawnErr)}`);
+      if (logFd != null) try { closeSync(logFd); } catch {}
       resolve({ ok: false, log: `spawn 실패: ${String(spawnErr)}` });
       return;
     }
@@ -104,13 +140,17 @@ export async function installSupertonic(
     p.on("close", (code) => {
       clearInterval(heartbeat);
       _installing = false;
+      if (logFd != null) try { closeSync(logFd); } catch {}
       const ok = code === 0;
+      flog(`pip close code=${code}`);
       onLog?.(ok ? "설치 완료.\n" : `설치 실패 (exit ${code}). python -m pip install supertonic[serve] 수동 실행 권장.\n`);
       resolve({ ok, log: ok ? "ok" : `pip exit ${code}` });
     });
     p.on("error", (e) => {
       clearInterval(heartbeat);
       _installing = false;
+      if (logFd != null) try { closeSync(logFd); } catch {}
+      flog(`pip error ${e.message}`);
       resolve({ ok: false, log: e.message });
     });
   });
@@ -146,6 +186,7 @@ function killPortProcess(port: number): Promise<void> {
 export async function startServer(
   onLog?: (line: string) => void,
 ): Promise<{ ok: boolean; error?: string }> {
+  flog(`startServer 진입 (status=${_status})`);
   if (_status === "running") return { ok: true };
   if (_status === "starting") return { ok: false, error: "이미 시작 중" };
 
@@ -189,21 +230,29 @@ export async function startServer(
   const exePath = await findSupertonicExe();
   const py = await findPython();
 
+  flog(`supertonic spawn 준비 (exePath=${exePath ?? "(없음)"}, py=${py})`);
+  const serveLogFd = openLogFd();
   try {
-    // stdio:'ignore' — Electron 메인 크래시 차단 (이전: ONNX 다운로드 stderr 폭주 → 튕김)
-    // 상태는 BASE_URL fetch 폴링으로 확인
+    // stdout/stderr 커널이 파일에 직접 → Node 버퍼 부담 0 + 크래시 원인 로그 캡처
     if (exePath) {
       serverProcess = spawn(exePath, ["serve", "--host", HOST, "--port", String(PORT)], {
-        shell: false, detached: false, stdio: "ignore",
+        shell: false, detached: false,
+        stdio: ["ignore", serveLogFd ?? "ignore", serveLogFd ?? "ignore"],
       });
     } else {
       serverProcess = spawn(py, [
         "-c",
         `from supertonic.cli import serve; serve(host="${HOST}", port=${PORT})`,
-      ], { shell: false, detached: false, stdio: "ignore" });
+      ], {
+        shell: false, detached: false,
+        stdio: ["ignore", serveLogFd ?? "ignore", serveLogFd ?? "ignore"],
+      });
     }
+    flog(`supertonic spawn ok (pid=${serverProcess?.pid})`);
   } catch (spawnErr) {
     _status = "stopped";
+    flog(`supertonic spawn FAIL: ${String(spawnErr)}`);
+    if (serveLogFd != null) try { closeSync(serveLogFd); } catch {}
     return { ok: false, error: `프로세스 실행 실패: ${String(spawnErr)}` };
   }
   if (!serverProcess) {

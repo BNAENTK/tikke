@@ -330,6 +330,8 @@ contextBridge.exposeInMainWorld("tikke", {
       ipcRenderer.invoke("tikke:tikketonic:start"),
     stop: (): Promise<{ ok: boolean }> =>
       ipcRenderer.invoke("tikke:tikketonic:stop"),
+    openLog: (): Promise<{ ok: boolean; path?: string; error?: string }> =>
+      ipcRenderer.invoke("tikke:tikketonic:openLog"),
     onInstallLog: (cb: (line: string) => void): (() => void) => {
       const handler = (_: Electron.IpcRendererEvent, line: string) => cb(line);
       ipcRenderer.on("tikke:tikketonic:installLog", handler);
