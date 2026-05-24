@@ -186,38 +186,48 @@ function killPortProcess(port: number): Promise<void> {
 export async function startServer(
   onLog?: (line: string) => void,
 ): Promise<{ ok: boolean; error?: string }> {
-  flog(`startServer 진입 (status=${_status})`);
-  if (_status === "running") return { ok: true };
-  if (_status === "starting") return { ok: false, error: "이미 시작 중" };
+  flog(`[1] startServer 진입 (status=${_status})`);
+  if (_status === "running") { flog("[1a] 이미 running 반환"); return { ok: true }; }
+  if (_status === "starting") { flog("[1b] 이미 starting 반환"); return { ok: false, error: "이미 시작 중" }; }
 
-  // 새 사이클 시작 시 로그/재기동 카운터 리셋
+  flog("[2] _installLog 리셋");
   _installLog = "";
 
-  // 포트 이미 점유 중인 경우
-  if (await isPortAlreadyRunning()) {
-    _status = "running";
-    return { ok: true };
-  }
+  flog("[3] isPortAlreadyRunning 호출 전");
+  let portRunning = false;
+  try { portRunning = await isPortAlreadyRunning(); }
+  catch (err) { flog(`[3!] isPortAlreadyRunning throw: ${String(err)}`); }
+  flog(`[3✓] isPortAlreadyRunning → ${portRunning}`);
+  if (portRunning) { _status = "running"; return { ok: true }; }
 
-  // 이전 프로세스가 포트만 잡고 있는 경우 강제 종료
-  await killPortProcess(PORT);
+  flog("[4] killPortProcess 호출 전");
+  try { await killPortProcess(PORT); }
+  catch (err) { flog(`[4!] killPortProcess throw: ${String(err)}`); }
+  flog("[4✓] killPortProcess 완료");
+
   await new Promise((r) => setTimeout(r, 500));
+  flog("[5] 500ms 대기 완료");
 
-  // Python 사전 검사 — 없으면 즉시 중단 (auto-install 비활성화 시 더 안전)
+  flog("[6] findPython 호출");
   const pyCheck = await findPython();
+  flog(`[6✓] findPython → ${pyCheck}`);
   const pyOk = await new Promise<boolean>((resolve) => {
     execFile(pyCheck, ["--version"], (err) => resolve(!err));
   });
+  flog(`[7] Python --version OK=${pyOk}`);
   if (!pyOk) {
     _status = "stopped";
     return { ok: false, error: "Python 미설치. python.org에서 Python 3.10+ 설치 후 재시도." };
   }
 
-  // 미설치 시 자동 설치
+  flog("[8] checkInstalled 호출");
   const installed = await checkInstalled();
+  flog(`[8✓] checkInstalled → ${installed}`);
   if (!installed) {
     _status = "starting";
+    flog("[9] installSupertonic 시작");
     const { ok, log } = await installSupertonic(onLog);
+    flog(`[9✓] installSupertonic 완료 ok=${ok}`);
     if (!ok) {
       _status = "stopped";
       return { ok: false, error: `설치 실패:\n${log.slice(-300)}` };
@@ -226,9 +236,10 @@ export async function startServer(
 
   _status = "starting";
 
-  // supertonic CLI 실행 파일 탐색 (python -m supertonic은 __main__ 미지원)
+  flog("[10] findSupertonicExe + findPython");
   const exePath = await findSupertonicExe();
   const py = await findPython();
+  flog(`[10✓] exePath=${exePath ?? "(없음)"} py=${py}`);
 
   flog(`supertonic spawn 준비 (exePath=${exePath ?? "(없음)"}, py=${py})`);
   const serveLogFd = openLogFd();
