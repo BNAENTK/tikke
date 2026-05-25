@@ -15,6 +15,13 @@ type TikkeWindow = {
       getAll: () => Promise<Record<string, unknown>>;
       set: (key: string, value: unknown) => Promise<void>;
     };
+    overlayRules?: {
+      list: () => Promise<unknown[]>;
+      add: (rule: unknown) => Promise<{ error?: string }>;
+      delete: (id: string) => Promise<void>;
+      toggle: (id: string, enabled: boolean) => Promise<void>;
+      newId: () => Promise<string>;
+    };
   };
 };
 
@@ -901,6 +908,71 @@ export function EventOverlay(): React.ReactElement {
           );
         })()}
 
+        {/* 불꽃 효과 — 자동 트리거 (최소 다이아 + 강도/지속) */}
+        {card.id === "fireworks" && (() => {
+          const minDia = Number(config.fireworksMinDiamondsAuto ?? 0);
+          const intensity = Number(config.fireworksAutoIntensity ?? 5);
+          const durationMs = Number(config.fireworksAutoDurationMs ?? 4000);
+          const RULE_ID = "auto:fireworks:minDiamonds";
+
+          const applyRule = async () => {
+            const tikke = (window as unknown as TikkeWindow).tikke;
+            if (!tikke?.overlayRules) return;
+            try { await tikke.overlayRules.delete(RULE_ID); } catch {}
+            if (minDia < 1) return; // 1 미만이면 룰 제거 후 종료
+            const rule = {
+              id: RULE_ID,
+              triggerType: "gift",
+              overlayType: "fireworks" as const,
+              condition: { minDiamonds: minDia }, // ≥ N 다이아 모든 선물
+              config: { intensity, durationMs },
+              enabled: true,
+              createdAt: Date.now(),
+            };
+            await tikke.overlayRules.add(rule);
+            setSavedKey("fwAuto"); setTimeout(() => setSavedKey(null), 1500);
+          };
+
+          const baseInput: React.CSSProperties = { background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: 5, padding: "5px 8px", color: "var(--text)", fontSize: 12 };
+
+          return (
+            <div style={{ display: "flex", flexDirection: "column", gap: 10, borderTop: "1px solid var(--border)", paddingTop: 12 }}>
+              <div style={{ fontWeight: 700, fontSize: 12, color: "var(--text)" }}>🎯 자동 트리거</div>
+              <div style={{ fontSize: 11, color: "var(--text-dim)", lineHeight: 1.5 }}>
+                다이아 ≥ N 모든 선물 자동 발사. 0이면 룰 제거.
+              </div>
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 8 }}>
+                <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
+                  <label style={{ fontSize: 10, color: "var(--text-dim)" }}>최소 다이아 (코인 ≥)</label>
+                  <input type="number" min={0} value={minDia}
+                    onChange={(e) => setConfig(prev => ({ ...prev, fireworksMinDiamondsAuto: Number(e.target.value) }))}
+                    onBlur={(e) => void saveSetting("fireworksMinDiamondsAuto", Number(e.target.value))}
+                    placeholder="100"
+                    style={baseInput} />
+                </div>
+                <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
+                  <label style={{ fontSize: 10, color: "var(--text-dim)" }}>강도 (1~10)</label>
+                  <input type="number" min={1} max={10} value={intensity}
+                    onChange={(e) => setConfig(prev => ({ ...prev, fireworksAutoIntensity: Number(e.target.value) }))}
+                    onBlur={(e) => void saveSetting("fireworksAutoIntensity", Number(e.target.value))}
+                    style={baseInput} />
+                </div>
+                <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
+                  <label style={{ fontSize: 10, color: "var(--text-dim)" }}>지속 시간 (ms)</label>
+                  <input type="number" min={500} max={20000} step={500} value={durationMs}
+                    onChange={(e) => setConfig(prev => ({ ...prev, fireworksAutoDurationMs: Number(e.target.value) }))}
+                    onBlur={(e) => void saveSetting("fireworksAutoDurationMs", Number(e.target.value))}
+                    style={baseInput} />
+                </div>
+              </div>
+              <button onClick={() => void applyRule()}
+                style={{ padding: "7px 14px", fontSize: 12, fontWeight: 700, borderRadius: 6, cursor: "pointer", background: "rgba(251,146,60,0.12)", border: "1px solid rgba(251,146,60,0.4)", color: "#FB923C", alignSelf: "flex-start" }}>
+                {savedKey === "fwAuto" ? "✓ 룰 저장됨" : "💾 자동 룰 적용"}
+              </button>
+            </div>
+          );
+        })()}
+
         {/* 메뉴판 폰트 */}
         {card.id === "menu-board" && (
           <FontPickerSection
@@ -911,7 +983,7 @@ export function EventOverlay(): React.ReactElement {
         )}
 
         {/* 설정 없는 오버레이 */}
-        {!dc && card.id !== "menu-board" && card.id !== "roulette" && card.id !== "roulette-circular" && (
+        {!dc && card.id !== "menu-board" && card.id !== "roulette" && card.id !== "roulette-circular" && card.id !== "fireworks" && (
           <p style={{ fontSize: 12, color: "var(--text-muted)", margin: 0, lineHeight: 1.6 }}>
             {card.id === "translation" && "번역 자막 페이지에서 세부 설정을 변경할 수 있습니다."}
             {card.id === "menu-board" && "선물 브라우저 → 메뉴판 탭에서 설정합니다."}

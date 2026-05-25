@@ -79,8 +79,7 @@ class TopDonorService {
     this.loadFromDb();
     eventBus.subscribe("gift", (event) => this.handleGift(event));
     eventBus.subscribe("streamEnd", () => this.handleStreamEnd());
-    // 분당 1회 day rollover 체크
-    setInterval(() => this.checkDayRollover(), 60_000);
+    // 자정 자동 reset 제거 — 방송 중 자정 지나도 초기화 안 됨. 수동 리셋 버튼만 사용.
   }
 
   private loadFromDb(): void {
@@ -188,7 +187,7 @@ class TopDonorService {
     // tiklive.ts에서 이미 streak dedup 처리됨. repeat 자체가 effective 값.
     const effectiveRepeat = repeat;
 
-    this.checkDayRollover();
+    // day rollover 자동 호출 제거 — 방송 중 자정에 reset 안 됨.
 
     const existing = this.state.entries[id];
     // 실제 추가될 다이아: 단일 다이아 × 증가분 (streak end 못 받는 케이스 대응)
