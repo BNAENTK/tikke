@@ -59,7 +59,7 @@ function UpdateModal({ state, onDownload, onInstall, onDismiss }: {
         display: "flex", flexDirection: "column", gap: 16,
       }}>
         <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-          <img src="logo.png" alt="Tikke" style={{ width: 40, height: 40, borderRadius: 10, flexShrink: 0, objectFit: "cover" }} />
+          <img src="logo.png" alt="Tikke" className="logo-anim" style={{ width: 40, height: 40, borderRadius: 10, flexShrink: 0, objectFit: "cover" }} />
           <div>
             <div style={{ fontWeight: 800, fontSize: 15 }}>
               {state.status === "checking" ? "업데이트 확인 중..." : "새 업데이트 가능"}
@@ -358,7 +358,7 @@ export function App(): React.ReactElement {
           gap: 16,
         }}
       >
-        <img src="logo.png" alt="Tikke" style={{ width: 52, height: 52, borderRadius: 13, objectFit: "cover" }} />
+        <img src="logo.png" alt="Tikke" className="logo-anim" style={{ width: 52, height: 52, borderRadius: 13, objectFit: "cover" }} />
         <span
           style={{
             fontSize: 22,

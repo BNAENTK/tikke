@@ -192,7 +192,7 @@ export function Sidebar({ current, onNavigate, hasUpdate }: SidebarProps): React
           gap: 10,
         }}
       >
-        <img src="logo.png" alt="Tikke" style={{ width: 28, height: 28, borderRadius: 7, flexShrink: 0, objectFit: "cover" }} />
+        <img src="logo.png" alt="Tikke" className="logo-anim" style={{ width: 28, height: 28, borderRadius: 7, flexShrink: 0, objectFit: "cover" }} />
         <span
           style={{
             fontSize: 16,
