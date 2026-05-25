@@ -804,7 +804,11 @@ function MenuBoardTab(): React.ReactElement {
 
   function handleCopy(): void {
     const tikke = (window as unknown as TikkeWindow).tikke;
-    void tikke?.clipboard?.write(overlayUrl).then(() => {
+    const scale = board?.overlayScale ?? 1;
+    const url = scale !== 1
+      ? overlayUrl + (overlayUrl.includes("?") ? "&" : "?") + `scale=${scale}`
+      : overlayUrl;
+    void tikke?.clipboard?.write(url).then(() => {
       setCopyStatus("copied");
       setTimeout(() => setCopyStatus("idle"), 2000);
     });
@@ -1036,7 +1040,11 @@ function MenuBoardTab(): React.ReactElement {
       <div style={{ padding: "10px 16px", borderBottom: "1px solid var(--border)", flexShrink: 0, display: "flex", flexDirection: "column", gap: 8 }}>
         {/* URL 행 */}
         <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-          <input readOnly value={overlayUrl || "오버레이 URL 로딩 중..."} style={{ flex: 1, background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: 6, padding: "5px 10px", color: overlayUrl ? "var(--text-muted)" : "var(--text-dim)", fontSize: 11, fontFamily: "monospace", outline: "none" }} />
+          <input readOnly value={(() => {
+            if (!overlayUrl) return "오버레이 URL 로딩 중...";
+            const s = board?.overlayScale ?? 1;
+            return s !== 1 ? overlayUrl + (overlayUrl.includes("?") ? "&" : "?") + `scale=${s}` : overlayUrl;
+          })()} style={{ flex: 1, background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: 6, padding: "5px 10px", color: overlayUrl ? "var(--text-muted)" : "var(--text-dim)", fontSize: 11, fontFamily: "monospace", outline: "none" }} />
           <button onClick={handleCopy} disabled={!overlayUrl} style={{
             padding: "5px 12px", fontSize: 11, fontWeight: 700, borderRadius: 5, cursor: overlayUrl ? "pointer" : "not-allowed", whiteSpace: "nowrap",
             background: copyStatus === "copied" ? "rgba(52,211,153,0.12)" : "rgba(0,242,234,0.1)",
@@ -1145,6 +1153,15 @@ function MenuBoardTab(): React.ReactElement {
                 onChange={(e) => updateBoard({ ...board, cellBorderRadius: Number(e.target.value) })}
                 style={{ width: 80, accentColor: "var(--primary)" }} />
               <span style={{ fontSize: 11, color: "var(--text-dim)", minWidth: 30 }}>{board.cellBorderRadius ?? 12}px</span>
+            </div>
+            {/* OBS 오버레이 화면 배율 — URL에 ?scale=N 자동 추가 */}
+            <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+              <span style={{ fontSize: 11, color: "var(--text-muted)", minWidth: 36 }}>화면 배율</span>
+              <input type="range" min={0.5} max={3.0} step={0.1}
+                value={board.overlayScale ?? 1}
+                onChange={(e) => updateBoard({ ...board, overlayScale: Number(e.target.value) })}
+                style={{ width: 80, accentColor: "var(--primary)" }} />
+              <span style={{ fontSize: 11, color: "var(--text-dim)", minWidth: 30 }}>{(board.overlayScale ?? 1).toFixed(1)}x</span>
             </div>
           </div>
 
