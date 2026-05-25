@@ -818,8 +818,9 @@ function MenuBoardTab(): React.ReactElement {
     if (!previewRef.current || !board) return;
     const available = previewRef.current.clientWidth - 32;
     const gridWidth = board.cols * (board.cellSize + (board.gapX ?? 8));
-    setGridZoom(available > 0 && gridWidth > available ? available / gridWidth : 1);
-  }); // 매 렌더마다 재계산 (cols/cellSize/gapX 변경 즉시 반영)
+    const next = available > 0 && gridWidth > available ? available / gridWidth : 1;
+    setGridZoom((prev) => (Math.abs(prev - next) < 0.001 ? prev : next));
+  }, [board?.cols, board?.cellSize, board?.gapX, board?.rows]); // 의존 명시 — 매 렌더 재실행 시 무한루프 위험 차단
 
   // 선물 이벤트 수신 시 셀 활성화
   useEffect(() => {

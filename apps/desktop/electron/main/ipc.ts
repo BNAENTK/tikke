@@ -1287,12 +1287,11 @@ export function registerIpcHandlers(
   });
 
   // ── 최고 후원자 (Type A/B) ──────────────────────────────────────────────
-  const TOP_DONOR_TYPES = new Set(["a", "b", "anim", "card"]);
+  const TOP_DONOR_TYPES = new Set(["a", "b", "anim"]);
   const TOP_DONOR_OVERLAY_KEY: Record<string, string> = {
     a: "top-donor-a",
     b: "top-donor-b",
     anim: "top-gift",
-    card: "top-gift-card",
   };
 
   ipcMain.handle("tikke:topDonor:getSettings", (_e: IpcMainInvokeEvent, type: unknown) => {

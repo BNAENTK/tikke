@@ -300,7 +300,7 @@ class TopDonorService {
     if (hash === this.lastBroadcastPayload) return;
     this.lastBroadcastPayload = hash;
 
-    for (const overlay of ["top-donor-a", "top-donor-b", "top-gift", "top-gift-card"] as const) {
+    for (const overlay of ["top-donor-a", "top-donor-b", "top-gift"] as const) {
       const msg = { type: overlay, action: "update" as const, data: payload };
       overlayServer.broadcast(msg as Parameters<typeof overlayServer.broadcast>[0]);
       void cloudOverlayService.broadcastMessage(msg as Parameters<typeof cloudOverlayService.broadcastMessage>[0]);
@@ -309,7 +309,7 @@ class TopDonorService {
 
   private broadcastReset(): void {
     this.lastBroadcastPayload = ""; // reset 후 첫 update는 반드시 broadcast
-    for (const overlay of ["top-donor-a", "top-donor-b", "top-gift", "top-gift-card"] as const) {
+    for (const overlay of ["top-donor-a", "top-donor-b", "top-gift"] as const) {
       const msg = { type: overlay, action: "reset" as const };
       overlayServer.broadcast(msg as Parameters<typeof overlayServer.broadcast>[0]);
       void cloudOverlayService.broadcastMessage(msg as Parameters<typeof cloudOverlayService.broadcastMessage>[0]);

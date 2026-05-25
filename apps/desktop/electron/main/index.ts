@@ -295,10 +295,10 @@ app.whenReady().then(async () => {
           send({ type: overlay, action: "update" as const, data: top } as Parameters<typeof send>[0]);
         }
       }
-      for (const overlayType of ["a", "b", "anim", "card"] as const) {
+      for (const overlayType of ["a", "b", "anim"] as const) {
         const rawSettings = getSetting(`topDonor:${overlayType}:settings` as never);
         if (rawSettings && typeof rawSettings === "string") {
-          const overlayKey = { a: "top-donor-a", b: "top-donor-b", anim: "top-gift", card: "top-gift-card" }[overlayType];
+          const overlayKey = { a: "top-donor-a", b: "top-donor-b", anim: "top-gift" }[overlayType];
           send({ type: overlayKey, action: "settings" as const, data: JSON.parse(rawSettings) } as Parameters<typeof send>[0]);
         }
       }

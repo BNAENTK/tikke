@@ -97,6 +97,20 @@
       animation: glowA 2.5s ease-in-out infinite;
     }
 
+    /* ── 선물 이미지 ── */
+    .top-gift-image {
+      display: none;
+      width: 140px;
+      height: 140px;
+      object-fit: contain;
+      margin: 12px auto 8px;
+      border-radius: 22px;
+      filter:
+        drop-shadow(0 0 16px var(--topgift-primary))
+        drop-shadow(0 0 28px var(--topgift-secondary));
+    }
+    .top-gift-image.visible { display: block; }
+
     /* ── 닉네임 ── */
     .top-gift-name {
       font-size: 78px;
@@ -274,6 +288,9 @@
       <!-- TOP GIFT -->
       <div class="top-gift-title">TOP GIFT</div>
 
+      <!-- 선물 이미지 -->
+      <img class="top-gift-image" id="topGiftImage" alt="" />
+
       <!-- 닉네임 -->
       <div class="top-gift-name" id="topGiftName">---</div>
 
@@ -413,11 +430,23 @@
         primaryColor:   opts.primaryColor       || currentData.primaryColor,
         secondaryColor: opts.secondaryColor     || currentData.secondaryColor,
         accentColor:    opts.accentColor        || currentData.accentColor,
+        giftImageUrl:   opts.giftImageUrl !== undefined ? opts.giftImageUrl : currentData.giftImageUrl,
       };
 
       nameEl.textContent  = currentData.name;
       const _alias = (_donorSettings && _donorSettings.coinsAlias) || '💎';
       coinsEl.textContent = formatCoins(currentData.coins) + ' ' + _alias;
+      const imgEl = document.getElementById('topGiftImage');
+      if (imgEl) {
+        const giftEnabled = !_donorSettings || _donorSettings.giftEnabled !== false;
+        if (currentData.giftImageUrl && giftEnabled) {
+          imgEl.src = currentData.giftImageUrl;
+          imgEl.classList.add('visible');
+        } else {
+          imgEl.classList.remove('visible');
+          if (!currentData.giftImageUrl) imgEl.removeAttribute('src');
+        }
+      }
       applyVars(currentData);
 
       // CSS transition으로 팝 효과 — animation 사용 안 함 (opacity 절대 불변)
@@ -449,22 +478,22 @@
       try {
         const m = typeof e.data === 'string' ? JSON.parse(e.data) : e.data;
         if (!m) return;
-        if ((m.type === 'top-gift' || m.type === 'tikke:top-gift') && m.action === 'settings') {
+        if ((m.type === 'top-gift' || m.type === 'top-gift-ani' || m.type === 'tikke:top-gift') && m.action === 'settings') {
           applyDonorSettings(m.data);
           return;
         }
-        if ((m.type === 'top-gift' || m.type === 'tikke:top-gift') && m.action === 'reset') {
+        if ((m.type === 'top-gift' || m.type === 'top-gift-ani' || m.type === 'tikke:top-gift') && m.action === 'reset') {
           currentData.name = '';
           currentData.coins = 0;
           nameEl.textContent = '---';
           coinsEl.textContent = '0';
           return;
         }
-        if ((m.type === 'top-gift' || m.type === 'tikke:top-gift') && m.action === 'update' && m.data) {
+        if ((m.type === 'top-gift' || m.type === 'top-gift-ani' || m.type === 'tikke:top-gift') && m.action === 'update' && m.data) {
           handleWsEvent(m);
           return;
         }
-        if (m.type === 'top-gift' || m.type === 'tikke:top-gift') {
+        if (m.type === 'top-gift' || m.type === 'top-gift-ani' || m.type === 'tikke:top-gift') {
           window.showTopGiftOverlay(m);
         }
       } catch {}
@@ -483,6 +512,22 @@
       const nameEl  = document.querySelector('.top-gift-name');
       const coinsEl = document.querySelector('.top-gift-coins');
       const inner   = document.getElementById('topGiftInner');
+      const imgEl   = document.getElementById('topGiftImage');
+
+      // ── 선물 이미지 표시/크기/투명도 ─────────────────────────────────
+      if (imgEl) {
+        const giftEnabled = s.giftEnabled !== false; // default true
+        const giftSize    = typeof s.giftSize === 'number' ? s.giftSize : 100;
+        const giftOpacity = typeof s.giftOpacity === 'number' ? s.giftOpacity : 100;
+        if (!giftEnabled) {
+          imgEl.classList.remove('visible');
+        } else if (imgEl.getAttribute('src')) {
+          imgEl.classList.add('visible');
+        }
+        imgEl.style.width  = (140 * giftSize / 100) + 'px';
+        imgEl.style.height = (140 * giftSize / 100) + 'px';
+        imgEl.style.opacity = String(giftOpacity / 100);
+      }
 
       // ── 색상 → CSS 변수 + 인라인 background 직접 세팅 ─────
       const primary   = s.titleColor    || getComputedStyle(root).getPropertyValue('--topgift-primary').trim()   || '#55c7ff';
@@ -602,12 +647,12 @@
 
     function handleWsEvent(ev) {
       if (!ev) return;
-      if ((ev.type === 'top-gift' || ev.type === 'tikke:top-gift') && ev.action === 'settings') {
+      if ((ev.type === 'top-gift' || ev.type === 'top-gift-ani' || ev.type === 'tikke:top-gift') && ev.action === 'settings') {
         _donorSettings = ev.data;
         applyDonorSettings(ev.data);
         return;
       }
-      if ((ev.type === 'top-gift' || ev.type === 'tikke:top-gift') && ev.action === 'reset') {
+      if ((ev.type === 'top-gift' || ev.type === 'top-gift-ani' || ev.type === 'tikke:top-gift') && ev.action === 'reset') {
         currentData.name = '';
         currentData.coins = 0;
         nameEl.textContent = '---';
@@ -615,9 +660,13 @@
         return;
       }
       // top-donor-service에서 오는 update (action === "update", data = payload)
-      if ((ev.type === 'top-gift' || ev.type === 'tikke:top-gift') && ev.action === 'update' && ev.data) {
+      if ((ev.type === 'top-gift' || ev.type === 'top-gift-ani' || ev.type === 'tikke:top-gift') && ev.action === 'update' && ev.data) {
         const d = ev.data;
-        window.showTopGiftOverlay({ name: d.nickname, coins: d.maxGiftCoins || 0 });
+        window.showTopGiftOverlay({
+          name: d.nickname,
+          coins: d.maxGiftCoins || 0,
+          giftImageUrl: d.maxGiftPictureUrl || d.lastGiftPictureUrl || '',
+        });
         return;
       }
       if (ev.type !== 'top-gift') return;

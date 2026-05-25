@@ -339,7 +339,7 @@ function SettingsPanel({ settings, update, type, tabKind, gifts, previewGiftId, 
   const showOffsets = !isTopGift;
   const showStrokes = !isTopGift;
   const showWave = !isTopGift;
-  const showGiftImageSection = !isTopGift || tabKind === "card";
+  const showGiftImageSection = true; // a/b/anim 모두 선물 이미지 선택 가능
   const showCoinsAliasAndValue = !isTopGift;
   const showBg = tabKind === "card" || type === "b";
   const showTitleGlow = tabKind !== "card"; // card는 글로우 미연결
@@ -464,8 +464,12 @@ function SettingsPanel({ settings, update, type, tabKind, gifts, previewGiftId, 
           <Section title="🎁 선물 이미지">
             <Row label="표시"><Toggle value={settings.giftEnabled} onChange={(v) => update({ giftEnabled: v })} /></Row>
             <Row label="투명도"><NumInput value={settings.giftOpacity} onChange={(v) => update({ giftOpacity: v })} min={0} max={100} suffix="%" /></Row>
-            <Row label="Y 오프셋"><NumInput value={settings.giftYOffset} onChange={(v) => update({ giftYOffset: v })} suffix="px" /></Row>
-            <Row label="X 오프셋"><NumInput value={settings.giftXOffset ?? 0} onChange={(v) => update({ giftXOffset: v })} suffix="px" /></Row>
+            {tabKind !== "anim" && (
+              <>
+                <Row label="세로 위치"><NumInput value={settings.giftYOffset} onChange={(v) => update({ giftYOffset: v })} suffix="px" /></Row>
+                <Row label="가로 위치"><NumInput value={settings.giftXOffset ?? 0} onChange={(v) => update({ giftXOffset: v })} suffix="px" /></Row>
+              </>
+            )}
             <Row label="크기"><NumInput value={settings.giftSize ?? 100} onChange={(v) => update({ giftSize: v })} min={20} max={300} suffix="%" /></Row>
             <Row label="미리보기 선물">
               <GiftPreviewPicker gifts={gifts} value={previewGiftId} onChange={setPreviewGiftId} />
@@ -484,10 +488,10 @@ function SettingsPanel({ settings, update, type, tabKind, gifts, previewGiftId, 
           <Row label="색상"><ColorInput value={settings.titleColor} onChange={(v) => update({ titleColor: v })} /></Row>
           <Row label="크기"><NumInput value={settings.titleSize} onChange={(v) => update({ titleSize: v })} min={10} max={120} suffix="px" /></Row>
           {showOffsets && (
-            <Row label="Y 오프셋"><NumInput value={settings.titleYOffset} onChange={(v) => update({ titleYOffset: v })} suffix="px" /></Row>
+            <Row label="세로 위치"><NumInput value={settings.titleYOffset} onChange={(v) => update({ titleYOffset: v })} suffix="px" /></Row>
           )}
           {showOffsets && (
-            <Row label="X 오프셋"><NumInput value={settings.titleXOffset ?? 0} onChange={(v) => update({ titleXOffset: v })} suffix="px" /></Row>
+            <Row label="가로 위치"><NumInput value={settings.titleXOffset ?? 0} onChange={(v) => update({ titleXOffset: v })} suffix="px" /></Row>
           )}
           {showStrokes && (
             <>
@@ -510,10 +514,10 @@ function SettingsPanel({ settings, update, type, tabKind, gifts, previewGiftId, 
           <Row label="색상"><ColorInput value={settings.usernameColor} onChange={(v) => update({ usernameColor: v })} /></Row>
           <Row label="크기"><NumInput value={settings.usernameSize} onChange={(v) => update({ usernameSize: v })} min={10} max={120} suffix="px" /></Row>
           {showOffsets && (
-            <Row label="Y 오프셋"><NumInput value={settings.usernameYOffset} onChange={(v) => update({ usernameYOffset: v })} suffix="px" /></Row>
+            <Row label="세로 위치"><NumInput value={settings.usernameYOffset} onChange={(v) => update({ usernameYOffset: v })} suffix="px" /></Row>
           )}
           {showOffsets && (
-            <Row label="X 오프셋"><NumInput value={settings.usernameXOffset ?? 0} onChange={(v) => update({ usernameXOffset: v })} suffix="px" /></Row>
+            <Row label="가로 위치"><NumInput value={settings.usernameXOffset ?? 0} onChange={(v) => update({ usernameXOffset: v })} suffix="px" /></Row>
           )}
           {showStrokes && (
             <>
@@ -531,8 +535,8 @@ function SettingsPanel({ settings, update, type, tabKind, gifts, previewGiftId, 
           <Row label="크기"><NumInput value={settings.counterSize} onChange={(v) => update({ counterSize: v })} min={10} max={120} suffix="px" /></Row>
           {showOffsets && (
             <>
-              <Row label="Y 오프셋"><NumInput value={settings.counterYOffset} onChange={(v) => update({ counterYOffset: v })} suffix="px" /></Row>
-              <Row label="X 오프셋"><NumInput value={settings.counterXOffset} onChange={(v) => update({ counterXOffset: v })} suffix="px" /></Row>
+              <Row label="세로 위치"><NumInput value={settings.counterYOffset} onChange={(v) => update({ counterYOffset: v })} suffix="px" /></Row>
+              <Row label="가로 위치"><NumInput value={settings.counterXOffset} onChange={(v) => update({ counterXOffset: v })} suffix="px" /></Row>
             </>
           )}
           {showStrokes && (
@@ -722,8 +726,7 @@ export function TopDonor(): React.ReactElement {
   function overlaySlug(t: TabKind): string {
     if (t === "a") return "top-donor-a";
     if (t === "b") return "top-donor-b";
-    if (t === "anim") return "top-gift";
-    return "top-gift-card";
+    return "top-gift-ani"; // anim
   }
   function obsUrl(t: TabKind): string {
     return `${LOCAL_BASE}/overlay/${overlaySlug(t)}.html`;
@@ -790,7 +793,6 @@ export function TopDonor(): React.ReactElement {
             { id: "a", label: "A" },
             { id: "b", label: "B" },
             { id: "anim", label: "애니" },
-            { id: "card", label: "카드" },
           ] as const).map((t) => (
             <button
               key={t.id}
@@ -884,7 +886,7 @@ export function TopDonor(): React.ReactElement {
             slug={overlaySlug(tab)}
             scale={previewScales[tab]}
             settings={active}
-            previewGiftUrl={tab === "card" ? previewGiftUrl : ""}
+            previewGiftUrl={previewGiftUrl}
             resetTick={previewResetTick}
           />
         )}
@@ -899,7 +901,7 @@ export function TopDonor(): React.ReactElement {
 }
 
 function TopGiftPreview({ slug, scale, settings, previewGiftUrl, resetTick }: { slug: string; scale: number; settings: DonorSettings; previewGiftUrl: string; resetTick?: number }): React.ReactElement {
-  const baseScale = slug === "top-gift" ? 0.22 : 0.35;
+  const baseScale = slug === "top-gift-ani" ? 0.22 : 0.35;
   const extra = scale / baseScale;
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
   const [loadedTick, setLoadedTick] = useState(0);
@@ -928,15 +930,15 @@ function TopGiftPreview({ slug, scale, settings, previewGiftUrl, resetTick }: { 
       totalCoins: 0,
       maxGiftCoins: 0,
       maxGiftName: "",
-      maxGiftPictureUrl: "",
+      maxGiftPictureUrl: previewGiftUrl || "",
       lastGiftName: "",
-      lastGiftPictureUrl: "",
+      lastGiftPictureUrl: previewGiftUrl || "",
     };
     const t = setTimeout(() => {
       try { win.postMessage({ type: slug, action: "update", data: mockTop }, "*"); } catch {}
     }, 80);
     return () => clearTimeout(t);
-  }, [loadedTick, slug]);
+  }, [loadedTick, slug, previewGiftUrl]);
 
   // 일별 데이터 초기화 시 iframe에 직접 reset 전송
   useEffect(() => {
