@@ -61,6 +61,14 @@ class CloudOverlayService {
       "폭발 항아리":  `${base}/coinjar-explode?room=${key}`,
       "시험관":       `${base}/coinjar-tube?room=${key}`,
       "깔때기":       `${base}/coinjar-funnel?room=${key}`,
+      "목표 달성 바":      `${base}/goal-bar?room=${key}`,
+      "빅 스펜더":         `${base}/big-spender?room=${key}`,
+      "환영 배너":         `${base}/welcome-banner?room=${key}`,
+      "선물 회오리":       `${base}/gift-tornado?room=${key}`,
+      "카메라 프레임":     `${base}/cam-frame?room=${key}`,
+      "이모지 비":         `${base}/emoji-rain?room=${key}`,
+      "응원봉 라이트":     `${base}/light-stick?room=${key}`,
+      "선물 추첨":         `${base}/gift-raffle?room=${key}`,
     };
   }
 

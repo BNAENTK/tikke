@@ -137,12 +137,15 @@ const RECOMMENDED_SIZE: Record<string, string> = {
   "coinjar-funnel":      "1920 × 1080",
   "goal-bar":            "1280 × 100",
   "goal-bar-circular":   "400 × 400",
-  "big-spender":         "1920 × 1080",
+  "big-spender":         "1080 × 1920",
+  "big-spender-wide":    "1920 × 1080",
   "welcome-banner":      "440 × 480",
   "gift-tornado":        "1920 × 1080",
-  "cam-frame":           "1920 × 1080",
+  "cam-frame":           "1080 × 1920",
+  "cam-frame-wide":      "1920 × 1080",
   "emoji-rain":          "1920 × 1080",
-  "light-stick":         "1920 × 1080",
+  "light-stick":         "1080 × 1920",
+  "light-stick-wide":    "1920 × 1080",
   "gift-raffle":         "400 × 540",
 };
 
@@ -273,10 +276,14 @@ const OVERLAYS: OverlayCard[] = [
     name: "💥 빅 스펜더 풀스크린",
     description: "N 다이아 이상 후원 시 화면 전체 폭발 연출. 닉네임 + 선물 + 다이아 강조.",
     path: "/overlay/big-spender",
-    testQuery: "?scale=0.35&threshold=1000",
+    testQuery: "?scale=0.18&threshold=1000",
     tags: ["선물", "효과"],
     testActions: [
       { label: "테스트 발사", color: "#FF0050", send: { type: "big_spender", payload: { nickname: "테스터", giftName: "왕관", diamonds: 1500, giftImageUrl: "" } } },
+    ],
+    variants: [
+      { id: "big-spender",      label: "📱 9:16 세로", path: "/overlay/big-spender", testQuery: "?scale=0.18&threshold=1000", testActions: [{ label: "테스트 발사", color: "#FF0050", send: { type: "big_spender", payload: { nickname: "테스터", giftName: "왕관", diamonds: 1500, giftImageUrl: "" } } }] },
+      { id: "big-spender-wide", label: "🖥 16:9 가로",  path: "/overlay/big-spender", testQuery: "?scale=0.35&threshold=1000", testActions: [{ label: "테스트 발사", color: "#FF0050", send: { type: "big_spender", payload: { nickname: "테스터", giftName: "왕관", diamonds: 1500, giftImageUrl: "" } } }] },
     ],
   },
   {
@@ -306,10 +313,14 @@ const OVERLAYS: OverlayCard[] = [
     name: "📺 카메라 프레임",
     description: "화면 가장자리 네온 테두리. 선물·좋아요 강도에 따라 글로우 강해짐.",
     path: "/overlay/cam-frame",
-    testQuery: "?scale=0.35",
+    testQuery: "?scale=0.18",
     tags: ["효과"],
     testActions: [
       { label: "boost", color: "#00F2EA", send: { type: "cam_boost", durationMs: 1500 } },
+    ],
+    variants: [
+      { id: "cam-frame",      label: "📱 9:16 세로", path: "/overlay/cam-frame", testQuery: "?scale=0.18", testActions: [{ label: "boost", color: "#00F2EA", send: { type: "cam_boost", durationMs: 1500 } }] },
+      { id: "cam-frame-wide", label: "🖥 16:9 가로",  path: "/overlay/cam-frame", testQuery: "?scale=0.35", testActions: [{ label: "boost", color: "#00F2EA", send: { type: "cam_boost", durationMs: 1500 } }] },
     ],
   },
   {
@@ -328,10 +339,14 @@ const OVERLAYS: OverlayCard[] = [
     name: "✨ 응원봉 라이트",
     description: "좋아요 시 화면 가장자리 빛 점멸 + 별 파티클. 콘서트 분위기.",
     path: "/overlay/light-stick",
-    testQuery: "?scale=0.35",
+    testQuery: "?scale=0.18",
     tags: ["채팅", "효과"],
     testActions: [
       { label: "light flash", color: "#FFD700", send: { type: "light_stick" } },
+    ],
+    variants: [
+      { id: "light-stick",      label: "📱 9:16 세로", path: "/overlay/light-stick", testQuery: "?scale=0.18", testActions: [{ label: "light flash", color: "#FFD700", send: { type: "light_stick" } }] },
+      { id: "light-stick-wide", label: "🖥 16:9 가로",  path: "/overlay/light-stick", testQuery: "?scale=0.35", testActions: [{ label: "light flash", color: "#FFD700", send: { type: "light_stick" } }] },
     ],
   },
   {
@@ -428,6 +443,18 @@ export function EventOverlay({ category }: { category?: OverlayCategory } = {}):
     "coinjar-explode": "폭발 항아리",
     "coinjar-tube":    "시험관",
     "coinjar-funnel":  "깔때기",
+    "goal-bar":            "목표 달성 바",
+    "goal-bar-circular":   "목표 달성 바", // 같은 cloud URL 공유 — mode 쿼리만 다름
+    "big-spender":         "빅 스펜더",
+    "big-spender-wide":    "빅 스펜더",
+    "welcome-banner":      "환영 배너",
+    "gift-tornado":        "선물 회오리",
+    "cam-frame":           "카메라 프레임",
+    "cam-frame-wide":      "카메라 프레임",
+    "emoji-rain":          "이모지 비",
+    "light-stick":         "응원봉 라이트",
+    "light-stick-wide":    "응원봉 라이트",
+    "gift-raffle":         "선물 추첨",
   };
 
   function getBaseCloudUrl(card: OverlayCard): string {
@@ -493,6 +520,12 @@ export function EventOverlay({ category }: { category?: OverlayCategory } = {}):
       const theme = Number(config.rouletteTheme ?? 1);
       const sep = base.includes("?") ? "&" : "?";
       return `${base}${sep}theme=${theme}`;
+    }
+    if (card.id === "dbmeter") {
+      const op = Number(config.dbmeterBgOpacity ?? 0.85);
+      if (op === 0.85) return base;
+      const sep = base.includes("?") ? "&" : "?";
+      return `${base}${sep}bgOpacity=${op}`;
     }
     if (card.id === "goal-bar") {
       const p = new URLSearchParams();
@@ -1277,6 +1310,24 @@ export function EventOverlay({ category }: { category?: OverlayCategory } = {}):
           );
         })()}
 
+        {/* dB 측정기 — 배경 투명도 */}
+        {card.id === "dbmeter" && (() => {
+          const op = Number(config.dbmeterBgOpacity ?? 0.85);
+          return (
+            <div style={{ display: "flex", flexDirection: "column", gap: 10, borderTop: "1px solid var(--border)", paddingTop: 12 }}>
+              <div style={{ fontWeight: 700, fontSize: 12, color: "var(--text)" }}>🎚 배경 투명도</div>
+              <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                <input type="range" min={0} max={1} step={0.05} value={op}
+                  onChange={(e) => setConfig(prev => ({ ...prev, dbmeterBgOpacity: Number(e.target.value) }))}
+                  onMouseUp={(e) => void saveSetting("dbmeterBgOpacity", Number((e.target as HTMLInputElement).value))}
+                  style={{ flex: 1, accentColor: "var(--primary)" }} />
+                <span style={{ fontSize: 11, color: "var(--text-dim)", minWidth: 36, textAlign: "right" }}>{Math.round(op * 100)}%</span>
+              </div>
+              <div style={{ fontSize: 11, color: "var(--text-dim)" }}>다크 박스 배경만 조절. 미터/텍스트/외곽선은 그대로.</div>
+            </div>
+          );
+        })()}
+
         {/* 자동 트리거 안내 (설정 없는 카드) */}
         {(card.id === "gift-tornado" || card.id === "cam-frame" || card.id === "emoji-rain" || card.id === "light-stick") && (
           <div style={{ fontSize: 11, color: "var(--text-dim)", borderTop: "1px solid var(--border)", paddingTop: 10, lineHeight: 1.6 }}>
@@ -1297,7 +1348,7 @@ export function EventOverlay({ category }: { category?: OverlayCategory } = {}):
         )}
 
         {/* 설정 없는 오버레이 */}
-        {!dc && card.id !== "menu-board" && card.id !== "roulette" && card.id !== "roulette-circular" && card.id !== "fireworks" && card.id !== "goal-bar" && card.id !== "big-spender" && card.id !== "welcome-banner" && card.id !== "gift-raffle" && card.id !== "gift-tornado" && card.id !== "cam-frame" && card.id !== "emoji-rain" && card.id !== "light-stick" && (
+        {!dc && card.id !== "menu-board" && card.id !== "roulette" && card.id !== "roulette-circular" && card.id !== "fireworks" && card.id !== "goal-bar" && card.id !== "big-spender" && card.id !== "welcome-banner" && card.id !== "gift-raffle" && card.id !== "gift-tornado" && card.id !== "cam-frame" && card.id !== "emoji-rain" && card.id !== "light-stick" && card.id !== "dbmeter" && (
           <p style={{ fontSize: 12, color: "var(--text-muted)", margin: 0, lineHeight: 1.6 }}>
             {card.id === "translation" && "번역 자막 페이지에서 세부 설정을 변경할 수 있습니다."}
             {card.id === "menu-board" && "선물 브라우저 → 메뉴판 탭에서 설정합니다."}

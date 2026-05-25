@@ -6,7 +6,7 @@ type SoundFile = { id: string; name: string; filePath: string };
 
 type TikkeWindow = {
   tikke?: {
-    settings?: { set: (key: string, value: unknown) => Promise<void> };
+    settings?: { set: (key: string, value: unknown) => Promise<void>; get: (key: string) => Promise<unknown> };
     clipboard?: { write: (text: string) => Promise<void> };
     cloudOverlay?: { getUrls: () => Promise<Record<string, string>> };
     sound?: {
@@ -38,6 +38,7 @@ export function DbMeter(): React.ReactElement {
   const store = useDbMeterStore();
   const [overlayUrl, setOverlayUrl] = useState("");
   const [copied, setCopied] = useState(false);
+  const [bgOpacity, setBgOpacity] = useState(0.85);
   const [soundFiles, setSoundFiles] = useState<SoundFile[]>([]);
   const [adding, setAdding] = useState(false);
 
@@ -50,8 +51,16 @@ export function DbMeter(): React.ReactElement {
   useEffect(() => {
     tikke?.cloudOverlay?.getUrls().then((urls) => setOverlayUrl(urls["dB 측정기"] ?? "")).catch(() => {});
     refreshFiles();
+    void tikke?.settings?.get("dbmeterBgOpacity").then((v) => { if (typeof v === "number") setBgOpacity(v); });
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tikke]);
+
+  function finalUrl(): string {
+    if (!overlayUrl) return "";
+    if (bgOpacity === 0.85) return overlayUrl;
+    const sep = overlayUrl.includes("?") ? "&" : "?";
+    return `${overlayUrl}${sep}bgOpacity=${bgOpacity}`;
+  }
 
   async function handleAddFile(): Promise<void> {
     if (!tikke?.sound) return;
@@ -154,7 +163,7 @@ export function DbMeter(): React.ReactElement {
   }
 
   function copyUrl(): void {
-    void tikke?.clipboard?.write(overlayUrl).then(() => {
+    void tikke?.clipboard?.write(finalUrl()).then(() => {
       setCopied(true);
       setTimeout(() => setCopied(false), 1500);
     });
@@ -280,8 +289,19 @@ export function DbMeter(): React.ReactElement {
             <p style={{ fontSize: 12, color: "var(--text-muted)", marginBottom: 10, lineHeight: 1.6 }}>
               TikTok LIVE Studio → 레이어 추가 → 링크 소스에 아래 URL을 입력하세요.
             </p>
+
+            {/* 배경 투명도 슬라이더 */}
+            <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 10, padding: "8px 10px", background: "rgba(0,242,234,0.04)", border: "1px solid rgba(0,242,234,0.15)", borderRadius: 7 }}>
+              <span style={{ fontSize: 11, color: "var(--text-muted)", minWidth: 80, fontWeight: 600 }}>🎚 배경 투명도</span>
+              <input type="range" min={0} max={1} step={0.05} value={bgOpacity}
+                onChange={(e) => setBgOpacity(Number(e.target.value))}
+                onMouseUp={(e) => { void tikke?.settings?.set("dbmeterBgOpacity", Number((e.target as HTMLInputElement).value)); }}
+                style={{ flex: 1, accentColor: "var(--primary)" }} />
+              <span style={{ fontSize: 11, color: "var(--text-dim)", minWidth: 36, textAlign: "right" }}>{Math.round(bgOpacity * 100)}%</span>
+            </div>
+
             <div style={{ display: "flex", gap: 8 }}>
-              <input readOnly value={overlayUrl} style={{
+              <input readOnly value={finalUrl()} style={{
                 flex: 1, background: "var(--surface-2)", border: "1px solid var(--border)",
                 borderRadius: 7, padding: "8px 12px", color: "var(--text)",
                 fontSize: 11, fontFamily: "monospace", outline: "none",
