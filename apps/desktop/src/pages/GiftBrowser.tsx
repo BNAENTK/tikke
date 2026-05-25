@@ -1,5 +1,5 @@
 // 틱톡 선물 브라우저 — 선물 탐색/다운로드 + 메뉴판 설정
-import React, { useState, useMemo, useCallback, useEffect, useLayoutEffect, useRef } from "react";
+import React, { useState, useMemo, useCallback, useEffect, useRef } from "react";
 import JSZip from "jszip";
 import { buildGoogleFontsUrl } from "../config/fonts";
 import { FontSelect } from "../components/FontSelect";
@@ -813,14 +813,31 @@ function MenuBoardTab(): React.ReactElement {
 
 
 
-  // 미리보기 컨테이너 폭 기준으로 그리드 zoom 계산 (열이 잘리지 않게)
-  useLayoutEffect(() => {
-    if (!previewRef.current || !board) return;
-    const available = previewRef.current.clientWidth - 32;
-    const gridWidth = board.cols * (board.cellSize + (board.gapX ?? 8));
-    const next = available > 0 && gridWidth > available ? available / gridWidth : 1;
-    setGridZoom((prev) => (Math.abs(prev - next) < 0.001 ? prev : next));
-  }, [board?.cols, board?.cellSize, board?.gapX, board?.rows]); // 의존 명시 — 매 렌더 재실행 시 무한루프 위험 차단
+  // 미리보기 컨테이너 폭 기준으로 그리드 zoom 계산 (열 초과 시 축소)
+  useEffect(() => {
+    const el = previewRef.current;
+    if (!el || !board) return;
+    let frame: number | null = null;
+    const calc = () => {
+      frame = null;
+      if (!previewRef.current || !board) return;
+      const available = previewRef.current.clientWidth - 32;
+      const gridWidth = board.cols * (board.cellSize + (board.gapX ?? 8));
+      const next = available > 0 && gridWidth > available ? available / gridWidth : 1;
+      setGridZoom((prev) => (Math.abs(prev - next) < 0.001 ? prev : next));
+    };
+    const schedule = () => {
+      if (frame != null) return;
+      frame = requestAnimationFrame(calc);
+    };
+    schedule();
+    const ro = new ResizeObserver(schedule);
+    ro.observe(el);
+    return () => {
+      ro.disconnect();
+      if (frame != null) cancelAnimationFrame(frame);
+    };
+  }, [board?.cols, board?.cellSize, board?.gapX, board?.rows, board?.id]);
 
   // 선물 이벤트 수신 시 셀 활성화
   useEffect(() => {
