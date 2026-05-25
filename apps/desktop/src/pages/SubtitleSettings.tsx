@@ -90,7 +90,7 @@ export function SubtitleSettings(): React.ReactElement {
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
         <div>
           <h2 style={{ fontSize: 18, fontWeight: 700, margin: 0 }}>📜 텍스트 자막</h2>
-          <div style={{ fontSize: 11, color: "var(--text-dim)", marginTop: 4 }}>롤/고정 자막을 만들고 자막마다 독립 OBS URL을 생성합니다.</div>
+          <div style={{ fontSize: 11, color: "var(--text-dim)", marginTop: 4 }}>롤/고정 자막을 만들고 자막마다 독립 URL을 생성합니다.</div>
         </div>
         <button onClick={add} style={{
           padding: "7px 14px", fontSize: 12, fontWeight: 700, borderRadius: 6, cursor: "pointer",
@@ -129,7 +129,26 @@ function SubtitleCard({ sub, url, copied, onChange, onCopy, onRemove }: {
   onCopy: () => void;
   onRemove: () => void;
 }): React.ReactElement {
-  const previewUrl = useMemo(() => `${LOCAL_BASE}/overlay/subtitle.html?${buildQuery(sub)}`, [sub]);
+  // 초기 URL 한 번만 계산 (이후 변경은 postMessage로 실시간 update)
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const previewUrl = useMemo(() => `${LOCAL_BASE}/overlay/subtitle.html?${buildQuery(sub)}`, [sub.id]);
+  const iframeRef = React.useRef<HTMLIFrameElement | null>(null);
+
+  // sub 변경 시 iframe + cloud(OBS)에 실시간 patch 전송
+  React.useEffect(() => {
+    const payload = {
+      text: sub.text, mode: sub.mode, direction: sub.direction, speed: sub.speed,
+      font: sub.font, fontSize: sub.fontSize, bold: sub.bold, italic: sub.italic,
+      color: sub.color.replace(/^#/,''), bg: sub.bg ? sub.bg.replace(/^#/,'') : '',
+      bgOpacity: sub.bgOpacity, padding: sub.padding, align: sub.align,
+      strokeW: sub.strokeWidth, strokeC: sub.strokeColor.replace(/^#/,''), shadow: sub.shadow,
+    };
+    const msg = { type: "subtitle_update", payload };
+    try { iframeRef.current?.contentWindow?.postMessage(msg, "*"); } catch {}
+    // 클라우드 broadcast — OBS 인스턴스 실시간 갱신
+    const tikke = (window as unknown as TikkeWindow & { tikke?: { cloudOverlay?: { broadcast: (m: unknown) => Promise<void> } } }).tikke;
+    void tikke?.cloudOverlay?.broadcast(msg);
+  }, [sub]);
 
   const input: React.CSSProperties = {
     background: "var(--surface-2)", border: "1px solid var(--border)",
@@ -283,7 +302,7 @@ function SubtitleCard({ sub, url, copied, onChange, onCopy, onRemove }: {
       {/* 미리보기 */}
       <div style={{ background: "rgba(0,0,0,0.45)", border: "1px solid var(--border)", borderRadius: 8, height: 140, overflow: "hidden", position: "relative" }}>
         <div style={{ position: "absolute", top: 4, right: 6, fontSize: 9, color: "var(--text-dim)", padding: "1px 5px", background: "rgba(0,0,0,0.5)", borderRadius: 3, zIndex: 2 }}>미리보기</div>
-        <iframe src={previewUrl} title="자막 미리보기"
+        <iframe ref={iframeRef} src={previewUrl} title="자막 미리보기"
           style={{ width: "100%", height: "100%", border: "none", background: "transparent" }} />
       </div>
     </div>

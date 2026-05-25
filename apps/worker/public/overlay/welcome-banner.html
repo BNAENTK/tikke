@@ -58,8 +58,10 @@ const sc=parseFloat(P.get('scale')||'1'); if(sc!==1) document.documentElement.st
 
 const DURATION = Math.max(1500, parseInt(P.get('duration')||'4500', 10));
 const MAX_STACK = Math.max(1, parseInt(P.get('maxStack')||'4', 10));
+const ON_CHAT = P.get('onChat') === '1'; // 채팅 첫 발화 시도 환영
+const DEDUP_MS = Math.max(2000, parseInt(P.get('dedup')||'10000', 10)); // 기본 10s
 const stack = document.getElementById('stack');
-const recent = new Map(); // uniqueId → ts (dedup 30s)
+const recent = new Map(); // uniqueId → ts
 
 function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 
@@ -67,7 +69,7 @@ function showWelcome(user) {
   const id = user?.uniqueId || user?.userId || user?.nickname || '';
   if (!id) return;
   const now = Date.now();
-  for (const [k,t] of recent) { if (now - t > 30000) recent.delete(k); }
+  for (const [k,t] of recent) { if (now - t > DEDUP_MS) recent.delete(k); }
   if (recent.has(id)) return;
   recent.set(id, now);
 
@@ -95,6 +97,8 @@ function showWelcome(user) {
 function handleEvent(ev){
   if (ev.type === 'member' && ev.user) { showWelcome(ev.user); return; }
   if (ev.type === 'welcome' && ev.user) { showWelcome(ev.user); return; }
+  // chat fallback — TikTok이 일부 룸에서 member 이벤트 안 보낼 때 첫 채팅으로 환영
+  if (ON_CHAT && ev.type === 'chat' && ev.user) { showWelcome(ev.user); return; }
 }
 
 const isLocal=location.hostname==='localhost'||location.hostname==='127.0.0.1';

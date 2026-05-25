@@ -842,10 +842,10 @@ export function TopDonor(): React.ReactElement {
         <div style={{ flex: 1 }} />
       </div>
 
-      {/* OBS URL 영역 */}
+      {/* URL 영역 */}
       <div style={{ padding: "10px 16px", display: "flex", flexDirection: "column", gap: 6, borderBottom: "1px solid var(--border)" }}>
         <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-          <span style={{ fontSize: 11, color: "var(--text-muted)", width: 60 }}>로컬 OBS</span>
+          <span style={{ fontSize: 11, color: "var(--text-muted)", width: 60 }}>로컬</span>
           <code style={{ flex: 1, padding: "5px 10px", background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: 5, fontSize: 11, color: "var(--text)", fontFamily: "monospace" }}>
             {obsUrl(tab)}
           </code>

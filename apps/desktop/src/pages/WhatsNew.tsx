@@ -22,7 +22,7 @@ const FEATURES: Feature[] = [
       "좌측 사이드바 → 이벤트 오버레이 → 🎯 목표 달성 → 목표 달성 바 카드 선택",
       "변형 탭에서 '📊 일자' 또는 '⭕ 원형' 선택",
       "🎯 목표 설정 섹션에서 제목 / 목표 숫자 / 집계 종류(다이아·팔로워·좋아요) 입력",
-      "URL 복사 → OBS 브라우저 소스에 붙여넣기",
+      "URL 복사 → TikTok LIVE Studio 링크 소스에 붙여넣기",
     ],
     tips: [
       "방송 중 자정 지나도 누적 안 사라짐",
@@ -38,7 +38,7 @@ const FEATURES: Feature[] = [
     steps: [
       "선물 효과 → 빅 스펜더 카드 선택",
       "최소 다이아 (예: 1000) + 표시 시간 설정",
-      "URL 복사 → OBS에 추가",
+      "URL 복사 → TikTok LIVE Studio에 추가",
     ],
     tips: [
       "임계값 이상 후원 시 자동으로 풀스크린 폭발",
@@ -54,7 +54,7 @@ const FEATURES: Feature[] = [
     steps: [
       "시청자 반응 → 환영 배너 카드 선택",
       "표시 시간 + 최대 동시 표시 개수 설정",
-      "URL 복사 → OBS에 추가",
+      "URL 복사 → TikTok LIVE Studio에 추가",
     ],
     tips: [
       "같은 사용자 30초 내 재입장 자동 차단",
@@ -69,7 +69,7 @@ const FEATURES: Feature[] = [
     description: "선물 수신 시 화면 중앙으로 빨려드는 회오리 파티클. 다이아 강도 비례.",
     steps: [
       "선물 효과 → 선물 회오리 카드 선택",
-      "URL 복사 → OBS에 추가",
+      "URL 복사 → TikTok LIVE Studio에 추가",
     ],
     tips: ["별도 설정 없이 모든 선물에 자동 발동"],
   },
@@ -81,7 +81,7 @@ const FEATURES: Feature[] = [
     description: "화면 가장자리 네온 테두리. 선물·좋아요 강도에 따라 글로우 강해짐.",
     steps: [
       "시청자 반응 → 카메라 프레임 카드 선택",
-      "URL 복사 → OBS 가장 위에 (1920×1080)",
+      "URL 복사 → TikTok LIVE Studio 가장 위 레이어에 (1920×1080)",
     ],
     tips: ["전체 화면 위에 얹는 장식 — 분위기 한 단계 업"],
   },
@@ -93,7 +93,7 @@ const FEATURES: Feature[] = [
     description: "채팅 이모지를 화면 위에서 비처럼 떨어뜨림. 선물·emote 이벤트도 트리거.",
     steps: [
       "채팅·자막 → 이모지 비 카드 선택",
-      "URL 복사 → OBS에 추가",
+      "URL 복사 → TikTok LIVE Studio에 추가",
     ],
     tips: ["채팅 활성도가 높을수록 화면이 더 풍성"],
   },
@@ -103,7 +103,7 @@ const FEATURES: Feature[] = [
     title: "응원봉 라이트",
     category: "시청자 반응",
     description: "좋아요 시 화면 가장자리 빛 점멸 + 별 파티클. 콘서트 분위기.",
-    steps: ["시청자 반응 → 응원봉 라이트 카드 선택 → URL 복사 → OBS 추가"],
+    steps: ["시청자 반응 → 응원봉 라이트 카드 선택 → URL 복사 → TikTok LIVE Studio에 추가"],
     tips: ["좋아요 많을수록 화면이 빛으로 가득"],
   },
   {
@@ -116,7 +116,7 @@ const FEATURES: Feature[] = [
       "룰렛 → 선물 추첨 카드 선택",
       "최소 다이아 자격 입력 (예: 10)",
       "추첨 시작 버튼 → 자동 추첨",
-      "URL 복사 → OBS에 추가",
+      "URL 복사 → TikTok LIVE Studio에 추가",
     ],
     tips: ["참여자 명단 30초마다 자동 갱신"],
   },

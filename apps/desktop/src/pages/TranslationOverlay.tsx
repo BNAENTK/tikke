@@ -294,7 +294,7 @@ export function TranslationOverlay(): React.ReactElement {
                 <p style={{ fontSize: 11, color: "var(--text-dim)", lineHeight: 1.6 }}>
                   <strong style={{ color: "var(--primary)" }}>🎙️ 자막 시작</strong> 클릭 → Tikke가 작은 Chrome 창을 자동 실행 (마이크 권한 자동 허용).<br/>
                   Chrome이 음성 인식 + 번역 + 자막 송출을 담당. 직접 Chrome 열 필요 없음.<br/>
-                  <strong style={{ color: "#FBBF24" }}>OBS / LIVE Studio:</strong> 위 URL을 브라우저 소스로 추가 → 자막 표시.<br/>
+                  <strong style={{ color: "#FBBF24" }}>TikTok LIVE Studio:</strong> 위 URL을 브라우저 소스로 추가 → 자막 표시.<br/>
                   <strong>■ 자막 정지</strong>로 Chrome 창 종료.
                 </p>
               </>

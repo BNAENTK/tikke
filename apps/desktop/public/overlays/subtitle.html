@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- Tikke 텍스트 자막 — 사용자 정의 (롤/고정) -->
+<!-- Tikke 텍스트 자막 — 사용자 정의 (롤/고정) + 실시간 update -->
 <html lang="ko">
 <head>
 <meta charset="UTF-8">
@@ -46,58 +46,30 @@
     -webkit-text-stroke:var(--stroke, 0 transparent);
   }
 
-  /* 고정 모드 */
   .static .text-box { display:inline-block; }
 
-  /* 가로 스크롤 (롤 — 좌/우) */
-  .scroll-h {
-    display:flex;
-    width:100%;
-    overflow:hidden;
-  }
+  .scroll-h { display:flex; width:100%; overflow:hidden; }
   .scroll-h .track {
-    display:flex;
-    flex-shrink:0;
-    will-change:transform;
+    display:flex; flex-shrink:0; will-change:transform;
     animation:scroll-left var(--duration, 20s) linear infinite;
   }
   .scroll-h.dir-right .track { animation-name:scroll-right; }
   .scroll-h .text-box { margin-right:80px; }
-  @keyframes scroll-left {
-    0%   { transform:translateX(0); }
-    100% { transform:translateX(-50%); }
-  }
-  @keyframes scroll-right {
-    0%   { transform:translateX(-50%); }
-    100% { transform:translateX(0); }
-  }
+  @keyframes scroll-left  { 0%{transform:translateX(0)} 100%{transform:translateX(-50%)} }
+  @keyframes scroll-right { 0%{transform:translateX(-50%)} 100%{transform:translateX(0)} }
 
-  /* 세로 스크롤 (위/아래) */
   .scroll-v {
-    display:flex;
-    flex-direction:column;
-    height:100%;
-    overflow:hidden;
-    align-items:center;
-    justify-content:center;
+    display:flex; flex-direction:column; height:100%;
+    overflow:hidden; align-items:center; justify-content:center;
   }
   .scroll-v .track {
-    display:flex;
-    flex-direction:column;
-    flex-shrink:0;
-    will-change:transform;
+    display:flex; flex-direction:column; flex-shrink:0; will-change:transform;
     animation:scroll-up var(--duration, 20s) linear infinite;
   }
   .scroll-v.dir-down .track { animation-name:scroll-down; }
   .scroll-v .text-box { margin-bottom:40px; white-space:normal; }
-  @keyframes scroll-up {
-    0%   { transform:translateY(0); }
-    100% { transform:translateY(-50%); }
-  }
-  @keyframes scroll-down {
-    0%   { transform:translateY(-50%); }
-    100% { transform:translateY(0); }
-  }
+  @keyframes scroll-up   { 0%{transform:translateY(0)} 100%{transform:translateY(-50%)} }
+  @keyframes scroll-down { 0%{transform:translateY(-50%)} 100%{transform:translateY(0)} }
 </style>
 </head>
 <body>
@@ -109,123 +81,150 @@
 <script>
 'use strict';
 const P = new URLSearchParams(location.search);
+const ROOM = P.get('room') || '';
+const WORKER_WS = 'wss://api.tikke.kr';
 
-function num(key, def) {
-  const v = P.get(key);
-  if (v === null) return def;
-  const n = parseFloat(v);
-  return isNaN(n) ? def : n;
+function num(v, def) { const n = parseFloat(v); return isNaN(n) ? def : n; }
+
+function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+
+function hexToRgba(hex, opacity) {
+  const h = String(hex || '').replace(/^#/, '');
+  if (h.length !== 6) return 'transparent';
+  const r = parseInt(h.slice(0,2),16);
+  const g = parseInt(h.slice(2,4),16);
+  const b = parseInt(h.slice(4,6),16);
+  return `rgba(${r},${g},${b},${opacity})`;
 }
-function str(key, def) {
-  const v = P.get(key);
-  return v === null || v === '' ? def : v;
-}
 
-// ── 설정 ──
-const text       = decodeURIComponent(str('text', '자막 텍스트'));
-const mode       = str('mode', 'static');             // static | scroll
-const direction  = str('dir', 'left');                 // left|right|up|down (scroll only)
-const speed      = num('speed', 80);                   // pixel/sec
-const font       = decodeURIComponent(str('font', 'system-ui,sans-serif'));
-const fontSize   = num('size', 48);                    // px
-const bold       = str('bold', '1') === '1';
-const italic     = str('italic', '0') === '1';
-const color      = str('color', 'ffffff');
-const bg         = str('bg', '');                       // hex 또는 빈값(투명)
-const bgOpacity  = num('bgOpacity', 1);
-const padding    = num('padding', 16);
-const align      = str('align', 'center');             // left|center|right
-const strokeW    = num('strokeW', 0);
-const strokeC    = str('strokeC', '000000');
-const shadowOn   = str('shadow', '0') === '1';
-const sc         = num('scale', 1);
+// 초기 옵션: URL 쿼리에서 빌드
+const currentOpts = {
+  text:      decodeURIComponent(P.get('text') || '자막 텍스트'),
+  mode:      P.get('mode') || 'static',
+  direction: P.get('dir') || 'left',
+  speed:     num(P.get('speed'), 80),
+  font:      decodeURIComponent(P.get('font') || 'system-ui,sans-serif'),
+  fontSize:  num(P.get('size'), 48),
+  bold:      (P.get('bold') || '1') === '1',
+  italic:    (P.get('italic') || '0') === '1',
+  color:     P.get('color') || 'ffffff',
+  bg:        P.get('bg') || '',
+  bgOpacity: num(P.get('bgOpacity'), 1),
+  padding:   num(P.get('padding'), 16),
+  align:     P.get('align') || 'center',
+  strokeW:   num(P.get('strokeW'), 0),
+  strokeC:   P.get('strokeC') || '000000',
+  shadow:    (P.get('shadow') || '0') === '1',
+};
+const sc = num(P.get('scale'), 1);
+if (sc !== 1) document.documentElement.style.zoom = String(sc);
 
-// google fonts auto-load (font 이름이 quoted "Black Han Sans" 같으면 추출)
-(function loadFonts() {
-  const families = [];
+const stage     = document.getElementById('stage');
+const container = document.getElementById('container');
+const root      = document.documentElement;
+
+const loadedFonts = new Set();
+function loadFontsIfNeeded(font) {
   const re = /"([^"]+)"|'([^']+)'/g;
   let m;
+  const families = [];
   while ((m = re.exec(font)) !== null) {
     const fam = m[1] || m[2];
-    if (fam && !/^(system-ui|sans-serif|serif|monospace|inherit)$/i.test(fam)) families.push(fam);
+    if (fam && !/^(system-ui|sans-serif|serif|monospace|inherit)$/i.test(fam) && !loadedFonts.has(fam)) {
+      loadedFonts.add(fam);
+      families.push(fam);
+    }
   }
   if (!families.length) return;
   const link = document.createElement('link');
   link.rel = 'stylesheet';
-  link.href = 'https://fonts.googleapis.com/css2?' + families.map(f => 'family=' + f.replace(/ /g, '+')).join('&') + '&display=swap';
+  link.href = 'https://fonts.googleapis.com/css2?' + families.map(f => 'family=' + f.replace(/ /g,'+')).join('&') + '&display=swap';
   document.head.appendChild(link);
-})();
-
-// scale 적용
-if (sc !== 1) document.documentElement.style.zoom = String(sc);
-
-// 색상
-const colorVal = '#' + color.replace(/^#/, '');
-const strokeColVal = '#' + strokeC.replace(/^#/, '');
-
-// 배경 (hex + opacity 합성)
-function hexToRgba(hex, opacity) {
-  const h = hex.replace(/^#/, '');
-  if (h.length !== 6) return 'transparent';
-  const r = parseInt(h.slice(0, 2), 16);
-  const g = parseInt(h.slice(2, 4), 16);
-  const b = parseInt(h.slice(4, 6), 16);
-  return `rgba(${r},${g},${b},${opacity})`;
-}
-const bgVal = bg ? hexToRgba(bg, bgOpacity) : 'transparent';
-
-// CSS variable 적용
-const root = document.documentElement;
-root.style.setProperty('--color', colorVal);
-root.style.setProperty('--bg', bgVal);
-root.style.setProperty('--font', font);
-root.style.setProperty('--font-size', fontSize + 'px');
-root.style.setProperty('--font-weight', bold ? '900' : '500');
-root.style.setProperty('--font-style', italic ? 'italic' : 'normal');
-root.style.setProperty('--align', align);
-root.style.setProperty('--padding', padding + 'px');
-if (strokeW > 0) root.style.setProperty('--stroke', `${strokeW}px ${strokeColVal}`);
-if (shadowOn) root.style.setProperty('--shadow', '0 2px 4px rgba(0,0,0,0.6), 0 4px 12px rgba(0,0,0,0.4)');
-
-// 렌더링
-const stage = document.getElementById('stage');
-const container = document.getElementById('container');
-
-function escapeHtml(s) {
-  return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 }
 
-if (mode === 'scroll') {
-  const isVertical = direction === 'up' || direction === 'down';
-  const wrapper = document.createElement('div');
-  wrapper.className = isVertical ? `scroll-v dir-${direction}` : `scroll-h dir-${direction}`;
-  const track = document.createElement('div');
-  track.className = 'track';
-  // 무한 루프 위해 2번 반복
-  for (let i = 0; i < 2; i++) {
+function apply(opts) {
+  Object.assign(currentOpts, opts);
+  const o = currentOpts;
+  loadFontsIfNeeded(o.font);
+
+  const colorVal = '#' + String(o.color).replace(/^#/, '');
+  const strokeColVal = '#' + String(o.strokeC).replace(/^#/, '');
+  const bgVal = o.bg ? hexToRgba(o.bg, o.bgOpacity) : 'transparent';
+
+  root.style.setProperty('--color', colorVal);
+  root.style.setProperty('--bg', bgVal);
+  root.style.setProperty('--font', o.font);
+  root.style.setProperty('--font-size', o.fontSize + 'px');
+  root.style.setProperty('--font-weight', o.bold ? '900' : '500');
+  root.style.setProperty('--font-style', o.italic ? 'italic' : 'normal');
+  root.style.setProperty('--align', o.align);
+  root.style.setProperty('--padding', o.padding + 'px');
+  root.style.setProperty('--stroke', o.strokeW > 0 ? (o.strokeW + 'px ' + strokeColVal) : '0 transparent');
+  root.style.setProperty('--shadow', o.shadow ? '0 2px 4px rgba(0,0,0,0.6), 0 4px 12px rgba(0,0,0,0.4)' : 'none');
+
+  // 렌더 — 기존 container 비우고 다시
+  container.innerHTML = '';
+  if (o.mode === 'scroll') {
+    const isVertical = o.direction === 'up' || o.direction === 'down';
+    const wrapper = document.createElement('div');
+    wrapper.className = isVertical ? `scroll-v dir-${o.direction}` : `scroll-h dir-${o.direction}`;
+    const track = document.createElement('div');
+    track.className = 'track';
+    for (let i = 0; i < 2; i++) {
+      const box = document.createElement('div');
+      box.className = 'text-box';
+      box.innerHTML = escapeHtml(o.text);
+      track.appendChild(box);
+    }
+    wrapper.appendChild(track);
+    container.appendChild(wrapper);
+    requestAnimationFrame(() => {
+      const trackSize = isVertical ? track.scrollHeight / 2 : track.scrollWidth / 2;
+      const duration = Math.max(2, trackSize / Math.max(10, o.speed));
+      root.style.setProperty('--duration', duration + 's');
+    });
+    stage.classList.remove('static');
+  } else {
+    stage.classList.add('static');
     const box = document.createElement('div');
     box.className = 'text-box';
-    box.innerHTML = escapeHtml(text);
-    track.appendChild(box);
+    box.innerHTML = escapeHtml(o.text);
+    container.appendChild(box);
   }
-  wrapper.appendChild(track);
-  container.appendChild(wrapper);
-
-  // 속도 → duration 계산 (한 사이클 = track 길이 / speed)
-  requestAnimationFrame(() => {
-    const trackSize = isVertical ? track.scrollHeight / 2 : track.scrollWidth / 2;
-    const duration = Math.max(2, trackSize / Math.max(10, speed));
-    root.style.setProperty('--duration', duration + 's');
-  });
-  stage.classList.remove('static');
-} else {
-  // 고정
-  stage.classList.add('static');
-  const box = document.createElement('div');
-  box.className = 'text-box';
-  box.innerHTML = escapeHtml(text);
-  container.appendChild(box);
 }
+
+apply({}); // 초기 렌더
+
+// 메시지 처리 (postMessage / WebSocket)
+function handleEvent(ev) {
+  if (!ev || ev.type !== 'subtitle_update') return;
+  if (typeof ev.payload === 'object' && ev.payload) apply(ev.payload);
+}
+
+window.addEventListener('message', e => {
+  try {
+    const m = typeof e.data === 'string' ? JSON.parse(e.data) : e.data;
+    if (m?.type) handleEvent(m);
+  } catch {}
+});
+
+// WebSocket — room 있으면 worker 연결
+const isLocal = location.hostname === 'localhost' || location.hostname === '127.0.0.1';
+function connect() {
+  if (!ROOM && !isLocal) return;
+  let ws;
+  try {
+    ws = isLocal
+      ? new WebSocket(`ws://${location.hostname}:18182`)
+      : new WebSocket(`${WORKER_WS}/overlay/rooms/${ROOM}/ws`);
+  } catch { setTimeout(connect, 3000); return; }
+  ws.onmessage = e => {
+    try { const d = JSON.parse(e.data); (d.type === 'events' ? d.events : [d]).forEach(handleEvent); } catch {}
+  };
+  ws.onclose = () => setTimeout(connect, 3000);
+  ws.onerror = () => ws.close();
+}
+connect();
 </script>
 </body>
 </html>

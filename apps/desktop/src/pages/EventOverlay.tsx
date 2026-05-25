@@ -219,7 +219,7 @@ const OVERLAYS: OverlayCard[] = [
   {
     id: "chat",
     name: "💬 채팅 오버레이",
-    description: "실시간 채팅 메시지를 OBS 화면에 표시.",
+    description: "실시간 채팅 메시지를 TikTok LIVE Studio 화면에 표시.",
     path: "/overlay/chat",
     tags: ["채팅"],
     testActions: [
@@ -551,6 +551,9 @@ export function EventOverlay({ category }: { category?: OverlayCategory } = {}):
       const p = new URLSearchParams();
       p.set("duration", String(Number(config.welcomeDuration ?? 4500)));
       p.set("maxStack", String(Number(config.welcomeMaxStack ?? 4)));
+      if (config.welcomeOnChat) p.set("onChat", "1");
+      const dedup = Number(config.welcomeDedupMs ?? 10000);
+      if (dedup !== 10000) p.set("dedup", String(dedup));
       const sep = base.includes("?") ? "&" : "?";
       return `${base}${sep}${p.toString()}`;
     }
@@ -1221,7 +1224,7 @@ export function EventOverlay({ category }: { category?: OverlayCategory } = {}):
                 </div>
               </div>
               <div style={{ fontSize: 11, color: "var(--text-dim)" }}>
-                선택한 종류 이벤트 자동 누적 → 진행률 게이지 갱신. URL 복사 후 OBS 추가.
+                선택한 종류 이벤트 자동 누적 → 진행률 게이지 갱신. URL 복사 후 TikTok LIVE Studio 추가.
               </div>
             </div>
           );
@@ -1262,11 +1265,13 @@ export function EventOverlay({ category }: { category?: OverlayCategory } = {}):
         {card.id === "welcome-banner" && (() => {
           const duration = Number(config.welcomeDuration ?? 4500);
           const maxStack = Number(config.welcomeMaxStack ?? 4);
+          const onChat = !!config.welcomeOnChat;
+          const dedup = Number(config.welcomeDedupMs ?? 10000);
           const baseInput: React.CSSProperties = { background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: 5, padding: "5px 8px", color: "var(--text)", fontSize: 12 };
           return (
             <div style={{ display: "flex", flexDirection: "column", gap: 10, borderTop: "1px solid var(--border)", paddingTop: 12 }}>
               <div style={{ fontWeight: 700, fontSize: 12, color: "var(--text)" }}>🌟 환영 배너 설정</div>
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 8 }}>
                 <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
                   <label style={{ fontSize: 10, color: "var(--text-dim)" }}>표시 시간 (ms)</label>
                   <input type="number" min={1500} max={20000} step={500} value={duration}
@@ -1281,9 +1286,21 @@ export function EventOverlay({ category }: { category?: OverlayCategory } = {}):
                     onBlur={(e) => void saveSetting("welcomeMaxStack", Number(e.target.value))}
                     style={baseInput} />
                 </div>
+                <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
+                  <label style={{ fontSize: 10, color: "var(--text-dim)" }}>중복 차단 (ms)</label>
+                  <input type="number" min={2000} max={300000} step={1000} value={dedup}
+                    onChange={(e) => setConfig(prev => ({ ...prev, welcomeDedupMs: Number(e.target.value) }))}
+                    onBlur={(e) => void saveSetting("welcomeDedupMs", Number(e.target.value))}
+                    style={baseInput} />
+                </div>
               </div>
+              <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12, color: "var(--text)", cursor: "pointer" }}>
+                <input type="checkbox" checked={onChat}
+                  onChange={(e) => { const v = e.target.checked; setConfig(prev => ({ ...prev, welcomeOnChat: v })); void saveSetting("welcomeOnChat", v); }} />
+                채팅 첫 발화 시도 환영 (TikTok이 일부 룸에서 member 이벤트 안 보낼 때)
+              </label>
               <div style={{ fontSize: 11, color: "var(--text-dim)" }}>
-                30초 내 중복 입장 자동 차단. 같은 사용자 재입장 시 다시 표시 안 함.
+                같은 사용자가 차단 시간 내 재입장 시 다시 표시 안 함. TikTok이 silent join 시 member 이벤트 누락 가능 → 채팅 fallback 켜기 권장.
               </div>
             </div>
           );

@@ -366,7 +366,7 @@ export function OverlaySettings(): React.ReactElement {
       <div>
         <h1 style={{ fontSize: 22, fontWeight: 700, marginBottom: 2 }}>오버레이 설정</h1>
         <p style={{ color: "var(--text-muted)", fontSize: 13 }}>
-          OBS Browser Source용 로컬 오버레이 서버
+          TikTok LIVE Studio 링크 소스용 로컬 오버레이 서버
         </p>
       </div>
 
@@ -390,7 +390,7 @@ export function OverlaySettings(): React.ReactElement {
       {tab === "cloud" && (
         <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
           <div style={{ padding: "10px 14px", background: "rgba(0,242,234,0.05)", border: "1px solid rgba(0,242,234,0.15)", borderRadius: 8, fontSize: 12, color: "var(--text-muted)", lineHeight: 1.6 }}>
-            HTTPS로 안전하게 이벤트가 전달됩니다. OBS·TikTok LIVE Studio 모두 지원합니다.<br/>
+            HTTPS로 안전하게 이벤트가 전달됩니다. TikTok LIVE Studio 지원.<br/>
             Tikke가 실행 중일 때 이벤트가 전송됩니다.
           </div>
           {/* 방 키 관리 */}
@@ -438,7 +438,7 @@ export function OverlaySettings(): React.ReactElement {
           { label: "HTTP 서버", value: status ? (status.running ? "실행 중" : "중지됨") : "...", color: status?.running ? "#34D399" : "var(--secondary)" },
           { label: "포트", value: status ? String(status.httpPort) : "...", color: "var(--primary)" },
           { label: "WS 포트", value: status ? String(status.wsPort) : "...", color: "var(--primary)" },
-          { label: "연결된 OBS", value: status ? String(status.clientCount) : "...", color: status?.clientCount ? "#34D399" : "var(--text-muted)" },
+          { label: "연결된 클라이언트", value: status ? String(status.clientCount) : "...", color: status?.clientCount ? "#34D399" : "var(--text-muted)" },
         ].map((item) => (
           <div key={item.label} style={{ flex: 1, minWidth: 100, padding: "12px 16px", background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: 8 }}>
             <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>{item.label}</div>
@@ -451,7 +451,6 @@ export function OverlaySettings(): React.ReactElement {
       <div style={{ padding: "12px 16px", background: "rgba(0,242,234,0.04)", border: "1px solid rgba(0,242,234,0.15)", borderRadius: 8, fontSize: 12, color: "var(--text-muted)", lineHeight: 1.8 }}>
         <div style={{ fontWeight: 700, color: "var(--primary)", marginBottom: 4 }}>로컬 오버레이 설정 방법 (같은 PC 권장)</div>
         <div>• <strong style={{ color: "var(--text)" }}>TikTok LIVE Studio</strong> → 레이어 추가 → 링크 소스 → 아래 URL 입력</div>
-        <div>• <strong style={{ color: "var(--text)" }}>OBS</strong> → 소스 추가 → 브라우저 → 아래 URL 입력</div>
         <div>• 너비: 1920, 높이: 1080 · 투명 배경 활성화</div>
         <div>• URL 오른쪽 초록 점 = WebSocket 연결됨 확인용</div>
       </div>
