@@ -1,0 +1,533 @@
+<!DOCTYPE html>
+<!-- Tikke Circular Roulette — 원형 룰렛 휠 (네온 cyan/pink/violet) -->
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<title>Tikke Roulette (Circular)</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@600;700&family=Noto+Sans+KR:wght@700;900&display=swap" rel="stylesheet">
+<style>
+  * { margin:0; padding:0; box-sizing:border-box }
+  html, body {
+    width:100%; height:100%;
+    overflow:hidden; background:transparent;
+    font-family:'Space Grotesk','Noto Sans KR',sans-serif;
+    color:#fff;
+  }
+  body {
+    display:flex; align-items:center; justify-content:center;
+  }
+  .stage {
+    display:flex; align-items:center; justify-content:center;
+    gap:28px;
+    transform-origin:center center;
+    transform:scale(var(--stage-scale, 1));
+  }
+
+  /* ───────── 휠 ───────── */
+  .wheel-wrap {
+    position:relative;
+    width:440px; height:440px;
+    flex-shrink:0;
+  }
+  .wheel-glow {
+    position:absolute; inset:-22px;
+    border-radius:50%;
+    background:
+      radial-gradient(circle at 30% 30%, rgba(0,242,234,0.45), transparent 60%),
+      radial-gradient(circle at 70% 70%, rgba(255,0,80,0.45), transparent 60%),
+      radial-gradient(circle at 50% 50%, rgba(167,139,250,0.25), transparent 70%);
+    filter:blur(28px);
+    opacity:0.85;
+    animation:wheel-aura 6s ease-in-out infinite;
+    pointer-events:none;
+  }
+  @keyframes wheel-aura {
+    0%,100% { opacity:0.6; transform:scale(1); }
+    50%     { opacity:0.95; transform:scale(1.04); }
+  }
+  .wheel-ring {
+    position:absolute; inset:0;
+    border-radius:50%;
+    background:linear-gradient(135deg, #00F2EA 0%, #A78BFA 50%, #FF0050 100%);
+    padding:6px;
+    box-shadow:
+      0 0 0 1px rgba(255,255,255,0.06) inset,
+      0 0 28px rgba(0,242,234,0.55),
+      0 0 50px rgba(255,0,80,0.35);
+  }
+  .wheel {
+    width:100%; height:100%;
+    border-radius:50%;
+    position:relative;
+    background:#0a0a14;
+    overflow:hidden;
+    transition:transform 0s;
+    will-change:transform;
+  }
+  .wheel-bg {
+    position:absolute; inset:0;
+    border-radius:50%;
+    pointer-events:none;
+  }
+  .wheel-shine {
+    position:absolute; inset:0;
+    border-radius:50%;
+    background:
+      radial-gradient(circle at 30% 25%, rgba(255,255,255,0.18), transparent 45%),
+      radial-gradient(circle at 70% 80%, rgba(0,0,0,0.18), transparent 55%);
+    pointer-events:none;
+    mix-blend-mode:overlay;
+  }
+  .seg-label {
+    position:absolute;
+    top:50%; left:50%;
+    width:0; height:0;
+    pointer-events:none;
+  }
+  .seg-label > span {
+    display:inline-block;
+    color:#fff;
+    font-weight:700;
+    font-size:13px;
+    letter-spacing:-0.01em;
+    text-shadow:0 1px 3px rgba(0,0,0,0.7), 0 0 8px rgba(0,0,0,0.5);
+    white-space:nowrap;
+    max-width:140px;
+    overflow:hidden;
+    text-overflow:ellipsis;
+    padding:2px 6px;
+    transform:translate(-50%, -50%);
+  }
+  .seg-divider {
+    position:absolute;
+    top:50%; left:0;
+    width:50%; height:1px;
+    transform-origin:100% 50%;
+    background:rgba(255,255,255,0.2);
+    pointer-events:none;
+  }
+
+  /* 중앙 허브 */
+  .hub {
+    position:absolute;
+    top:50%; left:50%;
+    width:86px; height:86px;
+    border-radius:50%;
+    transform:translate(-50%,-50%);
+    background:
+      radial-gradient(circle at 30% 30%, rgba(0,242,234,0.45), transparent 60%),
+      radial-gradient(circle at 70% 70%, rgba(255,0,80,0.45), transparent 60%),
+      #06060c;
+    box-shadow:
+      0 0 0 2px rgba(255,255,255,0.08),
+      0 0 24px rgba(0,242,234,0.55),
+      0 0 40px rgba(255,0,80,0.35),
+      inset 0 0 18px rgba(167,139,250,0.25);
+    display:flex; align-items:center; justify-content:center;
+    z-index:5;
+  }
+  .hub-mark {
+    width:44px; height:44px;
+    background:url('logo.png') center/cover no-repeat;
+    border-radius:11px;
+    box-shadow:
+      0 0 16px rgba(0,242,234,0.7),
+      0 0 24px rgba(255,0,80,0.4);
+    animation:hub-pulse 2.6s ease-in-out infinite;
+  }
+  @keyframes hub-pulse {
+    0%,100% { transform:scale(1); filter:drop-shadow(0 0 4px rgba(0,242,234,0.5)) drop-shadow(0 0 8px rgba(255,0,80,0.35)); }
+    50%     { transform:scale(1.06); filter:drop-shadow(0 0 12px rgba(0,242,234,0.85)) drop-shadow(0 0 18px rgba(255,0,80,0.65)); }
+  }
+
+  /* 화살표 (휠 상단 12시 방향) */
+  .pointer {
+    position:absolute;
+    top:-14px; left:50%;
+    transform:translateX(-50%);
+    width:0; height:0;
+    border-left:16px solid transparent;
+    border-right:16px solid transparent;
+    border-top:26px solid #FF0050;
+    filter:drop-shadow(0 -2px 10px rgba(255,0,80,0.95)) drop-shadow(0 0 18px rgba(255,0,80,0.5));
+    z-index:6;
+    animation:pointer-bob 1.6s ease-in-out infinite;
+  }
+  @keyframes pointer-bob {
+    0%,100% { transform:translateX(-50%) translateY(0); }
+    50%     { transform:translateX(-50%) translateY(-3px); }
+  }
+
+  /* ───────── 결과 패널 ───────── */
+  .panel {
+    width:250px;
+    display:flex; flex-direction:column; gap:16px;
+    padding:22px;
+    background:linear-gradient(160deg, rgba(10,10,20,0.85), rgba(10,10,20,0.65));
+    border-radius:20px;
+    border:1px solid rgba(255,255,255,0.08);
+    box-shadow:
+      0 0 0 1px rgba(0,242,234,0.18) inset,
+      0 0 32px rgba(0,242,234,0.18),
+      0 0 48px rgba(255,0,80,0.12),
+      0 12px 36px rgba(0,0,0,0.5);
+    backdrop-filter:blur(8px);
+  }
+  .panel-label {
+    font-size:10px; letter-spacing:0.18em;
+    text-transform:uppercase;
+    color:rgba(255,255,255,0.55);
+    font-weight:600;
+  }
+  .winner-name {
+    font-family:'Space Grotesk','Noto Sans KR',sans-serif;
+    font-size:30px; font-weight:700;
+    line-height:1.1;
+    background:linear-gradient(135deg, #00F2EA 0%, #A78BFA 50%, #FF0050 100%);
+    -webkit-background-clip:text;
+    background-clip:text;
+    -webkit-text-fill-color:transparent;
+    word-break:break-all;
+    min-height:38px;
+    margin-top:6px;
+  }
+  .winner-name.idle { color:rgba(255,255,255,0.4); -webkit-text-fill-color:rgba(255,255,255,0.4); background:none; font-size:20px; font-weight:600; }
+  .winner-name.flash { animation:winner-flash 1.2s ease-out 1; }
+  @keyframes winner-flash {
+    0%   { transform:scale(0.9); filter:brightness(2) drop-shadow(0 0 20px rgba(0,242,234,1)); }
+    40%  { transform:scale(1.08); filter:brightness(1.6) drop-shadow(0 0 28px rgba(255,0,80,0.85)); }
+    100% { transform:scale(1); filter:brightness(1); }
+  }
+  .meta-row {
+    display:flex; flex-direction:column; gap:4px;
+    padding-top:10px;
+    border-top:1px solid rgba(255,255,255,0.08);
+  }
+  .meta-label {
+    font-size:10px; letter-spacing:0.16em;
+    text-transform:uppercase;
+    color:rgba(255,255,255,0.45);
+  }
+  .meta-value {
+    font-size:16px; font-weight:600;
+    color:rgba(255,255,255,0.9);
+    font-feature-settings:"tnum";
+  }
+  .status {
+    font-size:12px; font-weight:600;
+    letter-spacing:0.08em;
+    color:rgba(255,255,255,0.55);
+    text-transform:uppercase;
+  }
+  .status.spinning { color:#00F2EA; text-shadow:0 0 8px rgba(0,242,234,0.7); }
+  .status.done { color:#FF0050; text-shadow:0 0 8px rgba(255,0,80,0.7); }
+</style>
+</head>
+<body>
+  <div class="stage">
+    <div class="wheel-wrap">
+      <div class="wheel-glow"></div>
+      <div class="wheel-ring">
+        <div class="wheel" id="wheel">
+          <div class="wheel-bg" id="wheelBg"></div>
+          <div id="dividers"></div>
+          <div id="labels"></div>
+          <div class="wheel-shine"></div>
+        </div>
+      </div>
+      <div class="hub"><div class="hub-mark"></div></div>
+      <div class="pointer"></div>
+    </div>
+    <div class="panel">
+      <div>
+        <div class="panel-label">당첨자</div>
+        <div class="winner-name idle" id="winner">대기 중</div>
+      </div>
+      <div class="meta-row">
+        <div class="meta-label">참여 인원</div>
+        <div class="meta-value" id="count">0명</div>
+      </div>
+      <div class="meta-row">
+        <div class="meta-label">상태</div>
+        <div class="status" id="status">READY</div>
+      </div>
+    </div>
+  </div>
+
+<script>
+const P = new URLSearchParams(location.search);
+const room = P.get('room') || '';
+const WORKER = 'https://api.tikke.kr';
+
+// ── scale 쿼리 (미리보기) ──
+const _sc = parseFloat(P.get('scale') || '1');
+if (!isNaN(_sc) && _sc !== 1) {
+  document.documentElement.style.setProperty('--stage-scale', String(_sc));
+}
+
+// ── Audio (mechanical 룰렛 tick + 화려한 fanfare) ──
+let audioCtx = null;
+let noiseBuf = null;
+function getAudio() {
+  if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  if (audioCtx.state === 'suspended') { try { audioCtx.resume(); } catch {} }
+  return audioCtx;
+}
+function getNoiseBuf() {
+  if (noiseBuf) return noiseBuf;
+  const ctx = getAudio();
+  const sr = ctx.sampleRate;
+  const buf = ctx.createBuffer(1, sr * 0.5, sr);
+  const data = buf.getChannelData(0);
+  for (let i = 0; i < data.length; i++) data[i] = (Math.random() * 2 - 1);
+  noiseBuf = buf;
+  return buf;
+}
+
+// Mechanical click: 짧은 노이즈 burst + band-pass filter + 짧은 envelope
+function playTick(progress) {
+  try {
+    const ctx = getAudio();
+    const t = ctx.currentTime;
+    const src = ctx.createBufferSource();
+    src.buffer = getNoiseBuf();
+
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    // 초반 = 높은 주파수 (날카로움), 후반 = 낮음 (둔탁)
+    filter.frequency.value = 2400 - progress * 1200;
+    filter.Q.value = 6;
+
+    const g = ctx.createGain();
+    const vol = 0.32 + (1 - progress) * 0.18;
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(vol, t + 0.002);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.05);
+
+    src.connect(filter); filter.connect(g); g.connect(ctx.destination);
+    src.start(t); src.stop(t + 0.06);
+  } catch {}
+}
+
+// 당첨: sawtooth + filter sweep + 코드 진행 (fanfare)
+function playWin() {
+  try {
+    const ctx = getAudio();
+    const t0 = ctx.currentTime;
+    // I-V-vi-IV 진행 (C-G-Am-F) 짧게 + 마지막 hit
+    const chords = [
+      [261.63, 329.63, 392.00],  // C major
+      [392.00, 493.88, 587.33],  // G major
+      [440.00, 523.25, 659.25],  // A minor
+      [349.23, 440.00, 523.25],  // F major (마지막)
+    ];
+    chords.forEach((notes, i) => {
+      const t = t0 + i * 0.13;
+      notes.forEach(f => {
+        const osc = ctx.createOscillator();
+        const filter = ctx.createBiquadFilter();
+        const g = ctx.createGain();
+        osc.type = 'sawtooth';
+        osc.frequency.value = f;
+        filter.type = 'lowpass';
+        filter.frequency.setValueAtTime(800, t);
+        filter.frequency.exponentialRampToValueAtTime(4000, t + 0.08);
+        filter.frequency.exponentialRampToValueAtTime(1200, t + 0.25);
+        filter.Q.value = 8;
+        g.gain.setValueAtTime(0, t);
+        g.gain.linearRampToValueAtTime(0.12, t + 0.01);
+        g.gain.exponentialRampToValueAtTime(0.001, t + 0.28);
+        osc.connect(filter); filter.connect(g); g.connect(ctx.destination);
+        osc.start(t); osc.stop(t + 0.3);
+      });
+    });
+    // 시작 swoosh (저음 → 고음 sweep)
+    const sw = ctx.createOscillator();
+    const swG = ctx.createGain();
+    sw.type = 'sine';
+    sw.frequency.setValueAtTime(120, t0);
+    sw.frequency.exponentialRampToValueAtTime(800, t0 + 0.35);
+    swG.gain.setValueAtTime(0.18, t0);
+    swG.gain.exponentialRampToValueAtTime(0.001, t0 + 0.4);
+    sw.connect(swG); swG.connect(ctx.destination);
+    sw.start(t0); sw.stop(t0 + 0.42);
+  } catch {}
+}
+
+function scheduleTicks(duration, itemCount) {
+  // 휠이 6바퀴 회전 → 각 segment 경계를 화살표가 통과할 때마다 tick.
+  const total = Math.min(itemCount * 6, 80);
+  for (let i = 0; i < total; i++) {
+    // 역지수: 초반 빠르게 몰림, 후반 느려짐 (감속 매칭)
+    const t = Math.pow(i / total, 2.4) * (duration - 100);
+    const progress = i / total;
+    setTimeout(() => playTick(progress), t);
+  }
+}
+
+// Tikke 네온 팔레트 (순환)
+const COLORS = ['#00F2EA','#FF0050','#A78BFA','#FFB400','#00B8FF','#FF5EA8','#10B981','#F472B6'];
+
+let items = ['Tikke','시청자1','시청자2','시청자3','시청자4','시청자5'];
+let currentAngle = 0;
+
+function normalizeItems(list) {
+  return list.map(x => typeof x === 'string' ? x : (x?.name ?? x?.label ?? String(x))).filter(Boolean).slice(0, 24);
+}
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+/**
+ * 좌표계:
+ * - 화살표는 휠 상단(12시) = 0deg (conic-gradient 기본 시작점)
+ * - segment i: [i*segAngle, (i+1)*segAngle) (시계방향)
+ * - segment i 중심 각도 = i*segAngle + segAngle/2 (시계방향)
+ * - CSS 변환 좌표(rotate)도 시계방향 = 같음
+ */
+function buildWheel(arr) {
+  const n = arr.length || 1;
+  const segAngle = 360 / n;
+
+  // 1. conic-gradient (12시 시작, 시계방향)
+  const bg = document.getElementById('wheelBg');
+  const stops = [];
+  for (let i = 0; i < n; i++) {
+    const c = COLORS[i % COLORS.length];
+    stops.push(`${c} ${i * segAngle}deg ${(i + 1) * segAngle}deg`);
+  }
+  bg.style.background = `conic-gradient(from 0deg, ${stops.join(', ')})`;
+
+  // 2. divider (segment 경계선) — 12시(0deg) 기준 회전
+  const divCon = document.getElementById('dividers');
+  divCon.innerHTML = '';
+  for (let i = 0; i < n; i++) {
+    const div = document.createElement('div');
+    div.className = 'seg-divider';
+    // 0deg = 9시 방향 라인이 (transform-origin 100% 50%) 12시로 회전하려면 -90deg.
+    // 첫 경계 = segment 0 시작 = 12시 = -90deg(현재 9시 라인 기준).
+    div.style.transform = `rotate(${i * segAngle - 90}deg)`;
+    divCon.appendChild(div);
+  }
+
+  // 3. 라벨 (segment 중심에 배치, 텍스트는 반지름 바깥 방향)
+  const labelsCon = document.getElementById('labels');
+  labelsCon.innerHTML = '';
+  const radius = 140; // 휠 반지름(220) 중 65%
+
+  for (let i = 0; i < n; i++) {
+    const midDeg = i * segAngle + segAngle / 2; // 12시 기준 시계방향
+    // CSS 표준 수학좌표: 0deg = 3시, 시계반대. 12시 기준 시계방향 → 수학 좌표: 90 - midDeg (deg).
+    const rad = (midDeg - 90) * Math.PI / 180;
+    const x = Math.cos(rad) * radius;
+    const y = Math.sin(rad) * radius;
+
+    const label = document.createElement('div');
+    label.className = 'seg-label';
+    // label 박스를 중심에서 (x, y)만큼 이동 + 텍스트를 휠 회전과 같이 돌리기.
+    // 텍스트 방향: 12시 기준에서 midDeg만큼 시계방향 회전 → 텍스트가 바깥 방향 가리킴.
+    label.style.transform = `translate(${x}px, ${y}px) rotate(${midDeg}deg)`;
+    label.innerHTML = `<span>${escapeHtml(arr[i])}</span>`;
+    labelsCon.appendChild(label);
+  }
+
+  document.getElementById('count').textContent = n + '명';
+}
+
+function spin(arr, selectedIdx, durationMs) {
+  const n = arr.length;
+  if (!n) return;
+  const segAngle = 360 / n;
+  const targetMid = selectedIdx * segAngle + segAngle / 2; // segment 중심 (12시 기준)
+
+  // wheel을 -targetMid 회전하면 selectedIdx 중심이 12시(화살표)에 옴.
+  // 누적: 최소 6바퀴 + targetMid 보정.
+  const base = currentAngle - (currentAngle % 360);
+  currentAngle = base + 360 * 6 - targetMid;
+
+  const wheel = document.getElementById('wheel');
+  wheel.style.transition = `transform ${durationMs}ms cubic-bezier(0.18, 0.86, 0.27, 1)`;
+  wheel.style.transform = `rotate(${currentAngle}deg)`;
+
+  const status = document.getElementById('status');
+  status.textContent = 'SPINNING';
+  status.className = 'status spinning';
+
+  const winner = document.getElementById('winner');
+  winner.textContent = '회전 중...';
+  winner.className = 'winner-name idle';
+
+  // 효과음
+  scheduleTicks(durationMs, n);
+
+  clearTimeout(spin._t);
+  spin._t = setTimeout(() => {
+    winner.textContent = arr[selectedIdx];
+    winner.className = 'winner-name flash';
+    status.textContent = 'WINNER';
+    status.className = 'status done';
+    playWin();
+  }, durationMs);
+}
+
+function init() {
+  buildWheel(items);
+}
+window.addEventListener('load', init);
+
+// ── 이벤트 처리 ──
+function handleEvent(ev) {
+  if (ev.type === 'roulette-config') {
+    if (Array.isArray(ev.items) && ev.items.length) {
+      items = normalizeItems(ev.items);
+      currentAngle = 0;
+      const wheel = document.getElementById('wheel');
+      wheel.style.transition = 'none';
+      wheel.style.transform = 'rotate(0deg)';
+      buildWheel(items);
+    }
+    return;
+  }
+  if (ev.type === 'roulette') {
+    const its = ev.items ? normalizeItems(ev.items) : items;
+    if (!its.length) return;
+    if (its !== items) {
+      items = its;
+      buildWheel(items);
+    }
+    const idx = Math.min(Math.max(ev.selectedIndex ?? Math.floor(Math.random() * items.length), 0), items.length - 1);
+    const dur = Math.min(Math.max(ev.spinDuration || 4500, 2000), 15000);
+    spin(items, idx, dur);
+  }
+}
+
+// ── WebSocket ──
+const isLocal = location.hostname === 'localhost' || location.hostname === '127.0.0.1';
+function connect() {
+  let ws;
+  try {
+    ws = isLocal
+      ? new WebSocket(`ws://${location.hostname}:18182`)
+      : new WebSocket(`${WORKER.replace(/^http/, 'ws')}/overlay/rooms/${room}/ws`);
+  } catch { setTimeout(connect, 3000); return; }
+  ws.onmessage = e => {
+    try { const d = JSON.parse(e.data); (d.type === 'events' ? d.events : [d]).forEach(handleEvent); } catch {}
+  };
+  ws.onclose = () => setTimeout(connect, 3000);
+  ws.onerror = () => ws.close();
+}
+connect();
+
+window.addEventListener('message', e => {
+  try { const m = typeof e.data === 'string' ? JSON.parse(e.data) : e.data; if (m?.type) handleEvent(m); } catch {}
+});
+
+// 테스트
+if (P.get('test') === '1') {
+  window.addEventListener('load', () => {
+    setTimeout(() => spin(items, Math.floor(Math.random() * items.length), 4500), 800);
+  });
+}
+</script>
+</body>
+</html>
