@@ -939,7 +939,8 @@ export function EventOverlay(): React.ReactElement {
             <div style={{ display: "flex", flexDirection: "column", gap: 10, borderTop: "1px solid var(--border)", paddingTop: 12 }}>
               <div style={{ fontWeight: 700, fontSize: 12, color: "var(--text)" }}>🎯 자동 트리거</div>
               <div style={{ fontSize: 11, color: "var(--text-dim)", lineHeight: 1.5 }}>
-                다이아 ≥ N 모든 선물 자동 발사. 0이면 룰 제거.
+                다이아 ≥ N 모든 선물 자동 발사. 0이면 룰 제거.<br/>
+                <span style={{ color: "var(--text-muted)" }}>강도 = 연속 폭죽 발사 횟수 (1=1발, 5=5발 연속 / 최대 5).</span>
               </div>
               <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 8 }}>
                 <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
@@ -951,8 +952,8 @@ export function EventOverlay(): React.ReactElement {
                     style={baseInput} />
                 </div>
                 <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
-                  <label style={{ fontSize: 10, color: "var(--text-dim)" }}>강도 (1~10)</label>
-                  <input type="number" min={1} max={10} value={intensity}
+                  <label style={{ fontSize: 10, color: "var(--text-dim)" }} title="연속 폭죽 발사 횟수 (1~5, 280ms 간격)">강도 (1~5)</label>
+                  <input type="number" min={1} max={5} value={intensity}
                     onChange={(e) => setConfig(prev => ({ ...prev, fireworksAutoIntensity: Number(e.target.value) }))}
                     onBlur={(e) => void saveSetting("fireworksAutoIntensity", Number(e.target.value))}
                     style={baseInput} />
