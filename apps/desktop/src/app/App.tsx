@@ -18,6 +18,7 @@ import { TopDonor } from "../pages/TopDonor";
 import { AppSettings } from "../pages/AppSettings";
 import { TranslationOverlay } from "../pages/TranslationOverlay";
 import { SubtitleSettings } from "../pages/SubtitleSettings";
+import { WhatsNew } from "../pages/WhatsNew";
 import { DbMeter } from "../pages/DbMeter";
 import { TimerSettings } from "../pages/TimerSettings";
 import { useDbMeter } from "../hooks/useDbMeter";
@@ -349,6 +350,7 @@ export function App(): React.ReactElement {
       case "ev-info":     return <EventOverlay category="info" />;
       case "ev-reaction": return <EventOverlay category="reaction" />;
       case "ev-media":    return <EventOverlay category="media" />;
+      case "whatsnew":    return <WhatsNew />;
       case "commands": return <CommandSettings />;
       case "integrations": return <Integrations />;
       case "gta5": return <Gta5 />;
