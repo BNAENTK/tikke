@@ -224,7 +224,7 @@
 </style>
 </head>
 <body>
-  <div class="stage">
+  <div class="stage" id="stage">
     <div class="wheel-wrap">
       <div class="wheel-glow"></div>
       <div class="wheel-ring">
@@ -238,17 +238,17 @@
       <div class="hub"><div class="hub-mark"></div></div>
       <div class="pointer"></div>
     </div>
-    <div class="panel">
-      <div>
-        <div class="panel-label">당첨자</div>
+    <div class="panel" id="panel">
+      <div class="panel-block" id="block-winner">
+        <div class="panel-label" id="label-winner">당첨자</div>
         <div class="winner-name idle" id="winner">대기 중</div>
       </div>
-      <div class="meta-row">
-        <div class="meta-label">참여 인원</div>
+      <div class="meta-row" id="block-count">
+        <div class="meta-label" id="label-count">참여 인원</div>
         <div class="meta-value" id="count">0명</div>
       </div>
-      <div class="meta-row">
-        <div class="meta-label">상태</div>
+      <div class="meta-row" id="block-status">
+        <div class="meta-label" id="label-status">상태</div>
         <div class="status" id="status">READY</div>
       </div>
     </div>
@@ -475,8 +475,62 @@ function init() {
 }
 window.addEventListener('load', init);
 
+// ── 스타일 옵션 ──
+function applyStyle(opts) {
+  if (opts.panel === false || opts.panel === 0 || opts.panel === '0') {
+    document.getElementById('panel').style.display = 'none';
+  } else if (opts.panel !== undefined) {
+    document.getElementById('panel').style.display = '';
+  }
+  const blocks = { winner: 'block-winner', count: 'block-count', status: 'block-status' };
+  for (const k in blocks) {
+    if (opts[k] !== undefined) {
+      const el = document.getElementById(blocks[k]);
+      const on = !(opts[k] === false || opts[k] === 0 || opts[k] === '0');
+      el.style.display = on ? '' : 'none';
+    }
+  }
+  if (opts.labels) {
+    if (opts.labels.winner !== undefined) document.getElementById('label-winner').textContent = String(opts.labels.winner);
+    if (opts.labels.count !== undefined) document.getElementById('label-count').textContent = String(opts.labels.count);
+    if (opts.labels.status !== undefined) document.getElementById('label-status').textContent = String(opts.labels.status);
+  }
+  if (opts.panelOpacity !== undefined) {
+    const v = Math.max(0, Math.min(1, Number(opts.panelOpacity)));
+    document.getElementById('panel').style.opacity = String(v);
+  }
+  if (opts.panelPosition === 'left') {
+    document.getElementById('stage').style.flexDirection = 'row-reverse';
+  } else if (opts.panelPosition === 'right') {
+    document.getElementById('stage').style.flexDirection = 'row';
+  }
+}
+
+// URL 쿼리로 초기 스타일 적용
+(function initStyleFromQuery() {
+  const opts = {};
+  if (P.has('panel')) opts.panel = P.get('panel');
+  if (P.has('winner')) opts.winner = P.get('winner');
+  if (P.has('count')) opts.count = P.get('count');
+  if (P.has('status')) opts.status = P.get('status');
+  if (P.has('panelOpacity')) opts.panelOpacity = P.get('panelOpacity');
+  if (P.has('panelPosition')) opts.panelPosition = P.get('panelPosition');
+  const labels = {};
+  if (P.has('labelWinner')) labels.winner = P.get('labelWinner');
+  if (P.has('labelCount')) labels.count = P.get('labelCount');
+  if (P.has('labelStatus')) labels.status = P.get('labelStatus');
+  if (Object.keys(labels).length) opts.labels = labels;
+  if (Object.keys(opts).length) {
+    window.addEventListener('load', () => applyStyle(opts));
+  }
+})();
+
 // ── 이벤트 처리 ──
 function handleEvent(ev) {
+  if (ev.type === 'roulette-style') {
+    applyStyle(ev);
+    return;
+  }
   if (ev.type === 'roulette-config') {
     if (Array.isArray(ev.items) && ev.items.length) {
       items = normalizeItems(ev.items);
@@ -522,12 +576,7 @@ window.addEventListener('message', e => {
   try { const m = typeof e.data === 'string' ? JSON.parse(e.data) : e.data; if (m?.type) handleEvent(m); } catch {}
 });
 
-// 테스트
-if (P.get('test') === '1') {
-  window.addEventListener('load', () => {
-    setTimeout(() => spin(items, Math.floor(Math.random() * items.length), 4500), 800);
-  });
-}
+// 자동 spin 제거 — "스핀" 버튼 눌렀을 때만 회전
 </script>
 </body>
 </html>

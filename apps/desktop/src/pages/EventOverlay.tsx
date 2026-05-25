@@ -127,17 +127,6 @@ const OVERLAYS: OverlayCard[] = [
   },
   // TOP GIFT 애니메이션/카드형 = 최고 후원자 탭으로 이동됨
   {
-    id: "gift",
-    name: "🎁 선물 오버레이",
-    description: "선물 수신 시 팝업 알림 표시.",
-    path: "/overlay/gift",
-    testQuery: "?scale=0.55",
-    tags: ["선물"],
-    testActions: [
-      { label: "선물 표시", color: "#FF0050", send: { type: "gift", payload: { user: { nickname: "테스터", uniqueId: "tester" }, giftName: "장미", repeatCount: 10, diamondCount: 1, type: "gift", id: "tg1", timestamp: 1000000 } } },
-    ],
-  },
-  {
     id: "fireworks",
     name: "🎆 불꽃 효과",
     description: "구독·선물 등 특별 이벤트 시 불꽃 파티클 연출.",
@@ -164,10 +153,21 @@ const OVERLAYS: OverlayCard[] = [
     name: "🎡 룰렛 휠 (원형)",
     description: "Tikke 네온 디자인 원형 룰렛. 참여자 수에 따라 segment 자동. mechanical tick + fanfare 효과음.",
     path: "/overlay/roulette-circular",
-    testQuery: "?scale=0.5&test=1",
+    testQuery: "?scale=0.5",
     tags: ["게임", "인터랙티브"],
     testActions: [
       { label: "스핀", color: "#00F2EA", send: { type: "roulette" } },
+    ],
+  },
+  {
+    id: "gift",
+    name: "🎁 선물 오버레이",
+    description: "선물 수신 시 팝업 알림 표시.",
+    path: "/overlay/gift",
+    testQuery: "?scale=0.55",
+    tags: ["선물"],
+    testActions: [
+      { label: "선물 표시", color: "#FF0050", send: { type: "gift", payload: { user: { nickname: "테스터", uniqueId: "tester" }, giftName: "장미", repeatCount: 10, diamondCount: 1, type: "gift", id: "tg1", timestamp: 1000000 } } },
     ],
   },
   {
@@ -344,6 +344,26 @@ export function EventOverlay(): React.ReactElement {
       const sep = base.includes("?") ? "&" : "?";
       return `${base}${sep}theme=${theme}`;
     }
+    if (card.id === "roulette-circular") {
+      const p = new URLSearchParams();
+      if (config.rouletteCircularShowPanel  === false || config.rouletteCircularShowPanel  === "false") p.set("panel", "0");
+      if (config.rouletteCircularShowWinner === false || config.rouletteCircularShowWinner === "false") p.set("winner", "0");
+      if (config.rouletteCircularShowCount  === false || config.rouletteCircularShowCount  === "false") p.set("count", "0");
+      if (config.rouletteCircularShowStatus === false || config.rouletteCircularShowStatus === "false") p.set("status", "0");
+      const lw = String(config.rouletteCircularLabelWinner ?? "당첨자");
+      const lc = String(config.rouletteCircularLabelCount  ?? "참여 인원");
+      const ls = String(config.rouletteCircularLabelStatus ?? "상태");
+      if (lw !== "당첨자") p.set("labelWinner", lw);
+      if (lc !== "참여 인원") p.set("labelCount", lc);
+      if (ls !== "상태") p.set("labelStatus", ls);
+      const op = Number(config.rouletteCircularPanelOpacity ?? 1);
+      if (op !== 1) p.set("panelOpacity", String(op));
+      const pos = String(config.rouletteCircularPanelPosition ?? "right");
+      if (pos !== "right") p.set("panelPosition", pos);
+      const qs = p.toString();
+      const sep = base.includes("?") ? "&" : "?";
+      return qs ? `${base}${sep}${qs}` : base;
+    }
     const dc = DURATION_CONFIG[card.id];
     if (!dc) return base;
     const ms = Number(config[dc.key] ?? dc.default);
@@ -401,14 +421,17 @@ export function EventOverlay(): React.ReactElement {
 
   // 카드별 저장된 설정을 send 페이로드에 반영
   function buildSend(card: OverlayCard, action: TestAction): unknown {
-    if (card.id === "roulette") {
+    if (card.id === "roulette" || card.id === "roulette-circular") {
+      const isCircular = card.id === "roulette-circular";
+      const itemsKey = isCircular ? "rouletteCircularItems" : "rouletteItems";
+      const durKey = isCircular ? "rouletteCircularSpinDuration" : "rouletteSpinDuration";
       let items: RouletteItem[] = DEFAULT_ROULETTE_ITEMS;
-      try { items = JSON.parse(String(config.rouletteItems ?? "null")) || DEFAULT_ROULETTE_ITEMS; } catch {}
+      try { items = JSON.parse(String(config[itemsKey] ?? "null")) || DEFAULT_ROULETTE_ITEMS; } catch {}
       const totalW = items.reduce((s, it) => s + it.weight, 0);
       const r = Math.random() * totalW;
       let cum = 0; let idx = 0;
       for (let i = 0; i < items.length; i++) { cum += items[i].weight; if (r < cum) { idx = i; break; } }
-      return { ...(action.send as object), items: items.map(it => ({ ...it })), selectedIndex: idx, spinDuration: Number(config.rouletteSpinDuration ?? 4200) };
+      return { ...(action.send as object), items: items.map(it => ({ ...it })), selectedIndex: idx, spinDuration: Number(config[durKey] ?? 4500) };
     }
     if (card.id === "marquee") {
       const text = String(config.marqueeText ?? "테스트 자막입니다! 🎉").trim();
@@ -581,16 +604,34 @@ export function EventOverlay(): React.ReactElement {
         )}
 
 
-        {/* 벌칙 머신 설정 */}
-        {card.id === "roulette" && (() => {
+        {/* 룰렛 설정 (드럼 + 원형 공통) */}
+        {(card.id === "roulette" || card.id === "roulette-circular") && (() => {
+          const isCircular = card.id === "roulette-circular";
+          const itemsKey = isCircular ? "rouletteCircularItems" : "rouletteItems";
+          const durKey = isCircular ? "rouletteCircularSpinDuration" : "rouletteSpinDuration";
+          const fontKey = isCircular ? "rouletteCircularFontSize" : "rouletteFontSize";
+          const nameKey = isCircular ? "rouletteCircularName" : "rouletteName";
+          const defaultDur = isCircular ? 4500 : 4200;
+
           let rItems: RouletteItem[] = DEFAULT_ROULETTE_ITEMS;
-          try { rItems = JSON.parse(String(config.rouletteItems ?? "null")) || DEFAULT_ROULETTE_ITEMS; } catch {}
+          try { rItems = JSON.parse(String(config[itemsKey] ?? "null")) || DEFAULT_ROULETTE_ITEMS; } catch {}
           const totalW = rItems.reduce((s, it) => s + it.weight, 0);
 
+          const pushConfigToPreview = (overrideItems?: RouletteItem[]) => {
+            const items = overrideItems ?? rItems;
+            const msg: Record<string, unknown> = {
+              type: "roulette-config",
+              items: items.map(it => ({ ...it })),
+              spinDuration: Number(config[durKey] ?? defaultDur),
+            };
+            if (!isCircular) msg.fontSize = Number(config[fontKey] ?? 40);
+            iframeRefs.current[card.id]?.contentWindow?.postMessage(msg, "*");
+          };
           const saveItems = (next: RouletteItem[]) => {
             const json = JSON.stringify(next);
-            setConfig(prev => ({ ...prev, rouletteItems: json }));
-            void saveSetting("rouletteItems", json);
+            setConfig(prev => ({ ...prev, [itemsKey]: json }));
+            void saveSetting(itemsKey, json);
+            pushConfigToPreview(next);
           };
           const addItem = () => saveItems([...rItems, { id: `r${Date.now()}`, name: `항목 ${rItems.length + 1}`, bgColor: "#4B9EFF", textColor: "#ffffff", weight: 10, trigger: "" }]);
           const removeItem = (id: string) => saveItems(rItems.filter(it => it.id !== id));
@@ -622,9 +663,9 @@ export function EventOverlay(): React.ReactElement {
               <div style={{ display: "flex", gap: 8 }}>
                 <div style={{ flex: 1, display: "flex", flexDirection: "column", gap: 4 }}>
                   <label style={{ fontSize: 11, color: "var(--text-muted)" }}>룰렛 이름</label>
-                  <input type="text" value={String(config.rouletteName ?? "")}
-                    onChange={(e) => setConfig(prev => ({ ...prev, rouletteName: e.target.value }))}
-                    onBlur={(e) => void saveSetting("rouletteName", e.target.value)}
+                  <input type="text" value={String(config[nameKey] ?? "")}
+                    onChange={(e) => setConfig(prev => ({ ...prev, [nameKey]: e.target.value }))}
+                    onBlur={(e) => void saveSetting(nameKey, e.target.value)}
                     style={baseInput} placeholder="룰렛 이름" />
                 </div>
                 <div style={{ flex: 2, display: "flex", flexDirection: "column", gap: 4 }}>
@@ -643,40 +684,44 @@ export function EventOverlay(): React.ReactElement {
 
               {/* 테마 + 회전시간 + 폰트 */}
               <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "flex-end" }}>
-                <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-                  <label style={{ fontSize: 11, color: "var(--text-muted)" }}>테마</label>
-                  <select value={String(config.rouletteTheme ?? "1")}
-                    onChange={(e) => {
-                      const t = Number(e.target.value);
-                      setConfig(prev => ({ ...prev, rouletteTheme: t }));
-                      void saveSetting("rouletteTheme", t);
-                      iframeRefs.current[card.id]?.contentWindow?.postMessage({ type: "roulette-theme", theme: t }, "*");
-                    }}
-                    style={{ ...baseInput, width: 150 }}>
-                    <option value="1">☁️ 화이트/퍼플</option>
-                    <option value="2">⚡ 블랙/네온옐로우</option>
-                    <option value="3">🌊 블랙/시안</option>
-                    <option value="4">💜 블랙/핑크</option>
-                    <option value="5">🌿 블랙/그린</option>
-                    <option value="6">🔴 블랙/레드</option>
-                  </select>
-                </div>
+                {!isCircular && (
+                  <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+                    <label style={{ fontSize: 11, color: "var(--text-muted)" }}>테마</label>
+                    <select value={String(config.rouletteTheme ?? "1")}
+                      onChange={(e) => {
+                        const t = Number(e.target.value);
+                        setConfig(prev => ({ ...prev, rouletteTheme: t }));
+                        void saveSetting("rouletteTheme", t);
+                        iframeRefs.current[card.id]?.contentWindow?.postMessage({ type: "roulette-theme", theme: t }, "*");
+                      }}
+                      style={{ ...baseInput, width: 150 }}>
+                      <option value="1">☁️ 화이트/퍼플</option>
+                      <option value="2">⚡ 블랙/네온옐로우</option>
+                      <option value="3">🌊 블랙/시안</option>
+                      <option value="4">💜 블랙/핑크</option>
+                      <option value="5">🌿 블랙/그린</option>
+                      <option value="6">🔴 블랙/레드</option>
+                    </select>
+                  </div>
+                )}
                 <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
                   <label style={{ fontSize: 11, color: "var(--text-muted)" }}>회전 시간(MS)</label>
                   <input type="number" min={1000} max={15000} step={500}
-                    value={Number(config.rouletteSpinDuration ?? 4200)}
-                    onChange={(e) => setConfig(prev => ({ ...prev, rouletteSpinDuration: Number(e.target.value) }))}
-                    onBlur={(e) => void saveSetting("rouletteSpinDuration", Number(e.target.value))}
+                    value={Number(config[durKey] ?? defaultDur)}
+                    onChange={(e) => setConfig(prev => ({ ...prev, [durKey]: Number(e.target.value) }))}
+                    onBlur={(e) => { void saveSetting(durKey, Number(e.target.value)); pushConfigToPreview(); }}
                     style={{ ...baseInput, width: 110 }} />
                 </div>
-                <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-                  <label style={{ fontSize: 11, color: "var(--text-muted)" }}>항목 폰트(PX)</label>
-                  <input type="number" min={12} max={80} step={2}
-                    value={Number(config.rouletteFontSize ?? 40)}
-                    onChange={(e) => setConfig(prev => ({ ...prev, rouletteFontSize: Number(e.target.value) }))}
-                    onBlur={(e) => void saveSetting("rouletteFontSize", Number(e.target.value))}
-                    style={{ ...baseInput, width: 90 }} />
-                </div>
+                {!isCircular && (
+                  <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+                    <label style={{ fontSize: 11, color: "var(--text-muted)" }}>항목 폰트(PX)</label>
+                    <input type="number" min={12} max={80} step={2}
+                      value={Number(config[fontKey] ?? 40)}
+                      onChange={(e) => setConfig(prev => ({ ...prev, [fontKey]: Number(e.target.value) }))}
+                      onBlur={(e) => { void saveSetting(fontKey, Number(e.target.value)); pushConfigToPreview(); }}
+                      style={{ ...baseInput, width: 90 }} />
+                  </div>
+                )}
               </div>
 
               {/* 항목 관리 */}
@@ -728,11 +773,127 @@ export function EventOverlay(): React.ReactElement {
                 })}
               </div>
 
+              {/* 원형 룰렛 패널 옵션 */}
+              {isCircular && (() => {
+                const showPanel  = config.rouletteCircularShowPanel  !== false && config.rouletteCircularShowPanel  !== "false";
+                const showWinner = config.rouletteCircularShowWinner !== false && config.rouletteCircularShowWinner !== "false";
+                const showCount  = config.rouletteCircularShowCount  !== false && config.rouletteCircularShowCount  !== "false";
+                const showStatus = config.rouletteCircularShowStatus !== false && config.rouletteCircularShowStatus !== "false";
+                const labelWinner = String(config.rouletteCircularLabelWinner ?? "당첨자");
+                const labelCount  = String(config.rouletteCircularLabelCount  ?? "참여 인원");
+                const labelStatus = String(config.rouletteCircularLabelStatus ?? "상태");
+                const panelOpacity = Number(config.rouletteCircularPanelOpacity ?? 1);
+                const panelPosition = String(config.rouletteCircularPanelPosition ?? "right");
+
+                const sendStyle = (patch: Record<string, unknown>) => {
+                  iframeRefs.current[card.id]?.contentWindow?.postMessage({ type: "roulette-style", ...patch }, "*");
+                };
+                const toggleSetting = (key: string, current: boolean, msgPatch: Record<string, unknown>) => {
+                  const next = !current;
+                  setConfig(prev => ({ ...prev, [key]: next }));
+                  void saveSetting(key, next);
+                  sendStyle(msgPatch);
+                };
+
+                const checkboxStyle: React.CSSProperties = { display: "flex", alignItems: "center", gap: 6, fontSize: 12, color: "var(--text)", cursor: "pointer", userSelect: "none" };
+
+                return (
+                  <div style={{ borderTop: "1px solid var(--border)", paddingTop: 10, display: "flex", flexDirection: "column", gap: 8 }}>
+                    <div style={{ fontWeight: 700, fontSize: 12, color: "var(--text)" }}>우측 패널 설정</div>
+
+                    <label style={checkboxStyle}>
+                      <input type="checkbox" checked={showPanel}
+                        onChange={() => toggleSetting("rouletteCircularShowPanel", showPanel, { panel: !showPanel })} />
+                      패널 전체 표시
+                    </label>
+
+                    <div style={{ display: "flex", gap: 14, flexWrap: "wrap", paddingLeft: 12, opacity: showPanel ? 1 : 0.4 }}>
+                      <label style={checkboxStyle}>
+                        <input type="checkbox" checked={showWinner} disabled={!showPanel}
+                          onChange={() => toggleSetting("rouletteCircularShowWinner", showWinner, { winner: !showWinner })} />
+                        당첨자
+                      </label>
+                      <label style={checkboxStyle}>
+                        <input type="checkbox" checked={showCount} disabled={!showPanel}
+                          onChange={() => toggleSetting("rouletteCircularShowCount", showCount, { count: !showCount })} />
+                        참여 인원
+                      </label>
+                      <label style={checkboxStyle}>
+                        <input type="checkbox" checked={showStatus} disabled={!showPanel}
+                          onChange={() => toggleSetting("rouletteCircularShowStatus", showStatus, { status: !showStatus })} />
+                        상태
+                      </label>
+                    </div>
+
+                    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 8, paddingLeft: 12, opacity: showPanel ? 1 : 0.4 }}>
+                      <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
+                        <label style={{ fontSize: 10, color: "var(--text-dim)" }}>당첨자 라벨</label>
+                        <input type="text" value={labelWinner} disabled={!showPanel}
+                          onChange={(e) => setConfig(prev => ({ ...prev, rouletteCircularLabelWinner: e.target.value }))}
+                          onBlur={(e) => { void saveSetting("rouletteCircularLabelWinner", e.target.value); sendStyle({ labels: { winner: e.target.value } }); }}
+                          style={{ ...baseInput, fontSize: 12 }} />
+                      </div>
+                      <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
+                        <label style={{ fontSize: 10, color: "var(--text-dim)" }}>참여인원 라벨</label>
+                        <input type="text" value={labelCount} disabled={!showPanel}
+                          onChange={(e) => setConfig(prev => ({ ...prev, rouletteCircularLabelCount: e.target.value }))}
+                          onBlur={(e) => { void saveSetting("rouletteCircularLabelCount", e.target.value); sendStyle({ labels: { count: e.target.value } }); }}
+                          style={{ ...baseInput, fontSize: 12 }} />
+                      </div>
+                      <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
+                        <label style={{ fontSize: 10, color: "var(--text-dim)" }}>상태 라벨</label>
+                        <input type="text" value={labelStatus} disabled={!showPanel}
+                          onChange={(e) => setConfig(prev => ({ ...prev, rouletteCircularLabelStatus: e.target.value }))}
+                          onBlur={(e) => { void saveSetting("rouletteCircularLabelStatus", e.target.value); sendStyle({ labels: { status: e.target.value } }); }}
+                          style={{ ...baseInput, fontSize: 12 }} />
+                      </div>
+                    </div>
+
+                    <div style={{ display: "flex", gap: 12, alignItems: "flex-end", paddingLeft: 12, opacity: showPanel ? 1 : 0.4 }}>
+                      <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
+                        <label style={{ fontSize: 10, color: "var(--text-dim)" }}>패널 위치</label>
+                        <select value={panelPosition} disabled={!showPanel}
+                          onChange={(e) => { setConfig(prev => ({ ...prev, rouletteCircularPanelPosition: e.target.value })); void saveSetting("rouletteCircularPanelPosition", e.target.value); sendStyle({ panelPosition: e.target.value }); }}
+                          style={{ ...baseInput, width: 110, fontSize: 12 }}>
+                          <option value="right">우측</option>
+                          <option value="left">좌측</option>
+                        </select>
+                      </div>
+                      <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
+                        <label style={{ fontSize: 10, color: "var(--text-dim)" }}>투명도 ({Math.round(panelOpacity * 100)}%)</label>
+                        <input type="range" min={0} max={1} step={0.05} value={panelOpacity} disabled={!showPanel}
+                          onChange={(e) => { const v = Number(e.target.value); setConfig(prev => ({ ...prev, rouletteCircularPanelOpacity: v })); sendStyle({ panelOpacity: v }); }}
+                          onMouseUp={(e) => void saveSetting("rouletteCircularPanelOpacity", Number((e.target as HTMLInputElement).value))}
+                          style={{ width: 130 }} />
+                      </div>
+                    </div>
+                  </div>
+                );
+              })()}
+
               {/* 미리보기 적용 */}
               <button
                 onClick={() => {
-                  const msg = { type: "roulette-config", items: rItems.map(it => ({ ...it })), spinDuration: Number(config.rouletteSpinDuration ?? 4200), fontSize: Number(config.rouletteFontSize ?? 40) };
+                  const msg: Record<string, unknown> = { type: "roulette-config", items: rItems.map(it => ({ ...it })), spinDuration: Number(config[durKey] ?? defaultDur) };
+                  if (!isCircular) msg.fontSize = Number(config[fontKey] ?? 40);
                   iframeRefs.current[card.id]?.contentWindow?.postMessage(msg, "*");
+                  if (isCircular) {
+                    const showPanel = config.rouletteCircularShowPanel !== false && config.rouletteCircularShowPanel !== "false";
+                    iframeRefs.current[card.id]?.contentWindow?.postMessage({
+                      type: "roulette-style",
+                      panel: showPanel,
+                      winner: config.rouletteCircularShowWinner !== false && config.rouletteCircularShowWinner !== "false",
+                      count: config.rouletteCircularShowCount !== false && config.rouletteCircularShowCount !== "false",
+                      status: config.rouletteCircularShowStatus !== false && config.rouletteCircularShowStatus !== "false",
+                      labels: {
+                        winner: String(config.rouletteCircularLabelWinner ?? "당첨자"),
+                        count:  String(config.rouletteCircularLabelCount  ?? "참여 인원"),
+                        status: String(config.rouletteCircularLabelStatus ?? "상태"),
+                      },
+                      panelOpacity: Number(config.rouletteCircularPanelOpacity ?? 1),
+                      panelPosition: String(config.rouletteCircularPanelPosition ?? "right"),
+                    }, "*");
+                  }
                 }}
                 style={{ padding: "7px 16px", fontSize: 12, fontWeight: 700, borderRadius: 6, cursor: "pointer", background: "rgba(167,139,250,0.1)", border: "1px solid rgba(167,139,250,0.3)", color: "#A78BFA", alignSelf: "flex-start" }}>
                 ▷ 미리보기 적용
@@ -751,7 +912,7 @@ export function EventOverlay(): React.ReactElement {
         )}
 
         {/* 설정 없는 오버레이 */}
-        {!dc && card.id !== "menu-board" && card.id !== "roulette" && (
+        {!dc && card.id !== "menu-board" && card.id !== "roulette" && card.id !== "roulette-circular" && (
           <p style={{ fontSize: 12, color: "var(--text-muted)", margin: 0, lineHeight: 1.6 }}>
             {card.id === "translation" && "번역 자막 페이지에서 세부 설정을 변경할 수 있습니다."}
             {card.id === "menu-board" && "선물 브라우저 → 메뉴판 탭에서 설정합니다."}
