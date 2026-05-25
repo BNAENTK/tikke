@@ -166,9 +166,9 @@ class TikLiveService {
     this.connectedUsername = clean;
     this.setStatus("connecting");
 
-    this.connection = new WebcastPushConnection(clean, {
+    const buildOptions = (extendedGiftInfo: boolean) => ({
       processInitialData: false,
-      enableExtendedGiftInfo: true,
+      enableExtendedGiftInfo: extendedGiftInfo,
       enableWebsocketUpgrade: true,
       enableRequestPolling: true,
       requestPollingIntervalMs: 250,
@@ -177,11 +177,12 @@ class TikLiveService {
       },
       // tt-target-idc: 아시아 계정(중국/한국/일본)은 alisg(싱가포르), 미국/유럽은 useast1a
       ...(sessionId ? { sessionId, ttTargetIdc: this.targetIdc } : {}),
-    } as Parameters<typeof WebcastPushConnection>[1]);
+    });
 
-    for (const eventType of LIVE_EVENTS) {
-      this.connection.on(eventType, (data: unknown) => {
-        try {
+    this.connection = new WebcastPushConnection(clean, buildOptions(true) as unknown as ConstructorParameters<typeof WebcastPushConnection>[1]);
+
+    const makeEventHandler = (eventType: typeof LIVE_EVENTS[number]) => (data: unknown) => {
+      try {
           const event = normalizeEvent(eventType, data);
           if (event) {
             // gift 이벤트 처리: picture fallback + streak dedup
@@ -254,39 +255,45 @@ class TikLiveService {
           const d = data as { viewerCount?: number };
           if (d?.viewerCount) recordViewers(d.viewerCount);
         }
-      });
-    }
+    };
 
-    this.connection.on("disconnected", () => {
+    const disconnectedHandler = () => {
       this.connectedUsername = null;
       this.setStatus("disconnected");
       void endSession();
-    });
+    };
 
-    this.connection.on("error", (err: unknown) => {
+    const errorHandler = (err: unknown) => {
       const info = (err as { info?: string })?.info ?? (err as Error)?.message ?? JSON.stringify(err) ?? "알 수 없는 오류";
-      // 폴링 관련 에러는 WebSocket 연결 유지되면 무시
       if (info.includes("Missing cursor") || info.includes("fetch response")) {
         console.warn("[tiklive] polling error (무시):", info);
         return;
       }
-      // fallback 메시지는 정보성 — 다음 소스로 자동 전환됨
       if (info.includes("falling back to") || info.includes("falling back")) {
         console.warn("[tiklive] fallback (무시):", info);
         return;
       }
       console.error("[tiklive] error event:", info, err);
       this.setStatus("error", info);
-    });
+    };
 
-    try {
+    const attachListeners = (conn: WebcastPushConnection) => {
+      for (const eventType of LIVE_EVENTS) {
+        conn.on(eventType, makeEventHandler(eventType));
+      }
+      conn.on("disconnected", disconnectedHandler);
+      conn.on("error", errorHandler);
+    };
+
+    attachListeners(this.connection);
+
+    const doConnect = async () => {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const connectResult: any = await this.connection.connect();
+      const connectResult: any = await this.connection!.connect();
       const roomId = String(connectResult?.roomId ?? "");
       const ownerRaw = (connectResult?.roomInfo as Record<string,unknown>)?.owner as Record<string,unknown> ?? {};
       const ownerId = String(ownerRaw?.id_str ?? ownerRaw?.id ?? "");
 
-      // ipc.ts에서 getLastRoomInfo()로 읽어 Worker KV 업데이트
       if (roomId && ownerId) {
         this.lastRoomId = roomId;
         this.lastAnchorId = ownerId;
@@ -294,18 +301,44 @@ class TikLiveService {
 
       this.setStatus("connected");
       void this.fetchAndEmitGiftImages();
-      // 스트리머 리그 데이터 수집 + 세션 시작
       resetSession();
       void collectUser(clean);
       void startSession(clean);
-      // 일간 랭킹 스냅샷 수집 (sessionId + roomId + ownerId 필요)
       if (sessionId && roomId && ownerId) {
         void collectRankSnapshot(sessionId, roomId, ownerId);
       }
+    };
+
+    try {
+      await doConnect();
     } catch (err) {
+      const raw = err instanceof Error ? err.message : String(err);
+      const isGiftFetchFailure = /available gifts|status code 403/i.test(raw);
+
+      if (isGiftFetchFailure) {
+        // 일부 사용자의 IP/지역에서 TikTok gift list API가 403 반환 → extended gift info 끄고 재시도.
+        // 선물 이벤트 기본 필드(id/name/diamond/repeat)는 그대로 옴. 이미지 URL만 별도 캐시/정적 DB로 fallback.
+        console.warn("[tiklive] extended gift info 403 — retry without it");
+        try {
+          this.connection?.removeAllListeners();
+        } catch {}
+        this.connection = new WebcastPushConnection(clean, buildOptions(false) as unknown as ConstructorParameters<typeof WebcastPushConnection>[1]);
+        attachListeners(this.connection);
+        try {
+          await doConnect();
+          return;
+        } catch (retryErr) {
+          this.connection = null;
+          this.connectedUsername = null;
+          const retryRaw = retryErr instanceof Error ? retryErr.message : String(retryErr);
+          const msg = mapTikLiveError(retryRaw);
+          this.setStatus("error", msg);
+          throw new Error(msg);
+        }
+      }
+
       this.connection = null;
       this.connectedUsername = null;
-      const raw = err instanceof Error ? err.message : String(err);
       const msg = mapTikLiveError(raw);
       this.setStatus("error", msg);
       throw new Error(msg);
