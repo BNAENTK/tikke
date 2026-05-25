@@ -150,17 +150,24 @@ const OVERLAYS: OverlayCard[] = [
   },
   {
     id: "roulette",
-    name: "🎰 벌칙 머신",
-    description: "세로 드럼 룰렛(드럼형) / 원형 휠 룰렛(circular). 항목·확률·트리거 설정 가능.",
+    name: "🎰 벌칙 머신 (드럼)",
+    description: "세로 드럼 룰렛. 화이트/퍼플·블랙/네온 등 다중 테마. 항목·확률·트리거 설정 가능.",
     path: "/overlay/roulette",
     testQuery: "?theme=1&scale=0.5&test=1",
     tags: ["게임", "인터랙티브"],
     testActions: [
       { label: "스핀", color: "#A78BFA", send: { type: "roulette" } },
     ],
-    variants: [
-      { id: "roulette",          label: "🎰 드럼형",         path: "/overlay/roulette",          testQuery: "?theme=1&scale=0.5&test=1", testActions: [{ label: "스핀", color: "#A78BFA", send: { type: "roulette" } }] },
-      { id: "roulette-circular", label: "🎡 원형 휠 (Tikke)", path: "/overlay/roulette-circular", testQuery: "?scale=0.5&test=1",          testActions: [{ label: "스핀", color: "#00F2EA", send: { type: "roulette" } }] },
+  },
+  {
+    id: "roulette-circular",
+    name: "🎡 룰렛 휠 (원형)",
+    description: "Tikke 네온 디자인 원형 룰렛. 참여자 수에 따라 segment 자동. mechanical tick + fanfare 효과음.",
+    path: "/overlay/roulette-circular",
+    testQuery: "?scale=0.5&test=1",
+    tags: ["게임", "인터랙티브"],
+    testActions: [
+      { label: "스핀", color: "#00F2EA", send: { type: "roulette" } },
     ],
   },
   {
