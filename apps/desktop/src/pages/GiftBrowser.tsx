@@ -712,7 +712,6 @@ function MenuBoardTab(): React.ReactElement {
   const syncTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const previewRef = useRef<HTMLDivElement>(null);
-  const [gridZoom, setGridZoom] = useState(1);
   const runtimeImages = useGiftImageStore((s) => s.images);
   const events = useEventStore((s) => s.events);
   const activateGift = useMenuBoardStore((s) => s.activateGift);
@@ -813,31 +812,7 @@ function MenuBoardTab(): React.ReactElement {
 
 
 
-  // 미리보기 컨테이너 폭 기준으로 그리드 zoom 계산 (열 초과 시 축소)
-  useEffect(() => {
-    const el = previewRef.current;
-    if (!el || !board) return;
-    let frame: number | null = null;
-    const calc = () => {
-      frame = null;
-      if (!previewRef.current || !board) return;
-      const available = previewRef.current.clientWidth - 32;
-      const gridWidth = board.cols * (board.cellSize + (board.gapX ?? 8));
-      const next = available > 0 && gridWidth > available ? available / gridWidth : 1;
-      setGridZoom((prev) => (Math.abs(prev - next) < 0.001 ? prev : next));
-    };
-    const schedule = () => {
-      if (frame != null) return;
-      frame = requestAnimationFrame(calc);
-    };
-    schedule();
-    const ro = new ResizeObserver(schedule);
-    ro.observe(el);
-    return () => {
-      ro.disconnect();
-      if (frame != null) cancelAnimationFrame(frame);
-    };
-  }, [board?.cols, board?.cellSize, board?.gapX, board?.rows, board?.id]);
+  // gridZoom 동적 계산 제거 — 무한 루프 위험. 컨테이너 overflow로 처리.
 
   // 선물 이벤트 수신 시 셀 활성화
   useEffect(() => {
@@ -1298,7 +1273,7 @@ function MenuBoardTab(): React.ReactElement {
 
           {/* 오버레이 미리보기 */}
           <div ref={previewRef} style={{
-            width: "100%", overflowX: "hidden",
+            width: "100%", overflowX: "auto",
             background: "rgba(0,0,0,0.45)", borderRadius: 10,
             border: "1px solid var(--border)", padding: "16px",
             minHeight: 220,
@@ -1312,7 +1287,6 @@ function MenuBoardTab(): React.ReactElement {
             flexWrap: "wrap",
             alignContent: "flex-start",
             width: board.cols * (board.cellSize + (board.gapX ?? 8)),
-            zoom: gridZoom,
           }}>
             {Array.from({ length: board.rows }, (_, row) =>
               Array.from({ length: board.cols }, (_, col) => {
