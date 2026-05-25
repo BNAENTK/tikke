@@ -17,6 +17,7 @@ export type SidebarPage =
   | "soundbrowser"
   | "tts"
   | "translation"
+  | "subtitle"
   | "overlays"
   | "eventoverlay"
   | "commands"
@@ -72,6 +73,7 @@ const NAV_SECTIONS: NavSection[] = [
         id: "eventoverlay", label: "이벤트 오버레이", icon: "🎬",
         children: [
           { id: "topdonor", label: "최고 후원자", icon: "👑" },
+          { id: "subtitle", label: "텍스트 자막", icon: "📜" },
         ],
       },
       { id: "timer", label: "타이머", icon: "⏱️" },

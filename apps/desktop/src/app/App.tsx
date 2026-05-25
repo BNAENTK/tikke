@@ -17,6 +17,7 @@ import { GiftBrowser, GiftSoundTab, MenuBoard } from "../pages/GiftBrowser";
 import { TopDonor } from "../pages/TopDonor";
 import { AppSettings } from "../pages/AppSettings";
 import { TranslationOverlay } from "../pages/TranslationOverlay";
+import { SubtitleSettings } from "../pages/SubtitleSettings";
 import { DbMeter } from "../pages/DbMeter";
 import { TimerSettings } from "../pages/TimerSettings";
 import { useDbMeter } from "../hooks/useDbMeter";
@@ -330,6 +331,7 @@ export function App(): React.ReactElement {
       case "soundbrowser": return <SoundBrowser />;
       case "tts": return <TTSSettings />;
       case "translation": return <TranslationOverlay />;
+      case "subtitle":    return <SubtitleSettings />;
       case "timer":       return <TimerSettings />;
       case "dbmeter":     return <DbMeter />;
       case "overlays": return <OverlaySettings />;
