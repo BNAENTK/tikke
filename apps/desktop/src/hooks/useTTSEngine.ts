@@ -73,6 +73,50 @@ function isUserMvp(event: TikkeEvent, config: TTSConfig): boolean {
   return getMvpUser(event, config) !== null;
 }
 
+// 다양한 위치(top-level / userAttributes / user) 에서 boolean/숫자 추출
+function readField(raw: Record<string, unknown> | undefined, user: Record<string, unknown> | undefined, key: string): unknown {
+  if (raw?.[key] !== undefined) return raw[key];
+  const ua = raw?.["userAttributes"] as Record<string, unknown> | undefined;
+  if (ua?.[key] !== undefined) return ua[key];
+  if (user?.[key] !== undefined) return user[key];
+  return undefined;
+}
+
+function detectSubscriber(raw: Record<string, unknown> | undefined, user: Record<string, unknown> | undefined): boolean {
+  if (Boolean(readField(raw, user, "isSubscriber"))) return true;
+  if (Number(readField(raw, user, "subscribingMonths") ?? 0) > 0) return true;
+  if (Number(readField(raw, user, "subscriberLevel") ?? 0) > 0) return true;
+  // badges 배열에 subscriber URL/타입 포함되는지 (라이브러리 v2.x 구조)
+  const badgeSources = [raw?.["userBadges"], raw?.["badges"], (raw?.["userAttributes"] as Record<string, unknown> | undefined)?.["userBadges"]];
+  for (const src of badgeSources) {
+    if (!Array.isArray(src)) continue;
+    for (const b of src as Record<string, unknown>[]) {
+      const url = String(b?.["url"] ?? "").toLowerCase();
+      const type = String(b?.["type"] ?? "").toLowerCase();
+      const sceneType = Number(b?.["badgeSceneType"] ?? 0);
+      if (url.includes("/sub_")) return true;
+      if (type.includes("sub")) return true;
+      if (sceneType === 4 || sceneType === 7) return true; // subscriber scene types
+    }
+  }
+  return false;
+}
+
+function detectModerator(raw: Record<string, unknown> | undefined, user: Record<string, unknown> | undefined): boolean {
+  if (Boolean(readField(raw, user, "isModerator"))) return true;
+  const badgeSources = [raw?.["userBadges"], raw?.["badges"], (raw?.["userAttributes"] as Record<string, unknown> | undefined)?.["userBadges"]];
+  for (const src of badgeSources) {
+    if (!Array.isArray(src)) continue;
+    for (const b of src as Record<string, unknown>[]) {
+      const type = String(b?.["type"] ?? "").toLowerCase();
+      const sceneType = Number(b?.["badgeSceneType"] ?? 0);
+      if (type.includes("moderator")) return true;
+      if (sceneType === 1) return true;
+    }
+  }
+  return false;
+}
+
 function isUserAllowed(event: TikkeEvent, config: TTSConfig): boolean {
   const e = event as unknown as Record<string, unknown>;
   const raw = e["raw"] as Record<string, unknown> | undefined;
@@ -85,15 +129,14 @@ function isUserAllowed(event: TikkeEvent, config: TTSConfig): boolean {
   // MVP 목록에 있으면 항상 허용 (독립 엔진 사용)
   if (config.allowMvpUsers && config.mvpUsers.some((u) => u.uniqueId.toLowerCase() === uniqueId)) return true;
 
-  const followRole = Number(raw?.["followRole"] ?? 0);
-  const isModerator = Boolean(raw?.["isModerator"]);
-  const isSubscriber = Boolean(raw?.["isSubscriber"]);
-  const topGifterRank = Number(raw?.["topGifterRank"] ?? 0);
-  const badgeLevel = Number(raw?.["badgeLevel"] ?? raw?.["teamMemberLevel"] ?? 0);
-
-  // All Users — 누구든 허용 (TikFinity "All Users"와 동일 로직)
+  // All Users — 누구든 허용
   if (config.allowNormal) return true;
 
+  const followRole = Number(readField(raw, user, "followRole") ?? 0);
+  const topGifterRank = Number(readField(raw, user, "topGifterRank") ?? 0);
+  const badgeLevel = Number(readField(raw, user, "teamMemberLevel") ?? readField(raw, user, "badgeLevel") ?? 0);
+  const isModerator = detectModerator(raw, user);
+  const isSubscriber = detectSubscriber(raw, user);
   const isFollower = followRole >= 1;
 
   if (config.allowModerators && isModerator) return true;
@@ -102,6 +145,13 @@ function isUserAllowed(event: TikkeEvent, config: TTSConfig): boolean {
   if (config.allowTeamMembers && badgeLevel >= config.teamMembersMinLevel) return true;
   if (config.allowTopGifters && topGifterRank > 0 && topGifterRank <= config.topGiftersTopN) return true;
 
+  // 디버그: 차단된 사용자 정보 (DevTools 콘솔에서 검토 가능)
+  if ((config as unknown as Record<string, unknown>).debug) {
+    console.log("[tts] blocked user:", uniqueId, {
+      isSubscriber, isModerator, isFollower, followRole, topGifterRank, badgeLevel,
+      rawKeys: raw ? Object.keys(raw) : [],
+    });
+  }
   return false;
 }
 

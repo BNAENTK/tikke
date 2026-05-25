@@ -2385,9 +2385,9 @@ export function TTSSettings(): React.ReactElement {
         )}
       </div>
 
-      <Toggle label="모든 시청자 (All Users)" value={config.allowNormal} onChange={(v) => void update("allowNormal", v)} description="체크 시 모든 시청자에게 TTS 허용" />
+      <Toggle label="모든 시청자 (All Users)" value={config.allowNormal} onChange={(v) => void update("allowNormal", v)} description="⚠️ 체크 시 아래 그룹 설정 모두 무시되고 누구나 허용됨. 슈퍼팬/구독자만 들리게 하려면 반드시 OFF." />
       <Toggle label="팔로워 (Followers)" value={config.allowFollowers} onChange={(v) => void update("allowFollowers", v)} />
-      <Toggle label="슈퍼팬 / 구독자 (Super Fans / Subscribers)" value={config.allowSubscribers} onChange={(v) => void update("allowSubscribers", v)} />
+      <Toggle label="슈퍼팬 / 구독자 (Super Fans / Subscribers)" value={config.allowSubscribers} onChange={(v) => void update("allowSubscribers", v)} description="TikTok subscription badge 보유자. badgeSceneType 4/7 또는 URL /sub_ 자동 감지." />
       <Toggle label="모더레이터 (Moderators)" value={config.allowModerators} onChange={(v) => void update("allowModerators", v)} />
       <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
         <Toggle label="팀 멤버 (Team Members)" value={config.allowTeamMembers} onChange={(v) => void update("allowTeamMembers", v)} />
