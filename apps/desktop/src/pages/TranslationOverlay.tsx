@@ -259,11 +259,6 @@ export function TranslationOverlay(): React.ReactElement {
           {/* 오버레이 URL */}
           <div style={card}>
             <span style={label}>오버레이 URL</span>
-            <p style={{ fontSize: 12, color: "var(--text-muted)", marginBottom: 12, lineHeight: 1.6 }}>
-              1. URL을 <strong style={{ color: "var(--primary)" }}>Chrome에서 열기</strong> → 마이크 허용 → 음성 인식 + 번역 + 자막 자동 시작.<br/>
-              2. <strong style={{ color: "var(--primary)" }}>같은 URL</strong>을 LIVE Studio 브라우저 소스에 추가 → 자막 표시 전용.<br/>
-              <strong style={{ color: "#FBBF24" }}>하나의 URL로 인식과 표시를 동시에 처리합니다.</strong>
-            </p>
 
             <div style={{ display: "flex", gap: 8, marginBottom: 10 }}>
               <input readOnly value={cloudUrl} style={{ ...inputStyle, fontFamily: "monospace", fontSize: 11 }} />
@@ -295,26 +290,12 @@ export function TranslationOverlay(): React.ReactElement {
                   }
                   .tikke-blink { animation: tikke-pulse 1.4s ease-in-out infinite; }
                 `}</style>
-                <button
-                  className={!chromeOpened ? "tikke-blink" : undefined}
-                  onClick={() => {
-                    void (window as unknown as TikkeWindow).tikke?.openExternal?.(cloudUrl);
-                  }}
-                  style={{
-                    width: "100%", padding: "8px 0",
-                    background: chromeOpened ? "rgba(0,242,234,0.08)" : "var(--surface-2)",
-                    border: chromeOpened ? "1px solid rgba(0,242,234,0.3)" : "1px solid rgba(0,242,234,0.6)",
-                    borderRadius: 7,
-                    color: chromeOpened ? "var(--primary)" : "var(--text)",
-                    fontWeight: 700, fontSize: 12, cursor: "pointer",
-                    transition: "all 0.2s",
-                  }}
-                >
-                  🌐 Chrome에서 열기 (마이크 인식 + 자막 표시)
-                </button>
-                <p style={{ fontSize: 11, color: "var(--text-dim)", lineHeight: 1.5 }}>
-                  Chrome: 마이크 허용 → 음성 인식 + 번역 + 자막 표시 동시 실행<br/>
-                  Live Studio: 같은 URL 추가 → 자막 표시 전용
+                <TranslationStartButton cloudUrl={cloudUrl} chromeOpened={chromeOpened} />
+                <p style={{ fontSize: 11, color: "var(--text-dim)", lineHeight: 1.6 }}>
+                  <strong style={{ color: "var(--primary)" }}>🎙️ 자막 시작</strong> 클릭 → Tikke가 작은 Chrome 창을 자동 실행 (마이크 권한 자동 허용).<br/>
+                  Chrome이 음성 인식 + 번역 + 자막 송출을 담당. 직접 Chrome 열 필요 없음.<br/>
+                  <strong style={{ color: "#FBBF24" }}>OBS / LIVE Studio:</strong> 위 URL을 브라우저 소스로 추가 → 자막 표시.<br/>
+                  <strong>■ 자막 정지</strong>로 Chrome 창 종료.
                 </p>
               </>
             )}
@@ -372,22 +353,7 @@ export function TranslationOverlay(): React.ReactElement {
             )}
           </div>
 
-          {/* 현재 자막 미리보기 */}
-          {currentSubtitle && (
-            <div style={card}>
-              <span style={label}>마지막 자막</span>
-              <div style={{ display: "flex", flexDirection: "column", gap: 4, alignItems: "flex-start" }}>
-                <p style={{ fontSize: 16, fontWeight: 700, color: "var(--text)" }}>🇰🇷 {currentSubtitle.original}</p>
-                {currentSubtitle.translations.en      && <p style={{ fontSize: 14, color: "#A7F3D0" }}>🇺🇸 {currentSubtitle.translations.en}</p>}
-                {currentSubtitle.translations.ja      && <p style={{ fontSize: 13, color: "#BAE6FD" }}>🇯🇵 {currentSubtitle.translations.ja}</p>}
-                {currentSubtitle.translations["zh-CN"] && <p style={{ fontSize: 13, color: "#FDE68A" }}>🇨🇳 {currentSubtitle.translations["zh-CN"]}</p>}
-                {currentSubtitle.translations["zh-TW"] && <p style={{ fontSize: 13, color: "#FCD34D" }}>🇹🇼 {currentSubtitle.translations["zh-TW"]}</p>}
-                {currentSubtitle.translations.fr      && <p style={{ fontSize: 14, color: "#C4B5FD" }}>🇫🇷 {currentSubtitle.translations.fr}</p>}
-                {currentSubtitle.translations.ar      && <p style={{ fontSize: 14, color: "#FCA5A5" }}>🇸🇦 {currentSubtitle.translations.ar}</p>}
-                {currentSubtitle.translations.th      && <p style={{ fontSize: 13, color: "#86EFAC" }}>🇹🇭 {currentSubtitle.translations.th}</p>}
-              </div>
-            </div>
-          )}
+
         </div>
 
         {/* ── 오른쪽 열 ── */}
@@ -395,11 +361,6 @@ export function TranslationOverlay(): React.ReactElement {
 
           {/* 번역 설정 */}
           <div style={card}>
-            <span style={label}>번역 엔진</span>
-            <select value={config.provider} onChange={(e) => updateConfig({ provider: e.target.value as TranslationProviderName })} style={{ ...selectStyle, marginBottom: 12 }}>
-              {PROVIDERS.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
-            </select>
-
             {/* 자막 폰트 */}
             <TranslationFontPicker saveSetting={saveSetting} />
 
@@ -566,5 +527,53 @@ function TranslationFontPicker({ saveSetting }: { saveSetting: (k:string,v:unkno
         {FONT_PREVIEW_TEXT}
       </div>
     </div>
+  );
+}
+
+
+// ── 자막 시작/정지 버튼 (Chrome 자동 실행) ─────────────────────────────
+function TranslationStartButton({ cloudUrl, chromeOpened }: { cloudUrl: string; chromeOpened: boolean }): React.ReactElement {
+  const [running, setRunning] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const tikke = (window as unknown as { tikke?: { translationChrome?: { isRunning: () => Promise<boolean> } } }).tikke;
+    void tikke?.translationChrome?.isRunning().then(setRunning);
+  }, []);
+
+  async function toggle() {
+    setError(null);
+    const tikke = (window as unknown as { tikke?: { translationChrome?: { start: (url: string) => Promise<{ ok?: boolean; error?: string }>; stop: () => Promise<void> } } }).tikke;
+    if (running) {
+      await tikke?.translationChrome?.stop();
+      setRunning(false);
+    } else {
+      if (!cloudUrl) { setError("URL 로딩 중. 잠시 후 다시 시도."); return; }
+      const res = await tikke?.translationChrome?.start(cloudUrl);
+      if (res?.error) setError(res.error);
+      else setRunning(true);
+    }
+  }
+
+  const active = running || chromeOpened;
+  return (
+    <>
+      <button
+        onClick={() => void toggle()}
+        style={{
+          width: "100%", padding: "10px 0",
+          background: active ? "rgba(52,211,153,0.12)" : "rgba(251,146,60,0.12)",
+          border: active ? "1px solid rgba(52,211,153,0.4)" : "1px solid rgba(251,146,60,0.5)",
+          borderRadius: 7,
+          color: active ? "#34D399" : "#FB923C",
+          fontWeight: 700, fontSize: 13, cursor: "pointer",
+        }}
+      >
+        {active ? "■ 자막 정지" : "🎙️ 자막 시작"}
+      </button>
+      {error && (
+        <p style={{ fontSize: 11, color: "#FB923C", marginTop: 4 }}>⚠ {error}</p>
+      )}
+    </>
   );
 }

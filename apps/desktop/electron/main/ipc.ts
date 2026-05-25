@@ -1286,6 +1286,69 @@ export function registerIpcHandlers(
     BrowserWindow.fromWebContents(e.sender)?.close();
   });
 
+  // ── 번역 자막 Chrome 자동 실행 ────────────────────────────────────────
+  let translationChromeProc: import("child_process").ChildProcess | null = null;
+
+  function findChromePath(): string | null {
+    const candidates = [
+      "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
+      "C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe",
+      `${process.env.LOCALAPPDATA ?? ""}\\Google\\Chrome\\Application\\chrome.exe`,
+    ];
+    const fs = require("fs");
+    for (const p of candidates) {
+      try { if (p && fs.existsSync(p)) return p; } catch {}
+    }
+    return null;
+  }
+
+  ipcMain.handle("tikke:translation:startChrome", async (_e: IpcMainInvokeEvent, url: unknown) => {
+    if (typeof url !== "string" || !url) return { error: "URL 필요" };
+    if (translationChromeProc && !translationChromeProc.killed) {
+      return { ok: true, alreadyRunning: true };
+    }
+    const chromePath = findChromePath();
+    if (!chromePath) return { error: "Chrome 설치 안 됨. https://www.google.com/chrome 에서 설치" };
+
+    const userDataDir = require("path").join(require("os").tmpdir(), "tikke-translation-chrome-profile");
+    const { spawn } = require("child_process");
+    // Tikke 앱 트리거 표시 — translation.html이 ?autostart=1 일 때만 STT 시작
+    const finalUrl = url.includes("autostart=") ? url : url + (url.includes("?") ? "&" : "?") + "autostart=1";
+    try {
+      translationChromeProc = spawn(chromePath, [
+        `--app=${finalUrl}`,
+        `--user-data-dir=${userDataDir}`,
+        "--use-fake-ui-for-media-stream",      // 마이크 권한 자동 허용
+        "--autoplay-policy=no-user-gesture-required",
+        "--no-first-run",
+        "--no-default-browser-check",
+        "--window-size=420,260",
+        "--window-position=100,100",
+      ], { detached: false, stdio: "ignore" });
+      const proc = translationChromeProc;
+      if (proc) {
+        proc.on("exit", () => { translationChromeProc = null; });
+        proc.on("error", () => { translationChromeProc = null; });
+      }
+      return { ok: true };
+    } catch (err) {
+      translationChromeProc = null;
+      return { error: err instanceof Error ? err.message : String(err) };
+    }
+  });
+
+  ipcMain.handle("tikke:translation:stopChrome", () => {
+    if (translationChromeProc && !translationChromeProc.killed) {
+      try { translationChromeProc.kill(); } catch {}
+    }
+    translationChromeProc = null;
+    return { ok: true };
+  });
+
+  ipcMain.handle("tikke:translation:isChromeRunning", () => {
+    return !!(translationChromeProc && !translationChromeProc.killed);
+  });
+
   // ── 채팅 PiP 윈도우 ───────────────────────────────────────────────────
   let chatPipWindow: BrowserWindow | null = null;
   ipcMain.handle("tikke:chatPip:open", async (_e: IpcMainInvokeEvent, params?: { roomKey?: string; opacity?: number }) => {

@@ -123,6 +123,12 @@ const _sc=parseFloat(new URLSearchParams(location.search).get('scale')||'1');if(
     const stack = document.getElementById('stack');
     const micPrompt = document.getElementById('mic-prompt');
 
+    // 미리보기 / autostart 모드
+    const PARAMS = new URLSearchParams(location.search);
+    const IS_PREVIEW = PARAMS.get('preview') === '1';
+    const AUTO_START = PARAMS.get('autostart') === '1';
+    if (IS_PREVIEW && micPrompt) micPrompt.classList.add('hidden');
+
     // ── 자막 표시 ──────────────────────────────────────────────────────────
 
     function applyAlign() {
@@ -340,13 +346,16 @@ const _sc=parseFloat(new URLSearchParams(location.search).get('scale')||'1');if(
       micPrompt.classList.add('hidden');
     });
 
-    // 자동 시작 (Live Studio에서는 not-allowed → 무음 실패 → 표시 전용)
-    setTimeout(() => {
-      if (window.SpeechRecognition || window.webkitSpeechRecognition) {
-        sttActive = true;
-        startSTT();
-      }
-    }, 600);
+    // STT 시작은 ?autostart=1 쿼리 있을 때만. Tikke 앱이 "자막 시작" 버튼 누르면 그 쿼리 추가해서 Chrome 열음.
+    // Live Studio / iframe 등 다른 컨텍스트에서는 자동 시작 안 함.
+    if (AUTO_START && !IS_PREVIEW) {
+      setTimeout(() => {
+        if (window.SpeechRecognition || window.webkitSpeechRecognition) {
+          sttActive = true;
+          startSTT();
+        }
+      }, 600);
+    }
 
     // postMessage 수신 (미리보기 / iframe 테스트용)
     window.addEventListener('message', e => {

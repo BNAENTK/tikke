@@ -6,6 +6,33 @@ import { loadEnv } from "vite";
 
 const monorepoRoot = resolve(__dirname, "../..");
 
+// 메인/프리로드용 안전 난독화 옵션 (controlFlow/selfDefending OFF — IPC 안정성)
+const NODE_OBFUSCATE_OPTS = {
+  compact: true,
+  controlFlowFlattening: false,
+  deadCodeInjection: false,
+  debugProtection: false,
+  disableConsoleOutput: false, // main의 console.log는 디버그용 유지
+  identifierNamesGenerator: "hexadecimal" as const,
+  renameGlobals: false,
+  rotateStringArray: true,
+  selfDefending: false,
+  shuffleStringArray: true,
+  splitStrings: false,
+  stringArray: true,
+  stringArrayEncoding: ["base64"] as const,
+  stringArrayThreshold: 0.75,
+  unicodeEscapeSequence: false,
+};
+
+// 렌더러용 강화 난독화 (UI는 controlFlow 켜도 무방)
+const RENDERER_OBFUSCATE_OPTS = {
+  ...NODE_OBFUSCATE_OPTS,
+  disableConsoleOutput: true,
+  deadCodeInjection: true,
+  deadCodeInjectionThreshold: 0.2,
+};
+
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode ?? "development", monorepoRoot, "");
 
@@ -20,7 +47,10 @@ export default defineConfig(({ mode }) => {
 
   return {
     main: {
-      plugins: [externalizeDepsPlugin()],
+      plugins: [
+        externalizeDepsPlugin(),
+        ...(mode === "production" ? [viteObfuscateFile(NODE_OBFUSCATE_OPTS)] : []),
+      ],
       define: mainEnvDefines,
       build: {
         rollupOptions: {
@@ -31,7 +61,10 @@ export default defineConfig(({ mode }) => {
       },
     },
     preload: {
-      plugins: [externalizeDepsPlugin()],
+      plugins: [
+        externalizeDepsPlugin(),
+        ...(mode === "production" ? [viteObfuscateFile(NODE_OBFUSCATE_OPTS)] : []),
+      ],
       build: {
         rollupOptions: {
           input: {
@@ -43,23 +76,7 @@ export default defineConfig(({ mode }) => {
     renderer: {
       plugins: [
         react(),
-        ...(mode === "production" ? [viteObfuscateFile({
-          compact: true,
-          controlFlowFlattening: false,
-          deadCodeInjection: false,
-          debugProtection: false,
-          disableConsoleOutput: true,
-          identifierNamesGenerator: "hexadecimal",
-          renameGlobals: false,
-          rotateStringArray: true,
-          selfDefending: false,
-          shuffleStringArray: true,
-          splitStrings: false,
-          stringArray: true,
-          stringArrayEncoding: ["base64"],
-          stringArrayThreshold: 0.75,
-          unicodeEscapeSequence: false,
-        })] : []),
+        ...(mode === "production" ? [viteObfuscateFile(RENDERER_OBFUSCATE_OPTS)] : []),
       ],
       root: ".",
       envDir: monorepoRoot,

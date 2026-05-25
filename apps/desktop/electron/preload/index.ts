@@ -252,6 +252,11 @@ contextBridge.exposeInMainWorld("tikke", {
     setOpacity: (opacity: number) => ipcRenderer.invoke("tikke:chatPip:setOpacity", opacity),
     isOpen: () => ipcRenderer.invoke("tikke:chatPip:isOpen") as Promise<boolean>,
   },
+  translationChrome: {
+    start: (url: string) => ipcRenderer.invoke("tikke:translation:startChrome", url) as Promise<{ ok?: boolean; error?: string; alreadyRunning?: boolean }>,
+    stop: () => ipcRenderer.invoke("tikke:translation:stopChrome"),
+    isRunning: () => ipcRenderer.invoke("tikke:translation:isChromeRunning") as Promise<boolean>,
+  },
   tts: {
     onSpeak: (callback: (payload: { text: string }) => void) => {
       const handler = (_: Electron.IpcRendererEvent, payload: { text: string }) => callback(payload);
