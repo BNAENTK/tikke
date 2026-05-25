@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<!-- Tikke Emoji Rain — 채팅의 이모지를 화면에 비처럼 -->
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<title>Tikke Emoji Rain</title>
+<style>
+  *{margin:0;padding:0;box-sizing:border-box}
+  html,body{width:100%;height:100%;overflow:hidden;background:transparent}
+  .drop{position:fixed;top:-60px;font-size:42px;pointer-events:none;will-change:transform;text-shadow:0 0 12px rgba(0,242,234,0.4)}
+</style>
+</head>
+<body>
+<script>
+'use strict';
+const P=new URLSearchParams(location.search);
+const room=P.get('room')||'';
+const WORKER='https://api.tikke.kr';
+const sc=parseFloat(P.get('scale')||'1'); if(sc!==1) document.documentElement.style.zoom=String(sc);
+
+// 이모지 정규식 (대부분 emoji 범위)
+const EMOJI_RE = /(\p{Emoji_Presentation}|\p{Extended_Pictographic})(‍(\p{Emoji_Presentation}|\p{Extended_Pictographic}))*/gu;
+const fallback = ['❤️','💕','🔥','✨','🌟','💎','🎉','😍','😂','👏'];
+
+function extract(text) {
+  if (!text) return [];
+  try {
+    const matches = [...text.matchAll(EMOJI_RE)].map(m => m[0]);
+    return matches.length ? matches : [];
+  } catch { return []; }
+}
+
+function drop(emoji) {
+  const d = document.createElement('div');
+  d.className = 'drop';
+  d.textContent = emoji;
+  d.style.left = Math.random()*window.innerWidth + 'px';
+  const size = 28 + Math.random()*36;
+  d.style.fontSize = size + 'px';
+  document.body.appendChild(d);
+  const duration = 4000 + Math.random()*3500;
+  const sway = (Math.random()-0.5) * 240;
+  d.animate([
+    { transform:'translate(0,0) rotate(0)' },
+    { transform:`translate(${sway}px,${window.innerHeight+120}px) rotate(${(Math.random()-0.5)*360}deg)` },
+  ], { duration, easing:'linear' }).onfinish = () => d.remove();
+}
+
+function handleEvent(ev){
+  if (ev.type === 'chat' && ev.message) {
+    const emojis = extract(ev.message);
+    for (const e of emojis.slice(0,8)) drop(e);
+  } else if (ev.type === 'emote' && ev.emoteImageUrl) {
+    // emote 이미지로 떨어뜨림
+    const img = document.createElement('img');
+    img.src = ev.emoteImageUrl;
+    img.className = 'drop';
+    img.style.cssText = `top:-60px;left:${Math.random()*window.innerWidth}px;width:56px;height:56px;`;
+    document.body.appendChild(img);
+    const duration = 4500 + Math.random()*2500;
+    const sway = (Math.random()-0.5) * 240;
+    img.animate([
+      { transform:'translate(0,0) rotate(0)' },
+      { transform:`translate(${sway}px,${window.innerHeight+120}px) rotate(${(Math.random()-0.5)*360}deg)` },
+    ], { duration, easing:'linear' }).onfinish = () => img.remove();
+  } else if (ev.type === 'gift') {
+    // 선물 강도에 따라 fallback 이모지 비
+    const dia = (ev.diamondCount||0)*(ev.repeatCount||1);
+    if (dia > 0) {
+      const count = Math.min(20, Math.max(3, Math.floor(dia/5)));
+      for (let i=0;i<count;i++) setTimeout(()=>drop(fallback[i%fallback.length]), i*80);
+    }
+  } else if (ev.type === 'emoji_rain' && ev.emoji) {
+    drop(ev.emoji);
+  }
+}
+
+const isLocal=location.hostname==='localhost'||location.hostname==='127.0.0.1';
+function connect(){let ws;try{ws=isLocal?new WebSocket(`ws://${location.hostname}:18182`):new WebSocket(`${WORKER.replace(/^http/,'ws')}/overlay/rooms/${room}/ws`);}catch{setTimeout(connect,3000);return;}ws.onmessage=e=>{try{const d=JSON.parse(e.data);(d.type==='events'?d.events:[d]).forEach(handleEvent);}catch{}};ws.onclose=()=>setTimeout(connect,3000);ws.onerror=()=>ws.close();}
+connect();
+window.addEventListener('message',e=>{try{const m=typeof e.data==='string'?JSON.parse(e.data):e.data;if(m?.type)handleEvent(m);}catch{}});
+if(P.get('test')==='1'){setInterval(()=>drop(fallback[Math.floor(Math.random()*fallback.length)]),300);}
+</script>
+</body>
+</html>

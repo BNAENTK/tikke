@@ -343,6 +343,12 @@ export function App(): React.ReactElement {
       case "dbmeter":     return <DbMeter />;
       case "overlays": return <OverlaySettings />;
       case "eventoverlay": return <EventOverlay />;
+      case "ev-gift":     return <EventOverlay category="gift" />;
+      case "ev-roulette": return <EventOverlay category="roulette" />;
+      case "ev-chat":     return <EventOverlay category="chat" />;
+      case "ev-info":     return <EventOverlay category="info" />;
+      case "ev-reaction": return <EventOverlay category="reaction" />;
+      case "ev-media":    return <EventOverlay category="media" />;
       case "commands": return <CommandSettings />;
       case "integrations": return <Integrations />;
       case "gta5": return <Gta5 />;

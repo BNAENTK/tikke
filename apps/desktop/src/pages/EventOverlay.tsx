@@ -33,6 +33,8 @@ interface OverlayVariant {
   testActions?: TestAction[];
 }
 
+export type OverlayCategory = "gift" | "roulette" | "chat" | "info" | "reaction" | "media";
+
 interface OverlayCard {
   id: string;
   name: string;
@@ -42,6 +44,32 @@ interface OverlayCard {
   tags: string[];
   testActions?: TestAction[];
   variants?: OverlayVariant[]; // 복수 변형 지원
+  category?: OverlayCategory; // optional — CATEGORY_MAP fallback
+}
+
+// 카드 id → 카테고리 매핑 (각 카드의 category prop 미지정 시 사용)
+const CATEGORY_MAP: Record<string, OverlayCategory> = {
+  "coinjar": "gift",
+  "gift": "gift",
+  "fireworks": "gift",
+  "gift-tornado": "gift",
+  "big-spender": "gift",
+  "roulette": "roulette",
+  "roulette-circular": "roulette",
+  "gift-raffle": "roulette",
+  "chat": "chat",
+  "marquee": "chat",
+  "emoji-rain": "chat",
+  "top-gift-ani": "info",
+  "dbmeter": "info",
+  "goal-bar": "info",
+  "welcome-banner": "reaction",
+  "light-stick": "reaction",
+  "cam-frame": "reaction",
+  "video": "media",
+};
+function getCategory(card: OverlayCard): OverlayCategory | null {
+  return card.category ?? CATEGORY_MAP[card.id] ?? null;
 }
 
 interface TestAction {
@@ -107,6 +135,15 @@ const RECOMMENDED_SIZE: Record<string, string> = {
   "coinjar-explode": "1920 × 1080",
   "coinjar-tube":    "1920 × 1080",
   "coinjar-funnel":      "1920 × 1080",
+  "goal-bar":            "1280 × 100",
+  "goal-bar-circular":   "400 × 400",
+  "big-spender":         "1920 × 1080",
+  "welcome-banner":      "440 × 480",
+  "gift-tornado":        "1920 × 1080",
+  "cam-frame":           "1920 × 1080",
+  "emoji-rain":          "1920 × 1080",
+  "light-stick":         "1920 × 1080",
+  "gift-raffle":         "400 × 540",
 };
 
 const OVERLAYS: OverlayCard[] = [
@@ -186,16 +223,7 @@ const OVERLAYS: OverlayCard[] = [
       { label: "채팅 전송", color: "#00F2EA", send: { type: "chat", payload: { user: { nickname: "테스터", uniqueId: "tester" }, message: "안녕하세요! 테스트 채팅입니다 💬", type: "chat", id: "tc1", timestamp: 1000000 } } },
     ],
   },
-  {
-    id: "translation",
-    name: "🌐 번역 자막",
-    description: "STT로 실시간 음성 인식 후 번역 자막 표시.",
-    path: "/overlay/translation",
-    tags: ["번역", "자막"],
-    testActions: [
-      { label: "자막 표시", color: "#34D399", send: { type: "translation", payload: { subtitle: { original: "안녕하세요 테스트입니다", translations: { en: "Hello, this is a test." } } } } },
-    ],
-  },
+  // 번역 자막은 별도 페이지(TranslationOverlay) 사용 — 이벤트 오버레이 목록에서 제외
   {
     id: "menu-board",
     name: "🎛 메뉴판",
@@ -224,6 +252,100 @@ const OVERLAYS: OverlayCard[] = [
       { label: "60초 카운트다운", color: "#FBBF24", send: { type: "timer_sync", payload: { mode: "countdown", targetMs: 60000, elapsedMs: 0, isRunning: true, color: "#00F2EA", fontSize: 80, bgOpacity: 0, bgColor: "#000000", align: "center", showMs: false } } },
     ],
   },
+  {
+    id: "goal-bar",
+    name: "🎯 목표 달성 바",
+    description: "다이아/팔로워/좋아요 목표 진행률 게이지. 일자/원형 두 가지 변형. 자동 누적.",
+    path: "/overlay/goal-bar",
+    testQuery: "?scale=0.4&target=1000&metric=diamonds",
+    tags: ["효과", "유틸"],
+    testActions: [
+      { label: "+ 100 다이아", color: "#00F2EA", send: { type: "goal_add", value: 100 } },
+      { label: "리셋", color: "#94A3B8", send: { type: "goal_reset" } },
+    ],
+    variants: [
+      { id: "goal-bar",          label: "📊 일자 게이지", path: "/overlay/goal-bar",                 testQuery: "?scale=0.4&target=1000&metric=diamonds",            testActions: [{ label: "+100", color: "#00F2EA", send: { type: "goal_add", value: 100 } }, { label: "리셋", color: "#94A3B8", send: { type: "goal_reset" } }] },
+      { id: "goal-bar-circular", label: "⭕ 원형 게이지", path: "/overlay/goal-bar",                 testQuery: "?scale=0.5&target=1000&metric=diamonds&mode=circular", testActions: [{ label: "+100", color: "#00F2EA", send: { type: "goal_add", value: 100 } }, { label: "리셋", color: "#94A3B8", send: { type: "goal_reset" } }] },
+    ],
+  },
+  {
+    id: "big-spender",
+    name: "💥 빅 스펜더 풀스크린",
+    description: "N 다이아 이상 후원 시 화면 전체 폭발 연출. 닉네임 + 선물 + 다이아 강조.",
+    path: "/overlay/big-spender",
+    testQuery: "?scale=0.35&threshold=1000",
+    tags: ["선물", "효과"],
+    testActions: [
+      { label: "테스트 발사", color: "#FF0050", send: { type: "big_spender", payload: { nickname: "테스터", giftName: "왕관", diamonds: 1500, giftImageUrl: "" } } },
+    ],
+  },
+  {
+    id: "welcome-banner",
+    name: "🌟 시청자 환영 배너",
+    description: "시청자 입장 시 우측 슬라이드인 환영 카드. 닉네임 + 프로필.",
+    path: "/overlay/welcome-banner",
+    testQuery: "?scale=0.5",
+    tags: ["이벤트"],
+    testActions: [
+      { label: "테스트 입장", color: "#00F2EA", send: { type: "welcome", user: { uniqueId: "tester", nickname: "테스트 시청자", profilePictureUrl: "" } } },
+    ],
+  },
+  {
+    id: "gift-tornado",
+    name: "🌪️ 선물 회오리",
+    description: "선물 수신 시 화면 중앙으로 빨려드는 회오리 효과. 다이아 강도 비례 파티클.",
+    path: "/overlay/gift-tornado",
+    testQuery: "?scale=0.4",
+    tags: ["선물", "효과"],
+    testActions: [
+      { label: "회오리 발사", color: "#A78BFA", send: { type: "tornado", payload: { giftImageUrl: "", diamonds: 50, repeat: 1 } } },
+    ],
+  },
+  {
+    id: "cam-frame",
+    name: "📺 카메라 프레임",
+    description: "화면 가장자리 네온 테두리. 선물·좋아요 강도에 따라 글로우 강해짐.",
+    path: "/overlay/cam-frame",
+    testQuery: "?scale=0.35",
+    tags: ["효과"],
+    testActions: [
+      { label: "boost", color: "#00F2EA", send: { type: "cam_boost", durationMs: 1500 } },
+    ],
+  },
+  {
+    id: "emoji-rain",
+    name: "💧 이모지 비",
+    description: "채팅 이모지를 화면 위에서 비처럼 떨어뜨림. 선물/emote 이벤트도 트리거.",
+    path: "/overlay/emoji-rain",
+    testQuery: "?scale=0.35",
+    tags: ["채팅", "효과"],
+    testActions: [
+      { label: "이모지 비", color: "#FB923C", send: { type: "emoji_rain", emoji: "❤️" } },
+    ],
+  },
+  {
+    id: "light-stick",
+    name: "✨ 응원봉 라이트",
+    description: "좋아요 시 화면 가장자리 빛 점멸 + 별 파티클. 콘서트 분위기.",
+    path: "/overlay/light-stick",
+    testQuery: "?scale=0.35",
+    tags: ["채팅", "효과"],
+    testActions: [
+      { label: "light flash", color: "#FFD700", send: { type: "light_stick" } },
+    ],
+  },
+  {
+    id: "gift-raffle",
+    name: "🎰 선물 추첨 박스",
+    description: "최소 다이아 이상 선물 보낸 시청자 자동 모집 + 추첨. 당첨자 강조 + 참여 인원 표시.",
+    path: "/overlay/gift-raffle",
+    testQuery: "?scale=0.5&minDiamond=10",
+    tags: ["게임", "인터랙티브"],
+    testActions: [
+      { label: "추첨 시작", color: "#00F2EA", send: { type: "raffle_spin", duration: 3500 } },
+      { label: "초기화", color: "#94A3B8", send: { type: "raffle_clear" } },
+    ],
+  },
 ];
 
 const TAG_COLOR: Record<string, string> = {
@@ -233,7 +355,7 @@ const TAG_COLOR: Record<string, string> = {
 };
 
 
-export function EventOverlay(): React.ReactElement {
+export function EventOverlay({ category }: { category?: OverlayCategory } = {}): React.ReactElement {
   const [cloudUrls, setCloudUrls] = useState<Record<string, string>>({});
   const [httpPort, setHttpPort] = useState(18181);
   const [copied, setCopied] = useState<string | null>(null);
@@ -246,6 +368,28 @@ export function EventOverlay(): React.ReactElement {
   const [savedKey, setSavedKey] = useState<string | null>(null);
   const iframeRefs = useRef<Record<string, HTMLIFrameElement | null>>({});
   const pendingActionRef = useRef<Record<string, TestAction | null>>({});
+  const [activeRuleOverlayTypes, setActiveRuleOverlayTypes] = useState<Set<string>>(new Set());
+
+  // 자동 룰 활성 overlay 종류 추적 (메인 페이지의 "사용 중" 판정)
+  useEffect(() => {
+    if (category) return; // 카테고리 페이지는 룰 조회 불필요
+    const tikke = (window as unknown as TikkeWindow).tikke;
+    let cancelled = false;
+    const refresh = async () => {
+      try {
+        const rules = await tikke?.overlayRules?.list();
+        if (cancelled || !Array.isArray(rules)) return;
+        const types = new Set<string>();
+        for (const r of rules as Array<{ enabled?: boolean; overlayType?: string }>) {
+          if (r.enabled && r.overlayType) types.add(String(r.overlayType));
+        }
+        setActiveRuleOverlayTypes(types);
+      } catch {}
+    };
+    void refresh();
+    const interval = setInterval(refresh, 5000);
+    return () => { cancelled = true; clearInterval(interval); };
+  }, [category]);
 
   useEffect(() => {
     const tikke = (window as unknown as TikkeWindow).tikke;
@@ -349,6 +493,39 @@ export function EventOverlay(): React.ReactElement {
       const theme = Number(config.rouletteTheme ?? 1);
       const sep = base.includes("?") ? "&" : "?";
       return `${base}${sep}theme=${theme}`;
+    }
+    if (card.id === "goal-bar") {
+      const p = new URLSearchParams();
+      const target = Number(config.goalBarTarget ?? 1000);
+      const metric = String(config.goalBarMetric ?? "diamonds");
+      const title = String(config.goalBarTitle ?? "");
+      const isCircular = activeVariant(card)?.id === "goal-bar-circular";
+      p.set("target", String(target));
+      p.set("metric", metric);
+      if (title.trim()) p.set("title", encodeURIComponent(title.trim()));
+      if (isCircular) p.set("mode", "circular");
+      const sep = base.includes("?") ? "&" : "?";
+      return `${base}${sep}${p.toString()}`;
+    }
+    if (card.id === "big-spender") {
+      const p = new URLSearchParams();
+      p.set("threshold", String(Number(config.bigSpenderThreshold ?? 1000)));
+      p.set("duration", String(Number(config.bigSpenderDuration ?? 6000)));
+      const sep = base.includes("?") ? "&" : "?";
+      return `${base}${sep}${p.toString()}`;
+    }
+    if (card.id === "welcome-banner") {
+      const p = new URLSearchParams();
+      p.set("duration", String(Number(config.welcomeDuration ?? 4500)));
+      p.set("maxStack", String(Number(config.welcomeMaxStack ?? 4)));
+      const sep = base.includes("?") ? "&" : "?";
+      return `${base}${sep}${p.toString()}`;
+    }
+    if (card.id === "gift-raffle") {
+      const p = new URLSearchParams();
+      p.set("minDiamond", String(Number(config.raffleMinDiamond ?? 10)));
+      const sep = base.includes("?") ? "&" : "?";
+      return `${base}${sep}${p.toString()}`;
     }
     if (card.id === "roulette-circular") {
       const p = new URLSearchParams();
@@ -974,6 +1151,142 @@ export function EventOverlay(): React.ReactElement {
           );
         })()}
 
+        {/* 목표 달성 바 설정 */}
+        {card.id === "goal-bar" && (() => {
+          const target = Number(config.goalBarTarget ?? 1000);
+          const metric = String(config.goalBarMetric ?? "diamonds");
+          const title = String(config.goalBarTitle ?? "");
+          const baseInput: React.CSSProperties = { background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: 5, padding: "5px 8px", color: "var(--text)", fontSize: 12 };
+          return (
+            <div style={{ display: "flex", flexDirection: "column", gap: 10, borderTop: "1px solid var(--border)", paddingTop: 12 }}>
+              <div style={{ fontWeight: 700, fontSize: 12, color: "var(--text)" }}>🎯 목표 설정</div>
+              <div style={{ display: "grid", gridTemplateColumns: "2fr 1fr 1fr", gap: 8 }}>
+                <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
+                  <label style={{ fontSize: 10, color: "var(--text-dim)" }}>제목</label>
+                  <input type="text" value={title}
+                    onChange={(e) => setConfig(prev => ({ ...prev, goalBarTitle: e.target.value }))}
+                    onBlur={(e) => void saveSetting("goalBarTitle", e.target.value)}
+                    placeholder="🎯 다이아 목표"
+                    style={baseInput} />
+                </div>
+                <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
+                  <label style={{ fontSize: 10, color: "var(--text-dim)" }}>목표 숫자</label>
+                  <input type="number" min={1} value={target}
+                    onChange={(e) => setConfig(prev => ({ ...prev, goalBarTarget: Number(e.target.value) }))}
+                    onBlur={(e) => void saveSetting("goalBarTarget", Number(e.target.value))}
+                    style={baseInput} />
+                </div>
+                <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
+                  <label style={{ fontSize: 10, color: "var(--text-dim)" }}>집계 종류</label>
+                  <select value={metric}
+                    onChange={(e) => { setConfig(prev => ({ ...prev, goalBarMetric: e.target.value })); void saveSetting("goalBarMetric", e.target.value); }}
+                    style={baseInput}>
+                    <option value="diamonds">💎 다이아</option>
+                    <option value="follows">➕ 팔로워</option>
+                    <option value="likes">❤️ 좋아요</option>
+                  </select>
+                </div>
+              </div>
+              <div style={{ fontSize: 11, color: "var(--text-dim)" }}>
+                선택한 종류 이벤트 자동 누적 → 진행률 게이지 갱신. URL 복사 후 OBS 추가.
+              </div>
+            </div>
+          );
+        })()}
+
+        {/* 빅 스펜더 풀스크린 설정 */}
+        {card.id === "big-spender" && (() => {
+          const threshold = Number(config.bigSpenderThreshold ?? 1000);
+          const duration = Number(config.bigSpenderDuration ?? 6000);
+          const baseInput: React.CSSProperties = { background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: 5, padding: "5px 8px", color: "var(--text)", fontSize: 12 };
+          return (
+            <div style={{ display: "flex", flexDirection: "column", gap: 10, borderTop: "1px solid var(--border)", paddingTop: 12 }}>
+              <div style={{ fontWeight: 700, fontSize: 12, color: "var(--text)" }}>💥 빅 스펜더 조건</div>
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+                <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
+                  <label style={{ fontSize: 10, color: "var(--text-dim)" }}>최소 다이아 (이상)</label>
+                  <input type="number" min={1} value={threshold}
+                    onChange={(e) => setConfig(prev => ({ ...prev, bigSpenderThreshold: Number(e.target.value) }))}
+                    onBlur={(e) => void saveSetting("bigSpenderThreshold", Number(e.target.value))}
+                    style={baseInput} />
+                </div>
+                <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
+                  <label style={{ fontSize: 10, color: "var(--text-dim)" }}>표시 시간 (ms)</label>
+                  <input type="number" min={1000} max={20000} step={500} value={duration}
+                    onChange={(e) => setConfig(prev => ({ ...prev, bigSpenderDuration: Number(e.target.value) }))}
+                    onBlur={(e) => void saveSetting("bigSpenderDuration", Number(e.target.value))}
+                    style={baseInput} />
+                </div>
+              </div>
+              <div style={{ fontSize: 11, color: "var(--text-dim)" }}>
+                다이아 × 반복 ≥ 임계값 시 풀스크린 폭발 연출.
+              </div>
+            </div>
+          );
+        })()}
+
+        {/* 환영 배너 설정 */}
+        {card.id === "welcome-banner" && (() => {
+          const duration = Number(config.welcomeDuration ?? 4500);
+          const maxStack = Number(config.welcomeMaxStack ?? 4);
+          const baseInput: React.CSSProperties = { background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: 5, padding: "5px 8px", color: "var(--text)", fontSize: 12 };
+          return (
+            <div style={{ display: "flex", flexDirection: "column", gap: 10, borderTop: "1px solid var(--border)", paddingTop: 12 }}>
+              <div style={{ fontWeight: 700, fontSize: 12, color: "var(--text)" }}>🌟 환영 배너 설정</div>
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+                <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
+                  <label style={{ fontSize: 10, color: "var(--text-dim)" }}>표시 시간 (ms)</label>
+                  <input type="number" min={1500} max={20000} step={500} value={duration}
+                    onChange={(e) => setConfig(prev => ({ ...prev, welcomeDuration: Number(e.target.value) }))}
+                    onBlur={(e) => void saveSetting("welcomeDuration", Number(e.target.value))}
+                    style={baseInput} />
+                </div>
+                <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
+                  <label style={{ fontSize: 10, color: "var(--text-dim)" }}>최대 동시 표시</label>
+                  <input type="number" min={1} max={10} value={maxStack}
+                    onChange={(e) => setConfig(prev => ({ ...prev, welcomeMaxStack: Number(e.target.value) }))}
+                    onBlur={(e) => void saveSetting("welcomeMaxStack", Number(e.target.value))}
+                    style={baseInput} />
+                </div>
+              </div>
+              <div style={{ fontSize: 11, color: "var(--text-dim)" }}>
+                30초 내 중복 입장 자동 차단. 같은 사용자 재입장 시 다시 표시 안 함.
+              </div>
+            </div>
+          );
+        })()}
+
+        {/* 선물 추첨 박스 설정 */}
+        {card.id === "gift-raffle" && (() => {
+          const minDia = Number(config.raffleMinDiamond ?? 10);
+          const baseInput: React.CSSProperties = { background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: 5, padding: "5px 8px", color: "var(--text)", fontSize: 12 };
+          return (
+            <div style={{ display: "flex", flexDirection: "column", gap: 10, borderTop: "1px solid var(--border)", paddingTop: 12 }}>
+              <div style={{ fontWeight: 700, fontSize: 12, color: "var(--text)" }}>🎰 추첨 자격 조건</div>
+              <div style={{ display: "flex", flexDirection: "column", gap: 3, maxWidth: 200 }}>
+                <label style={{ fontSize: 10, color: "var(--text-dim)" }}>최소 다이아 선물</label>
+                <input type="number" min={0} value={minDia}
+                  onChange={(e) => setConfig(prev => ({ ...prev, raffleMinDiamond: Number(e.target.value) }))}
+                  onBlur={(e) => void saveSetting("raffleMinDiamond", Number(e.target.value))}
+                  style={baseInput} />
+              </div>
+              <div style={{ fontSize: 11, color: "var(--text-dim)" }}>
+                해당 다이아 이상 선물 보낸 시청자 자동 참여. "추첨 시작" 버튼으로 당첨자 뽑기.
+              </div>
+            </div>
+          );
+        })()}
+
+        {/* 자동 트리거 안내 (설정 없는 카드) */}
+        {(card.id === "gift-tornado" || card.id === "cam-frame" || card.id === "emoji-rain" || card.id === "light-stick") && (
+          <div style={{ fontSize: 11, color: "var(--text-dim)", borderTop: "1px solid var(--border)", paddingTop: 10, lineHeight: 1.6 }}>
+            {card.id === "gift-tornado" && "별도 설정 없음. 선물 수신 시 자동으로 회오리 효과 발사 (다이아 강도 비례)."}
+            {card.id === "cam-frame" && "별도 설정 없음. 선물·좋아요 강도에 따라 자동 테두리 글로우 강해짐."}
+            {card.id === "emoji-rain" && "별도 설정 없음. 채팅 이모지 + emote + 선물 자동 트리거."}
+            {card.id === "light-stick" && "별도 설정 없음. 좋아요·선물 시 자동 빛 점멸."}
+          </div>
+        )}
+
         {/* 메뉴판 폰트 */}
         {card.id === "menu-board" && (
           <FontPickerSection
@@ -984,7 +1297,7 @@ export function EventOverlay(): React.ReactElement {
         )}
 
         {/* 설정 없는 오버레이 */}
-        {!dc && card.id !== "menu-board" && card.id !== "roulette" && card.id !== "roulette-circular" && card.id !== "fireworks" && (
+        {!dc && card.id !== "menu-board" && card.id !== "roulette" && card.id !== "roulette-circular" && card.id !== "fireworks" && card.id !== "goal-bar" && card.id !== "big-spender" && card.id !== "welcome-banner" && card.id !== "gift-raffle" && card.id !== "gift-tornado" && card.id !== "cam-frame" && card.id !== "emoji-rain" && card.id !== "light-stick" && (
           <p style={{ fontSize: 12, color: "var(--text-muted)", margin: 0, lineHeight: 1.6 }}>
             {card.id === "translation" && "번역 자막 페이지에서 세부 설정을 변경할 수 있습니다."}
             {card.id === "menu-board" && "선물 브라우저 → 메뉴판 탭에서 설정합니다."}
@@ -1003,7 +1316,22 @@ export function EventOverlay(): React.ReactElement {
 
 
       <div style={{ display: "grid", gridTemplateColumns: "1fr", gap: 16 }}>
-        {OVERLAYS.map((card) => {
+        {!category && OVERLAYS.filter(c => !!config[`overlayFav:${c.id}`] || activeRuleOverlayTypes.has(c.id)).length === 0 && (
+          <div style={{ padding: "60px 20px", textAlign: "center", color: "var(--text-dim)", fontSize: 13, lineHeight: 1.7 }}>
+            <div style={{ fontSize: 32, marginBottom: 12 }}>🌟</div>
+            <div style={{ fontSize: 14, fontWeight: 700, color: "var(--text-muted)", marginBottom: 6 }}>사용 중인 오버레이가 없습니다</div>
+            <div>좌측 카테고리(선물 효과/룰렛/채팅·자막/...)에서 오버레이를 열어 <strong style={{ color: "#FBBF24" }}>★ 별표</strong>를 누르면 여기에 표시됩니다.<br/>자동 룰이 활성된 오버레이도 자동 표시됨.</div>
+          </div>
+        )}
+
+        {OVERLAYS.filter((card) => {
+          const cat = getCategory(card);
+          if (category) return cat === category;
+          // 메인 eventoverlay: 사용자가 즐겨찾기 별표 + 자동 룰 활성 overlay만 표시
+          const isFav = !!config[`overlayFav:${card.id}`];
+          const hasActiveRule = activeRuleOverlayTypes.has(card.id);
+          return isFav || hasActiveRule;
+        }).map((card) => {
           const isPreviewing = previewing === card.id;
           const hasPreview = !NO_PREVIEW.has(card.id);
           return (
@@ -1093,7 +1421,29 @@ export function EventOverlay(): React.ReactElement {
                 {/* 이름 + 설정 버튼 + 태그 */}
                 <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 8 }}>
                   <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-                    <span style={{ fontSize: 14, fontWeight: 700, color: "var(--text)" }}>{card.name}</span>
+                    <span style={{ fontSize: 14, fontWeight: 700, color: "var(--text)", display: "flex", alignItems: "center", gap: 6 }}>
+                      {/* 즐겨찾기 별표 토글 (메인 "사용 중" 페이지 필터용) */}
+                      {(() => {
+                        const favKey = `overlayFav:${card.id}`;
+                        const isFav = !!config[favKey];
+                        return (
+                          <button
+                            onClick={() => { const next = !isFav; setConfig(prev => ({ ...prev, [favKey]: next })); void saveSetting(favKey, next); }}
+                            title={isFav ? "즐겨찾기 해제" : "사용 중 표시 (메인 페이지)"}
+                            style={{
+                              background: "none", border: "none", cursor: "pointer", padding: 0,
+                              fontSize: 16, lineHeight: 1, color: isFav ? "#FBBF24" : "rgba(255,255,255,0.25)",
+                              filter: isFav ? "drop-shadow(0 0 4px rgba(251,191,36,0.6))" : "none",
+                            }}>
+                            {isFav ? "★" : "☆"}
+                          </button>
+                        );
+                      })()}
+                      {card.name}
+                      {!category && activeRuleOverlayTypes.has(card.id) && (
+                        <span style={{ fontSize: 9, padding: "2px 6px", borderRadius: 4, background: "rgba(52,211,153,0.12)", color: "#34D399", border: "1px solid rgba(52,211,153,0.3)", fontWeight: 700, letterSpacing: 0.5 }}>AUTO</span>
+                      )}
+                    </span>
                     {card.variants && card.variants.length > 0 && (
                       <div style={{ display: "flex", gap: 4 }}>
                         {card.variants.map(v => {
@@ -1222,9 +1572,6 @@ export function EventOverlay(): React.ReactElement {
         })}
       </div>
 
-      <div style={{ fontSize: 11, color: "var(--text-muted)", textAlign: "center", paddingBottom: 8 }}>
-        카드 클릭 → 미리보기 · ⚙ 설정 · URL 복사 → OBS Browser Source에 붙여넣기
-      </div>
     </div>
   );
 }

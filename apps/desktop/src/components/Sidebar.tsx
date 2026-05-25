@@ -18,6 +18,7 @@ export type SidebarPage =
   | "tts"
   | "translation"
   | "subtitle"
+  | "ev-gift" | "ev-roulette" | "ev-chat" | "ev-info" | "ev-reaction" | "ev-media"
   | "overlays"
   | "eventoverlay"
   | "commands"
@@ -72,8 +73,14 @@ const NAV_SECTIONS: NavSection[] = [
       {
         id: "eventoverlay", label: "이벤트 오버레이", icon: "🎬",
         children: [
-          { id: "topdonor", label: "최고 후원자", icon: "👑" },
-          { id: "subtitle", label: "텍스트 자막", icon: "📜" },
+          { id: "ev-gift",     label: "선물 효과",    icon: "🎁" },
+          { id: "ev-roulette", label: "룰렛",        icon: "🎰" },
+          { id: "ev-chat",     label: "채팅·자막",   icon: "💬" },
+          { id: "ev-info",     label: "목표 달성",   icon: "🎯" },
+          { id: "ev-reaction", label: "시청자 반응", icon: "✨" },
+          { id: "ev-media",    label: "미디어",      icon: "📺" },
+          { id: "topdonor",    label: "최고 후원자",    icon: "👑" },
+          { id: "subtitle",    label: "텍스트 자막",    icon: "📜" },
         ],
       },
       { id: "timer", label: "타이머", icon: "⏱️" },

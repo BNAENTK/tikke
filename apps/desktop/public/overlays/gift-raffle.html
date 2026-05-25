@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<!-- Tikke Gift Raffle — 선물 보낸 시청자 자동 모집 + 추첨 -->
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<title>Tikke Gift Raffle</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@600;700;800&family=Noto+Sans+KR:wght@700;900&display=swap" rel="stylesheet">
+<style>
+  *{margin:0;padding:0;box-sizing:border-box}
+  html,body{width:100%;height:100%;overflow:hidden;background:transparent;font-family:'Space Grotesk','Noto Sans KR',sans-serif;color:#fff}
+  .stage{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;gap:24px}
+  .panel{
+    width:340px;padding:22px;
+    background:linear-gradient(160deg,rgba(10,10,20,0.88),rgba(10,10,20,0.7));
+    border-radius:20px;border:1px solid rgba(255,255,255,0.08);
+    box-shadow:0 0 0 1px rgba(0,242,234,0.18) inset, 0 0 32px rgba(0,242,234,0.18), 0 0 48px rgba(255,0,80,0.12);
+    backdrop-filter:blur(8px);
+    display:flex;flex-direction:column;gap:14px;
+  }
+  .title{font-size:20px;font-weight:800;background:linear-gradient(135deg,#00F2EA,#A78BFA,#FF0050);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;letter-spacing:-0.01em}
+  .stats{display:flex;flex-direction:column;gap:6px;padding-bottom:10px;border-bottom:1px solid rgba(255,255,255,0.08)}
+  .stat-label{font-size:10px;letter-spacing:0.18em;text-transform:uppercase;color:rgba(255,255,255,0.5);font-weight:600}
+  .stat-value{font-size:24px;font-weight:700;color:#fff;font-feature-settings:"tnum"}
+  .min-row{font-size:12px;color:rgba(255,255,255,0.6)}
+  .min-row b{color:#FFD700}
+
+  .winner-section{display:flex;flex-direction:column;gap:6px}
+  .winner-label{font-size:10px;letter-spacing:0.18em;text-transform:uppercase;color:rgba(255,255,255,0.5);font-weight:600}
+  .winner-name{
+    font-size:30px;font-weight:800;line-height:1.1;
+    background:linear-gradient(135deg,#00F2EA,#A78BFA,#FF0050);
+    -webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;
+    min-height:36px;word-break:break-all;
+  }
+  .winner-name.idle{color:rgba(255,255,255,0.35);-webkit-text-fill-color:rgba(255,255,255,0.35);background:none;font-size:18px;font-weight:600}
+  .winner-name.flash{animation:winner-flash 1.2s ease-out 1}
+  @keyframes winner-flash{0%{transform:scale(0.85);filter:brightness(2) drop-shadow(0 0 22px rgba(0,242,234,1))}40%{transform:scale(1.1);filter:brightness(1.6) drop-shadow(0 0 28px rgba(255,0,80,0.85))}100%{transform:scale(1);filter:brightness(1)}}
+
+  /* 참여자 리스트 (롤링) */
+  .list-section{display:flex;flex-direction:column;gap:6px}
+  .list-label{font-size:10px;letter-spacing:0.18em;text-transform:uppercase;color:rgba(255,255,255,0.5);font-weight:600}
+  .list-box{height:140px;overflow:hidden;background:rgba(0,0,0,0.35);border-radius:10px;padding:10px;font-size:13px;display:flex;flex-direction:column;gap:4px}
+  .list-box.spinning{animation:roll 0.12s linear infinite}
+  @keyframes roll{0%{transform:translateY(0)}100%{transform:translateY(-18px)}}
+  .row{display:flex;align-items:center;gap:8px;color:rgba(255,255,255,0.85)}
+  .row.highlight{color:#00F2EA;font-weight:700}
+</style>
+</head>
+<body>
+<div class="stage">
+  <div class="panel">
+    <div class="title">🎰 선물 추첨</div>
+    <div class="stats">
+      <span class="stat-label">참여 인원</span>
+      <span class="stat-value" id="count">0</span>
+      <span class="min-row">최소 다이아 <b id="minDia">10</b> 이상 선물</span>
+    </div>
+    <div class="winner-section">
+      <span class="winner-label">당첨자</span>
+      <div class="winner-name idle" id="winner">대기 중</div>
+    </div>
+    <div class="list-section">
+      <span class="list-label">참여자</span>
+      <div class="list-box" id="list"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+'use strict';
+const P=new URLSearchParams(location.search);
+const room=P.get('room')||'';
+const WORKER='https://api.tikke.kr';
+const sc=parseFloat(P.get('scale')||'1'); if(sc!==1) document.documentElement.style.zoom=String(sc);
+
+const MIN_DIA = Math.max(0, parseInt(P.get('minDiamond')||'10',10));
+document.getElementById('minDia').textContent = MIN_DIA.toLocaleString();
+
+const participants = new Map(); // uniqueId → nickname
+let spinTimer = null;
+let listAnim = null;
+
+function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+
+function renderList(highlightId) {
+  const list = document.getElementById('list');
+  list.innerHTML = '';
+  const arr = [...participants.entries()];
+  const slice = arr.slice(-6);
+  for (const [id, nick] of slice) {
+    const row = document.createElement('div');
+    row.className = 'row' + (id === highlightId ? ' highlight' : '');
+    row.textContent = '@' + (nick || id);
+    list.appendChild(row);
+  }
+  document.getElementById('count').textContent = participants.size.toLocaleString();
+}
+
+function addParticipant(user) {
+  const id = user?.uniqueId || user?.userId;
+  if (!id) return;
+  participants.set(id, user.nickname || id);
+  renderList();
+}
+
+function spin(durationMs) {
+  if (participants.size === 0) return;
+  const list = document.getElementById('list');
+  const winner = document.getElementById('winner');
+  winner.textContent = '추첨 중...';
+  winner.className = 'winner-name idle';
+  list.classList.add('spinning');
+
+  const ids = [...participants.keys()];
+  let i = 0;
+  clearInterval(spinTimer);
+  spinTimer = setInterval(() => {
+    const id = ids[i % ids.length];
+    renderList(id);
+    i++;
+  }, 80);
+
+  setTimeout(() => {
+    clearInterval(spinTimer);
+    list.classList.remove('spinning');
+    const winnerId = ids[Math.floor(Math.random() * ids.length)];
+    const nick = participants.get(winnerId);
+    renderList(winnerId);
+    winner.textContent = '@' + (nick || winnerId);
+    winner.className = 'winner-name flash';
+  }, Math.max(1500, durationMs || 4000));
+}
+
+function clear() {
+  participants.clear();
+  renderList();
+  document.getElementById('winner').textContent = '대기 중';
+  document.getElementById('winner').className = 'winner-name idle';
+}
+
+function handleEvent(ev){
+  if (ev.type === 'gift') {
+    const dia = (ev.diamondCount||0) * (ev.repeatCount||1);
+    if (dia >= MIN_DIA && ev.user) addParticipant(ev.user);
+    return;
+  }
+  if (ev.type === 'raffle_spin') { spin(ev.duration); return; }
+  if (ev.type === 'raffle_clear') { clear(); return; }
+  if (ev.type === 'raffle_add' && ev.user) { addParticipant(ev.user); return; }
+}
+
+const isLocal=location.hostname==='localhost'||location.hostname==='127.0.0.1';
+function connect(){let ws;try{ws=isLocal?new WebSocket(`ws://${location.hostname}:18182`):new WebSocket(`${WORKER.replace(/^http/,'ws')}/overlay/rooms/${room}/ws`);}catch{setTimeout(connect,3000);return;}ws.onmessage=e=>{try{const d=JSON.parse(e.data);(d.type==='events'?d.events:[d]).forEach(handleEvent);}catch{}};ws.onclose=()=>setTimeout(connect,3000);ws.onerror=()=>ws.close();}
+connect();
+window.addEventListener('message',e=>{try{const m=typeof e.data==='string'?JSON.parse(e.data):e.data;if(m?.type)handleEvent(m);}catch{}});
+renderList();
+if(P.get('test')==='1'){
+  ['시청자1','시청자2','시청자3','시청자4','테스터'].forEach((n,i)=>addParticipant({uniqueId:'u'+i,nickname:n}));
+  setTimeout(()=>spin(3000),1500);
+}
+</script>
+</body>
+</html>
