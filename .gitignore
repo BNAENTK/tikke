@@ -10,5 +10,19 @@ out
 release
 tikke.zip
 
-# wrangler cache
+# wrangler cache (모든 위치)
 .wrangler/
+**/.wrangler/
+
+# electron-builder 출력 (모든 위치 명시)
+**/release/
+**/out/
+**/dist/
+**/dist-electron/
+
+# Python venv
+.venv/
+**/.venv/
+__pycache__/
+**/__pycache__/
+*.pyc

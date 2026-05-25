@@ -17,7 +17,8 @@
     "harness:gift": "pnpm --filter @tikke/desktop harness:gift",
     "harness:tts": "pnpm --filter @tikke/desktop harness:tts",
     "harness:overlay": "pnpm --filter @tikke/desktop harness:overlay",
-    "harness:stress": "pnpm --filter @tikke/desktop harness:stress"
+    "harness:stress": "pnpm --filter @tikke/desktop harness:stress",
+    "clean": "node -e \"const fs=require('fs');const p=require('path');['apps/desktop/release','apps/desktop/out','apps/desktop/dist','apps/desktop/dist-electron','apps/tikketone/release','apps/tikketone/out','apps/tikketone/dist','apps/tikketone/dist-electron','apps/web/dist','apps/worker/.wrangler'].forEach(d=>{try{fs.rmSync(d,{recursive:true,force:true});console.log('cleaned',d)}catch(e){}})\""
   },
   "devDependencies": {
     "typescript": "^5.4.5"
