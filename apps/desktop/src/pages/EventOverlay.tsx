@@ -967,7 +967,16 @@ export function EventOverlay(): React.ReactElement {
                     if (pending) {
                       pendingActionRef.current[card.id] = null;
                       setTimeout(() => cw.postMessage(pending.send, "*"), 300);
-                    } else if ((activeCard(card).testActions ?? card.testActions)?.[0] && !(activeCard(card).testQuery ?? card.testQuery)?.includes("test=")) {
+                      return;
+                    }
+                    // 정적 표시 의도 카드만 onLoad 자동 send (텍스트/선물 등 한 번 보여주고 끝).
+                    // 발사형·회전형·누적형(불꽃/룰렛/코인항아리/타이머/탑기프트 등) 제외 — 매번 reload마다 자기 혼자 동작 방지.
+                    const AUTO_LOAD_CARDS = new Set(["marquee", "chat", "gift", "translation", "menu-board"]);
+                    if (
+                      AUTO_LOAD_CARDS.has(card.id) &&
+                      (activeCard(card).testActions ?? card.testActions)?.[0] &&
+                      !(activeCard(card).testQuery ?? card.testQuery)?.includes("test=")
+                    ) {
                       const send = buildSend(card, (activeCard(card).testActions ?? card.testActions)![0]);
                       const delay = card.id === "marquee" ? 1200 : 500;
                       setTimeout(() => cw.postMessage(send, "*"), delay);
