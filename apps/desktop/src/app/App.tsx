@@ -173,6 +173,13 @@ function Placeholder({ title }: { title: string }): React.ReactElement {
 }
 
 export function App(): React.ReactElement {
+  // ChatPip 모드 — 사이드바 없이 ChatViewer만 단독 렌더
+  const isChatPip = typeof window !== "undefined" && (
+    window.location.hash === "#chat-pip" ||
+    new URLSearchParams(window.location.search).get("chatpip") === "1"
+  );
+
+  // hook을 conditional return 전에 다 호출
   const [page, setPage] = useState<SidebarPage>("dashboard");
   const [presetKey, setPresetKey] = useState(0);
   const [hasUpdate, setHasUpdate] = useState(false);
@@ -445,6 +452,15 @@ export function App(): React.ReactElement {
     (updaterState.status === "checking" || updaterState.status === "available" ||
      updaterState.status === "downloading" || updaterState.status === "downloaded" ||
      updaterState.status === "error");
+
+  // ── ChatPip 모드: 사이드바/공지/타이틀바 없이 ChatViewer만 ─────────
+  if (isChatPip) {
+    return (
+      <div style={{ display: "flex", flexDirection: "column", height: "100vh", background: "transparent" }}>
+        <ChatViewer />
+      </div>
+    );
+  }
 
   return (
     <div style={{ display: "flex", flexDirection: "column", height: "100vh" }}>

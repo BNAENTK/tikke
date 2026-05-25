@@ -246,6 +246,12 @@ contextBridge.exposeInMainWorld("tikke", {
     maximize: () => ipcRenderer.invoke("tikke:window:maximize"),
     close: () => ipcRenderer.invoke("tikke:window:close"),
   },
+  chatPip: {
+    open: (params?: { roomKey?: string; opacity?: number }) => ipcRenderer.invoke("tikke:chatPip:open", params),
+    close: () => ipcRenderer.invoke("tikke:chatPip:close"),
+    setOpacity: (opacity: number) => ipcRenderer.invoke("tikke:chatPip:setOpacity", opacity),
+    isOpen: () => ipcRenderer.invoke("tikke:chatPip:isOpen") as Promise<boolean>,
+  },
   tts: {
     onSpeak: (callback: (payload: { text: string }) => void) => {
       const handler = (_: Electron.IpcRendererEvent, payload: { text: string }) => callback(payload);

@@ -1286,6 +1286,64 @@ export function registerIpcHandlers(
     BrowserWindow.fromWebContents(e.sender)?.close();
   });
 
+  // ── 채팅 PiP 윈도우 ───────────────────────────────────────────────────
+  let chatPipWindow: BrowserWindow | null = null;
+  ipcMain.handle("tikke:chatPip:open", async (_e: IpcMainInvokeEvent, params?: { roomKey?: string; opacity?: number }) => {
+    if (chatPipWindow && !chatPipWindow.isDestroyed()) {
+      chatPipWindow.show();
+      chatPipWindow.focus();
+      return { ok: true };
+    }
+    const preload = require("path").join(__dirname, "../preload/index.js");
+    chatPipWindow = new BrowserWindow({
+      width: 360,
+      height: 540,
+      minWidth: 240,
+      minHeight: 200,
+      frame: false,
+      alwaysOnTop: true,
+      transparent: true,
+      backgroundColor: "#00000000",
+      skipTaskbar: false,
+      resizable: true,
+      webPreferences: {
+        preload,
+        nodeIntegration: false,
+        contextIsolation: true,
+      },
+    });
+    const op = typeof params?.opacity === "number" ? Math.max(0.2, Math.min(1, params.opacity)) : 0.92;
+    chatPipWindow.setOpacity(op);
+
+    // 메인 renderer URL + hash "chat-pip" — App.tsx에서 hash 감지하여 ChatPip 컴포넌트 렌더
+    const room = params?.roomKey ? `&room=${encodeURIComponent(params.roomKey)}` : "";
+    if (process.env.NODE_ENV === "development" || process.env.ELECTRON_RENDERER_URL) {
+      const base = process.env.ELECTRON_RENDERER_URL ?? "http://localhost:5173";
+      chatPipWindow.loadURL(`${base}?chatpip=1${room}#chat-pip`);
+    } else {
+      chatPipWindow.loadFile(require("path").join(__dirname, "../renderer/index.html"), {
+        search: `?chatpip=1${room}`,
+        hash: "chat-pip",
+      });
+    }
+    chatPipWindow.on("closed", () => { chatPipWindow = null; });
+    return { ok: true };
+  });
+
+  ipcMain.handle("tikke:chatPip:close", () => {
+    if (chatPipWindow && !chatPipWindow.isDestroyed()) chatPipWindow.close();
+    chatPipWindow = null;
+  });
+
+  ipcMain.handle("tikke:chatPip:setOpacity", (_e: IpcMainInvokeEvent, opacity: unknown) => {
+    const v = typeof opacity === "number" ? Math.max(0.2, Math.min(1, opacity)) : 1;
+    if (chatPipWindow && !chatPipWindow.isDestroyed()) chatPipWindow.setOpacity(v);
+  });
+
+  ipcMain.handle("tikke:chatPip:isOpen", () => {
+    return !!(chatPipWindow && !chatPipWindow.isDestroyed());
+  });
+
   // ── 최고 후원자 (Type A/B) ──────────────────────────────────────────────
   const TOP_DONOR_TYPES = new Set(["a", "b", "anim"]);
   const TOP_DONOR_OVERLAY_KEY: Record<string, string> = {

@@ -130,9 +130,11 @@ function setupEventPipeline(): void {
     ruleEngine.evaluate(event);
   });
 
-  // 3. EventBus 구독: UI 렌더러로 전송
+  // 3. EventBus 구독: 모든 렌더러(메인 + PiP 등)로 전송
   eventBus.subscribe("*", (event) => {
-    mainWindow?.webContents.send("tikke:event", event);
+    for (const w of BrowserWindow.getAllWindows()) {
+      if (!w.isDestroyed()) w.webContents.send("tikke:event", event);
+    }
   });
 
   // 4. EventBus 구독: 오버레이 WebSocket 브로드캐스트
