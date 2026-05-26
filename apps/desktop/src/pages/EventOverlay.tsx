@@ -572,41 +572,16 @@ export function EventOverlay({ category }: { category?: OverlayCategory } = {}):
       const p = new URLSearchParams();
       p.set("threshold", String(Number(config.bigSpenderThreshold ?? 1000)));
       p.set("duration", String(Number(config.bigSpenderDuration ?? 6000)));
-      if (config.bigSpenderShowGift === false || config.bigSpenderShowGift === "false") p.set("showGift", "0");
+      if (config.bigSpenderShowLabel === false || config.bigSpenderShowLabel === "false") p.set("showLabel", "0");
+      if (config.bigSpenderShowNick  === false || config.bigSpenderShowNick  === "false") p.set("showNick",  "0");
+      if (config.bigSpenderShowGift  === false || config.bigSpenderShowGift  === "false") p.set("showGift",  "0");
       if (config.bigSpenderShowGiftName === false || config.bigSpenderShowGiftName === "false") p.set("showGiftName", "0");
-      const giftX = Number(config.bigSpenderGiftX ?? 0);
-      const giftY = Number(config.bigSpenderGiftY ?? 0);
-      if (giftX !== 0) p.set("giftX", String(giftX));
-      if (giftY !== 0) p.set("giftY", String(giftY));
-      // 레이블 변환
-      const labelSize = Number(config.bigSpenderLabelSize ?? 1);
-      const labelSX = Number(config.bigSpenderLabelSX ?? 1);
-      const labelSY = Number(config.bigSpenderLabelSY ?? 1);
-      const labelX = Number(config.bigSpenderLabelX ?? 0);
-      const labelY = Number(config.bigSpenderLabelY ?? 0);
-      if (labelSize !== 1) p.set("labelSize", String(labelSize));
-      if (labelSX !== 1) p.set("labelSX", String(labelSX));
-      if (labelSY !== 1) p.set("labelSY", String(labelSY));
-      if (labelX !== 0) p.set("labelX", String(labelX));
-      if (labelY !== 0) p.set("labelY", String(labelY));
-      // 닉네임 변환
-      const nickSize = Number(config.bigSpenderNickSize ?? 1);
-      const nickSX = Number(config.bigSpenderNickSX ?? 1);
-      const nickSY = Number(config.bigSpenderNickSY ?? 1);
-      const nickX = Number(config.bigSpenderNickX ?? 0);
-      const nickY = Number(config.bigSpenderNickY ?? 0);
-      if (nickSize !== 1) p.set("nickSize", String(nickSize));
-      if (nickSX !== 1) p.set("nickSX", String(nickSX));
-      if (nickSY !== 1) p.set("nickSY", String(nickSY));
-      if (nickX !== 0) p.set("nickX", String(nickX));
-      if (nickY !== 0) p.set("nickY", String(nickY));
-      // 선물 박스 변환
-      const giftScale = Number(config.bigSpenderGiftScale ?? 1);
-      const giftSX = Number(config.bigSpenderGiftSX ?? 1);
-      const giftSY = Number(config.bigSpenderGiftSY ?? 1);
-      if (giftScale !== 1) p.set("giftScale", String(giftScale));
-      if (giftSX !== 1) p.set("giftSX", String(giftSX));
-      if (giftSY !== 1) p.set("giftSY", String(giftSY));
+      const groupScale = Number(config.bigSpenderGroupScale ?? 1);
+      const groupSX = Number(config.bigSpenderGroupSX ?? 1);
+      const groupSY = Number(config.bigSpenderGroupSY ?? 1);
+      if (groupScale !== 1) p.set("groupScale", String(groupScale));
+      if (groupSX !== 1) p.set("groupSX", String(groupSX));
+      if (groupSY !== 1) p.set("groupSY", String(groupSY));
       const sep = base.includes("?") ? "&" : "?";
       return `${base}${sep}${p.toString()}`;
     }
@@ -688,41 +663,26 @@ export function EventOverlay({ category }: { category?: OverlayCategory } = {}):
     if (card.id === "coinjar" && activeVariant(card)?.id === "coinjar-neon") {
       params.set("color", String(config.coinjarNeonColor ?? "purple"));
     }
-    // 빅스펜더: 미리보기 상시 표시 + 선물 이미지/위치/변환 동적 주입
+    // 빅스펜더: 미리보기 상시 표시 + 항목 표시/비율 동적 주입
     if (card.id === "big-spender") {
       params.set("preview", "1");
-      if (config.bigSpenderShowGift === false || config.bigSpenderShowGift === "false") params.set("showGift", "0");
+      if (config.bigSpenderShowLabel    === false || config.bigSpenderShowLabel    === "false") params.set("showLabel",    "0");
+      if (config.bigSpenderShowNick     === false || config.bigSpenderShowNick     === "false") params.set("showNick",     "0");
+      if (config.bigSpenderShowGift     === false || config.bigSpenderShowGift     === "false") params.set("showGift",     "0");
       if (config.bigSpenderShowGiftName === false || config.bigSpenderShowGiftName === "false") params.set("showGiftName", "0");
-      const giftX = Number(config.bigSpenderGiftX ?? 0);
-      const giftY = Number(config.bigSpenderGiftY ?? 0);
-      if (giftX !== 0) params.set("giftX", String(giftX));
-      if (giftY !== 0) params.set("giftY", String(giftY));
-      const labelSize = Number(config.bigSpenderLabelSize ?? 1);
-      const labelSX = Number(config.bigSpenderLabelSX ?? 1);
-      const labelSY = Number(config.bigSpenderLabelSY ?? 1);
-      const labelX = Number(config.bigSpenderLabelX ?? 0);
-      const labelY = Number(config.bigSpenderLabelY ?? 0);
-      if (labelSize !== 1) params.set("labelSize", String(labelSize));
-      if (labelSX !== 1) params.set("labelSX", String(labelSX));
-      if (labelSY !== 1) params.set("labelSY", String(labelSY));
-      if (labelX !== 0) params.set("labelX", String(labelX));
-      if (labelY !== 0) params.set("labelY", String(labelY));
-      const nickSize = Number(config.bigSpenderNickSize ?? 1);
-      const nickSX = Number(config.bigSpenderNickSX ?? 1);
-      const nickSY = Number(config.bigSpenderNickSY ?? 1);
-      const nickX = Number(config.bigSpenderNickX ?? 0);
-      const nickY = Number(config.bigSpenderNickY ?? 0);
-      if (nickSize !== 1) params.set("nickSize", String(nickSize));
-      if (nickSX !== 1) params.set("nickSX", String(nickSX));
-      if (nickSY !== 1) params.set("nickSY", String(nickSY));
-      if (nickX !== 0) params.set("nickX", String(nickX));
-      if (nickY !== 0) params.set("nickY", String(nickY));
-      const giftScale = Number(config.bigSpenderGiftScale ?? 1);
-      const giftSX = Number(config.bigSpenderGiftSX ?? 1);
-      const giftSY = Number(config.bigSpenderGiftSY ?? 1);
-      if (giftScale !== 1) params.set("giftScale", String(giftScale));
-      if (giftSX !== 1) params.set("giftSX", String(giftSX));
-      if (giftSY !== 1) params.set("giftSY", String(giftSY));
+      const groupScale = Number(config.bigSpenderGroupScale ?? 1);
+      const groupSX = Number(config.bigSpenderGroupSX ?? 1);
+      const groupSY = Number(config.bigSpenderGroupSY ?? 1);
+      if (groupScale !== 1) params.set("groupScale", String(groupScale));
+      if (groupSX !== 1) params.set("groupSX", String(groupSX));
+      if (groupSY !== 1) params.set("groupSY", String(groupSY));
+      // 미리보기 선물 이미지/이름 주입
+      const showGiftPreview = config.bigSpenderShowGift !== false && config.bigSpenderShowGift !== "false";
+      if (showGiftPreview && bigSpenderPreviewUrl) {
+        params.set("previewGiftUrl", bigSpenderPreviewUrl);
+        const gift = bigSpenderGifts.find((g) => g.id === bigSpenderPreviewGiftId);
+        if (gift?.name) params.set("previewGiftName", gift.name);
+      }
     }
     return `${base}?${params.toString()}`;
   }
@@ -1341,29 +1301,16 @@ export function EventOverlay({ category }: { category?: OverlayCategory } = {}):
 
         {/* 빅 스펜더 풀스크린 설정 */}
         {card.id === "big-spender" && (() => {
-          const threshold = Number(config.bigSpenderThreshold ?? 1000);
-          const duration = Number(config.bigSpenderDuration ?? 6000);
+          const threshold  = Number(config.bigSpenderThreshold ?? 1000);
+          const duration   = Number(config.bigSpenderDuration ?? 6000);
+          const showLabel  = config.bigSpenderShowLabel !== false;
+          const showNick   = config.bigSpenderShowNick  !== false;
+          const showGift   = config.bigSpenderShowGift  !== false;
+          const showName   = config.bigSpenderShowGiftName !== false;
+          const groupScale = Number(config.bigSpenderGroupScale ?? 1);
+          const groupSX    = Number(config.bigSpenderGroupSX ?? 1);
+          const groupSY    = Number(config.bigSpenderGroupSY ?? 1);
           const baseInput: React.CSSProperties = { background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: 5, padding: "5px 8px", color: "var(--text)", fontSize: 12 };
-          const showGift = config.bigSpenderShowGift !== false;
-          const showName = config.bigSpenderShowGiftName !== false;
-
-          const labelSize = Number(config.bigSpenderLabelSize ?? 1);
-          const labelSX   = Number(config.bigSpenderLabelSX ?? 1);
-          const labelSY   = Number(config.bigSpenderLabelSY ?? 1);
-          const labelX    = Number(config.bigSpenderLabelX ?? 0);
-          const labelY    = Number(config.bigSpenderLabelY ?? 0);
-
-          const nickSize  = Number(config.bigSpenderNickSize ?? 1);
-          const nickSX    = Number(config.bigSpenderNickSX ?? 1);
-          const nickSY    = Number(config.bigSpenderNickSY ?? 1);
-          const nickX     = Number(config.bigSpenderNickX ?? 0);
-          const nickY     = Number(config.bigSpenderNickY ?? 0);
-
-          const giftScale = Number(config.bigSpenderGiftScale ?? 1);
-          const giftSX    = Number(config.bigSpenderGiftSX ?? 1);
-          const giftSY    = Number(config.bigSpenderGiftSY ?? 1);
-          const giftX     = Number(config.bigSpenderGiftX ?? 0);
-          const giftY     = Number(config.bigSpenderGiftY ?? 0);
 
           const sendStyle = (partial: Record<string, number>) => {
             iframeRefs.current[card.id]?.contentWindow?.postMessage({ type: "bsStyle", state: partial }, "*");
@@ -1375,24 +1322,10 @@ export function EventOverlay({ category }: { category?: OverlayCategory } = {}):
             </button>
           );
 
-          const Slider = ({ label, cfgKey, val, min, max, step, unit, stateKey }: {
-            label: string; cfgKey: string; val: number; min: number; max: number; step: number; unit?: string; stateKey: string;
-          }) => (
-            <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
-              <div style={{ display: "flex", justifyContent: "space-between" }}>
-                <label style={{ fontSize: 11, color: "var(--text-dim)" }}>{label}</label>
-                <span style={{ fontSize: 11, color: "var(--text-dim)", minWidth: 50, textAlign: "right" }}>{val}{unit ?? ""}</span>
-              </div>
-              <input
-                type="range" min={min} max={max} step={step} value={val}
-                onChange={(e) => {
-                  const n = Number(e.target.value);
-                  setConfig(prev => ({ ...prev, [cfgKey]: n }));
-                  sendStyle({ [stateKey]: n });
-                }}
-                onMouseUp={(e) => void saveSetting(cfgKey, Number((e.target as HTMLInputElement).value))}
-                style={{ width: "100%", accentColor: "var(--primary)", height: 3 }}
-              />
+          const ToggleRow = ({ label, val, onToggle }: { label: string; val: boolean; onToggle: () => void }) => (
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+              <label style={{ fontSize: 11, color: "var(--text-dim)" }}>{label}</label>
+              <Toggle val={val} onToggle={onToggle} />
             </div>
           );
 
@@ -1402,32 +1335,12 @@ export function EventOverlay({ category }: { category?: OverlayCategory } = {}):
 
           return (
             <div style={{ display: "flex", flexDirection: "column", gap: 8, borderTop: "1px solid var(--border)", paddingTop: 12 }}>
-              {/* 🔥 레이블 */}
-              {sectionHead("🔥", "레이블")}
-              <Slider label="크기" cfgKey="bigSpenderLabelSize" val={labelSize} min={0.1} max={5} step={0.05} stateKey="labelSize" />
-              <Slider label="가로 배율" cfgKey="bigSpenderLabelSX" val={labelSX} min={0.1} max={5} step={0.05} stateKey="labelSX" />
-              <Slider label="세로 배율" cfgKey="bigSpenderLabelSY" val={labelSY} min={0.1} max={5} step={0.05} stateKey="labelSY" />
-              <Slider label="가로 위치" cfgKey="bigSpenderLabelX" val={labelX} min={-1000} max={1000} step={1} unit="px" stateKey="labelX" />
-              <Slider label="세로 위치" cfgKey="bigSpenderLabelY" val={labelY} min={-1000} max={1000} step={1} unit="px" stateKey="labelY" />
-
-              {/* 👤 닉네임 */}
-              {sectionHead("👤", "닉네임")}
-              <Slider label="크기" cfgKey="bigSpenderNickSize" val={nickSize} min={0.1} max={5} step={0.05} stateKey="nickSize" />
-              <Slider label="가로 배율" cfgKey="bigSpenderNickSX" val={nickSX} min={0.1} max={5} step={0.05} stateKey="nickSX" />
-              <Slider label="세로 배율" cfgKey="bigSpenderNickSY" val={nickSY} min={0.1} max={5} step={0.05} stateKey="nickSY" />
-              <Slider label="가로 위치" cfgKey="bigSpenderNickX" val={nickX} min={-1000} max={1000} step={1} unit="px" stateKey="nickX" />
-              <Slider label="세로 위치" cfgKey="bigSpenderNickY" val={nickY} min={-1000} max={1000} step={1} unit="px" stateKey="nickY" />
-
-              {/* 🎁 선물 */}
-              {sectionHead("🎁", "선물")}
-              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-                <label style={{ fontSize: 11, color: "var(--text-dim)" }}>이미지 표시</label>
-                <Toggle val={showGift} onToggle={() => { const n = !showGift; setConfig(p => ({ ...p, bigSpenderShowGift: n })); void saveSetting("bigSpenderShowGift", n); }} />
-              </div>
-              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-                <label style={{ fontSize: 11, color: "var(--text-dim)" }}>이름 표시</label>
-                <Toggle val={showName} onToggle={() => { const n = !showName; setConfig(p => ({ ...p, bigSpenderShowGiftName: n })); void saveSetting("bigSpenderShowGiftName", n); }} />
-              </div>
+              {/* 항목 표시 */}
+              <div style={{ fontWeight: 700, fontSize: 12, color: "var(--text)" }}>🎛 항목 표시</div>
+              <ToggleRow label="레이블 (BIG SPENDER)" val={showLabel} onToggle={() => { const n = !showLabel; setConfig(p => ({ ...p, bigSpenderShowLabel: n })); void saveSetting("bigSpenderShowLabel", n); }} />
+              <ToggleRow label="닉네임" val={showNick} onToggle={() => { const n = !showNick; setConfig(p => ({ ...p, bigSpenderShowNick: n })); void saveSetting("bigSpenderShowNick", n); }} />
+              <ToggleRow label="선물 이미지" val={showGift} onToggle={() => { const n = !showGift; setConfig(p => ({ ...p, bigSpenderShowGift: n })); void saveSetting("bigSpenderShowGift", n); }} />
+              <ToggleRow label="선물 이름" val={showName} onToggle={() => { const n = !showName; setConfig(p => ({ ...p, bigSpenderShowGiftName: n })); void saveSetting("bigSpenderShowGiftName", n); }} />
               {showGift && (
                 <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
                   <label style={{ fontSize: 11, color: "var(--text-dim)" }}>미리보기 선물</label>
@@ -1448,13 +1361,33 @@ export function EventOverlay({ category }: { category?: OverlayCategory } = {}):
                   </div>
                 </div>
               )}
-              <Slider label="크기" cfgKey="bigSpenderGiftScale" val={giftScale} min={0.1} max={5} step={0.05} stateKey="giftScale" />
-              <Slider label="가로 배율" cfgKey="bigSpenderGiftSX" val={giftSX} min={0.1} max={5} step={0.05} stateKey="giftSX" />
-              <Slider label="세로 배율" cfgKey="bigSpenderGiftSY" val={giftSY} min={0.1} max={5} step={0.05} stateKey="giftSY" />
-              <Slider label="가로 위치" cfgKey="bigSpenderGiftX" val={giftX} min={-1000} max={1000} step={1} unit="px" stateKey="giftX" />
-              <Slider label="세로 위치" cfgKey="bigSpenderGiftY" val={giftY} min={-1000} max={1000} step={1} unit="px" stateKey="giftY" />
 
-              {/* 💥 빅 스펜더 조건 */}
+              {/* 가로세로 비율 */}
+              {sectionHead("📐", "가로세로 비율")}
+              {([
+                { label: "크기",       cfgKey: "bigSpenderGroupScale", val: groupScale, stateKey: "groupScale" },
+                { label: "가로 배율", cfgKey: "bigSpenderGroupSX",    val: groupSX,    stateKey: "groupSX" },
+                { label: "세로 배율", cfgKey: "bigSpenderGroupSY",    val: groupSY,    stateKey: "groupSY" },
+              ] as const).map(({ label, cfgKey, val, stateKey }) => (
+                <div key={cfgKey} style={{ display: "flex", flexDirection: "column", gap: 3 }}>
+                  <div style={{ display: "flex", justifyContent: "space-between" }}>
+                    <label style={{ fontSize: 11, color: "var(--text-dim)" }}>{label}</label>
+                    <span style={{ fontSize: 11, color: "var(--text-dim)", minWidth: 36, textAlign: "right" }}>{val.toFixed(2)}</span>
+                  </div>
+                  <input
+                    type="range" min={0.1} max={3} step={0.05} value={val}
+                    onChange={(e) => {
+                      const n = Number(e.target.value);
+                      setConfig(prev => ({ ...prev, [cfgKey]: n }));
+                      sendStyle({ [stateKey]: n });
+                    }}
+                    onMouseUp={(e) => void saveSetting(cfgKey, Number((e.target as HTMLInputElement).value))}
+                    style={{ width: "100%", accentColor: "var(--primary)", height: 3 }}
+                  />
+                </div>
+              ))}
+
+              {/* 빅 스펜더 조건 */}
               {sectionHead("💥", "빅 스펜더 조건")}
               <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
                 <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
