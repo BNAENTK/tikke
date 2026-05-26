@@ -61,17 +61,25 @@ const MAX_STACK = Math.max(1, parseInt(P.get('maxStack')||'4', 10));
 const ON_CHAT = P.get('onChat') === '1'; // 채팅 첫 발화 시도 환영
 const DEDUP_MS = Math.max(2000, parseInt(P.get('dedup')||'10000', 10)); // 기본 10s
 const stack = document.getElementById('stack');
-const recent = new Map(); // uniqueId → ts
+const recent = new Map(); // member용: uniqueId → ts (시간 기반)
+const chatWelcomed = new Set(); // chat fallback용: 세션 내 1회만
 
 function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 
-function showWelcome(user) {
+function showWelcome(user, fromChat) {
   const id = user?.uniqueId || user?.userId || user?.nickname || '';
   if (!id) return;
-  const now = Date.now();
-  for (const [k,t] of recent) { if (now - t > DEDUP_MS) recent.delete(k); }
-  if (recent.has(id)) return;
-  recent.set(id, now);
+  if (fromChat) {
+    // 채팅 fallback: 세션 내 같은 유저는 1회만
+    if (chatWelcomed.has(id)) return;
+    chatWelcomed.add(id);
+  } else {
+    // member 이벤트: dedup 시간 기반
+    const now = Date.now();
+    for (const [k,t] of recent) { if (now - t > DEDUP_MS) recent.delete(k); }
+    if (recent.has(id)) return;
+    recent.set(id, now);
+  }
 
   const nick = user?.nickname || user?.uniqueId || '시청자';
   const profile = user?.profilePictureUrl || '';
@@ -95,10 +103,10 @@ function showWelcome(user) {
 }
 
 function handleEvent(ev){
-  if (ev.type === 'member' && ev.user) { showWelcome(ev.user); return; }
-  if (ev.type === 'welcome' && ev.user) { showWelcome(ev.user); return; }
-  // chat fallback — TikTok이 일부 룸에서 member 이벤트 안 보낼 때 첫 채팅으로 환영
-  if (ON_CHAT && ev.type === 'chat' && ev.user) { showWelcome(ev.user); return; }
+  if (ev.type === 'member' && ev.user) { showWelcome(ev.user, false); return; }
+  if (ev.type === 'welcome' && ev.user) { showWelcome(ev.user, false); return; }
+  // chat fallback — TikTok이 일부 룸에서 member 이벤트 안 보낼 때 첫 채팅으로 환영 (세션 1회)
+  if (ON_CHAT && ev.type === 'chat' && ev.user) { showWelcome(ev.user, true); return; }
 }
 
 const isLocal=location.hostname==='localhost'||location.hostname==='127.0.0.1';

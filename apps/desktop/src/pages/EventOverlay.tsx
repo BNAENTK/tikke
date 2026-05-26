@@ -2,6 +2,9 @@
 import React, { useState, useEffect, useRef, useCallback } from "react";
 import { LATIN_FONTS, KOREAN_FONTS, buildFontFamily, buildGoogleFontsUrl, FONT_PREVIEW_TEXT } from "../config/fonts";
 import { FontSelect } from "../components/FontSelect";
+import { useGiftImageStore } from "../stores/giftImageStore";
+import { useTikfinityGiftStore } from "../stores/tikfinityGiftStore";
+import { TIKTOK_GIFTS } from "../data/tiktokGifts";
 
 type TikkeWindow = {
   tikke?: {
@@ -31,6 +34,7 @@ interface OverlayVariant {
   path: string;
   testQuery?: string;
   testActions?: TestAction[];
+  aspectRatio?: '9:16' | '16:9'; // 미리보기 박스 비율
 }
 
 export type OverlayCategory = "gift" | "roulette" | "chat" | "info" | "reaction" | "media";
@@ -274,7 +278,7 @@ const OVERLAYS: OverlayCard[] = [
   {
     id: "big-spender",
     name: "💥 빅 스펜더 풀스크린",
-    description: "N 다이아 이상 후원 시 화면 전체 폭발 연출. 닉네임 + 선물 + 다이아 강조.",
+    description: "N 다이아 이상 후원 시 화면 전체 폭발 연출. 닉네임 + 선물 + 다이아 강조.\n※ 9:16/16:9 비율은 앱 미리보기 전용.\nLive Studio에서는 링크 추가 후 [화면에 맞추기 → 늘리기]로 조절.",
     path: "/overlay/big-spender",
     testQuery: "?scale=0.18&threshold=1000",
     tags: ["선물", "효과"],
@@ -282,8 +286,8 @@ const OVERLAYS: OverlayCard[] = [
       { label: "테스트 발사", color: "#FF0050", send: { type: "big_spender", payload: { nickname: "테스터", giftName: "왕관", diamonds: 1500, giftImageUrl: "" } } },
     ],
     variants: [
-      { id: "big-spender",      label: "📱 9:16 세로", path: "/overlay/big-spender", testQuery: "?scale=0.18&threshold=1000", testActions: [{ label: "테스트 발사", color: "#FF0050", send: { type: "big_spender", payload: { nickname: "테스터", giftName: "왕관", diamonds: 1500, giftImageUrl: "" } } }] },
-      { id: "big-spender-wide", label: "🖥 16:9 가로",  path: "/overlay/big-spender", testQuery: "?scale=0.35&threshold=1000", testActions: [{ label: "테스트 발사", color: "#FF0050", send: { type: "big_spender", payload: { nickname: "테스터", giftName: "왕관", diamonds: 1500, giftImageUrl: "" } } }] },
+      { id: "big-spender",      label: "📱 9:16 세로", path: "/overlay/big-spender", aspectRatio: "9:16", testQuery: "?scale=0.15&threshold=1000", testActions: [{ label: "테스트 발사", color: "#FF0050", send: { type: "big_spender", payload: { nickname: "테스터", giftName: "왕관", diamonds: 1500, giftImageUrl: "" } } }] },
+      { id: "big-spender-wide", label: "🖥 16:9 가로",  path: "/overlay/big-spender", aspectRatio: "16:9", testQuery: "?scale=0.2&threshold=1000",  testActions: [{ label: "테스트 발사", color: "#FF0050", send: { type: "big_spender", payload: { nickname: "테스터", giftName: "왕관", diamonds: 1500, giftImageUrl: "" } } }] },
     ],
   },
   {
@@ -319,8 +323,8 @@ const OVERLAYS: OverlayCard[] = [
       { label: "boost", color: "#00F2EA", send: { type: "cam_boost", durationMs: 1500 } },
     ],
     variants: [
-      { id: "cam-frame",      label: "📱 9:16 세로", path: "/overlay/cam-frame", testQuery: "?scale=0.18", testActions: [{ label: "boost", color: "#00F2EA", send: { type: "cam_boost", durationMs: 1500 } }] },
-      { id: "cam-frame-wide", label: "🖥 16:9 가로",  path: "/overlay/cam-frame", testQuery: "?scale=0.35", testActions: [{ label: "boost", color: "#00F2EA", send: { type: "cam_boost", durationMs: 1500 } }] },
+      { id: "cam-frame",      label: "📱 9:16 세로", path: "/overlay/cam-frame", aspectRatio: "9:16", testQuery: "?scale=0.15", testActions: [{ label: "boost", color: "#00F2EA", send: { type: "cam_boost", durationMs: 1500 } }] },
+      { id: "cam-frame-wide", label: "🖥 16:9 가로",  path: "/overlay/cam-frame", aspectRatio: "16:9", testQuery: "?scale=0.2",  testActions: [{ label: "boost", color: "#00F2EA", send: { type: "cam_boost", durationMs: 1500 } }] },
     ],
   },
   {
@@ -345,8 +349,8 @@ const OVERLAYS: OverlayCard[] = [
       { label: "light flash", color: "#FFD700", send: { type: "light_stick" } },
     ],
     variants: [
-      { id: "light-stick",      label: "📱 9:16 세로", path: "/overlay/light-stick", testQuery: "?scale=0.18", testActions: [{ label: "light flash", color: "#FFD700", send: { type: "light_stick" } }] },
-      { id: "light-stick-wide", label: "🖥 16:9 가로",  path: "/overlay/light-stick", testQuery: "?scale=0.35", testActions: [{ label: "light flash", color: "#FFD700", send: { type: "light_stick" } }] },
+      { id: "light-stick",      label: "📱 9:16 세로", path: "/overlay/light-stick", aspectRatio: "9:16", testQuery: "?scale=0.15", testActions: [{ label: "light flash", color: "#FFD700", send: { type: "light_stick" } }] },
+      { id: "light-stick-wide", label: "🖥 16:9 가로",  path: "/overlay/light-stick", aspectRatio: "16:9", testQuery: "?scale=0.2",  testActions: [{ label: "light flash", color: "#FFD700", send: { type: "light_stick" } }] },
     ],
   },
   {
@@ -384,6 +388,30 @@ export function EventOverlay({ category }: { category?: OverlayCategory } = {}):
   const iframeRefs = useRef<Record<string, HTMLIFrameElement | null>>({});
   const pendingActionRef = useRef<Record<string, TestAction | null>>({});
   const [activeRuleOverlayTypes, setActiveRuleOverlayTypes] = useState<Set<string>>(new Set());
+  const [bigSpenderPreviewGiftId, setBigSpenderPreviewGiftId] = useState<number | null>(null);
+  const tikfinityGifts = useTikfinityGiftStore((s) => s.gifts);
+  const runtimeImages = useGiftImageStore((s) => s.images);
+  const bigSpenderGifts = React.useMemo(() => {
+    const tikfinityMap = new Map(tikfinityGifts.map((g) => [g.id, g]));
+    const base: { id: number; name: string; diamondCount: number; imageUrl: string }[] = TIKTOK_GIFTS.map((g) => {
+      const tf = tikfinityMap.get(g.id);
+      return tf ? { id: g.id, name: tf.name, diamondCount: tf.diamondCount, imageUrl: tf.imageUrl }
+                : { id: g.id, name: g.name, diamondCount: g.diamondCount, imageUrl: g.image };
+    });
+    const baseIds = new Set(base.map((g) => g.id));
+    for (const tf of tikfinityGifts) {
+      if (!baseIds.has(tf.id)) base.push({ id: tf.id, name: tf.name, diamondCount: tf.diamondCount, imageUrl: tf.imageUrl });
+    }
+    for (const [id, image] of runtimeImages.entries()) {
+      const found = base.find((g) => g.id === id);
+      if (found) found.imageUrl = image;
+      else base.push({ id, name: `Gift ${id}`, diamondCount: 0, imageUrl: image });
+    }
+    return base;
+  }, [tikfinityGifts, runtimeImages]);
+  const bigSpenderPreviewUrl = bigSpenderPreviewGiftId !== null
+    ? (bigSpenderGifts.find((g) => g.id === bigSpenderPreviewGiftId)?.imageUrl ?? "")
+    : "";
 
   // 자동 룰 활성 overlay 종류 추적 (메인 페이지의 "사용 중" 판정)
   useEffect(() => {
@@ -544,6 +572,41 @@ export function EventOverlay({ category }: { category?: OverlayCategory } = {}):
       const p = new URLSearchParams();
       p.set("threshold", String(Number(config.bigSpenderThreshold ?? 1000)));
       p.set("duration", String(Number(config.bigSpenderDuration ?? 6000)));
+      if (config.bigSpenderShowGift === false || config.bigSpenderShowGift === "false") p.set("showGift", "0");
+      if (config.bigSpenderShowGiftName === false || config.bigSpenderShowGiftName === "false") p.set("showGiftName", "0");
+      const giftX = Number(config.bigSpenderGiftX ?? 0);
+      const giftY = Number(config.bigSpenderGiftY ?? 0);
+      if (giftX !== 0) p.set("giftX", String(giftX));
+      if (giftY !== 0) p.set("giftY", String(giftY));
+      // 레이블 변환
+      const labelSize = Number(config.bigSpenderLabelSize ?? 1);
+      const labelSX = Number(config.bigSpenderLabelSX ?? 1);
+      const labelSY = Number(config.bigSpenderLabelSY ?? 1);
+      const labelX = Number(config.bigSpenderLabelX ?? 0);
+      const labelY = Number(config.bigSpenderLabelY ?? 0);
+      if (labelSize !== 1) p.set("labelSize", String(labelSize));
+      if (labelSX !== 1) p.set("labelSX", String(labelSX));
+      if (labelSY !== 1) p.set("labelSY", String(labelSY));
+      if (labelX !== 0) p.set("labelX", String(labelX));
+      if (labelY !== 0) p.set("labelY", String(labelY));
+      // 닉네임 변환
+      const nickSize = Number(config.bigSpenderNickSize ?? 1);
+      const nickSX = Number(config.bigSpenderNickSX ?? 1);
+      const nickSY = Number(config.bigSpenderNickSY ?? 1);
+      const nickX = Number(config.bigSpenderNickX ?? 0);
+      const nickY = Number(config.bigSpenderNickY ?? 0);
+      if (nickSize !== 1) p.set("nickSize", String(nickSize));
+      if (nickSX !== 1) p.set("nickSX", String(nickSX));
+      if (nickSY !== 1) p.set("nickSY", String(nickSY));
+      if (nickX !== 0) p.set("nickX", String(nickX));
+      if (nickY !== 0) p.set("nickY", String(nickY));
+      // 선물 박스 변환
+      const giftScale = Number(config.bigSpenderGiftScale ?? 1);
+      const giftSX = Number(config.bigSpenderGiftSX ?? 1);
+      const giftSY = Number(config.bigSpenderGiftSY ?? 1);
+      if (giftScale !== 1) p.set("giftScale", String(giftScale));
+      if (giftSX !== 1) p.set("giftSX", String(giftSX));
+      if (giftSY !== 1) p.set("giftSY", String(giftSY));
       const sep = base.includes("?") ? "&" : "?";
       return `${base}${sep}${p.toString()}`;
     }
@@ -625,6 +688,42 @@ export function EventOverlay({ category }: { category?: OverlayCategory } = {}):
     if (card.id === "coinjar" && activeVariant(card)?.id === "coinjar-neon") {
       params.set("color", String(config.coinjarNeonColor ?? "purple"));
     }
+    // 빅스펜더: 미리보기 상시 표시 + 선물 이미지/위치/변환 동적 주입
+    if (card.id === "big-spender") {
+      params.set("preview", "1");
+      if (config.bigSpenderShowGift === false || config.bigSpenderShowGift === "false") params.set("showGift", "0");
+      if (config.bigSpenderShowGiftName === false || config.bigSpenderShowGiftName === "false") params.set("showGiftName", "0");
+      const giftX = Number(config.bigSpenderGiftX ?? 0);
+      const giftY = Number(config.bigSpenderGiftY ?? 0);
+      if (giftX !== 0) params.set("giftX", String(giftX));
+      if (giftY !== 0) params.set("giftY", String(giftY));
+      const labelSize = Number(config.bigSpenderLabelSize ?? 1);
+      const labelSX = Number(config.bigSpenderLabelSX ?? 1);
+      const labelSY = Number(config.bigSpenderLabelSY ?? 1);
+      const labelX = Number(config.bigSpenderLabelX ?? 0);
+      const labelY = Number(config.bigSpenderLabelY ?? 0);
+      if (labelSize !== 1) params.set("labelSize", String(labelSize));
+      if (labelSX !== 1) params.set("labelSX", String(labelSX));
+      if (labelSY !== 1) params.set("labelSY", String(labelSY));
+      if (labelX !== 0) params.set("labelX", String(labelX));
+      if (labelY !== 0) params.set("labelY", String(labelY));
+      const nickSize = Number(config.bigSpenderNickSize ?? 1);
+      const nickSX = Number(config.bigSpenderNickSX ?? 1);
+      const nickSY = Number(config.bigSpenderNickSY ?? 1);
+      const nickX = Number(config.bigSpenderNickX ?? 0);
+      const nickY = Number(config.bigSpenderNickY ?? 0);
+      if (nickSize !== 1) params.set("nickSize", String(nickSize));
+      if (nickSX !== 1) params.set("nickSX", String(nickSX));
+      if (nickSY !== 1) params.set("nickSY", String(nickSY));
+      if (nickX !== 0) params.set("nickX", String(nickX));
+      if (nickY !== 0) params.set("nickY", String(nickY));
+      const giftScale = Number(config.bigSpenderGiftScale ?? 1);
+      const giftSX = Number(config.bigSpenderGiftSX ?? 1);
+      const giftSY = Number(config.bigSpenderGiftSY ?? 1);
+      if (giftScale !== 1) params.set("giftScale", String(giftScale));
+      if (giftSX !== 1) params.set("giftSX", String(giftSX));
+      if (giftSY !== 1) params.set("giftSY", String(giftSY));
+    }
     return `${base}?${params.toString()}`;
   }
 
@@ -651,6 +750,16 @@ export function EventOverlay({ category }: { category?: OverlayCategory } = {}):
       let cum = 0; let idx = 0;
       for (let i = 0; i < items.length; i++) { cum += items[i].weight; if (r < cum) { idx = i; break; } }
       return { ...(action.send as object), items: items.map(it => ({ ...it })), selectedIndex: idx, spinDuration: Number(config[durKey] ?? 4500) };
+    }
+    if (card.id === "big-spender") {
+      const base = action.send as { type: string; payload: Record<string, unknown> };
+      const payload = { ...base.payload };
+      if (bigSpenderPreviewUrl) {
+        payload.giftImageUrl = bigSpenderPreviewUrl;
+        const gift = bigSpenderGifts.find((g) => g.id === bigSpenderPreviewGiftId);
+        if (gift) { payload.giftName = gift.name; payload.diamonds = Math.max(Number(payload.diamonds ?? 0), gift.diamondCount || 1500); }
+      }
+      return { ...base, payload };
     }
     if (card.id === "marquee") {
       const text = String(config.marqueeText ?? "테스트 자막입니다! 🎉").trim();
@@ -1235,9 +1344,118 @@ export function EventOverlay({ category }: { category?: OverlayCategory } = {}):
           const threshold = Number(config.bigSpenderThreshold ?? 1000);
           const duration = Number(config.bigSpenderDuration ?? 6000);
           const baseInput: React.CSSProperties = { background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: 5, padding: "5px 8px", color: "var(--text)", fontSize: 12 };
+          const showGift = config.bigSpenderShowGift !== false;
+          const showName = config.bigSpenderShowGiftName !== false;
+
+          const labelSize = Number(config.bigSpenderLabelSize ?? 1);
+          const labelSX   = Number(config.bigSpenderLabelSX ?? 1);
+          const labelSY   = Number(config.bigSpenderLabelSY ?? 1);
+          const labelX    = Number(config.bigSpenderLabelX ?? 0);
+          const labelY    = Number(config.bigSpenderLabelY ?? 0);
+
+          const nickSize  = Number(config.bigSpenderNickSize ?? 1);
+          const nickSX    = Number(config.bigSpenderNickSX ?? 1);
+          const nickSY    = Number(config.bigSpenderNickSY ?? 1);
+          const nickX     = Number(config.bigSpenderNickX ?? 0);
+          const nickY     = Number(config.bigSpenderNickY ?? 0);
+
+          const giftScale = Number(config.bigSpenderGiftScale ?? 1);
+          const giftSX    = Number(config.bigSpenderGiftSX ?? 1);
+          const giftSY    = Number(config.bigSpenderGiftSY ?? 1);
+          const giftX     = Number(config.bigSpenderGiftX ?? 0);
+          const giftY     = Number(config.bigSpenderGiftY ?? 0);
+
+          const sendStyle = (partial: Record<string, number>) => {
+            iframeRefs.current[card.id]?.contentWindow?.postMessage({ type: "bsStyle", state: partial }, "*");
+          };
+
+          const Toggle = ({ val, onToggle }: { val: boolean; onToggle: () => void }) => (
+            <button type="button" onClick={onToggle} style={{ width: 42, height: 22, borderRadius: 11, background: val ? "var(--primary)" : "var(--border)", border: "none", cursor: "pointer", position: "relative", transition: "background 0.2s" }}>
+              <span style={{ position: "absolute", top: 2, left: val ? 22 : 2, width: 18, height: 18, borderRadius: "50%", background: "#fff", transition: "left 0.2s" }} />
+            </button>
+          );
+
+          const Slider = ({ label, cfgKey, val, min, max, step, unit, stateKey }: {
+            label: string; cfgKey: string; val: number; min: number; max: number; step: number; unit?: string; stateKey: string;
+          }) => (
+            <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
+              <div style={{ display: "flex", justifyContent: "space-between" }}>
+                <label style={{ fontSize: 11, color: "var(--text-dim)" }}>{label}</label>
+                <span style={{ fontSize: 11, color: "var(--text-dim)", minWidth: 50, textAlign: "right" }}>{val}{unit ?? ""}</span>
+              </div>
+              <input
+                type="range" min={min} max={max} step={step} value={val}
+                onChange={(e) => {
+                  const n = Number(e.target.value);
+                  setConfig(prev => ({ ...prev, [cfgKey]: n }));
+                  sendStyle({ [stateKey]: n });
+                }}
+                onMouseUp={(e) => void saveSetting(cfgKey, Number((e.target as HTMLInputElement).value))}
+                style={{ width: "100%", accentColor: "var(--primary)", height: 3 }}
+              />
+            </div>
+          );
+
+          const sectionHead = (icon: string, title: string) => (
+            <div style={{ fontWeight: 700, fontSize: 12, color: "var(--text)", borderTop: "1px solid var(--border)", paddingTop: 8, marginTop: 2 }}>{icon} {title}</div>
+          );
+
           return (
-            <div style={{ display: "flex", flexDirection: "column", gap: 10, borderTop: "1px solid var(--border)", paddingTop: 12 }}>
-              <div style={{ fontWeight: 700, fontSize: 12, color: "var(--text)" }}>💥 빅 스펜더 조건</div>
+            <div style={{ display: "flex", flexDirection: "column", gap: 8, borderTop: "1px solid var(--border)", paddingTop: 12 }}>
+              {/* 🔥 레이블 */}
+              {sectionHead("🔥", "레이블")}
+              <Slider label="크기" cfgKey="bigSpenderLabelSize" val={labelSize} min={0.1} max={5} step={0.05} stateKey="labelSize" />
+              <Slider label="가로 배율" cfgKey="bigSpenderLabelSX" val={labelSX} min={0.1} max={5} step={0.05} stateKey="labelSX" />
+              <Slider label="세로 배율" cfgKey="bigSpenderLabelSY" val={labelSY} min={0.1} max={5} step={0.05} stateKey="labelSY" />
+              <Slider label="가로 위치" cfgKey="bigSpenderLabelX" val={labelX} min={-1000} max={1000} step={1} unit="px" stateKey="labelX" />
+              <Slider label="세로 위치" cfgKey="bigSpenderLabelY" val={labelY} min={-1000} max={1000} step={1} unit="px" stateKey="labelY" />
+
+              {/* 👤 닉네임 */}
+              {sectionHead("👤", "닉네임")}
+              <Slider label="크기" cfgKey="bigSpenderNickSize" val={nickSize} min={0.1} max={5} step={0.05} stateKey="nickSize" />
+              <Slider label="가로 배율" cfgKey="bigSpenderNickSX" val={nickSX} min={0.1} max={5} step={0.05} stateKey="nickSX" />
+              <Slider label="세로 배율" cfgKey="bigSpenderNickSY" val={nickSY} min={0.1} max={5} step={0.05} stateKey="nickSY" />
+              <Slider label="가로 위치" cfgKey="bigSpenderNickX" val={nickX} min={-1000} max={1000} step={1} unit="px" stateKey="nickX" />
+              <Slider label="세로 위치" cfgKey="bigSpenderNickY" val={nickY} min={-1000} max={1000} step={1} unit="px" stateKey="nickY" />
+
+              {/* 🎁 선물 */}
+              {sectionHead("🎁", "선물")}
+              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+                <label style={{ fontSize: 11, color: "var(--text-dim)" }}>이미지 표시</label>
+                <Toggle val={showGift} onToggle={() => { const n = !showGift; setConfig(p => ({ ...p, bigSpenderShowGift: n })); void saveSetting("bigSpenderShowGift", n); }} />
+              </div>
+              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+                <label style={{ fontSize: 11, color: "var(--text-dim)" }}>이름 표시</label>
+                <Toggle val={showName} onToggle={() => { const n = !showName; setConfig(p => ({ ...p, bigSpenderShowGiftName: n })); void saveSetting("bigSpenderShowGiftName", n); }} />
+              </div>
+              {showGift && (
+                <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
+                  <label style={{ fontSize: 11, color: "var(--text-dim)" }}>미리보기 선물</label>
+                  <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                    {bigSpenderPreviewGiftId !== null && bigSpenderPreviewUrl && (
+                      <img src={bigSpenderPreviewUrl} alt="" style={{ width: 24, height: 24, objectFit: "contain", borderRadius: 4, background: "var(--surface-2)", flexShrink: 0 }} />
+                    )}
+                    <select
+                      value={bigSpenderPreviewGiftId ?? ""}
+                      onChange={(e) => setBigSpenderPreviewGiftId(e.target.value === "" ? null : Number(e.target.value))}
+                      style={{ flex: 1, background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: 5, padding: "5px 8px", color: "var(--text)", fontSize: 12 }}
+                    >
+                      <option value="">(없음)</option>
+                      {[...bigSpenderGifts].sort((a, b) => a.diamondCount - b.diamondCount).map((g) => (
+                        <option key={g.id} value={g.id}>{g.name} · {g.diamondCount}💎</option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+              )}
+              <Slider label="크기" cfgKey="bigSpenderGiftScale" val={giftScale} min={0.1} max={5} step={0.05} stateKey="giftScale" />
+              <Slider label="가로 배율" cfgKey="bigSpenderGiftSX" val={giftSX} min={0.1} max={5} step={0.05} stateKey="giftSX" />
+              <Slider label="세로 배율" cfgKey="bigSpenderGiftSY" val={giftSY} min={0.1} max={5} step={0.05} stateKey="giftSY" />
+              <Slider label="가로 위치" cfgKey="bigSpenderGiftX" val={giftX} min={-1000} max={1000} step={1} unit="px" stateKey="giftX" />
+              <Slider label="세로 위치" cfgKey="bigSpenderGiftY" val={giftY} min={-1000} max={1000} step={1} unit="px" stateKey="giftY" />
+
+              {/* 💥 빅 스펜더 조건 */}
+              {sectionHead("💥", "빅 스펜더 조건")}
               <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
                 <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
                   <label style={{ fontSize: 10, color: "var(--text-dim)" }}>최소 다이아 (이상)</label>
@@ -1254,9 +1472,7 @@ export function EventOverlay({ category }: { category?: OverlayCategory } = {}):
                     style={baseInput} />
                 </div>
               </div>
-              <div style={{ fontSize: 11, color: "var(--text-dim)" }}>
-                다이아 × 반복 ≥ 임계값 시 풀스크린 폭발 연출.
-              </div>
+              <div style={{ fontSize: 11, color: "var(--text-dim)" }}>다이아 × 반복 ≥ 임계값 시 풀스크린 폭발 연출.</div>
             </div>
           );
         })()}
@@ -1417,47 +1633,102 @@ export function EventOverlay({ category }: { category?: OverlayCategory } = {}):
               onMouseEnter={(e) => { e.currentTarget.style.borderColor = "rgba(0,242,234,0.3)"; }}
               onMouseLeave={(e) => { e.currentTarget.style.borderColor = "var(--border)"; }}
             >
-              {/* 미리보기 영역 (일부 카드만) */}
+              {/* URL 복사 — 미리보기 있는 카드: 미리보기 위에 표시 */}
               {hasPreview && (
-              <div style={{
-                height: 280, background: "rgba(0,0,0,0.6)", position: "relative",
-                overflow: "hidden",
-              }}>
-                <iframe
-                  ref={(el) => { iframeRefs.current[card.id] = el; }}
-                  src={previewUrl(card)}
-                  style={{ width: "100%", height: "100%", border: "none", background: "transparent" }}
-                  title={card.name}
-                  onLoad={() => {
-                    const cw = iframeRefs.current[card.id]?.contentWindow;
-                    if (!cw) return;
-                    const pending = pendingActionRef.current[card.id];
-                    if (pending) {
-                      pendingActionRef.current[card.id] = null;
-                      setTimeout(() => cw.postMessage(pending.send, "*"), 300);
-                      return;
-                    }
-                    // 정적 표시 의도 카드만 onLoad 자동 send (텍스트/선물 등 한 번 보여주고 끝).
-                    // 발사형·회전형·누적형(불꽃/룰렛/코인항아리/타이머/탑기프트 등) 제외 — 매번 reload마다 자기 혼자 동작 방지.
-                    const AUTO_LOAD_CARDS = new Set(["marquee", "chat", "gift", "translation", "menu-board"]);
-                    if (
-                      AUTO_LOAD_CARDS.has(card.id) &&
-                      (activeCard(card).testActions ?? card.testActions)?.[0] &&
-                      !(activeCard(card).testQuery ?? card.testQuery)?.includes("test=")
-                    ) {
-                      const send = buildSend(card, (activeCard(card).testActions ?? card.testActions)![0]);
-                      const delay = card.id === "marquee" ? 1200 : 500;
-                      setTimeout(() => cw.postMessage(send, "*"), delay);
-                    }
-                  }}
-                />
-                <div style={{
-                  position: "absolute", top: 8, right: 8, padding: "2px 8px", borderRadius: 4,
-                  background: "rgba(0,242,234,0.15)", border: "1px solid rgba(0,242,234,0.3)",
-                  color: "var(--primary)", fontSize: 10, fontWeight: 700,
-                }}>LIVE</div>
-              </div>
+                <div style={{ padding: "10px 16px 8px", display: "flex", flexDirection: "column", gap: 6 }}>
+                  <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
+                    <input readOnly value={cloudUrl(card)} style={urlInput} />
+                    <button
+                      onClick={() => copyUrl(card)}
+                      style={{
+                        padding: "5px 12px", fontSize: 11, fontWeight: 700, borderRadius: 5, cursor: "pointer", flexShrink: 0,
+                        background: copied === card.id ? "rgba(52,211,153,0.12)" : "rgba(0,242,234,0.1)",
+                        border: `1px solid ${copied === card.id ? "rgba(52,211,153,0.3)" : "rgba(0,242,234,0.25)"}`,
+                        color: copied === card.id ? "#34D399" : "var(--primary)",
+                        transition: "all 0.15s",
+                      }}
+                    >
+                      {copied === card.id ? "✓ 복사됨" : "URL 복사"}
+                    </button>
+                  </div>
+                  {RECOMMENDED_SIZE[card.id] && (
+                    <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                      <span style={{ fontSize: 10, color: "var(--text-dim)" }}>📐 Live Studio 권장 크기:</span>
+                      <span style={{ fontSize: 10, fontWeight: 700, color: "var(--text-muted)", fontFamily: "monospace", background: "var(--surface)", padding: "1px 6px", borderRadius: 4 }}>
+                        {RECOMMENDED_SIZE[card.id]}
+                      </span>
+                      <span style={{ fontSize: 10, color: "var(--text-dim)" }}>px</span>
+                    </div>
+                  )}
+                </div>
               )}
+
+              {/* 미리보기 영역 (일부 카드만) */}
+              {hasPreview && (() => {
+                const variantAR = activeVariant(card)?.aspectRatio;
+                const onLoadHandler = () => {
+                  const cw = iframeRefs.current[card.id]?.contentWindow;
+                  if (!cw) return;
+                  const pending = pendingActionRef.current[card.id];
+                  if (pending) {
+                    pendingActionRef.current[card.id] = null;
+                    setTimeout(() => cw.postMessage(pending.send, "*"), 300);
+                    return;
+                  }
+                  // 정적 표시 의도 카드만 onLoad 자동 send (텍스트/선물 등 한 번 보여주고 끝).
+                  // 발사형·회전형·누적형(불꽃/룰렛/코인항아리/타이머/탑기프트 등) 제외 — 매번 reload마다 자기 혼자 동작 방지.
+                  const AUTO_LOAD_CARDS = new Set(["marquee", "chat", "gift", "translation", "menu-board"]);
+                  if (
+                    AUTO_LOAD_CARDS.has(card.id) &&
+                    (activeCard(card).testActions ?? card.testActions)?.[0] &&
+                    !(activeCard(card).testQuery ?? card.testQuery)?.includes("test=")
+                  ) {
+                    const send = buildSend(card, (activeCard(card).testActions ?? card.testActions)![0]);
+                    const delay = card.id === "marquee" ? 1200 : 500;
+                    setTimeout(() => cw.postMessage(send, "*"), delay);
+                  }
+                };
+                const liveBadge = (
+                  <div style={{
+                    position: "absolute", top: 8, right: 8, padding: "2px 8px", borderRadius: 4,
+                    background: "rgba(0,242,234,0.15)", border: "1px solid rgba(0,242,234,0.3)",
+                    color: "var(--primary)", fontSize: 10, fontWeight: 700,
+                  }}>LIVE</div>
+                );
+                const iframeEl = (
+                  <iframe
+                    ref={(el) => { iframeRefs.current[card.id] = el; }}
+                    src={previewUrl(card)}
+                    style={{ width: "100%", height: "100%", border: "none", background: "transparent" }}
+                    title={card.name}
+                    onLoad={onLoadHandler}
+                  />
+                );
+                if (variantAR === "9:16") {
+                  return (
+                    <div style={{ height: 280, background: "rgba(0,0,0,0.6)", position: "relative", overflow: "hidden", display: "flex", justifyContent: "center" }}>
+                      <div style={{ height: "100%", aspectRatio: "9/16", position: "relative", overflow: "hidden" }}>
+                        {iframeEl}
+                      </div>
+                      {liveBadge}
+                    </div>
+                  );
+                }
+                if (variantAR === "16:9") {
+                  return (
+                    <div style={{ width: "100%", aspectRatio: "16/9", background: "rgba(0,0,0,0.6)", position: "relative", overflow: "hidden" }}>
+                      {iframeEl}
+                      {liveBadge}
+                    </div>
+                  );
+                }
+                return (
+                  <div style={{ height: 280, background: "rgba(0,0,0,0.6)", position: "relative", overflow: "hidden" }}>
+                    {iframeEl}
+                    {liveBadge}
+                  </div>
+                );
+              })()}
 
               {/* 카드별 미리보기 배율 슬라이더 */}
               {hasPreview && (
@@ -1549,7 +1820,7 @@ export function EventOverlay({ category }: { category?: OverlayCategory } = {}):
                 </div>
 
                 {/* 설명 */}
-                <p style={{ fontSize: 12, color: "var(--text-muted)", lineHeight: 1.5, margin: 0 }}>
+                <p style={{ fontSize: 12, color: "var(--text-muted)", lineHeight: 1.5, margin: 0, whiteSpace: "pre-line" }}>
                   {card.description}
                 </p>
 
@@ -1587,31 +1858,34 @@ export function EventOverlay({ category }: { category?: OverlayCategory } = {}):
                   </div>
                 )}
 
-                {/* URL 복사 */}
-                <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
-                  <input readOnly value={cloudUrl(card)} style={urlInput} />
-                  <button
-                    onClick={() => copyUrl(card)}
-                    style={{
-                      padding: "5px 12px", fontSize: 11, fontWeight: 700, borderRadius: 5, cursor: "pointer", flexShrink: 0,
-                      background: copied === card.id ? "rgba(52,211,153,0.12)" : "rgba(0,242,234,0.1)",
-                      border: `1px solid ${copied === card.id ? "rgba(52,211,153,0.3)" : "rgba(0,242,234,0.25)"}`,
-                      color: copied === card.id ? "#34D399" : "var(--primary)",
-                      transition: "all 0.15s",
-                    }}
-                  >
-                    {copied === card.id ? "✓ 복사됨" : "URL 복사"}
-                  </button>
-                </div>
-                {/* 권장 브라우저 소스 크기 */}
-                {RECOMMENDED_SIZE[card.id] && (
-                  <div style={{ display: "flex", alignItems: "center", gap: 6, marginTop: 2 }}>
-                    <span style={{ fontSize: 10, color: "var(--text-dim)" }}>📐 Live Studio 권장 크기:</span>
-                    <span style={{ fontSize: 10, fontWeight: 700, color: "var(--text-muted)", fontFamily: "monospace", background: "var(--surface)", padding: "1px 6px", borderRadius: 4 }}>
-                      {RECOMMENDED_SIZE[card.id]}
-                    </span>
-                    <span style={{ fontSize: 10, color: "var(--text-dim)" }}>px</span>
-                  </div>
+                {/* URL 복사 — 미리보기 없는 카드만 여기에 표시 (미리보기 있는 카드는 미리보기 위에 표시됨) */}
+                {!hasPreview && (
+                  <>
+                    <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
+                      <input readOnly value={cloudUrl(card)} style={urlInput} />
+                      <button
+                        onClick={() => copyUrl(card)}
+                        style={{
+                          padding: "5px 12px", fontSize: 11, fontWeight: 700, borderRadius: 5, cursor: "pointer", flexShrink: 0,
+                          background: copied === card.id ? "rgba(52,211,153,0.12)" : "rgba(0,242,234,0.1)",
+                          border: `1px solid ${copied === card.id ? "rgba(52,211,153,0.3)" : "rgba(0,242,234,0.25)"}`,
+                          color: copied === card.id ? "#34D399" : "var(--primary)",
+                          transition: "all 0.15s",
+                        }}
+                      >
+                        {copied === card.id ? "✓ 복사됨" : "URL 복사"}
+                      </button>
+                    </div>
+                    {RECOMMENDED_SIZE[card.id] && (
+                      <div style={{ display: "flex", alignItems: "center", gap: 6, marginTop: 2 }}>
+                        <span style={{ fontSize: 10, color: "var(--text-dim)" }}>📐 Live Studio 권장 크기:</span>
+                        <span style={{ fontSize: 10, fontWeight: 700, color: "var(--text-muted)", fontFamily: "monospace", background: "var(--surface)", padding: "1px 6px", borderRadius: 4 }}>
+                          {RECOMMENDED_SIZE[card.id]}
+                        </span>
+                        <span style={{ fontSize: 10, color: "var(--text-dim)" }}>px</span>
+                      </div>
+                    )}
+                  </>
                 )}
 
                 {/* 테스트 버튼 */}

@@ -24,12 +24,11 @@
   .content{position:relative;z-index:5;display:flex;flex-direction:column;align-items:center;gap:18px;transform:scale(0.4);transition:transform 0.5s cubic-bezier(0.18,1.4,0.6,1)}
   .stage.show .content{transform:scale(1)}
 
-  .label{font-size:24px;letter-spacing:0.3em;text-transform:uppercase;color:rgba(255,255,255,0.85);font-weight:700;text-shadow:0 2px 8px rgba(0,0,0,0.7)}
-  .nick{font-family:'Black Han Sans','Noto Sans KR',sans-serif;font-size:96px;font-weight:900;line-height:1;background:linear-gradient(135deg,#00F2EA 0%,#A78BFA 50%,#FF0050 100%);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;text-shadow:0 0 40px rgba(0,242,234,0.6);max-width:90vw;text-align:center;word-break:break-word}
-  .gift-row{display:flex;align-items:center;gap:24px;background:rgba(0,0,0,0.45);padding:18px 32px;border-radius:100px;border:2px solid rgba(255,255,255,0.18);box-shadow:0 0 32px rgba(0,242,234,0.4), 0 0 60px rgba(255,0,80,0.3)}
+  .label{font-size:24px;letter-spacing:0.3em;text-transform:uppercase;color:rgba(255,255,255,0.85);font-weight:700;text-shadow:0 2px 8px rgba(0,0,0,0.7);transform-origin:center center}
+  .nick{font-family:'Black Han Sans','Noto Sans KR',sans-serif;font-size:96px;font-weight:900;line-height:1;background:linear-gradient(135deg,#00F2EA 0%,#A78BFA 50%,#FF0050 100%);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;text-shadow:0 0 40px rgba(0,242,234,0.6);max-width:90vw;text-align:center;word-break:break-word;transform-origin:center center}
+  .gift-row{display:flex;flex-direction:column;align-items:center;gap:16px;background:rgba(0,0,0,0.45);padding:24px 32px;border-radius:24px;border:2px solid rgba(255,255,255,0.18);box-shadow:0 0 32px rgba(0,242,234,0.4), 0 0 60px rgba(255,0,80,0.3);transform-origin:center center}
   .gift-img{width:100px;height:100px;border-radius:18px;object-fit:contain;filter:drop-shadow(0 0 12px rgba(0,242,234,0.7))}
   .diamond{font-size:64px;font-weight:800;font-feature-settings:"tnum";color:#FFD700;text-shadow:0 0 18px rgba(255,215,0,0.9), 0 2px 6px rgba(0,0,0,0.7)}
-  .diamond .x{font-size:36px;color:rgba(255,255,255,0.5);margin-right:6px}
   .gift-name{font-size:30px;font-weight:700;color:rgba(255,255,255,0.95)}
 
   /* 파티클 */
@@ -49,8 +48,8 @@
     <div class="nick" id="nick">XXXXX</div>
     <div class="gift-row">
       <img class="gift-img" id="giftImg" alt="" />
-      <div class="diamond"><span class="x">×</span><span id="diamond">0</span> 💎</div>
       <div class="gift-name" id="giftName">선물</div>
+      <div class="diamond"><span id="diamond">0</span> 💎</div>
     </div>
   </div>
 </div>
@@ -61,9 +60,27 @@ const P=new URLSearchParams(location.search);
 const room=P.get('room')||'';
 const WORKER='https://api.tikke.kr';
 const sc=parseFloat(P.get('scale')||'1'); if(sc!==1) document.documentElement.style.zoom=String(sc);
+const SHOW_GIFT = P.get('showGift') !== '0';
+const SHOW_GIFT_NAME = P.get('showGiftName') !== '0';
+if (!SHOW_GIFT_NAME) { const el = document.getElementById('giftName'); if (el) el.style.display = 'none'; }
 
 const THRESHOLD = Math.max(1, parseInt(P.get('threshold')||'1000', 10));
 const DURATION = Math.max(2000, parseInt(P.get('duration')||'6000', 10));
+const PREVIEW = P.get('preview') === '1';
+
+const state = {
+  labelX: parseInt(P.get('labelX')||'0',10), labelY: parseInt(P.get('labelY')||'0',10),
+  labelSize: parseFloat(P.get('labelSize')||'1'), labelSX: parseFloat(P.get('labelSX')||'1'), labelSY: parseFloat(P.get('labelSY')||'1'),
+  nickX: parseInt(P.get('nickX')||'0',10), nickY: parseInt(P.get('nickY')||'0',10),
+  nickSize: parseFloat(P.get('nickSize')||'1'), nickSX: parseFloat(P.get('nickSX')||'1'), nickSY: parseFloat(P.get('nickSY')||'1'),
+  giftX: parseInt(P.get('giftX')||'0',10), giftY: parseInt(P.get('giftY')||'0',10),
+  giftScale: parseFloat(P.get('giftScale')||'1'), giftSX: parseFloat(P.get('giftSX')||'1'), giftSY: parseFloat(P.get('giftSY')||'1'),
+};
+
+function applyLabel(){const el=document.querySelector('.label');if(el)el.style.transform=`translate(${state.labelX}px,${state.labelY}px) scale(${state.labelSize}) scaleX(${state.labelSX}) scaleY(${state.labelSY})`;}
+function applyNick(){const el=document.getElementById('nick');if(el)el.style.transform=`translate(${state.nickX}px,${state.nickY}px) scale(${state.nickSize}) scaleX(${state.nickSX}) scaleY(${state.nickSY})`;}
+function applyGift(){const el=document.querySelector('.gift-row');if(el)el.style.transform=`translate(${state.giftX}px,${state.giftY}px) scale(${state.giftScale}) scaleX(${state.giftSX}) scaleY(${state.giftSY})`;}
+applyLabel(); applyNick(); applyGift();
 
 const stage = document.getElementById('stage');
 let hideTimer = null;
@@ -85,12 +102,12 @@ function show(data) {
   document.getElementById('giftName').textContent = data.giftName || '선물';
   document.getElementById('diamond').textContent = (data.diamonds || 0).toLocaleString();
   const img = document.getElementById('giftImg');
-  if (data.giftImageUrl) { img.src = data.giftImageUrl; img.style.display=''; } else { img.style.display='none'; }
+  if (SHOW_GIFT && data.giftImageUrl) { img.src = data.giftImageUrl; img.style.display=''; } else { img.style.display='none'; }
 
   stage.classList.add('show');
-  spawnParticles();
+  if (!PREVIEW) spawnParticles();
   clearTimeout(hideTimer);
-  hideTimer = setTimeout(()=>{ stage.classList.remove('show'); }, DURATION);
+  if (!PREVIEW) hideTimer = setTimeout(()=>{ stage.classList.remove('show'); }, DURATION);
 }
 
 function handleEvent(ev){
@@ -102,7 +119,7 @@ function handleEvent(ev){
         nickname: ev.user?.nickname || ev.user?.uniqueId,
         giftName: ev.giftName,
         diamonds: dia,
-        giftImageUrl: ev.giftPictureUrl,
+        giftImageUrl: SHOW_GIFT ? ev.giftPictureUrl : '',
       });
     }
   }
@@ -111,8 +128,8 @@ function handleEvent(ev){
 const isLocal=location.hostname==='localhost'||location.hostname==='127.0.0.1';
 function connect(){let ws;try{ws=isLocal?new WebSocket(`ws://${location.hostname}:18182`):new WebSocket(`${WORKER.replace(/^http/,'ws')}/overlay/rooms/${room}/ws`);}catch{setTimeout(connect,3000);return;}ws.onmessage=e=>{try{const d=JSON.parse(e.data);(d.type==='events'?d.events:[d]).forEach(handleEvent);}catch{}};ws.onclose=()=>setTimeout(connect,3000);ws.onerror=()=>ws.close();}
 connect();
-window.addEventListener('message',e=>{try{const m=typeof e.data==='string'?JSON.parse(e.data):e.data;if(m?.type)handleEvent(m);}catch{}});
-if(P.get('test')==='1'){setTimeout(()=>show({nickname:'테스터',giftName:'장미',diamonds:1500,giftImageUrl:''}),500);}
+window.addEventListener('message',e=>{try{const m=typeof e.data==='string'?JSON.parse(e.data):e.data;if(!m?.type)return;if(m.type==='bsStyle'){Object.assign(state,m.state);applyLabel();applyNick();applyGift();return;}if(m.type==='giftPosition'){state.giftX=m.x||0;state.giftY=m.y||0;applyGift();return;}handleEvent(m);}catch{}});
+if(PREVIEW||P.get('test')==='1'){setTimeout(()=>show({nickname:'테스터',giftName:'장미',diamonds:1500,giftImageUrl:''}),300);}
 </script>
 </body>
 </html>
