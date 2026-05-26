@@ -1,0 +1,298 @@
+// 시청자 CRM 누적 카드 수집 — member(입장)/gift 이벤트 누적 → Supabase viewer_crm 저장
+import { net } from "electron";
+
+const TIKKE_SB_URL = "https://ihdubmvdpggiecnmhpsu.supabase.co";
+const TIKKE_SB_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImloZHVibXZkcGdnaWVjbm1ocHN1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzcyOTcyNjUsImV4cCI6MjA5Mjg3MzI2NX0._ub-ddK3VMOgDGIfFZxhi4KFwikFWzImvWXNI3J_wcc";
+
+export type CrmTier = "new" | "regular" | "vip" | "legend";
+
+export interface CrmCard {
+  unique_id: string;
+  user_id?: string;
+  nickname?: string;
+  profile_pic_url?: string;
+  total_diamond: number;
+  visit_count: number;
+  gift_count: number;
+  first_seen: string;
+  last_seen: string;
+  last_gift_at?: string;
+  notes?: string;
+  tags: string[];
+  tier: CrmTier;
+  sec_uid?: string;
+  follower_count?: number;
+  following_count?: number;
+  is_verified?: boolean;
+  signature?: string;
+  region?: string;
+  last_profile_fetch?: string;
+}
+
+interface VisitDelta {
+  unique_id: string;
+  user_id?: string;
+  nickname?: string;
+  profile_pic_url?: string;
+  visit_delta: number;
+  diamond_delta: number;
+  gift_delta: number;
+  last_seen: string;
+  last_gift_at?: string;
+}
+
+const visitSeenThisSession = new Set<string>();
+const pendingDeltas = new Map<string, VisitDelta>();
+const cardCache = new Map<string, CrmCard>();
+let flushTimer: ReturnType<typeof setTimeout> | null = null;
+
+function sbHeaders(extra: Record<string, string> = {}): Record<string, string> {
+  return {
+    apikey: TIKKE_SB_KEY,
+    Authorization: `Bearer ${TIKKE_SB_KEY}`,
+    "Content-Type": "application/json",
+    ...extra,
+  };
+}
+
+async function sbFetch(path: string, init: RequestInit & { headers?: Record<string, string> } = {}): Promise<Response> {
+  return net.fetch(`${TIKKE_SB_URL}${path}`, {
+    ...init,
+    headers: sbHeaders(init.headers ?? {}),
+  });
+}
+
+function computeTier(totalDiamond: number, visitCount: number): CrmTier {
+  if (totalDiamond >= 10000) return "legend";
+  if (totalDiamond >= 1000 || visitCount >= 20) return "vip";
+  if (visitCount >= 3 || totalDiamond >= 100) return "regular";
+  return "new";
+}
+
+async function fetchCard(uniqueId: string): Promise<CrmCard | null> {
+  try {
+    const uid = encodeURIComponent(uniqueId);
+    const res = await sbFetch(`/rest/v1/viewer_crm?unique_id=eq.${uid}&limit=1`, { method: "GET" });
+    if (!res.ok) return null;
+    const rows = (await res.json()) as CrmCard[];
+    return rows[0] ?? null;
+  } catch {
+    return null;
+  }
+}
+
+function scheduleFlush(): void {
+  if (flushTimer) return;
+  flushTimer = setTimeout(() => {
+    flushTimer = null;
+    void flushDeltas();
+  }, 3_000);
+}
+
+async function flushDeltas(): Promise<void> {
+  if (pendingDeltas.size === 0) return;
+  const batch = Array.from(pendingDeltas.values());
+  pendingDeltas.clear();
+
+  for (const d of batch) {
+    try {
+      const current = cardCache.get(d.unique_id) ?? (await fetchCard(d.unique_id));
+      const totalDiamond = (current?.total_diamond ?? 0) + d.diamond_delta;
+      const visitCount = (current?.visit_count ?? 0) + d.visit_delta;
+      const giftCount = (current?.gift_count ?? 0) + d.gift_delta;
+      const firstSeen = current?.first_seen ?? d.last_seen;
+
+      const payload = {
+        unique_id: d.unique_id,
+        user_id: d.user_id ?? current?.user_id,
+        nickname: d.nickname ?? current?.nickname,
+        profile_pic_url: d.profile_pic_url ?? current?.profile_pic_url,
+        total_diamond: totalDiamond,
+        visit_count: visitCount,
+        gift_count: giftCount,
+        first_seen: firstSeen,
+        last_seen: d.last_seen,
+        last_gift_at: d.last_gift_at ?? current?.last_gift_at,
+        tier: computeTier(totalDiamond, visitCount),
+      };
+
+      const res = await sbFetch("/rest/v1/viewer_crm", {
+        method: "POST",
+        headers: { Prefer: "resolution=merge-duplicates,return=representation" },
+        body: JSON.stringify(payload),
+      });
+
+      if (res.ok) {
+        const rows = (await res.json()) as CrmCard[];
+        if (rows[0]) cardCache.set(d.unique_id, rows[0]);
+      } else {
+        console.error("[crm-collector] upsert failed:", res.status, await res.text());
+      }
+    } catch (err) {
+      console.error("[crm-collector] flush error:", err);
+    }
+  }
+}
+
+export async function recordVisit(
+  uniqueId: string,
+  opts: { userId?: string; nickname?: string; profilePicUrl?: string } = {},
+): Promise<CrmCard | null> {
+  if (!uniqueId) return null;
+  const isFirstInSession = !visitSeenThisSession.has(uniqueId);
+  if (isFirstInSession) visitSeenThisSession.add(uniqueId);
+
+  const now = new Date().toISOString();
+  const existing = pendingDeltas.get(uniqueId) ?? {
+    unique_id: uniqueId,
+    visit_delta: 0,
+    diamond_delta: 0,
+    gift_delta: 0,
+    last_seen: now,
+  };
+
+  if (isFirstInSession) existing.visit_delta += 1;
+  existing.last_seen = now;
+  if (opts.userId) existing.user_id = opts.userId;
+  if (opts.nickname) existing.nickname = opts.nickname;
+  if (opts.profilePicUrl) existing.profile_pic_url = opts.profilePicUrl;
+
+  pendingDeltas.set(uniqueId, existing);
+  scheduleFlush();
+
+  return cardCache.get(uniqueId) ?? (await fetchCard(uniqueId));
+}
+
+export async function recordGift(
+  uniqueId: string,
+  diamondCount: number,
+  opts: { userId?: string; nickname?: string; profilePicUrl?: string } = {},
+): Promise<void> {
+  if (!uniqueId || diamondCount <= 0) return;
+
+  const now = new Date().toISOString();
+  const existing = pendingDeltas.get(uniqueId) ?? {
+    unique_id: uniqueId,
+    visit_delta: 0,
+    diamond_delta: 0,
+    gift_delta: 0,
+    last_seen: now,
+  };
+
+  existing.diamond_delta += diamondCount;
+  existing.gift_delta += 1;
+  existing.last_gift_at = now;
+  existing.last_seen = now;
+  if (opts.userId) existing.user_id = opts.userId;
+  if (opts.nickname) existing.nickname = opts.nickname;
+  if (opts.profilePicUrl) existing.profile_pic_url = opts.profilePicUrl;
+
+  pendingDeltas.set(uniqueId, existing);
+  scheduleFlush();
+}
+
+export async function getCard(uniqueId: string): Promise<CrmCard | null> {
+  if (!uniqueId) return null;
+  return cardCache.get(uniqueId) ?? (await fetchCard(uniqueId));
+}
+
+export async function listCards(opts: {
+  orderBy?: "total_diamond" | "visit_count" | "last_seen" | "follower_count";
+  limit?: number;
+  tier?: CrmTier;
+  search?: string;
+} = {}): Promise<CrmCard[]> {
+  try {
+    const order = opts.orderBy ?? "total_diamond";
+    const limit = opts.limit ?? 200;
+    const params = new URLSearchParams({
+      order: `${order}.desc`,
+      limit: String(limit),
+    });
+    if (opts.tier) params.set("tier", `eq.${opts.tier}`);
+    if (opts.search) {
+      params.set("or", `(nickname.ilike.*${opts.search}*,unique_id.ilike.*${opts.search}*)`);
+    }
+    const res = await sbFetch(`/rest/v1/viewer_crm?${params.toString()}`, { method: "GET" });
+    if (!res.ok) return [];
+    return (await res.json()) as CrmCard[];
+  } catch {
+    return [];
+  }
+}
+
+export async function updateProfile(
+  uniqueId: string,
+  profile: {
+    secUid?: string;
+    followerCount?: number;
+    followingCount?: number;
+    isVerified?: boolean;
+    signature?: string;
+    region?: string;
+    nickname?: string;
+    avatarUrl?: string;
+  },
+): Promise<CrmCard | null> {
+  if (!uniqueId) return null;
+  const payload: Record<string, unknown> = {
+    last_profile_fetch: new Date().toISOString(),
+  };
+  if (profile.secUid !== undefined)         payload.sec_uid = profile.secUid;
+  if (profile.followerCount !== undefined)  payload.follower_count = profile.followerCount;
+  if (profile.followingCount !== undefined) payload.following_count = profile.followingCount;
+  if (profile.isVerified !== undefined)     payload.is_verified = profile.isVerified;
+  if (profile.signature !== undefined)      payload.signature = profile.signature;
+  if (profile.region !== undefined)         payload.region = profile.region;
+  if (profile.nickname !== undefined)       payload.nickname = profile.nickname;
+  if (profile.avatarUrl !== undefined)      payload.profile_pic_url = profile.avatarUrl;
+
+  try {
+    const uid = encodeURIComponent(uniqueId);
+    const res = await sbFetch(`/rest/v1/viewer_crm?unique_id=eq.${uid}`, {
+      method: "PATCH",
+      headers: { Prefer: "return=representation" },
+      body: JSON.stringify(payload),
+    });
+    if (!res.ok) {
+      console.warn("[crm-collector] updateProfile failed:", res.status, await res.text());
+      return null;
+    }
+    const rows = (await res.json()) as CrmCard[];
+    if (rows[0]) cardCache.set(uniqueId, rows[0]);
+    return rows[0] ?? null;
+  } catch (err) {
+    console.error("[crm-collector] updateProfile error:", err);
+    return null;
+  }
+}
+
+export async function updateCard(
+  uniqueId: string,
+  patch: { notes?: string; tags?: string[] },
+): Promise<CrmCard | null> {
+  try {
+    const uid = encodeURIComponent(uniqueId);
+    const res = await sbFetch(`/rest/v1/viewer_crm?unique_id=eq.${uid}`, {
+      method: "PATCH",
+      headers: { Prefer: "return=representation" },
+      body: JSON.stringify(patch),
+    });
+    if (!res.ok) return null;
+    const rows = (await res.json()) as CrmCard[];
+    if (rows[0]) cardCache.set(uniqueId, rows[0]);
+    return rows[0] ?? null;
+  } catch {
+    return null;
+  }
+}
+
+export function resetSession(): void {
+  visitSeenThisSession.clear();
+  cardCache.clear();
+  pendingDeltas.clear();
+  if (flushTimer) {
+    clearTimeout(flushTimer);
+    flushTimer = null;
+  }
+}

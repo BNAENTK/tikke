@@ -4,6 +4,7 @@ import type { AppSettings } from "../services/settings";
 import type { Session, TikkeProfile } from "../services/supabase";
 import type { TikLiveStatus } from "../services/tiklive";
 import type { SoundFile, SoundRule, SoundPlayPayload } from "../services/sound-service";
+import type { CrmCard } from "../services/crm-collector";
 import type { OverlayMessage } from "../services/overlay-server";
 import type { OverlayRule } from "../services/overlay-rules-service";
 import type { Command, CommandLog } from "../services/command-service";
@@ -13,6 +14,8 @@ export interface LiveStatusPayload {
   status: TikLiveStatus;
   error?: string;
 }
+
+export type { CrmCard } from "../services/crm-collector";
 
 export interface LiveInfo {
   status: TikLiveStatus;
@@ -103,6 +106,71 @@ contextBridge.exposeInMainWorld("tikke", {
       ipcRenderer.invoke("tikke:gifts:downloadMp4", giftId, zipUrl, name),
     extractMp4: (giftId: number, zipUrl: string): Promise<{ base64?: string; error?: string }> =>
       ipcRenderer.invoke("tikke:gifts:extractMp4", giftId, zipUrl),
+    onAssetUpdated: (cb: (asset: { giftId: number; name: string; diamond: number; picUrl?: string; zipUrl?: string; videoUrl?: string; capturedAt: number; isNew: boolean }) => void) => {
+      const h = (_: Electron.IpcRendererEvent, asset: { giftId: number; name: string; diamond: number; picUrl?: string; zipUrl?: string; videoUrl?: string; capturedAt: number; isNew: boolean }) => cb(asset);
+      ipcRenderer.on("tikke:gifts:assetUpdated", h);
+      return () => ipcRenderer.removeListener("tikke:gifts:assetUpdated", h);
+    },
+    onNewGiftDiscovered: (cb: (asset: { giftId: number; name: string; diamond: number; picUrl?: string }) => void) => {
+      const h = (_: Electron.IpcRendererEvent, asset: { giftId: number; name: string; diamond: number; picUrl?: string }) => cb(asset);
+      ipcRenderer.on("tikke:gifts:newGiftDiscovered", h);
+      return () => ipcRenderer.removeListener("tikke:gifts:newGiftDiscovered", h);
+    },
+  },
+  rooms: {
+    list: (): Promise<{ rooms: Array<{ uniqueId: string; nickname?: string; addedAt: number }>; snapshots: Array<{ uniqueId: string; nickname?: string; isLive: boolean; viewerCount: number; title?: string; roomId?: string; avatarUrl?: string; fetchedAt: number }> }> =>
+      ipcRenderer.invoke("tikke:rooms:list"),
+    add: (uniqueId: string, nickname?: string): Promise<{ rooms?: Array<{ uniqueId: string; nickname?: string; addedAt: number }>; error?: string }> =>
+      ipcRenderer.invoke("tikke:rooms:add", uniqueId, nickname),
+    remove: (uniqueId: string): Promise<{ rooms?: Array<{ uniqueId: string; nickname?: string; addedAt: number }>; error?: string }> =>
+      ipcRenderer.invoke("tikke:rooms:remove", uniqueId),
+    refetch: (): Promise<{ rooms: Array<{ uniqueId: string; nickname?: string; addedAt: number }>; snapshots: Array<{ uniqueId: string; nickname?: string; isLive: boolean; viewerCount: number; title?: string; roomId?: string; avatarUrl?: string; fetchedAt: number }> }> =>
+      ipcRenderer.invoke("tikke:rooms:refetch"),
+  },
+  interest: {
+    snapshot: (): Promise<{ current: { ts: number; score: number; chatPerMin: number; diamondPerMin: number; viewers: number } | null; history: Array<{ ts: number; score: number; chatPerMin: number; diamondPerMin: number; viewers: number }> }> =>
+      ipcRenderer.invoke("tikke:interest:snapshot"),
+    onSample: (cb: (s: { ts: number; score: number; chatPerMin: number; diamondPerMin: number; viewers: number }) => void) => {
+      const h = (_: Electron.IpcRendererEvent, s: { ts: number; score: number; chatPerMin: number; diamondPerMin: number; viewers: number }) => cb(s);
+      ipcRenderer.on("tikke:interest:sample", h);
+      return () => ipcRenderer.removeListener("tikke:interest:sample", h);
+    },
+    onSuggestion: (cb: (s: { type: "drop" | "peak"; score: number; message: string }) => void) => {
+      const h = (_: Electron.IpcRendererEvent, s: { type: "drop" | "peak"; score: number; message: string }) => cb(s);
+      ipcRenderer.on("tikke:interest:suggestion", h);
+      return () => ipcRenderer.removeListener("tikke:interest:suggestion", h);
+    },
+  },
+  exports: {
+    run: (opts: { dataset: "crm" | "events" | "gifts"; format: "csv" | "json" }):
+      Promise<{ ok?: boolean; canceled?: boolean; filePath?: string; count?: number; error?: string }> =>
+      ipcRenderer.invoke("tikke:export:run", opts),
+  },
+  cohost: {
+    test: (): Promise<{ ok: boolean; output?: string; error?: string }> =>
+      ipcRenderer.invoke("tikke:cohost:test"),
+    getLast: (): Promise<{ input: string; output: string; ts: number; error?: string } | null> =>
+      ipcRenderer.invoke("tikke:cohost:getLast"),
+    onSpeak: (callback: (req: { text: string; voiceProvider: string; voiceId: string }) => void) => {
+      const handler = (_: Electron.IpcRendererEvent, req: { text: string; voiceProvider: string; voiceId: string }) => callback(req);
+      ipcRenderer.on("tikke:cohost:speak", handler);
+      return () => ipcRenderer.removeListener("tikke:cohost:speak", handler);
+    },
+  },
+  gallery: {
+    getLast: (): Promise<{ ok: boolean; count: number; gifts: Array<{ giftId: number; name: string; diamond: number; picUrl?: string }>; error?: string; fetchedAt: number } | null> =>
+      ipcRenderer.invoke("tikke:gallery:getLast"),
+    refetch: (): Promise<{ ok: boolean; count: number; gifts: Array<{ giftId: number; name: string; diamond: number; picUrl?: string }>; error?: string; fetchedAt: number }> =>
+      ipcRenderer.invoke("tikke:gallery:refetch"),
+  },
+  crm: {
+    list: (opts?: { orderBy?: "total_diamond" | "visit_count" | "last_seen" | "follower_count"; limit?: number; tier?: "new" | "regular" | "vip" | "legend"; search?: string }):
+      Promise<{ cards?: CrmCard[]; error?: string }> =>
+      ipcRenderer.invoke("tikke:crm:list", opts ?? {}),
+    get: (uniqueId: string): Promise<{ card?: CrmCard | null; error?: string }> =>
+      ipcRenderer.invoke("tikke:crm:get", uniqueId),
+    update: (uniqueId: string, patch: { notes?: string; tags?: string[] }): Promise<{ card?: CrmCard | null; error?: string }> =>
+      ipcRenderer.invoke("tikke:crm:update", uniqueId, patch),
   },
   sound: {
     listFiles: (): Promise<SoundFile[]> =>
@@ -371,6 +439,13 @@ contextBridge.exposeInMainWorld("tikke", {
       ipcRenderer.invoke("tikke:cloudOverlay:setRoomKey", key),
     broadcast: (msg: unknown): Promise<void> =>
       ipcRenderer.invoke("tikke:cloudOverlay:broadcast", msg),
+    getHealth: (): Promise<{ status: "ok" | "degraded" | "down" | "idle"; lastSuccessAt: number; lastFailureAt: number; consecutiveFailures: number }> =>
+      ipcRenderer.invoke("tikke:cloudOverlay:getHealth"),
+    onHealth: (cb: (h: { status: "ok" | "degraded" | "down" | "idle"; lastSuccessAt: number; lastFailureAt: number; consecutiveFailures: number }) => void) => {
+      const handler = (_: Electron.IpcRendererEvent, h: { status: "ok" | "degraded" | "down" | "idle"; lastSuccessAt: number; lastFailureAt: number; consecutiveFailures: number }) => cb(h);
+      ipcRenderer.on("tikke:cloudOverlay:health", handler);
+      return () => ipcRenderer.removeListener("tikke:cloudOverlay:health", handler);
+    },
   },
   stt: {
     recognize: (buffer: ArrayBuffer): Promise<{ text: string; error?: string }> =>
@@ -387,6 +462,26 @@ contextBridge.exposeInMainWorld("tikke", {
       ipcRenderer.invoke("tikke:league:broadcasterHistory", username),
     todayRank: (): Promise<{ ranks?: unknown[]; error?: string }> =>
       ipcRenderer.invoke("tikke:league:todayRank"),
+    fetchRank: (opts: { rankType?: number; roomId?: string; anchorId?: string }):
+      Promise<{ ok?: boolean; rankType?: number; entries?: Array<{ broadcaster_unique_id: string; display_id: string; nickname: string; rank: number; score: number; snapshot_date: string; period_end: number }>; error?: string }> =>
+      ipcRenderer.invoke("tikke:league:fetchRank", opts),
+  },
+  anchor: {
+    getLeagueBadge: (opts: { uniqueId?: string; displayId?: string }):
+      Promise<{
+        ok?: boolean;
+        uniqueId?: string;
+        displayId?: string;
+        nickname?: string;
+        classType?: number | null;
+        leagueTier?: string | null;
+        currentScore?: number | null;
+        currentRank?: number | null;
+        percentile?: number | null;
+        fetchedAt?: number;
+        error?: string;
+      }> =>
+      ipcRenderer.invoke("tikke:anchor:getLeagueBadge", opts),
   },
   tiktokLogin: (): Promise<{ sessionId?: string; error?: string }> =>
     ipcRenderer.invoke("tikke:tiktok:login"),

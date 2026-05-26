@@ -17,6 +17,7 @@ type TikkeGifts = {
   listCachedAssets: () => Promise<CachedGiftAsset[]>;
   downloadMp4: (giftId: number, zipUrl: string, name: string) => Promise<{ ok?: boolean; error?: string }>;
   extractMp4: (giftId: number, zipUrl: string) => Promise<{ base64?: string; error?: string }>;
+  onAssetUpdated?: (cb: (asset: CachedGiftAsset & { isNew: boolean }) => void) => () => void;
 };
 
 export function GiftFx(): React.ReactElement {
@@ -27,6 +28,7 @@ export function GiftFx(): React.ReactElement {
   const [dlError, setDlError] = useState<string | null>(null);
   const [playing, setPlaying] = useState<number | null>(null);
   const [volume, setVolume] = useState(1);
+  const [flashId, setFlashId] = useState<number | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const audioQueueRef = useRef<Array<{ giftId: number; zipUrl: string }>>([]);
   const audioPlayingRef = useRef(false);
@@ -57,6 +59,26 @@ export function GiftFx(): React.ReactElement {
   }
 
   useEffect(() => { void refresh(); }, [refresh]);
+
+  // R1 — 라이브 자산 업데이트 구독: 즉시 그리드에 반영 + 깜빡임
+  useEffect(() => {
+    const tikke = (window as unknown as { tikke?: { gifts?: TikkeGifts } }).tikke;
+    if (!tikke?.gifts?.onAssetUpdated) return;
+    const unsub = tikke.gifts.onAssetUpdated((asset) => {
+      setAssets((prev) => {
+        const idx = prev.findIndex((a) => a.giftId === asset.giftId);
+        if (idx >= 0) {
+          const next = [...prev];
+          next[idx] = { ...next[idx], ...asset };
+          return next;
+        }
+        return [{ ...asset }, ...prev];
+      });
+      setFlashId(asset.giftId);
+      setTimeout(() => setFlashId((c) => (c === asset.giftId ? null : c)), 1500);
+    });
+    return unsub;
+  }, []);
   useEffect(() => {
     const tikke = (window as unknown as { tikke?: { cloudOverlay?: { getRoomKey?: () => Promise<string> } } }).tikke;
     void tikke?.cloudOverlay?.getRoomKey?.().then((k) => setRoom(k ?? ""));
@@ -132,7 +154,7 @@ export function GiftFx(): React.ReactElement {
   const overlayUrl = room ? `${OVERLAY_BASE}?room=${room}` : "";
 
   return (
-    <div style={{ padding: 24, color: "var(--text)" }}>
+    <div style={{ padding: 24, color: "var(--text)", height: "100%", overflowY: "auto" }}>
       <h2 style={{ fontSize: 20, fontWeight: 700, marginBottom: 8 }}>🎁 선물 이펙트 (애니 + 풀스크린)</h2>
       <p style={{ fontSize: 12, color: "var(--text-muted)", marginBottom: 16 }}>
         라이브에서 받은 99+ 다이아 선물의 TikTok 원본 영상을 풀스크린으로 재생. AmazingFeature 3D AR 포맷은 자동 제외.
@@ -194,6 +216,7 @@ export function GiftFx(): React.ReactElement {
             ⚠ {dlError}
           </div>
         )}
+        <style>{`@keyframes giftFlash{0%{box-shadow:0 0 0 0 rgba(0,242,234,0.8),0 0 20px rgba(0,242,234,0.5)}100%{box-shadow:0 0 0 8px rgba(0,242,234,0),0 0 0 rgba(0,242,234,0)}}`}</style>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(160px, 1fr))", gap: 8 }}>
           {sorted.map((g) => (
             <div
@@ -201,7 +224,7 @@ export function GiftFx(): React.ReactElement {
               style={{
                 padding: 10,
                 background: g.videoUrl ? "var(--surface)" : "var(--surface-2)",
-                border: `1px solid ${picked === g.giftId ? "#FF0050" : "var(--border)"}`,
+                border: `1px solid ${picked === g.giftId ? "#FF0050" : flashId === g.giftId ? "#00F2EA" : "var(--border)"}`,
                 borderRadius: 6,
                 display: "flex",
                 flexDirection: "column",
@@ -209,6 +232,7 @@ export function GiftFx(): React.ReactElement {
                 gap: 6,
                 textAlign: "center",
                 opacity: g.videoUrl ? 1 : 0.5,
+                animation: flashId === g.giftId ? "giftFlash 1.5s ease-out" : undefined,
               }}
             >
               <button

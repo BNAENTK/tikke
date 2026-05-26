@@ -1,4 +1,4 @@
-import { app, BrowserWindow, shell, protocol, net } from "electron";
+import { app, BrowserWindow, shell, protocol, net, Notification } from "electron";
 import { join, resolve } from "path";
 import { readFileSync } from "fs";
 import { registerIpcHandlers } from "./ipc";
@@ -22,6 +22,11 @@ import { initTelegram } from "../services/telegram";
 import { initMinecraft } from "../services/minecraft";
 import { initGtaBridge } from "../services/gta-bridge";
 import { topDonorService } from "../services/top-donor-service";
+import { recordVisit as crmRecordVisit, recordGift as crmRecordGift, getCard as crmGetCard, resetSession as crmResetSession, updateProfile as crmUpdateProfile } from "../services/crm-collector";
+import { fetchUserProfile } from "../services/user-info-fetcher";
+import { startCohost, greetViewerAuto } from "../services/cohost-ai";
+import { interestScoreService, startInterestScore } from "../services/interest-score";
+import { startRoomObserver } from "../services/room-observer";
 import type { TikkeEvent } from "@tikke/shared";
 import type { Session } from "../services/supabase";
 
@@ -182,6 +187,169 @@ function setupEventPipeline(): void {
   tikLiveService.onGiftImages((map) => {
     tikLiveService.updateGiftImageCache(map);
     mainWindow?.webContents.send("tikke:live:giftImages", map);
+  });
+
+  // 9b. R1 — 선물 자산 캡처/갱신 시 렌더러 모든 윈도우에 push
+  // 9c. G7 — 미발견 선물(isNew) 도착 시 추가 알림 이벤트 + Electron Notification
+  tikLiveService.onGiftAssetUpdated((asset) => {
+    for (const w of BrowserWindow.getAllWindows()) {
+      if (!w.isDestroyed()) w.webContents.send("tikke:gifts:assetUpdated", asset);
+    }
+    if (asset.isNew) {
+      for (const w of BrowserWindow.getAllWindows()) {
+        if (!w.isDestroyed()) w.webContents.send("tikke:gifts:newGiftDiscovered", asset);
+      }
+      try {
+        if (Notification.isSupported()) {
+          new Notification({
+            title: "🆕 신규 선물 발견",
+            body: `${asset.name} · ${asset.diamond}💎 — 카탈로그에 자동 추가됨`,
+            silent: false,
+          }).show();
+        }
+      } catch {}
+    }
+  });
+
+  // 10. CRM 누적 — member 이벤트 → recordVisit + red-carpet broadcast + 프로필 페치
+  eventBus.subscribe("member", (event) => {
+    const u = event.user;
+    if (!u?.uniqueId) return;
+    void (async () => {
+      try {
+        await crmRecordVisit(u.uniqueId!, {
+          userId: u.userId,
+          nickname: u.nickname,
+          profilePicUrl: u.profilePictureUrl,
+        });
+        let card = await crmGetCard(u.uniqueId!);
+        if (!card) return;
+        // 신규(new tier)는 broadcast 안 함 — 기존 welcome-banner가 처리. red-carpet은 단골 이상만
+        if (card.tier === "new") return;
+
+        // 24h 안 페치 안 했으면 프로필 백그라운드 페치 → 결과 받으면 카드 재로드 후 broadcast
+        const needsProfileFetch = !card.last_profile_fetch
+          || (Date.now() - new Date(card.last_profile_fetch).getTime() > 24 * 60 * 60 * 1000);
+
+        if (needsProfileFetch) {
+          try {
+            const profile = await fetchUserProfile(u.uniqueId!);
+            if (profile) {
+              const updated = await crmUpdateProfile(u.uniqueId!, {
+                secUid: profile.secUid,
+                followerCount: profile.followerCount,
+                followingCount: profile.followingCount,
+                isVerified: profile.isVerified,
+                signature: profile.signature,
+                region: profile.region,
+                nickname: profile.nickname,
+                avatarUrl: profile.avatarUrl,
+              });
+              if (updated) card = updated;
+            }
+          } catch (err) {
+            console.warn("[crm] profile fetch error:", err);
+          }
+        }
+
+        const msg = {
+          type: "red-carpet" as const,
+          payload: {
+            uniqueId: card.unique_id,
+            nickname: card.nickname ?? u.nickname ?? "시청자",
+            profilePicUrl: card.profile_pic_url ?? u.profilePictureUrl ?? "",
+            tier: card.tier,
+            totalDiamond: card.total_diamond,
+            visitCount: card.visit_count,
+            giftCount: card.gift_count,
+            tags: card.tags ?? [],
+            notes: card.notes ?? "",
+            lastSeen: card.last_seen,
+            firstSeen: card.first_seen,
+            isVerified: !!card.is_verified,
+            followerCount: card.follower_count ?? 0,
+            followingCount: card.following_count ?? 0,
+            signature: card.signature ?? "",
+            region: card.region ?? "",
+          },
+        };
+        overlayServer.broadcast(msg as unknown as import("../services/overlay-server").OverlayMessage);
+        void cloudOverlayService.broadcastMessage(msg as unknown as import("../services/overlay-server").OverlayMessage);
+
+        // N5 — AI 자동 인사 (단골 입장 시 맞춤 환영 TTS)
+        void greetViewerAuto({
+          uniqueId: card.unique_id,
+          nickname: card.nickname,
+          tier: card.tier,
+          totalDiamond: card.total_diamond,
+          visitCount: card.visit_count,
+          giftCount: card.gift_count,
+          tags: card.tags,
+          notes: card.notes,
+          followerCount: card.follower_count,
+          isVerified: card.is_verified,
+          region: card.region,
+          lastSeen: card.last_seen,
+        });
+      } catch (err) {
+        console.error("[crm] member handler error:", err);
+      }
+    })();
+  });
+
+  // 11. CRM 누적 — gift 이벤트 → recordGift (누적 다이아만, broadcast X)
+  eventBus.subscribe("gift", (event) => {
+    const ev = event as unknown as Record<string, unknown>;
+    const u = event.user;
+    if (!u?.uniqueId) return;
+    const diamond = Number(ev["diamondCount"] ?? 0) * Number(ev["repeatCount"] ?? 1);
+    if (diamond <= 0) return;
+    void crmRecordGift(u.uniqueId, diamond, {
+      userId: u.userId,
+      nickname: u.nickname,
+      profilePicUrl: u.profilePictureUrl,
+    });
+  });
+
+  // 12. 연결 종료 시 CRM 세션 캐시 리셋
+  tikLiveService.onStatus((status) => {
+    if (status === "disconnected" || status === "error" || status === "idle") {
+      crmResetSession();
+    }
+  });
+
+  // 13. 가상 코호스트 AI (N15) — chat 이벤트 구독 + interval 타이머
+  startCohost();
+
+  // 14. D1 — cloudOverlay 상태 변경 시 렌더러 전체 브로드캐스트
+  cloudOverlayService.onHealthChange((h) => {
+    for (const w of BrowserWindow.getAllWindows()) {
+      if (!w.isDestroyed()) w.webContents.send("tikke:cloudOverlay:health", h);
+    }
+  });
+
+  // 16. P2 — 다중 룸 관찰
+  startRoomObserver();
+
+  // 15. N1 — 라이브 흥미도 점수
+  startInterestScore();
+  interestScoreService.onSample((s) => {
+    for (const w of BrowserWindow.getAllWindows()) {
+      if (!w.isDestroyed()) w.webContents.send("tikke:interest:sample", s);
+    }
+  });
+  interestScoreService.onSuggestion((s) => {
+    for (const w of BrowserWindow.getAllWindows()) {
+      if (!w.isDestroyed()) w.webContents.send("tikke:interest:suggestion", s);
+    }
+    try {
+      if (Notification.isSupported()) {
+        new Notification({
+          title: s.type === "drop" ? "📉 흥미도 하락" : "📈 흥미도 피크",
+          body: s.message + ` (${s.score}점)`,
+        }).show();
+      }
+    } catch {}
   });
 }
 

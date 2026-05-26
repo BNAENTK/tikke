@@ -83,6 +83,68 @@ function NumberInput({ value, onChange, min, max, step = 1 }: {
 }
 
 
+function DataExportSection(): React.ReactElement {
+  const [busy, setBusy] = useState<string | null>(null);
+  const [status, setStatus] = useState<{ ok?: boolean; canceled?: boolean; filePath?: string; count?: number; error?: string } | null>(null);
+  const tikke = (window as unknown as { tikke?: { exports?: { run: (o: { dataset: "crm" | "events" | "gifts"; format: "csv" | "json" }) => Promise<{ ok?: boolean; canceled?: boolean; filePath?: string; count?: number; error?: string }> } } }).tikke;
+
+  async function run(dataset: "crm" | "events" | "gifts", format: "csv" | "json"): Promise<void> {
+    if (!tikke?.exports) { setStatus({ error: "exports API 없음 — 앱 재시작 필요" }); return; }
+    const key = `${dataset}-${format}`;
+    setBusy(key);
+    setStatus(null);
+    try {
+      const r = await tikke.exports.run({ dataset, format });
+      setStatus(r);
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  const btn: React.CSSProperties = {
+    padding: "7px 14px", fontSize: 12, fontWeight: 700, borderRadius: 6,
+    background: "var(--surface-2)", border: "1px solid var(--border)", color: "var(--text)", cursor: "pointer",
+  };
+
+  const datasets = [
+    { v: "crm" as const, label: "👥 시청자 CRM", desc: "단골 누적 카드 (닉네임/다이아/방문/태그/메모/프로필)" },
+    { v: "gifts" as const, label: "🎁 캡처된 선물", desc: "라이브에서 수집된 99다이아+ 선물 자산 (이름/다이아/URL)" },
+    { v: "events" as const, label: "📋 이벤트 로그", desc: "로컬 SQLite 이벤트 로그 (최근 50000개)" },
+  ];
+
+  return (
+    <section style={{ marginBottom: 28 }}>
+      <h2 style={{ fontSize: 13, fontWeight: 700, color: "var(--text-muted)", marginBottom: 4, textTransform: "uppercase", letterSpacing: 0.5 }}>
+        데이터 익스포트
+      </h2>
+      <p style={{ fontSize: 12, color: "var(--text-muted)", marginBottom: 8 }}>
+        Excel 분석/세금 신고/광고주 보고서용. CSV는 UTF-8 BOM 포함 (Excel 한글 자동 인식).
+      </p>
+      <div style={{ background: "var(--surface)", border: "1px solid var(--border)", borderRadius: 10, padding: "16px 20px", display: "flex", flexDirection: "column", gap: 10 }}>
+        {datasets.map((d) => (
+          <div key={d.v} style={{ display: "flex", alignItems: "center", gap: 12 }}>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ fontSize: 13, fontWeight: 700 }}>{d.label}</div>
+              <div style={{ fontSize: 11, color: "var(--text-muted)" }}>{d.desc}</div>
+            </div>
+            <button onClick={() => void run(d.v, "csv")} disabled={busy === `${d.v}-csv`} style={btn}>
+              {busy === `${d.v}-csv` ? "..." : "CSV"}
+            </button>
+            <button onClick={() => void run(d.v, "json")} disabled={busy === `${d.v}-json`} style={btn}>
+              {busy === `${d.v}-json` ? "..." : "JSON"}
+            </button>
+          </div>
+        ))}
+        {status && (
+          <div style={{ fontSize: 12, fontWeight: 600, color: status.ok ? "#4ade80" : status.canceled ? "var(--text-muted)" : "var(--secondary)", marginTop: 4 }}>
+            {status.ok ? `✓ ${status.count}개 저장: ${status.filePath}` : status.canceled ? "취소됨" : `✗ ${status.error}`}
+          </div>
+        )}
+      </div>
+    </section>
+  );
+}
+
 export function AppSettings(): React.ReactElement {
   const [settings, setSettings] = useState<AppSettings | null>(null);
   const [saved, setSaved] = useState(false);
@@ -207,6 +269,9 @@ export function AppSettings(): React.ReactElement {
           </div>
         </div>
       </section>
+
+      {/* A5: 데이터 익스포트 */}
+      <DataExportSection />
 
       {/* Cloud Sync */}
       <section style={{ marginBottom: 28 }}>

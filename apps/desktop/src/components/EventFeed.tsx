@@ -1,4 +1,5 @@
-import React, { useEffect, useRef } from "react";
+// 라이브 이벤트 피드 — 자체 가상화 (windowing). 10000+ 이벤트도 부드럽게.
+import React, { useEffect, useRef, useState, useMemo } from "react";
 import { useEventStore } from "../stores/eventStore";
 import type { TikkeEvent, ChatEvent, GiftEvent, LikeEvent } from "@tikke/shared";
 
@@ -51,16 +52,54 @@ function formatTime(ts: number): string {
   return `${hh}:${mm}:${ss}`;
 }
 
+const ROW_HEIGHT = 50; // 가상화 — 고정 row height 추정
+const OVERSCAN = 6;
+
 export function EventFeed(): React.ReactElement {
   const events = useEventStore((s) => s.events);
   const clearEvents = useEventStore((s) => s.clearEvents);
   const scrollRef = useRef<HTMLDivElement>(null);
-  const lastId = events.length > 0 ? events[events.length - 1].id : null;
+  const [scrollTop, setScrollTop] = useState(0);
+  const [clientHeight, setClientHeight] = useState(600);
+  const [followTail, setFollowTail] = useState(true);
 
+  // roomUser 필터된 가시 리스트
+  const filtered = useMemo(() => events.filter((e) => e.type !== "roomUser"), [events]);
+  const lastId = filtered.length > 0 ? filtered[filtered.length - 1].id : null;
+
+  // 자동 스크롤 (tail follow 모드일 때만)
   useEffect(() => {
+    if (!followTail) return;
     const el = scrollRef.current;
     if (el) el.scrollTop = el.scrollHeight;
-  }, [lastId]);
+  }, [lastId, followTail]);
+
+  // 컨테이너 크기 측정
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => setClientHeight(el.clientHeight));
+    ro.observe(el);
+    setClientHeight(el.clientHeight);
+    return () => ro.disconnect();
+  }, []);
+
+  function onScroll(e: React.UIEvent<HTMLDivElement>): void {
+    const el = e.currentTarget;
+    setScrollTop(el.scrollTop);
+    // 사용자가 위로 스크롤하면 follow tail OFF, 끝까지 내리면 ON
+    const distFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
+    setFollowTail(distFromBottom < 60);
+  }
+
+  // 가상화 — visible 범위 계산
+  const total = filtered.length;
+  const startIdx = Math.max(0, Math.floor(scrollTop / ROW_HEIGHT) - OVERSCAN);
+  const visibleCount = Math.ceil(clientHeight / ROW_HEIGHT) + OVERSCAN * 2;
+  const endIdx = Math.min(total, startIdx + visibleCount);
+  const visibleEvents = filtered.slice(startIdx, endIdx);
+  const spacerTop = startIdx * ROW_HEIGHT;
+  const spacerBottom = (total - endIdx) * ROW_HEIGHT;
 
   return (
     <div
@@ -114,6 +153,21 @@ export function EventFeed(): React.ReactElement {
               {events.length}
             </span>
           )}
+          {!followTail && events.length > 0 && (
+            <button
+              onClick={() => {
+                const el = scrollRef.current;
+                if (el) el.scrollTop = el.scrollHeight;
+                setFollowTail(true);
+              }}
+              style={{
+                fontSize: 9, fontWeight: 700, padding: "2px 6px", borderRadius: 4,
+                background: "rgba(0,242,234,0.15)", border: "1px solid rgba(0,242,234,0.4)",
+                color: "var(--primary)", cursor: "pointer",
+              }}
+              title="최신으로 스크롤"
+            >↓ 최신</button>
+          )}
         </div>
         {events.length > 0 && (
           <button
@@ -136,9 +190,9 @@ export function EventFeed(): React.ReactElement {
         )}
       </div>
 
-      {/* Feed */}
-      <div ref={scrollRef} style={{ flex: 1, overflowY: "auto", padding: "6px 0" }}>
-        {events.length === 0 ? (
+      {/* Feed — 자체 가상화 */}
+      <div ref={scrollRef} onScroll={onScroll} style={{ flex: 1, overflowY: "auto", padding: "6px 0" }}>
+        {filtered.length === 0 ? (
           <div
             style={{
               display: "flex",
@@ -154,9 +208,17 @@ export function EventFeed(): React.ReactElement {
             <span style={{ fontSize: 12 }}>이벤트 대기 중...</span>
           </div>
         ) : (
-          events.filter((e) => e.type !== "roomUser").map((event, idx, arr) => (
-            <EventRow key={event.id} event={event} isNew={idx === arr.length - 1} />
-          ))
+          <>
+            <div style={{ height: spacerTop }} />
+            {visibleEvents.map((event, i) => (
+              <EventRow
+                key={event.id}
+                event={event}
+                isNew={startIdx + i === total - 1}
+              />
+            ))}
+            <div style={{ height: spacerBottom }} />
+          </>
         )}
       </div>
     </div>
@@ -175,12 +237,15 @@ function EventRow({ event, isNew }: EventRowProps): React.ReactElement {
     <div
       className={isNew ? "anim-slide-in" : undefined}
       style={{
+        height: ROW_HEIGHT,
         padding: "5px 12px",
         display: "grid",
         gridTemplateColumns: "auto 1fr",
         gap: "0 8px",
         alignItems: "start",
         borderBottom: "1px solid rgba(255,255,255,0.03)",
+        boxSizing: "border-box",
+        overflow: "hidden",
       }}
     >
       {/* Badge */}
@@ -202,15 +267,18 @@ function EventRow({ event, isNew }: EventRowProps): React.ReactElement {
       </span>
 
       {/* Body + time */}
-      <div>
+      <div style={{ overflow: "hidden" }}>
         <span
           style={{
             fontSize: 12,
             color: "var(--text)",
-            wordBreak: "break-word",
-            lineHeight: 1.45,
+            lineHeight: 1.4,
             display: "block",
+            overflow: "hidden",
+            textOverflow: "ellipsis",
+            whiteSpace: "nowrap",
           }}
+          title={eventBody(event)}
         >
           {eventBody(event)}
         </span>

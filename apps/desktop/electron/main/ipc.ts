@@ -8,6 +8,9 @@ import JSZip from "jszip";
 import { checkForUpdates, downloadUpdate, installUpdate } from "../services/updater";
 import * as tikketonic from "../services/tikketonic-service";
 import { sendTelegramMessage } from "../services/telegram";
+import { listCards as crmListCards, getCard as crmGetCard, updateCard as crmUpdateCard, type CrmTier } from "../services/crm-collector";
+import { testRespond as cohostTestRespond, getLastResponse as cohostGetLast } from "../services/cohost-ai";
+import { interestScoreService } from "../services/interest-score";
 import { rconSendCommand } from "../services/minecraft";
 import { gtaPost } from "../services/gta-bridge";
 import { pushSettingsToCloud, pullSettingsFromCloud } from "../services/cloud-sync";
@@ -381,6 +384,16 @@ export function registerIpcHandlers(
   }));
 
   ipcMain.handle("tikke:gifts:listCachedAssets", () => tikLiveService.listCachedGiftAssets());
+
+  ipcMain.handle("tikke:gallery:getLast", () => tikLiveService.getLastGalleryResult());
+
+  ipcMain.handle("tikke:gallery:refetch", async () => {
+    const info = tikLiveService.getLastRoomInfo();
+    if (!info?.roomId || !info?.anchorId) return { ok: false, error: "라이브 미연결" };
+    const sessionId = String(getSetting("tiktokSessionId") ?? "");
+    const result = await tikLiveService.fetchAndApplyGiftGallery(sessionId, info.roomId, info.anchorId);
+    return result;
+  });
 
   ipcMain.handle("tikke:gifts:downloadMp4", async (_e: IpcMainInvokeEvent, giftId: unknown, zipUrl: unknown, name: unknown) => {
     if (typeof zipUrl !== "string" || typeof name !== "string") return { error: "invalid args" };
@@ -1086,6 +1099,7 @@ export function registerIpcHandlers(
 
   // ── Cloud Overlay ─────────────────────────────────────────────────────────
   ipcMain.handle("tikke:cloudOverlay:getUrls", () => cloudOverlayService.getUrls());
+  ipcMain.handle("tikke:cloudOverlay:getHealth", () => cloudOverlayService.getHealth());
   ipcMain.handle("tikke:cloudOverlay:getRoomKey", () => cloudOverlayService.getRoomKey());
   ipcMain.handle("tikke:cloudOverlay:setRoomKey", (_e, key: unknown) => {
     if (typeof key === "string" && /^[a-z0-9]{8,16}$/.test(key)) cloudOverlayService.setRoomKey(key);
@@ -1223,6 +1237,110 @@ export function registerIpcHandlers(
     }
   });
 
+
+  // L3 — rank_type 다양화: 임의 rank_type으로 fetchRank 호출
+  // 0=Hourly, 1=Weekly, 2=HourlyStar, 4=WeeklyRising, 5=WeeklyRookie,
+  // 8=Daily, 9=FirstGift, 10=Game, 12=HallOfFame, 13=RankLeague
+  ipcMain.handle("tikke:league:fetchRank", async (_e: IpcMainInvokeEvent, opts: unknown) => {
+    const o = (opts ?? {}) as { rankType?: number; roomId?: string; anchorId?: string };
+    const info = tikLiveService.getLastRoomInfo();
+    const roomId = o.roomId ?? info?.roomId;
+    const anchorId = o.anchorId ?? info?.anchorId;
+    if (!roomId || !anchorId) return { error: "라이브 미연결 (roomId/anchorId 필요)" };
+    const rankType = typeof o.rankType === "number" ? o.rankType : 8;
+    const sessionId = String(getSetting("tiktokSessionId") ?? "");
+    try {
+      const { fetchRankViaBrowser } = await import("../services/rank-browser");
+      const entries = await fetchRankViaBrowser(sessionId, roomId, anchorId, rankType);
+      return { ok: true, rankType, entries };
+    } catch (err) {
+      return { error: err instanceof Error ? err.message : String(err) };
+    }
+  });
+
+  // AP7 — 연결된 앵커 리그 배지 (class_type + tier + 현재 점수 + 백분위)
+  ipcMain.handle("tikke:anchor:getLeagueBadge", async (_e: IpcMainInvokeEvent, opts: unknown) => {
+    const o = (opts ?? {}) as { uniqueId?: string; displayId?: string };
+    const uid = (o.uniqueId ?? "").trim();
+    const did = (o.displayId ?? "").trim();
+    if (!uid && !did) return { error: "uniqueId 또는 displayId 필요" };
+
+    const sbUrl = "https://ihdubmvdpggiecnmhpsu.supabase.co";
+    const sbKey = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImloZHVibXZkcGdnaWVjbm1ocHN1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzcyOTcyNjUsImV4cCI6MjA5Mjg3MzI2NX0._ub-ddK3VMOgDGIfFZxhi4KFwikFWzImvWXNI3J_wcc";
+    const headers = { apikey: sbKey, Authorization: `Bearer ${sbKey}` };
+
+    try {
+      // 1) user_league_data — class_type / league_tier_id / score (가장 최근값)
+      const leagueRows = await Promise.any([
+        uid ? browserFetch(`${sbUrl}/rest/v1/user_league_data?unique_id=eq.${encodeURIComponent(uid)}&order=updated_at.desc&limit=1`, { headers }).then((r) => r.ok ? r.json() : []) : Promise.resolve([]),
+        did ? browserFetch(`${sbUrl}/rest/v1/user_league_data?unique_id=eq.${encodeURIComponent(did)}&order=updated_at.desc&limit=1`, { headers }).then((r) => r.ok ? r.json() : []) : Promise.resolve([]),
+      ]).catch(() => []) as { class_type?: number; league_tier_id?: string; score?: number; nickname?: string }[];
+
+      const lr = leagueRows[0] ?? null;
+      const classType = lr?.class_type ?? null;
+
+      // 2) broadcaster_rank_snapshots — 오늘 순위 + 점수
+      const today = new Date().toISOString().slice(0, 10);
+      let rankRow: { rank?: number; score?: number; nickname?: string; display_id?: string } | null = null;
+      const rankFilter = uid && /^\d+$/.test(uid)
+        ? `broadcaster_unique_id=eq.${encodeURIComponent(uid)}`
+        : did
+          ? `display_id=eq.${encodeURIComponent(did)}`
+          : null;
+      if (rankFilter) {
+        const r = await browserFetch(`${sbUrl}/rest/v1/broadcaster_rank_snapshots?${rankFilter}&snapshot_date=eq.${today}&order=created_at.desc&limit=1`, { headers });
+        if (r.ok) {
+          const arr = (await r.json()) as Array<{ rank?: number; score?: number; nickname?: string; display_id?: string }>;
+          rankRow = arr[0] ?? null;
+        }
+      }
+
+      // 3) league_cutoffs — class_type 매치되는 오늘 cutoff 가져와서 백분위 계산
+      let percentile: number | null = null;
+      let leagueTier: string | null = lr?.league_tier_id ?? null;
+      if (classType != null && rankRow?.score != null) {
+        const cr = await browserFetch(`${sbUrl}/rest/v1/league_cutoffs?class_type=eq.${classType}&league_date=eq.${today}&order=created_at.desc&limit=200`, { headers });
+        if (cr.ok) {
+          type CRow = { percentile: number; cutoff_score: number; league_tier_id: string; created_at: string };
+          const cutoffs = (await cr.json()) as CRow[];
+          // class_type + percentile 조합별 최신 1개
+          const seen = new Set<string>();
+          const latest: CRow[] = [];
+          for (const r of cutoffs) {
+            const k = String(r.percentile);
+            if (seen.has(k)) continue;
+            seen.add(k);
+            latest.push(r);
+          }
+          // 점수가 어떤 percentile 컷오프 이상인지 가장 좋은(작은 percentile) 컷 찾기
+          const score = Number(rankRow.score);
+          const ranked = latest.sort((a, b) => a.percentile - b.percentile);
+          for (const c of ranked) {
+            if (score >= c.cutoff_score) {
+              percentile = c.percentile;
+              if (!leagueTier && c.league_tier_id) leagueTier = c.league_tier_id;
+              break;
+            }
+          }
+        }
+      }
+
+      return {
+        ok: true,
+        uniqueId: uid,
+        displayId: did || rankRow?.display_id || "",
+        nickname: rankRow?.nickname ?? lr?.nickname ?? "",
+        classType,
+        leagueTier,
+        currentScore: rankRow?.score ?? lr?.score ?? null,
+        currentRank: rankRow?.rank ?? null,
+        percentile,
+        fetchedAt: Date.now(),
+      };
+    } catch (err) {
+      return { error: err instanceof Error ? err.message : String(err) };
+    }
+  });
 
   // ── 방송 기록 — Tikke 자체 Supabase 조회 (live_sessions + broadcaster_rank_snapshots) ──
   ipcMain.handle("tikke:league:broadcasterHistory", async (_e: IpcMainInvokeEvent, username: unknown) => {
@@ -1497,6 +1615,144 @@ export function registerIpcHandlers(
   ipcMain.handle("tikke:topDonor:getLeaderboard", (_e: IpcMainInvokeEvent, limit: unknown) => {
     const n = typeof limit === "number" && limit > 0 ? Math.floor(limit) : 10;
     return { leaderboard: topDonorService.getLeaderboard(n) };
+  });
+
+  // ── A5: CSV/JSON 익스포트 ────────────────────────────────────────────────
+  function toCSV(rows: Array<Record<string, unknown>>): string {
+    if (rows.length === 0) return "";
+    const keys = Array.from(new Set(rows.flatMap((r) => Object.keys(r))));
+    const esc = (v: unknown): string => {
+      if (v == null) return "";
+      const s = typeof v === "object" ? JSON.stringify(v) : String(v);
+      if (s.includes(",") || s.includes("\"") || s.includes("\n")) return `"${s.replace(/"/g, '""')}"`;
+      return s;
+    };
+    const header = keys.join(",");
+    const body = rows.map((r) => keys.map((k) => esc(r[k])).join(",")).join("\n");
+    return header + "\n" + body;
+  }
+
+  ipcMain.handle("tikke:export:run", async (_e: IpcMainInvokeEvent, opts: unknown) => {
+    const o = (opts ?? {}) as { dataset?: "crm" | "events" | "gifts"; format?: "csv" | "json" };
+    const dataset = o.dataset ?? "crm";
+    const format = o.format ?? "csv";
+    const sbUrl = "https://ihdubmvdpggiecnmhpsu.supabase.co";
+    const sbKey = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImloZHVibXZkcGdnaWVjbm1ocHN1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzcyOTcyNjUsImV4cCI6MjA5Mjg3MzI2NX0._ub-ddK3VMOgDGIfFZxhi4KFwikFWzImvWXNI3J_wcc";
+    const headers = { apikey: sbKey, Authorization: `Bearer ${sbKey}` };
+
+    try {
+      let rows: Array<Record<string, unknown>> = [];
+      if (dataset === "crm") {
+        const res = await net.fetch(`${sbUrl}/rest/v1/viewer_crm?order=total_diamond.desc&limit=10000`, { headers });
+        if (!res.ok) return { error: `HTTP ${res.status}` };
+        rows = (await res.json()) as Array<Record<string, unknown>>;
+      } else if (dataset === "events") {
+        // 로컬 SQLite 이벤트 로그
+        const db = (await import("../services/db")).getDb();
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const all = (db as any).db?.prepare?.("SELECT id, type, payload, created_at FROM events ORDER BY created_at DESC LIMIT 50000").all?.() as Array<{ id: string; type: string; payload: string; created_at: string }> | undefined;
+        rows = (all ?? []).map((r) => ({
+          id: r.id, type: r.type, created_at: r.created_at,
+          ...(() => { try { return JSON.parse(r.payload); } catch { return { payload: r.payload }; } })(),
+        }));
+      } else if (dataset === "gifts") {
+        const cached = tikLiveService.listCachedGiftAssets();
+        rows = cached.map((g) => ({ ...g }));
+      }
+
+      if (rows.length === 0) return { error: "데이터 없음" };
+
+      const today = new Date().toISOString().slice(0, 10);
+      const defaultName = `tikke-${dataset}-${today}.${format}`;
+      const { filePath, canceled } = await dialog.showSaveDialog({
+        title: `${dataset} ${format.toUpperCase()} 익스포트`,
+        defaultPath: defaultName,
+        filters: format === "csv"
+          ? [{ name: "CSV", extensions: ["csv"] }]
+          : [{ name: "JSON", extensions: ["json"] }],
+      });
+      if (canceled || !filePath) return { canceled: true };
+
+      const content = format === "csv" ? toCSV(rows) : JSON.stringify(rows, null, 2);
+      writeFileSync(filePath, format === "csv" ? "﻿" + content : content, "utf-8");
+      return { ok: true, filePath, count: rows.length };
+    } catch (err) {
+      return { error: err instanceof Error ? err.message : String(err) };
+    }
+  });
+
+  // ── 가상 코호스트 AI (N15) ──────────────────────────────────────────────────
+  ipcMain.handle("tikke:cohost:test", async () => {
+    return await cohostTestRespond();
+  });
+  ipcMain.handle("tikke:cohost:getLast", () => cohostGetLast());
+
+  // N1 — 흥미도 점수 스냅샷
+  ipcMain.handle("tikke:interest:snapshot", () => interestScoreService.getSnapshot());
+
+  // P2 — 다중 룸 관찰
+  ipcMain.handle("tikke:rooms:list", async () => {
+    const { listWatched, getSnapshots } = await import("../services/room-observer");
+    return { rooms: listWatched(), snapshots: getSnapshots() };
+  });
+  ipcMain.handle("tikke:rooms:add", async (_e: IpcMainInvokeEvent, uniqueId: unknown, nickname: unknown) => {
+    if (typeof uniqueId !== "string") return { error: "invalid uniqueId" };
+    const { addRoom } = await import("../services/room-observer");
+    const list = addRoom(uniqueId, typeof nickname === "string" ? nickname : undefined);
+    return { rooms: list };
+  });
+  ipcMain.handle("tikke:rooms:remove", async (_e: IpcMainInvokeEvent, uniqueId: unknown) => {
+    if (typeof uniqueId !== "string") return { error: "invalid uniqueId" };
+    const { removeRoom } = await import("../services/room-observer");
+    const list = removeRoom(uniqueId);
+    return { rooms: list };
+  });
+  ipcMain.handle("tikke:rooms:refetch", async () => {
+    const { refetchAll, getSnapshots, listWatched } = await import("../services/room-observer");
+    await refetchAll();
+    return { rooms: listWatched(), snapshots: getSnapshots() };
+  });
+
+  // ── 시청자 CRM ─────────────────────────────────────────────────────────────
+  ipcMain.handle("tikke:crm:list", async (_e: IpcMainInvokeEvent, opts: unknown) => {
+    const o = (opts ?? {}) as { orderBy?: string; limit?: number; tier?: string; search?: string };
+    const validOrder = new Set(["total_diamond", "visit_count", "last_seen", "follower_count"]);
+    const validTier: Set<CrmTier> = new Set(["new", "regular", "vip", "legend"]);
+    try {
+      const cards = await crmListCards({
+        orderBy: validOrder.has(o.orderBy ?? "") ? (o.orderBy as "total_diamond" | "visit_count" | "last_seen" | "follower_count") : "total_diamond",
+        limit: typeof o.limit === "number" && o.limit > 0 ? Math.min(1000, Math.floor(o.limit)) : 200,
+        tier: validTier.has(o.tier as CrmTier) ? (o.tier as CrmTier) : undefined,
+        search: typeof o.search === "string" && o.search.trim() ? o.search.trim() : undefined,
+      });
+      return { cards };
+    } catch (err) {
+      return { error: err instanceof Error ? err.message : String(err) };
+    }
+  });
+
+  ipcMain.handle("tikke:crm:get", async (_e: IpcMainInvokeEvent, uniqueId: unknown) => {
+    if (typeof uniqueId !== "string" || !uniqueId) return { error: "invalid uniqueId" };
+    try {
+      const card = await crmGetCard(uniqueId);
+      return { card };
+    } catch (err) {
+      return { error: err instanceof Error ? err.message : String(err) };
+    }
+  });
+
+  ipcMain.handle("tikke:crm:update", async (_e: IpcMainInvokeEvent, uniqueId: unknown, patch: unknown) => {
+    if (typeof uniqueId !== "string" || !uniqueId) return { error: "invalid uniqueId" };
+    const p = (patch ?? {}) as { notes?: unknown; tags?: unknown };
+    const clean: { notes?: string; tags?: string[] } = {};
+    if (typeof p.notes === "string") clean.notes = p.notes;
+    if (Array.isArray(p.tags)) clean.tags = p.tags.filter((t) => typeof t === "string").slice(0, 10) as string[];
+    try {
+      const card = await crmUpdateCard(uniqueId, clean);
+      return { card };
+    } catch (err) {
+      return { error: err instanceof Error ? err.message : String(err) };
+    }
   });
 
 }

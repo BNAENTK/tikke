@@ -15,10 +15,13 @@ interface RankEntry {
 const STUDIO_DEVICE_ID = "7554000689589044756";
 const STUDIO_INSTALL_ID = "7554001404097169173";
 
-function buildRankRequest(roomId: string, anchorId: string) {
+// rank_type:
+//   0=Hourly, 1=Weekly, 2=HourlyStar, 4=WeeklyRising, 5=WeeklyRookie,
+//   8=Daily (기본), 9=FirstGift, 10=Game, 12=HallOfFame, 13=RankLeague
+function buildRankRequest(roomId: string, anchorId: string, rankType: number = 8) {
   const body = new URLSearchParams({
     room_id: roomId,
-    rank_type: "8",
+    rank_type: String(rankType),
     anchor_id: anchorId,
     gap_interval: "0",
   }).toString();
@@ -102,6 +105,7 @@ export async function fetchRankViaSession(
   sessionId: string,
   roomId: string,
   anchorId: string,
+  rankType: number = 8,
 ): Promise<RankEntry[]> {
   const ses = session.fromPartition("persist:tiktok-rank");
 
@@ -118,7 +122,7 @@ export async function fetchRankViaSession(
     ses.cookies.set({ url: "https://webcast22-normal-c-alisg.tiktokv.com", domain: ".tiktokv.com", name: c.name, value: c.value, httpOnly: true, secure: true })
   ));
 
-  const { url, body, ssStub, khronos } = buildRankRequest(roomId, anchorId);
+  const { url, body, ssStub, khronos } = buildRankRequest(roomId, anchorId, rankType);
 
   const res = await ses.fetch(url, {
     method: "POST",
@@ -157,10 +161,11 @@ export async function fetchRankViaBrowser(
   sessionId: string,
   roomId: string,
   anchorId: string,
+  rankType: number = 8,
 ): Promise<RankEntry[]> {
   // session.fetch 먼저 시도
   try {
-    const result = await fetchRankViaSession(sessionId, roomId, anchorId);
+    const result = await fetchRankViaSession(sessionId, roomId, anchorId, rankType);
     if (result.length > 0) return result;
   } catch (err) {
     console.error("[rank-browser] session.fetch error:", err);
@@ -193,7 +198,7 @@ export async function fetchRankViaBrowser(
       win.loadURL("https://webcast22-normal-c-alisg.tiktokv.com/").catch(() => {});
 
       win.webContents.once("did-finish-load", async () => {
-        const { url, body, ssStub, khronos } = buildRankRequest(roomId, anchorId);
+        const { url, body, ssStub, khronos } = buildRankRequest(roomId, anchorId, rankType);
 
         // JSON으로 안전하게 파라미터 전달
         const params = JSON.stringify({ url, body, ssStub, khronos, sessionId });

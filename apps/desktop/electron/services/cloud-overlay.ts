@@ -10,13 +10,45 @@ function randomKey(): string {
   return Array.from({ length: 12 }, () => chars[Math.floor(Math.random() * chars.length)]).join("");
 }
 
+type HealthStatus = "ok" | "degraded" | "down" | "idle";
+
 class CloudOverlayService {
   private roomKey: string | null = null;
+  private consecutiveFailures = 0;
+  private lastSuccessAt = 0;
+  private lastFailureAt = 0;
+  private healthHandlers: Array<(h: { status: HealthStatus; lastSuccessAt: number; lastFailureAt: number; consecutiveFailures: number }) => void> = [];
 
   /** Call after DB is initialized to restore persisted room key. */
   init(): void {
     const saved = getSetting("cloudOverlayRoomKey");
     if (saved) this.roomKey = saved;
+  }
+
+  onHealthChange(handler: (h: { status: HealthStatus; lastSuccessAt: number; lastFailureAt: number; consecutiveFailures: number }) => void): () => void {
+    this.healthHandlers.push(handler);
+    return () => { this.healthHandlers = this.healthHandlers.filter((h) => h !== handler); };
+  }
+
+  getHealth(): { status: HealthStatus; lastSuccessAt: number; lastFailureAt: number; consecutiveFailures: number } {
+    let status: HealthStatus;
+    if (this.lastSuccessAt === 0 && this.lastFailureAt === 0) status = "idle";
+    else if (this.consecutiveFailures >= 5) status = "down";
+    else if (this.consecutiveFailures >= 2) status = "degraded";
+    else status = "ok";
+    return {
+      status,
+      lastSuccessAt: this.lastSuccessAt,
+      lastFailureAt: this.lastFailureAt,
+      consecutiveFailures: this.consecutiveFailures,
+    };
+  }
+
+  private emitHealthChange(): void {
+    const h = this.getHealth();
+    for (const fn of this.healthHandlers) {
+      try { fn(h); } catch {}
+    }
   }
 
   getOrCreateRoomKey(): string {
@@ -82,15 +114,36 @@ class CloudOverlayService {
 
   private async _post(events: unknown[]): Promise<void> {
     if (!this.roomKey) return;
-    try {
-      await fetch(`${WORKER_URL}/overlay/rooms/${this.roomKey}/broadcast`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ events }),
-        signal: AbortSignal.timeout(3000),
-      });
-    } catch {
-      // silent — cloud overlay is best-effort
+    const prevStatus = this.getHealth().status;
+    // 재시도 — exponential backoff (300ms / 800ms / 2000ms)
+    const delays = [0, 300, 800];
+    let lastErr: unknown = null;
+    for (let i = 0; i < delays.length; i++) {
+      if (delays[i] > 0) await new Promise((r) => setTimeout(r, delays[i]));
+      try {
+        const res = await fetch(`${WORKER_URL}/overlay/rooms/${this.roomKey}/broadcast`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ events }),
+          signal: AbortSignal.timeout(3000),
+        });
+        if (res.ok) {
+          this.consecutiveFailures = 0;
+          this.lastSuccessAt = Date.now();
+          if (prevStatus !== "ok" && prevStatus !== "idle") this.emitHealthChange();
+          return;
+        }
+        lastErr = `HTTP ${res.status}`;
+      } catch (e) {
+        lastErr = e;
+      }
+    }
+    this.consecutiveFailures++;
+    this.lastFailureAt = Date.now();
+    const newStatus = this.getHealth().status;
+    if (newStatus !== prevStatus) this.emitHealthChange();
+    if (this.consecutiveFailures === 1 || this.consecutiveFailures % 10 === 0) {
+      console.warn(`[cloud-overlay] broadcast failed (${this.consecutiveFailures} consecutive):`, lastErr);
     }
   }
 }

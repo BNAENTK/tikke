@@ -30,6 +30,11 @@ export type SidebarPage =
   | "dbmeter"
   | "buildinfo"
   | "leaguecutoffs"
+  | "viewercrm"
+  | "ev-redcarpet"
+  | "cohost"
+  | "voicecmd"
+  | "roomobserver"
   | "giftfx";
 
 interface NavItem {
@@ -58,7 +63,14 @@ const NAV_SECTIONS: NavSection[] = [
       { id: "eventlog", label: "이벤트 로그", icon: "📋" },
       { id: "chat", label: "채팅 로그", icon: "💬" },
       { id: "gifts", label: "선물 로그", icon: "🎀" },
+      {
+        id: "viewercrm", label: "단골 카드", icon: "🎬",
+        children: [
+          { id: "ev-redcarpet", label: "레드카펫 오버레이", icon: "🎬" },
+        ],
+      },
       { id: "leaguecutoffs", label: "리그 조각컷", icon: "🏆" },
+      { id: "roomobserver", label: "룸 관찰", icon: "👁️" },
     ],
   },
   {
@@ -87,6 +99,8 @@ const NAV_SECTIONS: NavSection[] = [
       },
       { id: "timer", label: "타이머", icon: "⏱️" },
       { id: "tts", label: "TTS", icon: "🗣️" },
+      { id: "cohost", label: "코호스트 AI", icon: "🤖" },
+      { id: "voicecmd", label: "음성 명령", icon: "🎙️" },
       { id: "translation", label: "번역 자막", icon: "🌐" },
       { id: "dbmeter",    label: "dB 측정기", icon: "🎚️" },
       { id: "commands", label: "명령어", icon: "⌨️" },

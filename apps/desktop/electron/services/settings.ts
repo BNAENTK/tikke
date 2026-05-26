@@ -193,6 +193,29 @@ export interface AppSettings {
   // TikTok 데이터센터 (alisg/useast1a/useast2a)
   tiktokTargetIdc: string;
   appPresets: string; // JSON — 프리셋 배열
+  // 가상 코호스트 AI (N15)
+  cohostEnabled: boolean;
+  cohostProvider: string; // "gemini" (기본 무료) | "groq" (무료) | "openai" (유료)
+  cohostApiKey: string;
+  cohostPersona: string;
+  cohostTriggerMode: string; // "keyword" | "interval" | "auto"
+  cohostTriggerWord: string;
+  cohostIntervalSec: number;
+  cohostMinChatGapSec: number;
+  cohostMaxResponseChars: number;
+  cohostVoiceProvider: string; // "edge" | "tikketonic"
+  cohostVoiceId: string;
+  // N5 — AI 자동 인사
+  cohostGreetEnabled: boolean;
+  cohostGreetMinTier: string; // regular | vip | legend
+  cohostGreetGapSec: number;
+  cohostGreetPersona: string;
+  // 음성 명령 (N23)
+  voiceCommandEnabled: boolean;
+  voiceCommandWakeWord: string;
+  voiceCommandList: string; // JSON Command[]
+  // P2 — 다중 룸 관찰
+  watchedRooms: string; // JSON WatchedRoom[]
 }
 
 const DEFAULTS: AppSettings = {
@@ -367,6 +390,25 @@ const DEFAULTS: AppSettings = {
   tiktokSessionId: "",
   tiktokTargetIdc: "alisg",
   appPresets: "[]",
+  cohostEnabled: false,
+  cohostProvider: "gemini",
+  cohostApiKey: "",
+  cohostPersona: "당신은 친근하고 재치 있는 라이브 방송 보조 진행자입니다. 시청자 채팅에 짧고 자연스러운 한국어로 응답하세요. 1~2문장 이내. 이모지 사용 가능하지만 절제. 라이브 분위기를 띄우는 데 집중.",
+  cohostTriggerMode: "keyword",
+  cohostTriggerWord: "코호스트",
+  cohostIntervalSec: 90,
+  cohostMinChatGapSec: 8,
+  cohostMaxResponseChars: 80,
+  cohostVoiceProvider: "edge",
+  cohostVoiceId: "ko-KR-SunHiNeural",
+  cohostGreetEnabled: false,
+  cohostGreetMinTier: "regular",
+  cohostGreetGapSec: 10,
+  cohostGreetPersona: "당신은 라이브 방송 보조 진행자입니다. 단골 시청자 입장 시 짧고 따뜻하게 1문장으로 환영해 주세요. 닉네임을 호명하고 그 사람의 방문 횟수/등급을 자연스럽게 언급. 거창하지 않게 친근하게.",
+  voiceCommandEnabled: false,
+  voiceCommandWakeWord: "티케",
+  voiceCommandList: "",
+  watchedRooms: "[]",
 };
 
 export function getSetting<K extends keyof AppSettings>(key: K): AppSettings[K] {

@@ -17,9 +17,54 @@ type TikkeWindow = {
       set: (key: string, value: unknown) => Promise<void>;
     };
     app?: { getVersion: () => Promise<string> };
-    cloudOverlay?: { setRoomKey: (k: string) => Promise<void>; getRoomKey: () => Promise<string> };
+    cloudOverlay?: {
+      setRoomKey: (k: string) => Promise<void>;
+      getRoomKey: () => Promise<string>;
+      getHealth?: () => Promise<CloudOverlayHealth>;
+      onHealth?: (cb: (h: CloudOverlayHealth) => void) => () => void;
+    };
+    gifts?: {
+      onNewGiftDiscovered?: (cb: (asset: { giftId: number; name: string; diamond: number; picUrl?: string }) => void) => () => void;
+    };
+    interest?: {
+      snapshot: () => Promise<{ current: InterestSample | null; history: InterestSample[] }>;
+      onSample: (cb: (s: InterestSample) => void) => () => void;
+      onSuggestion: (cb: (s: { type: "drop" | "peak"; score: number; message: string }) => void) => () => void;
+    };
+    anchor?: {
+      getLeagueBadge: (opts: { uniqueId?: string; displayId?: string }) => Promise<AnchorBadge>;
+    };
   };
 };
+
+interface InterestSample {
+  ts: number;
+  score: number;
+  chatPerMin: number;
+  diamondPerMin: number;
+  viewers: number;
+}
+
+interface CloudOverlayHealth {
+  status: "ok" | "degraded" | "down" | "idle";
+  lastSuccessAt: number;
+  lastFailureAt: number;
+  consecutiveFailures: number;
+}
+
+interface AnchorBadge {
+  ok?: boolean;
+  uniqueId?: string;
+  displayId?: string;
+  nickname?: string;
+  classType?: number | null;
+  leagueTier?: string | null;
+  currentScore?: number | null;
+  currentRank?: number | null;
+  percentile?: number | null;
+  fetchedAt?: number;
+  error?: string;
+}
 
 let mockIdCounter = 1;
 
@@ -174,6 +219,70 @@ export function Dashboard(): React.ReactElement {
   }
 
   const isConnected = status === "connected";
+
+  // G7 — 신규 선물 발견 토스트
+  const [newGiftToast, setNewGiftToast] = useState<{ giftId: number; name: string; diamond: number; picUrl?: string } | null>(null);
+  useEffect(() => {
+    const tikke = (window as unknown as TikkeWindow).tikke;
+    if (!tikke?.gifts?.onNewGiftDiscovered) return;
+    const unsub = tikke.gifts.onNewGiftDiscovered((asset) => {
+      setNewGiftToast(asset);
+      setTimeout(() => setNewGiftToast((c) => (c?.giftId === asset.giftId ? null : c)), 6000);
+    });
+    return unsub;
+  }, []);
+
+  // N1 — 흥미도 점수
+  const [interestSample, setInterestSample] = useState<InterestSample | null>(null);
+  const [interestHistory, setInterestHistory] = useState<InterestSample[]>([]);
+  const [interestSuggestion, setInterestSuggestion] = useState<{ type: "drop" | "peak"; score: number; message: string; ts: number } | null>(null);
+  useEffect(() => {
+    const tikke = (window as unknown as TikkeWindow).tikke;
+    if (!tikke?.interest) return;
+    tikke.interest.snapshot().then((snap) => {
+      setInterestSample(snap.current);
+      setInterestHistory(snap.history);
+    }).catch(() => {});
+    const unsubSample = tikke.interest.onSample((s) => {
+      setInterestSample(s);
+      setInterestHistory((prev) => {
+        const next = [...prev, s];
+        return next.length > 60 ? next.slice(next.length - 60) : next;
+      });
+    });
+    const unsubSugg = tikke.interest.onSuggestion((s) => {
+      setInterestSuggestion({ ...s, ts: Date.now() });
+      setTimeout(() => setInterestSuggestion((c) => (c && Date.now() - c.ts > 30000 ? null : c)), 31000);
+    });
+    return () => { unsubSample?.(); unsubSugg?.(); };
+  }, []);
+
+  // 클라우드 오버레이 health
+  const [cloudHealth, setCloudHealth] = useState<CloudOverlayHealth | null>(null);
+  useEffect(() => {
+    const co = (window as unknown as TikkeWindow).tikke?.cloudOverlay;
+    if (!co?.getHealth) return;
+    co.getHealth().then(setCloudHealth).catch(() => {});
+    const unsub = co.onHealth?.(setCloudHealth);
+    const poll = setInterval(() => { co.getHealth?.().then(setCloudHealth).catch(() => {}); }, 15_000);
+    return () => { unsub?.(); clearInterval(poll); };
+  }, []);
+
+  // 앵커 리그 배지 — 연결된 라이브 앵커 정보
+  const [anchorBadge, setAnchorBadge] = useState<AnchorBadge | null>(null);
+  useEffect(() => {
+    if (!isConnected || !connectedUsername) { setAnchorBadge(null); return; }
+    const tikke = (window as unknown as TikkeWindow).tikke;
+    if (!tikke?.anchor) return;
+    const fetchBadge = (): void => {
+      tikke.anchor!.getLeagueBadge({ displayId: connectedUsername, uniqueId: connectedUsername })
+        .then((r) => { if (r.ok) setAnchorBadge(r); })
+        .catch(() => {});
+    };
+    fetchBadge();
+    const h = setInterval(fetchBadge, 60_000); // 1분마다 갱신
+    return () => clearInterval(h);
+  }, [isConnected, connectedUsername]);
   const isBusy = status === "connecting";
 
   const chatCount  = events.filter((e) => e.type === "chat").length;
@@ -266,7 +375,32 @@ export function Dashboard(): React.ReactElement {
   const errorMsg = connectError ?? liveError;
 
   return (
-    <div className="anim-fade-in" style={{ padding: "24px 28px", overflowY: "auto", flex: 1 }}>
+    <div className="anim-fade-in" style={{ padding: "24px 28px", overflowY: "auto", flex: 1, position: "relative" }}>
+
+      {/* G7 신규 선물 토스트 */}
+      {newGiftToast && (
+        <div style={{
+          position: "fixed", top: 20, right: 20, zIndex: 1000,
+          display: "flex", alignItems: "center", gap: 12,
+          padding: "12px 16px",
+          background: "linear-gradient(135deg, rgba(255,210,0,0.18), rgba(255,80,200,0.12))",
+          border: "1px solid rgba(255,210,0,0.5)", borderRadius: 10,
+          boxShadow: "0 4px 24px rgba(0,0,0,0.4)",
+          animation: "fadeIn 0.3s ease",
+          minWidth: 280,
+        }}>
+          {newGiftToast.picUrl
+            ? <img src={newGiftToast.picUrl} alt="" style={{ width: 40, height: 40, borderRadius: 6, objectFit: "contain" }} />
+            : <div style={{ fontSize: 30 }}>🎁</div>}
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <div style={{ fontSize: 11, color: "#FFD200", fontWeight: 700, letterSpacing: "0.1em", marginBottom: 2 }}>🆕 신규 선물 발견</div>
+            <div style={{ fontSize: 14, fontWeight: 700, color: "#fff" }}>{newGiftToast.name}</div>
+            <div style={{ fontSize: 11, color: "rgba(255,255,255,0.7)" }}>{newGiftToast.diamond}💎 · 카탈로그 자동 추가됨</div>
+          </div>
+          <button onClick={() => setNewGiftToast(null)}
+            style={{ background: "none", border: "none", color: "rgba(255,255,255,0.6)", fontSize: 18, cursor: "pointer" }}>×</button>
+        </div>
+      )}
 
       {/* Page header */}
       <div style={{ marginBottom: 24 }}>
@@ -350,6 +484,22 @@ export function Dashboard(): React.ReactElement {
             </div>
           )}
         </div>
+        {cloudHealth && cloudHealth.status !== "idle" && (() => {
+          const meta = cloudHealth.status === "ok" ? { c: "#34D399", t: "오버레이 OK" }
+                     : cloudHealth.status === "degraded" ? { c: "#FBBF24", t: `오버레이 불안정 (${cloudHealth.consecutiveFailures}회 실패)` }
+                     : { c: "#FF0050", t: `오버레이 끊김 (${cloudHealth.consecutiveFailures}회 실패)` };
+          return (
+            <div title={meta.t} style={{
+              display: "inline-flex", alignItems: "center", gap: 6,
+              padding: "4px 10px", borderRadius: 14,
+              background: `${meta.c}15`, border: `1px solid ${meta.c}55`,
+              fontSize: 11, color: meta.c, fontWeight: 600,
+            }}>
+              <span style={{ width: 6, height: 6, borderRadius: 3, background: meta.c, boxShadow: `0 0 6px ${meta.c}` }} />
+              ☁ {meta.t}
+            </div>
+          );
+        })()}
         {isConnected && (
           <button onClick={() => void handleDisconnect()} style={{
             padding: "7px 18px",
@@ -363,6 +513,120 @@ export function Dashboard(): React.ReactElement {
           </button>
         )}
       </div>
+
+      {/* N1 — 라이브 흥미도 점수 */}
+      {isConnected && interestSample && (() => {
+        const score = interestSample.score;
+        const color = score >= 70 ? "#34D399" : score >= 40 ? "#FBBF24" : "#FF0050";
+        const w = 220, h = 50;
+        const maxScore = 100;
+        const points = interestHistory.length > 1
+          ? interestHistory.map((s, i) => {
+              const x = (i / Math.max(1, interestHistory.length - 1)) * w;
+              const y = h - (s.score / maxScore) * h;
+              return `${x.toFixed(1)},${y.toFixed(1)}`;
+            }).join(" ")
+          : "";
+        return (
+          <div style={{
+            display: "flex", alignItems: "center", gap: 16,
+            background: "var(--surface)", border: `1px solid ${color}33`,
+            borderRadius: 10, padding: "12px 18px", marginBottom: 12,
+          }}>
+            <div style={{ fontSize: 24 }}>📊</div>
+            <div style={{ flex: 1 }}>
+              <div style={{ display: "flex", alignItems: "baseline", gap: 8 }}>
+                <span style={{ fontSize: 11, color: "var(--text-muted)", fontWeight: 600, letterSpacing: "0.1em" }}>흥미도</span>
+                <span style={{ fontSize: 24, fontWeight: 800, color, fontFamily: "'Bebas Neue', sans-serif", letterSpacing: "0.05em" }}>{score}</span>
+                <span style={{ fontSize: 11, color: "var(--text-muted)" }}>/ 100</span>
+              </div>
+              <div style={{ display: "flex", gap: 12, fontSize: 11, color: "var(--text-muted)", marginTop: 2 }}>
+                <span>💬 {interestSample.chatPerMin}/min</span>
+                <span>💎 {interestSample.diamondPerMin}/min</span>
+                <span>👥 {interestSample.viewers}</span>
+              </div>
+            </div>
+            {points && (
+              <svg width={w} height={h} style={{ flexShrink: 0 }}>
+                <polyline points={points} fill="none" stroke={color} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
+                <polyline points={`0,${h} ${points} ${w},${h}`} fill={`${color}22`} stroke="none" />
+              </svg>
+            )}
+          </div>
+        );
+      })()}
+
+      {/* N1 — 흥미도 제안 토스트 */}
+      {interestSuggestion && (
+        <div style={{
+          padding: "10px 14px", marginBottom: 12,
+          background: interestSuggestion.type === "drop" ? "rgba(255,0,80,0.1)" : "rgba(52,211,153,0.1)",
+          border: `1px solid ${interestSuggestion.type === "drop" ? "rgba(255,0,80,0.4)" : "rgba(52,211,153,0.4)"}`,
+          borderRadius: 8, fontSize: 13, color: "var(--text)",
+          display: "flex", alignItems: "center", gap: 10,
+        }}>
+          <span style={{ fontSize: 20 }}>{interestSuggestion.type === "drop" ? "📉" : "📈"}</span>
+          <span style={{ flex: 1 }}>{interestSuggestion.message}</span>
+          <button onClick={() => setInterestSuggestion(null)}
+            style={{ background: "none", border: "none", color: "var(--text-muted)", fontSize: 18, cursor: "pointer" }}>×</button>
+        </div>
+      )}
+
+      {/* AP7 — 앵커 리그 배지 */}
+      {isConnected && anchorBadge && (anchorBadge.classType != null || anchorBadge.leagueTier || anchorBadge.currentRank != null) && (() => {
+        const tier = anchorBadge.leagueTier ?? "";
+        const tierColor = tier.includes("S") || tier.startsWith("A") ? "#FFD700"
+                       : tier.startsWith("B") ? "#A78BFA"
+                       : tier.startsWith("C") ? "#00F2EA"
+                       : "#94A3B8";
+        const pct = anchorBadge.percentile;
+        const rank = anchorBadge.currentRank;
+        const score = anchorBadge.currentScore;
+        return (
+          <div style={{
+            display: "flex", alignItems: "center", gap: 12,
+            background: "var(--surface)", border: `1px solid ${tierColor}55`,
+            borderRadius: 10, padding: "12px 18px", marginBottom: 16,
+            boxShadow: `0 0 16px ${tierColor}22`,
+          }}>
+            <div style={{ fontSize: 24 }}>🏆</div>
+            <div style={{ flex: 1, display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
+              {tier && (
+                <div style={{
+                  padding: "5px 14px", borderRadius: 14, fontWeight: 800, fontSize: 14,
+                  background: `${tierColor}22`, color: tierColor, border: `1px solid ${tierColor}55`,
+                  fontFamily: "'Bebas Neue', sans-serif", letterSpacing: "0.05em",
+                }}>{tier}</div>
+              )}
+              {anchorBadge.classType != null && (
+                <div style={{ fontSize: 11, color: "var(--text-muted)" }}>
+                  Class <strong style={{ color: "var(--text)" }}>{anchorBadge.classType}</strong>
+                </div>
+              )}
+              {rank != null && rank > 0 && (
+                <div style={{ fontSize: 12, color: "var(--text)" }}>
+                  <strong style={{ color: "#FFD200" }}>#{rank}</strong> <span style={{ color: "var(--text-muted)" }}>오늘 순위</span>
+                </div>
+              )}
+              {pct != null && (
+                <div style={{ fontSize: 12, color: "var(--text)" }}>
+                  상위 <strong style={{ color: tierColor }}>{pct}%</strong>
+                </div>
+              )}
+              {score != null && score > 0 && (
+                <div style={{ fontSize: 11, color: "var(--text-muted)" }}>
+                  점수 <strong style={{ color: "var(--text)" }}>{score.toLocaleString()}</strong>
+                </div>
+              )}
+              {anchorBadge.fetchedAt && (
+                <div style={{ fontSize: 10, color: "var(--text-dim)", marginLeft: "auto" }}>
+                  {new Date(anchorBadge.fetchedAt).toLocaleTimeString("ko-KR")} 기준
+                </div>
+              )}
+            </div>
+          </div>
+        );
+      })()}
 
       {/* 연결 폼 */}
       {!isConnected && (

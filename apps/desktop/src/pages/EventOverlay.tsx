@@ -37,7 +37,7 @@ interface OverlayVariant {
   aspectRatio?: '9:16' | '16:9'; // 미리보기 박스 비율
 }
 
-export type OverlayCategory = "gift" | "roulette" | "chat" | "info" | "reaction" | "media";
+export type OverlayCategory = "gift" | "roulette" | "chat" | "info" | "reaction" | "media" | "redcarpet";
 
 interface OverlayCard {
   id: string;
@@ -64,11 +64,13 @@ const CATEGORY_MAP: Record<string, OverlayCategory> = {
   "gift-raffle": "roulette",
   "chat": "chat",
   "marquee": "chat",
+  "chat-universe": "chat",
   "emoji-rain": "chat",
   "top-gift-ani": "info",
   "dbmeter": "info",
   "goal-bar": "info",
   "welcome-banner": "reaction",
+  "red-carpet": "redcarpet",
   "light-stick": "reaction",
   "cam-frame": "reaction",
   "video": "media",
@@ -145,6 +147,8 @@ const RECOMMENDED_SIZE: Record<string, string> = {
   "big-spender":         "1080 × 1920",
   "big-spender-wide":    "1920 × 1080",
   "welcome-banner":      "440 × 480",
+  "red-carpet":          "1280 × 720",
+  "chat-universe":       "1920 × 1080",
   "gift-tornado":        "1920 × 1080",
   "cam-frame":           "1080 × 1920",
   "cam-frame-wide":      "1920 × 1080",
@@ -232,6 +236,18 @@ const OVERLAYS: OverlayCard[] = [
       { label: "채팅 전송", color: "#00F2EA", send: { type: "chat", payload: { user: { nickname: "테스터", uniqueId: "tester" }, message: "안녕하세요! 테스트 채팅입니다 💬", type: "chat", id: "tc1", timestamp: 1000000 } } },
     ],
   },
+  {
+    id: "chat-universe",
+    name: "🌌 채팅 우주",
+    description: "채팅 메시지가 우주 공간의 행성/별로 떠다님. 닉네임별 고유 색상, 메시지 길이 비례 크기, 글로우 + 드리프트 애니메이션. 차별화된 비주얼.",
+    path: "/overlay/chat-universe",
+    testQuery: "?scale=0.35&test=1",
+    tags: ["채팅", "효과"],
+    testActions: [
+      { label: "단일 채팅", color: "#A78BFA", send: { type: "chat", user: { nickname: "테스터", uniqueId: "tester" }, message: "오늘 라이브 진짜 재밌네요 ✨" } },
+      { label: "랜덤 발사", color: "#00F2EA", send: { type: "chat", user: { nickname: "랜덤" + Math.floor(Math.random() * 999), uniqueId: "rnd_" + Math.random() }, message: "와 진짜 대박" } },
+    ],
+  },
   // 번역 자막은 별도 페이지(TranslationOverlay) 사용 — 이벤트 오버레이 목록에서 제외
   {
     id: "menu-board",
@@ -316,6 +332,19 @@ const OVERLAYS: OverlayCard[] = [
     tags: ["이벤트"],
     testActions: [
       { label: "테스트 입장", color: "#00F2EA", send: { type: "welcome", user: { uniqueId: "tester", nickname: "테스트 시청자", profilePictureUrl: "" } } },
+    ],
+  },
+  {
+    id: "red-carpet",
+    name: "🎬 레드카펫",
+    description: "단골/VIP/레전드 시청자 입장 시 영화제 카펫 컨셉 풀스크린 카드. 누적 다이아·방문 횟수·태그 표시. tier 별 차등 (단골/VIP/레전드).",
+    path: "/overlay/red-carpet",
+    testQuery: "?scale=0.42&test=1",
+    tags: ["이벤트", "CRM"],
+    testActions: [
+      { label: "단골", color: "#c0c0d2", send: { type: "red-carpet", payload: { uniqueId: "t-regular", nickname: "단골님", profilePicUrl: "", tier: "regular", totalDiamond: 240, visitCount: 5, giftCount: 3, tags: ["친구"] } } },
+      { label: "VIP", color: "#FFD700", send: { type: "red-carpet", payload: { uniqueId: "t-vip", nickname: "VIP님", profilePicUrl: "", tier: "vip", totalDiamond: 2480, visitCount: 18, giftCount: 22, tags: ["자주옴"] } } },
+      { label: "레전드", color: "#FF0050", send: { type: "red-carpet", payload: { uniqueId: "t-legend", nickname: "레전드님", profilePicUrl: "", tier: "legend", totalDiamond: 24800, visitCount: 67, giftCount: 89, tags: ["최고", "감사"] } } },
     ],
   },
   {
@@ -502,6 +531,8 @@ export function EventOverlay({ category }: { category?: OverlayCategory } = {}):
     "big-spender":         "빅 스펜더",
     "big-spender-wide":    "빅 스펜더",
     "welcome-banner":      "환영 배너",
+    "red-carpet":          "레드카펫",
+    "chat-universe":       "채팅 우주",
     "gift-tornado":        "선물 회오리",
     "cam-frame":           "카메라 프레임",
     "cam-frame-wide":      "카메라 프레임",
@@ -621,6 +652,19 @@ export function EventOverlay({ category }: { category?: OverlayCategory } = {}):
       const sep = base.includes("?") ? "&" : "?";
       return `${base}${sep}${p.toString()}`;
     }
+    if (card.id === "red-carpet") {
+      const p = new URLSearchParams();
+      if (config.redCarpetShowDiamond === false || config.redCarpetShowDiamond === "false") p.set("showDiamond", "0");
+      if (config.redCarpetShowVisit === false || config.redCarpetShowVisit === "false") p.set("showVisit", "0");
+      if (config.redCarpetShowProfile === false || config.redCarpetShowProfile === "false") p.set("showProfile", "0");
+      const minTier = String(config.redCarpetMinTier ?? "regular");
+      if (minTier !== "regular") p.set("minTier", minTier);
+      const duration = Number(config.redCarpetDuration ?? 6500);
+      if (duration !== 6500) p.set("duration", String(duration));
+      const qs = p.toString();
+      const sep = base.includes("?") ? "&" : "?";
+      return qs ? `${base}${sep}${qs}` : base;
+    }
     if (card.id === "gift-raffle") {
       const p = new URLSearchParams();
       p.set("minDiamond", String(Number(config.raffleMinDiamond ?? 10)));
@@ -709,6 +753,24 @@ export function EventOverlay({ category }: { category?: OverlayCategory } = {}):
         const gift = bigSpenderGifts.find((g) => g.id === bigSpenderPreviewGiftId);
         if (gift?.name) params.set("previewGiftName", gift.name);
       }
+    }
+    // dB측정기: 배경 투명도 즉시 반영
+    if (card.id === "dbmeter") {
+      const op = Number(config.dbmeterBgOpacity ?? 0.85);
+      params.set("bgOpacity", String(op));
+    }
+    // 레드카펫: 토글 설정 즉시 반영
+    if (card.id === "red-carpet") {
+      if (config.redCarpetShowDiamond === false || config.redCarpetShowDiamond === "false") params.set("showDiamond", "0");
+      else params.delete("showDiamond");
+      if (config.redCarpetShowVisit === false || config.redCarpetShowVisit === "false") params.set("showVisit", "0");
+      else params.delete("showVisit");
+      if (config.redCarpetShowProfile === false || config.redCarpetShowProfile === "false") params.set("showProfile", "0");
+      else params.delete("showProfile");
+      const minTier = String(config.redCarpetMinTier ?? "regular");
+      if (minTier !== "regular") params.set("minTier", minTier);
+      const duration = Number(config.redCarpetDuration ?? 6500);
+      if (duration !== 6500) params.set("duration", String(duration));
     }
     return `${base}?${params.toString()}`;
   }
@@ -1478,6 +1540,57 @@ export function EventOverlay({ category }: { category?: OverlayCategory } = {}):
               </label>
               <div style={{ fontSize: 11, color: "var(--text-dim)" }}>
                 같은 사용자가 차단 시간 내 재입장 시 다시 표시 안 함. TikTok이 silent join 시 member 이벤트 누락 가능 → 채팅 fallback 켜기 권장.
+              </div>
+            </div>
+          );
+        })()}
+
+        {/* 레드카펫 설정 */}
+        {card.id === "red-carpet" && (() => {
+          const showDiamond = config.redCarpetShowDiamond !== false && config.redCarpetShowDiamond !== "false";
+          const showVisit = config.redCarpetShowVisit !== false && config.redCarpetShowVisit !== "false";
+          const minTier = String(config.redCarpetMinTier ?? "regular");
+          const duration = Number(config.redCarpetDuration ?? 6500);
+          const baseInput: React.CSSProperties = { background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: 5, padding: "5px 8px", color: "var(--text)", fontSize: 12 };
+          return (
+            <div style={{ display: "flex", flexDirection: "column", gap: 10, borderTop: "1px solid var(--border)", paddingTop: 12 }}>
+              <div style={{ fontWeight: 700, fontSize: 12, color: "var(--text)" }}>🎬 레드카펫 설정</div>
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+                <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
+                  <label style={{ fontSize: 10, color: "var(--text-dim)" }}>최소 등급</label>
+                  <select value={minTier}
+                    onChange={(e) => { const v = e.target.value; setConfig(prev => ({ ...prev, redCarpetMinTier: v })); void saveSetting("redCarpetMinTier", v); }}
+                    style={baseInput}>
+                    <option value="regular">단골 이상</option>
+                    <option value="vip">VIP 이상</option>
+                    <option value="legend">레전드만</option>
+                  </select>
+                </div>
+                <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
+                  <label style={{ fontSize: 10, color: "var(--text-dim)" }}>표시 시간 (ms)</label>
+                  <input type="number" min={3000} max={20000} step={500} value={duration}
+                    onChange={(e) => setConfig(prev => ({ ...prev, redCarpetDuration: Number(e.target.value) }))}
+                    onBlur={(e) => void saveSetting("redCarpetDuration", Number(e.target.value))}
+                    style={baseInput} />
+                </div>
+              </div>
+              <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12, color: "var(--text)", cursor: "pointer" }}>
+                <input type="checkbox" checked={showDiamond}
+                  onChange={(e) => { const v = e.target.checked; setConfig(prev => ({ ...prev, redCarpetShowDiamond: v })); void saveSetting("redCarpetShowDiamond", v); }} />
+                💎 누적 다이아 표시
+              </label>
+              <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12, color: "var(--text)", cursor: "pointer" }}>
+                <input type="checkbox" checked={showVisit}
+                  onChange={(e) => { const v = e.target.checked; setConfig(prev => ({ ...prev, redCarpetShowVisit: v })); void saveSetting("redCarpetShowVisit", v); }} />
+                👣 방문 횟수 표시
+              </label>
+              <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12, color: "var(--text)", cursor: "pointer" }}>
+                <input type="checkbox" checked={config.redCarpetShowProfile !== false && config.redCarpetShowProfile !== "false"}
+                  onChange={(e) => { const v = e.target.checked; setConfig(prev => ({ ...prev, redCarpetShowProfile: v })); void saveSetting("redCarpetShowProfile", v); }} />
+                ✓ TikTok 인증/팔로워 수 표시 (24h 캐시)
+              </label>
+              <div style={{ fontSize: 11, color: "var(--text-dim)" }}>
+                누적 다이아/방문 횟수는 단골 자존심상 숨기고 싶을 때 끄세요. tier 배지/태그는 항상 표시. 인증/팔로워는 시청자 입장 시 백그라운드로 TikTok 프로필 자동 페치.
               </div>
             </div>
           );

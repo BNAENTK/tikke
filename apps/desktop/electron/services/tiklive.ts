@@ -7,6 +7,7 @@ import { normalizeEvent } from "./tiklive-normalizer";
 import { collectUser, resetSession } from "./league-collector";
 import { startSession, endSession, recordGift, recordLike, recordViewers } from "./session-tracker";
 import { collectRankSnapshot } from "./rank-collector";
+import { fetchGiftGallery, type GalleryFetchResult } from "./gift-gallery-fetcher";
 
 // ── 정적 선물 카탈로그 (gifts.json) — 라이브 fetch 실패/누락 보완 ───────────────
 
@@ -118,6 +119,7 @@ class TikLiveService {
   private statusHandlers: StatusHandler[] = [];
   private eventHandlers: EventHandler[] = [];
   private giftImagesHandlers: GiftImagesHandler[] = [];
+  private giftAssetUpdatedHandlers: Array<(asset: { giftId: number; name: string; diamond: number; picUrl?: string; zipUrl?: string; videoUrl?: string; capturedAt: number; isNew: boolean }) => void> = [];
   private currentStatus: TikLiveStatus = "idle";
   private connectedUsername: string | null = null;
   private giftImageCache: Record<number, string> = loadStaticGiftCatalog();
@@ -178,6 +180,13 @@ class TikLiveService {
     this.eventHandlers.push(handler);
     return () => {
       this.eventHandlers = this.eventHandlers.filter((h) => h !== handler);
+    };
+  }
+
+  onGiftAssetUpdated(handler: (asset: { giftId: number; name: string; diamond: number; picUrl?: string; zipUrl?: string; videoUrl?: string; capturedAt: number; isNew: boolean }) => void): () => void {
+    this.giftAssetUpdatedHandlers.push(handler);
+    return () => {
+      this.giftAssetUpdatedHandlers = this.giftAssetUpdatedHandlers.filter((h) => h !== handler);
     };
   }
 
@@ -278,6 +287,7 @@ class TikLiveService {
               const ge2 = giftEv as typeof giftEv & { giftEffectZipUrl?: string; giftEffectVideoUrl?: string };
               if (giftEv.giftId && (giftEv.diamondCount ?? 0) >= 99 && ge2.giftEffectVideoUrl) {
                 const existing = this.giftAssetCache[giftEv.giftId];
+                const isNew = !existing;
                 this.giftAssetCache[giftEv.giftId] = {
                   name: giftEv.giftName ?? existing?.name ?? `gift_${giftEv.giftId}`,
                   diamond: giftEv.diamondCount ?? existing?.diamond ?? 0,
@@ -287,6 +297,11 @@ class TikLiveService {
                   capturedAt: Date.now(),
                 };
                 saveGiftAssetCache(this.giftAssetCache);
+                // R1: 라이브 업데이트 — 핸들러 발화
+                const asset = { giftId: giftEv.giftId, ...this.giftAssetCache[giftEv.giftId], isNew };
+                for (const h of this.giftAssetUpdatedHandlers) {
+                  try { h(asset); } catch {}
+                }
               }
 
               // streak dedup — 모든 subscriber 일관성. streak end 안 오는 선물 대응.
@@ -395,6 +410,7 @@ class TikLiveService {
       void startSession(clean);
       if (sessionId && roomId && ownerId) {
         void collectRankSnapshot(sessionId, roomId, ownerId);
+        void this.fetchAndApplyGiftGallery(sessionId ?? "", roomId, ownerId);
       }
     };
 
@@ -547,6 +563,58 @@ class TikLiveService {
     this.connectedUsername = null;
     this.setStatus("idle");
     void endSession();
+  }
+
+  // AP2 — /webcast/gift/gallery/ 사전 페치. 라이브 시작 시 1회.
+  // 결과를 giftImageCache + giftAssetCache에 병합 → 99다이아 선물 캡처 기다릴 필요 없음.
+  private lastGalleryResult: GalleryFetchResult | null = null;
+
+  getLastGalleryResult(): GalleryFetchResult | null {
+    return this.lastGalleryResult;
+  }
+
+  async fetchAndApplyGiftGallery(sessionId: string, roomId: string, anchorId: string): Promise<GalleryFetchResult> {
+    try {
+      const result = await fetchGiftGallery(sessionId, roomId, anchorId);
+      this.lastGalleryResult = result;
+      if (!result.ok || result.count === 0) {
+        console.warn(`[gift-gallery] fetch empty (room=${roomId})`);
+        return result;
+      }
+
+      const imgMap: Record<number, string> = {};
+      let added = 0;
+      for (const g of result.gifts) {
+        if (g.picUrl && !this.giftImageCache[g.giftId]) {
+          this.giftImageCache[g.giftId] = g.picUrl;
+          imgMap[g.giftId] = g.picUrl;
+          added++;
+        }
+        // asset cache 메타데이터만 보충 (zipUrl/videoUrl은 실 라이브 캡처에서 옴)
+        if (!this.giftAssetCache[g.giftId] && g.diamond >= 99) {
+          this.giftAssetCache[g.giftId] = {
+            name: g.name,
+            diamond: g.diamond,
+            picUrl: g.picUrl,
+            capturedAt: Date.now(),
+          };
+        }
+      }
+
+      if (Object.keys(imgMap).length > 0) {
+        for (const h of this.giftImagesHandlers) {
+          try { h(imgMap); } catch {}
+        }
+      }
+
+      console.log(`[gift-gallery] applied — total=${result.count} new_imgs=${added}`);
+      return result;
+    } catch (err) {
+      console.error("[gift-gallery] apply error:", err);
+      const fail: GalleryFetchResult = { ok: false, count: 0, gifts: [], error: String(err), fetchedAt: Date.now() };
+      this.lastGalleryResult = fail;
+      return fail;
+    }
   }
 }
 
