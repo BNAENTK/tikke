@@ -291,8 +291,9 @@ class TikLiveService {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const connectResult: any = await this.connection!.connect();
       const roomId = String(connectResult?.roomId ?? "");
-      const ownerRaw = (connectResult?.roomInfo as Record<string,unknown>)?.owner as Record<string,unknown> ?? {};
-      const ownerId = String(ownerRaw?.id_str ?? ownerRaw?.id ?? "");
+      const roomInfoData = ((connectResult?.roomInfo as Record<string,unknown>)?.data ?? connectResult?.roomInfo) as Record<string,unknown> ?? {};
+      const ownerRaw = roomInfoData?.owner as Record<string,unknown> ?? {};
+      const ownerId = String(roomInfoData?.owner_user_id_str ?? ownerRaw?.id_str ?? ownerRaw?.id ?? "");
 
       if (roomId && ownerId) {
         this.lastRoomId = roomId;

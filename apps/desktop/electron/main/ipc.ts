@@ -1093,9 +1093,9 @@ export function registerIpcHandlers(
 
   // ── League Cutoffs ────────────────────────────────────────────────────────
   ipcMain.handle("tikke:league:cutoffs", async () => {
-    // 리그 조각컷 데이터 — Supabase 직접 쿼리
-    const sbUrl = atob("aHR0cHM6Ly94c2FidGdza2V5a3Bpb2prZGRxbC5zdXBhYmFzZS5jbw==");
-    const sbKey = atob("ZXlKaGJHY2lPaUpJVXpJMU5pSXNJblI1Y0NJNklrcFhWQ0o5LmV5SnBjM01pT2lKemRYQmhZbUZ6WlNJc0luSmxaaUk2SW5oellXSjBaM05yWlhscmNHbHZhbXRrWkhGc0lpd2ljbTlzWlNJNkltRnViMjRpTENKcFlYUWlPakUzTlRneE9UTTVNellzSW1WNGNDSTZNakEzTXpjMk9Ua3pObjAuT0w2TXpSWTVjbjRzN3gtSENXT0RvcTQ2ZFd5WVp1eUxIR1JfRjhVZXhCRQ==");
+    // 리그 조각컷 데이터 — Tikke Supabase 직접 쿼리
+    const sbUrl = "https://ihdubmvdpggiecnmhpsu.supabase.co";
+    const sbKey = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImloZHVibXZkcGdnaWVjbm1ocHN1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzcyOTcyNjUsImV4cCI6MjA5Mjg3MzI2NX0._ub-ddK3VMOgDGIfFZxhi4KFwikFWzImvWXNI3J_wcc";
 
     try {
       const headers = { "apikey": sbKey, "Authorization": `Bearer ${sbKey}` };
@@ -1107,20 +1107,20 @@ export function registerIpcHandlers(
       // 오늘 전체 + 어제 최종 + 어제 intraday 병렬 조회
       const [todayRes, yesterdayRes, samTimeRes] = await Promise.all([
         // 오늘: 각 class_type별 최신값 확보를 위해 충분히 많이 조회
-        browserFetch(`${sbUrl}/rest/v1/league_cutoffs?league_date=eq.${today}&order=id.desc&limit=500`, { headers }),
+        browserFetch(`${sbUrl}/rest/v1/league_cutoffs?league_date=eq.${today}&order=created_at.desc&limit=1000`, { headers }),
         browserFetch(`${sbUrl}/rest/v1/league_cutoffs?league_date=eq.${yesterday}&history_yn=eq.Y`, { headers }),
-        browserFetch(`${sbUrl}/rest/v1/league_cutoffs?league_date=eq.${yesterday}&history_yn=is.null&order=created_at.desc&limit=200`, { headers }),
+        browserFetch(`${sbUrl}/rest/v1/league_cutoffs?league_date=eq.${yesterday}&history_yn=is.null&order=created_at.desc&limit=1000`, { headers }),
       ]);
 
       if (!todayRes.ok) return { error: `Supabase ${todayRes.status}` };
       const allTodayRows = (await todayRes.json()) as Row[];
       if (!Array.isArray(allTodayRows) || allTodayRows.length === 0) return { error: "오늘 데이터 없음" };
 
-      // class_type + percentile 조합별 최신(id 기준) 1개만 선택
+      // class_type + percentile 조합별 최신(created_at 기준) 1개만 선택
       const latestByKey = new Map<string, Row>();
       for (const r of allTodayRows) {
         const k = `${r.class_type}_${r.percentile}`;
-        if (!latestByKey.has(k)) latestByKey.set(k, r); // id.desc 정렬이므로 첫 번째 = 최신
+        if (!latestByKey.has(k)) latestByKey.set(k, r);
       }
       const todayRows = Array.from(latestByKey.values());
       const yestRaw = yesterdayRes.ok ? (await yesterdayRes.json()) : [];
@@ -1159,14 +1159,14 @@ export function registerIpcHandlers(
     }
   });
 
-  // 연결 계정의 리그 tier 조회 — Supabase tiktok_users 테이블
+  // 연결 계정의 리그 tier 조회 — Tikke user_league_data
   ipcMain.handle("tikke:league:userTier", async (_e: IpcMainInvokeEvent, username: unknown) => {
     if (!username || typeof username !== "string") return { error: "username 없음" };
-    const sbUrl = atob("aHR0cHM6Ly94c2FidGdza2V5a3Bpb2prZGRxbC5zdXBhYmFzZS5jbw==");
-    const sbKey = atob("ZXlKaGJHY2lPaUpJVXpJMU5pSXNJblI1Y0NJNklrcFhWQ0o5LmV5SnBjM01pT2lKemRYQmhZbUZ6WlNJc0luSmxaaUk2SW5oellXSjBaM05yWlhscmNHbHZhbXRrWkhGc0lpd2ljbTlzWlNJNkltRnViMjRpTENKcFlYUWlPakUzTlRneE9UTTVNellzSW1WNGNDSTZNakEzTXpjMk9Ua3pObjAuT0w2TXpSWTVjbjRzN3gtSENXT0RvcTQ2ZFd5WVp1eUxIR1JfRjhVZXhCRQ==");
+    const sbUrl = "https://ihdubmvdpggiecnmhpsu.supabase.co";
+    const sbKey = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImloZHVibXZkcGdnaWVjbm1ocHN1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzcyOTcyNjUsImV4cCI6MjA5Mjg3MzI2NX0._ub-ddK3VMOgDGIfFZxhi4KFwikFWzImvWXNI3J_wcc";
     try {
       const res = await browserFetch(
-        `${sbUrl}/rest/v1/tiktok_users?unique_id=eq.${encodeURIComponent(username)}&order=league_date.desc&limit=1`,
+        `${sbUrl}/rest/v1/user_league_data?unique_id=eq.${encodeURIComponent(username)}&order=updated_at.desc&limit=1`,
         { headers: { "apikey": sbKey, "Authorization": `Bearer ${sbKey}` } }
       );
       if (!res.ok) return { error: `HTTP ${res.status}` };

@@ -1,8 +1,8 @@
-// 리그 조각컷 API — Supabase 직접 쿼리 (Cloudflare Cache 적용)
+// 리그 조각컷 API — Tikke Supabase 직접 쿼리 (Cloudflare Cache 적용)
 import { CORS_HEADERS } from "../lib/cors";
 
-const SB_URL = atob("aHR0cHM6Ly94c2FidGdza2V5a3Bpb2prZGRxbC5zdXBhYmFzZS5jbw==");
-const SB_KEY = atob("ZXlKaGJHY2lPaUpJVXpJMU5pSXNJblI1Y0NJNklrcFhWQ0o5LmV5SnBjM01pT2lKemRYQmhZbUZ6WlNJc0luSmxaaUk2SW5oellXSjBaM05yWlhscmNHbHZhbXRrWkhGc0lpd2ljbTlzWlNJNkltRnViMjRpTENKcFlYUWlPakUzTlRneE9UTTVNellzSW1WNGNDSTZNakEzTXpjMk9Ua3pObjAuT0w2TXpSWTVjbjRzN3gtSENXT0RvcTQ2ZFd5WVp1eUxIR1JfRjhVZXhCRQ==");
+const SB_URL = "https://ihdubmvdpggiecnmhpsu.supabase.co";
+const SB_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImloZHVibXZkcGdnaWVjbm1ocHN1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzcyOTcyNjUsImV4cCI6MjA5Mjg3MzI2NX0._ub-ddK3VMOgDGIfFZxhi4KFwikFWzImvWXNI3J_wcc";
 const CACHE_KEY = "https://tikke-worker.tikke.workers.dev/league/cutoffs";
 const CACHE_TTL = 180;
 
@@ -13,9 +13,9 @@ async function fetchFromSupabase(): Promise<string> {
   const yesterday = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
 
   const [todayRes, yestRes, samRes] = await Promise.all([
-    fetch(`${SB_URL}/rest/v1/league_cutoffs?league_date=eq.${today}&order=id.desc&limit=500`, { headers: SB_HEADERS }),
+    fetch(`${SB_URL}/rest/v1/league_cutoffs?league_date=eq.${today}&order=created_at.desc&limit=1000`, { headers: SB_HEADERS }),
     fetch(`${SB_URL}/rest/v1/league_cutoffs?league_date=eq.${yesterday}&history_yn=eq.Y`, { headers: SB_HEADERS }),
-    fetch(`${SB_URL}/rest/v1/league_cutoffs?league_date=eq.${yesterday}&history_yn=is.null&order=created_at.desc&limit=200`, { headers: SB_HEADERS }),
+    fetch(`${SB_URL}/rest/v1/league_cutoffs?league_date=eq.${yesterday}&history_yn=is.null&order=created_at.desc&limit=1000`, { headers: SB_HEADERS }),
   ]);
 
   type Row = { class_type: number; percentile: number; cutoff_score: number; league_tier_id: string; created_at: string };

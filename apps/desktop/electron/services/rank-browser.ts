@@ -57,10 +57,11 @@ function parseRankEntries(json: Record<string, unknown>): RankEntry[] {
   const rankView = data?.rank_view as Record<string, unknown> | undefined;
   if (!rankView) return [];
 
-  const today = new Date().toISOString().slice(0, 10);
-  const periodEnd = (rankView.next_period_time_stamp as number) ?? 0;
   const ranks = (rankView.ranks as Record<string, unknown>[]) ?? [];
   const ownerRank = rankView.owner_rank as Record<string, unknown> | undefined;
+
+  const today = new Date().toISOString().slice(0, 10);
+  const periodEnd = (rankView.next_period_time_stamp as number) ?? 0;
   const entries: RankEntry[] = [];
 
   for (const r of ranks) {
