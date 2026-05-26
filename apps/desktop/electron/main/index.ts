@@ -276,6 +276,54 @@ function setupEventPipeline(): void {
         overlayServer.broadcast(msg as unknown as import("../services/overlay-server").OverlayMessage);
         void cloudOverlayService.broadcastMessage(msg as unknown as import("../services/overlay-server").OverlayMessage);
 
+        // N74 — 단골 환생 알림 (Memory Echo): tier >= regular + 3일 이상 안 옴
+        try {
+          const lastSeenTs = card.last_seen ? new Date(card.last_seen).getTime() : 0;
+          const firstSeenTs = card.first_seen ? new Date(card.first_seen).getTime() : 0;
+          const gapMs = Date.now() - lastSeenTs;
+          const isReturning = gapMs > 3 * 86400_000 && firstSeenTs < lastSeenTs; // 3일+ + 신규 아님
+          if (isReturning && card.tier !== "new") {
+            // 로컬 이벤트 로그에서 마지막 채팅 검색 (best-effort)
+            let lastChatText: string | null = null;
+            let lastGiftName: string | null = null;
+            try {
+              const recent = getDb().getRecentEvents(5000);
+              for (const r of recent) {
+                if (lastChatText && lastGiftName) break;
+                try {
+                  const e = JSON.parse(r.payload) as { user?: { uniqueId?: string }; type?: string; message?: string; giftName?: string };
+                  if (e?.user?.uniqueId !== card.unique_id) continue;
+                  if (!lastChatText && e.type === "chat" && e.message) lastChatText = String(e.message).slice(0, 80);
+                  if (!lastGiftName && e.type === "gift" && e.giftName) lastGiftName = String(e.giftName);
+                } catch {}
+              }
+            } catch {}
+
+            const days = Math.floor(gapMs / 86400_000);
+            const echoMsg = {
+              type: "memory-echo" as const,
+              payload: {
+                uniqueId: card.unique_id,
+                nickname: card.nickname ?? u.nickname ?? "시청자",
+                profilePicUrl: card.profile_pic_url ?? u.profilePictureUrl ?? "",
+                tier: card.tier,
+                totalDiamond: card.total_diamond,
+                visitCount: card.visit_count,
+                giftCount: card.gift_count,
+                daysGap: days,
+                lastChat: lastChatText,
+                lastGift: lastGiftName,
+                tags: card.tags ?? [],
+                notes: card.notes ?? "",
+              },
+            };
+            overlayServer.broadcast(echoMsg as unknown as import("../services/overlay-server").OverlayMessage);
+            void cloudOverlayService.broadcastMessage(echoMsg as unknown as import("../services/overlay-server").OverlayMessage);
+          }
+        } catch (err) {
+          console.warn("[memory-echo] error:", err);
+        }
+
         // N5 — AI 자동 인사 (단골 입장 시 맞춤 환영 TTS)
         void greetViewerAuto({
           uniqueId: card.unique_id,

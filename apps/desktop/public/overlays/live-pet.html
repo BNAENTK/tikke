@@ -1,0 +1,478 @@
+<!DOCTYPE html>
+<!-- Tikke 진화 펫 (N77) — 매 라이브 무작위 절차적 생성 펫. 알→부화→새끼→성체→신화 5단계 -->
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<title>Tikke Live Pet</title>
+<link href="https://fonts.googleapis.com/css2?family=Pretendard:wght@600;800;900&display=swap" rel="stylesheet">
+<style>
+  *{margin:0;padding:0;box-sizing:border-box}
+  html,body{width:100%;height:100%;overflow:hidden;background:transparent;font-family:'Pretendard',sans-serif;color:#fff}
+
+  .stage{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none}
+
+  .pet-wrap{position:relative;width:280px;height:280px;display:flex;flex-direction:column;align-items:center;justify-content:center}
+
+  .pet{
+    width:200px;height:200px;
+    transition:transform 0.4s cubic-bezier(0.22,1.2,0.36,1);
+    filter:drop-shadow(0 8px 24px rgba(0,0,0,0.4));
+    animation:idle-bob 3s ease-in-out infinite;
+  }
+  @keyframes idle-bob{0%,100%{transform:translateY(0)}50%{transform:translateY(-8px)}}
+  .pet.evolving{animation:evolve-flash 1.6s ease forwards}
+  @keyframes evolve-flash{
+    0%{transform:scale(1);filter:drop-shadow(0 8px 24px rgba(0,0,0,0.4)) brightness(1)}
+    30%{transform:scale(1.25);filter:drop-shadow(0 0 40px #fff) brightness(3)}
+    60%{transform:scale(0.9);filter:drop-shadow(0 0 60px #fff) brightness(2)}
+    100%{transform:scale(1);filter:drop-shadow(0 8px 24px rgba(0,0,0,0.4)) brightness(1)}
+  }
+
+  .info{
+    margin-top:8px;
+    background:linear-gradient(135deg,rgba(10,5,20,0.85),rgba(20,10,30,0.78));
+    border:1px solid rgba(255,255,255,0.2);
+    border-radius:14px;padding:8px 14px;backdrop-filter:blur(8px);
+    text-align:center;box-shadow:0 4px 16px rgba(0,0,0,0.5);
+  }
+  .stage-label{font-size:11px;letter-spacing:0.2em;text-transform:uppercase;color:rgba(255,255,255,0.6);font-weight:700;margin-bottom:2px}
+  .stage-name{
+    font-size:18px;font-weight:900;
+    background:linear-gradient(135deg,#FFD700,#FF0050,#A78BFA);
+    background-size:200% 200%;
+    -webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;
+    animation:shimmer 4s linear infinite;
+  }
+  @keyframes shimmer{0%{background-position:0% 50%}100%{background-position:200% 50%}}
+  .stats{display:flex;gap:10px;justify-content:center;margin-top:4px;font-size:11px;color:rgba(255,255,255,0.7)}
+
+  .sparkle{position:absolute;width:8px;height:8px;background:radial-gradient(circle,#fff 0%,#FFD700 50%,transparent 100%);border-radius:50%;pointer-events:none;animation:sparkle-fly 1.8s ease-out forwards}
+  @keyframes sparkle-fly{
+    0%{transform:translate(0,0) scale(0);opacity:1}
+    50%{opacity:1}
+    100%{transform:translate(var(--dx),var(--dy)) scale(1.5);opacity:0}
+  }
+
+  .banner{
+    position:absolute;top:-40px;left:50%;transform:translateX(-50%) translateY(20px);
+    padding:6px 16px;border-radius:20px;
+    background:linear-gradient(135deg,#FFD700,#FF0050);color:#fff;font-weight:800;font-size:13px;letter-spacing:0.1em;
+    box-shadow:0 4px 16px rgba(255,0,80,0.4);opacity:0;pointer-events:none;white-space:nowrap;
+  }
+  .banner.show{animation:banner-pop 2.5s ease forwards}
+  @keyframes banner-pop{
+    0%{transform:translateX(-50%) translateY(20px);opacity:0}
+    15%{transform:translateX(-50%) translateY(0);opacity:1}
+    80%{transform:translateX(-50%) translateY(0);opacity:1}
+    100%{transform:translateX(-50%) translateY(-12px);opacity:0}
+  }
+</style>
+</head>
+<body>
+<div class="stage">
+  <div class="pet-wrap">
+    <div class="banner" id="banner"></div>
+    <div class="pet" id="pet"></div>
+    <div class="info">
+      <div class="stage-label">단계</div>
+      <div class="stage-name" id="stageName">알</div>
+      <div class="stats" id="stats"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+'use strict';
+const P=new URLSearchParams(location.search);
+const room=P.get('room')||'';
+const WORKER='https://api.tikke.kr';
+const sc=parseFloat(P.get('scale')||'1'); if(sc!==1) document.documentElement.style.zoom=String(sc);
+
+const SHOW_STATS = P.get('showStats') !== '0';
+
+const STAGES = [
+  { id: 0, name: '알',         minMinutes: 0,   minDiamond: 0 },
+  { id: 1, name: '부화',       minMinutes: 30,  minDiamond: 100 },
+  { id: 2, name: '새끼',       minMinutes: 60,  minDiamond: 500 },
+  { id: 3, name: '성체',       minMinutes: 120, minDiamond: 2000 },
+  { id: 4, name: '신화 생물',  minMinutes: 180, minDiamond: 5000 },
+];
+
+let startedAt = Date.now();
+let totalDiamond = 0;
+let currentStage = 0;
+let petSeed = generateSeed();
+
+function generateSeed() {
+  const fromUrl = parseInt(P.get('seed') || '0', 10);
+  if (fromUrl > 0) return fromUrl;
+  return Math.floor(Math.random() * 1_000_000_000);
+}
+
+// 시드 기반 PRNG (mulberry32)
+function makeRng(seed) {
+  let t = seed >>> 0;
+  return function() {
+    t += 0x6D2B79F5;
+    let r = t;
+    r = Math.imul(r ^ (r >>> 15), r | 1);
+    r ^= r + Math.imul(r ^ (r >>> 7), r | 61);
+    return ((r ^ (r >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function pickGenome(seed) {
+  const rng = makeRng(seed);
+  const pick = (arr) => arr[Math.floor(rng() * arr.length)];
+
+  // 색 팔레트 8종
+  const palettes = [
+    { name: 'phoenix', body: ['#FF6B9D', '#FF0050'], accent: '#FFD700', eye: '#FFD700' },        // 봉황
+    { name: 'dragon',  body: ['#34D399', '#065F46'], accent: '#FBBF24', eye: '#FF0050' },        // 용
+    { name: 'void',    body: ['#A78BFA', '#3B0764'], accent: '#00F2EA', eye: '#FFD700' },        // 어둠
+    { name: 'ocean',   body: ['#38BDF8', '#0C4A6E'], accent: '#A7F3D0', eye: '#FFFFFF' },        // 바다
+    { name: 'flame',   body: ['#FB923C', '#7C2D12'], accent: '#FEF08A', eye: '#FF0050' },        // 불꽃
+    { name: 'snow',    body: ['#F0F9FF', '#0EA5E9'], accent: '#BFDBFE', eye: '#1E40AF' },        // 눈
+    { name: 'forest',  body: ['#A3E635', '#365314'], accent: '#FBBF24', eye: '#15803D' },        // 숲
+    { name: 'cosmic',  body: ['#EC4899', '#831843'], accent: '#FACC15', eye: '#00F2EA' },        // 우주
+  ];
+
+  return {
+    palette: pick(palettes),
+    bodyShape: pick(['round', 'oval', 'tall']),       // 몸 형태
+    eyeCount: pick([2, 2, 2, 3]),                      // 25% 세 눈
+    eyeShape: pick(['round', 'sharp', 'star']),
+    wingType: pick(['feather', 'bat', 'butterfly', 'flame', 'angel']),
+    hornType: pick(['none', 'single', 'pair', 'crown', 'antenna']),
+    tailType: pick(['short', 'fan', 'flame', 'star', 'split']),
+    pattern: pick(['plain', 'spots', 'stripes', 'stars']),
+    legs: pick([2, 2, 4]),
+    aura: pick(['none', 'soft', 'strong', 'rainbow']),
+  };
+}
+
+let genome = pickGenome(petSeed);
+
+// ============ SVG 생성기 ============
+function svg(content, viewBox = '0 0 200 200') {
+  return `<svg viewBox="${viewBox}" width="200" height="200" xmlns="http://www.w3.org/2000/svg">${content}</svg>`;
+}
+
+function defs(g, stage) {
+  const [c1, c2] = g.palette.body;
+  const acc = g.palette.accent;
+  return `<defs>
+    <radialGradient id="body" cx="40%" cy="30%">
+      <stop offset="0%" stop-color="${c1}"/>
+      <stop offset="100%" stop-color="${c2}"/>
+    </radialGradient>
+    <radialGradient id="wing" cx="50%" cy="50%">
+      <stop offset="0%" stop-color="${c1}" stop-opacity="0.9"/>
+      <stop offset="100%" stop-color="${c2}"/>
+    </radialGradient>
+    <radialGradient id="accent" cx="50%" cy="50%">
+      <stop offset="0%" stop-color="${acc}"/>
+      <stop offset="100%" stop-color="${c2}"/>
+    </radialGradient>
+    ${stage >= 3 ? `<filter id="glow"><feGaussianBlur stdDeviation="3" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>` : ''}
+    ${stage >= 4 ? `<filter id="superGlow"><feGaussianBlur stdDeviation="6" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>` : ''}
+  </defs>`;
+}
+
+function renderEye(cx, cy, r, g, glowing) {
+  const eyeColor = g.palette.eye;
+  if (g.eyeShape === 'star') {
+    // 별 모양 눈
+    const pts = [];
+    for (let i = 0; i < 10; i++) {
+      const a = (i / 10) * Math.PI * 2 - Math.PI / 2;
+      const rr = i % 2 === 0 ? r * 1.4 : r * 0.6;
+      pts.push(`${cx + Math.cos(a) * rr},${cy + Math.sin(a) * rr}`);
+    }
+    return `<polygon points="${pts.join(' ')}" fill="${eyeColor}"${glowing ? ' filter="url(#glow)"' : ''}/><circle cx="${cx}" cy="${cy}" r="${r * 0.4}" fill="#000"/>`;
+  }
+  if (g.eyeShape === 'sharp') {
+    return `<ellipse cx="${cx}" cy="${cy}" rx="${r * 1.3}" ry="${r * 0.7}" fill="${eyeColor}"${glowing ? ' filter="url(#glow)"' : ''}/><ellipse cx="${cx}" cy="${cy}" rx="${r * 0.5}" ry="${r * 0.5}" fill="#000"/>`;
+  }
+  return `<circle cx="${cx}" cy="${cy}" r="${r}" fill="${eyeColor}"${glowing ? ' filter="url(#glow)"' : ''}/><circle cx="${cx + 1}" cy="${cy - 1}" r="${r * 0.35}" fill="#000"/><circle cx="${cx + r * 0.4}" cy="${cy - r * 0.4}" r="${r * 0.2}" fill="#fff"/>`;
+}
+
+function renderEyes(g, baseY, baseR, glowing) {
+  const r = baseR;
+  if (g.eyeCount === 3) {
+    return renderEye(86, baseY, r, g, glowing) + renderEye(114, baseY, r, g, glowing) + renderEye(100, baseY - 14, r * 0.7, g, glowing);
+  }
+  return renderEye(85, baseY, r, g, glowing) + renderEye(115, baseY, r, g, glowing);
+}
+
+function renderWings(g, stage) {
+  if (stage < 2) return '';
+  const acc = g.palette.accent;
+  if (g.wingType === 'feather') {
+    if (stage >= 4) return `<path d="M30 130 Q-5 70 20 30 Q50 50 70 90 Q80 115 75 140 Q60 145 30 130 Z" fill="url(#wing)" stroke="${acc}" stroke-width="1.5" filter="url(#superGlow)"/><path d="M170 130 Q205 70 180 30 Q150 50 130 90 Q120 115 125 140 Q140 145 170 130 Z" fill="url(#wing)" stroke="${acc}" stroke-width="1.5" filter="url(#superGlow)"/>`;
+    if (stage >= 3) return `<path d="M30 110 Q15 90 25 70 Q40 75 60 100 Q70 115 60 130 Z" fill="url(#wing)"/><path d="M170 110 Q185 90 175 70 Q160 75 140 100 Q130 115 140 130 Z" fill="url(#wing)"/>`;
+    return `<ellipse cx="58" cy="125" rx="22" ry="32" fill="url(#wing)" transform="rotate(-20 58 125)"/><ellipse cx="142" cy="125" rx="22" ry="32" fill="url(#wing)" transform="rotate(20 142 125)"/>`;
+  }
+  if (g.wingType === 'bat') {
+    return `<path d="M50 100 L20 80 L30 110 L15 130 L35 125 L45 145 L60 125 Z" fill="url(#wing)" stroke="${acc}" stroke-width="1"${stage >= 4 ? ' filter="url(#superGlow)"' : ''}/><path d="M150 100 L180 80 L170 110 L185 130 L165 125 L155 145 L140 125 Z" fill="url(#wing)" stroke="${acc}" stroke-width="1"${stage >= 4 ? ' filter="url(#superGlow)"' : ''}/>`;
+  }
+  if (g.wingType === 'butterfly') {
+    return `<ellipse cx="55" cy="110" rx="35" ry="28" fill="url(#wing)" transform="rotate(-25 55 110)"/><ellipse cx="55" cy="145" rx="25" ry="20" fill="url(#wing)" transform="rotate(-15 55 145)" opacity="0.85"/><ellipse cx="145" cy="110" rx="35" ry="28" fill="url(#wing)" transform="rotate(25 145 110)"/><ellipse cx="145" cy="145" rx="25" ry="20" fill="url(#wing)" transform="rotate(15 145 145)" opacity="0.85"/><circle cx="55" cy="105" r="6" fill="${acc}"/><circle cx="145" cy="105" r="6" fill="${acc}"/>`;
+  }
+  if (g.wingType === 'flame') {
+    return `<path d="M50 130 Q20 100 30 70 Q55 90 65 120 Q60 140 50 130 Z" fill="url(#accent)" filter="url(#glow)"/><path d="M150 130 Q180 100 170 70 Q145 90 135 120 Q140 140 150 130 Z" fill="url(#accent)" filter="url(#glow)"/>`;
+  }
+  // angel
+  return `<path d="M55 110 Q20 80 30 50 Q50 60 70 95 Q75 110 70 130 Q60 125 55 110 Z" fill="rgba(255,255,255,0.85)" stroke="${acc}" stroke-width="1"${stage >= 4 ? ' filter="url(#superGlow)"' : ''}/><path d="M145 110 Q180 80 170 50 Q150 60 130 95 Q125 110 130 130 Q140 125 145 110 Z" fill="rgba(255,255,255,0.85)" stroke="${acc}" stroke-width="1"${stage >= 4 ? ' filter="url(#superGlow)"' : ''}/>`;
+}
+
+function renderHorns(g, stage) {
+  if (stage < 2 || g.hornType === 'none') return '';
+  const acc = g.palette.accent;
+  const filter = stage >= 4 ? ' filter="url(#superGlow)"' : '';
+  if (g.hornType === 'single') return `<path d="M100 32 L95 50 L100 45 L105 50 Z" fill="${acc}"${filter}/>`;
+  if (g.hornType === 'pair') return `<path d="M82 38 L74 28 L84 48 Z" fill="${acc}"${filter}/><path d="M118 38 L126 28 L116 48 Z" fill="${acc}"${filter}/>`;
+  if (g.hornType === 'crown') return `<path d="M75 35 L82 22 L88 40 L95 18 L100 38 L105 18 L112 40 L118 22 L125 35 L125 45 L75 45 Z" fill="${acc}"${filter}/>`;
+  if (g.hornType === 'antenna') return `<line x1="88" y1="40" x2="78" y2="20" stroke="${acc}" stroke-width="2"/><circle cx="78" cy="20" r="4" fill="${acc}"${filter}/><line x1="112" y1="40" x2="122" y2="20" stroke="${acc}" stroke-width="2"/><circle cx="122" cy="20" r="4" fill="${acc}"${filter}/>`;
+  return '';
+}
+
+function renderTail(g, stage) {
+  if (stage < 2) return '';
+  const [, c2] = g.palette.body;
+  const acc = g.palette.accent;
+  if (g.tailType === 'short') return `<path d="M150 150 Q170 145 165 165 Q150 160 150 150 Z" fill="${c2}"/>`;
+  if (g.tailType === 'fan') return `<path d="M100 168 Q88 178 80 192 M100 168 Q100 182 100 196 M100 168 Q112 178 120 192" stroke="${acc}" stroke-width="5" fill="none" stroke-linecap="round"${stage >= 4 ? ' filter="url(#superGlow)"' : ''}/>`;
+  if (g.tailType === 'flame') return `<path d="M100 165 Q90 175 92 185 Q98 178 100 188 Q102 178 108 185 Q110 175 100 165 Z" fill="${acc}" filter="url(#glow)"/>`;
+  if (g.tailType === 'star') return `<polygon points="100,170 105,180 115,182 107,189 109,200 100,194 91,200 93,189 85,182 95,180" fill="${acc}"${stage >= 4 ? ' filter="url(#superGlow)"' : ''}/>`;
+  if (g.tailType === 'split') return `<path d="M85 165 Q70 180 78 195 M100 168 Q100 185 100 198 M115 165 Q130 180 122 195" stroke="${c2}" stroke-width="4" fill="none" stroke-linecap="round"/>`;
+  return '';
+}
+
+function renderLegs(g, stage) {
+  if (stage < 2) return '';
+  const acc = g.palette.accent;
+  if (g.legs === 2) return `<line x1="84" y1="170" x2="82" y2="184" stroke="${acc}" stroke-width="4" stroke-linecap="round"/><line x1="92" y1="170" x2="92" y2="186" stroke="${acc}" stroke-width="4" stroke-linecap="round"/><line x1="108" y1="170" x2="108" y2="186" stroke="${acc}" stroke-width="4" stroke-linecap="round"/><line x1="116" y1="170" x2="118" y2="184" stroke="${acc}" stroke-width="4" stroke-linecap="round"/>`;
+  return `<line x1="70" y1="160" x2="65" y2="180" stroke="${acc}" stroke-width="4" stroke-linecap="round"/><line x1="85" y1="170" x2="83" y2="186" stroke="${acc}" stroke-width="4" stroke-linecap="round"/><line x1="115" y1="170" x2="117" y2="186" stroke="${acc}" stroke-width="4" stroke-linecap="round"/><line x1="130" y1="160" x2="135" y2="180" stroke="${acc}" stroke-width="4" stroke-linecap="round"/>`;
+}
+
+function renderPattern(g, stage) {
+  if (stage < 2 || g.pattern === 'plain') return '';
+  const [, c2] = g.palette.body;
+  if (g.pattern === 'spots') return `<circle cx="80" cy="120" r="6" fill="${c2}" opacity="0.5"/><circle cx="120" cy="125" r="5" fill="${c2}" opacity="0.5"/><circle cx="100" cy="140" r="7" fill="${c2}" opacity="0.5"/>`;
+  if (g.pattern === 'stripes') return `<path d="M70 110 Q100 115 130 110 M70 125 Q100 130 130 125 M70 140 Q100 145 130 140" stroke="${c2}" stroke-width="2" fill="none" opacity="0.4"/>`;
+  if (g.pattern === 'stars') return `<text x="80" y="125" font-size="10" fill="${g.palette.accent}" opacity="0.7">✦</text><text x="115" y="135" font-size="8" fill="${g.palette.accent}" opacity="0.7">✦</text><text x="95" y="145" font-size="12" fill="${g.palette.accent}" opacity="0.7">✦</text>`;
+  return '';
+}
+
+function renderAura(g, stage) {
+  if (g.aura === 'none' || stage < 3) return '';
+  if (g.aura === 'rainbow') {
+    return `<circle cx="100" cy="100" r="95" fill="none" stroke="#FF0050" stroke-width="1.5" opacity="0.4"/><circle cx="100" cy="100" r="90" fill="none" stroke="#FFD700" stroke-width="1.5" opacity="0.5"/><circle cx="100" cy="100" r="85" fill="none" stroke="#00F2EA" stroke-width="1.5" opacity="0.6"/>`;
+  }
+  const acc = g.palette.accent;
+  const op = g.aura === 'strong' ? 0.25 : 0.12;
+  return `<circle cx="100" cy="100" r="92" fill="${acc}" opacity="${op}"/>`;
+}
+
+function bodyShape(g, stage) {
+  const cx = 100;
+  if (stage === 0) {
+    // 알 — 형태 무관
+    return `<ellipse cx="${cx}" cy="115" rx="62" ry="78" fill="url(#body)" stroke="${g.palette.accent}" stroke-width="2"/><ellipse cx="80" cy="80" rx="14" ry="22" fill="rgba(255,255,255,0.45)"/>`;
+  }
+  if (g.bodyShape === 'round') {
+    return `<ellipse cx="${cx}" cy="125" rx="58" ry="50" fill="url(#body)" stroke="${g.palette.accent}" stroke-width="1.5"/>`;
+  }
+  if (g.bodyShape === 'tall') {
+    return `<ellipse cx="${cx}" cy="125" rx="40" ry="58" fill="url(#body)" stroke="${g.palette.accent}" stroke-width="1.5"/>`;
+  }
+  // oval
+  return `<ellipse cx="${cx}" cy="125" rx="55" ry="45" fill="url(#body)" stroke="${g.palette.accent}" stroke-width="1.5"/>`;
+}
+
+function headShape(g, stage) {
+  if (stage === 0) return '';
+  const r = stage === 1 ? 38 : stage === 2 ? 40 : stage === 3 ? 42 : 44;
+  return `<circle cx="100" cy="70" r="${r}" fill="url(#body)" stroke="${g.palette.accent}" stroke-width="1.5"/>`;
+}
+
+function buildPet(stage) {
+  const g = genome;
+  const acc = g.palette.accent;
+
+  if (stage === 0) {
+    // 알 단계
+    return svg(`${defs(g, stage)}${bodyShape(g, stage)}<path d="M70 130 Q90 135 110 128 Q120 140 140 132" stroke="${acc}" stroke-width="1.5" fill="none" opacity="0.5"/>`);
+  }
+
+  if (stage === 1) {
+    // 부화 - 알 깨짐 + 머리만 빼꼼
+    return svg(`${defs(g, stage)}
+      <path d="M40 120 L48 140 L60 125 L72 145 L85 130 L100 150 L115 130 L128 145 L140 125 L152 140 L160 120 Q160 175 100 178 Q40 175 40 120 Z" fill="url(#body)" stroke="${acc}" stroke-width="1.5" opacity="0.85"/>
+      <circle cx="100" cy="88" r="38" fill="url(#body)" stroke="${acc}" stroke-width="1.5"/>
+      ${renderEyes(g, 86, 5, false)}
+      <path d="M93 102 L107 102 L100 110 Z" fill="${acc}"/>
+      ${renderHorns(g, stage)}
+    `);
+  }
+
+  // stage 2, 3, 4
+  const glowEyes = stage >= 3;
+  const baseEyeR = stage === 2 ? 6 : stage === 3 ? 7 : 8;
+  return svg(`${defs(g, stage)}
+    ${renderAura(g, stage)}
+    ${renderWings(g, stage)}
+    ${bodyShape(g, stage)}
+    ${renderPattern(g, stage)}
+    ${headShape(g, stage)}
+    ${renderEyes(g, 70, baseEyeR, glowEyes)}
+    <path d="M92 88 L108 88 L100 ${stage >= 3 ? 102 : 98} Z" fill="${acc}" stroke="${g.palette.body[1]}" stroke-width="0.5"/>
+    ${renderHorns(g, stage)}
+    ${renderTail(g, stage)}
+    ${renderLegs(g, stage)}
+  `);
+}
+
+function computeStage(minutes, diamond) {
+  let stage = 0;
+  for (const s of STAGES) if (minutes >= s.minMinutes && diamond >= s.minDiamond) stage = s.id;
+  return stage;
+}
+
+function renderPet(stage) {
+  document.getElementById('pet').innerHTML = buildPet(stage);
+}
+
+function spawnSparkles(count) {
+  const wrap = document.querySelector('.pet-wrap');
+  if (!wrap) return;
+  for (let i = 0; i < count; i++) {
+    const s = document.createElement('div');
+    s.className = 'sparkle';
+    s.style.left = '50%';
+    s.style.top = '50%';
+    const angle = (Math.PI * 2 * i) / count + Math.random() * 0.5;
+    const dist = 140 + Math.random() * 80;
+    s.style.setProperty('--dx', Math.cos(angle) * dist + 'px');
+    s.style.setProperty('--dy', Math.sin(angle) * dist + 'px');
+    wrap.appendChild(s);
+    setTimeout(() => s.remove(), 1800);
+  }
+}
+
+function showBanner(text) {
+  const b = document.getElementById('banner');
+  b.textContent = text;
+  b.classList.remove('show');
+  void b.offsetWidth;
+  b.classList.add('show');
+}
+
+function update() {
+  const minutes = Math.floor((Date.now() - startedAt) / 60_000);
+  const newStage = computeStage(minutes, totalDiamond);
+  if (newStage > currentStage) {
+    currentStage = newStage;
+    const stageDef = STAGES[currentStage];
+    const petEl = document.getElementById('pet');
+    petEl.classList.add('evolving');
+    setTimeout(() => petEl.classList.remove('evolving'), 1600);
+    spawnSparkles(20);
+    showBanner(`✨ ${stageDef.name}으로 진화! ✨`);
+    setTimeout(() => renderPet(currentStage), 800);
+  }
+  document.getElementById('stageName').textContent = STAGES[currentStage].name + ` · ${genome.palette.name}`;
+  if (SHOW_STATS) {
+    const next = STAGES[currentStage + 1];
+    const remaining = next
+      ? `다음: ${next.name} (${Math.max(0, next.minMinutes - minutes)}분 · ${Math.max(0, next.minDiamond - totalDiamond)}💎)`
+      : '진화 완료!';
+    document.getElementById('stats').innerHTML = `<span>${minutes}분</span><span>💎 ${totalDiamond}</span><span>${remaining}</span>`;
+  } else {
+    document.getElementById('stats').innerHTML = '';
+  }
+}
+
+renderPet(0);
+update();
+setInterval(update, 5000);
+
+function regeneratePet(newSeed) {
+  petSeed = newSeed != null ? newSeed : generateSeed();
+  genome = pickGenome(petSeed);
+  startedAt = Date.now();
+  totalDiamond = 0;
+  currentStage = 0;
+  renderPet(0);
+  update();
+  showBanner(`🥚 ${genome.palette.name} 종족 등장`);
+}
+
+function handleEvent(ev){
+  if (ev.type === 'live-pet') {
+    if (ev.action === 'reset') {
+      regeneratePet();
+    } else if (ev.action === 'reseed') {
+      regeneratePet(typeof ev.seed === 'number' ? ev.seed : undefined);
+    } else if (ev.action === 'addDiamond' && typeof ev.value === 'number') {
+      totalDiamond += ev.value;
+      update();
+    } else if (ev.action === 'evolve') {
+      const next = Math.min(STAGES.length - 1, currentStage + 1);
+      const stageDef = STAGES[next];
+      startedAt = Math.min(startedAt, Date.now() - stageDef.minMinutes * 60_000);
+      totalDiamond = Math.max(totalDiamond, stageDef.minDiamond);
+      update();
+    }
+    return;
+  }
+  if (ev.type === 'gift') {
+    const dia = Number(ev.diamondCount ?? 0) * Number(ev.repeatCount ?? 1);
+    if (dia > 0) { totalDiamond += dia; update(); }
+    return;
+  }
+  if (ev.payload && ev.payload.type === 'gift') {
+    const g = ev.payload;
+    const dia = Number(g.diamondCount ?? 0) * Number(g.repeatCount ?? 1);
+    if (dia > 0) { totalDiamond += dia; update(); }
+  }
+}
+
+const isLocal=location.hostname==='localhost'||location.hostname==='127.0.0.1';
+function connect(){
+  let ws;
+  try{
+    ws = isLocal
+      ? new WebSocket(`ws://${location.hostname}:18182`)
+      : new WebSocket(`${WORKER.replace(/^http/,'ws')}/overlay/rooms/${room}/ws`);
+  }catch{ setTimeout(connect, 3000); return; }
+  ws.onmessage = e => {
+    try{
+      const d = JSON.parse(e.data);
+      (d.type === 'events' ? d.events : [d]).forEach(handleEvent);
+    }catch{}
+  };
+  ws.onclose = () => setTimeout(connect, 3000);
+  ws.onerror = () => ws.close();
+}
+connect();
+window.addEventListener('message', e => {
+  try{
+    const m = typeof e.data === 'string' ? JSON.parse(e.data) : e.data;
+    if (m?.type) handleEvent(m);
+  }catch{}
+});
+
+if (P.get('test') === '1') {
+  let testDia = 0;
+  setInterval(() => {
+    testDia += 200;
+    totalDiamond = testDia;
+    startedAt = Date.now() - testDia / 10 * 60_000;
+    update();
+  }, 2000);
+}
+</script>
+</body>
+</html>

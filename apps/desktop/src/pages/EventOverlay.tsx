@@ -71,6 +71,8 @@ const CATEGORY_MAP: Record<string, OverlayCategory> = {
   "goal-bar": "info",
   "welcome-banner": "reaction",
   "red-carpet": "redcarpet",
+  "memory-echo": "redcarpet",
+  "live-pet": "gift",
   "light-stick": "reaction",
   "cam-frame": "reaction",
   "video": "media",
@@ -148,6 +150,8 @@ const RECOMMENDED_SIZE: Record<string, string> = {
   "big-spender-wide":    "1920 × 1080",
   "welcome-banner":      "440 × 480",
   "red-carpet":          "1280 × 720",
+  "memory-echo":         "440 × 320",
+  "live-pet":            "320 × 320",
   "chat-universe":       "1920 × 1080",
   "gift-tornado":        "1920 × 1080",
   "cam-frame":           "1080 × 1920",
@@ -160,6 +164,21 @@ const RECOMMENDED_SIZE: Record<string, string> = {
 };
 
 const OVERLAYS: OverlayCard[] = [
+  {
+    id: "live-pet",
+    name: "🥚 진화 펫",
+    description: "라이브 컴패니언. 시작=알 → 시간+다이아 누적에 따라 진화 (부화→새끼→성체→신화). SVG 자가 진화. 라이브 끝나면 최종 모습이 라이브의 결과.",
+    path: "/overlay/live-pet",
+    testQuery: "?scale=0.6&test=1",
+    tags: ["이벤트", "누적"],
+    testActions: [
+      { label: "🎲 새 펫 뽑기", color: "#A78BFA", send: { type: "live-pet", action: "reseed" } },
+      { label: "리셋 (알)", color: "#94A3B8", send: { type: "live-pet", action: "reset" } },
+      { label: "+다이아 500", color: "#FFD200", send: { type: "live-pet", action: "addDiamond", value: 500 } },
+      { label: "+다이아 2000", color: "#FF0050", send: { type: "live-pet", action: "addDiamond", value: 2000 } },
+      { label: "다음 단계로", color: "#00F2EA", send: { type: "live-pet", action: "evolve" } },
+    ],
+  },
   {
     id: "coinjar",
     name: "🪣 코인 항아리",
@@ -348,6 +367,19 @@ const OVERLAYS: OverlayCard[] = [
     ],
   },
   {
+    id: "memory-echo",
+    name: "💭 단골 환생 알림",
+    description: "N일 만에 돌아온 단골 시청자 입장 시 마지막 채팅·선물 회상 폴라로이드 카드. CRM + 이벤트 로그 결합. 시청자 정체성 인지 → 단골 유지율 ↑.",
+    path: "/overlay/memory-echo",
+    testQuery: "?scale=0.5&test=1",
+    tags: ["이벤트", "CRM"],
+    testActions: [
+      { label: "5일 만에 단골", color: "#c0c0d2", send: { type: "memory-echo", payload: { uniqueId: "t-r5", nickname: "단골님", profilePicUrl: "", tier: "regular", totalDiamond: 240, visitCount: 5, giftCount: 3, daysGap: 5, lastChat: "오늘 라이브 너무 좋아요 ✨" } } },
+      { label: "2주 만에 VIP", color: "#FFD700", send: { type: "memory-echo", payload: { uniqueId: "t-v14", nickname: "VIP님", profilePicUrl: "", tier: "vip", totalDiamond: 2480, visitCount: 18, giftCount: 22, daysGap: 14, lastGift: "장미" } } },
+      { label: "한달+ 만에 레전드", color: "#FF0050", send: { type: "memory-echo", payload: { uniqueId: "t-l45", nickname: "레전드님", profilePicUrl: "", tier: "legend", totalDiamond: 24800, visitCount: 67, giftCount: 89, daysGap: 45, lastChat: "다음주에 봐요!" } } },
+    ],
+  },
+  {
     id: "gift-tornado",
     name: "🌪️ 선물 회오리",
     description: "선물 수신 시 화면 중앙으로 빨려드는 회오리 효과. 다이아 강도 비례 파티클.",
@@ -532,6 +564,8 @@ export function EventOverlay({ category }: { category?: OverlayCategory } = {}):
     "big-spender-wide":    "빅 스펜더",
     "welcome-banner":      "환영 배너",
     "red-carpet":          "레드카펫",
+    "memory-echo":         "단골 환생 알림",
+    "live-pet":            "진화 펫",
     "chat-universe":       "채팅 우주",
     "gift-tornado":        "선물 회오리",
     "cam-frame":           "카메라 프레임",

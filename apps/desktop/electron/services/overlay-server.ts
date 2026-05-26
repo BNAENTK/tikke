@@ -26,7 +26,9 @@ export type OverlayMessageType =
   | "slotmachine" | "coinjar_neon_color"
   | "top-donor-a" | "top-donor-b"
   | "top-gift"
-  | "red-carpet";
+  | "red-carpet"
+  | "memory-echo"
+  | "live-pet";
 
 export interface OverlayMessage {
   type: OverlayMessageType;
