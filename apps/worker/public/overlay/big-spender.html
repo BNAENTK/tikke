@@ -117,6 +117,7 @@ function show(data) {
 }
 
 function handleEvent(ev){
+  if (ev.type === 'bsStyle' && ev.state) { Object.assign(state, ev.state); applyGroup(); return; }
   if (ev.type === 'big_spender' && ev.payload) { show(ev.payload); return; }
   if (ev.type === 'gift') {
     const dia = (ev.diamondCount||0) * (ev.repeatCount||1);

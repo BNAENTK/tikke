@@ -1314,6 +1314,8 @@ export function EventOverlay({ category }: { category?: OverlayCategory } = {}):
 
           const sendStyle = (partial: Record<string, number>) => {
             iframeRefs.current[card.id]?.contentWindow?.postMessage({ type: "bsStyle", state: partial }, "*");
+            const tikke = (window as unknown as { tikke?: { overlay?: { send: (m: unknown) => Promise<unknown> } } }).tikke;
+            void tikke?.overlay?.send({ type: "bsStyle", state: partial });
           };
 
           const Toggle = ({ val, onToggle }: { val: boolean; onToggle: () => void }) => (
