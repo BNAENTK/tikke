@@ -42,6 +42,39 @@ function loadStaticGiftCatalog(): Record<number, string> {
   return _staticGiftCatalog;
 }
 
+// ── 선물 effect asset 캐시 (라이브에서 받은 zip/video URL 영구 저장) ───────────
+
+type GiftAssetCache = Record<number, { name: string; diamond: number; picUrl?: string; zipUrl?: string; videoUrl?: string; capturedAt: number }>;
+let _giftAssetCache: GiftAssetCache | null = null;
+
+function giftAssetCachePath(): string {
+  return path.join(app.getPath("userData"), "gift-asset-cache.json");
+}
+
+function loadGiftAssetCache(): GiftAssetCache {
+  if (_giftAssetCache) return _giftAssetCache;
+  try {
+    const p = giftAssetCachePath();
+    if (fs.existsSync(p)) {
+      _giftAssetCache = JSON.parse(fs.readFileSync(p, "utf-8")) as GiftAssetCache;
+      console.log(`[tiklive] gift asset cache 로드: ${Object.keys(_giftAssetCache).length}개`);
+      return _giftAssetCache;
+    }
+  } catch (e) { console.warn("[tiklive] gift asset cache 로드 실패:", e); }
+  _giftAssetCache = {};
+  return _giftAssetCache;
+}
+
+let _saveTimer: ReturnType<typeof setTimeout> | null = null;
+function saveGiftAssetCache(cache: GiftAssetCache): void {
+  if (_saveTimer) clearTimeout(_saveTimer);
+  _saveTimer = setTimeout(() => {
+    try {
+      fs.writeFileSync(giftAssetCachePath(), JSON.stringify(cache, null, 2));
+    } catch (e) { console.warn("[tiklive] gift asset cache 저장 실패:", e); }
+  }, 2000);
+}
+
 function mapTikLiveError(msg: string): string {
   if (msg.includes("Missing cursor")) return "현재 라이브 중인 방송이 없습니다. 라이브 중인 아이디를 입력하세요.";
   if (msg.includes("sessionId") || msg.includes("websocket upgrade")) return "TikTok Session ID가 필요합니다. 연결 페이지에서 sessionid 쿠키 값을 입력하세요.";
@@ -88,6 +121,11 @@ class TikLiveService {
   private currentStatus: TikLiveStatus = "idle";
   private connectedUsername: string | null = null;
   private giftImageCache: Record<number, string> = loadStaticGiftCatalog();
+  private giftEffectCache: Record<number, { animated?: string; panel?: string; goldEffect?: string }> = {};
+  private giftAssetCache: Record<number, { name: string; diamond: number; picUrl?: string; zipUrl?: string; videoUrl?: string; capturedAt: number }> = loadGiftAssetCache();
+  private giftStructLogged = false;
+  private giftEventRawLogged = false;
+  private giftHeavyLogged = new Set<number>();
   private lastRoomId: string | null = null;
   private lastAnchorId: string | null = null;
   private targetIdc: string = "alisg";
@@ -110,6 +148,14 @@ class TikLiveService {
 
   updateGiftImageCache(map: Record<number, string>): void {
     this.giftImageCache = { ...this.giftImageCache, ...map };
+  }
+
+  /** 라이브에서 캡처된 선물 effect asset 목록 (picker용) — 99다 이상 + URL 있는 것만 */
+  listCachedGiftAssets(): Array<{ giftId: number; name: string; diamond: number; picUrl?: string; zipUrl?: string; videoUrl?: string; capturedAt: number }> {
+    return Object.entries(this.giftAssetCache)
+      .map(([k, v]) => ({ giftId: Number(k), ...v }))
+      .filter((g) => g.diamond >= 99 && g.videoUrl)
+      .sort((a, b) => b.diamond - a.diamond);
   }
 
   getUsername(): string | null {
@@ -183,6 +229,25 @@ class TikLiveService {
 
     const makeEventHandler = (eventType: typeof LIVE_EVENTS[number]) => (data: unknown) => {
       try {
+          // 고가(≥50다이아) gift 이벤트 raw 구조 로그 — giftId별 1회
+          if (eventType === "gift") {
+            const d = data as Record<string, unknown>;
+            const dia = Number(d.diamondCount ?? 0);
+            const gid = Number(d.giftId ?? 0);
+            if (dia >= 50 && gid && !this.giftHeavyLogged.has(gid)) {
+              this.giftHeavyLogged.add(gid);
+              console.log(`[gift-event-HEAVY] dia=${dia} id=${gid} name=${d.giftName}`);
+              console.log(`[gift-fields] giftImage:`, JSON.stringify(d.giftImage));
+              console.log(`[gift-fields] previewImage:`, JSON.stringify(d.previewImage));
+              console.log(`[gift-fields] giftPanelBanner:`, JSON.stringify(d.giftPanelBanner));
+              console.log(`[gift-fields] goldEffect:`, JSON.stringify(d.goldEffect), `primaryEffectId:`, JSON.stringify(d.primaryEffectId));
+              console.log(`[gift-fields] extendedGiftInfo:`, JSON.stringify(d.extendedGiftInfo)?.slice(0, 4000));
+              console.log(`[gift-fields] flyingMicResources:`, JSON.stringify(d.flyingMicResources)?.slice(0, 1500));
+              console.log(`[gift-fields] flyingMicResourcesV2:`, JSON.stringify(d.flyingMicResourcesV2)?.slice(0, 1500));
+              console.log(`[gift-fields] asset:`, JSON.stringify(d.asset)?.slice(0, 1500));
+              console.log(`[gift-fields] gift (raw):`, JSON.stringify(d.gift)?.slice(0, 1000));
+            }
+          }
           const event = normalizeEvent(eventType, data);
           if (event) {
             // gift 이벤트 처리: picture fallback + streak dedup
@@ -199,6 +264,29 @@ class TikLiveService {
               };
               if ((!giftEv.giftPictureUrl) && giftEv.giftId && this.giftImageCache[giftEv.giftId]) {
                 giftEv.giftPictureUrl = this.giftImageCache[giftEv.giftId];
+              }
+              // 확장 이펙트 캐시 attach
+              if (giftEv.giftId && this.giftEffectCache[giftEv.giftId]) {
+                const fx = this.giftEffectCache[giftEv.giftId];
+                const ge = giftEv as typeof giftEv & { giftAnimatedUrl?: string; giftPanelUrl?: string; giftGoldEffect?: string };
+                if (!ge.giftAnimatedUrl && fx.animated) ge.giftAnimatedUrl = fx.animated;
+                if (!ge.giftPanelUrl && fx.panel) ge.giftPanelUrl = fx.panel;
+                if (!ge.giftGoldEffect && fx.goldEffect) ge.giftGoldEffect = fx.goldEffect;
+              }
+              // asset 캐시 영구 저장 — 99다이아 이상 + 표준 video URL (480p 등) 있는 선물만
+              // zip-only는 AmazingFeature 3D AR일 확률 높아서 스킵
+              const ge2 = giftEv as typeof giftEv & { giftEffectZipUrl?: string; giftEffectVideoUrl?: string };
+              if (giftEv.giftId && (giftEv.diamondCount ?? 0) >= 99 && ge2.giftEffectVideoUrl) {
+                const existing = this.giftAssetCache[giftEv.giftId];
+                this.giftAssetCache[giftEv.giftId] = {
+                  name: giftEv.giftName ?? existing?.name ?? `gift_${giftEv.giftId}`,
+                  diamond: giftEv.diamondCount ?? existing?.diamond ?? 0,
+                  picUrl: giftEv.giftPictureUrl ?? existing?.picUrl,
+                  zipUrl: ge2.giftEffectZipUrl ?? existing?.zipUrl,
+                  videoUrl: ge2.giftEffectVideoUrl ?? existing?.videoUrl,
+                  capturedAt: Date.now(),
+                };
+                saveGiftAssetCache(this.giftAssetCache);
               }
 
               // streak dedup — 모든 subscriber 일관성. streak end 안 오는 선물 대응.
@@ -352,18 +440,95 @@ class TikLiveService {
       const result = await (this.connection as unknown as { fetchAvailableGifts: () => Promise<unknown> }).fetchAvailableGifts();
       const list = Array.isArray(result) ? result : (result as { gifts?: unknown[] })?.gifts ?? [];
       const map: Record<number, string> = {};
+      const fxMap: Record<number, { animated?: string; panel?: string; goldEffect?: string }> = {};
+
+      // 첫 1개 구조 1회 로그 (URL 필드명 파악용)
+      if (!this.giftStructLogged && list.length > 0) {
+        this.giftStructLogged = true;
+        const first = list[0] as Record<string, unknown>;
+        const keys = Object.keys(first);
+        console.log(`[gift-struct] keys (${keys.length}):`, keys.join(","));
+        console.log(`[gift-struct] sample:`, JSON.stringify(first).slice(0, 800));
+        // gift_resources 채워진 첫 고가 선물 로그
+        const heavy = (list as Record<string, unknown>[]).find(g => {
+          const gr = g.gift_resources as Record<string, unknown> | undefined;
+          return gr && Object.keys(gr).length > 0;
+        });
+        if (heavy) {
+          console.log(`[gift-struct] heavy sample (id=${heavy.id}, dia=${heavy.diamond_count}):`, JSON.stringify({
+            id: heavy.id,
+            name: heavy.name,
+            diamond_count: heavy.diamond_count,
+            gift_resources: heavy.gift_resources,
+            gold_effect: heavy.gold_effect,
+            primary_effect_id: heavy.primary_effect_id,
+          }).slice(0, 1500));
+        } else {
+          console.log(`[gift-struct] no gift with non-empty gift_resources in ${list.length} gifts`);
+        }
+      }
+
+      const pickUrl = (img: unknown): string | undefined => {
+        if (!img || typeof img !== "object") return undefined;
+        const r = img as { url_list?: string[]; url?: string[] | string; urlList?: string[] };
+        if (Array.isArray(r.url_list) && r.url_list[0]) return r.url_list[0];
+        if (Array.isArray(r.urlList) && r.urlList[0]) return r.urlList[0];
+        if (Array.isArray(r.url) && r.url[0]) return r.url[0];
+        if (typeof r.url === "string") return r.url;
+        return undefined;
+      };
+
+      // gift_resources 안에서 URL/리소스 찾기 (재귀)
+      const findResourceUrl = (obj: unknown): string | undefined => {
+        if (!obj) return undefined;
+        if (typeof obj === "string") {
+          if (/^https?:\/\/.*\.(webm|mp4|webp|gif|json|lottie)(?:\?|$)/i.test(obj)) return obj;
+          return undefined;
+        }
+        if (Array.isArray(obj)) {
+          for (const x of obj) { const u = findResourceUrl(x); if (u) return u; }
+          return undefined;
+        }
+        if (typeof obj === "object") {
+          const u = pickUrl(obj);
+          if (u) return u;
+          for (const v of Object.values(obj as Record<string, unknown>)) {
+            const r = findResourceUrl(v); if (r) return r;
+          }
+        }
+        return undefined;
+      };
+
       for (const g of list as Record<string, unknown>[]) {
         const id = Number(g.id ?? g.gift_id);
-        const url = (g.image as { url_list?: string[] } | undefined)?.url_list?.[0]
-          ?? g.giftPictureUrl as string | undefined
-          ?? "";
-        if (id && url) map[id] = url;
+        if (!id) continue;
+
+        const staticUrl = pickUrl(g.image) ?? pickUrl(g.giftImage) ?? pickUrl(g.icon) ?? (g.giftPictureUrl as string | undefined) ?? "";
+        const animatedUrl = pickUrl(g.previewImage) ?? pickUrl(g.preview_image) ?? pickUrl(g.image_4) ?? pickUrl(g.animatedImage) ?? pickUrl(g.animated_image);
+        const panelBanner = (g.giftPanelBanner ?? g.gift_panel_banner) as { bgImage?: unknown; bg_image?: unknown } | undefined;
+        const panelUrl = pickUrl(panelBanner?.bgImage) ?? pickUrl(panelBanner?.bg_image) ?? pickUrl(g.gift_panel) ?? findResourceUrl(g.gift_resources);
+        const rawGold = (g.goldEffect ?? g.gold_effect ?? g.primaryEffectId ?? g.primary_effect_id) as string | undefined;
+        const goldEffect = rawGold && rawGold !== "0" && rawGold !== "" ? rawGold : undefined;
+
+        if (staticUrl) map[id] = staticUrl;
+        if (animatedUrl || panelUrl || goldEffect) {
+          fxMap[id] = {
+            ...(animatedUrl ? { animated: animatedUrl } : {}),
+            ...(panelUrl ? { panel: panelUrl } : {}),
+            ...(goldEffect ? { goldEffect } : {}),
+          };
+        }
       }
+
       if (Object.keys(map).length > 0) {
         this.giftImageCache = { ...this.giftImageCache, ...map };
         for (const h of this.giftImagesHandlers) {
           try { h(map); } catch {}
         }
+      }
+      if (Object.keys(fxMap).length > 0) {
+        this.giftEffectCache = { ...this.giftEffectCache, ...fxMap };
+        console.log(`[tiklive] gift FX cache: ${Object.keys(fxMap).length}개 (animated=${Object.values(fxMap).filter(f => f.animated).length}, panel=${Object.values(fxMap).filter(f => f.panel).length}, gold=${Object.values(fxMap).filter(f => f.goldEffect).length})`);
       }
     } catch (err) {
       console.error("[tiklive] fetchAvailableGifts error:", err);

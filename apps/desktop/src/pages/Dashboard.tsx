@@ -17,6 +17,7 @@ type TikkeWindow = {
       set: (key: string, value: unknown) => Promise<void>;
     };
     app?: { getVersion: () => Promise<string> };
+    cloudOverlay?: { setRoomKey: (k: string) => Promise<void>; getRoomKey: () => Promise<string> };
   };
 };
 
@@ -117,6 +118,7 @@ export function Dashboard(): React.ReactElement {
   const [autoConnect, setAutoConnect] = useState(false);
   const [recentUsernames, setRecentUsernames] = useState<string[]>([]);
   const [showDropdown, setShowDropdown] = useState(false);
+  const [keyResetDone, setKeyResetDone] = useState(false);
   const autoConnectIntervalMs = 5000;
   const pollingRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const isConnectedRef = useRef(false);
@@ -242,6 +244,16 @@ export function Dashboard(): React.ReactElement {
     void tikke?.events?.mock(makeMockEvent(type));
   }
 
+  async function handleResetRoomKey(): Promise<void> {
+    if (!window.confirm("오버레이 방 키를 새로 생성합니다.\nTikTok LIVE Studio의 모든 오버레이 URL을 교체해야 합니다.\n계속할까요?")) return;
+    const chars = "abcdefghijklmnopqrstuvwxyz0123456789";
+    const newKey = Array.from({ length: 12 }, () => chars[Math.floor(Math.random() * chars.length)]).join("");
+    const tikke = (window as unknown as TikkeWindow).tikke;
+    await tikke?.cloudOverlay?.setRoomKey(newKey);
+    setKeyResetDone(true);
+    setTimeout(() => setKeyResetDone(false), 3000);
+  }
+
   async function sendStress(): Promise<void> {
     const types: TikkeEvent["type"][] = ["chat", "gift", "like", "follow", "member"];
     for (let i = 0; i < 100; i++) {
@@ -270,6 +282,45 @@ export function Dashboard(): React.ReactElement {
         <StatCard label="선물"   value={giftCount}   color="var(--secondary)" icon="◈" />
         <StatCard label="팔로우" value={followCount} color="#A78BFA"          icon="+" />
         <StatCard label="좋아요" value={likeCount}   color="#FF6B9D"          icon="♥" />
+      </div>
+
+      {/* 오버레이 문제 해결 */}
+      <div style={{
+        background: "var(--surface)",
+        border: "1px solid var(--border)",
+        borderRadius: 10,
+        padding: "16px 20px",
+        marginBottom: 20,
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "space-between",
+        gap: 16,
+      }}>
+        <div>
+          <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 4 }}>🔄 오버레이 이벤트 겹침 문제</div>
+          <div style={{ fontSize: 11, color: "var(--text-muted)", lineHeight: 1.6 }}>
+            다른 스트리머 오버레이에 내 방 이벤트가 나타나거나, 남의 데이터가 내 오버레이에 보이면 방 키를 재생성하세요.<br />
+            생성 후 TikTok LIVE Studio의 모든 오버레이 URL을 새 URL로 교체해야 합니다.
+          </div>
+        </div>
+        <button
+          onClick={() => void handleResetRoomKey()}
+          style={{
+            flexShrink: 0,
+            padding: "8px 16px",
+            background: keyResetDone ? "rgba(52,211,153,0.12)" : "rgba(255,0,80,0.08)",
+            border: `1px solid ${keyResetDone ? "rgba(52,211,153,0.4)" : "rgba(255,0,80,0.25)"}`,
+            borderRadius: 8,
+            color: keyResetDone ? "#34D399" : "#FF0050",
+            fontSize: 12,
+            fontWeight: 700,
+            cursor: "pointer",
+            whiteSpace: "nowrap",
+            transition: "all 0.2s",
+          }}
+        >
+          {keyResetDone ? "✓ 새 키 생성됨" : "새 방 키 생성"}
+        </button>
       </div>
 
       {/* TikTok 연결 — Status card */}

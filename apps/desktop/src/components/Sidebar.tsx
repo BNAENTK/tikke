@@ -29,7 +29,8 @@ export type SidebarPage =
   | "timer"
   | "dbmeter"
   | "buildinfo"
-  | "leaguecutoffs";
+  | "leaguecutoffs"
+  | "giftfx";
 
 interface NavItem {
   id: SidebarPage;
@@ -95,6 +96,7 @@ const NAV_SECTIONS: NavSection[] = [
     title: "개발자",
     items: [
       { id: "broadcasthistory" as SidebarPage, label: "방송 기록", icon: "📈" },
+      { id: "giftfx" as SidebarPage, label: "선물 이펙트", icon: "🎁" },
     ],
   }] : []),
   {

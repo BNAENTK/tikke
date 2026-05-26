@@ -96,6 +96,14 @@ contextBridge.exposeInMainWorld("tikke", {
       return () => ipcRenderer.removeListener("tikke:live:giftImages", handler);
     },
   },
+  gifts: {
+    listCachedAssets: (): Promise<Array<{ giftId: number; name: string; diamond: number; picUrl?: string; zipUrl?: string; videoUrl?: string; capturedAt: number }>> =>
+      ipcRenderer.invoke("tikke:gifts:listCachedAssets"),
+    downloadMp4: (giftId: number, zipUrl: string, name: string): Promise<{ ok?: boolean; error?: string }> =>
+      ipcRenderer.invoke("tikke:gifts:downloadMp4", giftId, zipUrl, name),
+    extractMp4: (giftId: number, zipUrl: string): Promise<{ base64?: string; error?: string }> =>
+      ipcRenderer.invoke("tikke:gifts:extractMp4", giftId, zipUrl),
+  },
   sound: {
     listFiles: (): Promise<SoundFile[]> =>
       ipcRenderer.invoke("tikke:sound:listFiles"),

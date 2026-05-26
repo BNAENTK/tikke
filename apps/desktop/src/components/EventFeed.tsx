@@ -54,15 +54,13 @@ function formatTime(ts: number): string {
 export function EventFeed(): React.ReactElement {
   const events = useEventStore((s) => s.events);
   const clearEvents = useEventStore((s) => s.clearEvents);
-  const bottomRef = useRef<HTMLDivElement>(null);
-  const prevLen = useRef(0);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const lastId = events.length > 0 ? events[events.length - 1].id : null;
 
   useEffect(() => {
-    if (events.length > prevLen.current) {
-      bottomRef.current?.scrollIntoView({ behavior: "smooth" });
-    }
-    prevLen.current = events.length;
-  }, [events.length]);
+    const el = scrollRef.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [lastId]);
 
   return (
     <div
@@ -139,7 +137,7 @@ export function EventFeed(): React.ReactElement {
       </div>
 
       {/* Feed */}
-      <div style={{ flex: 1, overflowY: "auto", padding: "6px 0" }}>
+      <div ref={scrollRef} style={{ flex: 1, overflowY: "auto", padding: "6px 0" }}>
         {events.length === 0 ? (
           <div
             style={{
@@ -160,7 +158,6 @@ export function EventFeed(): React.ReactElement {
             <EventRow key={event.id} event={event} isNew={idx === arr.length - 1} />
           ))
         )}
-        <div ref={bottomRef} />
       </div>
     </div>
   );

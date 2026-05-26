@@ -1,0 +1,142 @@
+<!-- 100코인 이상 선물의 TikTok 원본 애니메이션만 풀스크린 재생 (zip → VAP 합성) -->
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8"/>
+<title>Tikke Gift FX</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{background:transparent;overflow:hidden;width:100%;height:100%}
+#full{position:fixed;inset:0;display:none;align-items:center;justify-content:center;pointer-events:none}
+#full.on{display:flex}
+.vap-canvas{max-width:100vw;max-height:100vh;width:auto;height:auto}
+video.f-hidden{position:absolute;left:-9999px;top:-9999px;width:1px;height:1px;opacity:0}
+</style>
+</head>
+<body>
+<div id="full"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script>
+const p=new URLSearchParams(location.search);
+const room=p.get('room')||'';
+const threshold=parseInt(p.get('threshold')||'99',10);
+console.log('[gift-fx] boot. room=',room,'threshold=',threshold,'JSZip=',typeof JSZip);
+
+const fullEl=document.getElementById('full');
+let fullActive=false;
+const fullQueue=[];
+
+function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}
+
+/* zip URL → mp4/webm 추출 → blob URL. AmazingFeature(3D AR) zip은 null 반환 */
+const zipCache=new Map(); // url → blob URL or 'unsupported'
+async function extractVideoFromZip(zipUrl){
+  if(zipCache.has(zipUrl)){const v=zipCache.get(zipUrl);return v==='unsupported'?null:v;}
+  try{
+    const res=await fetch(zipUrl);
+    if(!res.ok)throw new Error('zip fetch '+res.status);
+    const buf=await res.arrayBuffer();
+    const zip=await JSZip.loadAsync(buf);
+    let entry=null;
+    let hasAmazingFeature=false;
+    zip.forEach((path,file)=>{
+      if(file.dir)return;
+      if(/AmazingFeature\//.test(path))hasAmazingFeature=true;
+      if(/\.(webm|mp4)$/i.test(path) && !entry)entry={path,file};
+    });
+    if(!entry){
+      const reason=hasAmazingFeature?'AmazingFeature 3D AR (브라우저 미지원)':'video 없음';
+      console.warn('[gift-fx] skip:',reason,zipUrl);
+      zipCache.set(zipUrl,'unsupported');
+      return null;
+    }
+    const blob=await entry.file.async('blob');
+    const url=URL.createObjectURL(new Blob([blob],{type:entry.path.endsWith('.mp4')?'video/mp4':'video/webm'}));
+    zipCache.set(zipUrl,url);
+    console.log('[gift-fx] extracted',entry.path);
+    return url;
+  }catch(e){console.warn('[gift-fx] zip extract fail',e);return null;}
+}
+
+/* VAP 좌RGB|우alpha 합성 canvas 렌더 */
+let vapRaf=0;
+function startVapRender(onEnded){
+  cancelAnimationFrame(vapRaf);
+  const v=document.getElementById('vap-video');
+  const cv=document.getElementById('vap-canvas');
+  if(!v||!cv){onEnded&&onEnded();return;}
+  const ctx=cv.getContext('2d');
+  let offCanvas=null,offCtx=null;
+  v.addEventListener('ended',()=>{cancelAnimationFrame(vapRaf);onEnded&&onEnded();},{once:true});
+  v.addEventListener('loadeddata',()=>{console.log('[gift-fx] VAP video',v.videoWidth,'x',v.videoHeight);},{once:true});
+  const draw=()=>{
+    if(!v.isConnected||!cv.isConnected){onEnded&&onEnded();return;}
+    if(v.readyState>=2 && v.videoWidth>0){
+      const vw=v.videoWidth, vh=v.videoHeight;
+      const halfW=vw/2;
+      if(cv.width!==halfW||cv.height!==vh){cv.width=halfW;cv.height=vh;}
+      if(!offCanvas){offCanvas=document.createElement('canvas');offCanvas.width=vw;offCanvas.height=vh;offCtx=offCanvas.getContext('2d',{willReadFrequently:true});}
+      offCtx.drawImage(v,0,0,vw,vh);
+      const left=offCtx.getImageData(0,0,halfW,vh);
+      const right=offCtx.getImageData(halfW,0,halfW,vh);
+      const ld=left.data, rd=right.data;
+      for(let i=0,n=halfW*vh;i<n;i++){ld[i*4+3]=rd[i*4];}
+      ctx.putImageData(left,0,0);
+    }
+    vapRaf=requestAnimationFrame(draw);
+  };
+  draw();
+}
+
+async function showFull(ev){
+  fullActive=true;
+  let videoUrl=ev.giftEffectVideoUrl||null;
+  // TikTok 480p video URL도 .zip 래핑이라 풀이 필요
+  if(videoUrl && /\.zip(?:\?|$)/i.test(videoUrl)){
+    videoUrl = window.JSZip ? await extractVideoFromZip(videoUrl) : null;
+  }
+  if(!videoUrl && ev.giftEffectZipUrl && window.JSZip){
+    videoUrl=await extractVideoFromZip(ev.giftEffectZipUrl);
+  }
+  if(!videoUrl){console.warn('[gift-fx] no playable video for',ev.giftName);fullActive=false;pump();return;}
+
+  fullEl.classList.add('on');
+  fullEl.innerHTML=`<canvas class="vap-canvas" id="vap-canvas"></canvas><video class="f-hidden" id="vap-video" src="${esc(videoUrl)}" autoplay muted playsinline crossorigin="anonymous"></video>`;
+
+  startVapRender(()=>{
+    fullEl.classList.remove('on');
+    fullEl.innerHTML='';
+    fullActive=false;
+    pump();
+  });
+}
+
+function pump(){if(!fullActive && fullQueue.length)showFull(fullQueue.shift());}
+
+function enqueue(ev){
+  const totalDia=(ev.diamondCount||0)*(ev.repeatCount||1);
+  if(totalDia<threshold)return;
+  if(!ev.giftEffectVideoUrl && !ev.giftEffectZipUrl)return; // 원본 영상 없으면 스킵
+  fullQueue.push(ev);
+  pump();
+}
+
+/* WebSocket */
+const WORKER='wss://api.tikke.kr';
+let ws,pingTimer;
+function connect(){
+  if(!room){console.warn('[gift-fx] no room param');return;}
+  const url=`${WORKER}/overlay/rooms/${room}/ws`;
+  console.log('[gift-fx] WS connecting:',url);
+  ws=new WebSocket(url);
+  ws.onopen=()=>{console.log('[gift-fx] WS open');clearInterval(pingTimer);pingTimer=setInterval(()=>{if(ws.readyState===1)ws.send('{"type":"ping"}')},25000)};
+  ws.onmessage=e=>{try{const d=JSON.parse(e.data);if(d.type==='events')d.events.forEach(handleEvent);}catch{}};
+  ws.onclose=()=>{clearInterval(pingTimer);setTimeout(connect,3000)};
+  ws.onerror=()=>ws.close();
+}
+function handleEvent(ev){if(ev.type==='gift')enqueue(ev);}
+window.addEventListener("message",e=>{try{const m=typeof e.data==="string"?JSON.parse(e.data):e.data;if(m&&m.type)handleEvent(m);}catch{}});
+connect();
+</script>
+</body>
+</html>

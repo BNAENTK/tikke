@@ -58,6 +58,7 @@ const CATEGORY_MAP: Record<string, OverlayCategory> = {
   "fireworks": "gift",
   "gift-tornado": "gift",
   "big-spender": "gift",
+  "gift-fx": "gift",
   "roulette": "roulette",
   "roulette-circular": "roulette",
   "gift-raffle": "roulette",
@@ -151,6 +152,7 @@ const RECOMMENDED_SIZE: Record<string, string> = {
   "light-stick":         "1080 × 1920",
   "light-stick-wide":    "1920 × 1080",
   "gift-raffle":         "400 × 540",
+  "gift-fx":             "1920 × 1080",
 };
 
 const OVERLAYS: OverlayCard[] = [
@@ -291,6 +293,21 @@ const OVERLAYS: OverlayCard[] = [
     ],
   },
   {
+    id: "gift-fx",
+    name: "🎁 선물 이펙트 (애니 + 풀스크린)",
+    description: "선물 받으면 실제 선물 이미지(애니 webp) 카드로 표시. 작은 선물은 코너 큐로 동시 재생, 임계치 이상 고가 선물은 화면 전체 takeover + 컨페티.\n파라미터: threshold(다이아 임계치), maxParallel(동시 재생 수), size(작은 카드 크기), pos(tl/tr/bl/br).",
+    path: "/overlay/gift-fx",
+    testQuery: "?scale=0.3&threshold=500&size=140&pos=br",
+    tags: ["선물", "효과"],
+    testActions: [
+      { label: "장미 1💎", color: "#34D399", send: { type: "gift", user: { nickname: "테스터A" }, giftName: "장미", repeatCount: 1, diamondCount: 1, giftPictureUrl: "https://p16-webcast.tiktokcdn.com/img/maliva/webcast-va/eba3a9bb85c33e017f3648eaf88d7189~tplv-obj.webp" } },
+      { label: "하트 콤보×10", color: "#3b82f6", send: { type: "gift", user: { nickname: "테스터B" }, giftName: "하트", repeatCount: 10, diamondCount: 5, giftPictureUrl: "https://p16-webcast.tiktokcdn.com/img/maliva/webcast-va/dd300fd35a757d751301fba862a258f1~tplv-obj.webp" } },
+      { label: "Hand Heart 100💎 (REAL zip)", color: "#FF0050", send: { type: "gift", user: { nickname: "큰손" }, giftName: "Hand Heart", repeatCount: 1, diamondCount: 100, giftId: 5660, giftPictureUrl: "https://p16-webcast.tiktokcdn.com/img/maliva/webcast-va/6cd022271dc4669d182cad856384870f~tplv-obj.webp", giftEffectZipUrl: "https://sf16-webcast.tiktokcdn.com/obj/maliva/webcast-va/resource/3978520df55e873c09ad6fd1c9856975.zip", giftEffectId: "9669" } },
+      { label: "Gem Gun 500💎 (REAL 480p zip)", color: "#FF8800", send: { type: "gift", user: { nickname: "큰손2" }, giftName: "Gem Gun", repeatCount: 1, diamondCount: 500, giftId: 7122, giftPictureUrl: "https://p16-webcast.tiktokcdn.com/img/maliva/webcast-va/dd06007ade737f1001977590b11d3f61~tplv-obj.webp", giftEffectZipUrl: "https://sf16-webcast.tiktokcdn.com/obj/maliva/webcast-va/resource/85ead573b96462e4246d4ee0bd60c781.zip", giftEffectId: "7877" } },
+      { label: "가짜 1000💎 (zip 없음)", color: "#A855F7", send: { type: "gift", user: { nickname: "가짜큰손" }, giftName: "왕관", repeatCount: 1, diamondCount: 1000, giftPictureUrl: "" } },
+    ],
+  },
+  {
     id: "welcome-banner",
     name: "🌟 시청자 환영 배너",
     description: "시청자 입장 시 우측 슬라이드인 환영 카드. 닉네임 + 프로필.",
@@ -388,6 +405,15 @@ export function EventOverlay({ category }: { category?: OverlayCategory } = {}):
   const iframeRefs = useRef<Record<string, HTMLIFrameElement | null>>({});
   const pendingActionRef = useRef<Record<string, TestAction | null>>({});
   const [activeRuleOverlayTypes, setActiveRuleOverlayTypes] = useState<Set<string>>(new Set());
+  type CachedGiftAsset = { giftId: number; name: string; diamond: number; picUrl?: string; zipUrl?: string; videoUrl?: string; capturedAt: number };
+  const [cachedGiftAssets, setCachedGiftAssets] = useState<CachedGiftAsset[]>([]);
+  const [pickedGiftId, setPickedGiftId] = useState<number | null>(null);
+  const refreshGiftAssets = useCallback(async () => {
+    const tikke = (window as unknown as { tikke?: { gifts?: { listCachedAssets: () => Promise<CachedGiftAsset[]> } } }).tikke;
+    const list = await tikke?.gifts?.listCachedAssets() ?? [];
+    setCachedGiftAssets(list);
+  }, []);
+  useEffect(() => { void refreshGiftAssets(); }, [refreshGiftAssets]);
   const [bigSpenderPreviewGiftId, setBigSpenderPreviewGiftId] = useState<number | null>(null);
   const tikfinityGifts = useTikfinityGiftStore((s) => s.gifts);
   const runtimeImages = useGiftImageStore((s) => s.images);
@@ -1544,6 +1570,7 @@ export function EventOverlay({ category }: { category?: OverlayCategory } = {}):
         )}
 
         {OVERLAYS.filter((card) => {
+          if (card.id === "gift-fx") return false;
           const cat = getCategory(card);
           if (category) return cat === category;
           // 메인 eventoverlay: 사용자가 즐겨찾기 별표 + 자동 룰 활성 overlay만 표시
@@ -1821,6 +1848,50 @@ export function EventOverlay({ category }: { category?: OverlayCategory } = {}):
                       </div>
                     )}
                   </>
+                )}
+
+                {/* gift-fx 전용 — 캡처된 선물 picker */}
+                {card.id === "gift-fx" && (
+                  <div style={{ display: "flex", flexDirection: "column", gap: 6, borderTop: "1px solid var(--border)", paddingTop: 8 }}>
+                    <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                      <span style={{ fontSize: 11, color: "var(--text-muted)" }}>캡처된 선물 ({cachedGiftAssets.length})</span>
+                      <button onClick={() => void refreshGiftAssets()} style={{ padding: "2px 8px", fontSize: 10, borderRadius: 4, background: "var(--surface-2)", border: "1px solid var(--border)", color: "var(--text-muted)", cursor: "pointer" }}>↻ 새로고침</button>
+                    </div>
+                    {cachedGiftAssets.length === 0 ? (
+                      <div style={{ fontSize: 11, color: "var(--text-muted)", padding: 6, background: "var(--surface-2)", borderRadius: 4 }}>
+                        라이브에서 선물 (zip/video URL 포함) 받으면 자동 등록됨. 100코인 이상 받아야 함.
+                      </div>
+                    ) : (
+                      <div style={{ display: "flex", gap: 6 }}>
+                        <select
+                          value={pickedGiftId ?? ""}
+                          onChange={(e) => setPickedGiftId(e.target.value ? Number(e.target.value) : null)}
+                          style={{ ...baseInput, flex: 1, fontSize: 11 }}
+                        >
+                          <option value="">선물 선택...</option>
+                          {[...cachedGiftAssets].sort((a, b) => (a.videoUrl ? 0 : 1) - (b.videoUrl ? 0 : 1)).map((g) => (
+                            <option key={g.giftId} value={g.giftId}>
+                              {g.name} ({g.diamond}💎) {g.videoUrl ? "✅ 480p" : g.zipUrl ? "⚠ zip(미확인)" : ""}
+                            </option>
+                          ))}
+                        </select>
+                        <button
+                          onClick={() => {
+                            const g = cachedGiftAssets.find((x) => x.giftId === pickedGiftId);
+                            if (!g) return;
+                            const action: TestAction = {
+                              label: g.name,
+                              color: "#FF0050",
+                              send: { type: "gift", user: { nickname: "테스터" }, giftName: g.name, giftId: g.giftId, repeatCount: 1, diamondCount: g.diamond, giftPictureUrl: g.picUrl ?? "", giftEffectZipUrl: g.zipUrl ?? "", giftEffectVideoUrl: g.videoUrl ?? "" },
+                            };
+                            sendTest(card.id, action);
+                          }}
+                          disabled={pickedGiftId == null}
+                          style={{ padding: "4px 14px", fontSize: 11, fontWeight: 700, borderRadius: 5, cursor: pickedGiftId != null ? "pointer" : "not-allowed", background: pickedGiftId != null ? "#FF005020" : "var(--surface-2)", border: `1px solid ${pickedGiftId != null ? "#FF005060" : "var(--border)"}`, color: pickedGiftId != null ? "#FF0050" : "var(--text-muted)" }}
+                        >▷ 재생</button>
+                      </div>
+                    )}
+                  </div>
                 )}
 
                 {/* 테스트 버튼 */}

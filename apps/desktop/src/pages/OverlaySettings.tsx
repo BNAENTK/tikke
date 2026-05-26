@@ -339,6 +339,17 @@ export function OverlaySettings(): React.ReactElement {
     // URLs now managed in EventOverlay; no reload needed here
   }
 
+  async function handleGenerateNewKey(): Promise<void> {
+    const chars = "abcdefghijklmnopqrstuvwxyz0123456789";
+    const newKey = Array.from({ length: 12 }, () => chars[Math.floor(Math.random() * chars.length)]).join("");
+    const tikke = (window as unknown as TikkeWindow & { tikke?: { cloudOverlay?: { setRoomKey: (k: string) => Promise<void> } } }).tikke;
+    await tikke?.cloudOverlay?.setRoomKey(newKey);
+    setRoomKey(newKey);
+    setRoomKeyInput(newKey);
+    setRoomKeySaved(true);
+    setTimeout(() => setRoomKeySaved(false), 2000);
+  }
+
   useEffect(() => {
     void load();
     const timer = setInterval(() => void load(), 5000);
@@ -414,6 +425,12 @@ export function OverlaySettings(): React.ReactElement {
                 style={{ padding: "7px 14px", background: roomKeySaved ? "rgba(52,211,153,0.15)" : "rgba(167,139,250,0.12)", border: `1px solid ${roomKeySaved ? "rgba(52,211,153,0.4)" : "rgba(167,139,250,0.3)"}`, borderRadius: 6, color: roomKeySaved ? "#34D399" : "#A78BFA", fontSize: 12, fontWeight: 700, cursor: "pointer", whiteSpace: "nowrap" }}
               >
                 {roomKeySaved ? "✓ 저장됨" : "저장"}
+              </button>
+              <button
+                onClick={() => { if (window.confirm("새 키를 생성하면 TikTok LIVE Studio 모든 오버레이 URL을 교체해야 합니다. 계속할까요?")) void handleGenerateNewKey(); }}
+                style={{ padding: "7px 14px", background: "rgba(255,0,80,0.08)", border: "1px solid rgba(255,0,80,0.25)", borderRadius: 6, color: "#FF0050", fontSize: 12, fontWeight: 700, cursor: "pointer", whiteSpace: "nowrap" }}
+              >
+                🔄 새 키 생성
               </button>
             </div>
             {roomKey && (

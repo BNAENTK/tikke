@@ -26,6 +26,7 @@ import { Integrations } from "../pages/Integrations";
 import { Gta5 } from "../pages/Gta5";
 import { LeagueCutoffs } from "../pages/LeagueCutoffs";
 import { BroadcastHistory } from "../pages/BroadcastHistory";
+import { GiftFx } from "../pages/GiftFx";
 import { EventOverlay } from "../pages/EventOverlay";
 import { Login } from "../pages/Login";
 import { useEventStore } from "../stores/eventStore";
@@ -357,6 +358,7 @@ export function App(): React.ReactElement {
       case "buildinfo": return <BuildInfo />;
       case "leaguecutoffs": return <LeagueCutoffs />;
       case "broadcasthistory": return import.meta.env.DEV ? <BroadcastHistory /> : <Dashboard />;
+      case "giftfx": return import.meta.env.DEV ? <GiftFx /> : <Dashboard />;
       default: return <Dashboard />;
     }
   }

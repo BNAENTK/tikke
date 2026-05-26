@@ -10,6 +10,7 @@ const EXCLUDE_KEYS: Set<keyof AppSettings> = new Set([
   "wsPort",
   "telegramBotToken",
   "telegramChatId",
+  "cloudOverlayRoomKey", // 기기별 고유 키 — 공유 시 오버레이 이벤트 혼선 발생
 ]);
 
 function getToken(): string | null {

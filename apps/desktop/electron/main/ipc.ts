@@ -1,7 +1,10 @@
 import { ipcMain, IpcMainInvokeEvent, BrowserWindow, shell, dialog, app, clipboard, net, session } from "electron";
 import { randomUUID, randomBytes, createHash } from "crypto";
 import WebSocket from "ws";
-import { readFileSync, existsSync } from "fs";
+import { readFileSync, existsSync, writeFileSync, mkdirSync } from "fs";
+import { tmpdir } from "os";
+import { join as pathJoin } from "path";
+import JSZip from "jszip";
 import { checkForUpdates, downloadUpdate, installUpdate } from "../services/updater";
 import * as tikketonic from "../services/tikketonic-service";
 import { sendTelegramMessage } from "../services/telegram";
@@ -376,6 +379,48 @@ export function registerIpcHandlers(
     status: tikLiveService.getStatus(),
     username: tikLiveService.getUsername(),
   }));
+
+  ipcMain.handle("tikke:gifts:listCachedAssets", () => tikLiveService.listCachedGiftAssets());
+
+  ipcMain.handle("tikke:gifts:downloadMp4", async (_e: IpcMainInvokeEvent, giftId: unknown, zipUrl: unknown, name: unknown) => {
+    if (typeof zipUrl !== "string" || typeof name !== "string") return { error: "invalid args" };
+    try {
+      const res = await browserFetch(zipUrl);
+      if (!res.ok) return { error: `fetch 실패: HTTP ${res.status}` };
+      const buf = Buffer.from(await res.arrayBuffer());
+      const zip = await JSZip.loadAsync(buf);
+      const mp4File = Object.values(zip.files).find((f) => !f.dir && f.name.toLowerCase().endsWith(".mp4"));
+      if (!mp4File) return { error: "zip 안에 MP4 없음" };
+      const safeName = String(name).replace(/[^\w가-힣\s\-\.]/g, "").trim() || `gift_${String(giftId)}`;
+      const { filePath, canceled } = await dialog.showSaveDialog({
+        title: "MP4 저장",
+        defaultPath: `${safeName}.mp4`,
+        filters: [{ name: "MP4 영상", extensions: ["mp4"] }],
+      });
+      if (canceled || !filePath) return { ok: false };
+      const mp4Buf = Buffer.from(await mp4File.async("arraybuffer"));
+      writeFileSync(filePath, mp4Buf);
+      return { ok: true };
+    } catch (err) {
+      return { error: err instanceof Error ? err.message : String(err) };
+    }
+  });
+
+  ipcMain.handle("tikke:gifts:extractMp4", async (_e: IpcMainInvokeEvent, giftId: unknown, zipUrl: unknown) => {
+    if (typeof zipUrl !== "string" || typeof giftId !== "number") return { error: "invalid args" };
+    try {
+      const res = await browserFetch(zipUrl);
+      if (!res.ok) return { error: `fetch 실패: HTTP ${res.status}` };
+      const buf = Buffer.from(await res.arrayBuffer());
+      const zip = await JSZip.loadAsync(buf);
+      const mp4File = Object.values(zip.files).find((f) => !f.dir && f.name.toLowerCase().endsWith(".mp4"));
+      if (!mp4File) return { error: "zip 안에 MP4 없음" };
+      const mp4Buf = Buffer.from(await mp4File.async("arraybuffer"));
+      return { base64: mp4Buf.toString("base64") };
+    } catch (err) {
+      return { error: err instanceof Error ? err.message : String(err) };
+    }
+  });
 
   // ── Sound ─────────────────────────────────────────────────────────────────
   ipcMain.handle("tikke:sound:listFiles", () => soundService.getFiles());

@@ -24,18 +24,53 @@ export function normalizeEvent(type: string, data: unknown): TikkeEvent | null {
     case "chat":
       return { ...base, type: "chat", message: String(raw.comment ?? "") };
 
-    case "gift":
+    case "gift": {
+      const pickFirst = (img: unknown): string | undefined => {
+        if (!img || typeof img !== "object") return undefined;
+        const r = img as { url?: string[] | string; url_list?: string[]; urlList?: string[] };
+        if (Array.isArray(r.url_list) && r.url_list[0]) return r.url_list[0];
+        if (Array.isArray(r.urlList) && r.urlList[0]) return r.urlList[0];
+        if (Array.isArray(r.url) && r.url[0]) return r.url[0];
+        if (typeof r.url === "string") return r.url;
+        return undefined;
+      };
+      const banner = (raw.giftPanelBanner ?? raw.gift_panel_banner) as { bgImage?: unknown; bg_image?: unknown } | undefined;
+      const animatedUrl = pickFirst(raw.previewImage) ?? pickFirst(raw.preview_image);
+      const panelUrl = pickFirst(banner?.bgImage) ?? pickFirst(banner?.bg_image);
+      const rawGold = (raw.goldEffect ?? raw.gold_effect ?? raw.primaryEffectId ?? raw.primary_effect_id) as string | undefined;
+      const goldEffect = rawGold && rawGold !== "0" && rawGold !== "" ? rawGold : undefined;
+      // 고가 선물 effect zip — 라이브 이벤트에만 포함됨
+      const asset = raw.asset as { id?: string; resourceModel?: { urlList?: string[] }; resourceUri?: string; videoResourceList?: Array<{ videoTypeName?: string; videoUrl?: { urlList?: string[] } }> } | undefined;
+      const giftEffectZipUrl = pickFirst(asset?.resourceModel) ?? (asset?.resourceUri as string | undefined);
+      const giftEffectId = asset?.id as string | undefined;
+      // 표준 코덱 직접 재생용 URL — videoTypeName 우선순위: 480p > 720p > h264 (암호화/bvc1 제외)
+      let giftEffectVideoUrl: string | undefined;
+      if (Array.isArray(asset?.videoResourceList)) {
+        const want = ["480p", "720p", "1080p", "h264"];
+        for (const t of want) {
+          const v = asset!.videoResourceList!.find(x => x.videoTypeName === t);
+          const u = pickFirst(v?.videoUrl);
+          if (u) { giftEffectVideoUrl = u; break; }
+        }
+      }
       return {
         ...base,
         type: "gift",
         giftId: raw.giftId != null ? Number(raw.giftId) : undefined,
         giftName: raw.giftName as string | undefined,
-        giftPictureUrl: (raw.giftPictureUrl ?? raw.giftPicture ?? raw.pictureUrl) as string | undefined,
+        giftPictureUrl: (raw.giftPictureUrl ?? raw.giftPicture ?? raw.pictureUrl ?? pickFirst(raw.giftImage) ?? pickFirst(raw.icon)) as string | undefined,
+        giftAnimatedUrl: animatedUrl,
+        giftPanelUrl: panelUrl,
+        giftGoldEffect: goldEffect,
+        giftEffectZipUrl,
+        giftEffectVideoUrl,
+        giftEffectId,
         repeatCount: raw.repeatCount as number | undefined,
         diamondCount: raw.diamondCount as number | undefined,
         isStreakEnd: (raw.repeatEnd ?? raw.isStreakEnd) as boolean | undefined,
-        groupId: raw.groupId as string | undefined,  // streak dedup용
+        groupId: raw.groupId as string | undefined,
       };
+    }
 
     case "like":
       return {
