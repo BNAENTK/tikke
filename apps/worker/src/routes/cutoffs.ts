@@ -3,7 +3,7 @@ import { CORS_HEADERS } from "../lib/cors";
 
 const SB_URL = "https://ihdubmvdpggiecnmhpsu.supabase.co";
 const SB_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImloZHVibXZkcGdnaWVjbm1ocHN1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzcyOTcyNjUsImV4cCI6MjA5Mjg3MzI2NX0._ub-ddK3VMOgDGIfFZxhi4KFwikFWzImvWXNI3J_wcc";
-const CACHE_KEY = "https://tikke-worker.tikke.workers.dev/league/cutoffs";
+const CACHE_KEY = "https://tikke-worker.tikke.workers.dev/league/cutoffs?v=2";
 const CACHE_TTL = 180;
 
 const SB_HEADERS = { "apikey": SB_KEY, "Authorization": `Bearer ${SB_KEY}` };
