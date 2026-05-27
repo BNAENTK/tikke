@@ -11,7 +11,7 @@ const WORKER_BASE = "https://api.tikke.kr";
 const LOCAL_BASE = "http://localhost:18181";
 
 type DonorType = "a" | "b";
-type TabKind = "a" | "b" | "anim" | "card";
+type TabKind = "a" | "b" | "anim" | "card" | "c";
 type AllSettingsKey = TabKind;
 
 type AnimationKind =
@@ -201,6 +201,48 @@ function defaultsB(): DonorSettings {
     strokeWidth: 1.5,
     fontFamily: "Jua, Noto Sans KR, sans-serif",
     motionAnimation: "zoom",
+  };
+}
+
+function defaultsC(): DonorSettings {
+  return {
+    ...defaultsA(),
+    titleText: "최고 후원자",
+    titleColor: "#FF0050",
+    titleSize: 13,
+    titleYOffset: 0,
+    titleXOffset: 0,
+    titleStrokeColor: "#000000",
+    titleStrokeWidth: 0,
+    titleGlow: true,
+    usernameColor: "#FFFFFF",
+    usernameSize: 30,
+    usernameYOffset: 0,
+    usernameXOffset: 0,
+    usernameStrokeColor: "#000000",
+    usernameStrokeWidth: 0,
+    usernameGlow: true,
+    counterColor: "#FFD700",
+    counterSize: 28,
+    counterYOffset: 0,
+    counterXOffset: 0,
+    counterStrokeColor: "#000000",
+    counterStrokeWidth: 0,
+    coinsAlias: "💎",
+    showGiftValue: true,
+    giftEnabled: true,
+    giftOpacity: 100,
+    giftSize: 96,
+    giftYOffset: 0,
+    giftXOffset: 0,
+    enableBorder: true,
+    borderColor: "#00F2EA",
+    bgColor: "rgba(8,6,18,0.92)",
+    strokeColor: "#000000",
+    strokeWidth: 0,
+    fontFamily: "Black Han Sans, Noto Sans KR, sans-serif",
+    motionAnimation: "none",
+    motionSpeed: 1,
   };
 }
 
@@ -567,6 +609,7 @@ export function TopDonor(): React.ReactElement {
   const [settingsB, setSettingsB] = useState<DonorSettings>(defaultsB());
   const [settingsAnim, setSettingsAnim] = useState<DonorSettings>(defaultsA());
   const [settingsCard, setSettingsCard] = useState<DonorSettings>(defaultsB());
+  const [settingsC, setSettingsC] = useState<DonorSettings>(defaultsC());
   const [loading, setLoading] = useState(true);
 
   // 언마운트 시 flush용 ref (debounce 취소 방지)
@@ -574,11 +617,13 @@ export function TopDonor(): React.ReactElement {
   const settingsBRef = useRef(settingsB);
   const settingsAnimRef = useRef(settingsAnim);
   const settingsCardRef = useRef(settingsCard);
+  const settingsCRef = useRef(settingsC);
   const loadingRef = useRef(loading);
   useEffect(() => { settingsARef.current = settingsA; }, [settingsA]);
   useEffect(() => { settingsBRef.current = settingsB; }, [settingsB]);
   useEffect(() => { settingsAnimRef.current = settingsAnim; }, [settingsAnim]);
   useEffect(() => { settingsCardRef.current = settingsCard; }, [settingsCard]);
+  useEffect(() => { settingsCRef.current = settingsC; }, [settingsC]);
   useEffect(() => { loadingRef.current = loading; }, [loading]);
 
   // 언마운트 시 미저장 설정 즉시 flush
@@ -591,6 +636,7 @@ export function TopDonor(): React.ReactElement {
       void ipc.setSettings("b", settingsBRef.current);
       void ipc.setSettings("anim", settingsAnimRef.current);
       void ipc.setSettings("card", settingsCardRef.current);
+      void ipc.setSettings("c", settingsCRef.current);
     };
   }, []);
   const [status, setStatus] = useState<string | null>(null);
@@ -598,7 +644,7 @@ export function TopDonor(): React.ReactElement {
   const [previewResetTick, setPreviewResetTick] = useState(0);
   const [currentTop, setCurrentTop] = useState<unknown>(null);
   const [previewGiftId, setPreviewGiftId] = useState<number | null>(null);
-  const [previewScales, setPreviewScales] = useState<Record<TabKind, number>>({ a: 0.55, b: 0.55, anim: 0.22, card: 0.35 });
+  const [previewScales, setPreviewScales] = useState<Record<TabKind, number>>({ a: 0.55, b: 0.55, anim: 0.22, card: 0.35, c: 0.45 });
   const tikfinityGifts = useTikfinityGiftStore((s) => s.gifts);
   const runtimeImages = useGiftImageStore((s) => s.images);
 
@@ -632,18 +678,20 @@ export function TopDonor(): React.ReactElement {
     if (!ipc) { setLoading(false); return; }
     try {
       const tikke = (window as unknown as { tikke?: { cloudOverlay?: { getRoomKey: () => Promise<string> } } }).tikke;
-      const [a, b, an, c, key, topRes] = await Promise.all([
+      const [a, b, an, card, cRes, key, topRes] = await Promise.all([
         ipc.getSettings("a"),
         ipc.getSettings("b"),
         ipc.getSettings("anim"),
         ipc.getSettings("card"),
+        ipc.getSettings("c"),
         tikke?.cloudOverlay?.getRoomKey() ?? Promise.resolve(""),
         ipc.getTop(),
       ]);
       if (a.settings) setSettingsA({ ...defaultsA(), ...a.settings });
       if (b.settings) setSettingsB({ ...defaultsB(), ...b.settings });
       if (an.settings) setSettingsAnim({ ...defaultsA(), ...an.settings });
-      if (c.settings) setSettingsCard({ ...defaultsB(), ...c.settings });
+      if (card.settings) setSettingsCard({ ...defaultsB(), ...card.settings });
+      if (cRes.settings) setSettingsC({ ...defaultsC(), ...cRes.settings });
       if (key) setRoomKey(key);
       if (topRes.top) setCurrentTop(topRes.top);
     } catch (err) {
@@ -696,10 +744,21 @@ export function TopDonor(): React.ReactElement {
     return () => clearTimeout(handle);
   }, [settingsCard, loading]);
 
+  useEffect(() => {
+    if (loading) return;
+    const handle = setTimeout(() => {
+      const ipc = getIpc();
+      if (!ipc) return;
+      void ipc.setSettings("c", settingsC);
+    }, 60);
+    return () => clearTimeout(handle);
+  }, [settingsC, loading]);
+
   function updateA(patch: Partial<DonorSettings>): void { setSettingsA((s) => ({ ...s, ...patch })); }
   function updateB(patch: Partial<DonorSettings>): void { setSettingsB((s) => ({ ...s, ...patch })); }
   function updateAnim(patch: Partial<DonorSettings>): void { setSettingsAnim((s) => ({ ...s, ...patch })); }
   function updateCard(patch: Partial<DonorSettings>): void { setSettingsCard((s) => ({ ...s, ...patch })); }
+  function updateC(patch: Partial<DonorSettings>): void { setSettingsC((s) => ({ ...s, ...patch })); }
 
   async function handleReset(): Promise<void> {
     if (!confirm("일별 누적 데이터를 초기화하시겠습니까? (양쪽 오버레이 모두 초기화)")) return;
@@ -718,6 +777,7 @@ export function TopDonor(): React.ReactElement {
     if (t === "a") { setSettingsA(defaultsA()); }
     else if (t === "b") { setSettingsB(defaultsB()); }
     else if (t === "anim") { setSettingsAnim(defaultsA()); }
+    else if (t === "c") { setSettingsC(defaultsC()); }
     else { setSettingsCard(defaultsB()); }
     setStatus("설정 초기화됨");
     setTimeout(() => setStatus(null), 1800);
@@ -726,7 +786,8 @@ export function TopDonor(): React.ReactElement {
   function overlaySlug(t: TabKind): string {
     if (t === "a") return "top-donor-a";
     if (t === "b") return "top-donor-b";
-    return "top-gift-ani"; // anim
+    if (t === "c") return "top-donor-c";
+    return "top-gift-ani"; // anim/card
   }
   function obsUrl(t: TabKind): string {
     return `${LOCAL_BASE}/overlay/${overlaySlug(t)}.html`;
@@ -751,12 +812,14 @@ export function TopDonor(): React.ReactElement {
     if (tab === "a") return settingsA;
     if (tab === "b") return settingsB;
     if (tab === "anim") return settingsAnim;
+    if (tab === "c") return settingsC;
     return settingsCard;
   })();
   const updater: (patch: Partial<DonorSettings>) => void = (() => {
     if (tab === "a") return updateA;
     if (tab === "b") return updateB;
     if (tab === "anim") return updateAnim;
+    if (tab === "c") return updateC;
     return updateCard;
   })();
 
@@ -776,6 +839,7 @@ export function TopDonor(): React.ReactElement {
       tab === "a"    ? "top-donor-a" :
       tab === "b"    ? "top-donor-b" :
       tab === "anim" ? "top-gift"    :
+      tab === "c"    ? "top-donor-c" :
                        "top-gift-card";
     void sender({ type: overlayType, action: "preview-gift", data: { url: previewGiftUrl } });
   }, [previewGiftUrl, tab]);
@@ -797,6 +861,7 @@ export function TopDonor(): React.ReactElement {
             { id: "a", label: "A" },
             { id: "b", label: "B" },
             { id: "anim", label: "애니" },
+            { id: "c", label: "C" },
           ] as const).map((t) => (
             <button
               key={t.id}
@@ -822,6 +887,7 @@ export function TopDonor(): React.ReactElement {
           { id: "a", label: "기본형 · 수직" },
           { id: "b", label: "카드 가로형" },
           { id: "anim", label: "🏆 애니메이션" },
+          { id: "c", label: "✨ 홀로 카드" },
         ] as const).map((t) => {
           const active = tab === t.id;
           return (
@@ -877,7 +943,7 @@ export function TopDonor(): React.ReactElement {
             style={{ width: 140, accentColor: "#00E5FF", cursor: "pointer" }}
           />
           <button
-            onClick={() => setPreviewScales((s) => ({ ...s, [tab]: tab === "a" || tab === "b" ? 0.55 : tab === "anim" ? 0.22 : 0.35 }))}
+            onClick={() => setPreviewScales((s) => ({ ...s, [tab]: tab === "a" || tab === "b" ? 0.55 : tab === "anim" ? 0.22 : tab === "c" ? 0.45 : 0.35 }))}
             style={{ padding: "3px 8px", fontSize: 10, fontWeight: 600, borderRadius: 4, cursor: "pointer", background: "transparent", border: "1px solid var(--border)", color: "var(--text-muted)" }}
           >
             리셋

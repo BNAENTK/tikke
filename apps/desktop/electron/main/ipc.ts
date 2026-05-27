@@ -856,6 +856,7 @@ export function registerIpcHandlers(
       ["top-donor-a", "a"],
       ["top-donor-b", "b"],
       ["top-gift",    "anim"],
+      ["top-donor-c", "c"],
     ] as const;
     for (const [type, dbKey] of overlayEntries) {
       try {
@@ -1629,11 +1630,12 @@ export function registerIpcHandlers(
   });
 
   // ── 최고 후원자 (Type A/B) ──────────────────────────────────────────────
-  const TOP_DONOR_TYPES = new Set(["a", "b", "anim"]);
+  const TOP_DONOR_TYPES = new Set(["a", "b", "anim", "c"]);
   const TOP_DONOR_OVERLAY_KEY: Record<string, string> = {
     a: "top-donor-a",
     b: "top-donor-b",
     anim: "top-gift",
+    c: "top-donor-c",
   };
 
   ipcMain.handle("tikke:topDonor:getSettings", (_e: IpcMainInvokeEvent, type: unknown) => {
@@ -1652,7 +1654,7 @@ export function registerIpcHandlers(
     try {
       getDb().setSettings(`topDonor:${type}:settings`, JSON.stringify(settings));
       const overlayKey = TOP_DONOR_OVERLAY_KEY[type];
-      const msg = { type: overlayKey as "top-donor-a" | "top-donor-b", action: "settings" as const, data: settings };
+      const msg = { type: overlayKey as "top-donor-a" | "top-donor-b" | "top-donor-c", action: "settings" as const, data: settings };
       overlayServer.broadcast(msg);
       void cloudOverlayService.broadcastMessage(msg);
       return { ok: true };

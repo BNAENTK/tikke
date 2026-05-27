@@ -52,7 +52,7 @@
   .circular-wrap{position:relative;width:340px;height:340px;display:flex;align-items:center;justify-content:center}
   .circ-glow{position:absolute;inset:-20px;border-radius:50%;background:radial-gradient(circle at 30% 30%, rgba(0,242,234,0.4), transparent 60%), radial-gradient(circle at 70% 70%, rgba(255,0,80,0.4), transparent 60%);filter:blur(28px);opacity:0.7;animation:circ-aura 6s ease-in-out infinite}
   @keyframes circ-aura{0%,100%{opacity:0.5}50%{opacity:0.85}}
-  .circ-svg{position:absolute;inset:0;transform:rotate(-90deg)}
+  .circ-svg{position:absolute;inset:0;transform:rotate(-90deg);overflow:visible}
   .circ-bg{fill:none;stroke:rgba(255,255,255,0.08);stroke-width:18}
   .circ-fill{fill:none;stroke:url(#circ-gradient);stroke-width:18;stroke-linecap:round;transition:stroke-dashoffset 0.8s cubic-bezier(0.22,1,0.36,1);filter:drop-shadow(0 0 8px rgba(0,242,234,0.6)) drop-shadow(0 0 14px rgba(255,0,80,0.35))}
   .circ-center{position:relative;z-index:2;text-align:center;display:flex;flex-direction:column;gap:6px}
@@ -210,6 +210,5 @@ function connect(){
 connect();
 window.addEventListener('message',e=>{try{const m=typeof e.data==='string'?JSON.parse(e.data):e.data;if(m?.type)handleEvent(m);}catch{}});
 </script>
-<script>/* tikke-perf-patch */(function(){function applyWC(el){try{if(getComputedStyle(el).animationName!=="none"){el.style.willChange="transform";}}catch(e){}}function scanAll(){document.querySelectorAll("*").forEach(applyWC);}if(document.readyState==="loading"){document.addEventListener("DOMContentLoaded",scanAll);}else{scanAll();}var obs=new MutationObserver(function(ms){ms.forEach(function(m){m.addedNodes.forEach(function(n){if(n.nodeType===1){applyWC(n);if(n.querySelectorAll)n.querySelectorAll("*").forEach(applyWC);}});});});if(document.body)obs.observe(document.body,{childList:true,subtree:true});else document.addEventListener("DOMContentLoaded",function(){obs.observe(document.body,{childList:true,subtree:true});});})();</script>
 </body>
 </html>

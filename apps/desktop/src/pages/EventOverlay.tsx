@@ -1415,7 +1415,7 @@ export function EventOverlay({ category }: { category?: OverlayCategory } = {}):
 
         {/* 목표 달성 바 설정 */}
         {card.id === "goal-bar" && (() => {
-          const target = Number(config.goalBarTarget ?? 1000);
+          const target = String(config.goalBarTarget ?? 1000);
           const metric = String(config.goalBarMetric ?? "diamonds");
           const title = String(config.goalBarTitle ?? "");
           const baseInput: React.CSSProperties = { background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: 5, padding: "5px 8px", color: "var(--text)", fontSize: 12 };
@@ -1427,15 +1427,28 @@ export function EventOverlay({ category }: { category?: OverlayCategory } = {}):
                   <label style={{ fontSize: 10, color: "var(--text-dim)" }}>제목</label>
                   <input type="text" value={title}
                     onChange={(e) => setConfig(prev => ({ ...prev, goalBarTitle: e.target.value }))}
-                    onBlur={(e) => void saveSetting("goalBarTitle", e.target.value)}
+                    onBlur={(e) => {
+                      void saveSetting("goalBarTitle", e.target.value);
+                      const tikke = (window as unknown as TikkeWindow).tikke;
+                      void tikke?.overlay?.send({ type: "goal_set", target: Math.max(1, Number(config.goalBarTarget ?? 1000)), title: e.target.value });
+                    }}
                     placeholder="🎯 다이아 목표"
                     style={baseInput} />
                 </div>
                 <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
                   <label style={{ fontSize: 10, color: "var(--text-dim)" }}>목표 숫자</label>
-                  <input type="number" min={1} value={target}
-                    onChange={(e) => setConfig(prev => ({ ...prev, goalBarTarget: Number(e.target.value) }))}
-                    onBlur={(e) => void saveSetting("goalBarTarget", Number(e.target.value))}
+                  <input type="text" inputMode="numeric" value={target}
+                    onChange={(e) => {
+                      const raw = e.target.value.replace(/[^0-9]/g, "");
+                      setConfig(prev => ({ ...prev, goalBarTarget: raw }));
+                    }}
+                    onBlur={(e) => {
+                      const newTarget = Math.max(1, Number(e.target.value) || 1000);
+                      void saveSetting("goalBarTarget", newTarget);
+                      setConfig(prev => ({ ...prev, goalBarTarget: newTarget }));
+                      const tikke = (window as unknown as TikkeWindow).tikke;
+                      void tikke?.overlay?.send({ type: "goal_set", target: newTarget, title: String(config.goalBarTitle ?? "") });
+                    }}
                     style={baseInput} />
                 </div>
                 <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
