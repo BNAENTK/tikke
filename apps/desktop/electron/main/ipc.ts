@@ -849,6 +849,25 @@ export function registerIpcHandlers(
     } as unknown as OverlayMessage);
   });
 
+  // Push top donor current state + settings to every newly connected WS client
+  overlayServer.onClientConnect((send) => {
+    const top = topDonorService.getCurrentTop();
+    const overlayEntries = [
+      ["top-donor-a", "a"],
+      ["top-donor-b", "b"],
+      ["top-gift",    "anim"],
+    ] as const;
+    for (const [type, dbKey] of overlayEntries) {
+      try {
+        const raw = getDb().getSettings(`topDonor:${dbKey}:settings`);
+        if (raw) send({ type, action: "settings", data: JSON.parse(raw) } as unknown as OverlayMessage);
+      } catch {}
+      if (top) {
+        send({ type, action: "update", data: top } as unknown as OverlayMessage);
+      }
+    }
+  });
+
   // 오버레이 클라이언트 연결/해제 → renderer 푸시 (Chrome 창 감지용)
   overlayServer.onOverlayClientChange((overlayId, connected) => {
     for (const win of BrowserWindow.getAllWindows()) {

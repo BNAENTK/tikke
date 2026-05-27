@@ -681,6 +681,7 @@
         animation:      ev.animation,
         titleText:      ev.titleText,
         coinsAlias:     ev.coinsAlias,
+        giftImageUrl:   ev.giftPictureUrl || ev.giftImageUrl || '',
       });
     }
 
@@ -704,7 +705,13 @@
 
     function connectLocal() {
       const ws = new WebSocket('ws://localhost:18182');
-      ws.onmessage = e => { try { handleWsEvent(JSON.parse(e.data)); } catch {} };
+      ws.onmessage = e => {
+        try {
+          const d = JSON.parse(e.data);
+          if (d.type === 'events') d.events.forEach(handleWsEvent);
+          else handleWsEvent(d);
+        } catch {}
+      };
       ws.onclose = () => setTimeout(connectLocal, 2000);
       ws.onerror = () => ws.close();
     }
