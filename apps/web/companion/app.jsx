@@ -8,16 +8,16 @@ const MAX_EVENTS = 100;
 const RECONNECT_DELAY_MS = 3000;
 
 // ── Google TTS URL 생성 ───────────────────────────────────────────────────────
-function buildTTSUrl(text, lang = "ko-KR", speed = 0.5, pitch = 0.5) {
+function buildTTSUrl(text, lang = "ko-KR", speed = 0.5, pitch = 0.5, gender = "female", key = GOOGLE_TTS_KEY) {
   const params = new URLSearchParams({
-    key: GOOGLE_TTS_KEY,
+    key,
     enc: "mpeg",
     lang,
     text,
     speed: String(speed),
     pitch: String(pitch),
     rate: "48000",
-    gender: "female",
+    gender,
   });
   return `https://www.google.com/speech-api/v2/synthesize?${params}`;
 }
@@ -157,15 +157,33 @@ function App() {
   // TTS 설정 — ref로도 미러링해서 WebSocket 핸들러에서 stale closure 방지
   const [ttsEnabled, setTtsEnabled] = useState(true);
   const [ttsLang, setTtsLang] = useState("ko-KR");
+  const [ttsSpeed, setTtsSpeed] = useState(0.5);
+  const [ttsPitch, setTtsPitch] = useState(0.5);
+  const [ttsGender, setTtsGender] = useState("female");
+  const [ttsApiKey, setTtsApiKey] = useState("");
   const [ttsMinDiamonds, setTtsMinDiamonds] = useState(0);
-  const [ttsBlocked, setTtsBlocked] = useState(false); // autoplay policy 차단 여부
+  const [ttsAnnounceFollow, setTtsAnnounceFollow] = useState(true);
+  const [ttsAnnounceSubscribe, setTtsAnnounceSubscribe] = useState(true);
+  const [ttsBlocked, setTtsBlocked] = useState(false);
   const ttsEnabledRef = useRef(ttsEnabled);
   const ttsLangRef = useRef(ttsLang);
+  const ttsSpeedRef = useRef(ttsSpeed);
+  const ttsPitchRef = useRef(ttsPitch);
+  const ttsGenderRef = useRef(ttsGender);
+  const ttsApiKeyRef = useRef(ttsApiKey);
   const ttsMinDiamondsRef = useRef(ttsMinDiamonds);
+  const ttsAnnounceFollowRef = useRef(ttsAnnounceFollow);
+  const ttsAnnounceSubscribeRef = useRef(ttsAnnounceSubscribe);
   const ttsBlockedRef = useRef(false);
   useEffect(() => { ttsEnabledRef.current = ttsEnabled; }, [ttsEnabled]);
   useEffect(() => { ttsLangRef.current = ttsLang; }, [ttsLang]);
+  useEffect(() => { ttsSpeedRef.current = ttsSpeed; }, [ttsSpeed]);
+  useEffect(() => { ttsPitchRef.current = ttsPitch; }, [ttsPitch]);
+  useEffect(() => { ttsGenderRef.current = ttsGender; }, [ttsGender]);
+  useEffect(() => { ttsApiKeyRef.current = ttsApiKey; }, [ttsApiKey]);
   useEffect(() => { ttsMinDiamondsRef.current = ttsMinDiamonds; }, [ttsMinDiamonds]);
+  useEffect(() => { ttsAnnounceFollowRef.current = ttsAnnounceFollow; }, [ttsAnnounceFollow]);
+  useEffect(() => { ttsAnnounceSubscribeRef.current = ttsAnnounceSubscribe; }, [ttsAnnounceSubscribe]);
 
   const wsRef = useRef(null);
   const reconnectTimer = useRef(null);
@@ -181,7 +199,14 @@ function App() {
     if (ttsBlockedRef.current) return; // autoplay 차단 상태면 대기
     const text = ttsQueue.current.shift();
     ttsPlaying.current = true;
-    const audio = new Audio(buildTTSUrl(text, ttsLangRef.current));
+    const audio = new Audio(buildTTSUrl(
+      text,
+      ttsLangRef.current,
+      ttsSpeedRef.current,
+      ttsPitchRef.current,
+      ttsGenderRef.current,
+      ttsApiKeyRef.current || GOOGLE_TTS_KEY,
+    ));
     const done = () => { ttsPlaying.current = false; playNextTTS(); };
     audio.onended = done;
     audio.onerror = done;
@@ -232,14 +257,14 @@ function App() {
 
     if (ev.type === "follow") {
       setStats((s) => ({ ...s, follows: s.follows + 1 }));
-      if (ttsEnabledRef.current) {
+      if (ttsEnabledRef.current && ttsAnnounceFollowRef.current) {
         const nick = ev.user?.nickname || ev.user?.uniqueId || "익명";
         enqueueTTS(`${nick}님이 팔로우했습니다`);
       }
     }
 
     if (ev.type === "subscribe") {
-      if (ttsEnabledRef.current) {
+      if (ttsEnabledRef.current && ttsAnnounceSubscribeRef.current) {
         const nick = ev.user?.nickname || ev.user?.uniqueId || "익명";
         enqueueTTS(`${nick}님이 구독했습니다`);
       }
@@ -442,58 +467,113 @@ function App() {
         <div style={{
           background: "#0c0c18",
           borderBottom: "1px solid #1a1a2e",
-          padding: "10px 14px",
-          display: "flex",
-          gap: "16px",
-          alignItems: "center",
+          padding: "12px 14px",
           flexShrink: 0,
-          flexWrap: "wrap",
         }}>
-          <label style={{ display: "flex", alignItems: "center", gap: "7px", fontSize: "12px", color: "#888" }}>
-            TTS 언어
-            <select
-              value={ttsLang}
-              onChange={(e) => setTtsLang(e.target.value)}
-              style={{
-                background: "#1a1a2e", border: "1px solid #2a2a3e",
-                borderRadius: "4px", padding: "4px 8px",
-                color: "#f0f0f5", fontSize: "12px",
-              }}
-            >
-              <option value="ko-KR">한국어</option>
-              <option value="en-US">English</option>
-              <option value="ja-JP">日本語</option>
-              <option value="zh-CN">中文</option>
-            </select>
-          </label>
-
-          <label style={{ display: "flex", alignItems: "center", gap: "7px", fontSize: "12px", color: "#888" }}>
-            선물 최소 💎
-            <input
-              type="number" min="0"
-              value={ttsMinDiamonds}
-              onChange={(e) => setTtsMinDiamonds(Number(e.target.value))}
-              style={{
-                background: "#1a1a2e", border: "1px solid #2a2a3e",
-                borderRadius: "4px", padding: "4px 8px",
-                color: "#f0f0f5", fontSize: "12px", width: "72px",
-              }}
-            />
-          </label>
-
-          <button
-            onClick={() => {
-              setEvents([]);
-              setStats({ diamonds: 0, gifts: 0, follows: 0, viewers: 0 });
-            }}
-            style={{
-              background: "transparent", border: "1px solid #3a1a2a",
-              borderRadius: "6px", padding: "5px 12px",
-              color: "#FF6B6B", fontSize: "12px",
-            }}
-          >
-            통계 초기화
-          </button>
+          {/* 섹션 레이블 헬퍼 */}
+          {(() => {
+            const row = (children) => (
+              <div style={{ display: "flex", gap: "14px", flexWrap: "wrap", alignItems: "center", marginBottom: "10px" }}>
+                {children}
+              </div>
+            );
+            const lbl = (text, children) => (
+              <label style={{ display: "flex", alignItems: "center", gap: "6px", fontSize: "12px", color: "#888" }}>
+                <span>{text}</span>
+                {children}
+              </label>
+            );
+            const sel = (value, onChange, options) => (
+              <select value={value} onChange={(e) => onChange(e.target.value)} style={{
+                background: "#1a1a2e", border: "1px solid #2a2a3e", borderRadius: "4px",
+                padding: "4px 7px", color: "#f0f0f5", fontSize: "12px",
+              }}>
+                {options.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+              </select>
+            );
+            const num = (value, onChange, min, max, step, width) => (
+              <input type="number" min={min} max={max} step={step} value={value}
+                onChange={(e) => onChange(Number(e.target.value))}
+                style={{
+                  background: "#1a1a2e", border: "1px solid #2a2a3e", borderRadius: "4px",
+                  padding: "4px 7px", color: "#f0f0f5", fontSize: "12px", width: width || "70px",
+                }}
+              />
+            );
+            const chk = (label, value, onChange) => (
+              <label style={{ display: "flex", alignItems: "center", gap: "5px", fontSize: "12px", color: "#888", cursor: "pointer" }}>
+                <input type="checkbox" checked={value} onChange={(e) => onChange(e.target.checked)}
+                  style={{ accentColor: "#00F2EA" }} />
+                {label}
+              </label>
+            );
+            return (
+              <>
+                <div style={{ fontSize: "11px", color: "#444", marginBottom: "8px", letterSpacing: "0.05em" }}>
+                  TTS — Google Speech v2
+                </div>
+                {row(<>
+                  {lbl("언어", sel(ttsLang, setTtsLang, [
+                    ["ko-KR", "한국어"], ["en-US", "English"], ["ja-JP", "日本語"], ["zh-CN", "中文"],
+                    ["es-ES", "Español"], ["fr-FR", "Français"], ["de-DE", "Deutsch"],
+                  ]))}
+                  {lbl("성별", sel(ttsGender, setTtsGender, [["female", "여성"], ["male", "남성"]]))}
+                  {lbl("속도", num(ttsSpeed, setTtsSpeed, 0, 1, 0.05, "64px"))}
+                  {lbl("피치", num(ttsPitch, setTtsPitch, 0, 1, 0.05, "64px"))}
+                </>)}
+                {row(<>
+                  {lbl("선물 최소 💎", num(ttsMinDiamonds, setTtsMinDiamonds, 0, 99999, 1, "72px"))}
+                  {chk("팔로우 알림", ttsAnnounceFollow, setTtsAnnounceFollow)}
+                  {chk("구독 알림", ttsAnnounceSubscribe, setTtsAnnounceSubscribe)}
+                </>)}
+                {row(<>
+                  {lbl("API 키 (선택)",
+                    <input
+                      type="text"
+                      value={ttsApiKey}
+                      onChange={(e) => setTtsApiKey(e.target.value)}
+                      placeholder="기본 키 사용 (비워두면 자동)"
+                      style={{
+                        background: "#1a1a2e", border: "1px solid #2a2a3e", borderRadius: "4px",
+                        padding: "4px 8px", color: "#f0f0f5", fontSize: "12px", width: "260px",
+                      }}
+                    />
+                  )}
+                  <button
+                    onClick={() => {
+                      // 테스트 재생
+                      const audio = new Audio(buildTTSUrl(
+                        "안녕하세요 테스트입니다",
+                        ttsLangRef.current, ttsSpeedRef.current, ttsPitchRef.current,
+                        ttsGenderRef.current, ttsApiKeyRef.current || GOOGLE_TTS_KEY,
+                      ));
+                      audio.play().catch(() => {});
+                    }}
+                    style={{
+                      background: "#1a1a2e", border: "1px solid #2a2a3e",
+                      borderRadius: "6px", padding: "5px 12px",
+                      color: "#00F2EA", fontSize: "12px",
+                    }}
+                  >
+                    ▶ 테스트
+                  </button>
+                  <button
+                    onClick={() => {
+                      setEvents([]);
+                      setStats({ diamonds: 0, gifts: 0, follows: 0, viewers: 0 });
+                    }}
+                    style={{
+                      background: "transparent", border: "1px solid #3a1a2a",
+                      borderRadius: "6px", padding: "5px 12px",
+                      color: "#FF6B6B", fontSize: "12px",
+                    }}
+                  >
+                    통계 초기화
+                  </button>
+                </>)}
+              </>
+            );
+          })()}
         </div>
       )}
 
