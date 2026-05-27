@@ -32,7 +32,6 @@ interface TopDonorPayload {
   nickname: string;
   uniqueId: string;
   profilePictureUrl: string;
-  totalCoins: number;
   maxGiftCoins: number;
   maxGiftName: string;
   maxGiftPictureUrl: string;
@@ -284,7 +283,6 @@ class TopDonorService {
       nickname: top.nickname,
       uniqueId: top.uniqueId,
       profilePictureUrl: top.profilePictureUrl,
-      totalCoins: top.totalCoins,
       maxGiftCoins: top.maxSingleCoins ?? 0,
       maxGiftName: top.maxSingleGiftName,
       maxGiftPictureUrl: top.maxSingleGiftPictureUrl,
@@ -330,7 +328,6 @@ class TopDonorService {
       nickname: e.nickname,
       uniqueId: e.uniqueId,
       profilePictureUrl: e.profilePictureUrl,
-      totalCoins: e.totalCoins,
       maxGiftCoins: e.maxSingleCoins ?? 0,
       maxGiftName: e.maxSingleGiftName,
       maxGiftPictureUrl: e.maxSingleGiftPictureUrl,
@@ -349,7 +346,6 @@ class TopDonorService {
         nickname: e.nickname,
         uniqueId: e.uniqueId,
         profilePictureUrl: e.profilePictureUrl,
-        totalCoins: e.totalCoins,
         lastGiftName: e.lastGiftName,
         lastGiftPictureUrl: e.lastGiftPictureUrl,
       }));

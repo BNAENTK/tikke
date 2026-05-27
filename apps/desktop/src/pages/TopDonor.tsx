@@ -929,7 +929,7 @@ export function TopDonor(): React.ReactElement {
   }
 
   const TAB_LABEL: Record<TabKind, string> = {
-    a: "기본형 수직", b: "카드 가로형", anim: "애니메이션", card: "TOP GIFT 카드",
+    a: "기본형", b: "카드 가로형", anim: "애니메이션", card: "TOP GIFT 카드",
     c: "홀로 카드", d: "홀로 세로", e: "네온 사인", f: "불꽃 스테이지",
     g: "럭셔리 골드", h: "오브 서클", i: "다이아몬드", j: "리본 배너",
   };
