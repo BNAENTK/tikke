@@ -2,6 +2,10 @@
   Cache-Control: no-cache, no-store, must-revalidate
   Pragma: no-cache
 
+/companion/*.jsx
+  Cache-Control: no-cache, no-store, must-revalidate
+  Pragma: no-cache
+
 /interactions.js
   Cache-Control: no-cache, no-store, must-revalidate
   Pragma: no-cache
