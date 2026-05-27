@@ -294,6 +294,7 @@ function handleEvent(ev){
     if(ev.action==='settings'){applySettings(ev.data);return;}
     if(ev.action==='update'){renderDonor(ev.data?.donor??ev.data);return;}
     if(ev.action==='reset'){$('username').textContent='—';$('coinVal').textContent='0';$('giftImg').style.display='none';return;}
+    if(ev.action==='preview-gift'){const u=ev.data?.url||'';const img=$('giftImg');if(u){img.src=u;img.style.display='block';}else img.style.display='none';return;}
     if(ev.payload)renderDonor(ev.payload);
   }
 }
