@@ -223,6 +223,9 @@ export interface AppSettings {
   petDiamond2: number; // 새끼
   petDiamond3: number; // 성체
   petDiamond4: number; // 신화
+  anchorBadgeUsername: string; // 앵커 리그 배지 오버레이 대상 아이디
+  anchorBadgeTrophy: boolean;   // 트로피 이모지 표시 여부
+  anchorBadgeBgOpacity: number; // 배경 투명도 0~1
 }
 
 const DEFAULTS: AppSettings = {
@@ -421,6 +424,9 @@ const DEFAULTS: AppSettings = {
   petDiamond2: 500,
   petDiamond3: 2000,
   petDiamond4: 5000,
+  anchorBadgeUsername: "",
+  anchorBadgeTrophy: true,
+  anchorBadgeBgOpacity: 0.82,
 };
 
 export function getSetting<K extends keyof AppSettings>(key: K): AppSettings[K] {

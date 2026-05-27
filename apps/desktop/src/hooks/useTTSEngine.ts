@@ -237,8 +237,8 @@ function prefetchSynth(text: string, cfg: TTSConfig): void {
   // 토큰/키 없으면 prefetch 스킵 (401 방지)
   if ((cfg.provider === "supertone" || cfg.provider === "supertone-clone") && !cfg.supertoneToken?.trim()) return;
   if ((cfg.provider as string) === "google" && !cfg.googleSpeechV2Key?.trim()) return;
-  // 캐시에 이미 3개 이상 대기 중이면 스킵 (rate limit 방지)
-  if (synthCache.size >= 3) return;
+  // 캐시에 이미 8개 이상 대기 중이면 스킵 (rate limit 방지)
+  if (synthCache.size >= 8) return;
   const voiceIdForKey = cfg.provider === "supertone-clone" ? (cfg.supertoneCloneVoiceId ?? "") : (cfg.supertoneVoiceId ?? "");
   const cacheKey = `${cfg.provider}|${voiceIdForKey}|${text}`;
   if (synthCache.has(cacheKey)) return;
@@ -318,6 +318,11 @@ export function useTTSEngine(): void {
     state.setCurrentItem(item);
 
     const cfg = configRef.current;
+
+    // 다음 항목 즉시 prefetch — 현재 재생 중에 미리 합성 완료
+    const nextItem = useTTSStore.getState().queue[0];
+    if (nextItem) prefetchSynth(nextItem.text, cfg);
+
     let text = item.text;
     if (cfg.filterEmoji) text = stripEmoji(text);
     if (cfg.profanityFilter) text = applyProfanityFilter(text);
@@ -364,6 +369,11 @@ export function useTTSEngine(): void {
     state.setMvpCurrentItem(item);
 
     const cfg = configRef.current;
+
+    // 다음 MVP 항목 즉시 prefetch
+    const nextMvpItem = useTTSStore.getState().mvpQueue[0];
+    if (nextMvpItem) prefetchSynth(nextMvpItem.text, cfg);
+
     let text = item.text;
     if (cfg.filterEmoji) text = stripEmoji(text);
     if (cfg.profanityFilter) text = applyProfanityFilter(text);
@@ -673,15 +683,29 @@ async function speakExternal(
     return;
   }
 
-  // audioUrl: <audio> element 직접 재생
+  // audioUrl: fetch → blob URL → <audio> 재생
+  // tts-proxy:// 커스텀 스킴은 Chromium 미디어 파이프라인 직접 사용 불가
+  // → renderer fetch() (corsEnabled 스킴 허용) → blob URL 변환 후 재생
   if (result.audioUrl) {
+    let blobUrl: string | null = null;
+    try {
+      const resp = await fetch(result.audioUrl);
+      if (!resp.ok) throw new Error(`fetch ${resp.status}`);
+      const blob = await resp.blob();
+      blobUrl = URL.createObjectURL(blob);
+    } catch (e) {
+      console.error("[tts] audioUrl fetch failed:", e);
+      isSpeakingRef.current = false;
+      onDone();
+      return;
+    }
     await new Promise<void>((resolve) => {
-      const audio = new Audio(result.audioUrl);
+      const audio = new Audio(blobUrl!);
       audio.volume = cfg.volume;
-      stopAudioRef.current = () => { audio.pause(); audio.src = ""; resolve(); };
-      audio.onended = () => { stopAudioRef.current = null; resolve(); };
-      audio.onerror = () => { stopAudioRef.current = null; resolve(); };
-      void audio.play().catch(() => resolve());
+      stopAudioRef.current = () => { audio.pause(); audio.src = ""; URL.revokeObjectURL(blobUrl!); resolve(); };
+      audio.onended = () => { stopAudioRef.current = null; URL.revokeObjectURL(blobUrl!); resolve(); };
+      audio.onerror = () => { stopAudioRef.current = null; URL.revokeObjectURL(blobUrl!); resolve(); };
+      void audio.play().catch(() => { URL.revokeObjectURL(blobUrl!); resolve(); });
     });
     isSpeakingRef.current = false;
     onDone();
@@ -690,6 +714,27 @@ async function speakExternal(
 
   if (result.error || !result.audioBase64) {
     console.error("[tts] synthesize error:", result.error);
+    isSpeakingRef.current = false;
+    onDone();
+    return;
+  }
+
+  // audioMimeType 있으면 blob URL + <audio> 재생 (AudioContext.decodeAudioData 오버헤드 없음)
+  // Google TTS(audio/mpeg) 등 브라우저 네이티브 디코딩 가능한 포맷에 최적
+  if (result.audioMimeType) {
+    const binary = atob(result.audioBase64);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+    const blob = new Blob([bytes], { type: result.audioMimeType });
+    const blobUrl = URL.createObjectURL(blob);
+    await new Promise<void>((resolve) => {
+      const audio = new Audio(blobUrl);
+      audio.volume = cfg.volume;
+      stopAudioRef.current = () => { audio.pause(); audio.src = ""; URL.revokeObjectURL(blobUrl); resolve(); };
+      audio.onended = () => { stopAudioRef.current = null; URL.revokeObjectURL(blobUrl); resolve(); };
+      audio.onerror = (e) => { console.error("[tts] blob audio error:", e); stopAudioRef.current = null; URL.revokeObjectURL(blobUrl); resolve(); };
+      void audio.play().catch((e) => { console.error("[tts] blob play error:", e); URL.revokeObjectURL(blobUrl); resolve(); });
+    });
     isSpeakingRef.current = false;
     onDone();
     return;

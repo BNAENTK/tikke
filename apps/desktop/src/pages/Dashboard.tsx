@@ -207,6 +207,15 @@ export function Dashboard(): React.ReactElement {
     });
   }
 
+  function removeRecentUsername(u: string): void {
+    const tikke = (window as unknown as TikkeWindow).tikke;
+    setRecentUsernames((prev) => {
+      const next = prev.filter((x) => x !== u);
+      void tikke?.settings?.set("recentUsernames", JSON.stringify(next));
+      return next;
+    });
+  }
+
   async function handleTikTokLogin(): Promise<void> {
     const tikke = (window as unknown as TikkeWindow).tikke;
     if (!tikke?.tiktokLogin) return;
@@ -672,26 +681,47 @@ export function Dashboard(): React.ReactElement {
                     최근 연결
                   </div>
                   {recentUsernames.map((u) => (
-                    <button
+                    <div
                       key={u}
-                      onMouseDown={(e) => {
-                        e.preventDefault();
-                        setInputUsername(u);
-                        setShowDropdown(false);
-                      }}
                       style={{
-                        display: "flex", alignItems: "center", gap: 8,
-                        width: "100%", padding: "8px 12px", background: "transparent",
-                        border: "none", borderTop: "1px solid rgba(255,255,255,0.05)",
-                        color: "var(--text)", fontSize: 13, cursor: "pointer",
-                        textAlign: "left",
+                        display: "flex", alignItems: "center",
+                        borderTop: "1px solid rgba(255,255,255,0.05)",
                       }}
                       onMouseEnter={(e) => { e.currentTarget.style.background = "rgba(0,242,234,0.08)"; }}
                       onMouseLeave={(e) => { e.currentTarget.style.background = "transparent"; }}
                     >
-                      <span style={{ color: "var(--text-muted)", fontSize: 12 }}>@</span>
-                      {u}
-                    </button>
+                      <button
+                        onMouseDown={(e) => {
+                          e.preventDefault();
+                          setInputUsername(u);
+                          setShowDropdown(false);
+                        }}
+                        style={{
+                          display: "flex", alignItems: "center", gap: 8, flex: 1,
+                          padding: "8px 12px", background: "transparent",
+                          border: "none", color: "var(--text)", fontSize: 13,
+                          cursor: "pointer", textAlign: "left",
+                        }}
+                      >
+                        <span style={{ color: "var(--text-muted)", fontSize: 12 }}>@</span>
+                        {u}
+                      </button>
+                      <button
+                        onMouseDown={(e) => {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          removeRecentUsername(u);
+                        }}
+                        title="삭제"
+                        style={{
+                          padding: "8px 10px", background: "transparent", border: "none",
+                          color: "var(--text-dim)", fontSize: 14, cursor: "pointer",
+                          flexShrink: 0, lineHeight: 1,
+                        }}
+                        onMouseEnter={(e) => { e.currentTarget.style.color = "#FF4466"; }}
+                        onMouseLeave={(e) => { e.currentTarget.style.color = "var(--text-dim)"; }}
+                      >×</button>
+                    </div>
                   ))}
                 </div>
               )}

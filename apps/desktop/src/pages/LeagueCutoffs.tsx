@@ -217,6 +217,7 @@ export function LeagueCutoffs(): React.ReactElement {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [tempWarn, setTempWarn] = useState<string | null>(null);
+  const [usingFallback, setUsingFallback] = useState(false);
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
   const [myClassType, setMyClassType] = useState<number | null>(null);
   const [connectedUsername, setConnectedUsername] = useState<string | null>(null);
@@ -248,6 +249,7 @@ export function LeagueCutoffs(): React.ReactElement {
       setLastUpdated(new Date());
       setError(null);
       setTempWarn(null);
+      setUsingFallback(!!(result as { usingFallback?: boolean }).usingFallback);
     } catch (e) {
       if (dataRef.current) { setTempWarn("일시적 오류 — 다음 갱신 시 재시도"); }
       else { setError(String(e)); }
@@ -339,6 +341,11 @@ export function LeagueCutoffs(): React.ReactElement {
         </div>
       </div>
 
+      {usingFallback && (
+        <div style={{ padding: "6px 12px", background: "rgba(96,165,250,0.06)", border: "1px solid rgba(96,165,250,0.2)", borderRadius: 6, fontSize: 11, color: "#60A5FA" }}>
+          ℹ 오늘 데이터 집계 전 — 어제 최종 조각컷 표시 중
+        </div>
+      )}
       {tempWarn && (
         <div style={{ padding: "6px 12px", background: "rgba(251,191,36,0.06)", border: "1px solid rgba(251,191,36,0.2)", borderRadius: 6, fontSize: 11, color: "#FBBF24" }}>
           ⚠ {tempWarn}

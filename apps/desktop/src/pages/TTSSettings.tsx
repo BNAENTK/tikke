@@ -2221,8 +2221,6 @@ export function TTSSettings(): React.ReactElement {
                           if (v === "supertone" && !hasLockAccess) { alert("🔒 VIP/관리자 전용 기능입니다."); return; }
                           updateMvpUser(mvpUser.uniqueId, { provider: v });
                         }} style={{ ...inputStyle, width: "100%" }}>
-                          <option value="">기본 엔진 사용</option>
-                          <option value="webspeech">🌐 웹 브라우저 (Web Speech API)</option>
                           <option value="tiktok">🎵 TikTok TTS (틱톡 + Edge Neural 음성)</option>
                           <option value="supertone" disabled={!hasLockAccess}>🎙 감정 표현 AI 음성 🔒{!hasLockAccess ? " (VIP 전용)" : ""}</option>
                           <option value="supertone-clone" disabled={!hasLockAccess}>🎭 감정 표현 AI 음성 (클로닝) 🔒{!hasLockAccess ? " (VIP 전용)" : ""}</option>

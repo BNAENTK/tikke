@@ -1,6 +1,6 @@
 {
   "name": "@tikke/worker",
-  "version": "0.1.0",
+  "version": "1.8.19",
   "private": true,
   "scripts": {
     "dev": "wrangler dev",
