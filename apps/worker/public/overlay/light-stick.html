@@ -41,6 +41,7 @@
 </style>
 </head>
 <body>
+<script>/* tikke-reload-patch */(function(){var _W=window.WebSocket;window.WebSocket=function(u){var ws=new _W(u);ws.addEventListener('message',function(e){try{var d=JSON.parse(e.data);var evts=d.type==='events'?d.events:[d];for(var i=0;i<evts.length;i++)if(evts[i]&&evts[i].type==='reload'){location.reload();return;}}catch(x){}});return ws;};window.WebSocket.prototype=_W.prototype;window.WebSocket.CONNECTING=0;window.WebSocket.OPEN=1;window.WebSocket.CLOSING=2;window.WebSocket.CLOSED=3;window.addEventListener('message',function(e){try{var m=typeof e.data==='string'?JSON.parse(e.data):e.data;if(m&&m.type==='reload')location.reload();}catch(x){}});})();</script>
 <div class="edge left"></div>
 <div class="edge right"></div>
 <div class="edge top"></div>

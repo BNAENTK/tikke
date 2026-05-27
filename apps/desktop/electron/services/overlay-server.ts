@@ -29,7 +29,8 @@ export type OverlayMessageType =
   | "red-carpet"
   | "memory-echo"
   | "live-pet"
-  | "goal_set" | "goal_add" | "goal_reset";
+  | "goal_set" | "goal_add" | "goal_reset"
+  | "reload";
 
 export interface OverlayMessage {
   type: OverlayMessageType;

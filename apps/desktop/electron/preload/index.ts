@@ -278,6 +278,8 @@ contextBridge.exposeInMainWorld("tikke", {
       ipcRenderer.invoke("tikke:overlay:getUrls"),
     send: (msg: OverlayMessage): Promise<{ error?: string } | void> =>
       ipcRenderer.invoke("tikke:overlay:send", msg),
+    reloadAll: (): Promise<void> =>
+      ipcRenderer.invoke("tikke:overlay:reloadAll"),
     onClientChange: (cb: (payload: { overlayId: string; connected: boolean }) => void) => {
       const handler = (_: unknown, payload: { overlayId: string; connected: boolean }) => cb(payload);
       ipcRenderer.on("tikke:overlay:clientChange", handler);

@@ -730,6 +730,11 @@ export function registerIpcHandlers(
   ipcMain.handle("tikke:overlay:getStatus", () => overlayServer.getStatus());
   ipcMain.handle("tikke:overlay:getUrls", () => overlayServer.getUrls());
 
+  ipcMain.handle("tikke:overlay:reloadAll", () => {
+    overlayServer.broadcast({ type: "reload" });
+    void cloudOverlayService.broadcastMessage({ type: "reload" });
+  });
+
   ipcMain.handle("tikke:overlay:send", (_e: IpcMainInvokeEvent, msg: unknown) => {
     if (!isValidOverlayMessage(msg)) return { error: "잘못된 메시지 형식입니다." };
     const overlayMsg = msg as OverlayMessage;

@@ -11,6 +11,7 @@ type TikkeWindow = {
     overlay?: {
       getStatus: () => Promise<{ running: boolean; httpPort: number }>;
       send: (msg: unknown) => Promise<void>;
+      reloadAll: () => Promise<void>;
     };
     cloudOverlay?: { getUrls: () => Promise<Record<string, string>> };
     clipboard?: { write: (text: string) => Promise<void> };
@@ -475,6 +476,7 @@ export function EventOverlay({ category }: { category?: OverlayCategory } = {}):
   const [config, setConfig] = useState<Record<string, unknown>>({});
   const [previewScales, setPreviewScales] = useState<Record<string, number>>({});
   const [savedKey, setSavedKey] = useState<string | null>(null);
+  const [reloading, setReloading] = useState(false);
   const iframeRefs = useRef<Record<string, HTMLIFrameElement | null>>({});
   const pendingActionRef = useRef<Record<string, TestAction | null>>({});
   const [activeRuleOverlayTypes, setActiveRuleOverlayTypes] = useState<Set<string>>(new Set());
@@ -1823,11 +1825,44 @@ export function EventOverlay({ category }: { category?: OverlayCategory } = {}):
     );
   }
 
+  function reloadAll(): void {
+    const tikke = (window as unknown as TikkeWindow).tikke;
+    setReloading(true);
+    // WS 클라이언트 (OBS/LIVE Studio) 전송
+    void tikke?.overlay?.reloadAll?.();
+    // 앱 내 iframe 전체 새로고침
+    for (const iframe of Object.values(iframeRefs.current)) {
+      if (iframe?.contentWindow) {
+        try { iframe.contentWindow.location.reload(); } catch {
+          // cross-origin fallback: src 재할당
+          const src = iframe.src; iframe.src = ""; iframe.src = src;
+        }
+      }
+    }
+    setTimeout(() => setReloading(false), 1500);
+  }
+
   return (
     <div style={{ padding: 24, overflowY: "auto", flex: 1, display: "flex", flexDirection: "column", gap: 20 }}>
-      <div>
-        <h1 style={{ fontSize: 22, fontWeight: 700 }}>이벤트 오버레이</h1>
+      <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+        <h1 style={{ fontSize: 22, fontWeight: 700, flex: 1 }}>이벤트 오버레이</h1>
+        <button
+          onClick={reloadAll}
+          disabled={reloading}
+          style={{
+            display: "flex", alignItems: "center", gap: 6,
+            padding: "6px 14px", borderRadius: 8, border: "1px solid var(--border)",
+            background: reloading ? "rgba(99,102,241,0.15)" : "var(--surface)",
+            color: reloading ? "#818CF8" : "var(--text-muted)",
+            fontSize: 12, fontWeight: 600, cursor: reloading ? "default" : "pointer",
+            transition: "all 0.2s",
+          }}
+        >
+          <span style={{ display: "inline-block", animation: reloading ? "spin 0.8s linear infinite" : "none" }}>🔄</span>
+          {reloading ? "새로고침 중..." : "전체 새로고침"}
+        </button>
       </div>
+      <style>{`@keyframes spin{from{transform:rotate(0deg)}to{transform:rotate(360deg)}}`}</style>
 
 
       <div style={{ display: "grid", gridTemplateColumns: "1fr", gap: 16 }}>
