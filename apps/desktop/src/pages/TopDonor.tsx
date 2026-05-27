@@ -767,13 +767,17 @@ export function TopDonor(): React.ReactElement {
     return () => clearTimeout(t);
   }, [active.fontFamily]);
 
-  // 카드 탭: 선택한 미리보기 선물 → 카드 오버레이로 즉시 푸시
+  // 모든 탭: 선택한 미리보기 선물 → 실제 OBS 오버레이로 즉시 푸시
   useEffect(() => {
-    if (tab !== "card") return;
     const w = window as unknown as { tikke?: { overlay?: { send: (msg: unknown) => Promise<unknown> } } };
     const sender = w.tikke?.overlay?.send;
     if (!sender) return;
-    void sender({ type: "top-gift-card", action: "preview-gift", data: { url: previewGiftUrl } });
+    const overlayType =
+      tab === "a"    ? "top-donor-a" :
+      tab === "b"    ? "top-donor-b" :
+      tab === "anim" ? "top-gift"    :
+                       "top-gift-card";
+    void sender({ type: overlayType, action: "preview-gift", data: { url: previewGiftUrl } });
   }, [previewGiftUrl, tab]);
 
   if (loading) {

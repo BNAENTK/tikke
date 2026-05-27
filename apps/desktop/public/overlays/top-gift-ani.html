@@ -672,6 +672,17 @@
 
     function handleWsEvent(ev) {
       if (!ev) return;
+      if ((ev.type === 'top-gift' || ev.type === 'top-gift-ani' || ev.type === 'tikke:top-gift') && ev.action === 'preview-gift') {
+        const url = (ev.data && typeof ev.data.url === 'string') ? ev.data.url : '';
+        const imgEl = document.getElementById('topGiftImage');
+        if (imgEl) {
+          const giftEnabled = !_donorSettings || _donorSettings.giftEnabled !== false;
+          if (url && giftEnabled) { imgEl.src = url; imgEl.classList.add('visible'); }
+          else { imgEl.classList.remove('visible'); if (!url) imgEl.removeAttribute('src'); }
+        }
+        currentData.giftImageUrl = url;
+        return;
+      }
       if ((ev.type === 'top-gift' || ev.type === 'top-gift-ani' || ev.type === 'tikke:top-gift') && ev.action === 'settings') {
         _donorSettings = ev.data;
         applyDonorSettings(ev.data);

@@ -424,6 +424,13 @@
 
       function handleEvent(ev) {
         if (!ev || (ev.type !== "top-donor-b" && ev.type !== "tikke:top-donor-b")) return;
+        if (ev.action === "preview-gift") {
+          const url = (ev.data && typeof ev.data.url === "string") ? ev.data.url : "";
+          const giftEnabled = !settings || settings.giftEnabled !== false;
+          if (url && giftEnabled) { giftBadgeImg.src = url; giftBadge.classList.add("show"); }
+          else { giftBadge.classList.remove("show"); }
+          return;
+        }
         if (ev.action === "settings") applySettings(ev.data);
         else if (ev.action === "update") {
           if (!settings) showStage();

@@ -367,6 +367,13 @@
 
       function handleEvent(ev) {
         if (!ev || (ev.type !== "top-donor-a" && ev.type !== "tikke:top-donor-a")) return;
+        if (ev.action === "preview-gift") {
+          const url = (ev.data && typeof ev.data.url === "string") ? ev.data.url : "";
+          const giftEnabled = !settings || settings.giftEnabled !== false;
+          if (url && giftEnabled) { giftImg.src = url; giftImg.classList.add("show"); }
+          else { giftImg.classList.remove("show"); }
+          return;
+        }
         if (ev.action === "settings") applySettings(ev.data);
         else if (ev.action === "update") {
           if (!settings) showStage();
