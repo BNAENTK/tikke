@@ -146,6 +146,10 @@ contextBridge.exposeInMainWorld("tikke", {
       Promise<{ ok?: boolean; canceled?: boolean; filePath?: string; count?: number; error?: string }> =>
       ipcRenderer.invoke("tikke:export:run", opts),
   },
+  speech: {
+    transcribe: (audioBuffer: ArrayBuffer, lang: string): Promise<{ text?: string; error?: string }> =>
+      ipcRenderer.invoke("tikke:speech:transcribe", audioBuffer, lang),
+  },
   cohost: {
     test: (): Promise<{ ok: boolean; output?: string; error?: string }> =>
       ipcRenderer.invoke("tikke:cohost:test"),

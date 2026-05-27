@@ -1203,12 +1203,15 @@ export function registerIpcHandlers(
 
       type Row = { class_type: number; percentile: number; cutoff_score: number; league_tier_id: string; created_at: string };
 
+      // 필요한 class_type만 필터링 — DB에 특정 class_type이 수만 rows 쌓여 limit 초과 방지
+      const CT_FILTER = "class_type=in.(100,200,300,400,500,600,700,800,900,1000,1100,1200,1300,1400,1500,1800,1900,2000)";
+
       // 오늘 전체 + 어제 최종 + 어제 intraday 병렬 조회
       const [todayRes, yesterdayRes, samTimeRes] = await Promise.all([
-        // 오늘: 각 class_type별 최신값 확보를 위해 충분히 많이 조회
-        browserFetch(`${sbUrl}/rest/v1/league_cutoffs?league_date=eq.${today}&order=created_at.desc&limit=1000`, { headers }),
-        browserFetch(`${sbUrl}/rest/v1/league_cutoffs?league_date=eq.${yesterday}&history_yn=eq.Y`, { headers }),
-        browserFetch(`${sbUrl}/rest/v1/league_cutoffs?league_date=eq.${yesterday}&history_yn=is.null&order=created_at.desc&limit=1000`, { headers }),
+        // 오늘: 필요한 class_type만 필터, 각 조합 최신값 확보
+        browserFetch(`${sbUrl}/rest/v1/league_cutoffs?league_date=eq.${today}&${CT_FILTER}&order=created_at.desc&limit=1000`, { headers }),
+        browserFetch(`${sbUrl}/rest/v1/league_cutoffs?league_date=eq.${yesterday}&${CT_FILTER}&history_yn=eq.Y`, { headers }),
+        browserFetch(`${sbUrl}/rest/v1/league_cutoffs?league_date=eq.${yesterday}&${CT_FILTER}&history_yn=is.null&order=created_at.desc&limit=1000`, { headers }),
       ]);
 
       if (!todayRes.ok) return { error: `Supabase ${todayRes.status}` };
@@ -1220,7 +1223,7 @@ export function registerIpcHandlers(
       if (!Array.isArray(allTodayRows) || allTodayRows.length === 0) {
         // 오늘 데이터 없음 → DB에서 가장 최근 league_date 자동 탐색 (history_yn 무관)
         const recentRes = await browserFetch(
-          `${sbUrl}/rest/v1/league_cutoffs?select=league_date&order=league_date.desc,created_at.desc&limit=1`,
+          `${sbUrl}/rest/v1/league_cutoffs?select=league_date&${CT_FILTER}&order=league_date.desc,created_at.desc&limit=1`,
           { headers }
         );
         const recentMeta = recentRes.ok ? (await recentRes.json()) as { league_date: string }[] : [];
@@ -1228,7 +1231,7 @@ export function registerIpcHandlers(
         if (!latestDate) return { error: "데이터 없음" };
 
         const fallbackRes = await browserFetch(
-          `${sbUrl}/rest/v1/league_cutoffs?league_date=eq.${latestDate}&order=created_at.desc&limit=2000`,
+          `${sbUrl}/rest/v1/league_cutoffs?league_date=eq.${latestDate}&${CT_FILTER}&order=created_at.desc&limit=2000`,
           { headers }
         );
         const fallbackRows = fallbackRes.ok ? (await fallbackRes.json()) as Row[] : [];
@@ -1760,6 +1763,33 @@ export function registerIpcHandlers(
     return await cohostTestRespond();
   });
   ipcMain.handle("tikke:cohost:getLast", () => cohostGetLast());
+
+  // 음성 인식 — Groq Whisper STT (Web Speech API Electron 미지원 대체)
+  ipcMain.handle("tikke:speech:transcribe", async (_e: IpcMainInvokeEvent, audioBuffer: ArrayBuffer, lang: string) => {
+    const apiKey = getSetting("cohostApiKey");
+    if (!apiKey) return { error: "Groq API 키 미설정 — 코호스트 설정에서 API 키 입력 필요" };
+    try {
+      const blob = new Blob([audioBuffer], { type: "audio/webm" });
+      const form = new FormData();
+      form.append("file", blob, "audio.webm");
+      form.append("model", "whisper-large-v3-turbo");
+      form.append("language", lang.split("-")[0]); // "ko-KR" → "ko"
+      form.append("response_format", "text");
+      const res = await net.fetch("https://api.groq.com/openai/v1/audio/transcriptions", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${apiKey}` },
+        body: form,
+      });
+      if (!res.ok) {
+        const errText = await res.text().catch(() => String(res.status));
+        return { error: `Groq STT 오류 (${res.status}): ${errText.slice(0, 200)}` };
+      }
+      const text = (await res.text()).trim();
+      return { text };
+    } catch (e) {
+      return { error: e instanceof Error ? e.message : String(e) };
+    }
+  });
 
   // N1 — 흥미도 점수 스냅샷
   ipcMain.handle("tikke:interest:snapshot", () => interestScoreService.getSnapshot());

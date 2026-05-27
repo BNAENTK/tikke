@@ -84,20 +84,18 @@ function createWindow(): void {
 
   // Allow microphone access for getUserMedia and Web Speech API (SpeechRecognition)
   mainWindow.webContents.session.setPermissionRequestHandler(
-    (_webContents, permission, callback, details) => {
-      if (permission === "media") {
-        const mediaTypes = (details as { mediaTypes?: string[] }).mediaTypes ?? [];
-        // Allow audio-only; deny camera unless explicitly needed
-        const wantsVideo = mediaTypes.includes("video");
-        callback(!wantsVideo || mediaTypes.includes("audio"));
-      } else {
-        callback(false);
-      }
+    (_webContents, permission, callback) => {
+      // media(마이크/카메라), audioCapture, speech 모두 허용
+      const allowed = ["media", "audioCapture", "speech", "mediaKeySystem"];
+      callback(allowed.includes(permission));
     }
   );
 
   mainWindow.webContents.session.setPermissionCheckHandler(
-    (_webContents, permission) => permission === "media"
+    (_webContents, permission) => {
+      const allowed = ["media", "audioCapture", "speech", "mediaKeySystem"];
+      return allowed.includes(permission);
+    }
   );
 
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {

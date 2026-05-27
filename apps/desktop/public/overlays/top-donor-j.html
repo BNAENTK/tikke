@@ -301,6 +301,16 @@ function connect() {
   ws.onerror = () => ws.close();
 }
 connect();
+window.addEventListener('message', e => {
+  try {
+    const m = typeof e.data === 'string' ? JSON.parse(e.data) : e.data;
+    if (m?.type === 'top-donor-j') {
+      if (m.action === 'settings') applySettings(m.data);
+      else if (m.action === 'update') renderDonor(m.data?.donor ?? m.data);
+      else if (m.action === 'reset') { $('username').textContent='—'; $('coinVal').textContent='0'; $('giftImg').style.display='none'; }
+    }
+  } catch {}
+});
 </script>
 </body>
 </html>

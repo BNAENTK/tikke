@@ -2,7 +2,7 @@
 import React, { useEffect, useState, useCallback } from "react";
 
 type TriggerMode = "keyword" | "interval" | "auto";
-type Provider = "gemini" | "groq";
+type Provider = "groq";
 
 type TikkeWindow = {
   tikke?: {
@@ -20,7 +20,6 @@ type TikkeWindow = {
 };
 
 const KEY_ISSUE_URLS: Record<Provider, string> = {
-  gemini: "https://aistudio.google.com/app/apikey",
   groq: "https://console.groq.com/keys",
 };
 
@@ -121,7 +120,7 @@ const EDGE_VOICES = [
 
 export function CohostSettings(): React.ReactElement {
   const [enabled, setEnabled] = useState(false);
-  const [provider, setProvider] = useState<Provider>("gemini");
+  const [provider, setProvider] = useState<Provider>("groq");
   const [apiKey, setApiKey] = useState("");
   const [persona, setPersona] = useState(DEFAULT_PERSONA);
   const [triggerMode, setTriggerMode] = useState<TriggerMode>("keyword");
@@ -157,7 +156,8 @@ export function CohostSettings(): React.ReactElement {
         settings.get(KEYS.voiceId),
       ]);
       setEnabled(!!v[0]);
-      setProvider(((String(v[1] ?? "gemini")) as Provider));
+      const savedProvider = String(v[1] ?? "groq");
+      setProvider((savedProvider === "groq" ? "groq" : "groq") as Provider);
       setApiKey(String(v[2] ?? ""));
       setPersona(String(v[3] ?? DEFAULT_PERSONA));
       setTriggerMode((String(v[4] ?? "keyword")) as TriggerMode);
@@ -267,10 +267,9 @@ export function CohostSettings(): React.ReactElement {
 
       {/* LLM Provider */}
       <section style={{ marginBottom: 20 }}>
-        <label style={{ fontSize: 13, fontWeight: 700, display: "block", marginBottom: 8 }}>LLM 제공자 (둘 다 무료)</label>
+        <label style={{ fontSize: 13, fontWeight: 700, display: "block", marginBottom: 8 }}>LLM 제공자</label>
         <div style={{ display: "flex", gap: 8, marginBottom: 10 }}>
           {([
-            { v: "gemini" as const, lbl: "🆓 Gemini 2.0 Flash", desc: "Google · 무료 15 RPM · 1500 RPD · 한국어 ★★★★★" },
             { v: "groq" as const, lbl: "⚡ Groq Llama 3.3 70B", desc: "초고속 · 무료 30 RPM · 14400 RPD · 한국어 ★★★★" },
           ]).map((opt) => (
             <div key={opt.v} style={{ flex: 1, display: "flex", flexDirection: "column", gap: 4 }}>
@@ -301,15 +300,14 @@ export function CohostSettings(): React.ReactElement {
       {/* API 키 */}
       <section style={{ marginBottom: 20 }}>
         <label style={{ fontSize: 13, fontWeight: 700, display: "block", marginBottom: 6 }}>
-          {provider === "gemini" ? "Google AI Studio API 키" : "Groq API 키"}
+          {"Groq API 키"}
         </label>
         <input type="password" value={apiKey}
           onChange={(e) => { setApiKey(e.target.value); save("apiKey", e.target.value); }}
-          placeholder={provider === "gemini" ? "AIza..." : "gsk_..."}
+          placeholder="gsk_..."
           style={inputStyle} />
         <div style={{ fontSize: 11, color: "var(--text-muted)", marginTop: 4 }}>
-          {provider === "gemini" && "aistudio.google.com/app/apikey 에서 무료 발급 (Google 계정만 필요). 1분당 15회 / 1일 1500회."}
-          {provider === "groq" && "console.groq.com/keys 에서 무료 발급. 1분당 30회 / 1일 14400회. 초고속 응답."}
+          {"console.groq.com/keys 에서 무료 발급. 1분당 30회 / 1일 14400회. 초고속 응답."}
         </div>
       </section>
 
