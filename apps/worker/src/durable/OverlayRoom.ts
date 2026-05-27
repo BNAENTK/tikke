@@ -56,13 +56,28 @@ export class OverlayRoom implements DurableObject {
       const { events } = await request.json<{ events: unknown[] }>();
 
       // sync 타입 이벤트는 마지막 상태 저장 (새 연결자 재전송용)
+      // top-donor-*: update 액션만 저장 (reset은 저장 안 함 — 새 연결자에게 빈 상태 강요 방지)
       const SYNC_TYPES = new Set(["menu_board_sync", "timer_sync", "translation_config"]);
+      const TOP_DONOR_TYPES = new Set([
+        "top-donor-a","top-donor-b","top-donor-c","top-donor-d","top-donor-e",
+        "top-donor-f","top-donor-g","top-donor-h","top-donor-i","top-donor-j","top-gift",
+      ]);
       let stateChanged = false;
       for (const ev of events) {
-        const e = ev as { type?: string };
+        const e = ev as { type?: string; action?: string };
         if (e.type && SYNC_TYPES.has(e.type)) {
           this.lastSyncStates[e.type] = ev;
           stateChanged = true;
+        } else if (e.type && TOP_DONOR_TYPES.has(e.type)) {
+          if (e.action === "update") {
+            // 최신 top-donor update 저장 — key = type (e.g. "top-donor-i")
+            this.lastSyncStates[e.type] = ev;
+            stateChanged = true;
+          } else if (e.action === "reset" && this.lastSyncStates[e.type] !== undefined) {
+            // reset 시 저장된 상태 삭제
+            delete this.lastSyncStates[e.type];
+            stateChanged = true;
+          }
         }
       }
       if (stateChanged) {
