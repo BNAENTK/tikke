@@ -65,6 +65,20 @@
   @keyframes do-stretch{0%,100%{transform:scale(1)}25%{transform:scaleX(1.38) scaleY(.74)}55%{transform:scaleX(.79) scaleY(1.32)}82%{transform:scaleX(1.07) scaleY(.96)}}
   .pet.trick-nod{animation:do-nod .6s ease-in-out!important}
   @keyframes do-nod{0%,100%{transform:rotate(0)}20%{transform:rotate(-18deg)}45%{transform:rotate(14deg)}70%{transform:rotate(-8deg)}88%{transform:rotate(5deg)}}
+  .pet.trick-flip{animation:do-flip .65s ease-in-out forwards!important}
+  @keyframes do-flip{0%{transform:scaleX(1) rotate(0deg)}30%{transform:scaleX(0) rotate(4deg) scaleY(1.08)}55%{transform:scaleX(-1.05) rotate(-2deg)}80%{transform:scaleX(-1) rotate(0)}85%{transform:scaleX(1.04)}100%{transform:scaleX(1) rotate(0)}}
+  .pet.trick-bounce{animation:do-bounce .85s cubic-bezier(.22,1.3,.36,1) forwards!important}
+  @keyframes do-bounce{0%,100%{transform:translateY(0) scaleY(1) scaleX(1)}15%{transform:translateY(-2px) scaleY(.9) scaleX(1.1)}33%{transform:translateY(-26px) scaleY(1.1) scaleX(.92) rotate(2deg)}50%{transform:translateY(3px) scaleY(.88) scaleX(1.12)}65%{transform:translateY(-14px) scaleY(1.06) scaleX(.95)}80%{transform:translateY(2px) scaleY(.93) scaleX(1.07)}92%{transform:translateY(-4px) scaleY(1.02)}}
+  .pet.trick-wiggle{animation:do-wiggle .5s ease-in-out forwards!important}
+  @keyframes do-wiggle{0%,100%{transform:translateX(0) rotate(0)}10%{transform:translateX(-16px) rotate(-5deg)}22%{transform:translateX(16px) rotate(5deg)}34%{transform:translateX(-11px) rotate(-3deg)}46%{transform:translateX(11px) rotate(3deg)}58%{transform:translateX(-6px) rotate(-1.5deg)}70%{transform:translateX(6px) rotate(1.5deg)}84%{transform:translateX(-2px)}}
+  .pet.trick-float{animation:do-float 1.3s ease-in-out forwards!important}
+  @keyframes do-float{0%{transform:translateY(0) scale(1) rotate(0)}25%{transform:translateY(-32px) scale(1.07) rotate(2deg)}55%{transform:translateY(-28px) scale(1.05) rotate(-1.5deg)}80%{transform:translateY(4px) scale(.96) rotate(.5deg)}92%{transform:translateY(-3px) scale(1.01)}100%{transform:translateY(0) scale(1) rotate(0)}}
+  .pet.trick-dizzy{animation:do-dizzy 1s ease-in-out forwards!important}
+  @keyframes do-dizzy{0%{transform:rotate(0) scale(1)}15%{transform:rotate(28deg) scale(1.06) translateX(6px)}32%{transform:rotate(-34deg) scale(1.1) translateX(-7px)}50%{transform:rotate(22deg) scale(1.07) translateX(5px)}67%{transform:rotate(-16deg) scale(1.04) translateX(-3px)}82%{transform:rotate(8deg) scale(1.01)}100%{transform:rotate(0) scale(1)}}
+  .pet.trick-peek{animation:do-peek .8s ease-in-out forwards!important}
+  @keyframes do-peek{0%,100%{transform:translateY(0) scaleY(1)}20%{transform:translateY(22px) scaleY(.72) scaleX(1.14)}45%{transform:translateY(18px) scaleY(.76) scaleX(1.1)}65%{transform:translateY(-12px) scaleY(1.1) scaleX(.93)}85%{transform:translateY(2px) scaleY(.97)}}
+  .pet.trick-excited{animation:do-excited .55s ease-in-out forwards!important}
+  @keyframes do-excited{0%,100%{transform:scale(1) rotate(0)}12%{transform:scale(1.18) rotate(-6deg)}24%{transform:scale(.9) rotate(6deg)}36%{transform:scale(1.22) rotate(-4deg)}50%{transform:scale(.92) rotate(4deg)}65%{transform:scale(1.14) rotate(-2deg)}80%{transform:scale(.97)}}
 
   .pet.evolving{animation:evolve-flash 1.6s ease forwards!important}
   @keyframes evolve-flash{0%{transform:scale(1);filter:drop-shadow(0 8px 24px rgba(0,0,0,0.4)) brightness(1)}30%{transform:scale(1.25);filter:drop-shadow(0 0 40px #fff) brightness(3)}60%{transform:scale(0.9);filter:drop-shadow(0 0 60px #fff) brightness(2)}100%{transform:scale(1);filter:drop-shadow(0 8px 24px rgba(0,0,0,0.4)) brightness(1)}}
@@ -456,17 +470,48 @@ function update(){
 
 renderPet(0);update();setInterval(update,5000);
 
-// 랜덤 트릭 인터벌
-const TRICKS=['trick-spin','trick-jump','trick-shake','trick-stretch','trick-nod'];
-const TRICK_DUR={'trick-spin':700,'trick-jump':600,'trick-shake':500,'trick-stretch':900,'trick-nod':650};
-function doTrick(){
+// ── 트릭 시스템 ────────────────────────────────────────────────────────────────
+const ALL_TRICKS=['trick-spin','trick-jump','trick-shake','trick-stretch','trick-nod',
+  'trick-flip','trick-bounce','trick-wiggle','trick-float','trick-dizzy','trick-peek','trick-excited'];
+const TRICK_DUR={
+  'trick-spin':700,'trick-jump':600,'trick-shake':500,'trick-stretch':900,'trick-nod':650,
+  'trick-flip':650,'trick-bounce':850,'trick-wiggle':500,'trick-float':1300,'trick-dizzy':1000,
+  'trick-peek':800,'trick-excited':550,
+};
+// 단계별 트릭 풀 — 낮은 단계일수록 제한적, 신화는 강렬
+const STAGE_POOL=[
+  ['trick-shake','trick-nod','trick-wiggle'],                                           // s0 알
+  ['trick-shake','trick-nod','trick-wiggle','trick-bounce','trick-excited'],            // s1 부화
+  ['trick-spin','trick-jump','trick-bounce','trick-nod','trick-wiggle','trick-peek','trick-excited'], // s2 새끼
+  ['trick-spin','trick-jump','trick-stretch','trick-float','trick-flip','trick-nod','trick-bounce'],  // s3 성체
+  ['trick-spin','trick-float','trick-flip','trick-dizzy','trick-stretch','trick-excited','trick-bounce'], // s4 신화
+];
+
+let trickBusy=false;
+function doTrick(force,ignoreStage){
   const el=document.getElementById('pet');
-  if(!el||el.classList.contains('evolving'))return;
-  const t=TRICKS[Math.floor(Math.random()*TRICKS.length)];
+  if(!el||el.classList.contains('evolving'))return 0;
+  if(trickBusy&&!ignoreStage)return 0;
+  ALL_TRICKS.forEach(t=>el.classList.remove(t));
+  const pool=ignoreStage?ALL_TRICKS:(STAGE_POOL[currentStage]||ALL_TRICKS);
+  const t=force||(pool[Math.floor(Math.random()*pool.length)]);
+  const dur=TRICK_DUR[t]||700;
+  trickBusy=true;
   el.classList.add(t);
-  setTimeout(()=>el.classList.remove(t),TRICK_DUR[t]);
+  setTimeout(()=>{el.classList.remove(t);trickBusy=false},dur);
+  return dur;
 }
-(function scheduleTrick(){setTimeout(()=>{doTrick();scheduleTrick()},8000+Math.random()*7000)})();
+(function scheduleTrick(){
+  const delay=5000+Math.random()*7000; // 5~12초 (기존 8~15초 → 단축)
+  setTimeout(()=>{
+    const dur=doTrick();
+    // 15% 확률로 콤보
+    if(dur>0&&Math.random()<0.15){
+      setTimeout(()=>doTrick(null,true),dur+180);
+    }
+    scheduleTrick();
+  },delay);
+})();
 
 function regeneratePet(newSeed){
   petSeed=newSeed!=null?newSeed:generateSeed();
@@ -493,8 +538,18 @@ function handleEvent(ev){
     }
     return;
   }
-  if(ev.type==='gift'){const d=Number(ev.diamondCount??0)*Number(ev.repeatCount??1);if(d>0){totalDiamond+=d;update()}return}
-  if(ev.payload?.type==='gift'){const g=ev.payload,d=Number(g.diamondCount??0)*Number(g.repeatCount??1);if(d>0){totalDiamond+=d;update()}}
+  if(ev.type==='gift'){
+    const d=Number(ev.diamondCount??0)*Number(ev.repeatCount??1);
+    if(d>0){
+      totalDiamond+=d;update();
+      // 선물 크기별 즉각 반응
+      if(d>=500){const dur=doTrick('trick-spin',true);setTimeout(()=>doTrick('trick-float',true),dur+150);}
+      else if(d>=50){doTrick('trick-excited',true);}
+      else{doTrick(null,false);}
+    }
+    return;
+  }
+  if(ev.payload?.type==='gift'){const g=ev.payload,d=Number(g.diamondCount??0)*Number(g.repeatCount??1);if(d>0){totalDiamond+=d;update();if(d>=500){const dur=doTrick('trick-spin',true);setTimeout(()=>doTrick('trick-float',true),dur+150);}else if(d>=50)doTrick('trick-excited',true);}}
 }
 
 const isLocal=location.hostname==='localhost'||location.hostname==='127.0.0.1';
