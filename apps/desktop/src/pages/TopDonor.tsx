@@ -733,7 +733,7 @@ export function TopDonor(): React.ReactElement {
   const [previewResetTick, setPreviewResetTick] = useState(0);
   const [currentTop, setCurrentTop] = useState<unknown>(null);
   const [previewGiftId, setPreviewGiftId] = useState<number | null>(null);
-  const [previewScales, setPreviewScales] = useState<Record<TabKind, number>>({ a: 0.55, b: 0.55, anim: 0.22, card: 0.35, c: 0.45, d: 0.35, e: 0.45, f: 0.35, g: 0.45, h: 0.45, i: 0.35, j: 0.35 });
+  const [previewScales, setPreviewScales] = useState<Record<TabKind, number>>({ a: 0.55, b: 0.55, anim: 0.22, card: 0.35, c: 0.45, d: 0.35, e: 0.45, f: 0.35, g: 0.45, h: 0.55, i: 0.45, j: 1.2 });
   const tikfinityGifts = useTikfinityGiftStore((s) => s.gifts);
   const runtimeImages = useGiftImageStore((s) => s.images);
 
@@ -928,8 +928,14 @@ export function TopDonor(): React.ReactElement {
     setTimeout(() => setStatus(null), 2500);
   }
 
+  const TAB_LABEL: Record<TabKind, string> = {
+    a: "기본형 수직", b: "카드 가로형", anim: "애니메이션", card: "TOP GIFT 카드",
+    c: "홀로 카드", d: "홀로 세로", e: "네온 사인", f: "불꽃 스테이지",
+    g: "럭셔리 골드", h: "오브 서클", i: "다이아몬드", j: "리본 배너",
+  };
+
   function handleResetSettings(t: TabKind): void {
-    if (!confirm(`[${t === "a" ? "기본형" : t === "b" ? "카드 가로형" : t === "anim" ? "애니메이션" : "TOP GIFT 카드"}] 설정을 기본값으로 초기화하시겠습니까?`)) return;
+    if (!confirm(`[${TAB_LABEL[t]}] 설정을 기본값으로 초기화하시겠습니까?`)) return;
     if (t === "a") { setSettingsA(defaultsA()); }
     else if (t === "b") { setSettingsB(defaultsB()); }
     else if (t === "anim") { setSettingsAnim(defaultsA()); }
@@ -1028,6 +1034,9 @@ export function TopDonor(): React.ReactElement {
       tab === "e"    ? "top-donor-e" :
       tab === "f"    ? "top-donor-f" :
       tab === "g"    ? "top-donor-g" :
+      tab === "h"    ? "top-donor-h" :
+      tab === "i"    ? "top-donor-i" :
+      tab === "j"    ? "top-donor-j" :
                        "top-gift-card";
     void sender({ type: overlayType, action: "preview-gift", data: { url: previewGiftUrl } });
   }, [previewGiftUrl, tab]);
@@ -1054,6 +1063,9 @@ export function TopDonor(): React.ReactElement {
             { id: "e", label: "E" },
             { id: "f", label: "F" },
             { id: "g", label: "G" },
+            { id: "h", label: "H" },
+            { id: "i", label: "I" },
+            { id: "j", label: "J" },
           ] as const).map((t) => (
             <button
               key={t.id}
@@ -1163,15 +1175,37 @@ export function TopDonor(): React.ReactElement {
 
       {/* 설정 패널 — 모든 탭 동일 (TOP GIFT 탭은 적용 가능 필드만 오버레이에 반영됨) */}
       <div style={{ flex: 1, overflowY: "auto" }}>
+        <div style={{ display: "flex", justifyContent: "flex-end", padding: "8px 16px 0" }}>
+          <button
+            onClick={() => handleResetSettings(tab)}
+            style={{ padding: "5px 12px", fontSize: 11, fontWeight: 700, borderRadius: 5, cursor: "pointer", background: "rgba(255,200,0,0.07)", border: "1px solid rgba(255,200,0,0.25)", color: "#FFD700" }}
+          >
+            ↺ 기본값으로 초기화
+          </button>
+        </div>
         <SettingsPanel settings={active} update={updater} type={tab === "card" ? "b" : "a"} tabKind={tab} gifts={allGifts} previewGiftId={previewGiftId} setPreviewGiftId={setPreviewGiftId} />
       </div>
     </div>
   );
 }
 
+// 오버레이별 자연 높이(px) — scale=1 기준
+const OVERLAY_NATURAL_H: Record<string, number> = {
+  "top-gift-ani": 860,
+  "top-gift-card": 280,
+  "top-donor-c": 280,
+  "top-donor-d": 420,
+  "top-donor-e": 158,
+  "top-donor-f": 420,
+  "top-donor-g": 162,
+  "top-donor-h": 360,
+  "top-donor-i": 460,
+  "top-donor-j": 170,
+};
+
 function TopGiftPreview({ slug, scale, settings, previewGiftUrl, resetTick }: { slug: string; scale: number; settings: DonorSettings; previewGiftUrl: string; resetTick?: number }): React.ReactElement {
-  const baseScale = slug === "top-gift-ani" ? 0.22 : 0.35;
-  const extra = scale / baseScale;
+  const naturalH = OVERLAY_NATURAL_H[slug] ?? 300;
+  const containerH = Math.max(60, Math.round(naturalH * scale));
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
   const [loadedTick, setLoadedTick] = useState(0);
 
@@ -1231,26 +1265,20 @@ function TopGiftPreview({ slug, scale, settings, previewGiftUrl, resetTick }: { 
     <div style={{
       position: "relative",
       width: "100%",
-      height: 220,
+      height: containerH,
       background: "repeating-conic-gradient(rgba(255,255,255,0.04) 0% 25%, rgba(0,0,0,0.0) 0% 50%) 50% / 20px 20px, #0a0a14",
       border: "1px solid var(--border)",
       borderRadius: 10,
       overflow: "hidden",
     }}>
-      <div style={{
-        position: "absolute", inset: 0,
-        transform: `scale(${extra})`,
-        transformOrigin: "center center",
-      }}>
-        <iframe
-          ref={iframeRef}
-          onLoad={() => setLoadedTick((n) => n + 1)}
-          src={`${LOCAL_BASE}/overlay/${slug}.html?test=1&scale=${baseScale}`}
-          sandbox="allow-scripts allow-same-origin"
-          style={{ width: "100%", height: "100%", border: "none", background: "transparent" }}
-          title={slug}
-        />
-      </div>
+      <iframe
+        ref={iframeRef}
+        onLoad={() => setLoadedTick((n) => n + 1)}
+        src={`${LOCAL_BASE}/overlay/${slug}.html?test=1&scale=${scale}`}
+        sandbox="allow-scripts allow-same-origin"
+        style={{ width: "100%", height: "100%", border: "none", background: "transparent" }}
+        title={slug}
+      />
     </div>
   );
 }

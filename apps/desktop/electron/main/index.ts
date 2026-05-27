@@ -408,8 +408,29 @@ function setupEventPipeline(): void {
   });
 }
 
+// ── 채팅 중복 방지 — WebSocket + polling 동시 활성 시 같은 메시지가 2~4회 도착 ──
+const _chatDedupMap = new Map<string, number>(); // key → expireAt(ms)
+const CHAT_DEDUP_MS = 3000; // 3초 윈도우
+
 function enqueueEvent(event: TikkeEvent): void {
   if (event.type === "roomUser") return;
+
+  if (event.type === "chat") {
+    const raw = event.raw as Record<string, unknown> | undefined;
+    const msgId = raw?.msgId as string | undefined;
+    const key = msgId
+      ? `mid:${msgId}`
+      : `fp:${event.user?.userId ?? event.user?.uniqueId ?? "?"}:${(event as import("@tikke/shared").ChatEvent).message}`;
+    const now = Date.now();
+    const expiry = _chatDedupMap.get(key);
+    if (expiry && expiry > now) return; // 중복 — 버림
+    _chatDedupMap.set(key, now + CHAT_DEDUP_MS);
+    // 맵 크기 제한 (1000개 초과 시 만료 항목 정리)
+    if (_chatDedupMap.size > 1000) {
+      for (const [k, exp] of _chatDedupMap) if (exp <= now) _chatDedupMap.delete(k);
+    }
+  }
+
   eventQueue.enqueue(event);
 }
 

@@ -7,13 +7,13 @@
 <title>Top Donor I – Diamond</title>
 <style>
 *{margin:0;padding:0;box-sizing:border-box}
-/* 바디: 520×520 — glow filter가 바깥으로 번지는 공간 확보 */
-html,body{width:520px;height:520px;background:transparent;overflow:hidden;font-family:'Segoe UI',sans-serif}
+/* 바디: 전체 뷰포트 + 중앙 정렬 */
+html,body{width:100%;height:100%;background:transparent;overflow:hidden;font-family:'Segoe UI',sans-serif;display:flex;align-items:center;justify-content:center}
 
-/* 다이아몬드 460×460, 중앙 배치 (30px 여백) */
+/* 다이아몬드 460×460 */
 .diamond-wrap{
-  position:absolute;
-  top:30px;left:30px;
+  position:relative;
+  flex-shrink:0;
   width:460px;height:460px;
   filter:drop-shadow(0 0 20px var(--col1,#00BFFF))
          drop-shadow(0 0 50px var(--col2,#8A2BE2))
@@ -73,7 +73,7 @@ html,body{width:520px;height:520px;background:transparent;overflow:hidden;font-f
 .gift-zone{
   position:absolute;
   top:105px;left:50%;
-  transform:translateX(-50%);
+  transform:translateX(calc(-50% + var(--gift-x,0px))) translateY(var(--gift-y,0px));
   display:flex;flex-direction:column;align-items:center;gap:6px;
 }
 .gift-halo{
@@ -121,29 +121,32 @@ html,body{width:520px;height:520px;background:transparent;overflow:hidden;font-f
   text-align:center;
 }
 .title-text{
-  font-size:10px;letter-spacing:.18em;text-transform:uppercase;
-  color:rgba(255,255,255,.5);
+  font-size:var(--title-size,10px);letter-spacing:.18em;text-transform:uppercase;
+  color:var(--title-col,rgba(255,255,255,.5));
+  display:block;
+  transform:translateX(var(--title-x,0px)) translateY(var(--title-y,0px));
 }
 .username{
-  font-size:18px;font-weight:700;
+  font-size:var(--un-size,18px);font-weight:700;
   background:linear-gradient(135deg,var(--col1,#00BFFF),#fff,var(--col2,#8A2BE2));
   -webkit-background-clip:text;-webkit-text-fill-color:transparent;
   background-clip:text;
   filter:drop-shadow(0 0 6px var(--col1,#00BFFF));
   word-break:break-all;max-width:195px;line-height:1.2;
+  transform:translateX(var(--username-x,0px)) translateY(var(--username-y,0px));
 }
 
 /* 코인 — y≈330 (diamond 내접폭: 2*(460-330-9.2)=241px → 충분) */
 .counter{
   position:absolute;
   top:330px;left:50%;
-  transform:translateX(-50%);
+  transform:translateX(calc(-50% + var(--counter-x,0px))) translateY(var(--counter-y,0px));
   display:flex;align-items:center;gap:7px;
 }
-.coin-icon{font-size:16px;filter:drop-shadow(0 0 6px var(--col1,#00BFFF))}
+.coin-icon{font-size:var(--counter-size,16px);filter:drop-shadow(0 0 6px var(--col1,#00BFFF))}
 .coin-val{
-  font-size:16px;font-weight:700;letter-spacing:.04em;
-  color:#fff;
+  font-size:var(--counter-size,16px);font-weight:700;letter-spacing:.04em;
+  color:var(--counter-col,#fff);
   text-shadow:0 0 8px var(--col1,#00BFFF),0 0 20px var(--col2,#8A2BE2);
 }
 
@@ -238,20 +241,32 @@ html,body{width:520px;height:520px;background:transparent;overflow:hidden;font-f
 </div>
 
 <script>
+const $ = id => document.getElementById(id);
+
 const P=new URLSearchParams(location.search);
 const room=P.get('room')||'';
 const WORKER='https://api.tikke.kr';
 const sc=parseFloat(P.get('scale')||'1');if(sc!==1)document.documentElement.style.zoom=String(sc);
 const isLocal=location.hostname==='localhost'||location.hostname==='127.0.0.1';
-const $=id=>document.getElementById(id);
+const setVar = (k, v, u='') => { if (v != null) document.documentElement.style.setProperty(k, String(v) + u); };
 
 function applySettings(s) {
   if (!s) return;
-  const r = document.documentElement.style;
-  r.setProperty('--col1', s.color1 || '#00BFFF');
-  r.setProperty('--col2', s.color2 || '#8A2BE2');
-  if (s.title) $('titleText').textContent = s.title;
-  if (s.coinIcon) $('coinIcon').textContent = s.coinIcon;
+  setVar('--col1', s.borderColor || s.color1 || '#00BFFF');
+  setVar('--col2', s.usernameColor || s.color2 || '#8A2BE2');
+  setVar('--title-col', s.titleColor);
+  setVar('--title-size', s.titleSize, 'px');
+  setVar('--un-size', s.usernameSize, 'px');
+  setVar('--counter-col', s.counterColor);
+  setVar('--counter-size', s.counterSize, 'px');
+  setVar('--title-x', s.titleXOffset||0, 'px'); setVar('--title-y', s.titleYOffset||0, 'px');
+  setVar('--username-x', s.usernameXOffset||0, 'px'); setVar('--username-y', s.usernameYOffset||0, 'px');
+  setVar('--counter-x', s.counterXOffset||0, 'px'); setVar('--counter-y', s.counterYOffset||0, 'px');
+  setVar('--gift-x', s.giftXOffset||0, 'px'); setVar('--gift-y', s.giftYOffset||0, 'px');
+  if (s.titleText) $('titleText').textContent = s.titleText;
+  if (s.coinsAlias) $('coinIcon').textContent = s.coinsAlias;
+  if (s.fontFamily) document.documentElement.style.fontFamily = s.fontFamily;
+  if (s.hideUsername != null) $('username').style.display = s.hideUsername ? 'none' : '';
 }
 
 function formatNum(n) {
