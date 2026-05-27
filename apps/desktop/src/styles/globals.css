@@ -223,6 +223,26 @@ html, body, #root {
 }
 
 
+/* ─── 이벤트 오버레이 사이드바 발광 ─── */
+@keyframes sidebar-glow-pulse {
+  0%, 100% {
+    box-shadow: inset 0 0 0 1px rgba(255, 107, 157, 0.25),
+                0 0 8px rgba(255, 107, 157, 0.25),
+                0 0 16px rgba(200, 80, 192, 0.15);
+    background: rgba(255, 107, 157, 0.06);
+  }
+  50% {
+    box-shadow: inset 0 0 0 1px rgba(255, 107, 157, 0.55),
+                0 0 16px rgba(255, 107, 157, 0.45),
+                0 0 32px rgba(200, 80, 192, 0.3);
+    background: rgba(255, 107, 157, 0.13);
+  }
+}
+.nav-glow-pulse {
+  animation: sidebar-glow-pulse 2.4s ease-in-out infinite !important;
+  border-radius: var(--radius-sm);
+}
+
 /* ─── Supertonic 진행바 ─── */
 @keyframes supertonic-indeterminate {
   0%   { transform: translateX(-100%); width: 60%; }

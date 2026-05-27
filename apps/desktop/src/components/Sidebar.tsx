@@ -332,11 +332,14 @@ function NavButton({ item, active, depth, hasChildren, open, onClick, onToggleCl
   const [hovered, setHovered] = React.useState(false);
   const indent = depth * 14;
 
+  const isGlowing = item.id === "eventoverlay" && !active;
+
   return (
     <button
       onClick={onClick}
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
+      className={isGlowing ? "nav-glow-pulse" : undefined}
       style={{
         display: "flex",
         alignItems: "center",
