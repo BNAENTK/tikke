@@ -11,24 +11,60 @@
 
   .stage{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none}
 
+  /* ── 래퍼 가로 드리프트 (단계별) ── */
   .pet-wrap{position:relative;width:280px;height:280px;display:flex;flex-direction:column;align-items:center;justify-content:center;animation:idle-drift 5.3s ease-in-out infinite}
+  .pet-wrap.s0{animation:egg-drift  6s   ease-in-out infinite}
+  .pet-wrap.s1{animation:idle-drift 3.2s ease-in-out infinite}
+  .pet-wrap.s2{animation:baby-drift 3.6s ease-in-out infinite}
+  .pet-wrap.s3{animation:idle-drift 7s   ease-in-out infinite}
+  .pet-wrap.s4{animation:myth-drift 10s  ease-in-out infinite}
   @keyframes idle-drift{0%{transform:translateX(0)}25%{transform:translateX(14px)}75%{transform:translateX(-14px)}100%{transform:translateX(0)}}
+  @keyframes egg-drift {0%,100%{transform:translateX(0) rotate(0deg)}30%{transform:translateX(8px) rotate(1.5deg)}70%{transform:translateX(-8px) rotate(-1.5deg)}}
+  @keyframes baby-drift{0%,100%{transform:translateX(0)}25%{transform:translateX(20px)}75%{transform:translateX(-20px)}}
+  @keyframes myth-drift{0%,100%{transform:translateX(0) translateY(0)}25%{transform:translateX(9px) translateY(-5px)}50%{transform:translateX(0) translateY(-8px)}75%{transform:translateX(-9px) translateY(-4px)}}
 
   #fx{position:absolute;top:0;left:0;width:280px;height:280px;pointer-events:none;z-index:10}
 
+  /* ── 펫 기본 모션 ── */
   .pet{width:200px;height:200px;animation:idle-bob 3s ease-in-out infinite;position:relative;z-index:5;filter:drop-shadow(0 8px 24px rgba(0,0,0,0.4))}
   @keyframes idle-bob{0%{transform:translateY(0) rotate(0deg)}25%{transform:translateY(-9px) rotate(3deg)}50%{transform:translateY(-4px) rotate(-1deg)}75%{transform:translateY(-9px) rotate(-3deg)}100%{transform:translateY(0) rotate(0deg)}}
 
-  /* 단계별 글로우 */
-  .pet.s0{filter:drop-shadow(0 8px 24px rgba(0,0,0,0.4)) drop-shadow(0 0 10px rgba(255,220,100,0.25))}
-  .pet.s1{animation:idle-bob 3s ease-in-out infinite,hatch-glow 2s ease-in-out infinite}
+  /* ── 단계별 고유 모션 + 글로우 ── */
+  /* s0 알: 달걀 뒤뚱 */
+  .pet.s0{animation:egg-rock 2.8s ease-in-out infinite;filter:drop-shadow(0 8px 24px rgba(0,0,0,0.4)) drop-shadow(0 0 10px rgba(255,220,100,0.25))}
+  @keyframes egg-rock{0%,100%{transform:rotate(0deg) scale(1)}18%{transform:rotate(-9deg) scale(1.01)}38%{transform:rotate(9deg) scale(1.01)}55%{transform:rotate(-5deg)}75%{transform:rotate(5deg)}}
+
+  /* s1 부화: 신경질적 떨림 */
+  .pet.s1{animation:hatch-shiver .22s ease-in-out infinite,hatch-glow 2s ease-in-out infinite}
+  @keyframes hatch-shiver{0%,100%{transform:translateX(0) rotate(0deg)}33%{transform:translateX(-3px) rotate(-2.5deg)}66%{transform:translateX(3px) rotate(2.5deg)}}
   @keyframes hatch-glow{0%,100%{filter:drop-shadow(0 0 10px rgba(255,220,100,0.5)) drop-shadow(0 8px 24px rgba(0,0,0,0.4))}50%{filter:drop-shadow(0 0 28px rgba(255,220,100,1)) drop-shadow(0 0 50px rgba(255,150,50,0.6)) drop-shadow(0 8px 24px rgba(0,0,0,0.4))}}
-  .pet.s2{animation:idle-bob 3s ease-in-out infinite,pastel-glow 3s ease-in-out infinite}
-  @keyframes pastel-glow{0%{filter:drop-shadow(0 0 14px rgba(255,150,200,0.7)) drop-shadow(0 8px 16px rgba(0,0,0,0.4))}33%{filter:drop-shadow(0 0 18px rgba(150,200,255,0.8)) drop-shadow(0 8px 16px rgba(0,0,0,0.4))}66%{filter:drop-shadow(0 0 18px rgba(200,255,180,0.7)) drop-shadow(0 8px 16px rgba(0,0,0,0.4))}100%{filter:drop-shadow(0 0 14px rgba(255,150,200,0.7)) drop-shadow(0 8px 16px rgba(0,0,0,0.4))}}
-  .pet.s3{animation:idle-bob 3s ease-in-out infinite,aura-cycle 4s linear infinite}
-  @keyframes aura-cycle{0%{filter:drop-shadow(0 0 24px #FF0050) drop-shadow(0 8px 20px rgba(0,0,0,0.4))}25%{filter:drop-shadow(0 0 24px #FFD700) drop-shadow(0 8px 20px rgba(0,0,0,0.4))}50%{filter:drop-shadow(0 0 24px #00F2EA) drop-shadow(0 8px 20px rgba(0,0,0,0.4))}75%{filter:drop-shadow(0 0 24px #A78BFA) drop-shadow(0 8px 20px rgba(0,0,0,0.4))}100%{filter:drop-shadow(0 0 24px #FF0050) drop-shadow(0 8px 20px rgba(0,0,0,0.4))}}
-  .pet.s4{animation:idle-bob 3s ease-in-out infinite,mythic-blaze 1.2s ease-in-out infinite}
-  /* mythic-blaze는 JS에서 동적 생성 (accent 색상 반영) */
+
+  /* s2 새끼: 통통 튀는 점프 + 스쿼시 스트레치 */
+  .pet.s2{animation:baby-hop 1.9s cubic-bezier(.22,1.2,.36,1) infinite,pastel-glow 3s ease-in-out infinite}
+  @keyframes baby-hop{0%,100%{transform:translateY(0) scaleY(1) scaleX(1) rotate(0deg)}15%{transform:translateY(-2px) scaleY(.91) scaleX(1.09)}35%{transform:translateY(-17px) scaleY(1.09) scaleX(.93) rotate(3deg)}55%{transform:translateY(-19px) scaleY(1.06) scaleX(.95) rotate(-2deg)}78%{transform:translateY(-1px) scaleY(.91) scaleX(1.1)}90%{transform:translateY(0) scaleY(.97) scaleX(1.03)}}
+  @keyframes pastel-glow{0%{filter:drop-shadow(0 0 14px rgba(255,150,200,.7)) drop-shadow(0 8px 16px rgba(0,0,0,.4))}33%{filter:drop-shadow(0 0 18px rgba(150,200,255,.8)) drop-shadow(0 8px 16px rgba(0,0,0,.4))}66%{filter:drop-shadow(0 0 18px rgba(200,255,180,.7)) drop-shadow(0 8px 16px rgba(0,0,0,.4))}100%{filter:drop-shadow(0 0 14px rgba(255,150,200,.7)) drop-shadow(0 8px 16px rgba(0,0,0,.4))}}
+
+  /* s3 성체: 위엄있는 호흡 */
+  .pet.s3{animation:adult-breathe 4.2s ease-in-out infinite,aura-cycle 4s linear infinite}
+  @keyframes adult-breathe{0%,100%{transform:translateY(0) scale(1) rotate(0deg)}30%{transform:translateY(-8px) scale(1.03) rotate(2deg)}65%{transform:translateY(-5px) scale(1.015) rotate(-1.5deg)}}
+  @keyframes aura-cycle{0%{filter:drop-shadow(0 0 24px #FF0050) drop-shadow(0 8px 20px rgba(0,0,0,.4))}25%{filter:drop-shadow(0 0 24px #FFD700) drop-shadow(0 8px 20px rgba(0,0,0,.4))}50%{filter:drop-shadow(0 0 24px #00F2EA) drop-shadow(0 8px 20px rgba(0,0,0,.4))}75%{filter:drop-shadow(0 0 24px #A78BFA) drop-shadow(0 8px 20px rgba(0,0,0,.4))}100%{filter:drop-shadow(0 0 24px #FF0050) drop-shadow(0 8px 20px rgba(0,0,0,.4))}}
+
+  /* s4 신화: 신비로운 공중 부양 */
+  .pet.s4{animation:myth-float 3.8s ease-in-out infinite,mythic-blaze 1.2s ease-in-out infinite}
+  @keyframes myth-float{0%,100%{transform:translateY(0) scale(1) rotate(0deg)}28%{transform:translateY(-11px) scale(1.04) rotate(1.2deg)}68%{transform:translateY(-7px) scale(1.02) rotate(-.8deg)}}
+  /* mythic-blaze: JS 동적 생성 */
+
+  /* ── 랜덤 트릭 애니메이션 ── */
+  .pet.trick-spin{animation:do-spin .7s ease-in-out forwards!important}
+  @keyframes do-spin{0%{transform:rotate(0) scale(1)}45%{transform:rotate(200deg) scale(1.12)}100%{transform:rotate(360deg) scale(1)}}
+  .pet.trick-jump{animation:do-jump .55s cubic-bezier(.22,1.4,.36,1) forwards!important}
+  @keyframes do-jump{0%{transform:translateY(0) scale(1)}40%{transform:translateY(-34px) scaleY(1.13) scaleX(.9)}75%{transform:translateY(5px) scaleY(.87) scaleX(1.11)}100%{transform:translateY(0) scale(1)}}
+  .pet.trick-shake{animation:do-shake .45s ease-in-out!important}
+  @keyframes do-shake{0%,100%{transform:translateX(0) rotate(0)}18%{transform:translateX(-9px) rotate(-4deg)}36%{transform:translateX(9px) rotate(4deg)}54%{transform:translateX(-6px) rotate(-2deg)}72%{transform:translateX(6px) rotate(2deg)}90%{transform:translateX(-2px)}}
+  .pet.trick-stretch{animation:do-stretch .85s ease-in-out!important}
+  @keyframes do-stretch{0%,100%{transform:scale(1)}25%{transform:scaleX(1.38) scaleY(.74)}55%{transform:scaleX(.79) scaleY(1.32)}82%{transform:scaleX(1.07) scaleY(.96)}}
+  .pet.trick-nod{animation:do-nod .6s ease-in-out!important}
+  @keyframes do-nod{0%,100%{transform:rotate(0)}20%{transform:rotate(-18deg)}45%{transform:rotate(14deg)}70%{transform:rotate(-8deg)}88%{transform:rotate(5deg)}}
 
   .pet.evolving{animation:evolve-flash 1.6s ease forwards!important}
   @keyframes evolve-flash{0%{transform:scale(1);filter:drop-shadow(0 8px 24px rgba(0,0,0,0.4)) brightness(1)}30%{transform:scale(1.25);filter:drop-shadow(0 0 40px #fff) brightness(3)}60%{transform:scale(0.9);filter:drop-shadow(0 0 60px #fff) brightness(2)}100%{transform:scale(1);filter:drop-shadow(0 8px 24px rgba(0,0,0,0.4)) brightness(1)}}
@@ -368,8 +404,10 @@ function buildPet(stage){
 // ===== 렌더링 =====
 function renderPet(stage){
   const el=document.getElementById('pet');
+  const wrap=document.querySelector('.pet-wrap');
   el.innerHTML=buildPet(stage);
   el.className=`pet s${stage}`;
+  if(wrap)wrap.className=`pet-wrap s${stage}`;
   if(stage>=4){setMythicCSS(genome.palette.accent);startMythicFX()}
   else stopMythicFX();
 }
@@ -417,6 +455,18 @@ function update(){
 }
 
 renderPet(0);update();setInterval(update,5000);
+
+// 랜덤 트릭 인터벌
+const TRICKS=['trick-spin','trick-jump','trick-shake','trick-stretch','trick-nod'];
+const TRICK_DUR={'trick-spin':700,'trick-jump':600,'trick-shake':500,'trick-stretch':900,'trick-nod':650};
+function doTrick(){
+  const el=document.getElementById('pet');
+  if(!el||el.classList.contains('evolving'))return;
+  const t=TRICKS[Math.floor(Math.random()*TRICKS.length)];
+  el.classList.add(t);
+  setTimeout(()=>el.classList.remove(t),TRICK_DUR[t]);
+}
+(function scheduleTrick(){setTimeout(()=>{doTrick();scheduleTrick()},8000+Math.random()*7000)})();
 
 function regeneratePet(newSeed){
   petSeed=newSeed!=null?newSeed:generateSeed();
