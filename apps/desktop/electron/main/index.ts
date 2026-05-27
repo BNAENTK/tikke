@@ -1,4 +1,4 @@
-import { app, BrowserWindow, shell, protocol, net, Notification } from "electron";
+import { app, BrowserWindow, shell, protocol, Notification } from "electron";
 import { join, resolve } from "path";
 import { readFileSync } from "fs";
 import { registerIpcHandlers } from "./ipc";
@@ -155,6 +155,13 @@ function setupEventPipeline(): void {
   // 6. EventBus 구독: 명령어 감지 (채팅)
   eventBus.subscribe("chat", (event) => {
     commandService.handleChatEvent(event);
+  });
+
+  // 6b. 방송 시작 시 스트림당 상한 카운터 초기화
+  eventBus.subscribe("member", () => {});
+  eventBus.subscribe("streamEnd", () => {
+    commandService.resetStreamCounts();
+    overlayRulesService.resetStreamCounts();
   });
 
   // 7. EventBus 구독: 클라우드 오버레이 브로드캐스트
@@ -470,6 +477,7 @@ app.whenReady().then(async () => {
   // Sound service needs the window reference for IPC push
   if (mainWindow) soundService.init(mainWindow);
   if (mainWindow) commandService.init(mainWindow);
+  if (mainWindow) overlayRulesService.init(mainWindow);
   if (mainWindow) initUpdater(mainWindow);
 
   // 앱 시작 직후 백그라운드 업데이트 체크 (프로덕션 빌드에서만 동작)

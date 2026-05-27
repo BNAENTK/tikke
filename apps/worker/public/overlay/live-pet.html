@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <!-- Tikke 진화 펫 (N77) — 매 라이브 무작위 절차적 생성 펫. 알→부화→새끼→성체→신화 5단계 -->
 <html lang="ko">
 <head>
@@ -235,7 +235,9 @@ function startMythicFX(){
   if(mythicRunning)return; mythicRunning=true; mythicParts=[];
   let ltTimer=0;
   const cols=[genome.palette.accent,genome.palette.body[0],'#ffffff'];
-  function loop(){
+  let _mfxLast=0;
+  function loop(now){
+    const dt=_mfxLast?Math.min((now-_mfxLast)/16.667,3):1;_mfxLast=now;
     if(!mythicRunning){fxCtx.clearRect(0,0,280,280);return}
     // spawn
     for(let i=0;i<3;i++){
@@ -249,11 +251,11 @@ function startMythicFX(){
     mythicParts=mythicParts.filter(p=>p.life>0);
     fxCtx.clearRect(0,0,280,280);
     mythicParts.forEach(p=>{
-      p.x+=p.vx;p.y+=p.vy;p.life-=p.decay;
+      p.x+=p.vx*dt;p.y+=p.vy*dt;p.life-=p.decay*dt;
       fxCtx.save();fxCtx.globalAlpha=p.life*.9;fxCtx.shadowColor=p.col;fxCtx.shadowBlur=10;
       fxCtx.fillStyle=p.col;fxCtx.beginPath();fxCtx.arc(p.x,p.y,p.r,0,Math.PI*2);fxCtx.fill();fxCtx.restore();
     });
-    ltTimer++;
+    ltTimer+=dt;
     if(ltTimer>80+Math.random()*100){
       ltTimer=0;
       fxCtx.save();fxCtx.strokeStyle='#ffffff';fxCtx.lineWidth=1;
@@ -634,5 +636,6 @@ if(P.get('test')==='1'){
   setInterval(()=>{td+=200;totalDiamond=td;startedAt=Date.now()-td/10*60_000;update()},2000);
 }
 </script>
+<script>/* tikke-perf-patch */(function(){function applyWC(el){try{if(getComputedStyle(el).animationName!=="none"){el.style.willChange="transform";}}catch(e){}}function scanAll(){document.querySelectorAll("*").forEach(applyWC);}if(document.readyState==="loading"){document.addEventListener("DOMContentLoaded",scanAll);}else{scanAll();}var obs=new MutationObserver(function(ms){ms.forEach(function(m){m.addedNodes.forEach(function(n){if(n.nodeType===1){applyWC(n);if(n.querySelectorAll)n.querySelectorAll("*").forEach(applyWC);}});});});if(document.body)obs.observe(document.body,{childList:true,subtree:true});else document.addEventListener("DOMContentLoaded",function(){obs.observe(document.body,{childList:true,subtree:true});});})();</script>
 </body>
 </html>

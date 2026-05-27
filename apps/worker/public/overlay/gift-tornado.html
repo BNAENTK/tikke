@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <!-- Tikke Gift Tornado — 선물 수신 시 화면 중앙 회오리 -->
 <html lang="ko">
 <head>
@@ -78,5 +78,6 @@ connect();
 window.addEventListener('message',e=>{try{const m=typeof e.data==='string'?JSON.parse(e.data):e.data;if(m?.type)handleEvent(m);}catch{}});
 if(P.get('test')==='1'){setInterval(()=>spawn('',5,1),2500);}
 </script>
+<script>/* tikke-perf-patch */(function(){function applyWC(el){try{if(getComputedStyle(el).animationName!=="none"){el.style.willChange="transform";}}catch(e){}}function scanAll(){document.querySelectorAll("*").forEach(applyWC);}if(document.readyState==="loading"){document.addEventListener("DOMContentLoaded",scanAll);}else{scanAll();}var obs=new MutationObserver(function(ms){ms.forEach(function(m){m.addedNodes.forEach(function(n){if(n.nodeType===1){applyWC(n);if(n.querySelectorAll)n.querySelectorAll("*").forEach(applyWC);}});});});if(document.body)obs.observe(document.body,{childList:true,subtree:true});else document.addEventListener("DOMContentLoaded",function(){obs.observe(document.body,{childList:true,subtree:true});});})();</script>
 </body>
 </html>

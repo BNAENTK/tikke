@@ -1,7 +1,10 @@
+// 이벤트 조건 매칭 → 오버레이/사운드/TTS 자동 트리거 규칙 서비스
 import type { TikkeEvent } from "@tikke/shared";
 import { getDb, type OverlayRuleRow } from "./db";
 import { overlayServer } from "./overlay-server";
 import { cloudOverlayService } from "./cloud-overlay";
+import { soundService } from "./sound-service";
+import type { BrowserWindow } from "electron";
 
 export interface OverlayCondition {
   giftId?: number;
@@ -27,14 +30,19 @@ export interface OverlayRuleConfig {
   spinDurationMs?: number;
   showMs?: number;
   title?: string;
+  // sound
+  soundId?: string;
+  // meta
+  maxTriggersPerStream?: number;
 }
 
 export interface OverlayRule {
   id: string;
   triggerType: string;
-  overlayType: "marquee" | "fireworks" | "slotmachine";
+  overlayType: "marquee" | "fireworks" | "slotmachine" | "sound" | "tts";
   condition: OverlayCondition;
   config: OverlayRuleConfig;
+  maxTriggersPerStream: number;
   enabled: boolean;
   createdAt: number;
 }
@@ -69,8 +77,6 @@ function matchCondition(event: TikkeEvent, cond: OverlayCondition): boolean {
 function rowToRule(row: OverlayRuleRow): OverlayRule {
   let condition: OverlayCondition = {};
   let config: OverlayRuleConfig = {};
-  try { condition = JSON.parse(row.config_json) as OverlayCondition; } catch {}
-  // config_json actually holds both condition and config combined
   try {
     const parsed = JSON.parse(row.config_json) as OverlayCondition & OverlayRuleConfig;
     condition = { giftId: parsed.giftId, giftName: parsed.giftName, minDiamonds: parsed.minDiamonds, contains: parsed.contains };
@@ -83,14 +89,17 @@ function rowToRule(row: OverlayRuleRow): OverlayRule {
       spinDurationMs: parsed.spinDurationMs,
       showMs: parsed.showMs,
       title: parsed.title,
+      soundId: parsed.soundId,
+      maxTriggersPerStream: parsed.maxTriggersPerStream,
     };
   } catch {}
   return {
     id: row.id,
     triggerType: row.trigger_type,
-    overlayType: row.overlay_type as "marquee" | "fireworks" | "slotmachine",
+    overlayType: row.overlay_type as OverlayRule["overlayType"],
     condition,
     config,
+    maxTriggersPerStream: config.maxTriggersPerStream ?? 0,
     enabled: row.enabled === 1,
     createdAt: row.created_at,
   };
@@ -98,6 +107,22 @@ function rowToRule(row: OverlayRuleRow): OverlayRule {
 
 class OverlayRulesService {
   private rules: OverlayRule[] = [];
+  private triggerCounts = new Map<string, number>(); // ruleId → count this stream
+  private win: BrowserWindow | null = null;
+  private globalEnabled = true;
+
+  init(win: BrowserWindow): void {
+    this.win = win;
+  }
+
+  setGlobalEnabled(enabled: boolean): void {
+    this.globalEnabled = enabled;
+  }
+
+  /** 방송 시작 시 호출 */
+  resetStreamCounts(): void {
+    this.triggerCounts.clear();
+  }
 
   reload(): void {
     this.rules = getDb().getOverlayRules().map(rowToRule);
@@ -105,10 +130,18 @@ class OverlayRulesService {
   }
 
   handleEvent(event: TikkeEvent): void {
+    if (!this.globalEnabled) return;
     for (const rule of this.rules) {
       if (!rule.enabled) continue;
       if (rule.triggerType !== "*" && rule.triggerType !== event.type) continue;
       if (!matchCondition(event, rule.condition)) continue;
+
+      // 스트림당 상한 체크
+      if (rule.maxTriggersPerStream > 0) {
+        const count = this.triggerCounts.get(rule.id) ?? 0;
+        if (count >= rule.maxTriggersPerStream) continue;
+        this.triggerCounts.set(rule.id, count + 1);
+      }
 
       if (rule.overlayType === "marquee") {
         const text = rule.config.textTemplate
@@ -138,6 +171,15 @@ class OverlayRulesService {
         };
         overlayServer.broadcast(msg);
         void cloudOverlayService.broadcastMessage(msg);
+      } else if (rule.overlayType === "sound") {
+        if (rule.config.soundId) {
+          soundService.playFile(rule.config.soundId);
+        }
+      } else if (rule.overlayType === "tts") {
+        if (rule.config.textTemplate) {
+          const text = applyTemplate(rule.config.textTemplate, event);
+          this.win?.webContents.send("tikke:tts:speak", { text });
+        }
       }
     }
   }
@@ -157,7 +199,7 @@ class OverlayRulesService {
   getRules(): OverlayRule[] { return [...this.rules]; }
 
   addRule(rule: OverlayRule): void {
-    const configJson = JSON.stringify({ ...rule.condition, ...rule.config });
+    const configJson = JSON.stringify({ ...rule.condition, ...rule.config, maxTriggersPerStream: rule.maxTriggersPerStream });
     getDb().addOverlayRule({
       id: rule.id,
       trigger_type: rule.triggerType,
@@ -173,6 +215,7 @@ class OverlayRulesService {
   removeRule(id: string): void {
     getDb().deleteOverlayRule(id);
     this.rules = this.rules.filter((r) => r.id !== id);
+    this.triggerCounts.delete(id);
   }
 
   toggleRule(id: string, enabled: boolean): void {

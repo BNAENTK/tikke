@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <!-- 동전 저금통 오버레이 — 선물 수신 시 유리병에 아이콘이 쌓이는 시각적 카운터 -->
 <html lang="ko">
 <head>
@@ -248,7 +248,10 @@ function eob(t) {
   t-=2.625/2.75; return 7.5625*t*t+0.984375;
 }
 
-(function loop() {
+let _loopLast = 0;
+(function loop(now) {
+  const dt = _loopLast ? Math.min((now - _loopLast) / 16.667, 3) : 1;
+  _loopLast = now;
   ctx.clearRect(0, 0, 330, 410);
   ctx.save();
   jarClipPath();
@@ -270,7 +273,7 @@ function eob(t) {
   // Animate falling
   const nxt = [];
   for (const f of falling) {
-    f.t = Math.min(f.t + 0.032, 1);
+    f.t = Math.min(f.t + 0.032 * dt, 1);
     const e = eob(f.t);
     const y = f.sy + (f.ty - f.sy) * e;
     ctx.save();
@@ -437,5 +440,6 @@ function connect() {
 }
 connect();
 </script>
+<script>/* tikke-perf-patch */(function(){function applyWC(el){try{if(getComputedStyle(el).animationName!=="none"){el.style.willChange="transform";}}catch(e){}}function scanAll(){document.querySelectorAll("*").forEach(applyWC);}if(document.readyState==="loading"){document.addEventListener("DOMContentLoaded",scanAll);}else{scanAll();}var obs=new MutationObserver(function(ms){ms.forEach(function(m){m.addedNodes.forEach(function(n){if(n.nodeType===1){applyWC(n);if(n.querySelectorAll)n.querySelectorAll("*").forEach(applyWC);}});});});if(document.body)obs.observe(document.body,{childList:true,subtree:true});else document.addEventListener("DOMContentLoaded",function(){obs.observe(document.body,{childList:true,subtree:true});});})();</script>
 </body>
 </html>

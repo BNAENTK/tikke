@@ -17,15 +17,21 @@ interface OverlayMessage {
   durationMs?: number;
 }
 
+type OverlayRuleType = "marquee" | "fireworks" | "slotmachine" | "sound" | "tts";
+
 interface OverlayRule {
   id: string;
   triggerType: string;
-  overlayType: "marquee" | "fireworks" | "slotmachine";
+  overlayType: OverlayRuleType;
   condition: { giftName?: string; giftId?: number; minDiamonds?: number };
   config: {
     textTemplate?: string; durationMs?: number; intensity?: number;
-    prizes?: string[]; spinDurationMs?: number; showMs?: number; title?: string;
+    prizes?: string[]; slotItems?: { label: string; weight?: number }[];
+    spinDurationMs?: number; showMs?: number; title?: string;
+    soundId?: string;
+    maxTriggersPerStream?: number;
   };
+  maxTriggersPerStream: number;
   enabled: boolean;
   createdAt: number;
 }
@@ -51,6 +57,7 @@ type TikkeWindow = {
       delete: (id: string) => Promise<void>;
       toggle: (id: string, enabled: boolean) => Promise<void>;
       newId: () => Promise<string>;
+      setGlobalEnabled: (enabled: boolean) => Promise<void>;
     };
   };
 };
@@ -157,9 +164,10 @@ const EVENT_TYPE_OPTIONS = [
 
 function RulesList(): React.ReactElement {
   const [rules, setRules] = useState<OverlayRule[]>([]);
+  const [globalEnabled, setGlobalEnabled] = useState(true);
   const [showForm, setShowForm] = useState(false);
   const [triggerType, setTriggerType] = useState("gift");
-  const [overlayType, setOverlayType] = useState<"marquee" | "fireworks" | "slotmachine">("marquee");
+  const [overlayType, setOverlayType] = useState<OverlayRuleType>("marquee");
   const [textTemplate, setTextTemplate] = useState("{nickname}님이 {giftName} 보내셨습니다!");
   const [durationMs, setDurationMs] = useState("6000");
   const [intensity, setIntensity] = useState("3");
@@ -170,6 +178,8 @@ function RulesList(): React.ReactElement {
   );
   const [slotTitle, setSlotTitle] = useState(SLOT_MACHINE_CONFIG.title);
   const [slotSpinMs, setSlotSpinMs] = useState(String(SLOT_MACHINE_CONFIG.animation.spinDurationMs));
+  const [soundId, setSoundId] = useState("");
+  const [maxTriggers, setMaxTriggers] = useState("0");
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
@@ -185,28 +195,35 @@ function RulesList(): React.ReactElement {
       ...(giftName.trim() ? { giftName: giftName.trim() } : {}),
       ...(minDiamonds ? { minDiamonds: parseInt(minDiamonds) } : {}),
     };
-    const config = overlayType === "marquee"
-      ? { textTemplate: textTemplate || undefined, durationMs: parseInt(durationMs) || 6000 }
-      : overlayType === "fireworks"
-        ? { intensity: parseInt(intensity) || 3, durationMs: parseInt(durationMs) || 3000 }
-        : (() => {
-            // "아이콘텍스트 (가중치)" 형식 파싱
-            const slotItems = slotPrizes.split("\n").map(s => s.trim()).filter(Boolean).map(line => {
-              const wMatch = line.match(/\((\d+)\)\s*$/);
-              const weight = wMatch ? parseInt(wMatch[1]) : 10;
-              const label = line.replace(/\s*\(\d+\)\s*$/, "").trim();
-              return { label, weight };
-            });
-            return {
-              slotItems,
-              prizes: slotItems.map(i => i.label),
-              spinDurationMs: parseInt(slotSpinMs) || SLOT_MACHINE_CONFIG.animation.spinDurationMs,
-              showMs: SLOT_MACHINE_CONFIG.animation.showResultMs,
-              title: slotTitle || SLOT_MACHINE_CONFIG.title,
-            };
-          })();
+    const maxTriggersNum = parseInt(maxTriggers) || 0;
+    let config: OverlayRule["config"] = { maxTriggersPerStream: maxTriggersNum };
+    if (overlayType === "marquee") {
+      config = { ...config, textTemplate: textTemplate || undefined, durationMs: parseInt(durationMs) || 6000 };
+    } else if (overlayType === "fireworks") {
+      config = { ...config, intensity: parseInt(intensity) || 3, durationMs: parseInt(durationMs) || 3000 };
+    } else if (overlayType === "slotmachine") {
+      const slotItems = slotPrizes.split("\n").map(s => s.trim()).filter(Boolean).map(line => {
+        const wMatch = line.match(/\((\d+)\)\s*$/);
+        const weight = wMatch ? parseInt(wMatch[1]) : 10;
+        const label = line.replace(/\s*\(\d+\)\s*$/, "").trim();
+        return { label, weight };
+      });
+      config = {
+        ...config,
+        slotItems,
+        prizes: slotItems.map(i => i.label),
+        spinDurationMs: parseInt(slotSpinMs) || SLOT_MACHINE_CONFIG.animation.spinDurationMs,
+        showMs: SLOT_MACHINE_CONFIG.animation.showResultMs,
+        title: slotTitle || SLOT_MACHINE_CONFIG.title,
+      };
+    } else if (overlayType === "sound") {
+      config = { ...config, soundId: soundId.trim() || undefined };
+    } else if (overlayType === "tts") {
+      config = { ...config, textTemplate: textTemplate || undefined };
+    }
     const rule: OverlayRule = {
       id, triggerType, overlayType, condition, config,
+      maxTriggersPerStream: maxTriggersNum,
       enabled: true, createdAt: Date.now(),
     };
     await api.add(rule);
@@ -229,16 +246,33 @@ function RulesList(): React.ReactElement {
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-      {!showForm && (
-        <button onClick={() => setShowForm(true)} style={{ padding: "8px 0", background: "transparent", border: "1px dashed rgba(0,242,234,0.3)", borderRadius: 7, color: "var(--primary)", cursor: "pointer", fontSize: 12, fontWeight: 600 }}>
-          + 규칙 추가
+      <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+        <button
+          onClick={() => {
+            const next = !globalEnabled;
+            setGlobalEnabled(next);
+            void getOverlayRules()?.setGlobalEnabled(next);
+          }}
+          style={{
+            padding: "6px 12px", borderRadius: 6, cursor: "pointer", fontSize: 12, fontWeight: 700,
+            background: globalEnabled ? "rgba(52,211,153,0.12)" : "rgba(255,0,80,0.1)",
+            border: `1px solid ${globalEnabled ? "rgba(52,211,153,0.35)" : "rgba(255,0,80,0.3)"}`,
+            color: globalEnabled ? "#34D399" : "var(--secondary)",
+          }}
+        >
+          {globalEnabled ? "규칙 ON" : "규칙 OFF"}
         </button>
-      )}
+        {!showForm && (
+          <button onClick={() => setShowForm(true)} style={{ flex: 1, padding: "6px 0", background: "transparent", border: "1px dashed rgba(0,242,234,0.3)", borderRadius: 7, color: "var(--primary)", cursor: "pointer", fontSize: 12, fontWeight: 600 }}>
+            + 규칙 추가
+          </button>
+        )}
+      </div>
       {showForm && (
         <div style={{ background: "var(--surface)", border: "1px solid rgba(0,242,234,0.2)", borderRadius: 8, padding: 14, display: "flex", flexDirection: "column", gap: 10 }}>
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
             <div><div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>트리거</div><select value={triggerType} onChange={(e) => setTriggerType(e.target.value)} style={inputStyle}>{EVENT_TYPE_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}</select></div>
-            <div><div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>오버레이 타입</div><select value={overlayType} onChange={(e) => setOverlayType(e.target.value as "marquee" | "fireworks" | "slotmachine")} style={inputStyle}><option value="marquee">마퀴</option><option value="fireworks">불꽃</option><option value="slotmachine">🎰 벌칙머신</option></select></div>
+            <div><div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>액션 타입</div><select value={overlayType} onChange={(e) => setOverlayType(e.target.value as OverlayRuleType)} style={inputStyle}><option value="marquee">마퀴 텍스트</option><option value="fireworks">불꽃 효과</option><option value="slotmachine">🎰 벌칙머신</option><option value="sound">🔊 사운드 재생</option><option value="tts">🗣 TTS 읽기</option></select></div>
           </div>
 
           {/* 공통 조건 */}
@@ -274,6 +308,27 @@ function RulesList(): React.ReactElement {
               <div><div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>스핀 시간(ms)</div><input type="number" value={slotSpinMs} onChange={(e) => setSlotSpinMs(e.target.value)} style={inputStyle} /></div>
             </div>
           )}
+
+          {/* 사운드 설정 */}
+          {overlayType === "sound" && (
+            <div><div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>사운드 ID (사운드 라이브러리에서 복사)</div><input type="text" value={soundId} onChange={(e) => setSoundId(e.target.value)} style={inputStyle} placeholder="sound-id" /></div>
+          )}
+
+          {/* TTS 설정 */}
+          {overlayType === "tts" && (
+            <div>
+              <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>
+                TTS 텍스트 <span style={{ opacity: 0.6 }}>({"{nickname}"} {"{giftName}"} {"{diamondCount}"} 사용 가능)</span>
+              </div>
+              <input type="text" value={textTemplate} onChange={(e) => setTextTemplate(e.target.value)} style={inputStyle} placeholder="{nickname}님이 {giftName} 보내셨습니다!" />
+            </div>
+          )}
+
+          {/* 공통 — 방송당 최대 */}
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+            <div><div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>방송당 최대 횟수 (0=무제한)</div><input type="number" min={0} value={maxTriggers} onChange={(e) => setMaxTriggers(e.target.value)} style={inputStyle} /></div>
+          </div>
+
           <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
             <button onClick={() => setShowForm(false)} style={{ padding: "5px 14px", background: "transparent", border: "1px solid var(--border)", borderRadius: 5, color: "var(--text-muted)", cursor: "pointer", fontSize: 12 }}>취소</button>
             <button onClick={() => void handleAdd()} disabled={saving} style={{ padding: "5px 14px", background: "var(--primary)", color: "#000", border: "none", borderRadius: 5, cursor: "pointer", fontSize: 12, fontWeight: 700 }}>{saving ? "..." : "추가"}</button>
@@ -286,9 +341,19 @@ function RulesList(): React.ReactElement {
       {rules.map((rule) => (
         <div key={rule.id} style={{ display: "flex", alignItems: "center", gap: 10, padding: "9px 14px", background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: 8, opacity: rule.enabled ? 1 : 0.5 }}>
           <span style={{ fontSize: 11, padding: "2px 7px", borderRadius: 99, background: "rgba(0,242,234,0.1)", color: "var(--primary)", fontWeight: 700 }}>{rule.triggerType.toUpperCase()}</span>
-          <span style={{ fontSize: 11, padding: "2px 7px", borderRadius: 99, background: rule.overlayType === "fireworks" ? "rgba(251,146,60,0.1)" : rule.overlayType === "slotmachine" ? "rgba(255,215,0,0.1)" : "rgba(0,242,234,0.08)", color: rule.overlayType === "fireworks" ? "#FB923C" : rule.overlayType === "slotmachine" ? "#FFD700" : "var(--primary)", fontWeight: 600 }}>→ {rule.overlayType === "slotmachine" ? "🎰 벌칙" : rule.overlayType}</span>
-          <span style={{ flex: 1, fontSize: 11, color: "var(--text-muted)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{rule.overlayType === "slotmachine" ? (rule.config.title ?? "벌칙머신") : rule.config.textTemplate ?? (rule.overlayType === "fireworks" ? `강도 ${rule.config.intensity ?? 3}` : "")}</span>
+          {(() => {
+            const typeColors: Record<string, string> = { fireworks: "#FB923C", slotmachine: "#FFD700", sound: "#34D399", tts: "#A78BFA" };
+            const typeLabels: Record<string, string> = { marquee: "마퀴", fireworks: "불꽃", slotmachine: "🎰 벌칙", sound: "🔊 사운드", tts: "🗣 TTS" };
+            const c = typeColors[rule.overlayType] ?? "var(--primary)";
+            return <span style={{ fontSize: 11, padding: "2px 7px", borderRadius: 99, background: `${c}18`, color: c, fontWeight: 600 }}>→ {typeLabels[rule.overlayType] ?? rule.overlayType}</span>;
+          })()}
+          <span style={{ flex: 1, fontSize: 11, color: "var(--text-muted)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+            {rule.overlayType === "slotmachine" ? (rule.config.title ?? "벌칙머신") :
+             rule.overlayType === "sound" ? (rule.config.soundId ?? "사운드 미설정") :
+             rule.config.textTemplate ?? (rule.overlayType === "fireworks" ? `강도 ${rule.config.intensity ?? 3}` : "")}
+          </span>
           {rule.condition.minDiamonds !== undefined && <span style={{ fontSize: 10, color: "#A78BFA" }}>≥{rule.condition.minDiamonds}💎</span>}
+          {(rule.maxTriggersPerStream ?? 0) > 0 && <span style={{ fontSize: 10, color: "var(--text-muted)" }}>max {rule.maxTriggersPerStream}</span>}
           <button onClick={() => void handleToggle(rule.id, !rule.enabled)} style={{ padding: "3px 8px", background: rule.enabled ? "rgba(52,211,153,0.1)" : "transparent", border: `1px solid ${rule.enabled ? "rgba(52,211,153,0.3)" : "var(--border)"}`, borderRadius: 4, color: rule.enabled ? "#34D399" : "var(--text-muted)", cursor: "pointer", fontSize: 10, fontWeight: 700 }}>{rule.enabled ? "ON" : "OFF"}</button>
           <button onClick={() => void handleDelete(rule.id)} style={{ padding: "3px 8px", background: "rgba(255,0,80,0.08)", border: "1px solid rgba(255,0,80,0.2)", borderRadius: 4, color: "var(--secondary)", cursor: "pointer", fontSize: 11 }}>✕</button>
         </div>

@@ -1,0 +1,279 @@
+﻿<!DOCTYPE html>
+<!-- 앵커 리그 배지 오버레이 — Supabase 직접 polling, URL ?username=xxx -->
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tikke 앵커 리그 배지</title>
+  <link href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Noto+Sans+KR:wght@400;700;900&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%; height: 100%;
+      background: transparent !important;
+      overflow: hidden;
+      font-family: "Noto Sans KR", sans-serif;
+    }
+    body.debug { background: rgba(8,8,18,0.7) !important; }
+
+    #stage {
+      position: fixed; inset: 0;
+      display: flex; align-items: center; justify-content: center;
+      pointer-events: none;
+    }
+
+    #badge {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      background: rgba(10, 10, 20, 0.82);
+      border: 1px solid var(--tier-color, #94A3B8);
+      border-radius: 14px;
+      padding: 14px 20px;
+      box-shadow: 0 0 24px var(--tier-glow, rgba(148,163,184,0.2)),
+                  inset 0 1px 0 rgba(255,255,255,0.05);
+      backdrop-filter: blur(8px);
+      min-width: 280px;
+      opacity: 0;
+      transform: translateY(6px);
+      transition: opacity 0.4s ease, transform 0.4s ease;
+    }
+    #badge.visible {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    #trophy {
+      font-size: 28px;
+      flex-shrink: 0;
+      filter: drop-shadow(0 0 8px var(--tier-color, #94A3B8));
+    }
+
+    #info {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      flex: 1;
+    }
+
+    #tier-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    #tier-tag {
+      font-family: "Black Han Sans", sans-serif;
+      font-size: 16px;
+      letter-spacing: 0.08em;
+      color: var(--tier-color, #94A3B8);
+      background: var(--tier-bg, rgba(148,163,184,0.12));
+      border: 1px solid var(--tier-color, #94A3B8);
+      border-radius: 8px;
+      padding: 3px 12px;
+      text-shadow: 0 0 10px var(--tier-color, #94A3B8);
+    }
+
+    #class-tag {
+      font-size: 12px;
+      color: rgba(255,255,255,0.6);
+      font-weight: 700;
+    }
+
+    #stats-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .stat {
+      font-size: 12px;
+      color: rgba(255,255,255,0.75);
+    }
+    .stat strong {
+      color: #FFD200;
+      font-weight: 800;
+    }
+    .stat.pct strong {
+      color: var(--tier-color, #94A3B8);
+    }
+
+    #updated {
+      font-size: 10px;
+      color: rgba(255,255,255,0.3);
+      margin-top: 2px;
+    }
+
+    /* 펄스 애니메이션 (S/A 등급) */
+    @keyframes tier-pulse {
+      0%, 100% { box-shadow: 0 0 24px var(--tier-glow, rgba(148,163,184,0.2)), inset 0 1px 0 rgba(255,255,255,0.05); }
+      50%       { box-shadow: 0 0 40px var(--tier-glow, rgba(148,163,184,0.35)), inset 0 1px 0 rgba(255,255,255,0.05); }
+    }
+    #badge.premium { animation: tier-pulse 3s ease-in-out infinite; }
+  </style>
+</head>
+<body>
+<div id="stage">
+  <div id="badge">
+    <div id="trophy">🏆</div>
+    <div id="info">
+      <div id="tier-row">
+        <span id="tier-tag">—</span>
+        <span id="class-tag"></span>
+      </div>
+      <div id="stats-row">
+        <span class="stat" id="stat-rank"></span>
+        <span class="stat pct" id="stat-pct"></span>
+        <span class="stat" id="stat-score"></span>
+      </div>
+      <div id="updated"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ── 설정 ──
+const SB_URL = "https://ihdubmvdpggiecnmhpsu.supabase.co";
+const SB_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImloZHVibXZkcGdnaWVjbm1ocHN1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzcyOTcyNjUsImV4cCI6MjA5Mjg3MzI2NX0._ub-ddK3VMOgDGIfFZxhi4KFwikFWzImvWXNI3J_wcc";
+const HEADERS = { apikey: SB_KEY, Authorization: `Bearer ${SB_KEY}` };
+
+const params = new URLSearchParams(location.search);
+const USERNAME   = params.get("username") || "";
+const DEMO       = params.get("demo") === "1";
+const SHOW_TROPHY = params.get("trophy") !== "0";
+const BG_OPACITY  = params.get("bgOpacity") != null ? parseFloat(params.get("bgOpacity")) : 0.82;
+if (params.get("debug") === "1") document.body.classList.add("debug");
+
+// trophy 토글 적용
+document.getElementById("trophy").style.display = SHOW_TROPHY ? "" : "none";
+// 배경 투명도 적용
+document.getElementById("badge").style.background = `rgba(10,10,20,${BG_OPACITY})`;
+
+// ── 티어 색상 ──
+function tierColor(tier) {
+  if (!tier) return "#94A3B8";
+  if (tier.startsWith("S"))                            return "#FFD700";
+  if (tier.startsWith("A"))                            return "#FFD700";
+  if (tier.startsWith("B"))                            return "#A78BFA";
+  if (tier.startsWith("C"))                            return "#00F2EA";
+  return "#94A3B8";
+}
+
+function applyData(data) {
+  const badge = document.getElementById("badge");
+  const tier  = data.leagueTier || "";
+  const color = tierColor(tier);
+  const glow  = color + "44";
+
+  badge.style.setProperty("--tier-color", color);
+  badge.style.setProperty("--tier-glow",  glow);
+  badge.style.setProperty("--tier-bg",    color + "18");
+
+  document.getElementById("tier-tag").textContent = tier || "—";
+
+  const classEl = document.getElementById("class-tag");
+  classEl.textContent = data.classType != null ? `Class ${data.classType}` : "";
+
+  const rankEl = document.getElementById("stat-rank");
+  rankEl.innerHTML = data.currentRank > 0
+    ? `<strong>#${data.currentRank}</strong> 오늘 순위`
+    : "";
+
+  const pctEl = document.getElementById("stat-pct");
+  pctEl.innerHTML = data.percentile != null
+    ? `상위 <strong>${data.percentile}%</strong>`
+    : "";
+
+  const scoreEl = document.getElementById("stat-score");
+  scoreEl.innerHTML = data.currentScore > 0
+    ? `점수 <strong>${Number(data.currentScore).toLocaleString()}</strong>`
+    : "";
+
+  const updEl = document.getElementById("updated");
+  updEl.textContent = data.fetchedAt
+    ? new Date(data.fetchedAt).toLocaleTimeString("ko-KR") + " 기준"
+    : "";
+
+  // 프리미엄 펄스 — S/A 등급만
+  badge.classList.toggle("premium", tier.startsWith("S") || tier.startsWith("A"));
+  badge.classList.add("visible");
+}
+
+// ── 데모 모드 ──
+if (DEMO) {
+  applyData({ leagueTier: "A1", classType: 2, currentRank: 47, percentile: 5, currentScore: 123400, fetchedAt: Date.now() });
+}
+
+// ── Supabase fetch ──
+async function fetchBadge() {
+  if (!USERNAME) return;
+  try {
+    const today = new Date().toISOString().slice(0, 10);
+    const uid = encodeURIComponent(USERNAME);
+    const isNum = /^\d+$/.test(USERNAME);
+
+    // 1) user_league_data
+    const lRes = await fetch(`${SB_URL}/rest/v1/user_league_data?unique_id=eq.${uid}&order=updated_at.desc&limit=1`, { headers: HEADERS });
+    const lRows = lRes.ok ? await lRes.json() : [];
+    const lr = lRows[0] || null;
+
+    // 2) broadcaster_rank_snapshots (오늘 순위)
+    const rankFilter = isNum
+      ? `broadcaster_unique_id=eq.${uid}`
+      : `display_id=eq.${uid}`;
+    const rRes = await fetch(`${SB_URL}/rest/v1/broadcaster_rank_snapshots?${rankFilter}&snapshot_date=eq.${today}&order=created_at.desc&limit=1`, { headers: HEADERS });
+    const rRows = rRes.ok ? await rRes.json() : [];
+    const rr = rRows[0] || null;
+
+    // 3) 백분위
+    let percentile = null;
+    let leagueTier = lr?.league_tier_id || null;
+    const classType = lr?.class_type ?? null;
+    if (classType != null && rr?.score != null) {
+      const cRes = await fetch(`${SB_URL}/rest/v1/league_cutoffs?class_type=eq.${classType}&league_date=eq.${today}&order=created_at.desc&limit=200`, { headers: HEADERS });
+      if (cRes.ok) {
+        const cutoffs = await cRes.json();
+        const seen = new Set();
+        const latest = [];
+        for (const c of cutoffs) {
+          const k = String(c.percentile);
+          if (seen.has(k)) continue;
+          seen.add(k);
+          latest.push(c);
+        }
+        const score = Number(rr.score);
+        for (const c of latest.sort((a,b) => a.percentile - b.percentile)) {
+          if (score >= c.cutoff_score) {
+            percentile = c.percentile;
+            if (!leagueTier && c.league_tier_id) leagueTier = c.league_tier_id;
+            break;
+          }
+        }
+      }
+    }
+
+    if (lr || rr) {
+      applyData({
+        leagueTier,
+        classType,
+        currentRank: rr?.rank || null,
+        currentScore: rr?.score || lr?.score || null,
+        percentile,
+        fetchedAt: Date.now(),
+      });
+    }
+  } catch(e) {
+    console.warn("anchor-badge fetch error:", e);
+  }
+}
+
+if (USERNAME) {
+  fetchBadge();
+  setInterval(fetchBadge, 60_000);
+}
+</script>
+<script>/* tikke-perf-patch */(function(){function applyWC(el){try{if(getComputedStyle(el).animationName!=="none"){el.style.willChange="transform";}}catch(e){}}function scanAll(){document.querySelectorAll("*").forEach(applyWC);}if(document.readyState==="loading"){document.addEventListener("DOMContentLoaded",scanAll);}else{scanAll();}var obs=new MutationObserver(function(ms){ms.forEach(function(m){m.addedNodes.forEach(function(n){if(n.nodeType===1){applyWC(n);if(n.querySelectorAll)n.querySelectorAll("*").forEach(applyWC);}});});});if(document.body)obs.observe(document.body,{childList:true,subtree:true});else document.addEventListener("DOMContentLoaded",function(){obs.observe(document.body,{childList:true,subtree:true});});})();</script>
+</body>
+</html>

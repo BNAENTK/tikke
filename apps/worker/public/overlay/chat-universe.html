@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <!-- Tikke 채팅 우주 — 채팅이 우주 공간에 떠다니는 행성/별로 시각화 -->
 <html lang="ko">
 <head>
@@ -119,7 +119,7 @@ function drawStars(t) {
   }
 }
 
-function drawPlanet(p, now) {
+function drawPlanet(p, now, dt=1) {
   const age = now - p.born;
   if (age > PLANET_TTL_MS) return false;
 
@@ -131,9 +131,9 @@ function drawPlanet(p, now) {
   const alpha = fadeIn * fadeOut;
 
   // 위치 업데이트
-  p.x += p.vx;
-  p.y += p.vy;
-  p.rotation += p.rotSpeed;
+  p.x += p.vx * dt;
+  p.y += p.vy * dt;
+  p.rotation += p.rotSpeed * dt;
 
   // 화면 밖이면 제거
   if (p.x < -p.radius * 2 || p.x > W + p.radius * 2 || p.y < -p.radius * 2 || p.y > H + p.radius * 2) {
@@ -238,12 +238,14 @@ function drawPlanet(p, now) {
   return true;
 }
 
+let _renderLast=0;
 function render(now) {
+  const dt=_renderLast?Math.min((now-_renderLast)/16.667,3):1;_renderLast=now;
   ctx.clearRect(0, 0, W, H);
   drawStars(now);
 
   for (let i = planets.length - 1; i >= 0; i--) {
-    const alive = drawPlanet(planets[i], now);
+    const alive = drawPlanet(planets[i], now, dt);
     if (!alive) planets.splice(i, 1);
   }
 
@@ -307,5 +309,6 @@ if (P.get('test') === '1') {
   }, 1500);
 }
 </script>
+<script>/* tikke-perf-patch */(function(){function applyWC(el){try{if(getComputedStyle(el).animationName!=="none"){el.style.willChange="transform";}}catch(e){}}function scanAll(){document.querySelectorAll("*").forEach(applyWC);}if(document.readyState==="loading"){document.addEventListener("DOMContentLoaded",scanAll);}else{scanAll();}var obs=new MutationObserver(function(ms){ms.forEach(function(m){m.addedNodes.forEach(function(n){if(n.nodeType===1){applyWC(n);if(n.querySelectorAll)n.querySelectorAll("*").forEach(applyWC);}});});});if(document.body)obs.observe(document.body,{childList:true,subtree:true});else document.addEventListener("DOMContentLoaded",function(){obs.observe(document.body,{childList:true,subtree:true});});})();</script>
 </body>
 </html>

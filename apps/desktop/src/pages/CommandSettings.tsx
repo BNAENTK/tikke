@@ -2,13 +2,30 @@ import React, { useState, useEffect, useCallback } from "react";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
-type CommandActionType = "sound" | "marquee" | "fireworks" | "overlay_clear" | "tts";
+type CommandActionType =
+  | "sound"
+  | "marquee"
+  | "fireworks"
+  | "overlay_clear"
+  | "tts"
+  | "slotmachine"
+  | "emoji_rain"
+  | "welcome"
+  | "roulette"
+  | "tornado"
+  | "goal_add"
+  | "goal_reset";
+type CommandPermission = "all" | "follower" | "subscriber" | "top_gifter" | "moderator";
 
 interface CommandActionConfig {
   soundId?: string;
   text?: string;
   durationMs?: number;
   intensity?: number;
+  emoji?: string;
+  goalValue?: number;
+  permission?: CommandPermission;
+  maxTriggersPerStream?: number;
 }
 
 interface Command {
@@ -17,6 +34,8 @@ interface Command {
   actionType: CommandActionType;
   actionConfig: CommandActionConfig;
   cooldownSeconds: number;
+  permission: CommandPermission;
+  maxTriggersPerStream: number;
   enabled: boolean;
   createdAt: number;
 }
@@ -39,6 +58,7 @@ type TikkeWindow = {
       toggle: (id: string, enabled: boolean) => Promise<void>;
       newId: () => Promise<string>;
       onTriggered: (cb: (log: CommandLog) => void) => () => void;
+      setGlobalEnabled: (enabled: boolean) => Promise<void>;
     };
   };
 };
@@ -48,11 +68,18 @@ function getCmds(): NonNullable<NonNullable<TikkeWindow["tikke"]>["commands"]> |
 }
 
 const ACTION_LABELS: Record<CommandActionType, string> = {
-  sound: "사운드 재생",
-  marquee: "마퀴 텍스트",
-  fireworks: "불꽃 효과",
-  overlay_clear: "오버레이 지우기",
-  tts: "TTS 읽기",
+  sound: "🔊 사운드 재생",
+  marquee: "📢 마퀴 텍스트",
+  fireworks: "🎆 불꽃 효과",
+  overlay_clear: "🧹 오버레이 지우기",
+  tts: "🗣 TTS 읽기",
+  slotmachine: "🎰 벌칙머신",
+  emoji_rain: "🌧 이모지 비",
+  welcome: "🎉 입장 환영 배너",
+  roulette: "🎡 룰렛 스핀",
+  tornado: "🌪 토네이도 애니",
+  goal_add: "📊 목표값 추가",
+  goal_reset: "🔄 목표 초기화",
 };
 
 const ACTION_COLORS: Record<CommandActionType, string> = {
@@ -61,6 +88,27 @@ const ACTION_COLORS: Record<CommandActionType, string> = {
   fireworks: "#FB923C",
   overlay_clear: "var(--text-muted)",
   tts: "#A78BFA",
+  slotmachine: "#FBBF24",
+  emoji_rain: "#34D399",
+  welcome: "#F472B6",
+  roulette: "#60A5FA",
+  tornado: "#818CF8",
+  goal_add: "#4ADE80",
+  goal_reset: "#94A3B8",
+};
+
+const PERM_LABELS: Record<Exclude<CommandPermission, "all">, string> = {
+  follower: "❤️ 팔로워",
+  subscriber: "💎 팀멤버",
+  top_gifter: "🎁 탑기프터",
+  moderator: "🛡 모더레이터",
+};
+
+const PERM_COLORS: Record<Exclude<CommandPermission, "all">, { bg: string; text: string }> = {
+  follower: { bg: "rgba(251,113,133,0.15)", text: "#FB7185" },
+  subscriber: { bg: "rgba(96,165,250,0.15)", text: "#60A5FA" },
+  top_gifter: { bg: "rgba(251,191,36,0.15)", text: "#FBBF24" },
+  moderator: { bg: "rgba(167,139,250,0.15)", text: "#A78BFA" },
 };
 
 function formatTime(ts: number): string {
@@ -81,7 +129,11 @@ function CommandForm({ initial, onSave, onCancel }: CommandFormProps): React.Rea
   const [text, setText] = useState(initial?.actionConfig.text ?? "");
   const [durationMs, setDurationMs] = useState(String(initial?.actionConfig.durationMs ?? 5000));
   const [intensity, setIntensity] = useState(String(initial?.actionConfig.intensity ?? 3));
+  const [emoji, setEmoji] = useState(initial?.actionConfig.emoji ?? "🎉");
+  const [goalValue, setGoalValue] = useState(String(initial?.actionConfig.goalValue ?? 1));
   const [cooldown, setCooldown] = useState(String(initial?.cooldownSeconds ?? 10));
+  const [permission, setPermission] = useState<CommandPermission>(initial?.permission ?? "all");
+  const [maxTriggers, setMaxTriggers] = useState(String(initial?.maxTriggersPerStream ?? 0));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -93,6 +145,8 @@ function CommandForm({ initial, onSave, onCancel }: CommandFormProps): React.Rea
     if (actionType === "marquee" || actionType === "tts") config.text = text || `{nickname}님이 ${cmd} 실행!`;
     if (actionType === "marquee" || actionType === "fireworks") config.durationMs = parseInt(durationMs) || 5000;
     if (actionType === "fireworks") config.intensity = parseInt(intensity) || 3;
+    if (actionType === "emoji_rain") config.emoji = emoji || "🎉";
+    if (actionType === "goal_add") config.goalValue = parseInt(goalValue) || 1;
 
     const api = getCmds();
     const id = initial?.id ?? (await api?.newId() ?? crypto.randomUUID());
@@ -102,6 +156,8 @@ function CommandForm({ initial, onSave, onCancel }: CommandFormProps): React.Rea
       actionType,
       actionConfig: config,
       cooldownSeconds: parseInt(cooldown) || 0,
+      permission,
+      maxTriggersPerStream: parseInt(maxTriggers) || 0,
       enabled: initial?.enabled ?? true,
       createdAt: initial?.createdAt ?? Date.now(),
     });
@@ -145,13 +201,38 @@ function CommandForm({ initial, onSave, onCancel }: CommandFormProps): React.Rea
       {(actionType === "marquee" || actionType === "tts") && (
         <div>
           <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>
-            텍스트 <span style={{ opacity: 0.6 }}>({"{"} nickname{"}"} 사용 가능)</span>
+            텍스트{" "}
+            <span style={{ opacity: 0.6 }}>({"{nickname}"} {"{args}"} 사용 가능 — !명령어 <em>내용</em> 입력 시 {"{args}"}에 들어감)</span>
           </div>
-          <input type="text" value={text} onChange={(e) => setText(e.target.value)} style={inputStyle} placeholder={`{nickname}님이 ${cmd || "!명령어"} 실행!`} />
+          <input type="text" value={text} onChange={(e) => setText(e.target.value)} style={inputStyle} placeholder={`{nickname}님이 ${cmd || "!명령어"} 실행! / {args} 사용 가능`} />
         </div>
       )}
 
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 10 }}>
+      {actionType === "emoji_rain" && (
+        <div>
+          <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>이모지</div>
+          <input type="text" value={emoji} onChange={(e) => setEmoji(e.target.value)} style={{ ...inputStyle, maxWidth: 80 }} placeholder="🎉" />
+        </div>
+      )}
+
+      {actionType === "goal_add" && (
+        <div>
+          <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>추가할 값</div>
+          <input type="number" min={1} value={goalValue} onChange={(e) => setGoalValue(e.target.value)} style={{ ...inputStyle, maxWidth: 100 }} />
+        </div>
+      )}
+
+      {(actionType === "welcome" || actionType === "slotmachine" || actionType === "roulette" || actionType === "tornado" || actionType === "goal_reset") && (
+        <div style={{ fontSize: 12, color: "var(--text-muted)", padding: "6px 10px", background: "rgba(255,255,255,0.03)", borderRadius: 5 }}>
+          {actionType === "welcome" && "명령어 입력한 유저의 닉네임으로 환영 배너가 표시됩니다."}
+          {actionType === "slotmachine" && "벌칙머신 오버레이가 실행됩니다. 결과는 랜덤으로 결정됩니다."}
+          {actionType === "roulette" && "룰렛 오버레이가 스핀됩니다. 룰렛 설정은 오버레이 페이지에서 합니다."}
+          {actionType === "tornado" && "토네이도 애니메이션이 표시됩니다."}
+          {actionType === "goal_reset" && "목표 진행값이 0으로 초기화됩니다."}
+        </div>
+      )}
+
+      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr 1fr", gap: 10 }}>
         {actionType === "fireworks" && (
           <div>
             <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>강도 (1-10)</div>
@@ -167,6 +248,20 @@ function CommandForm({ initial, onSave, onCancel }: CommandFormProps): React.Rea
         <div>
           <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>쿨다운 (초)</div>
           <input type="number" min={0} value={cooldown} onChange={(e) => setCooldown(e.target.value)} style={inputStyle} />
+        </div>
+        <div>
+          <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>권한</div>
+          <select value={permission} onChange={(e) => setPermission(e.target.value as CommandPermission)} style={inputStyle}>
+            <option value="all">🌐 모든 사람</option>
+            <option value="follower">❤️ 팔로워 이상</option>
+            <option value="subscriber">💎 팀멤버 이상</option>
+            <option value="top_gifter">🎁 탑기프터 이상</option>
+            <option value="moderator">🛡 모더레이터만</option>
+          </select>
+        </div>
+        <div>
+          <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>방송당 최대 (0=무제한)</div>
+          <input type="number" min={0} value={maxTriggers} onChange={(e) => setMaxTriggers(e.target.value)} style={inputStyle} />
         </div>
       </div>
 
@@ -201,8 +296,16 @@ function CommandRowItem({ cmd, onToggle, onDelete, onEdit }: CommandRowProps): R
     <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "10px 14px", background: "var(--surface-2)", border: `1px solid ${cmd.enabled ? "var(--border)" : "rgba(255,255,255,0.05)"}`, borderRadius: 8, opacity: cmd.enabled ? 1 : 0.5 }}>
       <code style={{ fontSize: 14, fontWeight: 700, color: "var(--primary)", flexShrink: 0, minWidth: 80 }}>{cmd.command}</code>
       <div style={{ flex: 1, minWidth: 0 }}>
-        <span style={{ fontSize: 11, padding: "2px 7px", borderRadius: 99, background: `${color}22`, color, fontWeight: 700 }}>{ACTION_LABELS[cmd.actionType]}</span>
-        {cmd.cooldownSeconds > 0 && <span style={{ fontSize: 11, color: "var(--text-muted)", marginLeft: 6 }}>⏱ {cmd.cooldownSeconds}s</span>}
+        <div style={{ display: "flex", alignItems: "center", gap: 4, flexWrap: "wrap" }}>
+          <span style={{ fontSize: 11, padding: "2px 7px", borderRadius: 99, background: `${color}22`, color, fontWeight: 700 }}>{ACTION_LABELS[cmd.actionType]}</span>
+          {cmd.cooldownSeconds > 0 && <span style={{ fontSize: 10, color: "var(--text-muted)" }}>⏱ {cmd.cooldownSeconds}s</span>}
+          {cmd.permission !== "all" && (
+            <span style={{ fontSize: 10, padding: "1px 5px", borderRadius: 99, background: PERM_COLORS[cmd.permission].bg, color: PERM_COLORS[cmd.permission].text, fontWeight: 700 }}>
+              {PERM_LABELS[cmd.permission]}
+            </span>
+          )}
+          {(cmd.maxTriggersPerStream ?? 0) > 0 && <span style={{ fontSize: 10, color: "var(--text-muted)" }}>max {cmd.maxTriggersPerStream}/방송</span>}
+        </div>
         {cmd.actionConfig.text && <div style={{ fontSize: 11, color: "var(--text-muted)", marginTop: 2, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>"{cmd.actionConfig.text}"</div>}
       </div>
       <div style={{ display: "flex", gap: 5, flexShrink: 0 }}>
@@ -225,6 +328,7 @@ export function CommandSettings(): React.ReactElement {
   const [showForm, setShowForm] = useState(false);
   const [editCmd, setEditCmd] = useState<Command | undefined>();
   const [error, setError] = useState<string | null>(null);
+  const [globalEnabled, setGlobalEnabled] = useState(true);
 
   const load = useCallback(async () => {
     const api = getCmds();
@@ -286,9 +390,26 @@ export function CommandSettings(): React.ReactElement {
           <h1 style={{ fontSize: 22, fontWeight: 700, marginBottom: 2 }}>명령어 설정</h1>
           <p style={{ color: "var(--text-muted)", fontSize: 13 }}>채팅 !명령어 → 액션 연동</p>
         </div>
-        <button onClick={() => { setEditCmd(undefined); setShowForm(true); setTab("commands"); }} style={{ padding: "7px 16px", background: "var(--primary)", border: "none", borderRadius: 6, color: "#000", cursor: "pointer", fontSize: 12, fontWeight: 700 }}>
-          + 추가
-        </button>
+        <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+          <button
+            onClick={() => {
+              const next = !globalEnabled;
+              setGlobalEnabled(next);
+              void getCmds()?.setGlobalEnabled(next);
+            }}
+            style={{
+              padding: "7px 14px", borderRadius: 6, cursor: "pointer", fontSize: 12, fontWeight: 700,
+              background: globalEnabled ? "rgba(52,211,153,0.12)" : "rgba(255,0,80,0.1)",
+              border: `1px solid ${globalEnabled ? "rgba(52,211,153,0.35)" : "rgba(255,0,80,0.3)"}`,
+              color: globalEnabled ? "#34D399" : "var(--secondary)",
+            }}
+          >
+            {globalEnabled ? "명령어 ON" : "명령어 OFF"}
+          </button>
+          <button onClick={() => { setEditCmd(undefined); setShowForm(true); setTab("commands"); }} style={{ padding: "7px 16px", background: "var(--primary)", border: "none", borderRadius: 6, color: "#000", cursor: "pointer", fontSize: 12, fontWeight: 700 }}>
+            + 추가
+          </button>
+        </div>
       </div>
 
       {error && <div style={{ padding: "8px 12px", background: "rgba(255,0,80,0.1)", border: "1px solid rgba(255,0,80,0.25)", borderRadius: 6, fontSize: 12, color: "var(--secondary)" }}>{error}</div>}

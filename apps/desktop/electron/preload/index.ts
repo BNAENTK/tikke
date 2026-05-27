@@ -295,6 +295,8 @@ contextBridge.exposeInMainWorld("tikke", {
       ipcRenderer.invoke("tikke:overlayRules:toggle", id, enabled),
     newId: (): Promise<string> =>
       ipcRenderer.invoke("tikke:overlayRules:newId"),
+    setGlobalEnabled: (enabled: boolean): Promise<void> =>
+      ipcRenderer.invoke("tikke:overlayRules:setGlobalEnabled", enabled),
   },
   commands: {
     list: (): Promise<Command[]> =>
@@ -316,6 +318,8 @@ contextBridge.exposeInMainWorld("tikke", {
       ipcRenderer.on("tikke:command:triggered", handler);
       return () => ipcRenderer.removeListener("tikke:command:triggered", handler);
     },
+    setGlobalEnabled: (enabled: boolean): Promise<void> =>
+      ipcRenderer.invoke("tikke:commands:setGlobalEnabled", enabled),
   },
   window: {
     minimize: () => ipcRenderer.invoke("tikke:window:minimize"),

@@ -1,16 +1,36 @@
+// 채팅 !명령어 트리거 → 오버레이/사운드/TTS 액션 실행 서비스
 import type { TikkeEvent } from "@tikke/shared";
 import { getDb, type CommandRow } from "./db";
 import { overlayServer } from "./overlay-server";
 import { soundService } from "./sound-service";
+import { cloudOverlayService } from "./cloud-overlay";
 import type { BrowserWindow } from "electron";
 
-export type CommandActionType = "sound" | "marquee" | "fireworks" | "overlay_clear" | "tts";
+export type CommandActionType =
+  | "sound"
+  | "marquee"
+  | "fireworks"
+  | "overlay_clear"
+  | "tts"
+  | "slotmachine"
+  | "emoji_rain"
+  | "welcome"
+  | "roulette"
+  | "tornado"
+  | "goal_add"
+  | "goal_reset";
+export type CommandPermission = "all" | "follower" | "subscriber" | "top_gifter" | "moderator";
 
 export interface CommandActionConfig {
   soundId?: string;
   text?: string;
   durationMs?: number;
   intensity?: number;
+  emoji?: string;
+  goalValue?: number;
+  // meta — stored alongside action config in action_config_json
+  permission?: CommandPermission;
+  maxTriggersPerStream?: number;
 }
 
 export interface Command {
@@ -19,6 +39,8 @@ export interface Command {
   actionType: CommandActionType;
   actionConfig: CommandActionConfig;
   cooldownSeconds: number;
+  permission: CommandPermission;
+  maxTriggersPerStream: number;
   enabled: boolean;
   createdAt: number;
 }
@@ -39,20 +61,92 @@ function rowToCommand(row: CommandRow): Command {
     actionType: row.action_type as CommandActionType,
     actionConfig,
     cooldownSeconds: row.cooldown_seconds,
+    permission: actionConfig.permission ?? "all",
+    maxTriggersPerStream: actionConfig.maxTriggersPerStream ?? 0,
     enabled: row.enabled === 1,
     createdAt: row.created_at,
   };
 }
 
+function readField(raw: Record<string, unknown> | undefined, user: Record<string, unknown> | undefined, key: string): unknown {
+  if (raw?.[key] !== undefined) return raw[key];
+  const ua = raw?.["userAttributes"] as Record<string, unknown> | undefined;
+  if (ua?.[key] !== undefined) return ua[key];
+  if (user?.[key] !== undefined) return user[key];
+  return undefined;
+}
+
+function detectModerator(raw: Record<string, unknown> | undefined, user: Record<string, unknown> | undefined): boolean {
+  if (Boolean(readField(raw, user, "isModerator"))) return true;
+  const badgeSources = [raw?.["userBadges"], raw?.["badges"], (raw?.["userAttributes"] as Record<string, unknown> | undefined)?.["userBadges"]];
+  for (const src of badgeSources) {
+    if (!Array.isArray(src)) continue;
+    for (const b of src as Record<string, unknown>[]) {
+      if (String(b?.["type"] ?? "").toLowerCase().includes("moderator")) return true;
+      if (Number(b?.["badgeSceneType"] ?? 0) === 1) return true;
+    }
+  }
+  return false;
+}
+
+function detectSubscriber(raw: Record<string, unknown> | undefined, user: Record<string, unknown> | undefined): boolean {
+  if (Boolean(readField(raw, user, "isSubscriber"))) return true;
+  if (Number(readField(raw, user, "subscribingMonths") ?? 0) > 0) return true;
+  if (Number(readField(raw, user, "subscriberLevel") ?? 0) > 0) return true;
+  const badgeSources = [raw?.["userBadges"], raw?.["badges"], (raw?.["userAttributes"] as Record<string, unknown> | undefined)?.["userBadges"]];
+  for (const src of badgeSources) {
+    if (!Array.isArray(src)) continue;
+    for (const b of src as Record<string, unknown>[]) {
+      const url = String(b?.["url"] ?? "").toLowerCase();
+      const type = String(b?.["type"] ?? "").toLowerCase();
+      const scene = Number(b?.["badgeSceneType"] ?? 0);
+      if (url.includes("/sub_") || type.includes("sub") || scene === 4 || scene === 7) return true;
+    }
+  }
+  return false;
+}
+
+function checkPermission(
+  permission: CommandPermission,
+  raw: Record<string, unknown> | undefined,
+  user: Record<string, unknown> | undefined,
+): boolean {
+  if (permission === "all") return true;
+  const isMod = detectModerator(raw, user);
+  if (isMod) return true; // 모더레이터는 모든 레벨 통과
+  if (permission === "moderator") return false;
+  if (permission === "follower") return Number(readField(raw, user, "followRole") ?? 0) >= 1;
+  if (permission === "subscriber") return detectSubscriber(raw, user);
+  if (permission === "top_gifter") return Number(readField(raw, user, "topGifterRank") ?? 0) > 0;
+  return false;
+}
+
+function applyTemplate(template: string, nick: string, args: string): string {
+  return template
+    .replace(/\{nickname\}/g, nick)
+    .replace(/\{args\}/g, args);
+}
+
 class CommandService {
   private commands: Command[] = [];
-  private cooldowns = new Map<string, number>(); // commandId → last triggered timestamp
+  private cooldowns = new Map<string, number>(); // commandId → last triggered ms
+  private triggerCounts = new Map<string, number>(); // commandId → count this stream
   private recentLogs: CommandLog[] = [];
   private win: BrowserWindow | null = null;
+  private globalEnabled = true;
 
   init(win: BrowserWindow): void {
     this.win = win;
     this.reload();
+  }
+
+  setGlobalEnabled(enabled: boolean): void {
+    this.globalEnabled = enabled;
+  }
+
+  /** 방송 시작 시 호출 — 스트림당 상한 카운터 초기화 */
+  resetStreamCounts(): void {
+    this.triggerCounts.clear();
   }
 
   reload(): void {
@@ -61,6 +155,7 @@ class CommandService {
   }
 
   handleChatEvent(event: TikkeEvent): void {
+    if (!this.globalEnabled) return;
     if (event.type !== "chat") return;
     const e = event as unknown as Record<string, unknown>;
     const message = String(e["message"] ?? "").trim();
@@ -68,57 +163,123 @@ class CommandService {
 
     const parts = message.split(/\s+/);
     const trigger = parts[0].toLowerCase();
+    const args = parts.slice(1).join(" ");
+
+    const raw = event.raw as Record<string, unknown> | undefined;
+    const user = e["user"] as Record<string, unknown> | undefined;
+    const nick = String(user?.["nickname"] ?? user?.["uniqueId"] ?? "");
 
     for (const cmd of this.commands) {
       if (!cmd.enabled) continue;
       if (cmd.command.toLowerCase() !== trigger) continue;
 
-      // Check cooldown
+      // 권한 체크
+      if (!checkPermission(cmd.permission, raw, user)) {
+        console.log(`[command] '${cmd.command}' permission denied for @${nick} (requires ${cmd.permission})`);
+        continue;
+      }
+
+      // 쿨다운 체크
       const last = this.cooldowns.get(cmd.id) ?? 0;
       if (cmd.cooldownSeconds > 0 && Date.now() - last < cmd.cooldownSeconds * 1000) {
         console.log(`[command] '${cmd.command}' on cooldown`);
         continue;
       }
 
-      this.cooldowns.set(cmd.id, Date.now());
+      // 스트림당 상한 체크
+      if (cmd.maxTriggersPerStream > 0) {
+        const count = this.triggerCounts.get(cmd.id) ?? 0;
+        if (count >= cmd.maxTriggersPerStream) {
+          console.log(`[command] '${cmd.command}' maxTriggers reached (${count})`);
+          continue;
+        }
+        this.triggerCounts.set(cmd.id, count + 1);
+      }
 
-      const user = e["user"] as Record<string, unknown> | undefined;
-      const nick = String(user?.["nickname"] ?? user?.["uniqueId"] ?? "");
+      this.cooldowns.set(cmd.id, Date.now());
 
       const log: CommandLog = { commandId: cmd.id, command: cmd.command, triggeredBy: nick, timestamp: Date.now() };
       this.recentLogs = [...this.recentLogs.slice(-49), log];
       this.win?.webContents.send("tikke:command:triggered", log);
 
-      console.log(`[command] '${cmd.command}' triggered by @${nick}`);
-      this.executeAction(cmd, nick);
+      console.log(`[command] '${cmd.command}' triggered by @${nick} args="${args}"`);
+      this.executeAction(cmd, nick, args);
       break;
     }
   }
 
-  private executeAction(cmd: Command, triggeredBy: string): void {
+  private executeAction(cmd: Command, triggeredBy: string, args: string): void {
     const cfg = cmd.actionConfig;
     switch (cmd.actionType) {
       case "sound":
         if (cfg.soundId) soundService.playFile(cfg.soundId);
         break;
       case "marquee": {
-        const text = cfg.text ? cfg.text.replace(/\{nickname\}/g, triggeredBy) : `${triggeredBy}님이 ${cmd.command} 실행!`;
-        overlayServer.broadcast({ type: "marquee", text, durationMs: cfg.durationMs ?? 5000 });
+        const raw = cfg.text ?? `{nickname}님이 ${cmd.command} 실행!`;
+        const text = applyTemplate(raw, triggeredBy, args);
+        const msg = { type: "marquee" as const, text, durationMs: cfg.durationMs ?? 5000 };
+        overlayServer.broadcast(msg);
+        void cloudOverlayService.broadcastMessage(msg);
         break;
       }
-      case "fireworks":
-        overlayServer.broadcast({ type: "fireworks", intensity: cfg.intensity ?? 3, durationMs: cfg.durationMs ?? 3000 });
+      case "fireworks": {
+        const msg = { type: "fireworks" as const, intensity: cfg.intensity ?? 3, durationMs: cfg.durationMs ?? 3000 };
+        overlayServer.broadcast(msg);
+        void cloudOverlayService.broadcastMessage(msg);
         break;
+      }
       case "overlay_clear":
         overlayServer.broadcast({ type: "clear" });
+        void cloudOverlayService.broadcastMessage({ type: "clear" });
         break;
       case "tts":
-        // Delegate to renderer TTS engine via IPC
         if (cfg.text) {
-          const text = cfg.text.replace(/\{nickname\}/g, triggeredBy);
+          const text = applyTemplate(cfg.text, triggeredBy, args);
           this.win?.webContents.send("tikke:tts:speak", { text });
         }
         break;
+      case "slotmachine": {
+        const msg = { type: "slotmachine" as const };
+        overlayServer.broadcast(msg);
+        void cloudOverlayService.broadcastMessage(msg);
+        break;
+      }
+      case "emoji_rain": {
+        const msg = { type: "emoji_rain" as const, emoji: cfg.emoji ?? "🎉" };
+        overlayServer.broadcast(msg);
+        void cloudOverlayService.broadcastMessage(msg);
+        break;
+      }
+      case "welcome": {
+        const msg = { type: "welcome" as const, user: { nickname: triggeredBy, uniqueId: triggeredBy } };
+        overlayServer.broadcast(msg);
+        void cloudOverlayService.broadcastMessage(msg);
+        break;
+      }
+      case "roulette": {
+        const msg = { type: "roulette" as const };
+        overlayServer.broadcast(msg);
+        void cloudOverlayService.broadcastMessage(msg);
+        break;
+      }
+      case "tornado": {
+        const msg = { type: "tornado" as const, payload: { giftImageUrl: "", diamonds: 1, repeat: 1 } };
+        overlayServer.broadcast(msg);
+        void cloudOverlayService.broadcastMessage(msg);
+        break;
+      }
+      case "goal_add": {
+        const msg = { type: "goal_add" as const, value: cfg.goalValue ?? 1 };
+        overlayServer.broadcast(msg);
+        void cloudOverlayService.broadcastMessage(msg);
+        break;
+      }
+      case "goal_reset": {
+        const msg = { type: "goal_reset" as const };
+        overlayServer.broadcast(msg);
+        void cloudOverlayService.broadcastMessage(msg);
+        break;
+      }
     }
   }
 
@@ -129,11 +290,16 @@ class CommandService {
   addCommand(cmd: Command): { error?: string } {
     if (!cmd.command.trim()) return { error: "명령어를 입력하세요." };
     if (!cmd.command.startsWith("!")) return { error: "명령어는 !로 시작해야 합니다." };
+    const configJson = JSON.stringify({
+      ...cmd.actionConfig,
+      permission: cmd.permission,
+      maxTriggersPerStream: cmd.maxTriggersPerStream,
+    });
     getDb().addCommand({
       id: cmd.id,
       command: cmd.command,
       action_type: cmd.actionType,
-      action_config_json: JSON.stringify(cmd.actionConfig),
+      action_config_json: configJson,
       cooldown_seconds: cmd.cooldownSeconds,
       enabled: cmd.enabled ? 1 : 0,
       created_at: cmd.createdAt,
@@ -144,11 +310,16 @@ class CommandService {
   }
 
   updateCommand(cmd: Command): void {
+    const configJson = JSON.stringify({
+      ...cmd.actionConfig,
+      permission: cmd.permission,
+      maxTriggersPerStream: cmd.maxTriggersPerStream,
+    });
     getDb().updateCommand({
       id: cmd.id,
       command: cmd.command,
       action_type: cmd.actionType,
-      action_config_json: JSON.stringify(cmd.actionConfig),
+      action_config_json: configJson,
       cooldown_seconds: cmd.cooldownSeconds,
       enabled: cmd.enabled ? 1 : 0,
       created_at: cmd.createdAt,
@@ -161,6 +332,7 @@ class CommandService {
     getDb().deleteCommand(id);
     this.commands = this.commands.filter((c) => c.id !== id);
     this.cooldowns.delete(id);
+    this.triggerCounts.delete(id);
   }
 
   toggleCommand(id: string, enabled: boolean): void {

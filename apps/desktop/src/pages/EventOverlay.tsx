@@ -76,6 +76,7 @@ const CATEGORY_MAP: Record<string, OverlayCategory> = {
   "light-stick": "reaction",
   "cam-frame": "reaction",
   "video": "media",
+  "anchor-badge": "info",
 };
 function getCategory(card: OverlayCard): OverlayCategory | null {
   return card.category ?? CATEGORY_MAP[card.id] ?? null;
@@ -161,6 +162,7 @@ const RECOMMENDED_SIZE: Record<string, string> = {
   "light-stick-wide":    "1920 × 1080",
   "gift-raffle":         "400 × 540",
   "gift-fx":             "1920 × 1080",
+  "anchor-badge":        "400 × 160",
 };
 
 const OVERLAYS: OverlayCard[] = [
@@ -312,6 +314,15 @@ const OVERLAYS: OverlayCard[] = [
       { id: "goal-bar",          label: "📊 일자 게이지", path: "/overlay/goal-bar",                 testQuery: "?scale=0.4&target=1000&metric=diamonds",            testActions: [{ label: "+100", color: "#00F2EA", send: { type: "goal_add", value: 100 } }, { label: "리셋", color: "#94A3B8", send: { type: "goal_reset" } }] },
       { id: "goal-bar-circular", label: "⭕ 원형 게이지", path: "/overlay/goal-bar",                 testQuery: "?scale=0.5&target=1000&metric=diamonds&mode=circular", testActions: [{ label: "+100", color: "#00F2EA", send: { type: "goal_add", value: 100 } }, { label: "리셋", color: "#94A3B8", send: { type: "goal_reset" } }] },
     ],
+  },
+  {
+    id: "anchor-badge",
+    name: "🏅 앵커 리그 배지",
+    description: "방송 화면에 앵커 리그 등급(A1/B3/S 등) + 오늘 순위 + 백분위를 표시하는 오버레이. 1분마다 자동 갱신.",
+    path: "/overlay/anchor-badge",
+    testQuery: "?demo=1",
+    tags: ["정보"],
+    testActions: [],
   },
   {
     id: "big-spender",
@@ -708,6 +719,18 @@ export function EventOverlay({ category }: { category?: OverlayCategory } = {}):
       p.set("d4", String(Number(config.petDiamond4 ?? 5000)));
       const sep = base.includes("?") ? "&" : "?";
       return `${base}${sep}${p.toString()}`;
+    }
+    if (card.id === "anchor-badge") {
+      const p = new URLSearchParams();
+      const username = String(config.anchorBadgeUsername ?? "").trim();
+      if (username) p.set("username", username);
+      const trophy = config.anchorBadgeTrophy !== false && config.anchorBadgeTrophy !== "false";
+      if (!trophy) p.set("trophy", "0");
+      const bgOpacity = Number(config.anchorBadgeBgOpacity ?? 0.82);
+      if (bgOpacity !== 0.82) p.set("bgOpacity", String(bgOpacity));
+      const qs = p.toString();
+      const sep = base.includes("?") ? "&" : "?";
+      return qs ? `${base}${sep}${qs}` : base;
     }
     if (card.id === "gift-raffle") {
       const p = new URLSearchParams();
@@ -1587,6 +1610,53 @@ export function EventOverlay({ category }: { category?: OverlayCategory } = {}):
           );
         })()}
 
+        {/* 앵커 리그 배지 설정 */}
+        {card.id === "anchor-badge" && (() => {
+          const username = String(config.anchorBadgeUsername ?? "");
+          const trophy = config.anchorBadgeTrophy !== false && config.anchorBadgeTrophy !== "false";
+          const bgOpacity = Number(config.anchorBadgeBgOpacity ?? 0.82);
+          const inp: React.CSSProperties = { background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: 5, padding: "5px 8px", color: "var(--text)", fontSize: 12, width: "100%" };
+          return (
+            <div style={{ display: "flex", flexDirection: "column", gap: 10, borderTop: "1px solid var(--border)", paddingTop: 12 }}>
+              <div style={{ fontWeight: 700, fontSize: 12, color: "var(--text)" }}>🏅 앵커 배지 설정</div>
+              <div style={{ fontSize: 11, color: "var(--text-dim)" }}>TikTok 아이디 입력 (@ 제외). 리그 데이터 없으면 오버레이 표시 안 됨.</div>
+              <input
+                type="text"
+                placeholder="username (@ 제외)"
+                value={username}
+                onChange={(e) => setConfig(prev => ({ ...prev, anchorBadgeUsername: e.target.value }))}
+                onBlur={(e) => void saveSetting("anchorBadgeUsername", e.target.value.trim())}
+                style={inp}
+              />
+              {/* 트로피 토글 */}
+              <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12, color: "var(--text)", cursor: "pointer" }}>
+                <input
+                  type="checkbox"
+                  checked={trophy}
+                  onChange={(e) => { const v = e.target.checked; setConfig(prev => ({ ...prev, anchorBadgeTrophy: v })); void saveSetting("anchorBadgeTrophy", v); }}
+                />
+                🏆 트로피 이모지 표시
+              </label>
+              {/* 배경 투명도 */}
+              <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+                <div style={{ display: "flex", justifyContent: "space-between" }}>
+                  <label style={{ fontSize: 11, color: "var(--text-dim)" }}>배경 투명도</label>
+                  <span style={{ fontSize: 12, fontWeight: 600, color: "var(--text)" }}>{Math.round(bgOpacity * 100)}%</span>
+                </div>
+                <input
+                  type="range" min={0} max={1} step={0.01} value={bgOpacity}
+                  onChange={(e) => setConfig(prev => ({ ...prev, anchorBadgeBgOpacity: Number(e.target.value) }))}
+                  onMouseUp={(e) => void saveSetting("anchorBadgeBgOpacity", Number((e.target as HTMLInputElement).value))}
+                  style={{ width: "100%", accentColor: "#00F2EA", height: 3, cursor: "pointer" }}
+                />
+                <div style={{ display: "flex", justifyContent: "space-between", fontSize: 10, color: "var(--text-dim)" }}>
+                  <span>투명</span><span>불투명</span>
+                </div>
+              </div>
+            </div>
+          );
+        })()}
+
         {/* 환영 배너 설정 */}
         {card.id === "welcome-banner" && (() => {
           const duration = Number(config.welcomeDuration ?? 4500);
@@ -1941,9 +2011,6 @@ export function EventOverlay({ category }: { category?: OverlayCategory } = {}):
                         );
                       })()}
                       {card.name}
-                      {!category && activeRuleOverlayTypes.has(card.id) && (
-                        <span style={{ fontSize: 9, padding: "2px 6px", borderRadius: 4, background: "rgba(52,211,153,0.12)", color: "#34D399", border: "1px solid rgba(52,211,153,0.3)", fontWeight: 700, letterSpacing: 0.5 }}>AUTO</span>
-                      )}
                     </span>
                     {card.variants && card.variants.length > 0 && (
                       <div style={{ display: "flex", gap: 4 }}>

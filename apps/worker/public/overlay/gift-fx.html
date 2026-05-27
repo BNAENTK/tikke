@@ -1,4 +1,4 @@
-<!-- 100코인 이상 선물의 TikTok 원본 애니메이션만 풀스크린 재생 (zip → VAP 합성) -->
+﻿<!-- 100코인 이상 선물의 TikTok 원본 애니메이션만 풀스크린 재생 (zip → VAP 합성) -->
 <!DOCTYPE html>
 <html lang="ko">
 <head>
@@ -138,5 +138,6 @@ function handleEvent(ev){if(ev.type==='gift')enqueue(ev);}
 window.addEventListener("message",e=>{try{const m=typeof e.data==="string"?JSON.parse(e.data):e.data;if(m&&m.type)handleEvent(m);}catch{}});
 connect();
 </script>
+<script>/* tikke-perf-patch */(function(){function applyWC(el){try{if(getComputedStyle(el).animationName!=="none"){el.style.willChange="transform";}}catch(e){}}function scanAll(){document.querySelectorAll("*").forEach(applyWC);}if(document.readyState==="loading"){document.addEventListener("DOMContentLoaded",scanAll);}else{scanAll();}var obs=new MutationObserver(function(ms){ms.forEach(function(m){m.addedNodes.forEach(function(n){if(n.nodeType===1){applyWC(n);if(n.querySelectorAll)n.querySelectorAll("*").forEach(applyWC);}});});});if(document.body)obs.observe(document.body,{childList:true,subtree:true});else document.addEventListener("DOMContentLoaded",function(){obs.observe(document.body,{childList:true,subtree:true});});})();</script>
 </body>
 </html>

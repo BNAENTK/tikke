@@ -895,6 +895,14 @@ export function registerIpcHandlers(
 
   ipcMain.handle("tikke:commands:newId", () => randomUUID());
 
+  // kill switch — 명령어/규칙 전체 활성화 토글
+  ipcMain.handle("tikke:commands:setGlobalEnabled", (_e: IpcMainInvokeEvent, enabled: unknown) => {
+    if (typeof enabled === "boolean") commandService.setGlobalEnabled(enabled);
+  });
+  ipcMain.handle("tikke:overlayRules:setGlobalEnabled", (_e: IpcMainInvokeEvent, enabled: unknown) => {
+    if (typeof enabled === "boolean") overlayRulesService.setGlobalEnabled(enabled);
+  });
+
   // ── TTS ───────────────────────────────────────────────────────────────────
   ipcMain.handle("tikke:tts:synthesize", async (_e: IpcMainInvokeEvent, req: unknown) => {
     return synthesizeExternalTTS(req);
@@ -1173,11 +1181,37 @@ export function registerIpcHandlers(
 
       if (!todayRes.ok) return { error: `Supabase ${todayRes.status}` };
       const allTodayRows = (await todayRes.json()) as Row[];
-      if (!Array.isArray(allTodayRows) || allTodayRows.length === 0) return { error: "오늘 데이터 없음" };
+
+      let usingFallback = false;
+      let effectiveTodayRows: Row[];
+
+      if (!Array.isArray(allTodayRows) || allTodayRows.length === 0) {
+        // 오늘 데이터 없음 → DB에서 가장 최근 league_date 자동 탐색 (history_yn 무관)
+        const recentRes = await browserFetch(
+          `${sbUrl}/rest/v1/league_cutoffs?select=league_date&order=league_date.desc,created_at.desc&limit=1`,
+          { headers }
+        );
+        const recentMeta = recentRes.ok ? (await recentRes.json()) as { league_date: string }[] : [];
+        const latestDate = recentMeta[0]?.league_date;
+        if (!latestDate) return { error: "데이터 없음" };
+
+        const fallbackRes = await browserFetch(
+          `${sbUrl}/rest/v1/league_cutoffs?league_date=eq.${latestDate}&order=created_at.desc&limit=2000`,
+          { headers }
+        );
+        const fallbackRows = fallbackRes.ok ? (await fallbackRes.json()) as Row[] : [];
+        if (!Array.isArray(fallbackRows) || fallbackRows.length === 0) {
+          return { error: "데이터 없음" };
+        }
+        effectiveTodayRows = fallbackRows;
+        usingFallback = true;
+      } else {
+        effectiveTodayRows = allTodayRows;
+      }
 
       // class_type + percentile 조합별 최신(created_at 기준) 1개만 선택
       const latestByKey = new Map<string, Row>();
-      for (const r of allTodayRows) {
+      for (const r of effectiveTodayRows) {
         const k = `${r.class_type}_${r.percentile}`;
         if (!latestByKey.has(k)) latestByKey.set(k, r);
       }
@@ -1212,7 +1246,7 @@ export function registerIpcHandlers(
         };
       }
 
-      return { data: result };
+      return { data: result, usingFallback };
     } catch (err) {
       return { error: err instanceof Error ? err.message : String(err) };
     }
@@ -2150,8 +2184,9 @@ function edgeTimestamp(): string {
   return new Date().toUTCString().replace("GMT", "GMT+0000 (Coordinated Universal Time)");
 }
 
-// Google Speech API v2 — main process fetch → base64 반환
-async function synthesizeGoogleSpeechV2(r: SynthesizeRequest): Promise<{ audioBase64?: string; error?: string }> {
+// Google Speech API v2 — browserFetch로 오디오 데이터 수신 → base64 + mimeType 반환
+// renderer에서 blob URL 생성 후 <audio> 재생 (AudioContext.decodeAudioData 오버헤드 없음)
+async function synthesizeGoogleSpeechV2(r: SynthesizeRequest): Promise<{ audioBase64?: string; audioMimeType?: string; error?: string }> {
   const key = r.googleSpeechV2Key?.trim() || "AIzaSyBOti4mM-6x9WDnZIjIeyEU21OpBXqWBgw";
   const params = new URLSearchParams({
     key,
@@ -2163,20 +2198,171 @@ async function synthesizeGoogleSpeechV2(r: SynthesizeRequest): Promise<{ audioBa
     rate: "48000",
     gender: r.googleSpeechV2Gender ?? "female",
   });
-  const url = `https://www.google.com/speech-api/v2/synthesize?${params.toString()}`;
+  const googleUrl = `https://www.google.com/speech-api/v2/synthesize?${params.toString()}`;
   try {
-    const res = await browserFetch(url, { headers: { Accept: "audio/mpeg, audio/*;q=0.9" } });
-    if (!res.ok) return { error: `Google Speech API 실패: HTTP ${res.status}` };
+    const res = await browserFetch(googleUrl, { headers: { Accept: "audio/mpeg, audio/*;q=0.9" } } as RequestInit);
+    if (!res.ok) return { error: `Google TTS 오류 (${res.status})` };
+    const mimeType = res.headers.get("Content-Type") ?? "audio/mpeg";
     const buf = Buffer.from(await res.arrayBuffer());
-    return { audioBase64: buf.toString("base64") };
+    return { audioBase64: buf.toString("base64"), audioMimeType: mimeType };
   } catch (e) {
-    return { error: `Google Speech API 오류: ${String(e)}` };
+    return { error: `Google TTS 네트워크 오류: ${String(e)}` };
   }
 }
 
+// ── Edge TTS Persistent Connection Pool ────────────────────────────────────────
+// 매 요청마다 새 WS 연결 대신 하나의 연결을 유지하며 순차 처리.
+// WS handshake 오버헤드(~200-400ms) 제거.
+const EDGE_WS_HEADERS = {
+  "Pragma": "no-cache",
+  "Cache-Control": "no-cache",
+  "Origin": "chrome-extension://jdiccldimpdaibmpdkjnbmckianbfold",
+  "User-Agent": `Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${EDGE_CHROME_VER}.0.0.0 Safari/537.36 Edg/${EDGE_CHROME_VER}.0.0.0`,
+  "Accept-Encoding": "gzip, deflate, br",
+  "Accept-Language": "en-US,en;q=0.9",
+};
+
+interface EdgePoolItem {
+  text: string;
+  msVoice: string;
+  voiceName: string;
+  rateStr: string;
+  pitchStr: string;
+  resolve: (r: { audioBase64?: string; error?: string }) => void;
+}
+
+class EdgeTTSPool {
+  private ws: WebSocket | null = null;
+  private ready = false;
+  private queue: EdgePoolItem[] = [];
+  private current: { chunks: Buffer[]; item: EdgePoolItem; timer: ReturnType<typeof setTimeout> } | null = null;
+  private idleTimer: ReturnType<typeof setTimeout> | null = null;
+  private readonly IDLE_CLOSE_MS = 30_000; // 30초 idle이면 연결 종료
+
+  private buildUrl(): string {
+    const connId = randomBytes(16).toString("hex").toUpperCase();
+    return `wss://speech.platform.bing.com/consumer/speech/synthesize/readaloud/edge/v1` +
+      `?TrustedClientToken=${EDGE_TOKEN}` +
+      `&Sec-MS-GEC=${generateSecMsGec()}` +
+      `&Sec-MS-GEC-Version=${EDGE_GEC_VERSION}` +
+      `&ConnectionId=${connId}`;
+  }
+
+  private scheduleIdle(): void {
+    if (this.idleTimer) clearTimeout(this.idleTimer);
+    this.idleTimer = setTimeout(() => { this.close(); }, this.IDLE_CLOSE_MS);
+  }
+
+  close(): void {
+    if (this.idleTimer) { clearTimeout(this.idleTimer); this.idleTimer = null; }
+    this.ready = false;
+    if (this.ws) { try { this.ws.terminate(); } catch {} this.ws = null; }
+  }
+
+  private connect(): Promise<void> {
+    return new Promise((resolve, reject) => {
+      const ws = new WebSocket(this.buildUrl(), { headers: EDGE_WS_HEADERS, perMessageDeflate: false });
+      ws.once("open", () => {
+        ws.send(
+          `X-Timestamp:${edgeTimestamp()}\r\nContent-Type:application/json; charset=utf-8\r\nPath:speech.config\r\n\r\n` +
+          `{"context":{"synthesis":{"audio":{"metadataoptions":{"sentenceBoundaryEnabled":"false","wordBoundaryEnabled":"false"},"outputFormat":"audio-24khz-48kbitrate-mono-mp3"}}}}`
+        );
+        this.ws = ws;
+        this.ready = true;
+        this.setupHandlers(ws);
+        resolve();
+      });
+      ws.once("error", (err: Error) => { this.ready = false; this.ws = null; reject(err); });
+    });
+  }
+
+  private setupHandlers(ws: WebSocket): void {
+    ws.on("message", (rawData: Buffer | ArrayBuffer | Buffer[], isBinary: boolean) => {
+      if (!this.current) return;
+      if (isBinary) {
+        const data = Buffer.isBuffer(rawData) ? rawData : Buffer.from(rawData as ArrayBuffer);
+        if (data.length < 2) return;
+        const headerLen = data.readUInt16BE(0);
+        if (headerLen > data.length - 2) return;
+        const header = data.slice(2, 2 + headerLen).toString();
+        if (header.includes("Path:audio")) this.current.chunks.push(data.slice(2 + headerLen));
+      } else {
+        const msg = Buffer.isBuffer(rawData) ? rawData.toString() : String(rawData);
+        if (msg.includes("Path:turn.end")) {
+          const { chunks, item, timer } = this.current;
+          clearTimeout(timer);
+          this.current = null;
+          const merged = Buffer.concat(chunks);
+          item.resolve(merged.length > 0
+            ? { audioBase64: merged.toString("base64") }
+            : { error: `Edge TTS: 음성 '${item.voiceName}' 오디오 없음` });
+          this.scheduleIdle();
+          this.processNext();
+        }
+      }
+    });
+    ws.on("error", () => this.handleDisconnect("WS 오류"));
+    ws.on("close", () => this.handleDisconnect("WS 연결 종료"));
+  }
+
+  private handleDisconnect(reason: string): void {
+    this.ready = false;
+    this.ws = null;
+    if (this.current) {
+      clearTimeout(this.current.timer);
+      this.current.item.resolve({ error: `Edge TTS ${reason}` });
+      this.current = null;
+    }
+    // 대기 중인 항목은 fallback으로 처리
+    const pending = this.queue.splice(0);
+    for (const item of pending) {
+      item.resolve({ error: `Edge TTS ${reason} (재연결 필요)` });
+    }
+  }
+
+  private processNext(): void {
+    if (this.current || this.queue.length === 0) return;
+    if (!this.ready || !this.ws || this.ws.readyState !== 1) return;
+    const item = this.queue.shift()!;
+    const reqId = randomBytes(16).toString("hex").toUpperCase();
+    const escaped = item.text.replace(/&/g, "&amp;").replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&apos;");
+    const ssml =
+      `<speak version='1.0' xmlns='http://www.w3.org/2001/10/synthesis' xml:lang='en-US'>` +
+      `<voice name='${item.msVoice}'><prosody pitch='${item.pitchStr}' rate='${item.rateStr}' volume='+0%'>${escaped}</prosody></voice></speak>`;
+    const ts = edgeTimestamp();
+    const timer = setTimeout(() => {
+      if (this.current?.item === item) {
+        this.current = null;
+        item.resolve({ error: "Edge TTS 시간 초과" });
+        this.close();
+        this.processNext();
+      }
+    }, 12000);
+    this.current = { chunks: [], item, timer };
+    this.ws.send(`X-RequestId:${reqId}\r\nContent-Type:application/ssml+xml\r\nX-Timestamp:${ts}Z\r\nPath:ssml\r\n\r\n${ssml}`);
+  }
+
+  async synthesize(text: string, voiceName: string, rateStr: string, pitchStr: string): Promise<{ audioBase64?: string; error?: string }> {
+    const msVoice = edgeVoiceToMsFormat(voiceName);
+    // 연결 없으면 연결 시도
+    if (!this.ready || !this.ws || this.ws.readyState !== 1) {
+      try { await this.connect(); } catch (e) {
+        return { error: `Edge TTS 연결 실패: ${String(e)}` };
+      }
+    }
+    if (this.idleTimer) { clearTimeout(this.idleTimer); this.idleTimer = null; }
+    return new Promise((resolve) => {
+      this.queue.push({ text, msVoice, voiceName, rateStr, pitchStr, resolve });
+      this.processNext();
+    });
+  }
+}
+
+const edgePool = new EdgeTTSPool();
+
 async function synthesizeEdge(r: SynthesizeRequest): Promise<{ audioBase64?: string; audioUrl?: string; rateApplied?: boolean; error?: string }> {
   const voice = r.edgeVoiceName?.trim() || "ko-KR-SunHiNeural";
-  // rate/pitch를 SSML prosody에 적용 — 합성 단계에서 분리 제어
   const rate = r.rate ?? 1.0;
   const pitch = r.pitch ?? 1.0;
   const rateStr = `${rate > 1 ? "+" : ""}${Math.round((rate - 1.0) * 100)}%`;
@@ -2187,110 +2373,17 @@ async function synthesizeEdge(r: SynthesizeRequest): Promise<{ audioBase64?: str
   for (const chunk of chunks) {
     let result: { audioBase64?: string; error?: string } = { error: "미시도" };
     for (let attempt = 0; attempt < 3; attempt++) {
-      if (attempt > 0) await new Promise<void>((res) => setTimeout(res, 600 * attempt));
-      result = await synthesizeEdgeChunk(chunk, voice, rateStr, pitchStr);
+      if (attempt > 0) {
+        await new Promise<void>((res) => setTimeout(res, 600 * attempt));
+        edgePool.close(); // 실패 후 재연결 강제
+      }
+      result = await edgePool.synthesize(chunk, voice, rateStr, pitchStr);
       if (result.audioBase64) break;
     }
     if (result.error) return result;
     if (result.audioBase64) buffers.push(Buffer.from(result.audioBase64, "base64"));
   }
   return { audioBase64: Buffer.concat(buffers).toString("base64"), rateApplied: true };
-}
-
-async function synthesizeEdgeChunk(
-  text: string,
-  voiceName: string,
-  rateStr = "+0%",
-  pitchStr = "+0st",
-): Promise<{ audioBase64?: string; audioUrl?: string; error?: string }> {
-  const connId = randomBytes(16).toString("hex").toUpperCase();
-  const wsUrl =
-    `wss://speech.platform.bing.com/consumer/speech/synthesize/readaloud/edge/v1` +
-    `?TrustedClientToken=${EDGE_TOKEN}` +
-    `&Sec-MS-GEC=${generateSecMsGec()}` +
-    `&Sec-MS-GEC-Version=${EDGE_GEC_VERSION}` +
-    `&ConnectionId=${connId}`;
-
-  return new Promise((resolve) => {
-    let resolved = false;
-    const done = (r: { audioBase64?: string; error?: string }): void => {
-      if (!resolved) { resolved = true; resolve(r); }
-    };
-
-    const ws = new WebSocket(wsUrl, {
-      headers: {
-        "Pragma": "no-cache",
-        "Cache-Control": "no-cache",
-        "Origin": "chrome-extension://jdiccldimpdaibmpdkjnbmckianbfold",
-        "User-Agent": `Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${EDGE_CHROME_VER}.0.0.0 Safari/537.36 Edg/${EDGE_CHROME_VER}.0.0.0`,
-        "Accept-Encoding": "gzip, deflate, br",
-        "Accept-Language": "en-US,en;q=0.9",
-      },
-      perMessageDeflate: false,
-    });
-
-    const audioChunks: Buffer[] = [];
-    const msVoice = edgeVoiceToMsFormat(voiceName);
-    let serverError: string | undefined;
-
-    ws.on("open", () => {
-      const ts = edgeTimestamp();
-      ws.send(
-        `X-Timestamp:${ts}\r\nContent-Type:application/json; charset=utf-8\r\nPath:speech.config\r\n\r\n` +
-        `{"context":{"synthesis":{"audio":{"metadataoptions":{"sentenceBoundaryEnabled":"false","wordBoundaryEnabled":"false"},"outputFormat":"audio-24khz-48kbitrate-mono-mp3"}}}}`
-      );
-      const reqId = randomBytes(16).toString("hex").toUpperCase();
-      const escaped = text.replace(/&/g, "&amp;").replace(/</g, "&lt;")
-        .replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&apos;");
-      const ssml =
-        `<speak version='1.0' xmlns='http://www.w3.org/2001/10/synthesis' xml:lang='en-US'>` +
-        `<voice name='${msVoice}'><prosody pitch='${pitchStr}' rate='${rateStr}' volume='+0%'>${escaped}</prosody></voice></speak>`;
-      ws.send(`X-RequestId:${reqId}\r\nContent-Type:application/ssml+xml\r\nX-Timestamp:${ts}Z\r\nPath:ssml\r\n\r\n${ssml}`);
-    });
-
-    ws.on("message", (rawData: Buffer | ArrayBuffer | Buffer[], isBinary: boolean) => {
-      if (isBinary) {
-        const data = Buffer.isBuffer(rawData) ? rawData : Buffer.from(rawData as ArrayBuffer);
-        if (data.length < 2) return;
-        const headerLen = data.readUInt16BE(0);
-        if (headerLen > data.length - 2) return;
-        const header = data.slice(2, 2 + headerLen).toString();
-        if (header.includes("Path:audio")) audioChunks.push(data.slice(2 + headerLen));
-      } else {
-        const msg = Buffer.isBuffer(rawData) ? rawData.toString() : String(rawData);
-        if (msg.includes("Path:response")) {
-          try {
-            const body = msg.split("\r\n\r\n").slice(1).join("\r\n\r\n").trim();
-            if (body) {
-              const json = JSON.parse(body) as Record<string, unknown>;
-              const err = json["error"] as Record<string, unknown> | undefined;
-              if (err) serverError = `Edge TTS 서버 거부: ${(err["message"] as string) ?? JSON.stringify(err)}`;
-            }
-          } catch { /* ignore parse errors */ }
-        }
-        if (msg.includes("Path:turn.end")) {
-          const merged = Buffer.concat(audioChunks);
-          ws.close();
-          done(merged.length > 0
-            ? { audioBase64: merged.toString("base64") }
-            : { error: serverError ?? `Edge TTS: 음성 '${voiceName}' 오디오 없음 (지원하지 않는 음성일 수 있습니다)` });
-        }
-      }
-    });
-
-    ws.on("error", (err: Error) => done({ error: `Edge TTS 오류: ${err.message}` }));
-    ws.on("close", (code: number, reason: Buffer) => {
-      const merged = Buffer.concat(audioChunks);
-      if (merged.length > 0) {
-        done({ audioBase64: merged.toString("base64") });
-      } else {
-        const reasonStr = reason?.length ? ` (${reason.toString()})` : "";
-        const codeStr = code !== 1000 ? ` [WS ${code}${reasonStr}]` : "";
-        done({ error: serverError ?? `Edge TTS 연결 종료 (오디오 없음)${codeStr}` });
-      }
-    });
-    setTimeout(() => { if (!resolved) { ws.terminate(); done({ error: "Edge TTS 시간 초과" }); } }, 15000);
-  });
 }
 
 function chunkText(text: string, maxLen: number): string[] {
