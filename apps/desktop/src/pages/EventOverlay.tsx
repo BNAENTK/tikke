@@ -176,7 +176,8 @@ const OVERLAYS: OverlayCard[] = [
       { label: "리셋 (알)", color: "#94A3B8", send: { type: "live-pet", action: "reset" } },
       { label: "+다이아 500", color: "#FFD200", send: { type: "live-pet", action: "addDiamond", value: 500 } },
       { label: "+다이아 2000", color: "#FF0050", send: { type: "live-pet", action: "addDiamond", value: 2000 } },
-      { label: "다음 단계로", color: "#00F2EA", send: { type: "live-pet", action: "evolve" } },
+      { label: "◀ 이전 단계", color: "#6B7280", send: { type: "live-pet", action: "devolve" } },
+      { label: "다음 단계로 ▶", color: "#00F2EA", send: { type: "live-pet", action: "evolve" } },
     ],
   },
   {
@@ -698,6 +699,15 @@ export function EventOverlay({ category }: { category?: OverlayCategory } = {}):
       const qs = p.toString();
       const sep = base.includes("?") ? "&" : "?";
       return qs ? `${base}${sep}${qs}` : base;
+    }
+    if (card.id === "live-pet") {
+      const p = new URLSearchParams();
+      p.set("d1", String(Number(config.petDiamond1 ?? 100)));
+      p.set("d2", String(Number(config.petDiamond2 ?? 500)));
+      p.set("d3", String(Number(config.petDiamond3 ?? 2000)));
+      p.set("d4", String(Number(config.petDiamond4 ?? 5000)));
+      const sep = base.includes("?") ? "&" : "?";
+      return `${base}${sep}${p.toString()}`;
     }
     if (card.id === "gift-raffle") {
       const p = new URLSearchParams();
@@ -1530,6 +1540,49 @@ export function EventOverlay({ category }: { category?: OverlayCategory } = {}):
                 </div>
               </div>
               <div style={{ fontSize: 11, color: "var(--text-dim)" }}>다이아 × 반복 ≥ 임계값 시 풀스크린 폭발 연출.</div>
+            </div>
+          );
+        })()}
+
+        {/* 진화 펫 다이아 임계값 설정 */}
+        {card.id === "live-pet" && (() => {
+          const d1 = Number(config.petDiamond1 ?? 100);
+          const d2 = Number(config.petDiamond2 ?? 500);
+          const d3 = Number(config.petDiamond3 ?? 2000);
+          const d4 = Number(config.petDiamond4 ?? 5000);
+          const baseInput: React.CSSProperties = { background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: 5, padding: "5px 8px", color: "var(--text)", fontSize: 12, width: "100%" };
+          const stages = [
+            { label: "🐣 부화",     key: "petDiamond1", val: d1, min: 1,    max: d2 - 1  },
+            { label: "🐥 새끼",     key: "petDiamond2", val: d2, min: d1 + 1, max: d3 - 1  },
+            { label: "🦋 성체",     key: "petDiamond3", val: d3, min: d2 + 1, max: d4 - 1  },
+            { label: "✨ 신화",     key: "petDiamond4", val: d4, min: d3 + 1, max: 99999 },
+          ] as const;
+          return (
+            <div style={{ display: "flex", flexDirection: "column", gap: 10, borderTop: "1px solid var(--border)", paddingTop: 12 }}>
+              <div style={{ fontWeight: 700, fontSize: 12, color: "var(--text)" }}>💎 진화 다이아 임계값</div>
+              <div style={{ fontSize: 11, color: "var(--text-dim)" }}>단계별 최소 누적 다이아 설정. 낮은 단계 ≤ 높은 단계 순서 유지.</div>
+              {stages.map(({ label, key, val }) => (
+                <div key={key} style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                    <label style={{ fontSize: 11, color: "var(--text-dim)" }}>{label} 진화 기준</label>
+                    <span style={{ fontSize: 12, fontWeight: 600, color: "#FFD200" }}>{val.toLocaleString()}💎</span>
+                  </div>
+                  <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
+                    <input
+                      type="range" min={1} max={9999} step={1} value={val}
+                      onChange={(e) => setConfig(prev => ({ ...prev, [key]: Number(e.target.value) }))}
+                      onMouseUp={(e) => void saveSetting(key, Number((e.target as HTMLInputElement).value))}
+                      style={{ flex: 1, accentColor: "#FFD200", height: 3, cursor: "pointer" }}
+                    />
+                    <input
+                      type="number" min={1} max={99999} value={val}
+                      onChange={(e) => setConfig(prev => ({ ...prev, [key]: Number(e.target.value) }))}
+                      onBlur={(e) => void saveSetting(key, Number(e.target.value))}
+                      style={{ ...baseInput, width: 80, flexShrink: 0 }}
+                    />
+                  </div>
+                </div>
+              ))}
             </div>
           );
         })()}

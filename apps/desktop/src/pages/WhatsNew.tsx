@@ -291,7 +291,7 @@ const FEATURES: Feature[] = [
     category: "v1.8.9 NEW",
     description: "N일 만에 돌아온 단골 시청자 입장 시 마지막 채팅·선물 기록을 폴라로이드 카드로 회상. CRM 데이터 + 이벤트 로그 결합으로 시청자가 자신의 기록이 보존됨을 인지 → 단골 유지율 상승.",
     steps: [
-      "이벤트 오버레이 → 레드카펫 섹션 → 💭 단골 환생 알림 카드 선택",
+      "라이브 → 단골 카드 펼침 → 레드카펫 오버레이 → 💭 단골 환생 알림 카드 선택",
       "URL 복사 → TikTok LIVE Studio 링크 소스에 추가",
       "3일 이상 안 본 단골 자동 감지 → 폴라로이드 카드 우측 슬라이드인 (7초)",
       "마지막 채팅 인용 또는 마지막 선물 명칭 자동 표시. 별도 설정 불필요.",
@@ -308,7 +308,7 @@ const FEATURES: Feature[] = [
     category: "v1.8.9 NEW",
     description: "라이브 컴패니언. 매 라이브마다 288,000+ 조합 중 무작위 종족 등장. 알→부화→새끼→성체→신화 5단계 진화. 시간 + 다이아 누적이 진화 조건.",
     steps: [
-      "이벤트 오버레이 → 레드카펫 섹션 → 🥚 진화 펫 카드 선택",
+      "미디어 → 이벤트 오버레이 → 선물 효과 → 🥚 진화 펫 카드 선택",
       "URL 복사 → TikTok LIVE Studio에 추가",
       "'🎲 새 펫 뽑기' 버튼으로 즉시 다른 종족 생성",
       "선물 이벤트 수신 시 자동으로 다이아 누적 + 진화 체크.",
@@ -461,8 +461,9 @@ export function WhatsNew(): React.ReactElement {
           <div style={{ marginTop: 32, padding: "18px 20px", background: "linear-gradient(135deg, rgba(0,242,234,0.05), rgba(167,139,250,0.05))", border: "1px solid rgba(0,242,234,0.18)", borderRadius: 12 }}>
             <h3 style={{ fontSize: 13, fontWeight: 700, color: "var(--text)", marginBottom: 8 }}>🗂 사이드바 카테고리 그룹</h3>
             <p style={{ fontSize: 12, color: "var(--text-muted)", lineHeight: 1.7 }}>
-              좌측 메뉴 <strong style={{ color: "var(--primary)" }}>🎬 이벤트 오버레이</strong>는 기능별로 정리되었습니다:<br/>
-              🎁 선물 효과 · 🎰 룰렛 · 💬 채팅·자막 · 🎯 목표 달성 · ✨ 시청자 반응 · 📺 미디어<br/>
+              좌측 메뉴 <strong style={{ color: "var(--primary)" }}>미디어 → 이벤트 오버레이</strong>는 기능별로 정리되었습니다:<br/>
+              🎁 선물 효과 · 🎰 룰렛 · 💬 채팅·자막 · 🎯 목표 달성 · ✨ 시청자 반응 · 👑 최고 후원자 · 📜 텍스트 자막<br/>
+              레드카펫 오버레이는 <strong style={{ color: "var(--primary)" }}>라이브 → 단골 카드</strong> 하위에 있습니다.<br/>
               자주 쓰는 오버레이는 카드의 <strong style={{ color: "#FBBF24" }}>★</strong> 별표를 누르면 메인 페이지에 "사용 중"으로 모입니다.
             </p>
           </div>

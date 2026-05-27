@@ -1482,9 +1482,9 @@ export function registerIpcHandlers(
         `--app=${finalUrl}`,
         `--user-data-dir=${userDataDir}`,
         "--use-fake-ui-for-media-stream",      // 마이크 권한 자동 허용
-        "--autoplay-policy=no-user-gesture-required",
         "--no-first-run",
         "--no-default-browser-check",
+        "--test-type",                         // unsupported flag 경고 배너 억제
         "--window-size=420,260",
         "--window-position=100,100",
       ], { detached: false, stdio: "ignore" });

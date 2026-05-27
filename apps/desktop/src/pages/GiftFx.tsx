@@ -20,6 +20,11 @@ type TikkeGifts = {
   onAssetUpdated?: (cb: (asset: CachedGiftAsset & { isNew: boolean }) => void) => () => void;
 };
 
+type TikkeSettings = {
+  getAll: () => Promise<{ giftFxVolume?: number }>;
+  set: (key: string, value: unknown) => Promise<void>;
+};
+
 export function GiftFx(): React.ReactElement {
   const [assets, setAssets] = useState<CachedGiftAsset[]>([]);
   const [picked, setPicked] = useState<number | null>(null);
@@ -33,7 +38,18 @@ export function GiftFx(): React.ReactElement {
   const audioQueueRef = useRef<Array<{ giftId: number; zipUrl: string }>>([]);
   const audioPlayingRef = useRef(false);
   const volumeRef = useRef(1);
-  const tikkeRef = useRef((window as unknown as { tikke?: { gifts?: TikkeGifts } }).tikke);
+  const tikkeRef = useRef((window as unknown as { tikke?: { gifts?: TikkeGifts; settings?: TikkeSettings } }).tikke);
+
+  // 볼륨 설정 로드
+  useEffect(() => {
+    const tikke = (window as unknown as { tikke?: { settings?: TikkeSettings } }).tikke;
+    void tikke?.settings?.getAll().then((s) => {
+      if (s.giftFxVolume !== undefined) {
+        setVolume(s.giftFxVolume);
+        volumeRef.current = s.giftFxVolume;
+      }
+    });
+  }, []);
 
   const refresh = useCallback(async () => {
     const list = await tikkeRef.current?.gifts?.listCachedAssets() ?? [];
@@ -198,6 +214,8 @@ export function GiftFx(): React.ReactElement {
               setVolume(v);
               volumeRef.current = v;
               if (audioRef.current) audioRef.current.volume = v;
+              const tikke = (window as unknown as { tikke?: { settings?: TikkeSettings } }).tikke;
+              void tikke?.settings?.set("giftFxVolume", v);
             }}
             style={{ width: 80, cursor: "pointer" }}
           />

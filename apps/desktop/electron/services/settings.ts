@@ -216,6 +216,13 @@ export interface AppSettings {
   voiceCommandList: string; // JSON Command[]
   // P2 — 다중 룸 관찰
   watchedRooms: string; // JSON WatchedRoom[]
+  // GiftFx
+  giftFxVolume: number;
+  // 진화 펫 다이아 임계값
+  petDiamond1: number; // 부화
+  petDiamond2: number; // 새끼
+  petDiamond3: number; // 성체
+  petDiamond4: number; // 신화
 }
 
 const DEFAULTS: AppSettings = {
@@ -409,6 +416,11 @@ const DEFAULTS: AppSettings = {
   voiceCommandWakeWord: "티케",
   voiceCommandList: "",
   watchedRooms: "[]",
+  giftFxVolume: 1,
+  petDiamond1: 100,
+  petDiamond2: 500,
+  petDiamond3: 2000,
+  petDiamond4: 5000,
 };
 
 export function getSetting<K extends keyof AppSettings>(key: K): AppSettings[K] {
