@@ -272,7 +272,7 @@ function formatNum(n) {
 function renderDonor(p) {
   if (!p) return;
   $('username').textContent = p.nickname || p.uniqueId || '—';
-  $('coinVal').textContent = formatNum(p.totalCoins ?? p.coins ?? 0);
+  $('coinVal').textContent = formatNum(p.maxGiftCoins ?? 0);
   if (p.giftName) $('giftName').textContent = p.giftName;
   const img = $('giftImg');
   if (p.giftImg || p.lastGiftPictureUrl || p.maxGiftPictureUrl) {

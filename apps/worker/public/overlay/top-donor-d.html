@@ -319,7 +319,7 @@ function updateDisplay(data){
   if(!data)return;
   const nick=data.nickname||data.uniqueId||'';
   if(nick)document.getElementById('tdUsername').textContent=nick;
-  setCoins(Number(data.totalCoins??data.maxSingleCoins??0));
+  setCoins(Number(data.maxGiftCoins??0));
   setGiftImage(data.maxGiftPictureUrl||data.lastGiftPictureUrl||data.giftImageUrl||'');
   if(nick){const fl=document.getElementById('flashEl');fl.classList.remove('do-flash');void fl.offsetWidth;fl.classList.add('do-flash');}
 }
