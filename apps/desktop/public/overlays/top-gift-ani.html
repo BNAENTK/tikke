@@ -16,6 +16,10 @@
       --topgift-text-color: #ffffff;
       --topgift-glow-strength: 1;
       --topgift-font-family: "Black Han Sans","Noto Sans KR","Pretendard",sans-serif;
+      --topgift-title-x: 0px; --topgift-title-y: 0px;
+      --topgift-name-x: 0px;  --topgift-name-y: 0px;
+      --topgift-coins-x: 0px; --topgift-coins-y: 0px;
+      --topgift-gift-x: 0px;  --topgift-gift-y: 0px;
     }
 
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
@@ -77,6 +81,8 @@
 
     /* ── TOP GIFT ── */
     .top-gift-title {
+      position: relative;
+      left: var(--topgift-title-x, 0px); top: var(--topgift-title-y, 0px);
       font-size: 90px;
       font-weight: 900;
       letter-spacing: 6px;
@@ -99,6 +105,8 @@
 
     /* ── 선물 이미지 ── */
     .top-gift-image {
+      position: relative;
+      left: var(--topgift-gift-x, 0px); top: var(--topgift-gift-y, 0px);
       display: none;
       width: 140px;
       height: 140px;
@@ -113,6 +121,8 @@
 
     /* ── 닉네임 ── */
     .top-gift-name {
+      position: relative;
+      left: var(--topgift-name-x, 0px); top: var(--topgift-name-y, 0px);
       font-size: 78px;
       font-weight: 900;
       line-height: 1;
@@ -137,6 +147,8 @@
     .top-gift-coin-row {
       display: flex; align-items: center; justify-content: center;
       gap: 10px;
+      position: relative;
+      left: var(--topgift-coins-x, 0px); top: var(--topgift-coins-y, 0px);
       animation: floatY 3s ease-in-out infinite 0.6s;
     }
 
@@ -643,6 +655,18 @@
             inner.style.transform = '';
           }
         }
+      }
+
+      // ── 위치 오프셋 ────────────────────────────────────────────
+      if (root) {
+        root.style.setProperty('--topgift-title-x',  (typeof s.titleXOffset    === 'number' ? s.titleXOffset    : 0) + 'px');
+        root.style.setProperty('--topgift-title-y',  (typeof s.titleYOffset    === 'number' ? s.titleYOffset    : 0) + 'px');
+        root.style.setProperty('--topgift-name-x',   (typeof s.usernameXOffset === 'number' ? s.usernameXOffset : 0) + 'px');
+        root.style.setProperty('--topgift-name-y',   (typeof s.usernameYOffset === 'number' ? s.usernameYOffset : 0) + 'px');
+        root.style.setProperty('--topgift-coins-x',  (typeof s.counterXOffset  === 'number' ? s.counterXOffset  : 0) + 'px');
+        root.style.setProperty('--topgift-coins-y',  (typeof s.counterYOffset  === 'number' ? s.counterYOffset  : 0) + 'px');
+        root.style.setProperty('--topgift-gift-x',   (typeof s.giftXOffset     === 'number' ? s.giftXOffset     : 0) + 'px');
+        root.style.setProperty('--topgift-gift-y',   (typeof s.giftYOffset     === 'number' ? s.giftYOffset     : 0) + 'px');
       }
     }
 

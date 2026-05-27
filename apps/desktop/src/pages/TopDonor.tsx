@@ -335,8 +335,8 @@ function SettingsPanel({ settings, update, type, tabKind, gifts, previewGiftId, 
   setPreviewGiftId: (id: number | null) => void;
 }): React.ReactElement {
   const isTopGift = tabKind === "anim" || tabKind === "card";
-  // top-gift / top-gift-card 연결 가능 필드만 노출
-  const showOffsets = !isTopGift;
+  // top-gift-card는 오프셋 미지원. a/b/anim은 모두 지원.
+  const showOffsets = tabKind !== "card";
   const showStrokes = !isTopGift;
   const showWave = !isTopGift;
   const showGiftImageSection = true; // a/b/anim 모두 선물 이미지 선택 가능
@@ -464,7 +464,7 @@ function SettingsPanel({ settings, update, type, tabKind, gifts, previewGiftId, 
           <Section title="🎁 선물 이미지">
             <Row label="표시"><Toggle value={settings.giftEnabled} onChange={(v) => update({ giftEnabled: v })} /></Row>
             <Row label="투명도"><NumInput value={settings.giftOpacity} onChange={(v) => update({ giftOpacity: v })} min={0} max={100} suffix="%" /></Row>
-            {tabKind !== "anim" && (
+            {tabKind !== "card" && (
               <>
                 <Row label="세로 위치"><NumInput value={settings.giftYOffset} onChange={(v) => update({ giftYOffset: v })} suffix="px" /></Row>
                 <Row label="가로 위치"><NumInput value={settings.giftXOffset ?? 0} onChange={(v) => update({ giftXOffset: v })} suffix="px" /></Row>

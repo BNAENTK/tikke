@@ -36,6 +36,8 @@
       --td-username-glow: 0;
       --td-scale: 1;
       --td-anim-speed: 1;
+      --td-title-x: 0px;
+      --td-username-x: 0px;
     }
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
     html, body {
@@ -77,7 +79,8 @@
       text-shadow: 0 2px 6px rgba(0,0,0,0.4);
       transition: color 0.3s, text-shadow 0.3s;
     }
-    #title, #username { transform: translateX(-50%); }
+    #title    { transform: translateX(calc(-50% + var(--td-title-x,    0px))); }
+    #username { transform: translateX(calc(-50% + var(--td-username-x, 0px))); }
     #counter { transform: translateX(calc(-50% + var(--td-counter-x))); }
     #title {
       top: 50%; margin-top: var(--td-title-y);
@@ -268,6 +271,7 @@
         setVar("--td-title-color", s.titleColor);
         setVar("--td-title-size", s.titleSize, "px");
         setVar("--td-title-y", s.titleYOffset, "px");
+        setVar("--td-title-x", s.titleXOffset, "px");
         setVar("--td-title-stroke-color", s.titleStrokeColor);
         setVar("--td-title-stroke-width", s.titleStrokeWidth, "px");
         titleEl.classList.toggle("glow-on", !!s.titleGlow);
@@ -275,6 +279,7 @@
         setVar("--td-username-color", s.usernameColor);
         setVar("--td-username-size", s.usernameSize, "px");
         setVar("--td-username-y", s.usernameYOffset, "px");
+        setVar("--td-username-x", s.usernameXOffset, "px");
         setVar("--td-username-stroke-color", s.usernameStrokeColor);
         setVar("--td-username-stroke-width", s.usernameStrokeWidth, "px");
         usernameEl.classList.toggle("glow-on", !!s.usernameGlow);
@@ -378,7 +383,7 @@
       function connectLocal() {
         try {
           const ws = new WebSocket("ws://localhost:18182");
-          ws.onmessage = (e) => { try { handleEvent(JSON.parse(e.data)); } catch {} };
+          ws.onmessage = (e) => { try { const d = JSON.parse(e.data); if (d.type === "events" && Array.isArray(d.events)) d.events.forEach(handleEvent); else handleEvent(d); } catch {} };
           ws.onclose = () => setTimeout(connectLocal, 2000);
           ws.onerror = () => ws.close();
         } catch {}
