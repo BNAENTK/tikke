@@ -28,7 +28,8 @@ export type OverlayMessageType =
   | "top-gift"
   | "red-carpet"
   | "memory-echo"
-  | "live-pet";
+  | "live-pet"
+  | "goal_set" | "goal_add" | "goal_reset";
 
 export interface OverlayMessage {
   type: OverlayMessageType;
@@ -44,6 +45,7 @@ export interface OverlayMessage {
   color?: string;
   action?: "update" | "settings" | "reset";
   data?: unknown;
+  value?: number;
 }
 
 const MIME: Record<string, string> = {

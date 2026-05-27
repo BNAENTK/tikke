@@ -249,8 +249,8 @@ class TopDonorService {
 
   private recomputeTop(silent = false): void {
     // 단일 선물 최대 다이아 0인 entries 제외 (옛 데이터/카운트 안 된 사용자)
-    const entries = Object.values(this.state.entries).filter((e) => (e.maxSingleCoins ?? 0) > 0);
-    if (entries.length === 0) {
+    const pairs = Object.entries(this.state.entries).filter(([, e]) => (e.maxSingleCoins ?? 0) > 0);
+    if (pairs.length === 0) {
       if (this.currentTopId !== null) {
         this.currentTopId = null;
         if (!silent) this.broadcastReset();
@@ -258,23 +258,23 @@ class TopDonorService {
       return;
     }
 
-    let top = entries[0];
-    for (const e of entries) {
+    let [topKey, top] = pairs[0];
+    for (const [key, e] of pairs) {
       const eMax = e.maxSingleCoins ?? 0;
       const tMax = top.maxSingleCoins ?? 0;
       if (eMax > tMax) {
-        top = e;
+        topKey = key; top = e;
       } else if (eMax === tMax) {
         // tie-breaker — totalCoins 더 많은 쪽, 그것도 같으면 더 먼저 등록된 쪽 (lastUpdatedAt 오래된)
         // 결정적 정렬 → entry 순서/객체 업데이트와 무관하게 top 안정
-        if ((e.totalCoins ?? 0) > (top.totalCoins ?? 0)) top = e;
-        else if ((e.totalCoins ?? 0) === (top.totalCoins ?? 0) && (e.lastUpdatedAt ?? 0) < (top.lastUpdatedAt ?? 0)) top = e;
+        if ((e.totalCoins ?? 0) > (top.totalCoins ?? 0)) { topKey = key; top = e; }
+        else if ((e.totalCoins ?? 0) === (top.totalCoins ?? 0) && (e.lastUpdatedAt ?? 0) < (top.lastUpdatedAt ?? 0)) { topKey = key; top = e; }
       }
     }
 
-    const topId = top.userId;
-    if (topId !== this.currentTopId || !silent) {
-      this.currentTopId = topId;
+    // topKey = canonical entry key (e.g. "u:12345") — entries 조회에 일관성 유지
+    if (topKey !== this.currentTopId || !silent) {
+      this.currentTopId = topKey;
       this.broadcastUpdate(top);
     }
   }
@@ -331,6 +331,11 @@ class TopDonorService {
       uniqueId: e.uniqueId,
       profilePictureUrl: e.profilePictureUrl,
       totalCoins: e.totalCoins,
+      maxGiftCoins: e.maxSingleCoins ?? 0,
+      maxGiftName: e.maxSingleGiftName,
+      maxGiftPictureUrl: e.maxSingleGiftPictureUrl,
+      topFreqGiftName: e.topFreqGiftName,
+      topFreqGiftPictureUrl: e.topFreqGiftPictureUrl,
       lastGiftName: e.lastGiftName,
       lastGiftPictureUrl: e.lastGiftPictureUrl,
     };

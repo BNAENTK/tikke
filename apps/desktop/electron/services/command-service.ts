@@ -4,6 +4,7 @@ import { getDb, type CommandRow } from "./db";
 import { overlayServer } from "./overlay-server";
 import { soundService } from "./sound-service";
 import { cloudOverlayService } from "./cloud-overlay";
+import { topDonorService } from "./top-donor-service";
 import type { BrowserWindow } from "electron";
 
 export type CommandActionType =
@@ -117,7 +118,13 @@ function checkPermission(
   if (permission === "moderator") return false;
   if (permission === "follower") return Number(readField(raw, user, "followRole") ?? 0) >= 1;
   if (permission === "subscriber") return detectSubscriber(raw, user);
-  if (permission === "top_gifter") return Number(readField(raw, user, "topGifterRank") ?? 0) > 0;
+  if (permission === "top_gifter") {
+    // TikTok 이벤트에 topGifterRank 필드가 없으므로 내부 topDonorService로 확인
+    if (Number(readField(raw, user, "topGifterRank") ?? 0) > 0) return true;
+    const top = topDonorService.getCurrentTop();
+    const uid = String(user?.["uniqueId"] ?? "").toLowerCase();
+    return !!top && !!uid && String(top.uniqueId ?? "").toLowerCase() === uid;
+  }
   return false;
 }
 

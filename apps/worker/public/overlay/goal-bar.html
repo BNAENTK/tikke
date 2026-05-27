@@ -152,6 +152,11 @@ function render() {
 render();
 
 function handleEvent(ev) {
+  if (!ev || !ev.type) return;
+  // 오버레이 서버는 TikTok 이벤트를 { type, payload: event } 형태로 감싸서 전송.
+  // goal_add / goal_reset / goal_set 은 payload 없이 직접 전송되므로 분기 처리.
+  const data = (ev.payload && typeof ev.payload === 'object') ? ev.payload : ev;
+
   if (ev.type === 'goal_set') {
     if (typeof ev.target === 'number' && ev.target > 0) target = ev.target;
     if (typeof ev.current === 'number') current = ev.current;
@@ -178,17 +183,17 @@ function handleEvent(ev) {
     render();
     return;
   }
-  // 자동 누적: gift / follow / like
+  // 자동 누적: gift / follow / like — data = ev.payload (live WS) 또는 ev (postMessage)
   if (metric === 'diamonds' && ev.type === 'gift') {
-    const d = (ev.diamondCount || 0) * (ev.repeatCount || 1);
-    if (d > 0) { current += d; render(); }
+    const coins = (data.diamondCount || 0) * (data.repeatCount || 1);
+    if (coins > 0) { current += coins; render(); }
     return;
   }
   if (metric === 'follows' && ev.type === 'follow') {
     current += 1; render(); return;
   }
   if (metric === 'likes' && ev.type === 'like') {
-    current += (ev.likeCount || 1); render(); return;
+    current += (data.likeCount || 1); render(); return;
   }
 }
 
