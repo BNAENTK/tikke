@@ -3,11 +3,12 @@
 <head>
 <meta charset="UTF-8"/>
 <title>Tikke Gift Overlay</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js" crossorigin="anonymous"></script>
 <style>
 *{margin:0;padding:0;box-sizing:border-box}
 html,body{background:transparent;overflow:hidden;width:100%;height:100%;font-family:'Segoe UI',sans-serif}
-#_tb{position:fixed;bottom:6px;right:6px;display:flex;align-items:center;gap:4px;background:rgba(0,0,0,0.55);border:1px solid rgba(255,255,255,0.1);border-radius:99px;padding:3px 8px 3px 6px;font-family:sans-serif;font-size:9px;font-weight:700;color:rgba(255,255,255,0.55);pointer-events:none;transition:opacity 0.5s}
-#_tb._h{opacity:0}#_td{width:6px;height:6px;border-radius:50%;background:#FF0050;flex-shrink:0;transition:background 0.3s}#_td._on{background:#34D399}
+
+#_td._on{background:#34D399}
 #gifts{position:fixed;top:20px;right:20px;display:flex;flex-direction:column;gap:8px;align-items:flex-end}
 .gift{will-change:transform,opacity;display:flex;align-items:center;gap:10px;padding:14px 24px;background:rgba(0,0,0,0.65);border:1px solid rgba(255,210,0,0.4);border-radius:12px;animation:popIn .4s cubic-bezier(.34,1.56,.64,1)}
 .gift.fade-out{animation:fadeOut .4s ease forwards}
@@ -23,27 +24,24 @@ html,body{background:transparent;overflow:hidden;width:100%;height:100%;font-fam
 <body>
 <script>/* tikke-reload-patch */(function(){var _W=window.WebSocket;window.WebSocket=function(u){var ws=new _W(u);ws.addEventListener('message',function(e){try{var d=JSON.parse(e.data);var evts=d.type==='events'?d.events:[d];for(var i=0;i<evts.length;i++)if(evts[i]&&evts[i].type==='reload'){location.reload();return;}}catch(x){}});return ws;};window.WebSocket.prototype=_W.prototype;window.WebSocket.CONNECTING=0;window.WebSocket.OPEN=1;window.WebSocket.CLOSING=2;window.WebSocket.CLOSED=3;window.addEventListener('message',function(e){try{var m=typeof e.data==='string'?JSON.parse(e.data):e.data;if(m&&m.type==='reload')location.reload();}catch(x){}});})();</script>
 <div id="gifts"></div>
-<div id="_tb"><div id="_td"></div>TIKKE</div>
 <script>
 const _sc=parseFloat(new URLSearchParams(location.search).get('scale')||'1');if(_sc!==1)document.documentElement.style.zoom=String(_sc);
+if(_sc!==1){document.addEventListener('DOMContentLoaded',function(){const _g=document.getElementById('gifts');if(_g){_g.style.top='50%';_g.style.right='auto';_g.style.left='50%';_g.style.transform='translateX(-50%) translateY(-50%)';_g.style.alignItems='center';}});}
 const params=new URLSearchParams(location.search);
 const room=params.get('room')||'';
 const timeoutMs=parseInt(params.get('duration')||params.get('timeout')||'0',10);
-const WORKER='wss://tikke-worker.tikke.workers.dev';
+const WORKER='wss://api.tikke.kr';let _ht;
 
-const _tb=document.getElementById('_tb'),_td=document.getElementById('_td');
-let _ht;
-function _setConn(ok){_td.classList.toggle('_on',ok);_tb.classList.remove('_h');clearTimeout(_ht);if(ok)_ht=setTimeout(()=>_tb.classList.add('_h'),5000);}
 
 let ws,pingTimer;
 function connect(){
   if(!room)return;
   ws=new WebSocket(`${WORKER}/overlay/rooms/${room}/ws`);
-  ws.onopen=()=>{_setConn(true);clearInterval(pingTimer);pingTimer=setInterval(()=>{if(ws.readyState===1)ws.send('{"type":"ping"}')},25000);};
+  ws.onopen=()=>{clearInterval(pingTimer);pingTimer=setInterval(()=>{if(ws.readyState===1)ws.send('{"type":"ping"}')},25000);};
   ws.onmessage=e=>{
     try{const d=JSON.parse(e.data);if(d.type==='events')d.events.forEach(handleEvent)}catch{}
   };
-  ws.onclose=()=>{_setConn(false);clearInterval(pingTimer);setTimeout(connect,3000)};
+  ws.onclose=()=>{clearInterval(pingTimer);setTimeout(connect,3000)};
   ws.onerror=()=>ws.close();
 }
 
@@ -61,11 +59,17 @@ function showGift(nick,name,count){
   el.innerHTML=`<div class="gift-icon">🎁</div><div class="gift-info"><div class="gift-nick">${esc(nick)}</div><div class="gift-name">${esc(name)}</div>${count>1?`<div class="gift-count">×${count}</div>`:''}</div>`;
   document.getElementById('gifts').appendChild(el);
   if(timeoutMs>0)setTimeout(()=>{el.classList.add('fade-out');setTimeout(()=>el.remove(),400)},timeoutMs);
+
+  // GSAP — 선물명 텍스트 강조 입장 (카드 CSS popIn 유지)
+  if(window.gsap){
+    const nameEl=el.querySelector('.gift-name');
+    if(nameEl) gsap.from(nameEl,{scale:0.55,opacity:0,duration:0.45,ease:'back.out(2.5)',delay:0.18});
+  }
 }
 
 function esc(s){return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}
+window.addEventListener("message",function(e){try{const m=typeof e.data==="string"?JSON.parse(e.data):e.data;if(m&&m.type){handleEvent(m);}}catch{}});
 connect();
 </script>
-<script>/* tikke-perf-patch */(function(){function applyWC(el){try{if(getComputedStyle(el).animationName!=="none"){el.style.willChange="transform";}}catch(e){}}function scanAll(){document.querySelectorAll("*").forEach(applyWC);}if(document.readyState==="loading"){document.addEventListener("DOMContentLoaded",scanAll);}else{scanAll();}var obs=new MutationObserver(function(ms){ms.forEach(function(m){m.addedNodes.forEach(function(n){if(n.nodeType===1){applyWC(n);if(n.querySelectorAll)n.querySelectorAll("*").forEach(applyWC);}});});});if(document.body)obs.observe(document.body,{childList:true,subtree:true});else document.addEventListener("DOMContentLoaded",function(){obs.observe(document.body,{childList:true,subtree:true});});})();</script>
 </body>
 </html>

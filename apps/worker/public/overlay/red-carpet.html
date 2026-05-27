@@ -5,6 +5,7 @@
 <meta charset="UTF-8">
 <title>Tikke Red Carpet</title>
 <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;900&family=Noto+Sans+KR:wght@700;900&family=Bebas+Neue&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js" crossorigin="anonymous"></script>
 <style>
   *{margin:0;padding:0;box-sizing:border-box}
   html,body{width:100%;height:100%;overflow:hidden;background:transparent;font-family:'Cinzel','Noto Sans KR',serif;color:#fff;-webkit-font-smoothing:antialiased}
@@ -349,6 +350,18 @@ function showNext(){
   requestAnimationFrame(() => {
     scene.classList.add('show');
     spawnSparkles(scene);
+
+    // GSAP — 카드 내 텍스트 순차 입장 (CSS scene-in 0.9s 이후 텍스트 강조)
+    if (window.gsap) {
+      const targets = [
+        scene.querySelector('.tier-badge'),
+        scene.querySelector('.greet'),
+        scene.querySelector('.nick-row'),
+        scene.querySelector('.stats'),
+        scene.querySelector('.tags'),
+      ].filter(Boolean);
+      gsap.from(targets, { opacity: 0, y: 14, duration: 0.45, stagger: 0.1, ease: 'power2.out', delay: 0.38 });
+    }
   });
   setTimeout(() => {
     scene.classList.add('leaving');
@@ -418,6 +431,5 @@ if (P.get('test') === '1') {
   }, 8000);
 }
 </script>
-<script>/* tikke-perf-patch */(function(){function applyWC(el){try{if(getComputedStyle(el).animationName!=="none"){el.style.willChange="transform";}}catch(e){}}function scanAll(){document.querySelectorAll("*").forEach(applyWC);}if(document.readyState==="loading"){document.addEventListener("DOMContentLoaded",scanAll);}else{scanAll();}var obs=new MutationObserver(function(ms){ms.forEach(function(m){m.addedNodes.forEach(function(n){if(n.nodeType===1){applyWC(n);if(n.querySelectorAll)n.querySelectorAll("*").forEach(applyWC);}});});});if(document.body)obs.observe(document.body,{childList:true,subtree:true});else document.addEventListener("DOMContentLoaded",function(){obs.observe(document.body,{childList:true,subtree:true});});})();</script>
 </body>
 </html>

@@ -3,6 +3,8 @@ import { create } from "zustand";
 
 export type SubtitleMode = "static" | "scroll";
 export type SubtitleDir = "left" | "right" | "up" | "down";
+export type SubtitleAnimStyle = "none" | "wave" | "bounce" | "spin" | "flip" | "scaleRotate" | "glitch";
+export type SubtitleAnimSpeed = "slow" | "normal" | "fast";
 
 export interface Subtitle {
   id: string;
@@ -23,6 +25,8 @@ export interface Subtitle {
   strokeWidth: number;
   strokeColor: string;
   shadow: boolean;
+  animStyle: SubtitleAnimStyle;  // 글자별 GSAP 애니메이션 (static 모드에서만)
+  animSpeed: SubtitleAnimSpeed;  // 애니메이션 속도
   createdAt: number;
 }
 
@@ -43,6 +47,8 @@ export const DEFAULT_SUBTITLE: Omit<Subtitle, "id" | "name" | "createdAt"> = {
   strokeWidth: 0,
   strokeColor: "#000000",
   shadow: false,
+  animStyle: "none",
+  animSpeed: "normal",
 };
 
 interface SubtitleStore {

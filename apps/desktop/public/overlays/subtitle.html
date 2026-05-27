@@ -1,9 +1,10 @@
-﻿<!DOCTYPE html>
-<!-- Tikke 텍스트 자막 — 사용자 정의 (롤/고정) + 실시간 update -->
+<!DOCTYPE html>
+<!-- Tikke 텍스트 자막 — 사용자 정의 (롤/고정) + 실시간 update + GSAP 글자별 애니메이션 -->
 <html lang="ko">
 <head>
 <meta charset="UTF-8">
 <title>Tikke Subtitle</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js" crossorigin="anonymous"></script>
 <style>
   * { margin:0; padding:0; box-sizing:border-box }
   html, body {
@@ -70,6 +71,9 @@
   .scroll-v .text-box { margin-bottom:40px; white-space:normal; }
   @keyframes scroll-up   { 0%{transform:translateY(0)} 100%{transform:translateY(-50%)} }
   @keyframes scroll-down { 0%{transform:translateY(-50%)} 100%{transform:translateY(0)} }
+
+  /* GSAP 글자 span — inline-block 필수 */
+  .char { display:inline-block; }
 </style>
 </head>
 <body>
@@ -116,6 +120,8 @@ const currentOpts = {
   strokeW:   num(P.get('strokeW'), 0),
   strokeC:   P.get('strokeC') || '000000',
   shadow:    (P.get('shadow') || '0') === '1',
+  animStyle: P.get('anim') || 'none',
+  animSpeed: P.get('animSpeed') || 'normal',
 };
 const sc = num(P.get('scale'), 1);
 if (sc !== 1) document.documentElement.style.zoom = String(sc);
@@ -123,6 +129,9 @@ if (sc !== 1) document.documentElement.style.zoom = String(sc);
 const stage     = document.getElementById('stage');
 const container = document.getElementById('container');
 const root      = document.documentElement;
+
+// GSAP 정리 함수 목록 보관
+let gsapCleanups = [];
 
 const loadedFonts = new Set();
 function loadFontsIfNeeded(font) {
@@ -141,6 +150,84 @@ function loadFontsIfNeeded(font) {
   link.rel = 'stylesheet';
   link.href = 'https://fonts.googleapis.com/css2?' + families.map(f => 'family=' + f.replace(/ /g,'+')).join('&') + '&display=swap';
   document.head.appendChild(link);
+}
+
+// ───── GSAP 글자별 애니메이션 ─────
+const SPEED_MAP = {
+  slow:   { stagger: 0.12, dur: 0.8 },
+  normal: { stagger: 0.07, dur: 0.5 },
+  fast:   { stagger: 0.04, dur: 0.3 },
+};
+
+function applyGsapAnim(box, animStyle, animSpeed) {
+  if (!window.gsap) return null;
+  if (!animStyle || animStyle === 'none') return null;
+
+  const sp = SPEED_MAP[animSpeed] || SPEED_MAP.normal;
+  const text = box.textContent || '';
+  if (!text.trim()) return null;
+
+  // 글자별 span 분리
+  box.innerHTML = text.split('').map(ch =>
+    `<span class="char">${ch === ' ' ? '&nbsp;' : escapeHtml(ch)}</span>`
+  ).join('');
+  const chars = Array.from(box.querySelectorAll('.char'));
+  if (!chars.length) return null;
+
+  const timelines = [];
+
+  if (animStyle === 'wave') {
+    chars.forEach((ch, i) => {
+      const tl = gsap.to(ch, {
+        y: -14, duration: sp.dur, ease: 'sine.inOut',
+        repeat: -1, yoyo: true, delay: i * sp.stagger,
+      });
+      timelines.push(tl);
+    });
+  } else if (animStyle === 'bounce') {
+    chars.forEach((ch, i) => {
+      const tl = gsap.to(ch, {
+        y: -18, scaleY: 0.85, duration: sp.dur * 0.5, ease: 'power2.out',
+        repeat: -1, yoyo: true, delay: i * sp.stagger,
+      });
+      timelines.push(tl);
+    });
+  } else if (animStyle === 'spin') {
+    chars.forEach((ch, i) => {
+      const tl = gsap.to(ch, {
+        rotationY: 360, duration: sp.dur * 2, ease: 'none',
+        repeat: -1, delay: i * sp.stagger,
+      });
+      timelines.push(tl);
+    });
+  } else if (animStyle === 'flip') {
+    chars.forEach((ch, i) => {
+      const tl = gsap.to(ch, {
+        rotationX: 360, duration: sp.dur * 2, ease: 'none',
+        repeat: -1, delay: i * sp.stagger,
+      });
+      timelines.push(tl);
+    });
+  } else if (animStyle === 'scaleRotate') {
+    chars.forEach((ch, i) => {
+      const tl = gsap.to(ch, {
+        scale: 1.35, rotation: 15, duration: sp.dur, ease: 'sine.inOut',
+        repeat: -1, yoyo: true, delay: i * sp.stagger,
+      });
+      timelines.push(tl);
+    });
+  } else if (animStyle === 'glitch') {
+    chars.forEach((ch, i) => {
+      const tl = gsap.timeline({ repeat: -1, delay: i * sp.stagger * 0.5 });
+      tl.to(ch, { x: 3, skewX: 10, duration: sp.dur * 0.1, ease: 'none' })
+        .to(ch, { x: -3, skewX: -10, duration: sp.dur * 0.1, ease: 'none' })
+        .to(ch, { x: 0, skewX: 0, duration: sp.dur * 0.1, ease: 'none' })
+        .to(ch, { duration: sp.dur * 0.7 }); // pause
+      timelines.push(tl);
+    });
+  }
+
+  return () => { timelines.forEach(t => { if (t && t.kill) t.kill(); }); };
 }
 
 function apply(opts) {
@@ -163,6 +250,10 @@ function apply(opts) {
   root.style.setProperty('--stroke', o.strokeW > 0 ? (o.strokeW + 'px ' + strokeColVal) : '0 transparent');
   root.style.setProperty('--shadow', o.shadow ? '0 2px 4px rgba(0,0,0,0.6), 0 4px 12px rgba(0,0,0,0.4)' : 'none');
 
+  // GSAP 정리 먼저
+  gsapCleanups.forEach(fn => fn && fn());
+  gsapCleanups = [];
+
   // 렌더 — 기존 container 비우고 다시
   container.innerHTML = '';
   if (o.mode === 'scroll') {
@@ -176,6 +267,9 @@ function apply(opts) {
       box.className = 'text-box';
       box.innerHTML = escapeHtml(o.text);
       track.appendChild(box);
+      // GSAP 글자 애니메이션 (스크롤 CSS와 동시 적용)
+      const cleanup = applyGsapAnim(box, o.animStyle, o.animSpeed);
+      if (cleanup) gsapCleanups.push(cleanup);
     }
     wrapper.appendChild(track);
     container.appendChild(wrapper);
@@ -191,6 +285,10 @@ function apply(opts) {
     box.className = 'text-box';
     box.innerHTML = escapeHtml(o.text);
     container.appendChild(box);
+
+    // GSAP 애니메이션 적용 (none이 아닐 때만)
+    const cleanup = applyGsapAnim(box, o.animStyle, o.animSpeed);
+    if (cleanup) gsapCleanups.push(cleanup);
   }
 }
 

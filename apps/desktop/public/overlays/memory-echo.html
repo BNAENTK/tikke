@@ -5,6 +5,7 @@
 <meta charset="UTF-8">
 <title>Tikke Memory Echo</title>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+KR:wght@400;600;700&family=Pretendard:wght@500;700&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js" crossorigin="anonymous"></script>
 <style>
   *{margin:0;padding:0;box-sizing:border-box}
   html,body{width:100%;height:100%;overflow:hidden;background:transparent;font-family:'Pretendard',sans-serif;color:#2a1a0a}
@@ -184,7 +185,21 @@ function showNext(){
   const p = queue.shift();
   const el = buildScene(p);
   stage.appendChild(el);
-  requestAnimationFrame(() => el.classList.add('show'));
+  requestAnimationFrame(() => {
+    el.classList.add('show');
+
+    // GSAP — 폴라로이드 카드 내 텍스트 순차 입장 (CSS slide-in 0.7s 이후)
+    if (window.gsap) {
+      const targets = [
+        el.querySelector('.header span'),
+        el.querySelector('.nick'),
+        el.querySelector('.gap'),
+        el.querySelector('.quote'),
+        el.querySelector('.stats'),
+      ].filter(Boolean);
+      gsap.from(targets, { opacity: 0, y: 8, duration: 0.35, stagger: 0.09, ease: 'power2.out', delay: 0.42 });
+    }
+  });
   setTimeout(() => {
     el.classList.add('leaving');
     setTimeout(() => {

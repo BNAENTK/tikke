@@ -459,7 +459,7 @@ function AdminApp() {
     (async () => {
       let published = null;
       try {
-        const r = await fetch("content.json?v=" + Date.now(), { cache: "no-store" });
+        const r = await fetch("https://cdn.jsdelivr.net/gh/BNAENTK/tikke-website@main/content.json?v=" + Date.now(), { cache: "no-store" });
         if (r.ok) published = await r.json();
       } catch (e) {}
 

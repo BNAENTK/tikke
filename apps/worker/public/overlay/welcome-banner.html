@@ -5,6 +5,7 @@
 <meta charset="UTF-8">
 <title>Tikke Welcome Banner</title>
 <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@600;700;800&family=Noto+Sans+KR:wght@700;900&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js" crossorigin="anonymous"></script>
 <style>
   *{margin:0;padding:0;box-sizing:border-box}
   html,body{width:100%;height:100%;overflow:hidden;background:transparent;font-family:'Space Grotesk','Noto Sans KR',sans-serif;color:#fff}
@@ -97,6 +98,14 @@ function showWelcome(user, fromChat) {
   stack.appendChild(card);
   while (stack.children.length > MAX_STACK) stack.removeChild(stack.firstChild);
 
+  // GSAP — 카드 내 텍스트 입장 (카드 CSS 슬라이드인 유지, 텍스트만 추가 강조)
+  if (window.gsap) {
+    const greetEl = card.querySelector('.greet');
+    const nickEl  = card.querySelector('.nick');
+    if (greetEl) gsap.from(greetEl, { opacity: 0, letterSpacing: '0.35em', duration: 0.45, ease: 'power2.out', delay: 0.2 });
+    if (nickEl)  gsap.from(nickEl,  { opacity: 0, y: 6, duration: 0.4, ease: 'back.out(1.8)', delay: 0.3 });
+  }
+
   setTimeout(() => {
     card.classList.add('leaving');
     setTimeout(() => card.remove(), 500);
@@ -116,6 +125,5 @@ connect();
 window.addEventListener('message',e=>{try{const m=typeof e.data==='string'?JSON.parse(e.data):e.data;if(m?.type)handleEvent(m);}catch{}});
 if(P.get('test')==='1'){let i=0;setInterval(()=>{showWelcome({uniqueId:'tester'+i,nickname:'테스터'+i,profilePictureUrl:''});i++;},2000);}
 </script>
-<script>/* tikke-perf-patch */(function(){function applyWC(el){try{if(getComputedStyle(el).animationName!=="none"){el.style.willChange="transform";}}catch(e){}}function scanAll(){document.querySelectorAll("*").forEach(applyWC);}if(document.readyState==="loading"){document.addEventListener("DOMContentLoaded",scanAll);}else{scanAll();}var obs=new MutationObserver(function(ms){ms.forEach(function(m){m.addedNodes.forEach(function(n){if(n.nodeType===1){applyWC(n);if(n.querySelectorAll)n.querySelectorAll("*").forEach(applyWC);}});});});if(document.body)obs.observe(document.body,{childList:true,subtree:true});else document.addEventListener("DOMContentLoaded",function(){obs.observe(document.body,{childList:true,subtree:true});});})();</script>
 </body>
 </html>

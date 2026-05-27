@@ -90,7 +90,7 @@
           }
         } catch (e) {}
       } else {
-        fetch("content.json?v=" + Date.now(), { cache: "no-store" })
+        fetch("https://cdn.jsdelivr.net/gh/BNAENTK/tikke-website@main/content.json?v=" + Date.now(), { cache: "no-store" })
           .then(function (r) { return r.ok ? r.json() : null; })
           .then(function (data) { if (data) apply(data); })
           .catch(function () {});

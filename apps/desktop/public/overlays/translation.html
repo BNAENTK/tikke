@@ -4,6 +4,7 @@
   <meta charset="UTF-8"/>
   <meta name="viewport" content="width=device-width,initial-scale=1"/>
   <title>Tikke Translation Overlay</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js" crossorigin="anonymous"></script>
   <style>
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
     html, body { background: transparent !important; overflow: hidden; width: 100vw; height: 100vh; }
@@ -191,6 +192,11 @@ const _sc=parseFloat(new URLSearchParams(location.search).get('scale')||'1');if(
       applyAlign();
       while (stack.children.length > MAX_CARDS) removeCard(stack.firstChild);
       setTimeout(() => removeCard(card), timeout);
+
+      // GSAP — 번역 줄별 순차 입장 (카드 CSS slideUp 유지)
+      if (window.gsap && card.children.length > 0) {
+        gsap.from(Array.from(card.children), { opacity: 0, y: 8, duration: 0.3, stagger: 0.07, ease: 'power2.out', delay: 0.12 });
+      }
     }
 
     function handleEvent(ev) {

@@ -37,6 +37,8 @@ function buildQuery(s: Subtitle): string {
     p.set("strokeC", s.strokeColor.replace(/^#/, ""));
   }
   if (s.shadow) p.set("shadow", "1");
+  if (s.animStyle && s.animStyle !== "none") p.set("anim", s.animStyle);
+  if (s.animSpeed && s.animSpeed !== "normal") p.set("animSpeed", s.animSpeed);
   return p.toString();
 }
 
@@ -142,6 +144,7 @@ function SubtitleCard({ sub, url, copied, onChange, onCopy, onRemove }: {
       color: sub.color.replace(/^#/,''), bg: sub.bg ? sub.bg.replace(/^#/,'') : '',
       bgOpacity: sub.bgOpacity, padding: sub.padding, align: sub.align,
       strokeW: sub.strokeWidth, strokeC: sub.strokeColor.replace(/^#/,''), shadow: sub.shadow,
+      animStyle: sub.animStyle, animSpeed: sub.animSpeed,
     };
     const msg = { type: "subtitle_update", payload };
     try { iframeRef.current?.contentWindow?.postMessage(msg, "*"); } catch {}
@@ -255,6 +258,34 @@ function SubtitleCard({ sub, url, copied, onChange, onCopy, onRemove }: {
             <option value="right">오른쪽</option>
           </select>
         </div>
+      </div>
+
+      {/* 글자 애니메이션 */}
+      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, marginBottom: 10 }}>
+        <div>
+          <div style={label}>글자 애니메이션</div>
+          <select value={sub.animStyle} onChange={(e) => onChange({ animStyle: e.target.value as Subtitle["animStyle"] })}
+            style={{ ...input, width: "100%" }}>
+            <option value="none">없음</option>
+            <option value="wave">🌊 웨이브</option>
+            <option value="bounce">💫 바운스</option>
+            <option value="spin">🔄 스핀</option>
+            <option value="flip">🃏 플립</option>
+            <option value="scaleRotate">✨ 스케일 회전</option>
+            <option value="glitch">⚡ 글리치</option>
+          </select>
+        </div>
+        {sub.animStyle !== "none" && (
+          <div>
+            <div style={label}>애니메이션 속도</div>
+            <select value={sub.animSpeed} onChange={(e) => onChange({ animSpeed: e.target.value as Subtitle["animSpeed"] })}
+              style={{ ...input, width: "100%" }}>
+              <option value="slow">느리게</option>
+              <option value="normal">보통</option>
+              <option value="fast">빠르게</option>
+            </select>
+          </div>
+        )}
       </div>
 
       {/* 색상 + 배경 + 외곽선 + 그림자 */}
