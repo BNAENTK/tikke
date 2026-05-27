@@ -1,6 +1,6 @@
 {
   "name": "@tikke/desktop",
-  "version": "1.8.10",
+  "version": "1.8.11",
   "private": true,
   "main": "./out/main/index.js",
   "scripts": {
@@ -84,7 +84,12 @@
     },
     "mac": {
       "target": [
-        { "target": "dmg", "arch": ["x64"] }
+        {
+          "target": "dmg",
+          "arch": [
+            "x64"
+          ]
+        }
       ],
       "icon": "build/icon.png",
       "category": "public.app-category.utilities",
@@ -93,8 +98,17 @@
     "dmg": {
       "title": "Tikke ${version}",
       "contents": [
-        { "x": 410, "y": 150, "type": "link", "path": "/Applications" },
-        { "x": 130, "y": 150, "type": "file" }
+        {
+          "x": 410,
+          "y": 150,
+          "type": "link",
+          "path": "/Applications"
+        },
+        {
+          "x": 130,
+          "y": 150,
+          "type": "file"
+        }
       ]
     },
     "nsis": {
