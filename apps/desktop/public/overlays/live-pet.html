@@ -88,6 +88,22 @@
   .stage-name{font-size:18px;font-weight:900;background:linear-gradient(135deg,#FFD700,#FF0050,#A78BFA);background-size:200% 200%;-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;animation:shimmer 4s linear infinite}
   @keyframes shimmer{0%{background-position:0% 50%}100%{background-position:200% 50%}}
   .stats{display:flex;gap:10px;justify-content:center;margin-top:4px;font-size:11px;color:rgba(255,255,255,0.7)}
+  /* ── 진화 게이지 ── */
+  .gauge-wrap{margin-top:7px;display:flex;flex-direction:column;gap:3px;width:100%}
+  .gauge-row{display:flex;align-items:center;gap:5px}
+  .gauge-icon{font-size:9px;width:12px;text-align:center;flex-shrink:0}
+  .gauge-track{flex:1;height:5px;background:rgba(255,255,255,0.1);border-radius:3px;overflow:hidden}
+  .gauge-fill{height:100%;border-radius:3px;transition:width .6s ease;min-width:2px}
+  .gauge-dia{background:linear-gradient(90deg,#00F2EA,#FFD700)}
+  .gauge-time{background:linear-gradient(90deg,#A78BFA,#FF0050)}
+  .gauge-fill.done{background:linear-gradient(90deg,#4ade80,#22c55e)}
+  .gauge-pct{font-size:9px;color:rgba(255,255,255,0.45);width:26px;text-align:right;flex-shrink:0}
+  .stage-dots{display:flex;justify-content:center;gap:7px;margin-top:6px}
+  .s-dot{width:7px;height:7px;border-radius:50%;background:rgba(255,255,255,0.15);transition:all .4s ease;position:relative}
+  .s-dot.done{background:rgba(255,215,0,.45)}
+  .s-dot.active{background:#FFD700;box-shadow:0 0 8px #FFD700,0 0 16px #FFD70088;transform:scale(1.25)}
+  .s-dot .dot-tip{position:absolute;bottom:11px;left:50%;transform:translateX(-50%);font-size:8px;white-space:nowrap;color:rgba(255,255,255,0.7);opacity:0;pointer-events:none;transition:opacity .2s}
+  .gauge-complete{margin-top:6px;font-size:10px;font-weight:700;letter-spacing:0.1em;color:#FFD700;text-shadow:0 0 10px #FFD70088;text-align:center}
 
   .sparkle{position:absolute;width:8px;height:8px;background:radial-gradient(circle,#fff 0%,#FFD700 50%,transparent 100%);border-radius:50%;pointer-events:none;animation:sparkle-fly 1.8s ease-out forwards;z-index:8}
   @keyframes sparkle-fly{0%{transform:translate(0,0) scale(0);opacity:1}50%{opacity:1}100%{transform:translate(var(--dx),var(--dy)) scale(1.5);opacity:0}}
@@ -107,6 +123,19 @@
       <div class="stage-label">단계</div>
       <div class="stage-name" id="stageName">알</div>
       <div class="stats" id="stats"></div>
+      <div class="gauge-wrap" id="gaugeWrap">
+        <div class="gauge-row">
+          <span class="gauge-icon">💎</span>
+          <div class="gauge-track"><div class="gauge-fill gauge-dia" id="gaugeDia" style="width:0%"></div></div>
+          <span class="gauge-pct" id="gaugeDiaPct">0%</span>
+        </div>
+        <div class="gauge-row">
+          <span class="gauge-icon">⏱</span>
+          <div class="gauge-track"><div class="gauge-fill gauge-time" id="gaugeTime" style="width:0%"></div></div>
+          <span class="gauge-pct" id="gaugeTimePct">0%</span>
+        </div>
+        <div class="stage-dots" id="stageDots"></div>
+      </div>
     </div>
   </div>
 </div>
@@ -119,6 +148,7 @@ const WORKER='https://api.tikke.kr';
 const sc=parseFloat(P.get('scale')||'1'); if(sc!==1) document.documentElement.style.zoom=String(sc);
 
 const SHOW_STATS = P.get('showStats') !== '0';
+const SHOW_GAUGE = P.get('showGauge') !== '0';
 
 const STAGES = [
   { id:0, name:'알',        minMinutes:0,   minDiamond:0 },
@@ -466,6 +496,42 @@ function update(){
     const rem=next?`다음: ${next.name} (${Math.max(0,next.minMinutes-minutes)}분 · ${Math.max(0,next.minDiamond-totalDiamond)}💎)`:'진화 완료!';
     document.getElementById('stats').innerHTML=`<span>${minutes}분</span><span>💎 ${totalDiamond}</span><span>${rem}</span>`;
   }else document.getElementById('stats').innerHTML='';
+  updateGauge(minutes);
+}
+
+function updateGauge(minutes){
+  const wrap=document.getElementById('gaugeWrap');
+  if(!wrap)return;
+  if(!SHOW_GAUGE){wrap.style.display='none';return;}
+  wrap.style.display='';
+  const next=STAGES[currentStage+1];
+  const diaFill=document.getElementById('gaugeDia');
+  const timeFill=document.getElementById('gaugeTime');
+  const diaPct=document.getElementById('gaugeDiaPct');
+  const timePct=document.getElementById('gaugeTimePct');
+  if(!next){
+    // 신화 달성 — 게이지 만땅 + 완성 표시
+    if(diaFill){diaFill.style.width='100%';diaFill.className='gauge-fill done';}
+    if(timeFill){timeFill.style.width='100%';timeFill.className='gauge-fill done';}
+    if(diaPct)diaPct.textContent='MAX';
+    if(timePct)timePct.textContent='MAX';
+  }else{
+    const dp=Math.min(100,next.minDiamond>0?Math.round(totalDiamond/next.minDiamond*100):100);
+    const tp=Math.min(100,next.minMinutes>0?Math.round(minutes/next.minMinutes*100):100);
+    if(diaFill){diaFill.style.width=dp+'%';diaFill.className=dp>=100?'gauge-fill done':'gauge-fill gauge-dia';}
+    if(timeFill){timeFill.style.width=tp+'%';timeFill.className=tp>=100?'gauge-fill done':'gauge-fill gauge-time';}
+    if(diaPct)diaPct.textContent=dp+'%';
+    if(timePct)timePct.textContent=tp+'%';
+  }
+  // 단계 점
+  const dots=document.getElementById('stageDots');
+  if(dots){
+    const EMOJIS=['🥚','🐣','🐥','🦋','✨'];
+    dots.innerHTML=STAGES.map((s,i)=>{
+      const cls=i<currentStage?'s-dot done':i===currentStage?'s-dot active':'s-dot';
+      return`<div class="${cls}" title="${s.name}"><span class="dot-tip">${EMOJIS[i]}</span></div>`;
+    }).join('');
+  }
 }
 
 renderPet(0);update();setInterval(update,5000);
