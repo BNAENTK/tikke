@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<!-- Tikke 최고 후원자 Type G — 럭셔리 골드형 오버레이 (N82) -->
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<title>Tikke Top Donor G</title>
+<link href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Jua&family=Do+Hyeon&family=Gugi&family=Gowun+Dodum&family=Pretendard:wght@600;800;900&display=swap" rel="stylesheet">
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{width:100%;height:100%;background:transparent;overflow:hidden;font-family:var(--td-font,'Pretendard',sans-serif)}
+.stage{position:fixed;inset:0;display:flex;align-items:center;justify-content:center}
+
+/* ── 카드 ── */
+.card{
+  position:relative;
+  width:var(--td-card-w,500px);
+  height:var(--td-card-h,162px);
+  border-radius:16px;overflow:hidden;
+  display:flex;align-items:center;
+}
+.card.show{animation:g-entry .65s cubic-bezier(.22,1.3,.36,1) both}
+@keyframes g-entry{from{transform:scale(.86) translateY(-14px);opacity:0}to{transform:scale(1) translateY(0);opacity:1}}
+
+/* ── 배경 ── */
+.bg{position:absolute;inset:0;background:var(--td-bg,#080601);z-index:0;border-radius:16px}
+
+/* ── 벨벳 텍스처 ── */
+.velvet{
+  position:absolute;inset:0;z-index:1;border-radius:16px;
+  background:
+    radial-gradient(ellipse 120% 80% at 50% 0%,rgba(180,140,0,.07) 0%,transparent 60%),
+    radial-gradient(ellipse 80% 60% at 100% 50%,rgba(140,100,0,.06) 0%,transparent 60%),
+    radial-gradient(ellipse 80% 60% at 0% 50%,rgba(160,120,0,.06) 0%,transparent 60%);
+  animation:velvet-shift 10s ease infinite;
+}
+@keyframes velvet-shift{0%{background-position:0% 0%}50%{background-position:100% 100%}100%{background-position:0% 0%}}
+
+/* ── 골드 테두리 ── */
+.gold-border{
+  position:absolute;inset:0;z-index:2;border-radius:16px;padding:1.5px;
+  background:linear-gradient(135deg,#B8860B,#FFD700,#F5DEB3,#DAA520,#FFD700,#B8860B);
+  background-size:300% 300%;
+  -webkit-mask:linear-gradient(#fff 0 0) content-box,linear-gradient(#fff 0 0);
+  -webkit-mask-composite:xor;mask-composite:exclude;
+  animation:gold-shimmer 4s ease infinite;
+  opacity:var(--td-border-opacity,.95);pointer-events:none;
+}
+@keyframes gold-shimmer{0%{background-position:0% 50%}50%{background-position:100% 50%}100%{background-position:0% 50%}}
+.gold-border.hidden{display:none}
+
+/* ── 코너 장식 ── */
+.corner-deco{position:absolute;z-index:6;width:18px;height:18px;opacity:.7}
+.corner-deco.tl{top:8px;left:8px;border-top:2px solid #FFD700;border-left:2px solid #FFD700}
+.corner-deco.tr{top:8px;right:8px;border-top:2px solid #FFD700;border-right:2px solid #FFD700}
+.corner-deco.bl{bottom:8px;left:8px;border-bottom:2px solid #FFD700;border-left:2px solid #FFD700}
+.corner-deco.br{bottom:8px;right:8px;border-bottom:2px solid #FFD700;border-right:2px solid #FFD700}
+
+/* ── 골드 광선 ── */
+.gold-ray{
+  position:absolute;top:0;left:-60%;width:40%;height:100%;z-index:3;
+  background:linear-gradient(105deg,transparent 30%,rgba(255,215,0,.07) 50%,rgba(255,215,0,.12) 55%,rgba(255,215,0,.07) 60%,transparent 70%);
+  animation:ray-sweep 5s ease-in-out infinite;pointer-events:none;
+}
+@keyframes ray-sweep{0%,100%{left:-60%}50%{left:110%}}
+
+/* ── 선물 구역 ── */
+.gift-zone{
+  position:relative;z-index:4;flex-shrink:0;
+  width:calc(var(--td-gift-size,92px) + 28px);
+  height:calc(var(--td-gift-size,92px) + 28px);
+  margin-left:22px;
+  display:flex;align-items:center;justify-content:center;
+  opacity:var(--td-gift-opacity,1);
+  transform:translateX(var(--td-gift-x,0px)) translateY(var(--td-gift-y,0px));
+}
+.gift-ring{
+  position:absolute;inset:0;border-radius:50%;
+  background:conic-gradient(from 0deg,#B8860B,#FFD700,#F5DEB3,#DAA520,#B8860B);
+  animation:gift-spin 5s linear infinite;opacity:.8;
+}
+@keyframes gift-spin{to{transform:rotate(360deg)}}
+.gift-inner{
+  position:relative;z-index:1;
+  width:var(--td-gift-size,92px);height:var(--td-gift-size,92px);
+  display:flex;align-items:center;justify-content:center;
+  background:rgba(10,8,0,.6);border-radius:50%;
+}
+.gift-img{width:var(--td-gift-size,92px);height:var(--td-gift-size,92px);object-fit:contain;border-radius:50%;filter:drop-shadow(0 0 10px rgba(255,215,0,.8))}
+.gift-ph{font-size:calc(var(--td-gift-size,92px)*.6);line-height:1;filter:drop-shadow(0 0 10px rgba(255,215,0,.8))}
+
+/* ── 가운데 구분선 (세로) ── */
+.vline{position:absolute;z-index:4;left:calc(22px + (92px + 28px) + 20px);top:18%;bottom:18%;width:1px;background:linear-gradient(180deg,transparent,rgba(255,215,0,.4),rgba(255,215,0,.4),transparent)}
+
+/* ── 텍스트 구역 ── */
+.text-zone{position:relative;z-index:4;flex:1;min-width:0;display:flex;flex-direction:column;justify-content:center;padding:0 16px 0 22px;gap:5px}
+.td-title{
+  font-size:var(--td-title-size,10px);
+  color:var(--td-title-color,#DAA520);
+  font-weight:700;letter-spacing:.28em;text-transform:uppercase;
+  text-shadow:var(--td-title-glow,0 0 6px rgba(218,165,32,.8),0 0 14px rgba(218,165,32,.4));
+  -webkit-text-stroke:var(--td-title-stroke-width,0px) var(--td-title-stroke-color,transparent);
+  white-space:nowrap;
+  transform:translateX(var(--td-title-x,0px)) translateY(var(--td-title-y,0px));
+}
+.td-username{
+  font-size:var(--td-username-size,30px);
+  font-weight:900;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;
+  background:linear-gradient(135deg,#B8860B 0%,#FFD700 30%,#F5DEB3 55%,#FFD700 75%,#DAA520 100%);
+  background-size:200% 200%;
+  -webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;
+  animation:gold-text-shift 4s ease infinite;
+  filter:drop-shadow(0 1px 3px rgba(0,0,0,.8));
+  transform:translateX(var(--td-username-x,0px)) translateY(var(--td-username-y,0px));
+}
+@keyframes gold-text-shift{0%{background-position:0% 50%}50%{background-position:100% 50%}100%{background-position:0% 50%}}
+
+/* ── 코인 구역 ── */
+.counter-zone{
+  position:relative;z-index:4;flex-shrink:0;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  padding:0 24px 0 0;gap:1px;
+}
+.counter-zone.hidden{display:none}
+.counter-icon{font-size:18px;line-height:1;filter:drop-shadow(0 0 8px rgba(255,215,0,.8))}
+.counter-val{
+  font-size:var(--td-counter-size,28px);
+  font-weight:900;letter-spacing:.04em;white-space:nowrap;
+  background:linear-gradient(135deg,#FFD700,#F5DEB3,#DAA520);
+  -webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;
+  filter:drop-shadow(0 0 8px rgba(255,215,0,.6));
+  -webkit-text-stroke:var(--td-counter-stroke-width,0px) var(--td-counter-stroke-color,transparent);
+  transform:translateX(var(--td-counter-x,0px)) translateY(var(--td-counter-y,0px));
+}
+.counter-label{font-size:9px;color:rgba(218,165,32,.45);letter-spacing:.14em;text-transform:uppercase}
+
+/* ── 플래시 ── */
+.flash-el{position:absolute;inset:0;z-index:20;border-radius:16px;pointer-events:none;opacity:0}
+.flash-el.do-flash{animation:do-flash .45s ease forwards}
+@keyframes do-flash{0%{opacity:0}15%{opacity:.35;background:#FFD700}100%{opacity:0}}
+
+/* ── 모션 ── */
+.card.anim-bounce{animation:g-entry .65s cubic-bezier(.22,1.3,.36,1) both,g-bounce 1.8s ease-in-out .6s infinite}
+@keyframes g-bounce{0%,100%{transform:translateY(0)}50%{transform:translateY(-9px)}}
+.card.anim-pulse{animation:g-entry .65s cubic-bezier(.22,1.3,.36,1) both,g-pulse 2s ease-in-out .6s infinite}
+@keyframes g-pulse{0%,100%{transform:scale(1)}50%{transform:scale(1.03)}}
+.card.anim-shake{animation:g-entry .65s cubic-bezier(.22,1.3,.36,1) both,g-shake .7s ease-in-out .6s infinite}
+@keyframes g-shake{0%,100%{transform:translateX(0)}25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
+.card.anim-glitch{animation:g-entry .65s cubic-bezier(.22,1.3,.36,1) both,g-glitch .9s step-end .6s infinite}
+@keyframes g-glitch{0%,95%,100%{transform:skewX(0)}97%{transform:skewX(-4deg) translateX(5px)}99%{transform:skewX(2deg) translateX(-3px)}}
+.card.anim-zoom{animation:g-entry .65s cubic-bezier(.22,1.3,.36,1) both,g-zoom 2.2s ease-in-out .6s infinite}
+@keyframes g-zoom{0%,100%{transform:scale(1)}50%{transform:scale(1.04)}}
+.card.anim-flip3d{animation:g-entry .65s cubic-bezier(.22,1.3,.36,1) both,g-flip3d 3.5s ease-in-out .6s infinite}
+@keyframes g-flip3d{0%,100%{transform:perspective(700px) rotateY(0deg)}50%{transform:perspective(700px) rotateY(8deg)}}
+.card.anim-spin{animation:g-entry .65s cubic-bezier(.22,1.3,.36,1) both,g-spin 9s linear .6s infinite}
+@keyframes g-spin{to{transform:rotateY(360deg)}}
+</style>
+</head>
+<body>
+<script>/* tikke-reload-patch */(function(){var _W=window.WebSocket;window.WebSocket=function(u){var ws=new _W(u);ws.addEventListener('message',function(e){try{var d=JSON.parse(e.data);var evts=d.type==='events'?d.events:[d];for(var i=0;i<evts.length;i++)if(evts[i]&&evts[i].type==='reload'){location.reload();return;}}catch(x){}});return ws;};window.WebSocket.prototype=_W.prototype;window.WebSocket.CONNECTING=0;window.WebSocket.OPEN=1;window.WebSocket.CLOSING=2;window.WebSocket.CLOSED=3;window.addEventListener('message',function(e){try{var m=typeof e.data==='string'?JSON.parse(e.data):e.data;if(m&&m.type==='reload')location.reload();}catch(x){}});})();</script>
+
+<div class="stage">
+  <div class="card show" id="card">
+    <div class="bg"></div>
+    <div class="velvet"></div>
+    <div class="gold-border" id="goldBorder"></div>
+    <div class="gold-ray"></div>
+    <div class="corner-deco tl"></div>
+    <div class="corner-deco tr"></div>
+    <div class="corner-deco bl"></div>
+    <div class="corner-deco br"></div>
+
+    <div class="gift-zone" id="giftZone">
+      <div class="gift-ring"></div>
+      <div class="gift-inner">
+        <div class="gift-ph" id="giftPh">👑</div>
+        <img class="gift-img" id="giftImg" style="display:none" alt="">
+      </div>
+    </div>
+    <div class="vline"></div>
+    <div class="text-zone">
+      <div class="td-title" id="tdTitle">최고 후원자</div>
+      <div class="td-username" id="tdUsername">—</div>
+    </div>
+    <div class="counter-zone" id="counterZone">
+      <div class="counter-icon" id="counterIcon">💰</div>
+      <div class="counter-val" id="counterVal">0</div>
+      <div class="counter-label">TOTAL</div>
+    </div>
+    <div class="flash-el" id="flashEl"></div>
+  </div>
+</div>
+
+<script>
+'use strict';
+const P=new URLSearchParams(location.search);
+const room=P.get('room')||'';
+const WORKER='https://api.tikke.kr';
+const sc=parseFloat(P.get('scale')||'1');if(sc!==1)document.documentElement.style.zoom=String(sc);
+const isLocal=location.hostname==='localhost'||location.hostname==='127.0.0.1';
+
+let currentCoins=0,targetCoins=0,rafCounter=null;
+function tickCounter(){
+  if(currentCoins===targetCoins)return;
+  const diff=targetCoins-currentCoins;
+  const step=Math.max(1,Math.floor(Math.abs(diff)*0.12));
+  currentCoins+=diff>0?step:-step;
+  if(Math.abs(targetCoins-currentCoins)<=step)currentCoins=targetCoins;
+  document.getElementById('counterVal').textContent=currentCoins.toLocaleString('ko-KR');
+  if(currentCoins!==targetCoins)rafCounter=requestAnimationFrame(tickCounter);
+}
+function setCoins(val){targetCoins=val;if(rafCounter)cancelAnimationFrame(rafCounter);tickCounter();}
+function setVar(k,v,unit=''){document.documentElement.style.setProperty(k,v!=null?String(v)+unit:'');}
+
+function applySettings(s){
+  if(!s)return;
+  if(s.fontFamily)setVar('--td-font',s.fontFamily);
+  if(s.bgColor)setVar('--td-bg',s.bgColor);
+  const gb=document.getElementById('goldBorder');
+  if(gb)gb.classList.toggle('hidden',!s.enableBorder);
+  setVar('--td-border-opacity',s.enableBorder?'.95':'0');
+  document.getElementById('tdTitle').textContent=s.titleText||'최고 후원자';
+  setVar('--td-title-color',s.titleColor||'#DAA520');
+  setVar('--td-title-size',s.titleSize,'px');
+  setVar('--td-title-glow',s.titleGlow?`0 0 6px rgba(218,165,32,.8),0 0 14px rgba(218,165,32,.4)`:'none');
+  setVar('--td-title-stroke-color',s.titleStrokeColor||'transparent');setVar('--td-title-stroke-width',s.titleStrokeWidth||0,'px');
+  setVar('--td-title-x',s.titleXOffset||0,'px');setVar('--td-title-y',s.titleYOffset||0,'px');
+  setVar('--td-username-color',s.usernameColor||'#FFD700');
+  setVar('--td-username-size',s.usernameSize,'px');
+  setVar('--td-username-stroke-color',s.usernameStrokeColor||'transparent');setVar('--td-username-stroke-width',s.usernameStrokeWidth||0,'px');
+  setVar('--td-username-x',s.usernameXOffset||0,'px');setVar('--td-username-y',s.usernameYOffset||0,'px');
+  const cz=document.getElementById('counterZone');
+  if(cz)cz.classList.toggle('hidden',!s.showGiftValue);
+  setVar('--td-counter-color',s.counterColor||'#FFD700');setVar('--td-counter-size',s.counterSize,'px');
+  setVar('--td-counter-stroke-color',s.counterStrokeColor||'transparent');setVar('--td-counter-stroke-width',s.counterStrokeWidth||0,'px');
+  setVar('--td-counter-x',s.counterXOffset||0,'px');setVar('--td-counter-y',s.counterYOffset||0,'px');
+  document.getElementById('counterIcon').textContent=s.coinsAlias||'💰';
+  const gz=document.getElementById('giftZone');
+  if(gz)gz.style.display=s.giftEnabled===false?'none':'';
+  setVar('--td-gift-size',s.giftSize||92,'px');
+  setVar('--td-gift-opacity',(s.giftOpacity??100)/100);
+  setVar('--td-gift-x',s.giftXOffset||0,'px');setVar('--td-gift-y',s.giftYOffset||0,'px');
+  const card=document.getElementById('card');
+  ['anim-bounce','anim-pulse','anim-zoom','anim-shake','anim-glitch','anim-flip3d','anim-spin'].forEach(c=>card.classList.remove(c));
+  if(s.motionAnimation&&s.motionAnimation!=='none')card.classList.add('anim-'+s.motionAnimation);
+}
+
+function updateDisplay(data){
+  if(!data)return;
+  const nick=data.nickname||data.uniqueId||'';
+  if(nick)document.getElementById('tdUsername').textContent=nick;
+  setCoins(Number(data.totalCoins??data.maxSingleCoins??0));
+  setGiftImage(data.maxGiftPictureUrl||data.lastGiftPictureUrl||data.giftImageUrl||'');
+  if(nick){const fl=document.getElementById('flashEl');fl.classList.remove('do-flash');void fl.offsetWidth;fl.classList.add('do-flash');}
+}
+function setGiftImage(url){
+  const img=document.getElementById('giftImg'),ph=document.getElementById('giftPh');
+  if(url){img.src=url;img.style.display='';if(ph)ph.style.display='none';}
+  else{img.style.display='none';if(ph)ph.style.display='';}
+}
+function handleEvent(ev){
+  if(!ev||typeof ev!=='object')return;
+  const t=ev.type;
+  if(t==='top-donor-g'||t==='tikke:top-donor-g'){
+    if(ev.action==='settings'){applySettings(ev.data);return;}
+    if(ev.action==='update'){updateDisplay(ev.data);return;}
+    if(ev.action==='preview-gift'){setGiftImage((ev.data?.url)||'');return;}
+    if(ev.action==='reset'){document.getElementById('tdUsername').textContent='—';setCoins(0);setGiftImage('');return;}
+  }
+}
+function connect(){
+  let ws;
+  try{ws=isLocal?new WebSocket(`ws://${location.hostname}:18182`):new WebSocket(`${WORKER.replace(/^http/,'ws')}/overlay/rooms/${room}/ws`)}
+  catch{setTimeout(connect,3000);return}
+  let ping=null;
+  if(!isLocal)ping=setInterval(()=>{if(ws.readyState===1)ws.send(JSON.stringify({type:'ping'}))},25000);
+  ws.onmessage=e=>{try{const d=JSON.parse(e.data);(d.type==='events'?d.events:[d]).forEach(handleEvent)}catch{}};
+  ws.onclose=()=>{if(ping)clearInterval(ping);setTimeout(connect,3000)};
+  ws.onerror=()=>ws.close();
+}
+connect();
+window.addEventListener('message',e=>{try{const m=typeof e.data==='string'?JSON.parse(e.data):e.data;if(m?.type)handleEvent(m)}catch{}});
+if(P.get('test')==='1')setTimeout(()=>updateDisplay({nickname:'테스트유저',totalCoins:9999,maxGiftPictureUrl:''}),500);
+</script>
+</body>
+</html>

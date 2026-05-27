@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<!-- Tikke 최고 후원자 Type E — 네온 사인형 오버레이 (N80) -->
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<title>Tikke Top Donor E</title>
+<link href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Jua&family=Do+Hyeon&family=Gugi&family=Gowun+Dodum&family=Pretendard:wght@600;800;900&display=swap" rel="stylesheet">
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{width:100%;height:100%;background:transparent;overflow:hidden;font-family:var(--td-font,'Pretendard',sans-serif)}
+.stage{position:fixed;inset:0;display:flex;align-items:center;justify-content:center}
+
+/* ── 카드 ── */
+.card{
+  position:relative;
+  width:var(--td-card-w,480px);
+  height:var(--td-card-h,158px);
+  border-radius:14px;overflow:hidden;
+  display:flex;align-items:center;
+}
+.card.show{animation:e-entry .55s cubic-bezier(.22,1.3,.36,1) both}
+@keyframes e-entry{from{transform:scale(.88) translateX(-16px);opacity:0}to{transform:scale(1) translateX(0);opacity:1}}
+
+/* ── 배경 ── */
+.bg{position:absolute;inset:0;background:var(--td-bg,#080010);z-index:0;border-radius:14px}
+.grid{
+  position:absolute;inset:0;z-index:1;pointer-events:none;border-radius:14px;
+  background-image:linear-gradient(rgba(0,242,234,.04) 1px,transparent 1px),linear-gradient(90deg,rgba(0,242,234,.04) 1px,transparent 1px);
+  background-size:28px 28px;
+}
+
+/* ── 네온 외곽 글로우 ── */
+.neon-border{
+  position:absolute;inset:0;z-index:2;border-radius:14px;pointer-events:none;
+  box-shadow:inset 0 0 0 2px var(--td-border-color,#FF0050),
+             inset 0 0 12px var(--td-border-color,#FF0050),
+             0 0 20px var(--td-border-color,#FF0050),
+             0 0 40px rgba(255,0,80,.3);
+  animation:neon-border-pulse 2s ease-in-out infinite;
+}
+@keyframes neon-border-pulse{0%,100%{opacity:1}50%{opacity:.75}}
+.neon-border.hidden{display:none}
+
+/* ── 선물 구역 ── */
+.gift-zone{
+  position:relative;z-index:3;flex-shrink:0;
+  width:calc(var(--td-gift-size,90px) + 28px);
+  height:calc(var(--td-gift-size,90px) + 28px);
+  margin-left:22px;
+  display:flex;align-items:center;justify-content:center;
+  opacity:var(--td-gift-opacity,1);
+  transform:translateX(var(--td-gift-x,0px)) translateY(var(--td-gift-y,0px));
+}
+.gift-outer{
+  position:absolute;inset:0;border-radius:50%;
+  box-shadow:0 0 0 2px var(--td-border-color,#FF0050),0 0 16px var(--td-border-color,#FF0050),0 0 32px rgba(255,0,80,.4);
+  animation:gift-neon-pulse 1.6s ease-in-out infinite;
+}
+@keyframes gift-neon-pulse{0%,100%{opacity:1}50%{opacity:.6}}
+.gift-inner{
+  position:relative;z-index:1;
+  width:var(--td-gift-size,90px);height:var(--td-gift-size,90px);
+  display:flex;align-items:center;justify-content:center;
+  background:rgba(255,255,255,.03);border-radius:50%;
+}
+.gift-img{width:var(--td-gift-size,90px);height:var(--td-gift-size,90px);object-fit:contain;border-radius:50%;filter:drop-shadow(0 0 10px var(--td-border-color,#FF0050))}
+.gift-ph{font-size:calc(var(--td-gift-size,90px)*.6);line-height:1;filter:drop-shadow(0 0 10px var(--td-border-color,#FF0050))}
+
+/* ── 텍스트 구역 ── */
+.text-zone{position:relative;z-index:3;flex:1;min-width:0;display:flex;flex-direction:column;justify-content:center;padding:0 16px 0 20px;gap:5px}
+.td-title{
+  font-size:var(--td-title-size,11px);
+  color:var(--td-title-color,#FF0050);
+  font-weight:700;letter-spacing:.22em;text-transform:uppercase;
+  text-shadow:var(--td-title-glow,0 0 6px #FF0050,0 0 16px #FF0050,0 0 30px #FF0050);
+  -webkit-text-stroke:var(--td-title-stroke-width,0px) var(--td-title-stroke-color,transparent);
+  white-space:nowrap;
+  transform:translateX(var(--td-title-x,0px)) translateY(var(--td-title-y,0px));
+}
+.td-username{
+  font-size:var(--td-username-size,32px);
+  color:var(--td-username-color,#00F2EA);
+  font-weight:900;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;
+  text-shadow:var(--td-username-glow,0 0 4px #fff,0 0 12px #00F2EA,0 0 24px #00F2EA,0 0 50px #00F2EA);
+  -webkit-text-stroke:var(--td-username-stroke-width,0px) var(--td-username-stroke-color,transparent);
+  transform:translateX(var(--td-username-x,0px)) translateY(var(--td-username-y,0px));
+  animation:neon-flicker 5s infinite;
+}
+@keyframes neon-flicker{
+  0%,18%,20%,22%,60%,62%,100%{opacity:1}
+  19%,21%{opacity:.7}
+  61%{opacity:.85}
+}
+
+/* ── 코인 구역 ── */
+.counter-zone{
+  position:relative;z-index:3;flex-shrink:0;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  padding:0 22px 0 0;gap:1px;
+}
+.counter-zone.hidden{display:none}
+.counter-icon{font-size:18px;line-height:1;filter:drop-shadow(0 0 8px var(--td-counter-color,#FFD700))}
+.counter-val{
+  font-size:var(--td-counter-size,30px);
+  color:var(--td-counter-color,#FFD700);
+  font-weight:900;letter-spacing:.04em;white-space:nowrap;
+  text-shadow:0 0 4px #fff,0 0 14px var(--td-counter-color,#FFD700),0 0 28px var(--td-counter-color,#FFD700);
+  -webkit-text-stroke:var(--td-counter-stroke-width,0px) var(--td-counter-stroke-color,transparent);
+  transform:translateX(var(--td-counter-x,0px)) translateY(var(--td-counter-y,0px));
+}
+.counter-label{font-size:9px;color:rgba(255,255,255,.3);letter-spacing:.14em;text-transform:uppercase}
+
+/* ── 플래시 ── */
+.flash-el{position:absolute;inset:0;z-index:20;border-radius:14px;pointer-events:none;opacity:0}
+.flash-el.do-flash{animation:do-flash .4s ease forwards}
+@keyframes do-flash{0%{opacity:0}15%{opacity:.5;background:var(--td-border-color,#FF0050)}100%{opacity:0}}
+
+/* ── 스캔라인 ── */
+.scanline{position:absolute;inset:0;z-index:4;pointer-events:none;border-radius:14px;background:repeating-linear-gradient(0deg,transparent,transparent 2px,rgba(0,0,0,.08) 2px,rgba(0,0,0,.08) 3px)}
+
+/* ── 모션 ── */
+.card.anim-bounce{animation:e-entry .55s cubic-bezier(.22,1.3,.36,1) both,e-bounce 1.8s ease-in-out .6s infinite}
+@keyframes e-bounce{0%,100%{transform:translateY(0)}50%{transform:translateY(-9px)}}
+.card.anim-pulse{animation:e-entry .55s cubic-bezier(.22,1.3,.36,1) both,e-pulse 2s ease-in-out .6s infinite}
+@keyframes e-pulse{0%,100%{transform:scale(1)}50%{transform:scale(1.03)}}
+.card.anim-shake{animation:e-entry .55s cubic-bezier(.22,1.3,.36,1) both,e-shake .7s ease-in-out .6s infinite}
+@keyframes e-shake{0%,100%{transform:translateX(0)}25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
+.card.anim-glitch{animation:e-entry .55s cubic-bezier(.22,1.3,.36,1) both,e-glitch .8s step-end .6s infinite}
+@keyframes e-glitch{0%,90%,100%{transform:skewX(0)}92%{transform:skewX(-5deg) translateX(6px)}96%{transform:skewX(3deg) translateX(-4px)}}
+.card.anim-zoom{animation:e-entry .55s cubic-bezier(.22,1.3,.36,1) both,e-zoom 2.2s ease-in-out .6s infinite}
+@keyframes e-zoom{0%,100%{transform:scale(1)}50%{transform:scale(1.04)}}
+.card.anim-flip3d{animation:e-entry .55s cubic-bezier(.22,1.3,.36,1) both,e-flip3d 3.5s ease-in-out .6s infinite}
+@keyframes e-flip3d{0%,100%{transform:perspective(700px) rotateY(0deg)}50%{transform:perspective(700px) rotateY(8deg)}}
+.card.anim-spin{animation:e-entry .55s cubic-bezier(.22,1.3,.36,1) both,e-spin 9s linear .6s infinite}
+@keyframes e-spin{to{transform:rotateY(360deg)}}
+</style>
+</head>
+<body>
+<script>/* tikke-reload-patch */(function(){var _W=window.WebSocket;window.WebSocket=function(u){var ws=new _W(u);ws.addEventListener('message',function(e){try{var d=JSON.parse(e.data);var evts=d.type==='events'?d.events:[d];for(var i=0;i<evts.length;i++)if(evts[i]&&evts[i].type==='reload'){location.reload();return;}}catch(x){}});return ws;};window.WebSocket.prototype=_W.prototype;window.WebSocket.CONNECTING=0;window.WebSocket.OPEN=1;window.WebSocket.CLOSING=2;window.WebSocket.CLOSED=3;window.addEventListener('message',function(e){try{var m=typeof e.data==='string'?JSON.parse(e.data):e.data;if(m&&m.type==='reload')location.reload();}catch(x){}});})();</script>
+
+<div class="stage">
+  <div class="card show" id="card">
+    <div class="bg"></div>
+    <div class="grid"></div>
+    <div class="neon-border" id="neonBorder"></div>
+    <div class="scanline"></div>
+    <div class="gift-zone" id="giftZone">
+      <div class="gift-outer"></div>
+      <div class="gift-inner">
+        <div class="gift-ph" id="giftPh">🏆</div>
+        <img class="gift-img" id="giftImg" style="display:none" alt="">
+      </div>
+    </div>
+    <div class="text-zone">
+      <div class="td-title" id="tdTitle">최고 후원자</div>
+      <div class="td-username" id="tdUsername">—</div>
+    </div>
+    <div class="counter-zone" id="counterZone">
+      <div class="counter-icon" id="counterIcon">💎</div>
+      <div class="counter-val" id="counterVal">0</div>
+      <div class="counter-label">TOTAL</div>
+    </div>
+    <div class="flash-el" id="flashEl"></div>
+  </div>
+</div>
+
+<script>
+'use strict';
+const P=new URLSearchParams(location.search);
+const room=P.get('room')||'';
+const WORKER='https://api.tikke.kr';
+const sc=parseFloat(P.get('scale')||'1');if(sc!==1)document.documentElement.style.zoom=String(sc);
+const isLocal=location.hostname==='localhost'||location.hostname==='127.0.0.1';
+
+let currentCoins=0,targetCoins=0,rafCounter=null;
+function tickCounter(){
+  if(currentCoins===targetCoins)return;
+  const diff=targetCoins-currentCoins;
+  const step=Math.max(1,Math.floor(Math.abs(diff)*0.12));
+  currentCoins+=diff>0?step:-step;
+  if(Math.abs(targetCoins-currentCoins)<=step)currentCoins=targetCoins;
+  document.getElementById('counterVal').textContent=currentCoins.toLocaleString('ko-KR');
+  if(currentCoins!==targetCoins)rafCounter=requestAnimationFrame(tickCounter);
+}
+function setCoins(val){targetCoins=val;if(rafCounter)cancelAnimationFrame(rafCounter);tickCounter();}
+function setVar(k,v,unit=''){document.documentElement.style.setProperty(k,v!=null?String(v)+unit:'');}
+
+function applySettings(s){
+  if(!s)return;
+  if(s.fontFamily)setVar('--td-font',s.fontFamily);
+  if(s.bgColor)setVar('--td-bg',s.bgColor);
+  const nb=document.getElementById('neonBorder');
+  if(nb)nb.classList.toggle('hidden',!s.enableBorder);
+  if(s.borderColor)setVar('--td-border-color',s.borderColor);
+  document.getElementById('tdTitle').textContent=s.titleText||'최고 후원자';
+  setVar('--td-title-color',s.titleColor||'#FF0050');
+  setVar('--td-title-size',s.titleSize,'px');
+  setVar('--td-title-glow',s.titleGlow?`0 0 6px ${s.titleColor||'#FF0050'},0 0 16px ${s.titleColor||'#FF0050'},0 0 30px ${s.titleColor||'#FF0050'}`:'none');
+  setVar('--td-title-stroke-color',s.titleStrokeColor||'transparent');
+  setVar('--td-title-stroke-width',s.titleStrokeWidth||0,'px');
+  setVar('--td-title-x',s.titleXOffset||0,'px');setVar('--td-title-y',s.titleYOffset||0,'px');
+  setVar('--td-username-color',s.usernameColor||'#00F2EA');
+  setVar('--td-username-size',s.usernameSize,'px');
+  setVar('--td-username-glow',s.usernameGlow?`0 0 4px #fff,0 0 12px ${s.usernameColor||'#00F2EA'},0 0 24px ${s.usernameColor||'#00F2EA'},0 0 50px ${s.usernameColor||'#00F2EA'}`:'none');
+  setVar('--td-username-stroke-color',s.usernameStrokeColor||'transparent');
+  setVar('--td-username-stroke-width',s.usernameStrokeWidth||0,'px');
+  setVar('--td-username-x',s.usernameXOffset||0,'px');setVar('--td-username-y',s.usernameYOffset||0,'px');
+  const cz=document.getElementById('counterZone');
+  if(cz)cz.classList.toggle('hidden',!s.showGiftValue);
+  setVar('--td-counter-color',s.counterColor||'#FFD700');
+  setVar('--td-counter-size',s.counterSize,'px');
+  setVar('--td-counter-stroke-color',s.counterStrokeColor||'transparent');
+  setVar('--td-counter-stroke-width',s.counterStrokeWidth||0,'px');
+  setVar('--td-counter-x',s.counterXOffset||0,'px');setVar('--td-counter-y',s.counterYOffset||0,'px');
+  document.getElementById('counterIcon').textContent=s.coinsAlias||'💎';
+  const gz=document.getElementById('giftZone');
+  if(gz)gz.style.display=s.giftEnabled===false?'none':'';
+  setVar('--td-gift-size',s.giftSize||90,'px');
+  setVar('--td-gift-opacity',(s.giftOpacity??100)/100);
+  setVar('--td-gift-x',s.giftXOffset||0,'px');setVar('--td-gift-y',s.giftYOffset||0,'px');
+  const card=document.getElementById('card');
+  ['anim-bounce','anim-pulse','anim-zoom','anim-shake','anim-glitch','anim-flip3d','anim-spin'].forEach(c=>card.classList.remove(c));
+  if(s.motionAnimation&&s.motionAnimation!=='none')card.classList.add('anim-'+s.motionAnimation);
+}
+
+function updateDisplay(data){
+  if(!data)return;
+  const nick=data.nickname||data.uniqueId||'';
+  if(nick)document.getElementById('tdUsername').textContent=nick;
+  setCoins(Number(data.totalCoins??data.maxSingleCoins??0));
+  setGiftImage(data.maxGiftPictureUrl||data.lastGiftPictureUrl||data.giftImageUrl||'');
+  if(nick){const fl=document.getElementById('flashEl');fl.classList.remove('do-flash');void fl.offsetWidth;fl.classList.add('do-flash');}
+}
+function setGiftImage(url){
+  const img=document.getElementById('giftImg'),ph=document.getElementById('giftPh');
+  if(url){img.src=url;img.style.display='';if(ph)ph.style.display='none';}
+  else{img.style.display='none';if(ph)ph.style.display='';}
+}
+function handleEvent(ev){
+  if(!ev||typeof ev!=='object')return;
+  const t=ev.type;
+  if(t==='top-donor-e'||t==='tikke:top-donor-e'){
+    if(ev.action==='settings'){applySettings(ev.data);return;}
+    if(ev.action==='update'){updateDisplay(ev.data);return;}
+    if(ev.action==='preview-gift'){setGiftImage((ev.data?.url)||'');return;}
+    if(ev.action==='reset'){document.getElementById('tdUsername').textContent='—';setCoins(0);setGiftImage('');return;}
+  }
+}
+function connect(){
+  let ws;
+  try{ws=isLocal?new WebSocket(`ws://${location.hostname}:18182`):new WebSocket(`${WORKER.replace(/^http/,'ws')}/overlay/rooms/${room}/ws`)}
+  catch{setTimeout(connect,3000);return}
+  let ping=null;
+  if(!isLocal)ping=setInterval(()=>{if(ws.readyState===1)ws.send(JSON.stringify({type:'ping'}))},25000);
+  ws.onmessage=e=>{try{const d=JSON.parse(e.data);(d.type==='events'?d.events:[d]).forEach(handleEvent)}catch{}};
+  ws.onclose=()=>{if(ping)clearInterval(ping);setTimeout(connect,3000)};
+  ws.onerror=()=>ws.close();
+}
+connect();
+window.addEventListener('message',e=>{try{const m=typeof e.data==='string'?JSON.parse(e.data):e.data;if(m?.type)handleEvent(m)}catch{}});
+if(P.get('test')==='1')setTimeout(()=>updateDisplay({nickname:'테스트유저',totalCoins:9999,maxGiftPictureUrl:''}),500);
+</script>
+</body>
+</html>

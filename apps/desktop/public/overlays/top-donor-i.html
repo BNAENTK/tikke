@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<!-- 최고 후원자 오버레이 I — 마름모(다이아몬드) 모양 -->
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Top Donor I – Diamond</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+/* 바디: 520×520 — glow filter가 바깥으로 번지는 공간 확보 */
+html,body{width:520px;height:520px;background:transparent;overflow:hidden;font-family:'Segoe UI',sans-serif}
+
+/* 다이아몬드 460×460, 중앙 배치 (30px 여백) */
+.diamond-wrap{
+  position:absolute;
+  top:30px;left:30px;
+  width:460px;height:460px;
+  filter:drop-shadow(0 0 20px var(--col1,#00BFFF))
+         drop-shadow(0 0 50px var(--col2,#8A2BE2))
+         drop-shadow(0 0 10px rgba(255,255,255,.45));
+  animation:glow-pulse 3s ease-in-out infinite;
+}
+@keyframes glow-pulse{
+  0%,100%{filter:drop-shadow(0 0 20px var(--col1,#00BFFF)) drop-shadow(0 0 50px var(--col2,#8A2BE2)) drop-shadow(0 0 10px rgba(255,255,255,.45))}
+  50%{filter:drop-shadow(0 0 32px var(--col1,#00BFFF)) drop-shadow(0 0 75px var(--col2,#8A2BE2)) drop-shadow(0 0 18px rgba(255,255,255,.7))}
+}
+
+/* 마름모 클립 — 배경/효과용 */
+.diamond-clip{
+  position:absolute;inset:0;
+  clip-path:polygon(50% 2%,98% 50%,50% 98%,2% 50%);
+  overflow:hidden;
+}
+
+/* 배경 */
+.bg{
+  position:absolute;inset:0;
+  background:
+    radial-gradient(ellipse 70% 60% at 50% 28%, rgba(0,191,255,.20) 0%, transparent 60%),
+    radial-gradient(ellipse 80% 60% at 50% 78%, rgba(138,43,226,.24) 0%, transparent 60%),
+    linear-gradient(160deg,#060614 0%,#0a0520 45%,#070312 100%);
+}
+
+/* 광선 */
+.ray{
+  position:absolute;
+  top:50%;left:50%;
+  transform-origin:0 0;
+  width:1px;height:210px;
+  background:linear-gradient(to bottom,rgba(255,255,255,.5),transparent);
+  animation:ray-spin 9s linear infinite;
+}
+@keyframes ray-spin{from{transform:rotate(0deg)}to{transform:rotate(360deg)}}
+
+/* 내부 회전 마름모 장식선 */
+.inner-diamond{
+  position:absolute;top:50%;left:50%;
+  width:380px;height:380px;
+  transform:translate(-50%,-50%) rotate(45deg);
+  border:1px solid rgba(255,255,255,.06);
+  animation:inner-spin 14s linear infinite;
+}
+@keyframes inner-spin{
+  from{transform:translate(-50%,-50%) rotate(45deg)}
+  to{transform:translate(-50%,-50%) rotate(405deg)}
+}
+
+/* ─── 콘텐츠: clip 없이 — 내접 영역 안에서 픽셀값으로 배치 ─── */
+/* 460×460 다이아몬드 내접원 반지름 = 460*0.48/2 ≈ 110px
+   안전 세로 범위 약 y=100~360px (clip 기준, 즉 .diamond-wrap 기준)     */
+
+/* 선물 영역 — y≈105~195 */
+.gift-zone{
+  position:absolute;
+  top:105px;left:50%;
+  transform:translateX(-50%);
+  display:flex;flex-direction:column;align-items:center;gap:6px;
+}
+.gift-halo{
+  position:relative;
+  width:80px;height:80px;
+  display:flex;align-items:center;justify-content:center;
+}
+.gift-halo::before{
+  content:'';position:absolute;inset:-8px;border-radius:50%;
+  background:conic-gradient(var(--col1,#00BFFF),var(--col2,#8A2BE2),var(--col1,#00BFFF));
+  animation:ring-spin 2.2s linear infinite;
+  -webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 4px),#fff calc(100% - 3px));
+  mask:radial-gradient(farthest-side,transparent calc(100% - 4px),#fff calc(100% - 3px));
+}
+@keyframes ring-spin{from{transform:rotate(0deg)}to{transform:rotate(360deg)}}
+.gift-img{
+  width:64px;height:64px;
+  object-fit:contain;
+  filter:drop-shadow(0 0 9px var(--col1,#00BFFF));
+}
+.gift-name{
+  font-size:11px;color:rgba(255,255,255,.6);
+  letter-spacing:.05em;
+  max-width:160px;text-align:center;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
+
+/* 구분선 — y≈238 */
+.divider{
+  position:absolute;
+  top:238px;left:50%;
+  transform:translateX(-50%);
+  width:140px;height:1px;
+  background:linear-gradient(to right,transparent,var(--col1,#00BFFF),var(--col2,#8A2BE2),var(--col1,#00BFFF),transparent);
+  box-shadow:0 0 8px var(--col1,#00BFFF);
+}
+
+/* 텍스트 — y≈248 */
+.text-zone{
+  position:absolute;
+  top:248px;left:50%;
+  transform:translateX(-50%);
+  width:200px;
+  display:flex;flex-direction:column;align-items:center;gap:4px;
+  text-align:center;
+}
+.title-text{
+  font-size:10px;letter-spacing:.18em;text-transform:uppercase;
+  color:rgba(255,255,255,.5);
+}
+.username{
+  font-size:18px;font-weight:700;
+  background:linear-gradient(135deg,var(--col1,#00BFFF),#fff,var(--col2,#8A2BE2));
+  -webkit-background-clip:text;-webkit-text-fill-color:transparent;
+  background-clip:text;
+  filter:drop-shadow(0 0 6px var(--col1,#00BFFF));
+  word-break:break-all;max-width:195px;line-height:1.2;
+}
+
+/* 코인 — y≈330 (diamond 내접폭: 2*(460-330-9.2)=241px → 충분) */
+.counter{
+  position:absolute;
+  top:330px;left:50%;
+  transform:translateX(-50%);
+  display:flex;align-items:center;gap:7px;
+}
+.coin-icon{font-size:16px;filter:drop-shadow(0 0 6px var(--col1,#00BFFF))}
+.coin-val{
+  font-size:16px;font-weight:700;letter-spacing:.04em;
+  color:#fff;
+  text-shadow:0 0 8px var(--col1,#00BFFF),0 0 20px var(--col2,#8A2BE2);
+}
+
+/* 테두리 SVG (클립 밖 — glow wrapper 안) */
+.border-svg{
+  position:absolute;inset:0;
+  overflow:visible;pointer-events:none;
+}
+.border-static{fill:none;stroke:rgba(255,255,255,.08);stroke-width:.8}
+.border-anim{
+  fill:none;stroke:url(#bGrad);stroke-width:2.5;
+  stroke-dasharray:904;stroke-dashoffset:904;
+}
+
+/* 코너 장식 */
+.corner-diamond{
+  position:absolute;
+  width:12px;height:12px;
+  background:var(--col1,#00BFFF);
+  clip-path:polygon(50% 0%,100% 50%,50% 100%,0% 50%);
+  filter:drop-shadow(0 0 7px var(--col1,#00BFFF));
+}
+.corner-diamond.top{top:4px;left:50%;transform:translateX(-50%);animation:cp-tb 2.5s ease-in-out infinite}
+.corner-diamond.bottom{bottom:4px;left:50%;transform:translateX(-50%);animation:cp-tb 2.5s ease-in-out infinite .3s}
+.corner-diamond.left{left:4px;top:50%;transform:translateY(-50%);animation:cp-lr 2.5s ease-in-out infinite .6s}
+.corner-diamond.right{right:4px;top:50%;transform:translateY(-50%);animation:cp-lr 2.5s ease-in-out infinite .9s}
+@keyframes cp-tb{
+  0%,100%{opacity:1;transform:translateX(-50%) scale(1)}
+  50%{opacity:.3;transform:translateX(-50%) scale(.6)}
+}
+@keyframes cp-lr{
+  0%,100%{opacity:1;transform:translateY(-50%) scale(1)}
+  50%{opacity:.3;transform:translateY(-50%) scale(.6)}
+}
+
+/* 진입 */
+.diamond-wrap{animation:dia-entry .65s cubic-bezier(.34,1.56,.64,1) both,glow-pulse 3s ease-in-out infinite .65s}
+@keyframes dia-entry{
+  from{transform:scale(0) rotate(45deg);opacity:0}
+  to{transform:scale(1) rotate(0deg);opacity:1}
+}
+</style>
+</head>
+<body>
+<div class="diamond-wrap">
+  <!-- 마름모 클립 (배경/효과) -->
+  <div class="diamond-clip">
+    <div class="bg"></div>
+    <div class="inner-diamond"></div>
+    <div class="ray"></div>
+  </div>
+
+  <!-- 콘텐츠 (클립 없음 — 픽셀 좌표 직접 배치) -->
+  <div class="gift-zone">
+    <div class="gift-halo">
+      <img class="gift-img" id="giftImg" src="" alt="" style="display:none">
+    </div>
+    <div class="gift-name" id="giftName"></div>
+  </div>
+
+  <div class="divider"></div>
+
+  <div class="text-zone">
+    <div class="title-text" id="titleText">최고 후원자</div>
+    <div class="username" id="username">—</div>
+  </div>
+
+  <div class="counter">
+    <span class="coin-icon" id="coinIcon">💎</span>
+    <span class="coin-val" id="coinVal">0</span>
+  </div>
+
+  <!-- 테두리 SVG -->
+  <svg class="border-svg" viewBox="0 0 460 460" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <linearGradient id="bGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+        <stop offset="0%" stop-color="var(--col1,#00BFFF)"/>
+        <stop offset="50%" stop-color="rgba(255,255,255,.95)"/>
+        <stop offset="100%" stop-color="var(--col2,#8A2BE2)"/>
+      </linearGradient>
+    </defs>
+    <path class="border-static" d="M230,9.2 L450.8,230 L230,450.8 L9.2,230 Z"/>
+    <path class="border-anim" d="M230,9.2 L450.8,230 L230,450.8 L9.2,230 Z">
+      <animate attributeName="stroke-dashoffset" from="904" to="0" dur="1.3s" fill="freeze" begin="0.4s"/>
+    </path>
+  </svg>
+
+  <div class="corner-diamond top"></div>
+  <div class="corner-diamond bottom"></div>
+  <div class="corner-diamond left"></div>
+  <div class="corner-diamond right"></div>
+</div>
+
+<script>
+const WS_URL = 'ws://localhost:18182';
+let ws, reconnectTimer;
+const $ = id => document.getElementById(id);
+
+function applySettings(s) {
+  if (!s) return;
+  const r = document.documentElement.style;
+  r.setProperty('--col1', s.color1 || '#00BFFF');
+  r.setProperty('--col2', s.color2 || '#8A2BE2');
+  if (s.title) $('titleText').textContent = s.title;
+  if (s.coinIcon) $('coinIcon').textContent = s.coinIcon;
+}
+
+function formatNum(n) {
+  if (n >= 1e6) return (n/1e6).toFixed(1).replace(/\.0$/,'') + 'M';
+  if (n >= 1e3) return (n/1e3).toFixed(1).replace(/\.0$/,'') + 'k';
+  return String(n);
+}
+
+function renderDonor(p) {
+  if (!p) return;
+  $('username').textContent = p.nickname || p.uniqueId || '—';
+  $('coinVal').textContent = formatNum(p.totalCoins ?? p.coins ?? 0);
+  if (p.giftName) $('giftName').textContent = p.giftName;
+  const img = $('giftImg');
+  if (p.giftImg || p.lastGiftPictureUrl || p.maxGiftPictureUrl) {
+    img.src = p.giftImg || p.lastGiftPictureUrl || p.maxGiftPictureUrl;
+    img.style.display = 'block';
+  } else img.style.display = 'none';
+}
+
+function connect() {
+  ws = new WebSocket(WS_URL);
+  ws.onopen = () => {
+    clearTimeout(reconnectTimer);
+    ws.send(JSON.stringify({ type: 'overlay_hello', overlay: 'top-donor-i' }));
+  };
+  ws.onmessage = e => {
+    try {
+      const m = JSON.parse(e.data);
+      if (m.type === 'top-donor-i') {
+        if (m.action === 'settings') applySettings(m.data);
+        else if (m.action === 'update') renderDonor(m.data?.donor ?? m.data);
+        else if (m.action === 'reset') { $('username').textContent='—'; $('coinVal').textContent='0'; $('giftImg').style.display='none'; }
+        else if (m.payload) renderDonor(m.payload);
+      }
+    } catch {}
+  };
+  ws.onclose = () => { reconnectTimer = setTimeout(connect, 3000); };
+  ws.onerror = () => ws.close();
+}
+connect();
+</script>
+</body>
+</html>

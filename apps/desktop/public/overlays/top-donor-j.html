@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<!-- 최고 후원자 오버레이 J — 리본 배너(육각형) 모양 -->
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Top Donor J – Ribbon</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+/* 바디 640×230 — glow 번짐 여백 확보 */
+html,body{width:640px;height:230px;background:transparent;overflow:hidden;font-family:'Segoe UI',sans-serif}
+
+/* 리본 본체 600×170, 상하 30px·좌우 20px 여백 */
+.ribbon-wrap{
+  position:absolute;
+  top:30px;left:20px;
+  width:600px;height:170px;
+  filter:drop-shadow(0 0 16px var(--col1,#FF6B9D))
+         drop-shadow(0 0 40px var(--col2,#C850C0))
+         drop-shadow(0 0 7px rgba(255,255,255,.4));
+  animation:glow-pulse 3s ease-in-out infinite;
+}
+@keyframes glow-pulse{
+  0%,100%{filter:drop-shadow(0 0 16px var(--col1,#FF6B9D)) drop-shadow(0 0 40px var(--col2,#C850C0)) drop-shadow(0 0 7px rgba(255,255,255,.4))}
+  50%{filter:drop-shadow(0 0 28px var(--col1,#FF6B9D)) drop-shadow(0 0 65px var(--col2,#C850C0)) drop-shadow(0 0 14px rgba(255,255,255,.65))}
+}
+
+/* 육각형 클립 — tip 깊이 48px (600px 폭 기준 8%) */
+.ribbon-clip{
+  position:absolute;inset:0;
+  clip-path:polygon(48px 0%,calc(100% - 48px) 0%,100% 50%,calc(100% - 48px) 100%,48px 100%,0% 50%);
+  overflow:hidden;
+}
+
+/* 배경 */
+.bg{
+  position:absolute;inset:0;
+  background:
+    radial-gradient(ellipse 55% 130% at 18% 50%, rgba(255,107,157,.22) 0%, transparent 55%),
+    radial-gradient(ellipse 55% 130% at 82% 50%, rgba(200,80,192,.22) 0%, transparent 55%),
+    linear-gradient(90deg,#0e0010 0%,#130618 50%,#0e0010 100%);
+}
+
+/* 광선 스윕 */
+.sweep{
+  position:absolute;top:0;left:-60%;
+  width:40%;height:100%;
+  background:linear-gradient(90deg,transparent,rgba(255,255,255,.07),transparent);
+  animation:sweep 4.5s ease-in-out infinite;
+}
+@keyframes sweep{0%,100%{left:-60%}50%{left:160%}}
+
+/* 상하 구분선 */
+.line-top{
+  position:absolute;top:28px;
+  left:52px;right:52px;height:1px;
+  background:linear-gradient(to right,transparent,var(--col1,#FF6B9D),rgba(255,255,255,.7),var(--col2,#C850C0),transparent);
+}
+.line-bottom{
+  position:absolute;bottom:28px;
+  left:52px;right:52px;height:1px;
+  background:linear-gradient(to right,transparent,var(--col2,#C850C0),rgba(255,255,255,.7),var(--col1,#FF6B9D),transparent);
+}
+
+/* ─── 콘텐츠 — clip 없음 ─── */
+/* 리본 중앙 y=85px (170/2), safe x = 60px ~ 540px */
+.content{
+  position:absolute;inset:0;
+  display:flex;align-items:center;
+  padding:0 70px;   /* tip(48px)+여유 22px */
+  gap:18px;
+}
+
+/* 선물 */
+.gift-zone{
+  flex-shrink:0;
+  position:relative;
+  width:90px;height:90px;
+  display:flex;align-items:center;justify-content:center;
+}
+.gift-zone::before{
+  content:'';position:absolute;inset:-7px;border-radius:50%;
+  background:conic-gradient(var(--col1,#FF6B9D),var(--col2,#C850C0),#fff,var(--col1,#FF6B9D));
+  animation:ring-spin 2.4s linear infinite;
+  -webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 4px),#fff calc(100% - 3px));
+  mask:radial-gradient(farthest-side,transparent calc(100% - 4px),#fff calc(100% - 3px));
+}
+@keyframes ring-spin{from{transform:rotate(0deg)}to{transform:rotate(360deg)}}
+.gift-img{
+  width:68px;height:68px;
+  object-fit:contain;
+  filter:drop-shadow(0 0 9px var(--col1,#FF6B9D));
+}
+
+/* 세로 분리선 */
+.vdivider{
+  width:1px;height:100px;flex-shrink:0;
+  background:linear-gradient(to bottom,transparent,var(--col1,#FF6B9D),var(--col2,#C850C0),transparent);
+  box-shadow:0 0 8px var(--col1,#FF6B9D);
+}
+.vdivider2{
+  width:1px;height:80px;flex-shrink:0;
+  background:linear-gradient(to bottom,transparent,rgba(255,255,255,.2),transparent);
+}
+
+/* 텍스트 */
+.text-zone{
+  flex:1;min-width:0;
+  display:flex;flex-direction:column;gap:6px;
+}
+.title-text{
+  font-size:10px;letter-spacing:.20em;text-transform:uppercase;
+  color:rgba(255,255,255,.45);
+}
+.username{
+  font-size:22px;font-weight:800;line-height:1.2;
+  background:linear-gradient(90deg,var(--col1,#FF6B9D),#fff,var(--col2,#C850C0));
+  -webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;
+  filter:drop-shadow(0 0 6px var(--col1,#FF6B9D));
+  word-break:break-all;
+  background-size:200%;
+  animation:shimmer 4s linear infinite;
+}
+@keyframes shimmer{0%{background-position:0%}100%{background-position:200%}}
+.gift-name{
+  font-size:11px;color:rgba(255,255,255,.5);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
+
+/* 코인 */
+.counter-zone{
+  flex-shrink:0;
+  display:flex;flex-direction:column;align-items:center;gap:7px;
+  min-width:72px;
+}
+.coin-icon{font-size:24px;filter:drop-shadow(0 0 9px var(--col1,#FF6B9D))}
+.coin-val{
+  font-size:18px;font-weight:700;
+  color:#fff;
+  text-shadow:0 0 8px var(--col1,#FF6B9D),0 0 22px var(--col2,#C850C0);
+  white-space:nowrap;
+}
+
+/* 테두리 SVG */
+.border-svg{
+  position:absolute;inset:0;
+  overflow:visible;pointer-events:none;
+}
+.border-static{fill:none;stroke:rgba(255,255,255,.07);stroke-width:.8}
+.border-anim{
+  fill:none;stroke:url(#jGrad);stroke-width:2;
+  stroke-dasharray:1588;stroke-dashoffset:1588;
+  animation:draw-border 1.1s ease-out .4s forwards;
+}
+@keyframes draw-border{to{stroke-dashoffset:0}}
+
+/* 끝 꼭짓점 장식 */
+.tip-left,.tip-right{
+  position:absolute;top:50%;
+  width:16px;height:16px;
+  background:var(--col1,#FF6B9D);
+  clip-path:polygon(50% 0%,100% 50%,50% 100%,0% 50%);
+  filter:drop-shadow(0 0 9px var(--col1,#FF6B9D));
+}
+.tip-left{left:-1px;transform:translateY(-50%);animation:tip-pulse 2s ease-in-out infinite}
+.tip-right{right:-1px;transform:translateY(-50%);animation:tip-pulse 2s ease-in-out infinite .5s}
+@keyframes tip-pulse{
+  0%,100%{opacity:1;transform:translateY(-50%) scale(1)}
+  50%{opacity:.35;transform:translateY(-50%) scale(.55)}
+}
+
+/* 진입 */
+.ribbon-wrap{animation:rib-entry .6s cubic-bezier(.34,1.56,.64,1) both,glow-pulse 3s ease-in-out infinite .6s}
+@keyframes rib-entry{
+  from{transform:scaleX(0);opacity:0}
+  to{transform:scaleX(1);opacity:1}
+}
+</style>
+</head>
+<body>
+<div class="ribbon-wrap">
+  <!-- 배경 클립 -->
+  <div class="ribbon-clip">
+    <div class="bg"></div>
+    <div class="sweep"></div>
+    <div class="line-top"></div>
+    <div class="line-bottom"></div>
+  </div>
+
+  <!-- 콘텐츠 (clip 없음) -->
+  <div class="content">
+    <div class="gift-zone">
+      <img class="gift-img" id="giftImg" src="" alt="" style="display:none">
+    </div>
+
+    <div class="vdivider"></div>
+
+    <div class="text-zone">
+      <div class="title-text" id="titleText">최고 후원자</div>
+      <div class="username" id="username">—</div>
+      <div class="gift-name" id="giftName"></div>
+    </div>
+
+    <div class="vdivider2"></div>
+
+    <div class="counter-zone">
+      <span class="coin-icon" id="coinIcon">💕</span>
+      <span class="coin-val" id="coinVal">0</span>
+    </div>
+  </div>
+
+  <!-- 테두리 SVG — viewBox 600×170 -->
+  <svg class="border-svg" viewBox="0 0 600 170" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <linearGradient id="jGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+        <stop offset="0%" stop-color="var(--col1,#FF6B9D)" stop-opacity=".8"/>
+        <stop offset="35%" stop-color="rgba(255,255,255,.9)"/>
+        <stop offset="65%" stop-color="rgba(255,255,255,.9)"/>
+        <stop offset="100%" stop-color="var(--col2,#C850C0)" stop-opacity=".8"/>
+      </linearGradient>
+    </defs>
+    <!-- 정적 보조 -->
+    <path class="border-static" d="M48,1 L552,1 L599,85 L552,169 L48,169 L1,85 Z"/>
+    <!-- 애니 테두리 -->
+    <path class="border-anim" d="M48,1 L552,1 L599,85 L552,169 L48,169 L1,85 Z"/>
+  </svg>
+
+  <div class="tip-left"></div>
+  <div class="tip-right"></div>
+</div>
+
+<script>
+const WS_URL = 'ws://localhost:18182';
+let ws, reconnectTimer;
+const $ = id => document.getElementById(id);
+
+function applySettings(s) {
+  if (!s) return;
+  const r = document.documentElement.style;
+  r.setProperty('--col1', s.color1 || '#FF6B9D');
+  r.setProperty('--col2', s.color2 || '#C850C0');
+  if (s.title) $('titleText').textContent = s.title;
+  if (s.coinIcon) $('coinIcon').textContent = s.coinIcon;
+}
+
+function formatNum(n) {
+  if (n >= 1e6) return (n/1e6).toFixed(1).replace(/\.0$/,'') + 'M';
+  if (n >= 1e3) return (n/1e3).toFixed(1).replace(/\.0$/,'') + 'k';
+  return String(n);
+}
+
+function renderDonor(p) {
+  if (!p) return;
+  $('username').textContent = p.nickname || p.uniqueId || '—';
+  $('coinVal').textContent = formatNum(p.totalCoins ?? p.coins ?? 0);
+  if (p.giftName) $('giftName').textContent = p.giftName;
+  const img = $('giftImg');
+  if (p.giftImg || p.lastGiftPictureUrl || p.maxGiftPictureUrl) {
+    img.src = p.giftImg || p.lastGiftPictureUrl || p.maxGiftPictureUrl;
+    img.style.display = 'block';
+  } else img.style.display = 'none';
+}
+
+function connect() {
+  ws = new WebSocket(WS_URL);
+  ws.onopen = () => {
+    clearTimeout(reconnectTimer);
+    ws.send(JSON.stringify({ type: 'overlay_hello', overlay: 'top-donor-j' }));
+  };
+  ws.onmessage = e => {
+    try {
+      const m = JSON.parse(e.data);
+      if (m.type === 'top-donor-j') {
+        if (m.action === 'settings') applySettings(m.data);
+        else if (m.action === 'update') renderDonor(m.data?.donor ?? m.data);
+        else if (m.action === 'reset') { $('username').textContent='—'; $('coinVal').textContent='0'; $('giftImg').style.display='none'; }
+        else if (m.payload) renderDonor(m.payload);
+      }
+    } catch {}
+  };
+  ws.onclose = () => { reconnectTimer = setTimeout(connect, 3000); };
+  ws.onerror = () => ws.close();
+}
+connect();
+</script>
+</body>
+</html>
