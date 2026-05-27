@@ -235,82 +235,76 @@ html,body{width:100%;height:100%;background:transparent;overflow:hidden;font-fam
 </div>
 
 <script>
-const WS_URL = 'ws://localhost:18182';
-let ws, reconnectTimer;
-const $ = id => document.getElementById(id);
-const _sc = parseFloat(new URLSearchParams(location.search).get('scale') || '1');
-if (_sc !== 1) document.documentElement.style.zoom = String(_sc);
+const P=new URLSearchParams(location.search);
+const room=P.get('room')||'';
+const WORKER='https://api.tikke.kr';
+const sc=parseFloat(P.get('scale')||'1');if(sc!==1)document.documentElement.style.zoom=String(sc);
+const isLocal=location.hostname==='localhost'||location.hostname==='127.0.0.1';
+const $=id=>document.getElementById(id);
 
-const setVar = (k, v, u='') => { if (v != null) document.documentElement.style.setProperty(k, String(v) + u); };
+const setVar=(k,v,u='')=>{if(v!=null)document.documentElement.style.setProperty(k,String(v)+u);};
 
-function applySettings(s) {
-  if (!s) return;
-  setVar('--col1', s.borderColor || s.color1 || '#FF6B9D');
-  setVar('--col2', s.usernameColor || s.color2 || '#C850C0');
-  setVar('--title-col', s.titleColor);
-  setVar('--title-size', s.titleSize, 'px');
-  setVar('--un-size', s.usernameSize, 'px');
-  setVar('--counter-col', s.counterColor);
-  setVar('--counter-size', s.counterSize, 'px');
-  setVar('--title-x', s.titleXOffset||0, 'px'); setVar('--title-y', s.titleYOffset||0, 'px');
-  setVar('--username-x', s.usernameXOffset||0, 'px'); setVar('--username-y', s.usernameYOffset||0, 'px');
-  setVar('--counter-x', s.counterXOffset||0, 'px'); setVar('--counter-y', s.counterYOffset||0, 'px');
-  setVar('--gift-x', s.giftXOffset||0, 'px'); setVar('--gift-y', s.giftYOffset||0, 'px');
-  if (s.titleText) $('titleText').textContent = s.titleText;
-  if (s.coinsAlias) $('coinIcon').textContent = s.coinsAlias;
-  if (s.fontFamily) document.documentElement.style.fontFamily = s.fontFamily;
-  if (s.hideUsername != null) $('username').style.display = s.hideUsername ? 'none' : '';
+function applySettings(s){
+  if(!s)return;
+  setVar('--col1',s.borderColor||s.color1||'#FF6B9D');
+  setVar('--col2',s.usernameColor||s.color2||'#C850C0');
+  setVar('--title-col',s.titleColor);
+  setVar('--title-size',s.titleSize,'px');
+  setVar('--un-size',s.usernameSize,'px');
+  setVar('--counter-col',s.counterColor);
+  setVar('--counter-size',s.counterSize,'px');
+  setVar('--title-x',s.titleXOffset||0,'px');setVar('--title-y',s.titleYOffset||0,'px');
+  setVar('--username-x',s.usernameXOffset||0,'px');setVar('--username-y',s.usernameYOffset||0,'px');
+  setVar('--counter-x',s.counterXOffset||0,'px');setVar('--counter-y',s.counterYOffset||0,'px');
+  setVar('--gift-x',s.giftXOffset||0,'px');setVar('--gift-y',s.giftYOffset||0,'px');
+  if(s.titleText)$('titleText').textContent=s.titleText;
+  if(s.coinsAlias)$('coinIcon').textContent=s.coinsAlias;
+  if(s.fontFamily)document.documentElement.style.fontFamily=s.fontFamily;
+  if(s.hideUsername!=null)$('username').style.display=s.hideUsername?'none':'';
 }
 
-function formatNum(n) {
-  if (n >= 1e6) return (n/1e6).toFixed(1).replace(/\.0$/,'') + 'M';
-  if (n >= 1e3) return (n/1e3).toFixed(1).replace(/\.0$/,'') + 'k';
+function formatNum(n){
+  if(n>=1e6)return(n/1e6).toFixed(1).replace(/\.0$/,'')+'M';
+  if(n>=1e3)return(n/1e3).toFixed(1).replace(/\.0$/,'')+'k';
   return String(n);
 }
 
-function renderDonor(p) {
-  if (!p) return;
-  $('username').textContent = p.nickname || p.uniqueId || '—';
-  $('coinVal').textContent = formatNum(p.totalCoins ?? p.coins ?? 0);
-  if (p.giftName) $('giftName').textContent = p.giftName;
-  const img = $('giftImg');
-  if (p.giftImg || p.lastGiftPictureUrl || p.maxGiftPictureUrl) {
-    img.src = p.giftImg || p.lastGiftPictureUrl || p.maxGiftPictureUrl;
-    img.style.display = 'block';
-  } else img.style.display = 'none';
+function renderDonor(p){
+  if(!p)return;
+  $('username').textContent=p.nickname||p.uniqueId||'—';
+  $('coinVal').textContent=formatNum(p.totalCoins??p.coins??0);
+  if(p.giftName)$('giftName').textContent=p.giftName;
+  const img=$('giftImg');
+  if(p.giftImg||p.lastGiftPictureUrl||p.maxGiftPictureUrl){
+    img.src=p.giftImg||p.lastGiftPictureUrl||p.maxGiftPictureUrl;
+    img.style.display='block';
+  }else img.style.display='none';
 }
 
-function connect() {
-  ws = new WebSocket(WS_URL);
-  ws.onopen = () => {
-    clearTimeout(reconnectTimer);
-    ws.send(JSON.stringify({ type: 'overlay_hello', overlay: 'top-donor-j' }));
-  };
-  ws.onmessage = e => {
-    try {
-      const m = JSON.parse(e.data);
-      if (m.type === 'top-donor-j') {
-        if (m.action === 'settings') applySettings(m.data);
-        else if (m.action === 'update') renderDonor(m.data?.donor ?? m.data);
-        else if (m.action === 'reset') { $('username').textContent='—'; $('coinVal').textContent='0'; $('giftImg').style.display='none'; }
-        else if (m.payload) renderDonor(m.payload);
-      }
-    } catch {}
-  };
-  ws.onclose = () => { reconnectTimer = setTimeout(connect, 3000); };
-  ws.onerror = () => ws.close();
+function handleEvent(ev){
+  if(!ev||typeof ev!=='object')return;
+  const t=ev.type;
+  if(t==='top-donor-j'||t==='tikke:top-donor-j'){
+    if(ev.action==='settings'){applySettings(ev.data);return;}
+    if(ev.action==='update'){renderDonor(ev.data?.donor??ev.data);return;}
+    if(ev.action==='reset'){$('username').textContent='—';$('coinVal').textContent='0';$('giftImg').style.display='none';return;}
+    if(ev.payload)renderDonor(ev.payload);
+  }
+}
+
+function connect(){
+  let ws;
+  try{ws=isLocal?new WebSocket(`ws://${location.hostname}:18182`):new WebSocket(`${WORKER.replace(/^http/,'ws')}/overlay/rooms/${room}/ws`);}
+  catch{setTimeout(connect,3000);return;}
+  let ping=null;
+  if(!isLocal)ping=setInterval(()=>{if(ws.readyState===1)ws.send(JSON.stringify({type:'ping'}));},25000);
+  ws.onmessage=e=>{try{const d=JSON.parse(e.data);(d.type==='events'?d.events:[d]).forEach(handleEvent);}catch{}};
+  ws.onclose=()=>{if(ping)clearInterval(ping);setTimeout(connect,3000);};
+  ws.onerror=()=>ws.close();
 }
 connect();
-window.addEventListener('message', e => {
-  try {
-    const m = typeof e.data === 'string' ? JSON.parse(e.data) : e.data;
-    if (m?.type === 'top-donor-j') {
-      if (m.action === 'settings') applySettings(m.data);
-      else if (m.action === 'update') renderDonor(m.data?.donor ?? m.data);
-      else if (m.action === 'reset') { $('username').textContent='—'; $('coinVal').textContent='0'; $('giftImg').style.display='none'; }
-    }
-  } catch {}
-});
+window.addEventListener('message',e=>{try{const m=typeof e.data==='string'?JSON.parse(e.data):e.data;if(m?.type)handleEvent(m);}catch{}});
+if(P.get('test')==='1')setTimeout(()=>renderDonor({nickname:'테스트유저',totalCoins:9999,lastGiftPictureUrl:'https://p16-webcast.tiktokcdn.com/img/maliva/webcast-va/eba3a9bb85c33e017f3648eaf88d7189~tplv-obj.webp'}),500);
 </script>
 </body>
 </html>
