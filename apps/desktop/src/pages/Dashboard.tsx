@@ -229,17 +229,6 @@ export function Dashboard(): React.ReactElement {
 
   const isConnected = status === "connected";
 
-  // G7 — 신규 선물 발견 토스트
-  const [newGiftToast, setNewGiftToast] = useState<{ giftId: number; name: string; diamond: number; picUrl?: string } | null>(null);
-  useEffect(() => {
-    const tikke = (window as unknown as TikkeWindow).tikke;
-    if (!tikke?.gifts?.onNewGiftDiscovered) return;
-    const unsub = tikke.gifts.onNewGiftDiscovered((asset) => {
-      setNewGiftToast(asset);
-      setTimeout(() => setNewGiftToast((c) => (c?.giftId === asset.giftId ? null : c)), 6000);
-    });
-    return unsub;
-  }, []);
 
   // N1 — 흥미도 점수
   const [interestSample, setInterestSample] = useState<InterestSample | null>(null);
@@ -385,31 +374,6 @@ export function Dashboard(): React.ReactElement {
 
   return (
     <div className="anim-fade-in" style={{ padding: "24px 28px", overflowY: "auto", flex: 1, position: "relative" }}>
-
-      {/* G7 신규 선물 토스트 */}
-      {newGiftToast && (
-        <div style={{
-          position: "fixed", top: 20, right: 20, zIndex: 1000,
-          display: "flex", alignItems: "center", gap: 12,
-          padding: "12px 16px",
-          background: "linear-gradient(135deg, rgba(255,210,0,0.18), rgba(255,80,200,0.12))",
-          border: "1px solid rgba(255,210,0,0.5)", borderRadius: 10,
-          boxShadow: "0 4px 24px rgba(0,0,0,0.4)",
-          animation: "fadeIn 0.3s ease",
-          minWidth: 280,
-        }}>
-          {newGiftToast.picUrl
-            ? <img src={newGiftToast.picUrl} alt="" style={{ width: 40, height: 40, borderRadius: 6, objectFit: "contain" }} />
-            : <div style={{ fontSize: 30 }}>🎁</div>}
-          <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={{ fontSize: 11, color: "#FFD200", fontWeight: 700, letterSpacing: "0.1em", marginBottom: 2 }}>🆕 신규 선물 발견</div>
-            <div style={{ fontSize: 14, fontWeight: 700, color: "#fff" }}>{newGiftToast.name}</div>
-            <div style={{ fontSize: 11, color: "rgba(255,255,255,0.7)" }}>{newGiftToast.diamond}💎 · 카탈로그 자동 추가됨</div>
-          </div>
-          <button onClick={() => setNewGiftToast(null)}
-            style={{ background: "none", border: "none", color: "rgba(255,255,255,0.6)", fontSize: 18, cursor: "pointer" }}>×</button>
-        </div>
-      )}
 
       {/* Page header */}
       <div style={{ marginBottom: 24 }}>

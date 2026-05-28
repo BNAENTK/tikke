@@ -200,20 +200,6 @@ function setupEventPipeline(): void {
     for (const w of BrowserWindow.getAllWindows()) {
       if (!w.isDestroyed()) w.webContents.send("tikke:gifts:assetUpdated", asset);
     }
-    if (asset.isNew) {
-      for (const w of BrowserWindow.getAllWindows()) {
-        if (!w.isDestroyed()) w.webContents.send("tikke:gifts:newGiftDiscovered", asset);
-      }
-      try {
-        if (Notification.isSupported()) {
-          new Notification({
-            title: "🆕 신규 선물 발견",
-            body: `${asset.name} · ${asset.diamond}💎 — 카탈로그에 자동 추가됨`,
-            silent: false,
-          }).show();
-        }
-      } catch {}
-    }
   });
 
   // 10. CRM 누적 — member 이벤트 → recordVisit + red-carpet broadcast + 프로필 페치
