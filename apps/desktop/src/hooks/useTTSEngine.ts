@@ -383,6 +383,7 @@ export function useTTSEngine(): void {
     let text = item.text;
     if (cfg.filterEmoji) text = stripEmoji(text);
     if (cfg.profanityFilter) text = applyProfanityFilter(text);
+    if (!text.trim()) { isSpeakingRef.current = false; useTTSStore.getState().setCurrentItem(null); triggerBoth(); return; }
 
     const isWebSpeechTiktok = cfg.provider === "tiktok" &&
       (WEB_SPEECH_TIKTOK_IDS.has(cfg.tiktokVoiceId) || cfg.tiktokVoiceId.startsWith("webspeech:"));
@@ -448,6 +449,7 @@ export function useTTSEngine(): void {
     let text = item.text;
     if (cfg.filterEmoji) text = stripEmoji(text);
     if (cfg.profanityFilter) text = applyProfanityFilter(text);
+    if (!text.trim()) { isMvpSpeakingRef.current = false; useTTSStore.getState().setMvpCurrentItem(null); triggerBoth(); return; }
 
     // 해당 사용자의 개별 MVP 설정 조회
     const mvpUser = item.mvpUniqueId
@@ -840,6 +842,7 @@ async function speakExternal(
   if (result.error || !result.audioBase64) {
     console.error("[tts] synthesize error:", result.error);
     isSpeakingRef.current = false;
+    if (result.error === "rate_limited") await new Promise<void>(resolve => setTimeout(resolve, 3000));
     onDone();
     return;
   }
