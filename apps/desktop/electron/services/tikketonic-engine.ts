@@ -1,5 +1,6 @@
 // supertonic-3 ONNX 추론 엔진 — helper.js를 인-프로세스 TS로 포팅 (Python serve 대체)
 import * as ort from "onnxruntime-node";
+import * as os from "os";
 
 const AVAILABLE_LANGS = ["en", "ko", "ja", "ar", "bg", "cs", "da", "de", "el", "es", "et", "fi", "fr", "hi", "hr", "hu", "id", "it", "lt", "lv", "nl", "pl", "pt", "ro", "ru", "sk", "sl", "sv", "tr", "uk", "vi", "na"];
 
@@ -161,42 +162,46 @@ export class TikketonicEngine {
     vectorEstPath: string;
     vocoderPath: string;
   }): Promise<TikketonicEngine> {
-    const opts: ort.InferenceSession.SessionOptions = {};
-    const [dp, te, ve, voc] = await Promise.all([
-      ort.InferenceSession.create(paths.dpPath, opts),
-      ort.InferenceSession.create(paths.textEncPath, opts),
-      ort.InferenceSession.create(paths.vectorEstPath, opts),
-      ort.InferenceSession.create(paths.vocoderPath, opts),
+    const base: ort.InferenceSession.SessionOptions = {
+      graphOptimizationLevel: "all",
+      executionMode: "parallel",
+      intraOpNumThreads: Math.max(1, os.cpus().length),
+    };
+    const mk = (p: string, o: ort.InferenceSession.SessionOptions) => ort.InferenceSession.create(p, o);
+    const all = (o: ort.InferenceSession.SessionOptions) => Promise.all([
+      mk(paths.dpPath, o), mk(paths.textEncPath, o), mk(paths.vectorEstPath, o), mk(paths.vocoderPath, o),
     ]);
+    let dp: ort.InferenceSession, te: ort.InferenceSession, ve: ort.InferenceSession, voc: ort.InferenceSession;
+    try {
+      // DirectML(GPU) 우선 — DirectML.dll 번들됨. 미지원 GPU/빌드면 CPU 폴백.
+      [dp, te, ve, voc] = await all({ ...base, executionProviders: ["dml", "cpu"] as unknown as string[] });
+    } catch (e) {
+      console.warn("[tikketonic] DirectML EP 사용 불가 → CPU 폴백:", e instanceof Error ? e.message : e);
+      [dp, te, ve, voc] = await all(base);
+    }
     return new TikketonicEngine(paths.cfg, new UnicodeProcessor(paths.indexer), dp, te, ve, voc);
   }
 
-  private sampleNoisyLatent(duration: number[]): { noisyLatent: number[][][]; latentMask: number[][][] } {
+  // batch=1 기준 flat Float32Array 생성 — diffusion 루프 JS 오버헤드 제거용
+  private sampleNoisyLatent(duration: number[]): { latentData: Float32Array; latentDim: number; latentLen: number; latentMaskData: Float32Array } {
     const wavLenMax = Math.max(...duration) * this.sampleRate;
     const wavLengths = duration.map((d) => Math.floor(d * this.sampleRate));
     const chunkSize = this.cfg.ae.base_chunk_size * this.cfg.ttl.chunk_compress_factor;
     const latentLen = Math.floor((wavLenMax + chunkSize - 1) / chunkSize);
     const latentDim = this.cfg.ttl.latent_dim * this.cfg.ttl.chunk_compress_factor;
-    const noisyLatent: number[][][] = [];
-    for (let b = 0; b < duration.length; b++) {
-      const batch: number[][] = [];
-      for (let d = 0; d < latentDim; d++) {
-        const row: number[] = [];
-        for (let t = 0; t < latentLen; t++) {
-          const eps = 1e-10;
-          const u1 = Math.max(eps, Math.random());
-          const u2 = Math.random();
-          row.push(Math.sqrt(-2.0 * Math.log(u1)) * Math.cos(2.0 * Math.PI * u2));
-        }
-        batch.push(row);
+    const maskRow = getLatentMask(wavLengths, this.cfg.ae.base_chunk_size, this.cfg.ttl.chunk_compress_factor)[0][0];
+    const latentMaskData = Float32Array.from(maskRow);
+    const latentData = new Float32Array(latentDim * latentLen);
+    const eps = 1e-10;
+    for (let d = 0; d < latentDim; d++) {
+      const base = d * latentLen;
+      for (let t = 0; t < latentLen; t++) {
+        const u1 = Math.max(eps, Math.random());
+        const u2 = Math.random();
+        latentData[base + t] = Math.sqrt(-2.0 * Math.log(u1)) * Math.cos(2.0 * Math.PI * u2) * maskRow[t];
       }
-      noisyLatent.push(batch);
     }
-    const latentMask = getLatentMask(wavLengths, this.cfg.ae.base_chunk_size, this.cfg.ttl.chunk_compress_factor);
-    for (let b = 0; b < noisyLatent.length; b++)
-      for (let d = 0; d < noisyLatent[b].length; d++)
-        for (let t = 0; t < noisyLatent[b][d].length; t++) noisyLatent[b][d][t] *= latentMask[b][0][t];
-    return { noisyLatent, latentMask };
+    return { latentData, latentDim, latentLen, latentMaskData };
   }
 
   private async infer(text: string, lang: string, style: VoiceStyleInput, totalStep: number, speed: number): Promise<{ wav: number[]; duration: number }> {
@@ -222,29 +227,25 @@ export class TikketonicEngine {
     });
     const textEmbTensor = textEncResult.text_emb;
 
-    const { noisyLatent, latentMask } = this.sampleNoisyLatent(durOnnx);
-    const latentShape = [1, noisyLatent[0].length, noisyLatent[0][0].length];
-    const latentMaskShape = [1, 1, latentMask[0][0].length];
-    const latentMaskTensor = arrayToTensor(latentMask, latentMaskShape);
-    const totalStepTensor = arrayToTensor([totalStep], [1]);
+    const { latentData, latentDim, latentLen, latentMaskData } = this.sampleNoisyLatent(durOnnx);
+    const latentShape = [1, latentDim, latentLen];
+    const latentMaskTensor = new ort.Tensor("float32", latentMaskData, [1, 1, latentLen]);
+    const totalStepTensor = new ort.Tensor("float32", Float32Array.from([totalStep]), [1]);
 
     for (let step = 0; step < totalStep; step++) {
       const vectorEstResult = await this.vectorEstOrt.run({
-        noisy_latent: arrayToTensor(noisyLatent, latentShape),
+        noisy_latent: new ort.Tensor("float32", latentData, latentShape),
         text_emb: textEmbTensor,
         style_ttl: ttlTensor,
         text_mask: textMaskTensor,
         latent_mask: latentMaskTensor,
         total_step: totalStepTensor,
-        current_step: arrayToTensor([step], [1]),
+        current_step: new ort.Tensor("float32", Float32Array.from([step]), [1]),
       });
-      const denoised = Array.from(vectorEstResult.denoised_latent.data as Float32Array);
-      let idx = 0;
-      for (let d = 0; d < noisyLatent[0].length; d++)
-        for (let t = 0; t < noisyLatent[0][d].length; t++) noisyLatent[0][d][t] = denoised[idx++];
+      latentData.set(vectorEstResult.denoised_latent.data as Float32Array);
     }
 
-    const vocoderResult = await this.vocoderOrt.run({ latent: arrayToTensor(noisyLatent, latentShape) });
+    const vocoderResult = await this.vocoderOrt.run({ latent: new ort.Tensor("float32", latentData, latentShape) });
     const wav = Array.from(vocoderResult.wav_tts.data as Float32Array);
     return { wav, duration: durOnnx[0] };
   }
