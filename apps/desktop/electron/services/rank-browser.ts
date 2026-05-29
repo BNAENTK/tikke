@@ -156,6 +156,73 @@ export async function fetchRankViaSession(
   return parseRankEntries(json);
 }
 
+// 리그 컷오프 리버스용 — rank_type별 원본 JSON 응답 그대로 캡처 (파싱 안 함, BW 경로)
+export function captureRankRaw(
+  sessionId: string,
+  roomId: string,
+  anchorId: string,
+  rankType: number,
+): Promise<{ via: string; raw: unknown }> {
+  return new Promise((resolve) => {
+    let win: BrowserWindow | null = null;
+    let settled = false;
+    const done = (raw: unknown) => {
+      if (settled) return;
+      settled = true;
+      try { win?.close(); } catch {}
+      win = null;
+      resolve({ via: "browserwindow", raw });
+    };
+    const timeout = setTimeout(() => done({ error: "timeout" }), 20000);
+
+    try {
+      win = new BrowserWindow({
+        show: false,
+        webPreferences: {
+          nodeIntegration: false,
+          contextIsolation: true,
+          partition: "persist:tiktok-rank",
+          webSecurity: false,
+        },
+      });
+      win.loadURL("https://webcast22-normal-c-alisg.tiktokv.com/").catch(() => {});
+      win.webContents.once("did-finish-load", async () => {
+        const { url, body, ssStub, khronos } = buildRankRequest(roomId, anchorId, rankType);
+        const params = JSON.stringify({ url, body, ssStub, khronos });
+        const script = `
+          (async () => {
+            const p = ${params};
+            try {
+              const res = await fetch(p.url, {
+                method: 'POST',
+                headers: {
+                  'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8',
+                  'Accept': 'application/json, text/plain, */*',
+                  'Accept-Language': 'ko-KR,ko;q=0.9',
+                  'x-ss-stub': p.ssStub,
+                  'x-khronos': p.khronos,
+                  'x-tt-store-region': 'KR',
+                },
+                body: p.body,
+                credentials: 'include',
+              });
+              const json = await res.json();
+              return JSON.stringify({ ok: true, data: json });
+            } catch(e) { return JSON.stringify({ ok: false, error: String(e) }); }
+          })()
+        `;
+        win!.webContents.executeJavaScript(script).then((rawStr: string) => {
+          clearTimeout(timeout);
+          try { done(JSON.parse(rawStr)); } catch (e) { done({ error: String(e) }); }
+        }).catch((e: unknown) => { clearTimeout(timeout); done({ error: String(e) }); });
+      });
+    } catch (e) {
+      clearTimeout(timeout);
+      done({ error: String(e) });
+    }
+  });
+}
+
 // 방법 2: 히든 BrowserWindow executeJavaScript
 export async function fetchRankViaBrowser(
   sessionId: string,

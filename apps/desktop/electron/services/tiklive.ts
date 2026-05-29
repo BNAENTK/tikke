@@ -7,6 +7,7 @@ import { normalizeEvent } from "./tiklive-normalizer";
 import { collectUser, resetSession } from "./league-collector";
 import { startSession, endSession, recordGift, recordLike, recordViewers } from "./session-tracker";
 import { collectRankSnapshot } from "./rank-collector";
+import { collectLeagueCutoff } from "./league-cutoff-collector";
 import { fetchGiftGallery, type GalleryFetchResult } from "./gift-gallery-fetcher";
 
 // ── 정적 선물 카탈로그 (gifts.json) — 라이브 fetch 실패/누락 보완 ───────────────
@@ -130,6 +131,7 @@ class TikLiveService {
   private giftHeavyLogged = new Set<number>();
   private lastRoomId: string | null = null;
   private lastAnchorId: string | null = null;
+  private leagueCutoffTimer: ReturnType<typeof setInterval> | null = null;
   private targetIdc: string = "alisg";
   // streak dedup — groupId별 누적 repeat 추적 (TTL 60초)
   // streak end 안 오는 선물 케이스 대응 + 모든 subscriber 일관성
@@ -411,6 +413,12 @@ class TikLiveService {
       if (sessionId && roomId && ownerId) {
         void collectRankSnapshot(sessionId, roomId, ownerId);
         void this.fetchAndApplyGiftGallery(sessionId ?? "", roomId, ownerId);
+        // 리그 컷오프 자체 수집 — 연결 시 1회 + 3분 주기 (점수 변동에 따라 다른 percentile 보고)
+        void collectLeagueCutoff(sessionId, roomId, ownerId);
+        if (this.leagueCutoffTimer) clearInterval(this.leagueCutoffTimer);
+        this.leagueCutoffTimer = setInterval(() => {
+          void collectLeagueCutoff(sessionId, roomId, ownerId);
+        }, 180_000);
       }
     };
 
@@ -559,6 +567,10 @@ class TikLiveService {
     try {
       this.connection.disconnect();
     } catch {}
+    if (this.leagueCutoffTimer) {
+      clearInterval(this.leagueCutoffTimer);
+      this.leagueCutoffTimer = null;
+    }
     this.connection = null;
     this.connectedUsername = null;
     this.setStatus("idle");

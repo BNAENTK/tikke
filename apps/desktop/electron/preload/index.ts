@@ -478,8 +478,8 @@ contextBridge.exposeInMainWorld("tikke", {
       ipcRenderer.invoke("tikke:league:broadcasterHistory", username),
     todayRank: (): Promise<{ ranks?: unknown[]; error?: string }> =>
       ipcRenderer.invoke("tikke:league:todayRank"),
-    fetchRank: (opts: { rankType?: number; roomId?: string; anchorId?: string }):
-      Promise<{ ok?: boolean; rankType?: number; entries?: Array<{ broadcaster_unique_id: string; display_id: string; nickname: string; rank: number; score: number; snapshot_date: string; period_end: number }>; error?: string }> =>
+    fetchRank: (opts: { rankType?: number; roomId?: string; anchorId?: string; raw?: boolean }):
+      Promise<{ ok?: boolean; rankType?: number; entries?: Array<{ broadcaster_unique_id: string; display_id: string; nickname: string; rank: number; score: number; snapshot_date: string; period_end: number }>; raw?: { via: string; status?: number; raw: unknown }; error?: string }> =>
       ipcRenderer.invoke("tikke:league:fetchRank", opts),
   },
   anchor: {

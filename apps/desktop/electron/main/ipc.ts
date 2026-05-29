@@ -1423,7 +1423,7 @@ export function registerIpcHandlers(
   // 0=Hourly, 1=Weekly, 2=HourlyStar, 4=WeeklyRising, 5=WeeklyRookie,
   // 8=Daily, 9=FirstGift, 10=Game, 12=HallOfFame, 13=RankLeague
   ipcMain.handle("tikke:league:fetchRank", async (_e: IpcMainInvokeEvent, opts: unknown) => {
-    const o = (opts ?? {}) as { rankType?: number; roomId?: string; anchorId?: string };
+    const o = (opts ?? {}) as { rankType?: number; roomId?: string; anchorId?: string; raw?: boolean };
     const info = tikLiveService.getLastRoomInfo();
     const roomId = o.roomId ?? info?.roomId;
     const anchorId = o.anchorId ?? info?.anchorId;
@@ -1431,6 +1431,11 @@ export function registerIpcHandlers(
     const rankType = typeof o.rankType === "number" ? o.rankType : 8;
     const sessionId = String(getSetting("tiktokSessionId") ?? "");
     try {
+      if (o.raw) {
+        const { captureRankRaw } = await import("../services/rank-browser");
+        const raw = await captureRankRaw(sessionId, roomId, anchorId, rankType);
+        return { ok: true, rankType, raw };
+      }
       const { fetchRankViaBrowser } = await import("../services/rank-browser");
       const entries = await fetchRankViaBrowser(sessionId, roomId, anchorId, rankType);
       return { ok: true, rankType, entries };
