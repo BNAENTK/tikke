@@ -41,4 +41,18 @@ for (const pkg of TARGETS) {
   copyDir(realPath, linkPath);
   console.log(`[prepare-deps] resolved: ${pkg} <- ${realPath}`);
 }
+// VC++ 재배포 런타임 — onnxruntime 네이티브(.node) DLL 의존. 인스톨러 번들용 (win)
+const { execSync } = require("child_process");
+const buildDir = path.join(__dirname, "..", "build");
+const vcPath = path.join(buildDir, "vc_redist.x64.exe");
+if (!fs.existsSync(vcPath)) {
+  try {
+    fs.mkdirSync(buildDir, { recursive: true });
+    console.log("[prepare-deps] downloading vc_redist.x64.exe...");
+    execSync(`curl -L -o "${vcPath}" https://aka.ms/vs/17/release/vc_redist.x64.exe`, { stdio: "inherit" });
+  } catch (e) {
+    console.error("[prepare-deps] vc_redist download failed:", e.message);
+  }
+}
+
 console.log("[prepare-deps] done");

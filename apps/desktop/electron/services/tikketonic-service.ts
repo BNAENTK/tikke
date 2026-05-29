@@ -3,7 +3,7 @@ import { app, net } from "electron";
 import { createWriteStream, existsSync, mkdirSync, readFileSync, appendFileSync, statSync } from "fs";
 import { Readable } from "stream";
 import { join } from "path";
-import { TikketonicEngine, type VoiceStyleInput } from "./tikketonic-engine";
+import type { TikketonicEngine, VoiceStyleInput } from "./tikketonic-engine";
 
 const HF_BASE = "https://huggingface.co/Supertone/supertonic-3/resolve/main";
 const ONNX_FILES = [
@@ -132,6 +132,8 @@ export async function startServer(onLog?: (line: string) => void): Promise<{ ok:
     onLog?.("ONNX 세션 로딩 중...\n");
     const cfg = JSON.parse(readFileSync(join(onnxDir(), "tts.json"), "utf-8"));
     const indexer = JSON.parse(readFileSync(join(onnxDir(), "unicode_indexer.json"), "utf-8"));
+    // onnxruntime 네이티브는 여기서 처음 로드 — 앱 시작 시 로드 안 함(DLL 실패해도 앱은 정상 기동)
+    const { TikketonicEngine } = await import("./tikketonic-engine");
     engine = await TikketonicEngine.load({
       cfg,
       indexer,
