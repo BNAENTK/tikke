@@ -270,8 +270,8 @@ export function AppSettings(): React.ReactElement {
         </div>
       </section>
 
-      {/* A5: 데이터 익스포트 */}
-      <DataExportSection />
+      {/* A5: 데이터 익스포트 — 숨김 처리 */}
+      {/* <DataExportSection /> */}
 
       {/* Cloud Sync */}
       <section style={{ marginBottom: 28 }}>

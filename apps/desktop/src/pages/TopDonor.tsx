@@ -1189,25 +1189,25 @@ export function TopDonor(): React.ReactElement {
   );
 }
 
-// 오버레이별 자연 높이(px) — scale=1 기준
-const OVERLAY_NATURAL_H: Record<string, number> = {
-  "top-gift-ani": 860,
-  "top-gift-card": 280,
-  "top-donor-c": 280,
-  "top-donor-d": 420,
-  "top-donor-e": 158,
-  "top-donor-f": 420,
-  "top-donor-g": 162,
-  "top-donor-h": 360,
-  "top-donor-i": 460,
-  "top-donor-j": 170,
-};
-
 function TopGiftPreview({ slug, scale, settings, previewGiftUrl, resetTick }: { slug: string; scale: number; settings: DonorSettings; previewGiftUrl: string; resetTick?: number }): React.ReactElement {
-  const naturalH = OVERLAY_NATURAL_H[slug] ?? 300;
-  const containerH = Math.max(60, Math.round(naturalH * scale));
+  // 미리보기 창 높이: 최소 360 보장 + 콘텐츠가 더 크면 그만큼 확장 (배율 올려도 위아래 안 잘림)
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
   const [loadedTick, setLoadedTick] = useState(0);
+  const [contentH, setContentH] = useState(360);
+
+  // iframe(localhost:18181)은 부모와 cross-origin → contentDocument 직접 측정 불가.
+  // 오버레이가 test 모드에서 실제 높이를 postMessage로 보냄 → 수신해 컨테이너 높이 조정.
+  useEffect(() => {
+    setContentH(360); // 탭/배율 변경 시 리셋 후 재수신
+    const onMsg = (e: MessageEvent) => {
+      const h = (e.data as { __tdPreviewH?: number } | null)?.__tdPreviewH;
+      if (typeof h === "number" && h > 0) setContentH(Math.max(360, Math.ceil(h) + 40));
+    };
+    window.addEventListener("message", onMsg);
+    return () => window.removeEventListener("message", onMsg);
+  }, [slug, scale]);
+
+  const containerH = contentH;
 
   // settings 변경 즉시 iframe에 postMessage — RAF로 합치고 motion 변경시만 무거운 작업 트리거
   useEffect(() => {

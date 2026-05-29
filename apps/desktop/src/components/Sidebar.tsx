@@ -64,9 +64,9 @@ const NAV_SECTIONS: NavSection[] = [
       { id: "chat", label: "채팅 로그", icon: "💬" },
       { id: "gifts", label: "선물 로그", icon: "🎀" },
       {
-        id: "viewercrm", label: "단골 카드", icon: "🎬",
+        id: "viewercrm", label: "단골 카드 🔒", icon: "🎬", locked: true,
         children: [
-          { id: "ev-redcarpet", label: "레드카펫 오버레이", icon: "🎬" },
+          { id: "ev-redcarpet", label: "레드카펫 오버레이 🔒", icon: "🎬", locked: true },
         ],
       },
       { id: "leaguecutoffs", label: "리그 조각컷", icon: "🏆" },
@@ -150,7 +150,7 @@ export function Sidebar({ current, onNavigate, hasUpdate }: SidebarProps): React
         };
         const found = walk(item);
         if (found?.locked && !hasLockAccess) {
-          alert("🔒 VIP/관리자 전용 메뉴입니다.");
+          alert("🔒 권한 없음");
           return;
         }
       }
