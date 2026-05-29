@@ -95,8 +95,9 @@ function daysBack(n: number): string[] {
 async function main() {
   console.log("=== tikdo → Tikke 마이그레이션 (today+yesterday intraday, older daily-final) ===");
   const resumeFrom = process.env.RESUME_FROM ?? "";
-  const days = daysBack(90).filter(d => !resumeFrom || d >= resumeFrom);
-  const allDays = daysBack(90);
+  const span = Number(process.env.DAYS ?? 90) || 90;
+  const days = daysBack(span).filter(d => !resumeFrom || d >= resumeFrom);
+  const allDays = daysBack(span);
   const today = allDays[allDays.length - 1];
   const yesterday = allDays[allDays.length - 2];
 
