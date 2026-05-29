@@ -413,7 +413,7 @@ contextBridge.exposeInMainWorld("tikke", {
       tikketonicVoice?: string;
       tikketonicLang?: string;
       tikketonicSteps?: number;
-    }): Promise<{ audioBase64?: string; audioUrl?: string; useWebSpeech?: boolean; wsVoiceName?: string; rateApplied?: boolean; error?: string }> =>
+    }): Promise<{ audioBase64?: string; audioBytes?: Uint8Array<ArrayBuffer>; audioMimeType?: string; audioUrl?: string; useWebSpeech?: boolean; wsVoiceName?: string; rateApplied?: boolean; error?: string }> =>
       ipcRenderer.invoke("tikke:tts:synthesize", req),
   },
   tikketonic: {

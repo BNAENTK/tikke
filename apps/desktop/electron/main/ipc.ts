@@ -2256,7 +2256,7 @@ function edgeTimestamp(): string {
 
 // Google Speech API v2 — browserFetch로 오디오 데이터 수신 → base64 + mimeType 반환
 // renderer에서 blob URL 생성 후 <audio> 재생 (AudioContext.decodeAudioData 오버헤드 없음)
-async function synthesizeGoogleSpeechV2(r: SynthesizeRequest): Promise<{ audioBase64?: string; audioMimeType?: string; error?: string }> {
+async function synthesizeGoogleSpeechV2(r: SynthesizeRequest): Promise<{ audioBytes?: Uint8Array<ArrayBuffer>; audioMimeType?: string; error?: string }> {
   const key = r.googleSpeechV2Key?.trim() || "AIzaSyBOti4mM-6x9WDnZIjIeyEU21OpBXqWBgw";
   const params = new URLSearchParams({
     key,
@@ -2273,8 +2273,8 @@ async function synthesizeGoogleSpeechV2(r: SynthesizeRequest): Promise<{ audioBa
     const res = await browserFetch(googleUrl, { headers: { Accept: "audio/mpeg, audio/*;q=0.9" } } as RequestInit);
     if (!res.ok) return { error: `Google TTS 오류 (${res.status})` };
     const mimeType = res.headers.get("Content-Type") ?? "audio/mpeg";
-    const buf = Buffer.from(await res.arrayBuffer());
-    return { audioBase64: buf.toString("base64"), audioMimeType: mimeType };
+    const ab = await res.arrayBuffer();
+    return { audioBytes: new Uint8Array(ab), audioMimeType: mimeType };
   } catch (e) {
     return { error: `Google TTS 네트워크 오류: ${String(e)}` };
   }

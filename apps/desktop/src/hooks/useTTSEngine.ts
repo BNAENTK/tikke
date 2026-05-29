@@ -35,7 +35,7 @@ type TikkeWindow = {
         tikketonicVoice?: string;
         tikketonicLang?: string;
         tikketonicSteps?: number;
-      }) => Promise<{ audioBase64?: string; audioUrl?: string; useWebSpeech?: boolean; wsVoiceName?: string; rateApplied?: boolean; error?: string }>;
+      }) => Promise<{ audioBase64?: string; audioBytes?: Uint8Array<ArrayBuffer>; audioMimeType?: string; audioUrl?: string; useWebSpeech?: boolean; wsVoiceName?: string; rateApplied?: boolean; error?: string }>;
     };
   };
 };
@@ -213,8 +213,63 @@ const KOREAN_VOICE_PRIORITY = [
 ];
 
 // 즉시 합성 결과 캐시 — 큐에 들어오면 바로 합성 시작, 재생 차례엔 결과만 await
-type SynthResult = { audioBase64?: string; audioUrl?: string; error?: string; useWebSpeech?: boolean; wsVoiceName?: string; rateApplied?: boolean; [key: string]: unknown };
+type SynthResult = { audioBase64?: string; audioBytes?: Uint8Array<ArrayBuffer>; audioMimeType?: string; audioUrl?: string; error?: string; useWebSpeech?: boolean; wsVoiceName?: string; rateApplied?: boolean; [key: string]: unknown };
 const synthCache = new Map<string, Promise<SynthResult>>();
+
+// 반복 문구 즉시 재생 캐시 — Blob 최대 100개, LRU 방식
+const audioCache = new Map<string, Blob>();
+
+function makeAudioCacheKey(text: string, cfg: TTSConfig): string {
+  let voiceId: string;
+  switch (cfg.provider) {
+    case "tiktok": voiceId = cfg.tiktokVoiceId ?? ""; break;
+    case "edge": voiceId = cfg.edgeVoiceName ?? ""; break;
+    case "webspeech": voiceId = cfg.voiceName ?? ""; break;
+    case "supertone": voiceId = cfg.supertoneVoiceId ?? ""; break;
+    case "supertone-clone": voiceId = cfg.supertoneCloneVoiceId ?? ""; break;
+    case "tikketone": voiceId = cfg.tikketoneVoiceId ?? ""; break;
+    case "tikketonic": voiceId = `${cfg.tikketonicVoice ?? ""}:${cfg.tikketonicLang ?? ""}`; break;
+    default: voiceId = `${cfg.googleSpeechV2Lang ?? ""}:${cfg.googleSpeechV2Gender ?? ""}`;
+  }
+  return `${cfg.provider}|${voiceId}|${cfg.rate}|${cfg.pitch}|${text}`;
+}
+
+function saveToAudioCache(key: string, blob: Blob): void {
+  if (audioCache.size >= 100) {
+    const oldest = audioCache.keys().next().value;
+    if (oldest) audioCache.delete(oldest);
+  }
+  audioCache.set(key, blob);
+}
+
+function speakFromAudioCache(
+  cfg: TTSConfig,
+  cacheKey: string,
+  cachedBlob: Blob,
+  stopAudioRef: { current: (() => void) | null },
+  isSpeakingRef: { current: boolean },
+  onDone: () => void,
+  onFallback: () => void,
+): void {
+  const blobUrl = URL.createObjectURL(cachedBlob);
+  const audio = new Audio(blobUrl);
+  audio.volume = cfg.volume;
+  const cleanup = () => { URL.revokeObjectURL(blobUrl); stopAudioRef.current = null; };
+  stopAudioRef.current = () => { audio.pause(); audio.src = ""; cleanup(); isSpeakingRef.current = false; onDone(); };
+  audio.onended = () => { cleanup(); isSpeakingRef.current = false; onDone(); };
+  audio.onerror = () => {
+    console.warn("[tts-cache] 재생 실패, 캐시 삭제 후 재합성:", cacheKey.slice(0, 60));
+    audioCache.delete(cacheKey);
+    cleanup();
+    onFallback();
+  };
+  void audio.play().catch(() => {
+    console.warn("[tts-cache] play() 실패, 캐시 삭제 후 재합성:", cacheKey.slice(0, 60));
+    audioCache.delete(cacheKey);
+    cleanup();
+    onFallback();
+  });
+}
 
 // MDN 패턴: Chrome은 voiceschanged 이벤트 전까지 getVoices() → [] 반환
 // speak 시점이 아닌 로딩 시점에 캐시해야 음성 누락 방지
@@ -344,10 +399,26 @@ export function useTTSEngine(): void {
         triggerBoth();
       });
     } else {
-      void speakExternal(text, cfg, stopAudioRef, isSpeakingRef, () => {
-        useTTSStore.getState().setCurrentItem(null);
-        triggerBoth();
-      });
+      const acKey = makeAudioCacheKey(text, cfg);
+      const cachedBlob = audioCache.get(acKey);
+      if (cachedBlob) {
+        console.log("[tts-cache] HIT:", acKey.slice(0, 60));
+        speakFromAudioCache(cfg, acKey, cachedBlob, stopAudioRef, isSpeakingRef, () => {
+          useTTSStore.getState().setCurrentItem(null);
+          triggerBoth();
+        }, () => {
+          speakExternal(text, cfg, stopAudioRef, isSpeakingRef, () => {
+            useTTSStore.getState().setCurrentItem(null);
+            triggerBoth();
+          }).catch((e) => console.error("[tts] speakExternal error:", e));
+        });
+      } else {
+        console.log("[tts-cache] MISS:", acKey.slice(0, 60));
+        speakExternal(text, cfg, stopAudioRef, isSpeakingRef, () => {
+          useTTSStore.getState().setCurrentItem(null);
+          triggerBoth();
+        }).catch((e) => console.error("[tts] speakExternal error:", e));
+      }
     }
   }, []);
 
@@ -416,10 +487,26 @@ export function useTTSEngine(): void {
         triggerBoth();
       });
     } else {
-      void speakExternal(text, mvpCfg, mvpStopAudioRef, isMvpSpeakingRef, () => {
-        useTTSStore.getState().setMvpCurrentItem(null);
-        triggerBoth();
-      });
+      const acKey = makeAudioCacheKey(text, mvpCfg);
+      const cachedBlob = audioCache.get(acKey);
+      if (cachedBlob) {
+        console.log("[tts-cache] HIT(mvp):", acKey.slice(0, 60));
+        speakFromAudioCache(mvpCfg, acKey, cachedBlob, mvpStopAudioRef, isMvpSpeakingRef, () => {
+          useTTSStore.getState().setMvpCurrentItem(null);
+          triggerBoth();
+        }, () => {
+          speakExternal(text, mvpCfg, mvpStopAudioRef, isMvpSpeakingRef, () => {
+            useTTSStore.getState().setMvpCurrentItem(null);
+            triggerBoth();
+          }).catch((e) => console.error("[tts] speakExternal(mvp) error:", e));
+        });
+      } else {
+        console.log("[tts-cache] MISS(mvp):", acKey.slice(0, 60));
+        speakExternal(text, mvpCfg, mvpStopAudioRef, isMvpSpeakingRef, () => {
+          useTTSStore.getState().setMvpCurrentItem(null);
+          triggerBoth();
+        }).catch((e) => console.error("[tts] speakExternal(mvp) error:", e));
+      }
     }
   }, []);
 
@@ -672,6 +759,7 @@ async function speakExternal(
     tikketonicSteps: cfg.tikketonicSteps,
   }));
 
+
   // useWebSpeech: google_female 또는 webspeech:* — Web Speech API로 재생
   if (result.useWebSpeech) {
     let voiceName = result.wsVoiceName ?? "";
@@ -712,20 +800,10 @@ async function speakExternal(
     return;
   }
 
-  if (result.error || !result.audioBase64) {
-    console.error("[tts] synthesize error:", result.error);
-    isSpeakingRef.current = false;
-    onDone();
-    return;
-  }
-
-  // audioMimeType 있으면 blob URL + <audio> 재생 (AudioContext.decodeAudioData 오버헤드 없음)
-  // Google TTS(audio/mpeg) 등 브라우저 네이티브 디코딩 가능한 포맷에 최적
-  if (result.audioMimeType) {
-    const binary = atob(result.audioBase64);
-    const bytes = new Uint8Array(binary.length);
-    for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
-    const blob = new Blob([bytes], { type: result.audioMimeType });
+  // audioBytes + audioMimeType: atob 없이 바로 Blob 생성 (Google TTS)
+  if (result.audioBytes && result.audioMimeType) {
+    const blob = new Blob([result.audioBytes], { type: result.audioMimeType });
+    saveToAudioCache(makeAudioCacheKey(text, cfg), blob);
     const blobUrl = URL.createObjectURL(blob);
     await new Promise<void>((resolve) => {
       const audio = new Audio(blobUrl);
@@ -740,10 +818,40 @@ async function speakExternal(
     return;
   }
 
+  // audioMimeType + audioBase64 fallback (다른 엔진용)
+  if (result.audioMimeType && result.audioBase64) {
+    const binary = atob(result.audioBase64);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+    const blob = new Blob([bytes], { type: result.audioMimeType });
+    saveToAudioCache(makeAudioCacheKey(text, cfg), blob);
+    const blobUrl = URL.createObjectURL(blob);
+    await new Promise<void>((resolve) => {
+      const audio = new Audio(blobUrl);
+      audio.volume = cfg.volume;
+      stopAudioRef.current = () => { audio.pause(); audio.src = ""; URL.revokeObjectURL(blobUrl); resolve(); };
+      audio.onended = () => { stopAudioRef.current = null; URL.revokeObjectURL(blobUrl); resolve(); };
+      audio.onerror = (e) => { console.error("[tts] blob audio error:", e); stopAudioRef.current = null; URL.revokeObjectURL(blobUrl); resolve(); };
+      void audio.play().catch((e) => { console.error("[tts] blob play error:", e); URL.revokeObjectURL(blobUrl); resolve(); });
+    });
+    isSpeakingRef.current = false;
+    onDone();
+    return;
+  }
+
+  if (result.error || !result.audioBase64) {
+    console.error("[tts] synthesize error:", result.error);
+    isSpeakingRef.current = false;
+    onDone();
+    return;
+  }
+
   try {
     const binary = atob(result.audioBase64);
     const bytes = new Uint8Array(binary.length);
     for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+    // rateApplied=true: rate/pitch이 오디오에 이미 구워짐 → Blob 그대로 캐싱해도 소리 동일
+    if (result.rateApplied) saveToAudioCache(makeAudioCacheKey(text, cfg), new Blob([bytes], { type: "audio/mpeg" }));
 
     const audioCtx = new AudioContext();
     const audioBuffer = await audioCtx.decodeAudioData(bytes.buffer);

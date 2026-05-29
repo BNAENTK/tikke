@@ -11,7 +11,7 @@ type TikkeWindow = {
       set: (key: string, value: unknown) => Promise<void>;
     };
     tts?: {
-      synthesize: (req: Record<string, unknown>) => Promise<{ audioBase64?: string; audioUrl?: string; useWebSpeech?: boolean; wsVoiceName?: string; error?: string }>;
+      synthesize: (req: Record<string, unknown>) => Promise<{ audioBase64?: string; audioBytes?: Uint8Array<ArrayBuffer>; audioMimeType?: string; audioUrl?: string; useWebSpeech?: boolean; wsVoiceName?: string; error?: string }>;
       synthesizeStreamTikketone: (
         req: { text: string; voiceId?: string; speed?: number },
       ) => Promise<string>;
@@ -1873,6 +1873,17 @@ export function TTSSettings(): React.ReactElement {
         const audio = new Audio(result.audioUrl);
         audio.volume = config.volume;
         await audio.play().catch((e) => setTestError(`재생 실패: ${String(e)}`));
+      } else if (result.audioBytes && result.audioMimeType) {
+        try {
+          const blob = new Blob([result.audioBytes], { type: result.audioMimeType });
+          const blobUrl = URL.createObjectURL(blob);
+          const audio = new Audio(blobUrl);
+          audio.volume = config.volume;
+          await audio.play().catch((e) => setTestError(`재생 실패: ${String(e)}`));
+          audio.onended = () => URL.revokeObjectURL(blobUrl);
+        } catch (err) {
+          setTestError(`오디오 재생 실패: ${String(err)}`);
+        }
       } else if (result.audioBase64) {
         try {
           await playBase64Audio(result.audioBase64, config.volume, config.rate, config.pitch);
