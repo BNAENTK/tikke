@@ -286,19 +286,41 @@ function MvpTestButton({ mvpUser, testText, config }: { mvpUser: MvpUser; testTe
         const result = await tikke.tts.synthesize({
           provider: effectiveProvider,
           text: testText,
-          tiktokSessionId: config.tiktokSessionId,
+          tiktokSessionId: mvpUser.tiktokSessionId || config.tiktokSessionId,
           tiktokVoiceId: mvpUser.tiktokVoiceId || config.tiktokVoiceId,
           edgeVoiceName: mvpUser.edgeVoiceName || config.edgeVoiceName,
           rate: mvpUser.rate,
           pitch: mvpUser.pitch,
-          supertoneToken: config.supertoneToken,
+          supertoneToken: mvpUser.supertoneToken || config.supertoneToken,
           supertoneVoiceId: mvpUser.supertoneVoiceId || config.supertoneVoiceId,
           supertoneStyle: mvpUser.supertoneStyle || config.supertoneStyle,
           supertoneModel: mvpUser.supertoneModel || config.supertoneModel,
           supertoneLanguage: mvpUser.supertoneLanguage || config.supertoneLanguage,
+          tikketoneVoiceId: mvpUser.tikketoneVoiceId || config.tikketoneVoiceId,
+          qwenVoiceId: mvpUser.qwenVoiceId || config.qwenVoiceId,
+          googleSpeechV2Key: mvpUser.googleSpeechV2Key || config.googleSpeechV2Key,
+          googleSpeechV2Lang: mvpUser.googleSpeechV2Lang || config.googleSpeechV2Lang,
+          googleSpeechV2Gender: mvpUser.googleSpeechV2Gender || config.googleSpeechV2Gender,
+          googleSpeechV2Speed: mvpUser.googleSpeechV2Speed,
+          googleSpeechV2Pitch: mvpUser.googleSpeechV2Pitch,
         });
         if (result.error) { setErr(result.error); return; }
-        if (result.audioBase64) await playBase64Audio(result.audioBase64, mvpUser.volume, mvpUser.rate, mvpUser.pitch);
+        if (result.audioUrl) {
+          const a = new Audio(result.audioUrl); a.volume = mvpUser.volume;
+          await a.play().catch((e) => setErr(`재생 실패: ${String(e)}`));
+        } else if (result.audioBytes && result.audioMimeType) {
+          const ctx = new AudioContext();
+          try {
+            const buf = await ctx.decodeAudioData(new Uint8Array(result.audioBytes).buffer);
+            const src = ctx.createBufferSource(); src.buffer = buf;
+            src.playbackRate.value = mvpUser.rate; src.detune.value = (mvpUser.pitch - 1.0) * 1200;
+            const g = ctx.createGain(); g.gain.value = mvpUser.volume;
+            src.connect(g); g.connect(ctx.destination);
+            await new Promise<void>((res) => { src.onended = () => res(); src.start(0); });
+          } finally { void ctx.close(); }
+        } else if (result.audioBase64) {
+          await playBase64Audio(result.audioBase64, mvpUser.volume, mvpUser.rate, mvpUser.pitch);
+        }
       }
     } catch (e) { setErr(String(e)); }
     finally { setBusy(false); }
@@ -1745,6 +1767,77 @@ function TikTokLoginPanel({ config, update, inputStyle, webSpeechVoices }: TikTo
   );
 }
 
+// ── 엔진 선택 + 엔진별 설정 패널 (메인/MVP 공용) ───────────────────────────────
+function EngineSection({ config, update, inputStyle, voices, supertoneVoices, hasLockAccess }: {
+  config: TTSConfig;
+  update: <K extends keyof TTSConfig>(key: K, value: TTSConfig[K]) => Promise<void>;
+  inputStyle: React.CSSProperties;
+  voices: SpeechSynthesisVoice[];
+  supertoneVoices: { id: string; name: string; styles: { id: string; name: string }[] }[];
+  hasLockAccess: boolean;
+}): React.ReactElement {
+  return (
+    <div style={{ padding: "10px 14px", background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: 8, display: "flex", flexDirection: "column", gap: 12 }}>
+      <div>
+        <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 6 }}>음성 엔진 선택</div>
+        <select
+          value={config.provider}
+          onChange={(e) => {
+            const v = e.target.value as TTSProvider;
+            if (v === "supertone" && !hasLockAccess) { alert("🔒 권한 없음"); return; }
+            void update("provider", v);
+          }}
+          style={{ ...inputStyle, width: "100%" }}
+        >
+          <option value="webspeech">🌐 웹 브라우저 (Web Speech API)</option>
+          <option value="tiktok">🎵 TikTok TTS (틱톡 + Edge Neural 음성)</option>
+          <option value="supertone" disabled={!hasLockAccess}>🎙 감정 표현 AI 음성 🔒{!hasLockAccess ? " (권한 없음)" : ""}</option>
+          <option value="supertone-clone" disabled={!hasLockAccess}>🎭 감정 표현 AI 음성 (클로닝) 🔒{!hasLockAccess ? " (권한 없음)" : ""}</option>
+          <option value="tikketone">🔮 Tikketone 🔒 (로컬 보이스 클로닝)</option>
+          <option value="tikketonic" disabled={!hasLockAccess}>⚡ Tikketonic 🔒 (로컬 온디바이스 · 31개 언어){!hasLockAccess ? " (권한 없음)" : ""}</option>
+          <option value="qwen3-tts">🧠 Qwen3-TTS 🔒 (로컬 GPU · 9개 스피커)</option>
+        </select>
+      </div>
+
+      {config.provider === "webspeech" && (
+        <div>
+          <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 6 }}>음성 선택</div>
+          <select value={config.voiceName} onChange={(e) => void update("voiceName", e.target.value)} style={{ ...inputStyle, width: "100%" }}>
+            <option value="">기본 음성</option>
+            {voices.filter((v) => v.lang.startsWith("ko") || v.lang.startsWith("en")).map((v) => (
+              <option key={v.name} value={v.name}>{v.name} ({v.lang})</option>
+            ))}
+            {voices.filter((v) => !v.lang.startsWith("ko") && !v.lang.startsWith("en")).map((v) => (
+              <option key={v.name} value={v.name}>{v.name} ({v.lang})</option>
+            ))}
+          </select>
+          <div style={{ fontSize: 11, color: "var(--text-muted)", marginTop: 4 }}>
+            {voices.length === 0 ? "음성 목록 로딩 중..." : `${voices.length}개 사용 가능`}
+          </div>
+        </div>
+      )}
+      {config.provider === "tiktok" && (
+        <TikTokLoginPanel config={config} update={update} inputStyle={inputStyle} webSpeechVoices={voices} />
+      )}
+      {config.provider === "supertone" && (
+        <SupertonePanel config={config} update={update} inputStyle={inputStyle} externalVoices={supertoneVoices} />
+      )}
+      {config.provider === "supertone-clone" && (
+        <SupertoneClonePanel config={config} update={update} inputStyle={inputStyle} />
+      )}
+      {config.provider === "tikketone" && (
+        <TikketonePanel config={config} update={update} inputStyle={inputStyle} />
+      )}
+      {config.provider === "tikketonic" && (
+        <TikketonicPanel config={config} update={update} inputStyle={inputStyle} />
+      )}
+      {config.provider === "qwen3-tts" && (
+        <Qwen3TTSPanel config={config} update={update} inputStyle={inputStyle} />
+      )}
+    </div>
+  );
+}
+
 // ── Main Page ─────────────────────────────────────────────────────────────────
 
 function useLockAccessSafe(): boolean {
@@ -2060,82 +2153,7 @@ export function TTSSettings(): React.ReactElement {
       {/* Provider + Voice settings */}
       {sectionTitle("TTS 엔진")}
 
-      <div style={{ padding: "10px 14px", background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: 8, display: "flex", flexDirection: "column", gap: 12 }}>
-        <div>
-          <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 6 }}>음성 엔진 선택</div>
-          <select
-            value={config.provider}
-            onChange={(e) => {
-              const v = e.target.value as TTSProvider;
-              if (v === "supertone" && !hasLockAccess) {
-                alert("🔒 권한 없음");
-                return;
-              }
-              void update("provider", v);
-            }}
-            style={{ ...inputStyle, width: "100%" }}
-          >
-            <option value="webspeech">🌐 웹 브라우저 (Web Speech API)</option>
-            <option value="tiktok">🎵 TikTok TTS (틱톡 + Edge Neural 음성)</option>
-            <option value="supertone" disabled={!hasLockAccess}>🎙 감정 표현 AI 음성 🔒{!hasLockAccess ? " (권한 없음)" : ""}</option>
-            <option value="supertone-clone" disabled={!hasLockAccess}>🎭 감정 표현 AI 음성 (클로닝) 🔒{!hasLockAccess ? " (권한 없음)" : ""}</option>
-            <option value="tikketone">🔮 Tikketone 🔒 (로컬 보이스 클로닝)</option>
-            <option value="tikketonic" disabled={!hasLockAccess}>⚡ Tikketonic 🔒 (로컬 온디바이스 · 31개 언어){!hasLockAccess ? " (권한 없음)" : ""}</option>
-            <option value="qwen3-tts">🧠 Qwen3-TTS 🔒 (로컬 GPU · 9개 스피커)</option>
-          </select>
-        </div>
-
-        {/* Web Speech API */}
-        {config.provider === "webspeech" && (
-          <div>
-            <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 6 }}>음성 선택</div>
-            <select
-              value={config.voiceName}
-              onChange={(e) => void update("voiceName", e.target.value)}
-              style={{ ...inputStyle, width: "100%" }}
-            >
-              <option value="">기본 음성</option>
-              {voices.filter((v) => v.lang.startsWith("ko") || v.lang.startsWith("en")).map((v) => (
-                <option key={v.name} value={v.name}>{v.name} ({v.lang})</option>
-              ))}
-              {voices.filter((v) => !v.lang.startsWith("ko") && !v.lang.startsWith("en")).map((v) => (
-                <option key={v.name} value={v.name}>{v.name} ({v.lang})</option>
-              ))}
-            </select>
-            <div style={{ fontSize: 11, color: "var(--text-muted)", marginTop: 4 }}>
-              {voices.length === 0 ? "음성 목록 로딩 중..." : `${voices.length}개 사용 가능`}
-            </div>
-          </div>
-        )}
-
-        {/* TikTok TTS */}
-        {config.provider === "tiktok" && (
-          <TikTokLoginPanel config={config} update={update} inputStyle={inputStyle} webSpeechVoices={voices} />
-        )}
-
-        {/* Supertone TTS */}
-        {config.provider === "supertone" && (
-          <SupertonePanel config={config} update={update} inputStyle={inputStyle} externalVoices={supertoneVoices} />
-        )}
-
-        {/* Supertone 클로닝 TTS */}
-        {config.provider === "supertone-clone" && (
-          <SupertoneClonePanel config={config} update={update} inputStyle={inputStyle} />
-        )}
-
-        {config.provider === "tikketone" && (
-          <TikketonePanel config={config} update={update} inputStyle={inputStyle} />
-        )}
-
-        {config.provider === "tikketonic" && (
-          <TikketonicPanel config={config} update={update} inputStyle={inputStyle} />
-        )}
-
-        {config.provider === "qwen3-tts" && (
-          <Qwen3TTSPanel config={config} update={update} inputStyle={inputStyle} />
-        )}
-
-      </div>
+      <EngineSection config={config} update={update} inputStyle={inputStyle} voices={voices} supertoneVoices={supertoneVoices} hasLockAccess={hasLockAccess} />
 
       <SliderRow
         label="속도"
@@ -2278,97 +2296,15 @@ export function TTSSettings(): React.ReactElement {
                   {/* 설정 패널 */}
                   {isOpen && (
                     <div style={{ padding: "10px 12px", borderTop: "1px solid var(--border)", display: "flex", flexDirection: "column", gap: 10 }}>
-                      {/* 엔진 */}
-                      <div>
-                        <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>음성 엔진</div>
-                        <select value={mvpUser.provider} onChange={(e) => {
-                          const v = e.target.value as TTSProvider | "";
-                          if (v === "supertone" && !hasLockAccess) { alert("🔒 권한 없음"); return; }
-                          updateMvpUser(mvpUser.uniqueId, { provider: v });
-                        }} style={{ ...inputStyle, width: "100%" }}>
-                          <option value="tiktok">🎵 TikTok TTS (틱톡 + Edge Neural 음성)</option>
-                          <option value="supertone" disabled={!hasLockAccess}>🎙 감정 표현 AI 음성 🔒{!hasLockAccess ? " (권한 없음)" : ""}</option>
-                          <option value="supertone-clone" disabled={!hasLockAccess}>🎭 감정 표현 AI 음성 (클로닝) 🔒{!hasLockAccess ? " (권한 없음)" : ""}</option>
-                          <option value="tikketone">🔮 Tikketone 🔒 (로컬 보이스 클로닝)</option>
-                          <option value="tikketonic" disabled={!hasLockAccess}>⚡ Tikketonic 🔒{!hasLockAccess ? " (권한 없음)" : ""}</option>
-                          <option value="qwen3-tts">🧠 Qwen3-TTS 🔒 (로컬 GPU)</option>
-                        </select>
-                      </div>
-
-                      {/* 음성 선택 — 엔진별 */}
-                      {mvpUser.provider === "tiktok" && (
-                        <div>
-                          <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>음성</div>
-                          <select value={mvpUser.tiktokVoiceId || "ko-KR-InJoonNeural"} onChange={(e) => updateMvpUser(mvpUser.uniqueId, { tiktokVoiceId: e.target.value })} style={{ ...inputStyle, width: "100%" }}>
-                            {EDGE_VOICES.filter(g => !g.group.includes("한글X")).map((g) => g.voices.map((v) => (
-                              <option key={v.value} value={v.value} style={{ color: "#4ade80" }}>🔵 {v.label}</option>
-                            )))}
-                            {TIKTOK_VOICES.filter(g => !g.group.includes("한글X")).map((g) => g.voices.map((v) => (
-                              <option key={v.value} value={v.value} style={{ color: "#4ade80" }}>{v.label}</option>
-                            )))}
-                            {EDGE_VOICES.filter(g => g.group.includes("한글X")).map((g) => g.voices.map((v) => (
-                              <option key={v.value} value={v.value} style={{ color: "#f87171" }}>🔵 {v.label}</option>
-                            )))}
-                            {TIKTOK_VOICES.filter(g => g.group.includes("한글X")).map((g) => g.voices.map((v) => (
-                              <option key={v.value} value={v.value} style={{ color: "#f87171" }}>{v.label}</option>
-                            )))}
-                          </select>
-                        </div>
-                      )}
-                      {mvpUser.provider === "webspeech" && (
-                        <div>
-                          <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>음성</div>
-                          <select value={mvpUser.voiceName} onChange={(e) => updateMvpUser(mvpUser.uniqueId, { voiceName: e.target.value })} style={{ ...inputStyle, width: "100%" }}>
-                            <option value="">기본 음성</option>
-                            {voices.filter((v) => v.lang.startsWith("ko")).map((v) => <option key={v.name} value={v.name}>{v.name}</option>)}
-                          </select>
-                        </div>
-                      )}
-
-                      {/* Supertone 음성·스타일·언어 */}
-                      {mvpUser.provider === "supertone" && (() => {
-                        const mvpVoiceId = mvpUser.supertoneVoiceId || config.supertoneVoiceId;
-                        const mvpSelectedVoice = supertoneVoices.find((v: { id: string; name: string; styles: { id: string; name: string }[] }) => v.id === mvpVoiceId);
-                        return (
-                          <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-                            <div>
-                              <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>음성</div>
-                              <select value={mvpVoiceId} onChange={(e) => updateMvpUser(mvpUser.uniqueId, { supertoneVoiceId: e.target.value, supertoneStyle: "" })} style={{ ...inputStyle, width: "100%" }}>
-                                <option value="">전역 설정 사용 ({config.supertoneVoiceId ? supertoneVoices.find((v: { id: string; name: string }) => v.id === config.supertoneVoiceId)?.name ?? config.supertoneVoiceId : "미설정"})</option>
-                                {supertoneVoices.map((v: { id: string; name: string }) => <option key={v.id} value={v.id}>{v.name}</option>)}
-                              </select>
-                            </div>
-                            {mvpSelectedVoice && mvpSelectedVoice.styles.length > 0 && (
-                              <div>
-                                <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>감정 스타일</div>
-                                <select value={mvpUser.supertoneStyle || ""} onChange={(e) => updateMvpUser(mvpUser.uniqueId, { supertoneStyle: e.target.value })} style={{ ...inputStyle, width: "100%" }}>
-                                  <option value="">기본 (default)</option>
-                                  {mvpSelectedVoice.styles.map((s: { id: string; name: string }) => <option key={s.id} value={s.name}>{s.name}</option>)}
-                                </select>
-                              </div>
-                            )}
-                            <div style={{ display: "flex", gap: 8 }}>
-                              <div style={{ flex: 1 }}>
-                                <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>언어</div>
-                                <select value={mvpUser.supertoneLanguage || "ko"} onChange={(e) => updateMvpUser(mvpUser.uniqueId, { supertoneLanguage: e.target.value })} style={{ ...inputStyle, width: "100%" }}>
-                                  <option value="ko">🇰🇷 한국어</option>
-                                  <option value="en">🇺🇸 English</option>
-                                  <option value="ja">🇯🇵 日本語</option>
-                                </select>
-                              </div>
-                              <div style={{ flex: 1 }}>
-                                <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>모델</div>
-                                <select value={mvpUser.supertoneModel || ""} onChange={(e) => updateMvpUser(mvpUser.uniqueId, { supertoneModel: e.target.value })} style={{ ...inputStyle, width: "100%" }}>
-                                  <option value="">전역 설정 사용</option>
-                                  <option value="sona_speech_1">sona_speech_1</option>
-                                  <option value="sona_speech_2">sona_speech_2</option>
-                                  <option value="sona_speech_2_flash">sona_speech_2_flash</option>
-                                </select>
-                              </div>
-                            </div>
-                          </div>
-                        );
-                      })()}
+                      {/* 엔진 + 엔진별 설정 — 메인과 동일 (전용 패널 재사용) */}
+                      <EngineSection
+                        config={mvpUser as unknown as TTSConfig}
+                        update={(((key, value) => { updateMvpUser(mvpUser.uniqueId, { [key]: value } as Partial<MvpUser>); return Promise.resolve(); }) as <K extends keyof TTSConfig>(key: K, value: TTSConfig[K]) => Promise<void>)}
+                        inputStyle={inputStyle}
+                        voices={voices}
+                        supertoneVoices={supertoneVoices}
+                        hasLockAccess={hasLockAccess}
+                      />
 
                       {/* 속도·음높이·볼륨 */}
                       <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>

@@ -17,6 +17,22 @@ export interface MvpUser {
   rate: number;
   pitch: number;
   volume: number;
+  // 메인 엔진 패널과 동일 구성을 위해 — 로그인/토큰·엔진별 필드 (빈 값이면 전역 설정으로 폴백)
+  tiktokSessionId: string;
+  supertoneToken: string;
+  tikketoneVoiceId: string;
+  qwenVoiceId: string;
+  qwenModelCustomPath: string;
+  qwenModelBasePath: string;
+  tikketonicVoice: string;
+  tikketonicStyle: string;
+  tikketonicLang: string;
+  tikketonicSteps: number;
+  googleSpeechV2Key: string;
+  googleSpeechV2Lang: string;
+  googleSpeechV2Gender: "female" | "male";
+  googleSpeechV2Speed: number;
+  googleSpeechV2Pitch: number;
 }
 
 export const DEFAULT_MVP_USER: Omit<MvpUser, "uniqueId"> = {
@@ -32,6 +48,21 @@ export const DEFAULT_MVP_USER: Omit<MvpUser, "uniqueId"> = {
   rate: 1.0,
   pitch: 1.0,
   volume: 1.0,
+  tiktokSessionId: "",
+  supertoneToken: "",
+  tikketoneVoiceId: "",
+  qwenVoiceId: "default",
+  qwenModelCustomPath: "C:/models/qwen3-tts",
+  qwenModelBasePath: "C:/models/tikketone-base",
+  tikketonicVoice: "M1",
+  tikketonicStyle: "",
+  tikketonicLang: "ko",
+  tikketonicSteps: 8,
+  googleSpeechV2Key: "",
+  googleSpeechV2Lang: "ko-KR",
+  googleSpeechV2Gender: "female",
+  googleSpeechV2Speed: 0.50,
+  googleSpeechV2Pitch: 0.50,
 };
 
 export interface TTSConfig {

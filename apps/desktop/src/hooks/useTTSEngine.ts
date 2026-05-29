@@ -470,6 +470,21 @@ export function useTTSEngine(): void {
           rate: mvpUser.rate ?? cfg.rate,
           pitch: mvpUser.pitch ?? cfg.pitch,
           volume: mvpUser.volume ?? cfg.volume,
+          // 메인 패널과 동일 설정 — per-user 값 우선, 빈 값이면 전역 폴백
+          tiktokSessionId: mvpUser.tiktokSessionId || cfg.tiktokSessionId,
+          supertoneToken: mvpUser.supertoneToken || cfg.supertoneToken,
+          supertoneCloneVoiceId: mvpUser.supertoneCloneVoiceId || cfg.supertoneCloneVoiceId,
+          tikketoneVoiceId: mvpUser.tikketoneVoiceId || cfg.tikketoneVoiceId,
+          qwenVoiceId: mvpUser.qwenVoiceId || cfg.qwenVoiceId,
+          tikketonicVoice: mvpUser.tikketonicVoice || cfg.tikketonicVoice,
+          tikketonicStyle: mvpUser.tikketonicStyle || cfg.tikketonicStyle,
+          tikketonicLang: mvpUser.tikketonicLang || cfg.tikketonicLang,
+          tikketonicSteps: mvpUser.tikketonicSteps ?? cfg.tikketonicSteps,
+          googleSpeechV2Key: mvpUser.googleSpeechV2Key || cfg.googleSpeechV2Key,
+          googleSpeechV2Lang: mvpUser.googleSpeechV2Lang || cfg.googleSpeechV2Lang,
+          googleSpeechV2Gender: mvpUser.googleSpeechV2Gender || cfg.googleSpeechV2Gender,
+          googleSpeechV2Speed: mvpUser.googleSpeechV2Speed ?? cfg.googleSpeechV2Speed,
+          googleSpeechV2Pitch: mvpUser.googleSpeechV2Pitch ?? cfg.googleSpeechV2Pitch,
         }
       : cfg;
 
