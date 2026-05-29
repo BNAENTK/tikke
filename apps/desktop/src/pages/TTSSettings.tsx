@@ -1921,15 +1921,22 @@ export function TTSSettings(): React.ReactElement {
         audio.volume = config.volume;
         await audio.play().catch((e) => setTestError(`재생 실패: ${String(e)}`));
       } else if (result.audioBytes && result.audioMimeType) {
+        const audioCtx = new AudioContext();
         try {
-          const blob = new Blob([result.audioBytes], { type: result.audioMimeType });
-          const blobUrl = URL.createObjectURL(blob);
-          const audio = new Audio(blobUrl);
-          audio.volume = config.volume;
-          await audio.play().catch((e) => setTestError(`재생 실패: ${String(e)}`));
-          audio.onended = () => URL.revokeObjectURL(blobUrl);
+          const audioBuffer = await audioCtx.decodeAudioData(new Uint8Array(result.audioBytes).buffer);
+          const source = audioCtx.createBufferSource();
+          source.buffer = audioBuffer;
+          source.playbackRate.value = config.rate;
+          source.detune.value = (config.pitch - 1.0) * 1200;
+          const gain = audioCtx.createGain();
+          gain.gain.value = config.volume;
+          source.connect(gain);
+          gain.connect(audioCtx.destination);
+          await new Promise<void>((resolve) => { source.onended = () => resolve(); source.start(0); });
         } catch (err) {
           setTestError(`오디오 재생 실패: ${String(err)}`);
+        } finally {
+          void audioCtx.close();
         }
       } else if (result.audioBase64) {
         try {

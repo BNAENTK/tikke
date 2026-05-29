@@ -803,19 +803,28 @@ async function speakExternal(
     return;
   }
 
-  // audioBytes + audioMimeType: atob 없이 바로 Blob 생성 (Google TTS)
+  // audioBytes + audioMimeType: Web Audio로 재생 → rate/pitch 적용 (gspeech 등)
   if (result.audioBytes && result.audioMimeType) {
-    const blob = new Blob([result.audioBytes], { type: result.audioMimeType });
-    saveToAudioCache(makeAudioCacheKey(text, cfg), blob);
-    const blobUrl = URL.createObjectURL(blob);
-    await new Promise<void>((resolve) => {
-      const audio = new Audio(blobUrl);
-      audio.volume = cfg.volume;
-      stopAudioRef.current = () => { audio.pause(); audio.src = ""; URL.revokeObjectURL(blobUrl); resolve(); };
-      audio.onended = () => { stopAudioRef.current = null; URL.revokeObjectURL(blobUrl); resolve(); };
-      audio.onerror = (e) => { console.error("[tts] blob audio error:", e); stopAudioRef.current = null; URL.revokeObjectURL(blobUrl); resolve(); };
-      void audio.play().catch((e) => { console.error("[tts] blob play error:", e); URL.revokeObjectURL(blobUrl); resolve(); });
-    });
+    saveToAudioCache(makeAudioCacheKey(text, cfg), new Blob([result.audioBytes], { type: result.audioMimeType }));
+    try {
+      const audioCtx = new AudioContext();
+      const audioBuffer = await audioCtx.decodeAudioData(new Uint8Array(result.audioBytes).buffer);
+      const source = audioCtx.createBufferSource();
+      source.buffer = audioBuffer;
+      source.playbackRate.value = result.rateApplied ? 1.0 : cfg.rate;
+      source.detune.value = result.rateApplied ? 0 : (cfg.pitch - 1.0) * 1200;
+      const gain = audioCtx.createGain();
+      gain.gain.value = cfg.volume;
+      source.connect(gain);
+      gain.connect(audioCtx.destination);
+      stopAudioRef.current = () => { try { source.stop(); } catch { /* already stopped */ } void audioCtx.close(); };
+      await new Promise<void>((resolve) => {
+        source.onended = () => { void audioCtx.close(); stopAudioRef.current = null; resolve(); };
+        source.start(0);
+      });
+    } catch (e) {
+      console.error("[tts] audioBytes web-audio error:", e);
+    }
     isSpeakingRef.current = false;
     onDone();
     return;
