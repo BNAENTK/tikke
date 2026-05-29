@@ -2920,6 +2920,7 @@ function openSupertoneLoginWindow(
       if (resolved) return;
       resolved = true;
       _supertoneTokenCache = token;
+      setSetting("ttsSupertoneToken", token); // DB 저장 — synthesize가 getSetting으로 읽음
       win.close();
       resolve({ token });
     };
@@ -2937,12 +2938,17 @@ function openSupertoneLoginWindow(
       }
     );
 
-    // 로그인 완료 후 play.supertone.ai 로드되면 voiceapi 요청 강제 트리거
+    // 로그인 완료 후 play.supertone.ai 로드 → Auth0 localStorage access_token 직접 추출 + voiceapi 트리거
     win.webContents.on("did-navigate", async (_e, url) => {
       if (!url.startsWith("https://play.supertone.ai")) return;
       if (url.includes("auth.supertone.ai")) return;
-      // 인증된 voiceapi 요청 유도 (credit balance는 항상 auth 요청)
       await new Promise<void>((r) => setTimeout(r, 1500));
+      // 1) Auth0 SPA가 localStorage에 둔 access_token 추출 (voiceapi Bearer와 동일)
+      const tok = await win.webContents.executeJavaScript(
+        `(function(){try{for(var i=0;i<localStorage.length;i++){var k=localStorage.key(i);try{var v=JSON.parse(localStorage.getItem(k));var t=(v&&v.body&&v.body.access_token)||(v&&v.access_token);if(typeof t==='string'&&t.length>60)return t;}catch(e){}}}catch(e){}return null;})()`
+      ).catch(() => null);
+      if (typeof tok === "string" && tok.length > 60) { finish(tok); return; }
+      // 2) fallback: voiceapi 요청 유도 (Bearer onBeforeSendHeaders 캡처)
       win.webContents.executeJavaScript(
         `fetch('https://play.voiceapi.net/user/get-user-credit-balance',{credentials:'include'}).catch(()=>{});`
       ).catch(() => {});
@@ -2957,7 +2963,7 @@ function openSupertoneLoginWindow(
         win.setSize(400, 560); // 로그인/회원가입 폼
         win.center();
       } else if (url.startsWith("https://play.supertone.ai")) {
-        win.setSize(230, 120); // 메인 — 좌상단으로 모은 로그인/회원가입 버튼만
+        win.setSize(400, 560); // 메인 — supertone 앱 정상 동작(voiceapi 토큰 캡처)용
         win.center();
       }
     });
@@ -2970,24 +2976,8 @@ function openSupertoneLoginWindow(
     win.webContents.on("dom-ready", () => {
       win.webContents.executeJavaScript(`(function(){
         function hide(){
-          if(location.hostname==='play.supertone.ai'){
-            // 메인 페이지 — 전체 가리고 로그인/회원가입 버튼을 좌상단으로 모음
-            document.documentElement.style.background='#1a1a2e';
-            if(document.body){
-              document.body.style.visibility='hidden';
-              var x=8;
-              document.querySelectorAll('a,button').forEach(function(el){
-                var t=(el.textContent||'').trim();
-                if(/^(로그인|회원가입|log ?in|sign ?up)$/i.test(t)){
-                  el.style.visibility='visible';
-                  el.style.position='fixed'; el.style.top='8px'; el.style.left=x+'px'; el.style.zIndex='99999'; el.style.margin='0';
-                  x += (el.offsetWidth||80) + 8;
-                }
-              });
-            }
-            return;
-          }
-          // auth 로그인/회원가입 폼 — 상단(환영문구/소셜로그인) 잘라내고 이메일/비번만 노출
+          // body 숨김 금지 — supertone 앱이 정상 동작해야 voiceapi 토큰이 캡처됨.
+          // Supertone 브랜드(로고/소셜/문구)만 숨김.
           document.querySelectorAll('img[alt*="Supertone" i]').forEach(function(e){ e.style.display='none'; });
           // 소셜 로그인 버튼(Google/Facebook/LINE/Kakao 계정으로 계속) 제거
           document.querySelectorAll('a,button,[role="button"]').forEach(function(el){

@@ -1262,11 +1262,11 @@ function TikketonicPanel({ config, update, inputStyle }: TikketonicPanelProps): 
       {/* Tikke voice 선택 시 — Supertone 로그인 필요 (임베딩 발급용 토큰) */}
       {selComm && (
         <div style={{ padding: "8px 12px", background: "rgba(124,58,237,0.08)", border: "1px solid rgba(124,58,237,0.3)", borderRadius: 8, display: "flex", alignItems: "center", gap: 10 }}>
-          <span style={{ fontSize: 11, color: "var(--text-muted)", flex: 1 }}>Tikke voice는 Supertone 로그인이 필요합니다.</span>
+          <span style={{ fontSize: 11, color: "var(--text-muted)", flex: 1 }}>Tikke voice는 Tikketonic 로그인이 필요합니다.</span>
           {loginMsg && <span style={{ fontSize: 11, color: loginMsg.startsWith("✓") ? "#00FFA3" : "var(--secondary)" }}>{loginMsg}</span>}
           <button onClick={() => void handleSupertoneLogin()} disabled={loggingIn}
             style={{ padding: "4px 12px", fontSize: 11, fontWeight: 700, borderRadius: 5, cursor: loggingIn ? "not-allowed" : "pointer", background: "rgba(124,58,237,0.15)", border: "1px solid rgba(124,58,237,0.4)", color: "#A78BFA" }}>
-            {loggingIn ? "로그인 중..." : "🔑 Supertone 로그인"}
+            {loggingIn ? "로그인 중..." : "🔑 Tikketonic 로그인"}
           </button>
           <button onClick={() => void (tikke as unknown as { tts?: { supertoneLogout?: () => Promise<unknown> } })?.tts?.supertoneLogout?.().then(() => setLoginMsg("로그아웃됨"))}
             style={{ padding: "4px 10px", fontSize: 11, fontWeight: 600, borderRadius: 5, cursor: "pointer", background: "rgba(255,255,255,0.04)", border: "1px solid var(--border)", color: "var(--text-muted)" }}>
