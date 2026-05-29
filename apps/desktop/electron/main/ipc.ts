@@ -947,6 +947,7 @@ export function registerIpcHandlers(
   // ── Tikketonic 로컬 TTS ─────────────────────────────────────────────────
   ipcMain.handle("tikke:tikketonic:status", () => tikketonic.getStatus());
   ipcMain.handle("tikke:tikketonic:checkInstalled", () => tikketonic.checkInstalled());
+  ipcMain.handle("tikke:tikketonic:voices", () => tikketonic.getCommercialVoices());
   // 스로틀된 로그 송신기 — 100ms 윈도우, 8KB 최대 버퍼
   function createThrottledLog(win: BrowserWindow | null): (line: string) => void {
     let buf = "";
@@ -1016,6 +1017,90 @@ export function registerIpcHandlers(
       if (!res.ok) return { error: `HTTP ${res.status}` };
       const data = await res.json() as { items?: unknown[] };
       return { items: data.items ?? [] };
+    } catch (e) {
+      return { error: (e as Error).message };
+    }
+  });
+
+  // 임시 디버그: 클로닝 voice + 멀티 스타일 확인
+  ipcMain.handle("tikke:tts:supertoneDebug", async () => {
+    const token = _supertoneTokenCache;
+    if (!token) return { error: "no_token" };
+    const fetchEmb = async (ids: string[]) => {
+      const r = await fetch("https://play.voiceapi.net/voice/get-supertonic-embeddings-by-ids", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ voiceIds: ids }),
+        signal: AbortSignal.timeout(10000),
+      });
+      if (!r.ok) return { error: `emb ${r.status}` };
+      return await r.json() as {
+        items?: Array<{ id: string; styles?: Array<{ style: string; embeddings?: Array<{ model: string; language: string }> }> }>
+      };
+    };
+    try {
+      // 1. 커스텀(클로닝) voice
+      const customRes = await fetch("https://play.voiceapi.net/voice/get-custom-voices?pageSize=499", {
+        headers: { Authorization: `Bearer ${token}` },
+        signal: AbortSignal.timeout(10000),
+      });
+      const customData = customRes.ok
+        ? await customRes.json() as { items?: Array<{ id: string; name: string }> }
+        : { items: [] };
+      const customVoices = customData.items ?? [];
+
+      let cloneResult: unknown = "클로닝 voice 없음";
+      if (customVoices.length > 0) {
+        const cIds = customVoices.slice(0, 5).map(v => v.id);
+        const cEmb = await fetchEmb(cIds);
+        if ("error" in cEmb) {
+          cloneResult = { embeddings_error: cEmb.error, note: "클로닝 voice는 임베딩 API 미지원 가능" };
+        } else {
+          cloneResult = (cEmb.items ?? []).map(item => {
+            const v = customVoices.find(c => c.id === item.id);
+            return {
+              name: v?.name,
+              styles: (item.styles ?? []).map(s => ({
+                style: s.style,
+                models: (s.embeddings ?? []).map(e => `${e.model}/${e.language}`),
+              })),
+            };
+          });
+        }
+      }
+
+      // 2. 멀티 스타일 — public voice 50개 스캔해서 style 2개 이상 찾기
+      const pubRes = await fetch("https://play.voiceapi.net/voice/get-public-voices?pageSize=50", {
+        headers: { Authorization: `Bearer ${token}` },
+        signal: AbortSignal.timeout(10000),
+      });
+      const pubData = await pubRes.json() as { items?: Array<{ id: string; name: string; styles?: unknown[] }> };
+      const pubVoices = pubData.items ?? [];
+      // get-public-voices 응답 자체의 styles 배열 길이로 멀티스타일 후보 추림
+      const styleCount = pubVoices.map(v => ({ name: v.name, styleCount: (v.styles ?? []).length }));
+      const multiStyleCandidates = pubVoices.filter(v => (v.styles ?? []).length > 1).slice(0, 3);
+
+      let multiStyleEmb: unknown = "멀티 스타일 voice 없음 (전부 단일 스타일)";
+      if (multiStyleCandidates.length > 0) {
+        const mEmb = await fetchEmb(multiStyleCandidates.map(v => v.id));
+        if (!("error" in mEmb)) {
+          multiStyleEmb = (mEmb.items ?? []).map(item => {
+            const v = multiStyleCandidates.find(c => c.id === item.id);
+            return {
+              name: v?.name,
+              styles: (item.styles ?? []).map(s => s.style),
+            };
+          });
+        }
+      }
+
+      return {
+        custom_voice_count: customVoices.length,
+        clone_embeddings: cloneResult,
+        public_style_distribution: styleCount.slice(0, 10),
+        max_styles_in_public: Math.max(0, ...pubVoices.map(v => (v.styles ?? []).length)),
+        multi_style_embeddings: multiStyleEmb,
+      };
     } catch (e) {
       return { error: (e as Error).message };
     }
@@ -2059,14 +2144,21 @@ async function synthesizeExternalTTS(req: unknown): Promise<{ audioBase64?: stri
       r.rate ?? 1.0,
       "wav",
     );
-    if (r.provider === "tikketonic") return await tikketonic.synthesize({
-      text: r.text,
+    if (r.provider === "tikketonic") {
       // DB에서 직접 읽어 renderer 캐시 stale 문제 방지
-      voice: String(getSetting("ttsTikketonicVoice") ?? r.tikketonicVoice ?? "M1"),
-      lang: String(getSetting("ttsTikketonicLang") ?? r.tikketonicLang ?? "ko"),
-      steps: Number(getSetting("ttsTikketonicSteps") ?? r.tikketonicSteps ?? 8),
-      speed: r.rate ?? 1.0,
-    });
+      const tv = String(getSetting("ttsTikketonicVoice") ?? r.tikketonicVoice ?? "M1");
+      const isPreset = /^[FM][1-5]$/.test(tv);
+      return await tikketonic.synthesize({
+        text: r.text,
+        lang: String(getSetting("ttsTikketonicLang") ?? r.tikketonicLang ?? "ko"),
+        steps: Number(getSetting("ttsTikketonicSteps") ?? r.tikketonicSteps ?? 8),
+        speed: r.rate ?? 1.0,
+        // 프리셋(M1-F5)은 로컬 voice, 그 외는 Tikke voiceId → 매니페스트 CDN 임베딩 fetch
+        voice: isPreset ? tv : undefined,
+        commercialVoiceId: isPreset ? undefined : tv,
+        commercialStyle: isPreset ? undefined : String(getSetting("ttsTikketonicStyle") ?? ""),
+      });
+    }
     return { error: "Unknown provider" };
   } catch (e) {
     return { error: String(e) };

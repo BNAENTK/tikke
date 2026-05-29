@@ -69,6 +69,7 @@ const CONFIG_KEY_MAP: Record<keyof TTSConfig, string> = {
   qwenModelCustomPath: "ttsQwenModelCustomPath",
   qwenModelBasePath: "ttsQwenModelBasePath",
   tikketonicVoice: "ttsTikketonicVoice",
+  tikketonicStyle: "ttsTikketonicStyle",
   tikketonicLang: "ttsTikketonicLang",
   tikketonicSteps: "ttsTikketonicSteps",
 };
@@ -432,6 +433,7 @@ type TikkeWindowFull = {
     tikketonic?: {
       status: () => Promise<"stopped" | "starting" | "running" | "error">;
       checkInstalled: () => Promise<boolean>;
+      voices: () => Promise<{ id: string; name: string; styles: string[] }[]>;
       install: () => Promise<{ ok: boolean; log: string }>;
       start: () => Promise<{ ok: boolean; status?: string; error?: string }>;
       stop: () => Promise<{ ok: boolean }>;
@@ -1106,7 +1108,25 @@ interface TikketonicPanelProps {
   inputStyle: React.CSSProperties;
 }
 
-const LOG_TAIL_BYTES = 8 * 1024;
+// 정품 voice 감정 스타일 영문명 → 한글 표시명. 미등록은 원본 유지.
+const STYLE_KO: Record<string, string> = {
+  Neutral: "중립", Normal: "기본", Default: "기본",
+  Happy: "행복", Joy: "기쁨", Cheerful: "쾌활", Excited: "신남", Playful: "장난기",
+  Sad: "슬픔", Sorrow: "비탄", Depressed: "우울",
+  Angry: "분노", Mad: "화남", Annoyed: "짜증",
+  Fear: "두려움", Fearful: "공포", Anxious: "불안", Nervous: "긴장",
+  Surprised: "놀람", Shocked: "충격",
+  Curious: "호기심", Suspicious: "의심", Doubtful: "회의",
+  Triumphant: "의기양양", Confident: "자신감", Proud: "자랑스러움",
+  Calm: "차분", Relaxed: "편안", Gentle: "부드러움", Soft: "포근",
+  Serious: "진지", Stern: "단호",
+  Whisper: "속삭임", Shout: "외침", Yell: "고함",
+  Sleepy: "졸림", Tired: "피곤", Bored: "지루함",
+  Disgusted: "역겨움", Shy: "수줍음", Embarrassed: "당황",
+  Romantic: "로맨틱", Sarcastic: "비꼼", Sympathetic: "공감", Empathetic: "공감",
+};
+function styleKo(name: string): string { return STYLE_KO[name] ?? name; }
+
 const PARSE_TAIL_BYTES = 1024;
 function parseProgress(log: string): number {
   const tail = log.length > PARSE_TAIL_BYTES ? log.slice(-PARSE_TAIL_BYTES) : log;
@@ -1125,78 +1145,62 @@ function parseProgress(log: string): number {
 }
 
 function TikketonicPanel({ config, update, inputStyle }: TikketonicPanelProps): React.ReactElement {
-  const [serverStatus, setServerStatus] = React.useState<"stopped"|"starting"|"running"|"error">("stopped");
+  const [installed, setInstalled] = React.useState<boolean | null>(null);
   const [busy, setBusy] = React.useState(false);
-  const [phase, setPhase] = React.useState<"idle"|"installing"|"starting">("idle");
-  const [installLog, setInstallLog] = React.useState("");
   const [progress, setProgress] = React.useState(0);
   const [errMsg, setErrMsg] = React.useState("");
+  const [commVoices, setCommVoices] = React.useState<{ id: string; name: string; styles: string[] }[]>([]);
 
   const tikke = (window as unknown as TikkeWindowFull).tikke;
 
   React.useEffect(() => {
-    void tikke?.tikketonic?.status?.().then((st) => { if (st) setServerStatus(st); });
+    void tikke?.tikketonic?.checkInstalled?.().then((ok) => setInstalled(!!ok));
     const unsubLog = tikke?.tikketonic?.onInstallLog?.((line) => {
-      setInstallLog((prev) => {
-        let next = prev + line;
-        if (next.length > LOG_TAIL_BYTES) next = next.slice(-LOG_TAIL_BYTES);
-        setProgress(parseProgress(next));
-        return next;
-      });
+      setProgress((prev) => { const p = parseProgress(line); return p > 0 ? p : prev; });
     });
-    const unsubStarted = tikke?.tikketonic?.onStarted?.((result) => {
-      setPhase("idle"); setBusy(false); setProgress(0);
-      if (result.ok) { setServerStatus("running"); setErrMsg(""); }
-      else { setServerStatus("error"); setErrMsg(result.error ?? "시작 실패"); }
-    });
-    return () => { unsubLog?.(); unsubStarted?.(); };
+    // Tikke voice 목록 — 사전 베이크된 매니페스트 (로그인 불필요)
+    void tikke?.tikketonic?.voices?.().then((list) => { if (list?.length) setCommVoices(list); });
+    return () => { unsubLog?.(); };
   }, []);
 
-  const statusColor = serverStatus === "running" ? "#00FFA3" : serverStatus === "starting" ? "#FFC857" : serverStatus === "error" ? "#FF2D87" : "#7A7A90";
-  const statusLabel = serverStatus === "running" ? "실행 중" : phase === "installing" ? "설치 중..." : phase === "starting" ? "모델 로딩..." : serverStatus === "error" ? "오류" : "정지";
+  const statusColor = errMsg ? "#FF2D87" : busy ? "#FFC857" : installed ? "#00FFA3" : "#7A7A90";
+  const statusLabel = busy ? "모델 다운로드 중..." : errMsg ? "오류" : installed === false ? "모델 없음" : installed ? "준비됨" : "확인 중...";
 
-  async function handleStart(): Promise<void> {
-    setBusy(true); setErrMsg(""); setInstallLog(""); setServerStatus("starting");
-    setPhase("installing");
-    // IPC 즉시 반환 — 실제 완료는 onStarted 이벤트로 수신
-    const res = await tikke?.tikketonic?.start?.();
-    if (res?.status === "starting") {
-      // 정상: 백그라운드 진행 중, onStarted 이벤트 대기
-      setPhase("starting");
-    } else {
-      // 오류 (이미 실행 중 등)
-      setPhase("idle"); setBusy(false);
-      if (res?.ok) setServerStatus("running");
-      else { setServerStatus("error"); setErrMsg(res?.error ?? "시작 실패"); }
+  async function handleDownload(): Promise<void> {
+    setBusy(true); setErrMsg(""); setProgress(0);
+    const res = await tikke?.tikketonic?.install?.();
+    setBusy(false); setProgress(0);
+    if (res?.ok) { setInstalled(true); }
+    else { setErrMsg("다운로드 실패. 📁 로그 확인"); }
+  }
+
+  // 선택된 Tikke voice (프리셋이면 undefined) + 스타일 목록
+  const selComm = commVoices.find((v) => v.id === config.tikketonicVoice);
+  const commStyles = selComm?.styles ?? [];
+  // voice 바뀌어 현재 스타일이 그 voice에 없으면 기본으로 리셋
+  React.useEffect(() => {
+    const cur = config.tikketonicStyle;
+    if (cur && !commStyles.includes(cur)) {
+      void update("tikketonicStyle" as keyof TTSConfig, "" as TTSConfig[keyof TTSConfig]);
     }
-  }
-
-  async function handleStop(): Promise<void> {
-    await tikke?.tikketonic?.stop?.();
-    setServerStatus("stopped"); setPhase("idle"); setInstallLog("");
-  }
+  }, [config.tikketonicVoice, config.tikketonicStyle, selComm]);
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-      {/* 서버 상태 */}
+      {/* 상태 + 모델 다운로드 */}
       <div style={{ padding: "10px 14px", background: "rgba(255,255,255,0.03)", border: "1px solid var(--border)", borderRadius: 8, display: "flex", flexDirection: "column", gap: 8 }}>
         <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-          <span style={{ width: 8, height: 8, borderRadius: "50%", background: statusColor, boxShadow: serverStatus === "running" ? `0 0 8px ${statusColor}` : "none", display: "inline-block", flexShrink: 0 }} />
+          <span style={{ width: 8, height: 8, borderRadius: "50%", background: statusColor, boxShadow: installed && !busy ? `0 0 8px ${statusColor}` : "none", display: "inline-block", flexShrink: 0 }} />
           <span style={{ fontSize: 12, fontWeight: 700, flex: 1 }}>Tikketonic — {statusLabel}</span>
           <button onClick={() => void (tikke as unknown as { tikketonic?: { openLog?: () => Promise<unknown> } })?.tikketonic?.openLog?.()}
-            title="크래시 로그 폴더 열기"
+            title="로그 폴더 열기"
             style={{ padding: "4px 10px", fontSize: 11, fontWeight: 600, borderRadius: 5, cursor: "pointer", background: "rgba(255,255,255,0.04)", border: "1px solid var(--border)", color: "var(--text-muted)" }}>
             📁 로그
           </button>
-          {serverStatus !== "running" ? (
-            <button onClick={() => void handleStart()} disabled={busy}
-              style={{ padding: "4px 12px", fontSize: 11, fontWeight: 700, borderRadius: 5, cursor: busy ? "not-allowed" : "pointer", background: "rgba(0,255,163,0.1)", border: "1px solid rgba(0,255,163,0.3)", color: "#00FFA3" }}>
-              {busy ? "..." : "▶ 시작"}
-            </button>
-          ) : (
-            <button onClick={() => void handleStop()}
-              style={{ padding: "4px 12px", fontSize: 11, fontWeight: 700, borderRadius: 5, cursor: "pointer", background: "rgba(255,45,135,0.1)", border: "1px solid rgba(255,45,135,0.3)", color: "var(--secondary)" }}>
-              ■ 정지
+          {installed === false && (
+            <button onClick={() => void handleDownload()} disabled={busy}
+              style={{ padding: "4px 12px", fontSize: 11, fontWeight: 700, borderRadius: 5, cursor: busy ? "not-allowed" : "pointer", background: "rgba(124,58,237,0.15)", border: "1px solid rgba(124,58,237,0.4)", color: "#A78BFA" }}>
+              {busy ? "..." : "⬇ 모델 다운로드 (~400MB)"}
             </button>
           )}
         </div>
@@ -1204,7 +1208,7 @@ function TikketonicPanel({ config, update, inputStyle }: TikketonicPanelProps): 
         {busy && (
           <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
             <div style={{ display: "flex", justifyContent: "space-between", fontSize: 10, color: "var(--text-dim)" }}>
-              <span>{phase === "installing" ? "설치 / 다운로드 중..." : "서버 시작 중..."}</span>
+              <span>모델 다운로드 중...</span>
               {progress > 0 && <span>{progress}%</span>}
             </div>
             <div style={{ height: 4, background: "rgba(255,255,255,0.08)", borderRadius: 2, overflow: "hidden" }}>
@@ -1219,16 +1223,23 @@ function TikketonicPanel({ config, update, inputStyle }: TikketonicPanelProps): 
           </div>
         )}
         <div style={{ fontSize: 11, color: "var(--text-dim)", lineHeight: 1.5 }}>
-          Python 필요 · 미설치 시 자동 설치 진행 · 첫 시작 시 모델 ~400MB 다운로드 (이후 완전 오프라인)
+          온디바이스 · Python 불필요 · 첫 다운로드(~400MB) 후 완전 오프라인 · 31개 언어
         </div>
       </div>
 
       {/* 음성 설정 */}
       <div style={{ display: "flex", gap: 10 }}>
         <div style={{ flex: 1 }}>
-          <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>내장 음성</div>
+          <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>음성</div>
           <select value={config.tikketonicVoice ?? "M1"} onChange={(e) => void update("tikketonicVoice" as keyof TTSConfig, e.target.value as TTSConfig[keyof TTSConfig])} style={{ ...inputStyle, width: "100%" }}>
-            {TIKKETONIC_VOICES.map(v => <option key={v} value={v}>{v.startsWith("M") ? `🎤 ${v} (남성)` : `🎙 ${v} (여성)`}</option>)}
+            <optgroup label="내장">
+              {TIKKETONIC_VOICES.map(v => <option key={v} value={v}>{v.startsWith("M") ? `🎤 ${v} (남성)` : `🎙 ${v} (여성)`}</option>)}
+            </optgroup>
+            {commVoices.length > 0 && (
+              <optgroup label="Tikke">
+                {commVoices.map(v => <option key={v.id} value={v.id}>{`✨ ${v.name}K`}</option>)}
+              </optgroup>
+            )}
           </select>
         </div>
         <div style={{ flex: 1 }}>
@@ -1238,6 +1249,17 @@ function TikketonicPanel({ config, update, inputStyle }: TikketonicPanelProps): 
           </select>
         </div>
       </div>
+
+      {/* 감정 스타일 — Tikke voice가 멀티 스타일일 때만 */}
+      {commStyles.length > 0 && (
+        <div>
+          <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>감정 스타일</div>
+          <select value={config.tikketonicStyle ?? ""} onChange={(e) => void update("tikketonicStyle" as keyof TTSConfig, e.target.value as TTSConfig[keyof TTSConfig])} style={{ ...inputStyle, width: "100%" }}>
+            <option value="">기본</option>
+            {commStyles.map(s => <option key={s} value={s}>{styleKo(s)}</option>)}
+          </select>
+        </div>
+      )}
 
       {/* 품질 */}
       <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
@@ -2026,7 +2048,7 @@ export function TTSSettings(): React.ReactElement {
             <option value="supertone" disabled={!hasLockAccess}>🎙 감정 표현 AI 음성 🔒{!hasLockAccess ? " (VIP 전용)" : ""}</option>
             <option value="supertone-clone" disabled={!hasLockAccess}>🎭 감정 표현 AI 음성 (클로닝) 🔒{!hasLockAccess ? " (VIP 전용)" : ""}</option>
             <option value="tikketone">🔮 Tikketone 🔒 (로컬 보이스 클로닝)</option>
-            <option value="tikketonic">⚡ Tikketonic (로컬 온디바이스 · 31개 언어)</option>
+            <option value="tikketonic" disabled={!hasLockAccess}>⚡ Tikketonic 🔒 (로컬 온디바이스 · 31개 언어){!hasLockAccess ? " (VIP 전용)" : ""}</option>
             <option value="qwen3-tts">🧠 Qwen3-TTS 🔒 (로컬 GPU · 9개 스피커)</option>
           </select>
         </div>
@@ -2236,7 +2258,7 @@ export function TTSSettings(): React.ReactElement {
                           <option value="supertone" disabled={!hasLockAccess}>🎙 감정 표현 AI 음성 🔒{!hasLockAccess ? " (VIP 전용)" : ""}</option>
                           <option value="supertone-clone" disabled={!hasLockAccess}>🎭 감정 표현 AI 음성 (클로닝) 🔒{!hasLockAccess ? " (VIP 전용)" : ""}</option>
                           <option value="tikketone">🔮 Tikketone 🔒 (로컬 보이스 클로닝)</option>
-                          <option value="tikketonic">⚡ Tikketonic</option>
+                          <option value="tikketonic" disabled={!hasLockAccess}>⚡ Tikketonic 🔒{!hasLockAccess ? " (VIP 전용)" : ""}</option>
                           <option value="qwen3-tts">🧠 Qwen3-TTS 🔒 (로컬 GPU)</option>
                         </select>
                       </div>

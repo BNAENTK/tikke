@@ -79,6 +79,7 @@ export interface AppSettings {
   ttsQwenModelBasePath: string;    // base (클로닝) 모델 경로
   // Tikketonic
   ttsTikketonicVoice: string;
+  ttsTikketonicStyle: string;
   ttsTikketonicLang: string;
   ttsTikketonicSteps: number;
 
@@ -300,6 +301,7 @@ const DEFAULTS: AppSettings = {
   ttsQwenModelCustomPath: "C:/models/qwen3-tts",
   ttsQwenModelBasePath: "C:/models/tikketone-base",
   ttsTikketonicVoice: "M1",
+  ttsTikketonicStyle: "",
   ttsTikketonicLang: "ko",
   ttsTikketonicSteps: 8,
 

@@ -5,7 +5,7 @@ const fs = require("fs");
 const path = require("path");
 
 const NODE_MODULES = path.join(__dirname, "..", "node_modules");
-const TARGETS = ["electron-updater", "fs-extra", "graceful-fs", "jsonfile", "universalify", "lazy-val", "builder-util-runtime"];
+const TARGETS = ["electron-updater", "fs-extra", "graceful-fs", "jsonfile", "universalify", "lazy-val", "builder-util-runtime", "onnxruntime-node", "onnxruntime-common"];
 
 function copyDir(src, dest) {
   if (!fs.existsSync(src)) return;

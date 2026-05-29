@@ -33,6 +33,7 @@ type TikkeWindow = {
         supertoneLanguage?: string;
         tikketoneVoiceId?: string;
         tikketonicVoice?: string;
+        tikketonicStyle?: string;
         tikketonicLang?: string;
         tikketonicSteps?: number;
       }) => Promise<{ audioBase64?: string; audioBytes?: Uint8Array<ArrayBuffer>; audioMimeType?: string; audioUrl?: string; useWebSpeech?: boolean; wsVoiceName?: string; rateApplied?: boolean; error?: string }>;
@@ -228,7 +229,7 @@ function makeAudioCacheKey(text: string, cfg: TTSConfig): string {
     case "supertone": voiceId = cfg.supertoneVoiceId ?? ""; break;
     case "supertone-clone": voiceId = cfg.supertoneCloneVoiceId ?? ""; break;
     case "tikketone": voiceId = cfg.tikketoneVoiceId ?? ""; break;
-    case "tikketonic": voiceId = `${cfg.tikketonicVoice ?? ""}:${cfg.tikketonicLang ?? ""}`; break;
+    case "tikketonic": voiceId = `${cfg.tikketonicVoice ?? ""}:${cfg.tikketonicStyle ?? ""}:${cfg.tikketonicLang ?? ""}`; break;
     default: voiceId = `${cfg.googleSpeechV2Lang ?? ""}:${cfg.googleSpeechV2Gender ?? ""}`;
   }
   return `${cfg.provider}|${voiceId}|${cfg.rate}|${cfg.pitch}|${text}`;
@@ -601,6 +602,7 @@ export function useTTSEngine(): void {
         supertoneLanguage: String(all["ttsSupertoneLanguage"] ?? "ko"),
         tikketoneVoiceId: String(all["ttsTikketoneVoiceId"] ?? ""),
         tikketonicVoice: String(all["ttsTikketonicVoice"] ?? "M1"),
+        tikketonicStyle: String(all["ttsTikketonicStyle"] ?? ""),
         tikketonicLang: String(all["ttsTikketonicLang"] ?? "ko"),
         tikketonicSteps: Number(all["ttsTikketonicSteps"] ?? 8),
         mvpUsers: (() => {
@@ -755,6 +757,7 @@ async function speakExternal(
     supertoneLanguage: cfg.supertoneLanguage,
     tikketoneVoiceId: cfg.tikketoneVoiceId,
     tikketonicVoice: cfg.tikketonicVoice,
+    tikketonicStyle: cfg.tikketonicStyle,
     tikketonicLang: cfg.tikketonicLang,
     tikketonicSteps: cfg.tikketonicSteps,
   }));

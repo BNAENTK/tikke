@@ -62,6 +62,7 @@ export interface TTSConfig {
   qwenModelBasePath: string;
   // Tikketonic 로컬 TTS
   tikketonicVoice: string;
+  tikketonicStyle: string;
   tikketonicLang: string;
   tikketonicSteps: number;
   // Google Speech API v2
@@ -128,6 +129,7 @@ export const TTS_CONFIG_DEFAULTS: TTSConfig = {
   qwenModelCustomPath: "C:/models/qwen3-tts",
   qwenModelBasePath: "C:/models/tikketone-base",
   tikketonicVoice: "M1",
+  tikketonicStyle: "",
   tikketonicLang: "ko",
   tikketonicSteps: 8,
   googleSpeechV2Key: "",

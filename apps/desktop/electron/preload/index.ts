@@ -357,6 +357,8 @@ contextBridge.exposeInMainWorld("tikke", {
       ipcRenderer.invoke("tikke:tts:supertoneVoices"),
     supertoneCustomVoices: (token: string): Promise<{ items?: unknown[]; error?: string }> =>
       ipcRenderer.invoke("tikke:tts:supertoneCustomVoices", token),
+    supertoneDebug: (): Promise<Record<string, unknown>> =>
+      ipcRenderer.invoke("tikke:tts:supertoneDebug"),
     tikketoneVoices: (): Promise<{ voices?: { id: string; name: string; createdAt: number; size: number }[]; error?: string }> =>
       ipcRenderer.invoke("tikke:tts:tikketoneVoices"),
     qwenHealth: (): Promise<{ ok: boolean; model_loaded: boolean; model_type: string; device: string; error?: string }> =>
@@ -421,6 +423,8 @@ contextBridge.exposeInMainWorld("tikke", {
       ipcRenderer.invoke("tikke:tikketonic:status"),
     checkInstalled: (): Promise<boolean> =>
       ipcRenderer.invoke("tikke:tikketonic:checkInstalled"),
+    voices: (): Promise<{ id: string; name: string; styles: string[] }[]> =>
+      ipcRenderer.invoke("tikke:tikketonic:voices"),
     install: (): Promise<{ ok: boolean; log: string }> =>
       ipcRenderer.invoke("tikke:tikketonic:install"),
     start: (): Promise<{ ok: boolean; status?: string; error?: string }> =>

@@ -180,6 +180,7 @@ export const DEFAULT_APP_SETTINGS: Readonly<Record<string, string>> = Object.fre
   "overlaySelectedVariants": "\"{\\\"coinjar\\\":\\\"coinjar-neon\\\"}\"",
   "recentUsernames": "\"[\\\"c_tzzzz\\\"]\"",
   "ttsTikketonicVoice": "\"M1\"",
+  "ttsTikketonicStyle": "\"\"",
   "ttsTikketonicSteps": "8",
   "ttsTikketoneVoiceId": "\"\"",
   "ttsQwenVoiceId": "\"default\"",
