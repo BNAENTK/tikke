@@ -242,6 +242,11 @@
       0% { transform: scale(0); opacity: 0; }
       100% { transform: scale(var(--td-scale)); opacity: 1; }
     }
+    .wave-letter { display: inline-block; animation: tdWave 1.4s ease-in-out infinite; }
+    @keyframes tdWave {
+      0%, 100% { transform: translateY(0); }
+      50% { transform: translateY(-6px); }
+    }
   </style>
 </head>
 <body>
@@ -330,7 +335,16 @@
           ensureFontLoaded(s.fontFamily);
           root.style.setProperty("--td-font-family", s.fontFamily);
         }
-        if (s.titleText !== undefined) titleRow.textContent = s.titleText;
+        if (s.titleText !== undefined) {
+          if (s.titleWave === "wave") {
+            titleRow.innerHTML = "";
+            [...s.titleText].forEach((ch, i) => {
+              const sp = document.createElement("span");
+              sp.className = "wave-letter"; sp.textContent = ch; sp.style.animationDelay = `${i * 0.08}s`;
+              titleRow.appendChild(sp);
+            });
+          } else { titleRow.textContent = s.titleText; }
+        }
         setVar("--td-title-color", s.titleColor);
         setVar("--td-title-size", s.titleSize, "px");
         titleRow.classList.toggle("glow-on", !!s.titleGlow);

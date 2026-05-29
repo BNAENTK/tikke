@@ -309,43 +309,6 @@
 
       <!-- 다이아몬드 + 코인 -->
       <div class="top-gift-coin-row">
-        <svg class="diamond-icon" viewBox="0 0 84 76" width="76" height="68" xmlns="http://www.w3.org/2000/svg">
-          <defs>
-            <linearGradient id="dt" x1="0%" y1="0%" x2="100%" y2="100%">
-              <stop offset="0%"   stop-color="#aaf0ff"/>
-              <stop offset="50%"  stop-color="#33aaff"/>
-              <stop offset="100%" stop-color="#0044cc"/>
-            </linearGradient>
-            <linearGradient id="db" x1="0%" y1="0%" x2="50%" y2="100%">
-              <stop offset="0%"   stop-color="#55ccff"/>
-              <stop offset="40%"  stop-color="#0077dd"/>
-              <stop offset="100%" stop-color="#002288"/>
-            </linearGradient>
-            <linearGradient id="dl" x1="0%" y1="0%" x2="100%" y2="0%">
-              <stop offset="0%"   stop-color="#004499" stop-opacity="0.7"/>
-              <stop offset="100%" stop-color="#0066cc" stop-opacity="0.4"/>
-            </linearGradient>
-            <linearGradient id="dr" x1="0%" y1="0%" x2="100%" y2="0%">
-              <stop offset="0%"   stop-color="#0088ee" stop-opacity="0.6"/>
-              <stop offset="100%" stop-color="#55bbff" stop-opacity="0.3"/>
-            </linearGradient>
-          </defs>
-          <!-- 상단 띠 -->
-          <polygon points="22,6 62,6 74,22 42,18 10,22" fill="url(#dt)" stroke="#55ddff" stroke-width="1" stroke-linejoin="round"/>
-          <!-- 메인 바디 (좌) -->
-          <polygon points="10,22 42,18 42,72" fill="url(#dl)"/>
-          <!-- 메인 바디 (우) -->
-          <polygon points="74,22 42,18 42,72" fill="url(#dr)"/>
-          <!-- 외곽 전체 -->
-          <polygon points="10,22 42,18 74,22 42,72" fill="none" stroke="#55ddff" stroke-width="1.2" stroke-linejoin="round"/>
-          <polygon points="22,6 62,6 74,22 10,22" fill="none" stroke="#99eeff" stroke-width="1" stroke-linejoin="round"/>
-          <!-- 하이라이트 -->
-          <polygon points="22,6 42,18 34,6" fill="#ffffff" opacity="0.55"/>
-          <!-- 중앙 반짝 -->
-          <ellipse cx="36" cy="15" rx="9" ry="5" fill="#ffffff" opacity="0.65" transform="rotate(-18,36,15)"/>
-          <!-- 상단 스파클 -->
-          <polygon points="42,8 44,13 42,18 40,13" fill="#ffffff" opacity="0.9"/>
-        </svg>
         <div class="top-gift-coins" id="topGiftCoins">-</div>
       </div>
 
@@ -427,7 +390,7 @@
     // ── 데이터 업데이트 (애니메이션 없이 즉시) ────────────────────────────────
     function applyData(d) {
       nameEl.textContent  = d.name;
-      const alias = (_donorSettings && _donorSettings.coinsAlias) || '💎';
+      const alias = (_donorSettings ? (_donorSettings.coinsAlias ?? '💎') : '💎');
       coinsEl.textContent = formatCoins(d.coins) + ' ' + alias;
       applyVars(d);
       inner.style.transform = '';
@@ -447,7 +410,7 @@
       };
 
       nameEl.textContent  = currentData.name;
-      const _alias = (_donorSettings && _donorSettings.coinsAlias) || '💎';
+      const _alias = (_donorSettings ? (_donorSettings.coinsAlias ?? '💎') : '💎');
       coinsEl.textContent = formatCoins(currentData.coins) + ' ' + _alias;
       const imgEl = document.getElementById('topGiftImage');
       if (imgEl) {
@@ -492,7 +455,9 @@
         const m = typeof e.data === 'string' ? JSON.parse(e.data) : e.data;
         if (!m) return;
         if ((m.type === 'top-gift' || m.type === 'top-gift-ani' || m.type === 'tikke:top-gift') && m.action === 'settings') {
+          _donorSettings = m.data;
           applyDonorSettings(m.data);
+          applyData(currentData); // coins+별칭(coinsAlias) textContent 갱신
           return;
         }
         if ((m.type === 'top-gift' || m.type === 'top-gift-ani' || m.type === 'tikke:top-gift') && m.action === 'reset') {
@@ -686,6 +651,7 @@
       if ((ev.type === 'top-gift' || ev.type === 'top-gift-ani' || ev.type === 'tikke:top-gift') && ev.action === 'settings') {
         _donorSettings = ev.data;
         applyDonorSettings(ev.data);
+        applyData(currentData); // coins+별칭(coinsAlias) textContent 갱신
         return;
       }
       if ((ev.type === 'top-gift' || ev.type === 'top-gift-ani' || ev.type === 'tikke:top-gift') && ev.action === 'reset') {

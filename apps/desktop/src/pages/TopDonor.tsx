@@ -218,33 +218,76 @@ function defaultsB(): DonorSettings {
 function defaultsC(): DonorSettings {
   return {
     ...defaultsA(),
+    titleText: "최고 후원자",
+    titleColor: "#FF0050",
+    titleSize: 13,
+    titleYOffset: 0,
+    titleXOffset: 0,
+    titleStrokeColor: "#000000",
+    titleStrokeWidth: 0,
+    titleGlow: true,
+    usernameColor: "#FFFFFF",
+    usernameSize: 30,
+    usernameYOffset: 0,
+    usernameXOffset: 0,
+    usernameStrokeColor: "#000000",
+    usernameStrokeWidth: 0,
+    usernameGlow: true,
+    counterColor: "#FFD700",
+    counterSize: 28,
+    counterYOffset: 0,
+    counterXOffset: 0,
+    counterStrokeColor: "#000000",
+    counterStrokeWidth: 0,
+    coinsAlias: "💎",
+    showGiftValue: true,
+    giftEnabled: true,
+    giftOpacity: 100,
+    giftSize: 96,
+    giftYOffset: 0,
+    giftXOffset: 0,
+    enableBorder: true,
+    borderColor: "#00F2EA",
+    bgColor: "rgba(8,6,18,0.92)",
+    strokeColor: "#000000",
+    strokeWidth: 0,
+    fontFamily: "Black Han Sans, Noto Sans KR, sans-serif",
+    motionAnimation: "none",
+    motionSpeed: 1,
+  };
+}
+
+// 애니메이션(anim) 탭 전용 기본값 — top-gift-ani 오버레이
+function defaultsAnim(): DonorSettings {
+  return {
+    ...defaultsA(),
     titleText: "TOP GIFT",
     titleColor: "#00E5FF",
     titleSize: 28,
-    titleYOffset: 9,
+    titleYOffset: 12,
     titleXOffset: 0,
     titleStrokeColor: "#001a26",
     titleStrokeWidth: 2,
     titleGlow: true,
     usernameColor: "#FFFFFF",
-    usernameSize: 33,
-    usernameYOffset: -9,
+    usernameSize: 30,
+    usernameYOffset: 3,
     usernameXOffset: 0,
     usernameStrokeColor: "#001a26",
     usernameStrokeWidth: 2,
     usernameGlow: false,
     counterColor: "#00E5FF",
     counterSize: 40,
-    counterYOffset: -27,
-    counterXOffset: 0,
+    counterYOffset: 39,
+    counterXOffset: 29,
     counterStrokeColor: "#001a26",
     counterStrokeWidth: 2,
     coinsAlias: "💎",
     showGiftValue: true,
     giftEnabled: true,
     giftOpacity: 100,
-    giftSize: 179,
-    giftYOffset: -25,
+    giftSize: 170,
+    giftYOffset: -18,
     giftXOffset: 0,
     enableBorder: false,
     borderColor: "#00E5FF",
@@ -661,7 +704,7 @@ function SettingsPanel({ settings, update, type, tabKind, gifts, previewGiftId, 
           )}
           <Row label="별칭">
             <input type="text" value={settings.coinsAlias} onChange={(e) => update({ coinsAlias: e.target.value })}
-              placeholder="💎" maxLength={6}
+              placeholder="없음" maxLength={6}
               style={{ width: 80, background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: 5, padding: "5px 8px", color: "var(--text)", fontSize: 12 }} />
           </Row>
           <Row label="값 표시"><Toggle value={settings.showGiftValue} onChange={(v) => update({ showGiftValue: v })} /></Row>
@@ -679,7 +722,7 @@ export function TopDonor(): React.ReactElement {
   const isDonorTab = tab === "a" || tab === "b";
   const [settingsA, setSettingsA] = useState<DonorSettings>(defaultsA());
   const [settingsB, setSettingsB] = useState<DonorSettings>(defaultsB());
-  const [settingsAnim, setSettingsAnim] = useState<DonorSettings>(defaultsA());
+  const [settingsAnim, setSettingsAnim] = useState<DonorSettings>(defaultsAnim());
   const [settingsCard, setSettingsCard] = useState<DonorSettings>(defaultsB());
   const [settingsC, setSettingsC] = useState<DonorSettings>(defaultsC());
   const [settingsD, setSettingsD] = useState<DonorSettings>(defaultsD());
@@ -796,7 +839,7 @@ export function TopDonor(): React.ReactElement {
       ]);
       if (a.settings) setSettingsA({ ...defaultsA(), ...a.settings });
       if (b.settings) setSettingsB({ ...defaultsB(), ...b.settings });
-      if (an.settings) setSettingsAnim({ ...defaultsA(), ...an.settings });
+      if (an.settings) setSettingsAnim({ ...defaultsAnim(), ...an.settings });
       if (card.settings) setSettingsCard({ ...defaultsB(), ...card.settings });
       if (cRes.settings) setSettingsC({ ...defaultsC(), ...cRes.settings });
       if (dRes.settings) setSettingsD({ ...defaultsD(), ...dRes.settings });
@@ -949,7 +992,7 @@ export function TopDonor(): React.ReactElement {
     if (!confirm(`[${TAB_LABEL[t]}] 설정을 기본값으로 초기화하시겠습니까?`)) return;
     if (t === "a") { setSettingsA(defaultsA()); }
     else if (t === "b") { setSettingsB(defaultsB()); }
-    else if (t === "anim") { setSettingsAnim(defaultsA()); }
+    else if (t === "anim") { setSettingsAnim(defaultsAnim()); }
     else if (t === "c") { setSettingsC(defaultsC()); }
     else if (t === "d") { setSettingsD(defaultsD()); }
     else if (t === "e") { setSettingsE(defaultsE()); }
@@ -1295,6 +1338,10 @@ function TopGiftPreview({ slug, scale, settings, previewGiftUrl, resetTick }: { 
       0%, 100% { filter: drop-shadow(0 0 4px var(--td-glow-color, #fff)); }
       50%      { filter: drop-shadow(0 0 14px var(--td-glow-color, #fff)) drop-shadow(0 0 22px var(--td-glow-color, #fff)); }
     }
+    @keyframes tdWave {
+      0%, 100% { transform: translateY(0); }
+      50%      { transform: translateY(-6px); }
+    }
   `;
   document.head.appendChild(style);
 })();
@@ -1467,7 +1514,13 @@ function PreviewA({ settings: s, giftImageUrl }: { settings: DonorSettings; gift
         animation: s.titleGlow ? "tdGlowBreathe 2.2s ease-in-out infinite" : undefined,
         ["--td-glow-color" as string]: s.titleColor,
       } as React.CSSProperties}>
-        {s.titleText}
+        {s.titleWave === "wave"
+          ? s.titleText.split("").map((ch, i) => (
+              <span key={i} style={{ display: "inline-block", animation: "tdWave 1.4s ease-in-out infinite", animationDelay: `${i * 0.08}s` }}>
+                {ch === " " ? " " : ch}
+              </span>
+            ))
+          : s.titleText}
       </div>
       {!s.hideUsername && (
         <div style={{
@@ -1561,7 +1614,13 @@ function PreviewB({ settings: s, giftImageUrl }: { settings: DonorSettings; gift
           transform: `translate(${s.titleXOffset ?? 0}px, ${s.titleYOffset ?? 0}px)`,
         } as React.CSSProperties}>
           <span style={{ fontSize: s.titleSize * 1.1 }}>👑</span>
-          {s.titleText}
+          {s.titleWave === "wave"
+            ? s.titleText.split("").map((ch, i) => (
+                <span key={i} style={{ display: "inline-block", animation: "tdWave 1.4s ease-in-out infinite", animationDelay: `${i * 0.08}s` }}>
+                  {ch === " " ? " " : ch}
+                </span>
+              ))
+            : s.titleText}
         </div>
         {!s.hideUsername && (
           <div style={{
