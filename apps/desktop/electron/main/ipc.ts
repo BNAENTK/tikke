@@ -8,7 +8,7 @@ import JSZip from "jszip";
 import { checkForUpdates, downloadUpdate, installUpdate } from "../services/updater";
 import * as tikketonic from "../services/tikketonic-service";
 import { sendTelegramMessage } from "../services/telegram";
-import { listCards as crmListCards, getCard as crmGetCard, updateCard as crmUpdateCard, type CrmTier } from "../services/crm-collector";
+import { listCards as crmListCards, getCard as crmGetCard, updateCard as crmUpdateCard, setBroadcasterId as crmSetBroadcasterId, type CrmTier } from "../services/crm-collector";
 import { testRespond as cohostTestRespond, getLastResponse as cohostGetLast } from "../services/cohost-ai";
 import { interestScoreService } from "../services/interest-score";
 import { rconSendCommand } from "../services/minecraft";
@@ -214,7 +214,14 @@ export function registerIpcHandlers(
     if (!filePath) return { ok: false, cancelled: true };
     try {
       const { writeFileSync } = await import("fs");
-      writeFileSync(filePath, JSON.stringify(getAllSettings(), null, 2), "utf-8");
+      const TOP_DONOR_TABS = ["a","b","c","d","e","f","g","h","i","j","anim"] as const;
+      const topDonor: Record<string, unknown> = {};
+      for (const t of TOP_DONOR_TABS) {
+        const raw = getDb().getSettings(`topDonor:${t}:settings`);
+        if (raw) topDonor[t] = JSON.parse(raw);
+      }
+      const payload = { ...getAllSettings(), __topDonor: topDonor };
+      writeFileSync(filePath, JSON.stringify(payload, null, 2), "utf-8");
       return { ok: true };
     } catch (err) {
       return { ok: false, error: err instanceof Error ? err.message : String(err) };
@@ -232,11 +239,18 @@ export function registerIpcHandlers(
     try {
       const { readFileSync } = await import("fs");
       const raw = readFileSync(filePaths[0], "utf-8");
-      const data = JSON.parse(raw) as Partial<AppSettings>;
+      const data = JSON.parse(raw) as Partial<AppSettings> & { __topDonor?: Record<string, unknown> };
+      const { __topDonor, ...appSettings } = data;
       let count = 0;
-      for (const [k, v] of Object.entries(data)) {
+      for (const [k, v] of Object.entries(appSettings)) {
         setSetting(k as keyof AppSettings, v as never);
         count++;
+      }
+      if (__topDonor && typeof __topDonor === "object") {
+        for (const [t, s] of Object.entries(__topDonor)) {
+          getDb().setSettings(`topDonor:${t}:settings`, JSON.stringify(s));
+          count++;
+        }
       }
       getDb().persistNow();
       return { ok: true, count };
@@ -359,6 +373,7 @@ export function registerIpcHandlers(
         }
       }
       if (!connected) throw lastErr;
+      crmSetBroadcasterId(username.trim());
       // Worker KV에 활성 room 저장 — Cron이 읽어서 전수 수집
       const roomInfo = tikLiveService.getLastRoomInfo();
       if (roomInfo) {

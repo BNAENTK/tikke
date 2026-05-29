@@ -7,6 +7,7 @@ const TIKKE_SB_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZ
 export type CrmTier = "new" | "regular" | "vip" | "legend";
 
 export interface CrmCard {
+  broadcaster_id: string;
   unique_id: string;
   user_id?: string;
   nickname?: string;
@@ -45,6 +46,11 @@ const visitSeenThisSession = new Set<string>();
 const pendingDeltas = new Map<string, VisitDelta>();
 const cardCache = new Map<string, CrmCard>();
 let flushTimer: ReturnType<typeof setTimeout> | null = null;
+let _broadcasterId = "";
+
+export function setBroadcasterId(id: string): void {
+  _broadcasterId = id.toLowerCase().trim();
+}
 
 function sbHeaders(extra: Record<string, string> = {}): Record<string, string> {
   return {
@@ -70,9 +76,11 @@ function computeTier(totalDiamond: number, visitCount: number): CrmTier {
 }
 
 async function fetchCard(uniqueId: string): Promise<CrmCard | null> {
+  if (!_broadcasterId) return null;
   try {
     const uid = encodeURIComponent(uniqueId);
-    const res = await sbFetch(`/rest/v1/viewer_crm?unique_id=eq.${uid}&limit=1`, { method: "GET" });
+    const bid = encodeURIComponent(_broadcasterId);
+    const res = await sbFetch(`/rest/v1/viewer_crm?broadcaster_id=eq.${bid}&unique_id=eq.${uid}&limit=1`, { method: "GET" });
     if (!res.ok) return null;
     const rows = (await res.json()) as CrmCard[];
     return rows[0] ?? null;
@@ -90,7 +98,7 @@ function scheduleFlush(): void {
 }
 
 async function flushDeltas(): Promise<void> {
-  if (pendingDeltas.size === 0) return;
+  if (pendingDeltas.size === 0 || !_broadcasterId) return;
   const batch = Array.from(pendingDeltas.values());
   pendingDeltas.clear();
 
@@ -103,6 +111,7 @@ async function flushDeltas(): Promise<void> {
       const firstSeen = current?.first_seen ?? d.last_seen;
 
       const payload = {
+        broadcaster_id: _broadcasterId,
         unique_id: d.unique_id,
         user_id: d.user_id ?? current?.user_id,
         nickname: d.nickname ?? current?.nickname,
@@ -138,7 +147,7 @@ export async function recordVisit(
   uniqueId: string,
   opts: { userId?: string; nickname?: string; profilePicUrl?: string } = {},
 ): Promise<CrmCard | null> {
-  if (!uniqueId) return null;
+  if (!uniqueId || !_broadcasterId) return null;
   const isFirstInSession = !visitSeenThisSession.has(uniqueId);
   if (isFirstInSession) visitSeenThisSession.add(uniqueId);
 
@@ -168,7 +177,7 @@ export async function recordGift(
   diamondCount: number,
   opts: { userId?: string; nickname?: string; profilePicUrl?: string } = {},
 ): Promise<void> {
-  if (!uniqueId || diamondCount <= 0) return;
+  if (!uniqueId || diamondCount <= 0 || !_broadcasterId) return;
 
   const now = new Date().toISOString();
   const existing = pendingDeltas.get(uniqueId) ?? {
@@ -202,10 +211,13 @@ export async function listCards(opts: {
   tier?: CrmTier;
   search?: string;
 } = {}): Promise<CrmCard[]> {
+  if (!_broadcasterId) return [];
   try {
     const order = opts.orderBy ?? "total_diamond";
     const limit = opts.limit ?? 200;
+    const bid = encodeURIComponent(_broadcasterId);
     const params = new URLSearchParams({
+      broadcaster_id: `eq.${_broadcasterId}`,
       order: `${order}.desc`,
       limit: String(limit),
     });
@@ -213,7 +225,7 @@ export async function listCards(opts: {
     if (opts.search) {
       params.set("or", `(nickname.ilike.*${opts.search}*,unique_id.ilike.*${opts.search}*)`);
     }
-    const res = await sbFetch(`/rest/v1/viewer_crm?${params.toString()}`, { method: "GET" });
+    const res = await sbFetch(`/rest/v1/viewer_crm?broadcaster_id=eq.${bid}&${params.toString()}`, { method: "GET" });
     if (!res.ok) return [];
     return (await res.json()) as CrmCard[];
   } catch {
@@ -234,7 +246,7 @@ export async function updateProfile(
     avatarUrl?: string;
   },
 ): Promise<CrmCard | null> {
-  if (!uniqueId) return null;
+  if (!uniqueId || !_broadcasterId) return null;
   const payload: Record<string, unknown> = {
     last_profile_fetch: new Date().toISOString(),
   };
@@ -249,7 +261,8 @@ export async function updateProfile(
 
   try {
     const uid = encodeURIComponent(uniqueId);
-    const res = await sbFetch(`/rest/v1/viewer_crm?unique_id=eq.${uid}`, {
+    const bid = encodeURIComponent(_broadcasterId);
+    const res = await sbFetch(`/rest/v1/viewer_crm?broadcaster_id=eq.${bid}&unique_id=eq.${uid}`, {
       method: "PATCH",
       headers: { Prefer: "return=representation" },
       body: JSON.stringify(payload),
@@ -271,9 +284,11 @@ export async function updateCard(
   uniqueId: string,
   patch: { notes?: string; tags?: string[] },
 ): Promise<CrmCard | null> {
+  if (!_broadcasterId) return null;
   try {
     const uid = encodeURIComponent(uniqueId);
-    const res = await sbFetch(`/rest/v1/viewer_crm?unique_id=eq.${uid}`, {
+    const bid = encodeURIComponent(_broadcasterId);
+    const res = await sbFetch(`/rest/v1/viewer_crm?broadcaster_id=eq.${bid}&unique_id=eq.${uid}`, {
       method: "PATCH",
       headers: { Prefer: "return=representation" },
       body: JSON.stringify(patch),
