@@ -1009,6 +1009,18 @@ export function registerIpcHandlers(
     return openSupertoneLoginWindow(BrowserWindow.fromWebContents(e.sender));
   });
 
+  // 임시 — 세션 클리어(로그아웃). 새 유저 로그인 화면 확인용.
+  ipcMain.handle("tikke:tts:supertoneLogout", async () => {
+    try {
+      await session.fromPartition("persist:supertone-tts").clearStorageData();
+      setSetting("ttsSupertoneToken", "");
+      _supertoneTokenCache = null;
+      return { ok: true };
+    } catch (err) {
+      return { error: String(err) };
+    }
+  });
+
   ipcMain.handle("tikke:tts:supertoneVoices", async () => {
     try {
       const res = await fetch("https://play.voiceapi.net/voice/get-public-voices?pageSize=499", {
@@ -2163,16 +2175,24 @@ async function synthesizeExternalTTS(req: unknown): Promise<{ audioBase64?: stri
       // DB에서 직접 읽어 renderer 캐시 stale 문제 방지
       const tv = String(getSetting("ttsTikketonicVoice") ?? r.tikketonicVoice ?? "M1");
       const isPreset = /^[FM][1-5]$/.test(tv);
-      return await tikketonic.synthesize({
+      const baseReq = {
         text: r.text,
         lang: String(getSetting("ttsTikketonicLang") ?? r.tikketonicLang ?? "ko"),
         steps: Number(getSetting("ttsTikketonicSteps") ?? r.tikketonicSteps ?? 8),
         speed: r.rate ?? 1.0,
-        // 프리셋(M1-F5)은 로컬 voice, 그 외는 Tikke voiceId → 매니페스트 CDN 임베딩 fetch
+        // 프리셋(M1-F5)은 로컬 voice, 그 외는 Tikke voiceId → 토큰으로 임베딩 발급 후 fetch
         voice: isPreset ? tv : undefined,
         commercialVoiceId: isPreset ? undefined : tv,
         commercialStyle: isPreset ? undefined : String(getSetting("ttsTikketonicStyle") ?? ""),
-      });
+      };
+      const tk = String(getSetting("ttsSupertoneToken") ?? "");
+      let res = await tikketonic.synthesize({ ...baseReq, supertoneToken: isPreset ? undefined : tk });
+      // 토큰 만료(401) → 쿠키로 무창 갱신 후 1회 재시도
+      if (!isPreset && res.error && /401|로그인 만료|로그인 필요/.test(res.error)) {
+        const fresh = await silentRefreshSupertoneToken().catch(() => null);
+        if (fresh) res = await tikketonic.synthesize({ ...baseReq, supertoneToken: fresh });
+      }
+      return res;
     }
     return { error: "Unknown provider" };
   } catch (e) {
@@ -2933,10 +2953,56 @@ function openSupertoneLoginWindow(
 
     // 로그인 후 play.supertone.ai 로드되면 창 크기 확대 (실제 로그인 폼 표시)
     win.webContents.on("will-navigate", (_e, url) => {
-      if (url.startsWith("https://play.supertone.ai") || url.startsWith("https://auth.supertone.ai")) {
-        win.setSize(520, 720);
+      if (url.startsWith("https://auth.supertone.ai")) {
+        win.setSize(400, 560); // 로그인/회원가입 폼
+        win.center();
+      } else if (url.startsWith("https://play.supertone.ai")) {
+        win.setSize(230, 120); // 메인 — 좌상단으로 모은 로그인/회원가입 버튼만
         win.center();
       }
+    });
+
+    // 창 제목 고정 — 페이지가 "Supertone Play"로 덮어쓰는 것 방지
+    win.setTitle("AI 음성 로그인");
+    win.on("page-title-updated", (e) => { e.preventDefault(); win.setTitle("AI 음성 로그인"); });
+
+    // 로그인 폼(auth)은 Supertone 브랜드만 숨김, 로그인 후 메인 대시보드(play)는 통째 가림(곧 닫힘)
+    win.webContents.on("dom-ready", () => {
+      win.webContents.executeJavaScript(`(function(){
+        function hide(){
+          if(location.hostname==='play.supertone.ai'){
+            // 메인 페이지 — 전체 가리고 로그인/회원가입 버튼을 좌상단으로 모음
+            document.documentElement.style.background='#1a1a2e';
+            if(document.body){
+              document.body.style.visibility='hidden';
+              var x=8;
+              document.querySelectorAll('a,button').forEach(function(el){
+                var t=(el.textContent||'').trim();
+                if(/^(로그인|회원가입|log ?in|sign ?up)$/i.test(t)){
+                  el.style.visibility='visible';
+                  el.style.position='fixed'; el.style.top='8px'; el.style.left=x+'px'; el.style.zIndex='99999'; el.style.margin='0';
+                  x += (el.offsetWidth||80) + 8;
+                }
+              });
+            }
+            return;
+          }
+          // auth 로그인/회원가입 폼 — 상단(환영문구/소셜로그인) 잘라내고 이메일/비번만 노출
+          document.querySelectorAll('img[alt*="Supertone" i]').forEach(function(e){ e.style.display='none'; });
+          // 소셜 로그인 버튼(Google/Facebook/LINE/Kakao 계정으로 계속) 제거
+          document.querySelectorAll('a,button,[role="button"]').forEach(function(el){
+            if(/계정으로 계속|continue with/i.test(el.textContent||'')) el.style.display='none';
+          });
+          // 환영문구 / "또는" 구분선 / Supertone 텍스트 제거
+          document.querySelectorAll('h1,h2,h3,h4,p,span,label,small,b,strong,div,hr').forEach(function(el){
+            var t=(el.textContent||'').trim();
+            if(el.tagName==='HR'){ return; }
+            if(el.children.length===0 && (t==='환영합니다'||t==='또는'||/superton/i.test(t))) el.style.display='none';
+          });
+        }
+        hide();
+        try{ new MutationObserver(hide).observe(document.documentElement,{childList:true,subtree:true}); }catch(e){}
+      })();`).catch(() => {});
     });
 
     win.on("closed", () => {

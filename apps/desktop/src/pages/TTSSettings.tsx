@@ -1150,8 +1150,17 @@ function TikketonicPanel({ config, update, inputStyle }: TikketonicPanelProps): 
   const [progress, setProgress] = React.useState(0);
   const [errMsg, setErrMsg] = React.useState("");
   const [commVoices, setCommVoices] = React.useState<{ id: string; name: string; styles: string[] }[]>([]);
+  const [loggingIn, setLoggingIn] = React.useState(false);
+  const [loginMsg, setLoginMsg] = React.useState("");
 
   const tikke = (window as unknown as TikkeWindowFull).tikke;
+
+  async function handleSupertoneLogin(): Promise<void> {
+    setLoggingIn(true); setLoginMsg("");
+    const r = await (tikke as unknown as { tts?: { supertoneLogin?: () => Promise<{ token?: string; error?: string }> } })?.tts?.supertoneLogin?.();
+    setLoggingIn(false);
+    setLoginMsg(r?.token ? "✓ 로그인됨" : (r?.error ?? "로그인 실패"));
+  }
 
   React.useEffect(() => {
     void tikke?.tikketonic?.checkInstalled?.().then((ok) => setInstalled(!!ok));
@@ -1249,6 +1258,22 @@ function TikketonicPanel({ config, update, inputStyle }: TikketonicPanelProps): 
           </select>
         </div>
       </div>
+
+      {/* Tikke voice 선택 시 — Supertone 로그인 필요 (임베딩 발급용 토큰) */}
+      {selComm && (
+        <div style={{ padding: "8px 12px", background: "rgba(124,58,237,0.08)", border: "1px solid rgba(124,58,237,0.3)", borderRadius: 8, display: "flex", alignItems: "center", gap: 10 }}>
+          <span style={{ fontSize: 11, color: "var(--text-muted)", flex: 1 }}>Tikke voice는 Supertone 로그인이 필요합니다.</span>
+          {loginMsg && <span style={{ fontSize: 11, color: loginMsg.startsWith("✓") ? "#00FFA3" : "var(--secondary)" }}>{loginMsg}</span>}
+          <button onClick={() => void handleSupertoneLogin()} disabled={loggingIn}
+            style={{ padding: "4px 12px", fontSize: 11, fontWeight: 700, borderRadius: 5, cursor: loggingIn ? "not-allowed" : "pointer", background: "rgba(124,58,237,0.15)", border: "1px solid rgba(124,58,237,0.4)", color: "#A78BFA" }}>
+            {loggingIn ? "로그인 중..." : "🔑 Supertone 로그인"}
+          </button>
+          <button onClick={() => void (tikke as unknown as { tts?: { supertoneLogout?: () => Promise<unknown> } })?.tts?.supertoneLogout?.().then(() => setLoginMsg("로그아웃됨"))}
+            style={{ padding: "4px 10px", fontSize: 11, fontWeight: 600, borderRadius: 5, cursor: "pointer", background: "rgba(255,255,255,0.04)", border: "1px solid var(--border)", color: "var(--text-muted)" }}>
+            로그아웃(임시)
+          </button>
+        </div>
+      )}
 
       {/* 감정 스타일 — Tikke voice가 멀티 스타일일 때만 */}
       {commStyles.length > 0 && (

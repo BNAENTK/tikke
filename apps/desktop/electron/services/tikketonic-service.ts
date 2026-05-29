@@ -188,9 +188,10 @@ export interface TikketonicRequest {
   lang?: string;        // ISO 639-1 (ko, en, ja, ...)
   steps?: number;       // 5~12, 기본 8
   speed?: number;       // 0.7~2.0, 기본 1.05
-  // Tikke voice — 매니페스트 voiceId. 있으면 CDN 임베딩 fetch 후 합성 (토큰 불필요).
+  // Tikke voice — 매니페스트 voiceId. 있으면 토큰으로 임베딩 발급 후 합성.
   commercialVoiceId?: string;
   commercialStyle?: string;  // 감정 스타일명 (빈값 = 기본)
+  supertoneToken?: string;   // 임베딩 발급용 Supertone 토큰
   // 정품 CDN 임베딩 직접 주입. 있으면 위보다 우선.
   styleTtl?: number[];
   styleDp?: number[];
@@ -198,9 +199,9 @@ export interface TikketonicRequest {
 
 const TTL_DIMS = [1, 50, 256];
 const DP_DIMS = [1, 8, 16];
-// 사전 베이크된 voice 매니페스트 (voiceId→스타일→언어→embId). 로그인/토큰 불필요.
+// 사전 베이크된 voice 매니페스트 — UI voice 목록(이름/스타일명)용. 임베딩 URL은 시한부 서명이라 런타임에 토큰으로 발급.
 import VOICE_MANIFEST from "./tikke-voices.json";
-const CDN_BASE = "https://d2hxfz33hpdvze.cloudfront.net/voice-library/resources/";
+const API_BASE = "https://play.voiceapi.net";
 
 interface ManifestStyle { st: string; d: number; l: Record<string, string> }
 interface ManifestVoice { n: string; s: ManifestStyle[] }
@@ -211,35 +212,41 @@ export function getCommercialVoices(): Array<{ id: string; name: string; styles:
   return Object.entries(MANIFEST).map(([id, v]) => ({ id, name: v.n, styles: v.s.map((s) => s.st) }));
 }
 
-// 매니페스트 기반 CDN 임베딩 fetch + 캐시 (토큰 불필요)
-async function fetchCommercialStyle(voiceId: string, lang: string, styleName?: string): Promise<VoiceStyleInput> {
+// 토큰으로 임베딩 서명 URL 발급 → fetch + 캐시. (CDN 임베딩은 시한부 서명이라 매번 발급 필요)
+interface EmbItem { model?: string; language?: string; public_url?: string }
+interface EmbStyle { style?: string; is_default?: boolean; embeddings?: EmbItem[] }
+async function fetchCommercialStyle(voiceId: string, lang: string, token: string, styleName?: string): Promise<VoiceStyleInput> {
   const key = `${voiceId}:${styleName ?? "_def"}:${lang}`;
   const cached = _styleCache.get(key);
   if (cached) return cached;
+  if (!token) throw new Error("Supertone 로그인 필요 — TTS 설정에서 로그인");
 
-  const v = MANIFEST[voiceId];
-  if (!v) throw new Error(`voice 없음: ${voiceId}`);
-  const st = (styleName ? v.s.find((x) => x.st === styleName) : undefined) ?? v.s.find((x) => x.d) ?? v.s[0];
-  if (!st) throw new Error(`스타일 없음: ${voiceId}`);
-  // 요청 언어 → ko → 첫 가용 순 폴백
-  const embId = st.l[lang] ?? st.l.ko ?? Object.values(st.l)[0];
-  if (!embId) throw new Error(`임베딩 없음: ${voiceId}/${st.st}`);
-
-  const cdnUrl = `${CDN_BASE}${embId}.embedding.json`;
-  const cdn = await net.fetch(cdnUrl, {
-    headers: {
-      "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/136.0.0.0 Safari/537.36",
-      "Accept": "application/json, */*;q=0.9",
-      "sec-fetch-dest": "empty",
-      "sec-fetch-mode": "cors",
-      "sec-fetch-site": "cross-site",
-    },
+  // 1) 토큰으로 voice 임베딩 메타(서명 URL) 발급
+  const res = await net.fetch(`${API_BASE}/voice/get-supertonic-embeddings-by-ids`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ voiceIds: [voiceId] }),
   });
+  if (!res.ok) throw new Error(`임베딩 API ${res.status}${res.status === 401 ? " — 로그인 만료" : ""}`);
+  const data = await res.json() as { items?: Array<{ id: string; styles?: EmbStyle[] }> };
+  const item = data.items?.[0];
+  if (!item) throw new Error(`voice 없음: ${voiceId}`);
+  const styles = item.styles ?? [];
+  const st = (styleName ? styles.find((s) => s.style === styleName) : undefined) ?? styles.find((s) => s.is_default) ?? styles[0];
+  if (!st) throw new Error(`스타일 없음: ${voiceId}`);
+  // v3(sona-speech-3t)만 — 로컬 ONNX 엔진이 v3 임베딩 기대
+  const embs = (st.embeddings ?? []).filter((e) => e.model === "sona-speech-3t");
+  // 요청 언어 → ko → 첫 가용 순 폴백
+  const emb = embs.find((e) => e.language === lang) ?? embs.find((e) => e.language === "ko") ?? embs[0];
+  if (!emb?.public_url) throw new Error(`임베딩 URL 없음: ${voiceId}/${st.style}`);
+
+  // 2) 서명 URL fetch (그대로 사용 — 가공 금지)
+  const cdn = await net.fetch(emb.public_url, { headers: { "Accept": "application/json, */*;q=0.9" } });
   if (!cdn.ok) throw new Error(`CDN ${cdn.status}`);
-  const emb = await cdn.json() as { style_ttl: number[]; style_dp: number[] };
+  const e = await cdn.json() as { style_ttl: number[]; style_dp: number[] };
   const wrapped = wrapStyle(
-    (emb.style_ttl as number[]).flat(Infinity) as number[], TTL_DIMS,
-    (emb.style_dp as number[]).flat(Infinity) as number[], DP_DIMS,
+    (e.style_ttl as number[]).flat(Infinity) as number[], TTL_DIMS,
+    (e.style_dp as number[]).flat(Infinity) as number[], DP_DIMS,
   );
   _styleCache.set(key, wrapped);
   return wrapped;
@@ -258,7 +265,7 @@ export async function synthesize(req: TikketonicRequest): Promise<{ audioBase64?
     const style = req.styleTtl && req.styleDp
       ? wrapStyle(req.styleTtl, TTL_DIMS, req.styleDp, DP_DIMS)
       : req.commercialVoiceId
-        ? await fetchCommercialStyle(req.commercialVoiceId, lang, req.commercialStyle || undefined)
+        ? await fetchCommercialStyle(req.commercialVoiceId, lang, req.supertoneToken ?? "", req.commercialStyle || undefined)
         : loadVoiceStyle(req.voice ?? "M1");
     const { wav } = await engine.synthesize(
       req.text,

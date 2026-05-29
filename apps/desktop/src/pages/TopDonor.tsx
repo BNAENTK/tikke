@@ -137,7 +137,7 @@ function defaultsA(): DonorSettings {
     titleText: "TOP GIFT",
     titleColor: "#00E5FF",
     titleSize: 28,
-    titleYOffset: -55,
+    titleYOffset: -139,
     titleXOffset: 0,
     titleStrokeColor: "#001a26",
     titleStrokeWidth: 2,
@@ -146,25 +146,25 @@ function defaultsA(): DonorSettings {
     hideUsername: false,
     usernameColor: "#FFFFFF",
     usernameSize: 30,
-    usernameYOffset: -5,
+    usernameYOffset: 3,
     usernameXOffset: 0,
     usernameStrokeColor: "#001a26",
     usernameStrokeWidth: 2,
     usernameGlow: false,
     counterColor: "#00E5FF",
     counterSize: 40,
-    counterYOffset: 34,
-    counterXOffset: 22,
+    counterYOffset: 39,
+    counterXOffset: 29,
     counterStrokeColor: "#001a26",
     counterStrokeWidth: 2,
     showGiftValue: true,
-    coinsAlias: "💎",
+    coinsAlias: "💕",
     giftEnabled: true,
     giftDisplayMode: "max_gift",
     giftOpacity: 100,
-    giftYOffset: 30,
+    giftYOffset: 139,
     giftXOffset: 0,
-    giftSize: 100,
+    giftSize: 170,
     enableBorder: false,
     borderColor: "#00E5FF",
     bgColor: "rgba(8,8,20,0.85)",
@@ -181,65 +181,76 @@ function defaultsB(): DonorSettings {
     ...defaultsA(),
     titleText: "TOP DONOR",
     titleColor: "#00E5FF",
-    titleSize: 22,
+    titleSize: 30,
+    titleYOffset: 12,
+    titleXOffset: 0,
     titleStrokeColor: "#000000",
-    titleStrokeWidth: 1.5,
-    titleGlow: false,
+    titleStrokeWidth: 2,
+    titleGlow: true,
+    hideUsername: false,
+    usernameColor: "#FFFFFF",
+    usernameSize: 37,
+    usernameYOffset: 10,
+    usernameXOffset: 0,
     usernameStrokeColor: "#000000",
-    usernameStrokeWidth: 1.5,
-    usernameSize: 28,
-    counterSize: 36,
+    usernameStrokeWidth: 2,
+    usernameGlow: true,
     counterColor: "#FFD700",
-    counterYOffset: 5,
+    counterSize: 36,
+    counterYOffset: -10,
     counterXOffset: 0,
     counterStrokeColor: "#000000",
-    counterStrokeWidth: 1.5,
+    counterStrokeWidth: 2,
+    coinsAlias: "💎",
+    giftYOffset: 66,
+    giftXOffset: 51,
+    giftSize: 300,
     enableBorder: true,
     borderColor: "#00E5FF",
     bgColor: "rgba(8,8,20,0.85)",
     strokeColor: "#000000",
     strokeWidth: 1.5,
     fontFamily: "Jua, Noto Sans KR, sans-serif",
-    motionAnimation: "zoom",
+    motionAnimation: "none",
   };
 }
 
 function defaultsC(): DonorSettings {
   return {
     ...defaultsA(),
-    titleText: "최고 후원자",
-    titleColor: "#FF0050",
-    titleSize: 13,
-    titleYOffset: 0,
+    titleText: "TOP GIFT",
+    titleColor: "#00E5FF",
+    titleSize: 28,
+    titleYOffset: 9,
     titleXOffset: 0,
-    titleStrokeColor: "#000000",
-    titleStrokeWidth: 0,
+    titleStrokeColor: "#001a26",
+    titleStrokeWidth: 2,
     titleGlow: true,
     usernameColor: "#FFFFFF",
-    usernameSize: 30,
-    usernameYOffset: 0,
+    usernameSize: 33,
+    usernameYOffset: -9,
     usernameXOffset: 0,
-    usernameStrokeColor: "#000000",
-    usernameStrokeWidth: 0,
-    usernameGlow: true,
-    counterColor: "#FFD700",
-    counterSize: 28,
-    counterYOffset: 0,
+    usernameStrokeColor: "#001a26",
+    usernameStrokeWidth: 2,
+    usernameGlow: false,
+    counterColor: "#00E5FF",
+    counterSize: 40,
+    counterYOffset: -27,
     counterXOffset: 0,
-    counterStrokeColor: "#000000",
-    counterStrokeWidth: 0,
+    counterStrokeColor: "#001a26",
+    counterStrokeWidth: 2,
     coinsAlias: "💎",
     showGiftValue: true,
     giftEnabled: true,
     giftOpacity: 100,
-    giftSize: 96,
-    giftYOffset: 0,
+    giftSize: 179,
+    giftYOffset: -25,
     giftXOffset: 0,
-    enableBorder: true,
-    borderColor: "#00F2EA",
-    bgColor: "rgba(8,6,18,0.92)",
-    strokeColor: "#000000",
-    strokeWidth: 0,
+    enableBorder: false,
+    borderColor: "#00E5FF",
+    bgColor: "rgba(8,8,20,0.85)",
+    strokeColor: "#001a26",
+    strokeWidth: 2,
     fontFamily: "Black Han Sans, Noto Sans KR, sans-serif",
     motionAnimation: "none",
     motionSpeed: 1,
@@ -462,7 +473,7 @@ function SettingsPanel({ settings, update, type, tabKind, gifts, previewGiftId, 
       strokeWidth: t.strokeWidth,
       borderColor: t.borderColor,
       bgColor: t.bgColor,
-      fontFamily: t.fontFamily,
+      // 폰트는 프리셋이 건드리지 않음 — 사용자가 고른 폰트 유지
     });
   }
 
@@ -1192,24 +1203,10 @@ export function TopDonor(): React.ReactElement {
 }
 
 function TopGiftPreview({ slug, scale, settings, previewGiftUrl, resetTick }: { slug: string; scale: number; settings: DonorSettings; previewGiftUrl: string; resetTick?: number }): React.ReactElement {
-  // 미리보기 창 높이: 최소 360 보장 + 콘텐츠가 더 크면 그만큼 확장 (배율 올려도 위아래 안 잘림)
+  // 미리보기 창 높이 — a/b(PreviewStage)와 동일하게 220px 고정. 콘텐츠가 크면 배율로 조절.
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
   const [loadedTick, setLoadedTick] = useState(0);
-  const [contentH, setContentH] = useState(360);
-
-  // iframe(localhost:18181)은 부모와 cross-origin → contentDocument 직접 측정 불가.
-  // 오버레이가 test 모드에서 실제 높이를 postMessage로 보냄 → 수신해 컨테이너 높이 조정.
-  useEffect(() => {
-    setContentH(360); // 탭/배율 변경 시 리셋 후 재수신
-    const onMsg = (e: MessageEvent) => {
-      const h = (e.data as { __tdPreviewH?: number } | null)?.__tdPreviewH;
-      if (typeof h === "number" && h > 0) setContentH(Math.max(360, Math.ceil(h) + 40));
-    };
-    window.addEventListener("message", onMsg);
-    return () => window.removeEventListener("message", onMsg);
-  }, [slug, scale]);
-
-  const containerH = contentH;
+  const containerH = 220;
 
   // settings 변경 즉시 iframe에 postMessage — RAF로 합치고 motion 변경시만 무거운 작업 트리거
   useEffect(() => {
