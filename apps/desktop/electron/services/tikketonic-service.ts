@@ -1,5 +1,5 @@
 // Tikketonic 로컬 TTS — onnxruntime-node 인-프로세스 합성 (supertonic-3 모델, Python serve 제거)
-import { app } from "electron";
+import { app, net } from "electron";
 import { createWriteStream, existsSync, mkdirSync, readFileSync, appendFileSync, statSync } from "fs";
 import { Readable } from "stream";
 import { join } from "path";
@@ -63,7 +63,10 @@ export async function checkInstalled(): Promise<boolean> {
 
 // 단일 파일 다운로드 (스트리밍 + 진행률)
 async function downloadFile(url: string, dest: string, onLog: (line: string) => void): Promise<void> {
-  const res = await fetch(url, { redirect: "follow" });
+  const res = await net.fetch(url, {
+    redirect: "follow",
+    headers: { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/136.0.0.0 Safari/537.36" },
+  });
   if (!res.ok || !res.body) throw new Error(`다운로드 실패 ${res.status}: ${url}`);
   const total = Number(res.headers.get("content-length") ?? 0);
   const name = url.split("/").pop() ?? dest;
@@ -222,7 +225,16 @@ async function fetchCommercialStyle(voiceId: string, lang: string, styleName?: s
   const embId = st.l[lang] ?? st.l.ko ?? Object.values(st.l)[0];
   if (!embId) throw new Error(`임베딩 없음: ${voiceId}/${st.st}`);
 
-  const cdn = await fetch(`${CDN_BASE}${embId}.embedding.json`, { signal: AbortSignal.timeout(15000) });
+  const cdnUrl = `${CDN_BASE}${embId}.embedding.json`;
+  const cdn = await net.fetch(cdnUrl, {
+    headers: {
+      "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/136.0.0.0 Safari/537.36",
+      "Accept": "application/json, */*;q=0.9",
+      "sec-fetch-dest": "empty",
+      "sec-fetch-mode": "cors",
+      "sec-fetch-site": "cross-site",
+    },
+  });
   if (!cdn.ok) throw new Error(`CDN ${cdn.status}`);
   const emb = await cdn.json() as { style_ttl: number[]; style_dp: number[] };
   const wrapped = wrapStyle(
