@@ -14,10 +14,14 @@ type DonorType = "a" | "b";
 type TabKind = "a" | "b" | "anim" | "card" | "c" | "d" | "e" | "f" | "g" | "h" | "i" | "j";
 type AllSettingsKey = TabKind;
 
+// 미리보기 박스에 맞추는 고정 배율 — 실제 오버레이 크기(settings.scale)와 곱해져 미리보기에 표시됨
+const PREVIEW_FIT: Record<TabKind, number> = { a: 0.55, b: 0.55, anim: 0.22, card: 0.35, c: 0.45, d: 0.35, e: 0.45, f: 0.35, g: 0.45, h: 0.55, i: 0.45, j: 1.2 };
+
 type AnimationKind =
   | "none" | "bounce" | "spin" | "glitch" | "flip3d" | "pulse" | "shake" | "zoom";
 
 interface DonorSettings {
+  scale?: number;
   titleText: string;
   titleColor: string;
   titleSize: number;
@@ -358,7 +362,7 @@ function defaultsI(): DonorSettings {
   return { ...defaultsC(), titleColor: "#67E8F9", titleSize: 10, usernameColor: "#A5F3FC", usernameSize: 18, counterSize: 16, coinsAlias: "💎", giftSize: 64, bgColor: "#060614", borderColor: "#00BFFF" };
 }
 function defaultsJ(): DonorSettings {
-  return { ...defaultsC(), titleColor: "#FCA5A5", titleSize: 9, usernameColor: "#FECDD3", usernameSize: 20, counterSize: 17, coinsAlias: "💕", giftSize: 60, bgColor: "#0e0010", borderColor: "#FF6B9D" };
+  return { ...defaultsC(), scale: 0.7, titleColor: "#FCA5A5", titleSize: 9, usernameColor: "#FECDD3", usernameSize: 20, counterSize: 17, coinsAlias: "💕", giftSize: 60, bgColor: "#0e0010", borderColor: "#FF6B9D" };
 }
 
 type TopDonorIpc = {
@@ -787,7 +791,6 @@ export function TopDonor(): React.ReactElement {
   const [previewResetTick, setPreviewResetTick] = useState(0);
   const [currentTop, setCurrentTop] = useState<unknown>(null);
   const [previewGiftId, setPreviewGiftId] = useState<number | null>(null);
-  const [previewScales, setPreviewScales] = useState<Record<TabKind, number>>({ a: 0.55, b: 0.55, anim: 0.22, card: 0.35, c: 0.45, d: 0.35, e: 0.45, f: 0.35, g: 0.45, h: 0.55, i: 0.45, j: 1.2 });
   const tikfinityGifts = useTikfinityGiftStore((s) => s.gifts);
   const runtimeImages = useGiftImageStore((s) => s.images);
 
@@ -1079,6 +1082,8 @@ export function TopDonor(): React.ReactElement {
     const w = window as unknown as { tikke?: { overlay?: { send: (msg: unknown) => Promise<unknown> } } };
     const sender = w.tikke?.overlay?.send;
     if (!sender) return;
+    // 미리보기 선물 미선택(빈 url) 시 전송 안 함 — 빈 url 보내면 OBS의 실제 수신 선물 이미지가 지워짐
+    if (!previewGiftUrl) return;
     const overlayType =
       tab === "a"    ? "top-donor-a" :
       tab === "b"    ? "top-donor-b" :
@@ -1203,25 +1208,26 @@ export function TopDonor(): React.ReactElement {
           <span>🎬 미리보기</span>
           <span style={{ fontSize: 10, color: "var(--text-dim)" }}>(테스트 데이터)</span>
           <div style={{ flex: 1 }} />
-          <span style={{ fontSize: 11, color: "var(--text-muted)" }}>배율 {previewScales[tab].toFixed(2)}x</span>
+          <span style={{ fontSize: 11, color: "var(--text-muted)" }}>크기 {(active.scale ?? 1).toFixed(2)}x</span>
+          <span style={{ fontSize: 10, color: "var(--text-dim)" }}>(소스 적용)</span>
           <input
-            type="range" min={0.1} max={1.5} step={0.01} value={previewScales[tab]}
-            onChange={(e) => setPreviewScales((s) => ({ ...s, [tab]: parseFloat(e.target.value) }))}
+            type="range" min={0.3} max={2.5} step={0.05} value={active.scale ?? 1}
+            onChange={(e) => updater({ scale: parseFloat(e.target.value) })}
             style={{ width: 140, accentColor: "#00E5FF", cursor: "pointer" }}
           />
           <button
-            onClick={() => setPreviewScales((s) => ({ ...s, [tab]: tab === "a" || tab === "b" ? 0.55 : tab === "anim" ? 0.22 : tab === "c" || tab === "e" || tab === "g" || tab === "h" ? 0.45 : tab === "d" || tab === "f" || tab === "i" || tab === "j" ? 0.35 : 0.35 }))}
+            onClick={() => updater({ scale: 1 })}
             style={{ padding: "3px 8px", fontSize: 10, fontWeight: 600, borderRadius: 4, cursor: "pointer", background: "transparent", border: "1px solid var(--border)", color: "var(--text-muted)" }}
           >
             리셋
           </button>
         </div>
         {isDonorTab ? (
-          <PreviewStage settings={active} type={type} previewGiftUrl={previewGiftUrl} scale={previewScales[tab]} />
+          <PreviewStage settings={active} type={type} previewGiftUrl={previewGiftUrl} scale={PREVIEW_FIT[tab] * (active.scale ?? 1)} />
         ) : (
           <TopGiftPreview
             slug={overlaySlug(tab)}
-            scale={previewScales[tab]}
+            scale={PREVIEW_FIT[tab]}
             settings={active}
             previewGiftUrl={previewGiftUrl}
             resetTick={previewResetTick}

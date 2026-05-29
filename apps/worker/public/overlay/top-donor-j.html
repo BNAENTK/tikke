@@ -15,7 +15,7 @@ body{width:calc(100% + 200px);height:calc(100% + 200px)}
 .ribbon-wrap{
   position:relative;
   flex-shrink:0;
-  width:600px;height:170px;
+  width:455px;height:170px;
   filter:drop-shadow(0 0 16px var(--col1,#FF6B9D))
          drop-shadow(0 0 40px var(--col2,#C850C0))
          drop-shadow(0 0 7px rgba(255,255,255,.4));
@@ -241,12 +241,17 @@ const $ = id => document.getElementById(id);
 const P=new URLSearchParams(location.search);
 const room=P.get('room')||'';
 const WORKER='https://api.tikke.kr';
-const sc=parseFloat(P.get('scale')||'1');if(sc!==1){var de=document.documentElement.style;de.transform='scale('+sc+')';de.transformOrigin='center center';}if(P.get('test')==='1'){document.documentElement.style.setProperty('--sp','20px');var _sh=function(){try{var mb=0,mt=1e9;document.querySelectorAll('body *').forEach(function(el){if(getComputedStyle(el).position==='fixed')return;var r=el.getBoundingClientRect();if(r.height>2&&r.width>2&&r.height<4000){mb=Math.max(mb,r.bottom);mt=Math.min(mt,r.top);}});if(mb>0&&mt<1e9)parent.postMessage({__tdPreviewH:Math.ceil(mb-mt)},'*');}catch(e){}};setTimeout(_sh,400);setTimeout(_sh,950);}
+var _fit=parseFloat(P.get('scale')||'1'),_user=1;function applyOverlayScale(){var de=document.documentElement.style,s=_fit*_user;de.transform=s!==1?'scale('+s+')':'';de.transformOrigin='center center';}applyOverlayScale();if(P.get('test')==='1'){document.documentElement.style.setProperty('--sp','20px');var _sh=function(){try{var mb=0,mt=1e9;document.querySelectorAll('body *').forEach(function(el){if(getComputedStyle(el).position==='fixed')return;var r=el.getBoundingClientRect();if(r.height>2&&r.width>2&&r.height<4000){mb=Math.max(mb,r.bottom);mt=Math.min(mt,r.top);}});if(mb>0&&mt<1e9)parent.postMessage({__tdPreviewH:Math.ceil(mb-mt)},'*');}catch(e){}};setTimeout(_sh,400);setTimeout(_sh,950);}
 const isLocal=location.hostname==='localhost'||location.hostname==='127.0.0.1';
+
+// 테두리 SVG를 ribbon 실제 폭에 맞춤 (가로 폭 바꿔도 테두리 자동 정렬)
+(function(){var rw=document.querySelector('.ribbon-wrap');if(!rw)return;var w=rw.clientWidth||600;var svg=document.querySelector('.border-svg');if(svg)svg.setAttribute('viewBox','0 0 '+w+' 170');var d='M48,1 L'+(w-48)+',1 L'+(w-1)+',85 L'+(w-48)+',169 L48,169 L1,85 Z';var bs=document.querySelector('.border-static'),ba=document.querySelector('.border-anim');if(bs)bs.setAttribute('d',d);if(ba)ba.setAttribute('d',d);})();
+
 const setVar = (k, v, u='') => { if (v != null) document.documentElement.style.setProperty(k, String(v) + u); };
 
 function applySettings(s) {
   if (!s) return;
+  if (typeof s.scale === 'number') { _user = s.scale; applyOverlayScale(); }
   setVar('--col1', s.borderColor || s.color1 || '#FF6B9D');
   setVar('--col2', s.usernameColor || s.color2 || '#C850C0');
   setVar('--title-col', s.titleColor);

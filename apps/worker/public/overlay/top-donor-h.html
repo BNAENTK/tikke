@@ -199,7 +199,7 @@ html,body{width:100%;height:100%;background:transparent;overflow:hidden;font-fam
 const P=new URLSearchParams(location.search);
 const room=P.get('room')||'';
 const WORKER='https://api.tikke.kr';
-const sc=parseFloat(P.get('scale')||'1');if(sc!==1){var de=document.documentElement.style;de.transform='scale('+sc+')';de.transformOrigin='center center';}if(P.get('test')==='1'){document.documentElement.style.setProperty('--sp','20px');var _sh=function(){try{var mb=0,mt=1e9;document.querySelectorAll('body *').forEach(function(el){if(getComputedStyle(el).position==='fixed')return;var r=el.getBoundingClientRect();if(r.height>2&&r.width>2&&r.height<4000){mb=Math.max(mb,r.bottom);mt=Math.min(mt,r.top);}});if(mb>0&&mt<1e9)parent.postMessage({__tdPreviewH:Math.ceil(mb-mt)},'*');}catch(e){}};setTimeout(_sh,400);setTimeout(_sh,950);}
+var _fit=parseFloat(P.get('scale')||'1'),_user=1;function applyOverlayScale(){var de=document.documentElement.style,s=_fit*_user;de.transform=s!==1?'scale('+s+')':'';de.transformOrigin='center center';}applyOverlayScale();if(P.get('test')==='1'){document.documentElement.style.setProperty('--sp','20px');var _sh=function(){try{var mb=0,mt=1e9;document.querySelectorAll('body *').forEach(function(el){if(getComputedStyle(el).position==='fixed')return;var r=el.getBoundingClientRect();if(r.height>2&&r.width>2&&r.height<4000){mb=Math.max(mb,r.bottom);mt=Math.min(mt,r.top);}});if(mb>0&&mt<1e9)parent.postMessage({__tdPreviewH:Math.ceil(mb-mt)},'*');}catch(e){}};setTimeout(_sh,400);setTimeout(_sh,950);}
 const isLocal=location.hostname==='localhost'||location.hostname==='127.0.0.1';
 
 let currentCoins=0,targetCoins=0,rafCounter=null;
@@ -216,6 +216,7 @@ function setVar(k,v,unit=''){document.documentElement.style.setProperty(k,v!=nul
 
 function applySettings(s){
   if(!s)return;
+  if(typeof s.scale==='number'){_user=s.scale;applyOverlayScale();}
   if(s.fontFamily)setVar('--td-font',s.fontFamily);
   if(s.bgColor)setVar('--td-bg',s.bgColor);
   const ro=document.getElementById('ringOuter');

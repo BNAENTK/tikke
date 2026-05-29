@@ -345,13 +345,14 @@
 
     // applyData()보다 먼저 선언 (TDZ 방지)
     let _donorSettings = null;
+    let _userScale = 1; // 설정(슬라이더) 크기 — applyVars가 currentData로 덮어쓰지 않게 별도 보존
 
     if (CONFIG.debug) document.body.classList.add('debug');
 
     // ── CSS 변수 적용 ─────────────────────────────────────────────────────────
     function applyVars(c) {
       const r = document.documentElement.style;
-      r.setProperty('--topgift-scale',     String(c.scale || 1));
+      r.setProperty('--topgift-scale',     String(_userScale));
       r.setProperty('--topgift-primary',   c.primaryColor   || '#55c7ff');
       r.setProperty('--topgift-secondary', c.secondaryColor || '#8b6cff');
       r.setProperty('--topgift-accent',    c.accentColor    || '#ff5cf4');
@@ -486,6 +487,7 @@
     function applyDonorSettings(s) {
       if (!s) return;
       const root = document.documentElement;
+      if (typeof s.scale === 'number') { _userScale = s.scale; root.style.setProperty('--topgift-scale', String(s.scale)); }
       const titleEl = document.querySelector('.top-gift-title');
       const nameEl  = document.querySelector('.top-gift-name');
       const coinsEl = document.querySelector('.top-gift-coins');

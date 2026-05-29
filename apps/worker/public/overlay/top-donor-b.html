@@ -57,12 +57,13 @@
       position: fixed; inset: 0;
       display: flex; align-items: center; justify-content: center;
       pointer-events: none;
-      padding: 400px;
+      padding: var(--sp, 80px);
     }
     #stage.hidden { visibility: hidden; }
 
     #card {
       display: flex; align-items: center;
+      flex-shrink: 0;
       gap: 18px;
       width: var(--td-card-w);
       height: var(--td-card-h);
@@ -273,6 +274,7 @@
       const ROOM = params.get("room") || "";
       const SCALE = parseFloat(params.get("scale") || "1");
       if (params.get("debug") === "1") document.body.classList.add("debug");
+      if (TEST) document.documentElement.style.setProperty("--sp", "20px");
 
       const stage = document.getElementById("stage");
       const card = document.getElementById("card");
@@ -330,6 +332,7 @@
 
       function applySettings(s) {
         if (!s) return;
+        if (typeof s.scale === "number") root.style.setProperty("--td-scale", SCALE * s.scale);
         settings = s;
         if (s.fontFamily) {
           ensureFontLoaded(s.fontFamily);

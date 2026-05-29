@@ -260,6 +260,7 @@
 
       function applySettings(s) {
         if (!s) return;
+        if (typeof s.scale === "number") root.style.setProperty("--td-scale", SCALE * s.scale);
         settings = s;
         if (s.fontFamily) {
           ensureFontLoaded(s.fontFamily);
