@@ -6,6 +6,7 @@ import { handleOverlayRooms } from "./routes/overlay";
 import { handleEventsIngest } from "./routes/events";
 import { handleDownload } from "./routes/download";
 import { handleLeagueCutoffs } from "./routes/cutoffs";
+import { handleCutoffCoverage } from "./routes/coverage";
 import { handleTTS } from "./routes/tts";
 import { handleAnnouncement } from "./routes/announcement";
 import { handleSounds } from "./routes/sounds";
@@ -34,6 +35,7 @@ export default {
       if (path === "/health") return handleHealth(request, env);
       if (path === "/download") return handleDownload();
       if (path === "/league/cutoffs") return handleLeagueCutoffs();
+      if (path === "/league/coverage") return handleCutoffCoverage(url);
       if (path === "/me") return handleMe(request, env);
       if (path === "/settings") return handleSettings(request, env);
       if (path.startsWith("/overlay/rooms")) return handleOverlayRooms(request, env);
