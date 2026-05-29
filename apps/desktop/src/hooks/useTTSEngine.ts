@@ -258,13 +258,13 @@ function speakFromAudioCache(
   stopAudioRef.current = () => { audio.pause(); audio.src = ""; cleanup(); isSpeakingRef.current = false; onDone(); };
   audio.onended = () => { cleanup(); isSpeakingRef.current = false; onDone(); };
   audio.onerror = () => {
-    console.warn("[tts-cache] 재생 실패, 캐시 삭제 후 재합성:", cacheKey.slice(0, 60));
+    console.error("[tts] audio cache playback error, evicting and retrying:", cacheKey.slice(0, 60));
     audioCache.delete(cacheKey);
     cleanup();
     onFallback();
   };
   void audio.play().catch(() => {
-    console.warn("[tts-cache] play() 실패, 캐시 삭제 후 재합성:", cacheKey.slice(0, 60));
+    console.error("[tts] audio cache play() rejected, evicting and retrying:", cacheKey.slice(0, 60));
     audioCache.delete(cacheKey);
     cleanup();
     onFallback();
@@ -402,7 +402,6 @@ export function useTTSEngine(): void {
       const acKey = makeAudioCacheKey(text, cfg);
       const cachedBlob = audioCache.get(acKey);
       if (cachedBlob) {
-        console.log("[tts-cache] HIT:", acKey.slice(0, 60));
         speakFromAudioCache(cfg, acKey, cachedBlob, stopAudioRef, isSpeakingRef, () => {
           useTTSStore.getState().setCurrentItem(null);
           triggerBoth();
@@ -413,7 +412,6 @@ export function useTTSEngine(): void {
           }).catch((e) => console.error("[tts] speakExternal error:", e));
         });
       } else {
-        console.log("[tts-cache] MISS:", acKey.slice(0, 60));
         speakExternal(text, cfg, stopAudioRef, isSpeakingRef, () => {
           useTTSStore.getState().setCurrentItem(null);
           triggerBoth();
@@ -490,7 +488,6 @@ export function useTTSEngine(): void {
       const acKey = makeAudioCacheKey(text, mvpCfg);
       const cachedBlob = audioCache.get(acKey);
       if (cachedBlob) {
-        console.log("[tts-cache] HIT(mvp):", acKey.slice(0, 60));
         speakFromAudioCache(mvpCfg, acKey, cachedBlob, mvpStopAudioRef, isMvpSpeakingRef, () => {
           useTTSStore.getState().setMvpCurrentItem(null);
           triggerBoth();
@@ -501,7 +498,6 @@ export function useTTSEngine(): void {
           }).catch((e) => console.error("[tts] speakExternal(mvp) error:", e));
         });
       } else {
-        console.log("[tts-cache] MISS(mvp):", acKey.slice(0, 60));
         speakExternal(text, mvpCfg, mvpStopAudioRef, isMvpSpeakingRef, () => {
           useTTSStore.getState().setMvpCurrentItem(null);
           triggerBoth();
