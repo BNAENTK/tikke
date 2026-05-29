@@ -296,7 +296,7 @@ function prefetchSynth(text: string, cfg: TTSConfig): void {
   if ((cfg.provider as string) === "google" && !cfg.googleSpeechV2Key?.trim()) return;
   // 캐시에 이미 8개 이상 대기 중이면 스킵 (rate limit 방지)
   if (synthCache.size >= 8) return;
-  const voiceIdForKey = cfg.tiktokVoiceId ?? cfg.edgeVoiceName ?? cfg.tikketoneVoiceId ?? "";
+  const voiceIdForKey = cfg.supertoneVoiceId ?? "";
   const cacheKey = `${cfg.provider}|${voiceIdForKey}|${text}`;
   if (synthCache.has(cacheKey)) return;
   const tikke = (window as unknown as TikkeWindow).tikke;
