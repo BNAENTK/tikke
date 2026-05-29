@@ -291,10 +291,12 @@ function prefetchSynth(text: string, cfg: TTSConfig): void {
   if (cfg.provider === "webspeech") return; // 동기 합성, prefetch 불필요
   // 토큰/키 없으면 prefetch 스킵 (401 방지)
   if ((cfg.provider === "supertone" || cfg.provider === "supertone-clone") && !cfg.supertoneToken?.trim()) return;
+  // Supertone은 호출 비용이 높아 prefetch가 rate limit 악화 — 차례 올 때 합성
+  if (cfg.provider === "supertone" || cfg.provider === "supertone-clone") return;
   if ((cfg.provider as string) === "google" && !cfg.googleSpeechV2Key?.trim()) return;
   // 캐시에 이미 8개 이상 대기 중이면 스킵 (rate limit 방지)
   if (synthCache.size >= 8) return;
-  const voiceIdForKey = cfg.provider === "supertone-clone" ? (cfg.supertoneCloneVoiceId ?? "") : (cfg.supertoneVoiceId ?? "");
+  const voiceIdForKey = cfg.tiktokVoiceId ?? cfg.edgeVoiceName ?? cfg.tikketoneVoiceId ?? "";
   const cacheKey = `${cfg.provider}|${voiceIdForKey}|${text}`;
   if (synthCache.has(cacheKey)) return;
   const tikke = (window as unknown as TikkeWindow).tikke;
