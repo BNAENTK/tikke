@@ -155,11 +155,15 @@ jobs:
         env:
           npm_config_shamefully_hoist: "true"
 
+      - name: Clean previous release dir
+        run: rm -rf apps/desktop/release
+
       - name: Build & Package (macOS)
         run: pnpm --filter @tikke/desktop dist:mac
         env:
           VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
           VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+          USE_HARD_LINKS: "false"
 
       - name: Save macOS artifacts
         uses: actions/upload-artifact@v4
