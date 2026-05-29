@@ -1190,18 +1190,18 @@ export function TopDonor(): React.ReactElement {
 }
 
 function TopGiftPreview({ slug, scale, settings, previewGiftUrl, resetTick }: { slug: string; scale: number; settings: DonorSettings; previewGiftUrl: string; resetTick?: number }): React.ReactElement {
-  // 미리보기 창 높이: 최소 360 보장 + 콘텐츠가 더 크면 그만큼 확장 (배율 올려도 위아래 안 잘림)
+  // 미리보기 창 높이: 최소 480 보장 + 콘텐츠가 더 크면 그만큼 확장 (배율 올려도 위아래 안 잘림)
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
   const [loadedTick, setLoadedTick] = useState(0);
-  const [contentH, setContentH] = useState(360);
+  const [contentH, setContentH] = useState(480);
 
   // iframe(localhost:18181)은 부모와 cross-origin → contentDocument 직접 측정 불가.
   // 오버레이가 test 모드에서 실제 높이를 postMessage로 보냄 → 수신해 컨테이너 높이 조정.
   useEffect(() => {
-    setContentH(360); // 탭/배율 변경 시 리셋 후 재수신
+    setContentH(480); // 탭/배율 변경 시 리셋 후 재수신
     const onMsg = (e: MessageEvent) => {
       const h = (e.data as { __tdPreviewH?: number } | null)?.__tdPreviewH;
-      if (typeof h === "number" && h > 0) setContentH(Math.max(360, Math.ceil(h) + 40));
+      if (typeof h === "number" && h > 0) setContentH(Math.max(480, Math.ceil(h) + 40));
     };
     window.addEventListener("message", onMsg);
     return () => window.removeEventListener("message", onMsg);
