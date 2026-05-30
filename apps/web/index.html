@@ -119,6 +119,12 @@
     filter:drop-shadow(0 0 10px rgba(0,229,255,.45));animation:logoPulse 2.6s ease-in-out infinite}
   @keyframes logoPulse{0%,100%{filter:drop-shadow(0 0 7px rgba(0,229,255,.4))}
     50%{filter:drop-shadow(0 0 16px rgba(124,58,237,.6))}}
+  /* 제휴사 BNA Entertainment — TIKKE 옆 협업 표기 */
+  .collab-x{font-family:var(--mono);font-weight:400;font-size:13px;color:var(--mut);opacity:.5;letter-spacing:0}
+  .partner{display:inline-flex;align-items:center;opacity:.82;transition:opacity .2s}
+  .partner:hover{opacity:1}
+  .partner img{height:32px;width:auto;display:block}
+  @media(max-width:560px){.collab-x,.partner{display:none}}
   .navlinks{display:flex;gap:28px;font-family:var(--mono);font-size:12px;color:var(--mut);text-transform:uppercase;letter-spacing:.08em}
   .navlinks a{transition:color .2s;position:relative}
   .navlinks a:hover{color:var(--primary)}
@@ -504,7 +510,7 @@
   </div>
 
   <nav id="nav">
-    <div class="brand"><img class="logo" src="logo.png" alt="Tikke" />TIKKE</div>
+    <div class="brand"><img class="logo" src="logo.png" alt="Tikke" />TIKKE<span class="collab-x" aria-hidden="true">×</span><a class="partner" href="https://bnaent.xyz/" target="_blank" rel="noopener noreferrer" title="BNA Entertainment — 제휴사" aria-label="BNA Entertainment (제휴사)"><img src="bna-logo.png" alt="BNA Entertainment" /></a></div>
     <div class="navlinks">
       <a href="#features">기능</a>
       <a href="/guide">가이드</a>
