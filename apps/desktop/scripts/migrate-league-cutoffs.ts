@@ -85,9 +85,11 @@ async function insertBatch(rows: Row[]): Promise<void> {
 }
 
 function daysBack(n: number): string[] {
+  // 리그 날짜 = KST(UTC+9) 기준 — tikdo가 KST league_date로 저장. UTC로 하면 KST today를 안 가져옴.
+  const KST = 9 * 3600 * 1000;
   const out: string[] = [];
   for (let i = n - 1; i >= 0; i--) {
-    out.push(new Date(Date.now() - i * 86400000).toISOString().slice(0, 10));
+    out.push(new Date(Date.now() + KST - i * 86400000).toISOString().slice(0, 10));
   }
   return out;
 }

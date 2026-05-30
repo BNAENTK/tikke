@@ -1286,8 +1286,11 @@ export function registerIpcHandlers(
 
     try {
       const headers = { "apikey": sbKey, "Authorization": `Bearer ${sbKey}` };
-      const today = new Date().toISOString().slice(0, 10);
-      const yesterday = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
+      // 리그 날짜 = KST(UTC+9) 기준 — 수집기(league-cutoff-collector)가 KST로 저장하므로 조회도 KST.
+      // UTC로 조회하면 KST 00~09시 구간에 today가 KST 어제 데이터를 가리켜 "어제 것만" 보이는 버그.
+      const KST_OFFSET = 9 * 3600 * 1000;
+      const today = new Date(Date.now() + KST_OFFSET).toISOString().slice(0, 10);
+      const yesterday = new Date(Date.now() + KST_OFFSET - 86400000).toISOString().slice(0, 10);
 
       type Row = { class_type: number; percentile: number; cutoff_score: number; league_tier_id: string; created_at: string };
 

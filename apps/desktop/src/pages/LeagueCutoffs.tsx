@@ -108,8 +108,10 @@ function ScoreCell({
   const stDiff = sameTimeScore !== null ? todayScore - sameTimeScore : null;
   const finDiff = finalScore !== null ? todayScore - finalScore : null;
 
+  const subLabel: React.CSSProperties = { fontSize: 10, color: "rgba(255,255,255,0.3)", minWidth: 52 };
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
+      {/* 실시간 + 전날 동시간 대비 차이(▲▼) */}
       <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
         <span style={{ fontWeight: 700, color, fontSize: 13 }}>{formatScore(todayScore)}</span>
         {stDiff !== null && stDiff !== 0 && (
@@ -118,13 +120,21 @@ function ScoreCell({
           </span>
         )}
       </div>
+      {/* 전날 동시간 절대값 */}
+      {sameTimeScore !== null && (
+        <div style={{ display: "flex", alignItems: "center", gap: 3 }}>
+          <span style={subLabel}>전날 동시간</span>
+          <span style={{ fontSize: 10, color: "var(--text-muted)" }}>{formatScore(sameTimeScore)}</span>
+        </div>
+      )}
+      {/* 어제 최종 절대값 + 차이 */}
       {finalScore !== null && (
         <div style={{ display: "flex", alignItems: "center", gap: 3 }}>
-          <span style={{ fontSize: 10, color: "rgba(255,255,255,0.3)" }}>어제</span>
+          <span style={subLabel}>어제 최종</span>
           <span style={{ fontSize: 10, color: "var(--text-muted)" }}>{formatScore(finalScore)}</span>
           {finDiff !== null && finDiff !== 0 && (
             <span style={{ fontSize: 9, color: diffColor(finDiff) }}>
-              ({finDiff > 0 ? "+" : ""}{formatScore(finDiff)})
+              ({finDiff > 0 ? "+" : "-"}{formatScore(Math.abs(finDiff))})
             </span>
           )}
         </div>
@@ -337,7 +347,7 @@ export function LeagueCutoffs(): React.ReactElement {
         ))}
         <div style={{ fontSize: 11, color: "var(--text-muted)", display: "flex", alignItems: "center", gap: 4, marginLeft: "auto" }}>
           <span style={{ color: "#f87171" }}>▲</span>/<span style={{ color: "#34D399" }}>▼</span>
-          = 어제 동시간 실시간 비교 &nbsp;·&nbsp; 아래 작은 글씨 = 어제 최종
+          = 전날 동시간 대비 &nbsp;·&nbsp; 아래: 전날 동시간 / 어제 최종 값
         </div>
       </div>
 
