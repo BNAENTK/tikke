@@ -418,7 +418,7 @@ const DEFAULTS: AppSettings = {
   cohostGreetGapSec: 10,
   cohostGreetPersona: "당신은 라이브 방송 보조 진행자입니다. 단골 시청자 입장 시 짧고 따뜻하게 1문장으로 환영해 주세요. 닉네임을 호명하고 그 사람의 방문 횟수/등급을 자연스럽게 언급. 거창하지 않게 친근하게.",
   voiceCommandEnabled: false,
-  voiceCommandWakeWord: "티케",
+  voiceCommandWakeWord: "틱케",
   voiceCommandList: "",
   watchedRooms: "[]",
   giftFxVolume: 1,

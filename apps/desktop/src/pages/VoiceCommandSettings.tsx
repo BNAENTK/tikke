@@ -58,7 +58,7 @@ const DEFAULT_COMMANDS: Command[] = [
 
 export function VoiceCommandSettings(): React.ReactElement {
   const [enabled, setEnabled] = useState(false);
-  const [wakeWord, setWakeWord] = useState("티케");
+  const [wakeWord, setWakeWord] = useState("틱케");
   const [commands, setCommands] = useState<Command[]>(DEFAULT_COMMANDS);
   const [listening, setListening] = useState(false);
   const [lastHeard, setLastHeard] = useState<string>("");
@@ -412,9 +412,9 @@ export function VoiceCommandSettings(): React.ReactElement {
         </label>
         <input type="text" value={wakeWord}
           onChange={(e) => { setWakeWord(e.target.value); void settings?.set("voiceCommandWakeWord", e.target.value); }}
-          placeholder="예: 티케, AI" style={{ ...inputStyle, width: 200 }} />
+          placeholder="예: 틱케, AI" style={{ ...inputStyle, width: 200 }} />
         <div style={{ fontSize: 11, color: "var(--text-muted)", marginTop: 4 }}>
-          예: "<strong>티케 룰렛</strong>" → 룰렛 실행. 본인 라이브 음성과 명령 구분 위해 필수.
+          예: "<strong>틱케 룰렛</strong>" → 룰렛 실행. 본인 라이브 음성과 명령 구분 위해 필수.
         </div>
       </section>
 

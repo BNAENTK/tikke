@@ -135,4 +135,4 @@ export function buildGoogleFontsUrl(latin: string, korean: string): string {
   return defaultFontProvider.getUrl(families);
 }
 
-export const FONT_PREVIEW_TEXT = "Hello Tikke! 안녕하세요 티케입니다! 1234567890";
+export const FONT_PREVIEW_TEXT = "Hello Tikke! 안녕하세요 틱케입니다! 1234567890";
