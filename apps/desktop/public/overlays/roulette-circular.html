@@ -258,6 +258,11 @@
 <script>
 const P = new URLSearchParams(location.search);
 const room = P.get('room') || '';
+// hideIdle: 선물 트리거 모드 — 평소 숨김, 스핀 때 나타나고 끝나면 다시 숨김
+const HIDE_IDLE = P.get('hideIdle') === '1';
+let _hideTimer = null;
+function showStage() { if (HIDE_IDLE) { clearTimeout(_hideTimer); document.body.style.opacity = '1'; } }
+function hideStageLater(ms) { if (HIDE_IDLE) { clearTimeout(_hideTimer); _hideTimer = setTimeout(() => { document.body.style.opacity = '0'; }, ms); } }
 const WORKER = 'https://api.tikke.kr';
 
 // ── scale 쿼리 (미리보기) ──
@@ -473,6 +478,7 @@ function spin(arr, selectedIdx, durationMs) {
 
 function init() {
   buildWheel(items);
+  if (HIDE_IDLE) { document.body.style.transition = 'opacity .35s ease'; document.body.style.opacity = '0'; }
 }
 window.addEventListener('load', init);
 
@@ -552,7 +558,9 @@ function handleEvent(ev) {
     }
     const idx = Math.min(Math.max(ev.selectedIndex ?? Math.floor(Math.random() * items.length), 0), items.length - 1);
     const dur = Math.min(Math.max(ev.spinDuration || 4500, 2000), 15000);
+    showStage();
     spin(items, idx, dur);
+    hideStageLater(dur + 7000); // 스핀 끝 + 당첨 연출 후 숨김
   }
 }
 

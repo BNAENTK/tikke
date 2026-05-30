@@ -6,6 +6,7 @@ import { NumberInput } from "../components/NumberInput";
 import { useGiftImageStore } from "../stores/giftImageStore";
 import { useTikfinityGiftStore } from "../stores/tikfinityGiftStore";
 import { TIKTOK_GIFTS } from "../data/tiktokGifts";
+import { GiftPicker } from "../components/GiftPicker";
 
 type TikkeWindow = {
   tikke?: {
@@ -653,7 +654,9 @@ export function EventOverlay({ category }: { category?: OverlayCategory } = {}):
     if (card.id === "roulette") {
       const theme = Number(config.rouletteTheme ?? 1);
       const sep = base.includes("?") ? "&" : "?";
-      return `${base}${sep}theme=${theme}`;
+      let url = `${base}${sep}theme=${theme}`;
+      if (Number(config.rouletteGiftTrigger ?? 0) > 0) url += "&hideIdle=1"; // 선물 트리거 = 평소 숨김
+      return url;
     }
     if (card.id === "dbmeter") {
       const op = Number(config.dbmeterBgOpacity ?? 0.85);
@@ -757,6 +760,7 @@ export function EventOverlay({ category }: { category?: OverlayCategory } = {}):
       if (op !== 1) p.set("panelOpacity", String(op));
       const pos = String(config.rouletteCircularPanelPosition ?? "right");
       if (pos !== "right") p.set("panelPosition", pos);
+      if (Number(config.rouletteCircularGiftTrigger ?? 0) > 0) p.set("hideIdle", "1"); // 선물 트리거 = 평소 숨김
       const qs = p.toString();
       const sep = base.includes("?") ? "&" : "?";
       return qs ? `${base}${sep}${qs}` : base;
@@ -1056,6 +1060,8 @@ export function EventOverlay({ category }: { category?: OverlayCategory } = {}):
           const durKey = isCircular ? "rouletteCircularSpinDuration" : "rouletteSpinDuration";
           const fontKey = isCircular ? "rouletteCircularFontSize" : "rouletteFontSize";
           const nameKey = isCircular ? "rouletteCircularName" : "rouletteName";
+          const triggerKey = isCircular ? "rouletteCircularGiftTrigger" : "rouletteGiftTrigger";
+          const triggerGiftId = Number(config[triggerKey] ?? 0);
           const defaultDur = isCircular ? 4500 : 4200;
 
           let rItems: RouletteItem[] = DEFAULT_ROULETTE_ITEMS;
@@ -1125,6 +1131,17 @@ export function EventOverlay({ category }: { category?: OverlayCategory } = {}):
                     {savedKey === "rouletteUrl" && <span style={{ color: "#34D399", marginLeft: 4 }}>✓</span>}
                   </button>
                 </div>
+              </div>
+
+              {/* 선물 트리거 — 이 선물 오면 룰렛이 나타나 스핀 */}
+              <div style={{ display: "flex", flexDirection: "column", gap: 4, padding: "8px 10px", background: "rgba(167,139,250,0.06)", border: "1px solid rgba(167,139,250,0.2)", borderRadius: 8 }}>
+                <label style={{ fontSize: 11, fontWeight: 700, color: "#A78BFA" }}>🎁 선물 트리거</label>
+                <div style={{ fontSize: 10, color: "var(--text-dim)" }}>선택한 선물이 오면 평소 숨겨진 룰렛이 나타나 자동 스핀. (URL 다시 복사 필요)</div>
+                <GiftPicker
+                  value={triggerGiftId ? { giftId: triggerGiftId } : undefined}
+                  onChange={(g) => { const v = g?.giftId ?? 0; setConfig(prev => ({ ...prev, [triggerKey]: v })); void saveSetting(triggerKey, v); }}
+                  placeholder="트리거 없음 (항상 표시)"
+                />
               </div>
 
               {/* 테마 + 회전시간 + 폰트 */}
@@ -1607,13 +1624,13 @@ export function EventOverlay({ category }: { category?: OverlayCategory } = {}):
                   </div>
                   <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
                     <input
-                      type="range" min={1} max={9999} step={1} value={val}
+                      type="range" min={1} max={50000} step={1} value={val}
                       onChange={(e) => setConfig(prev => ({ ...prev, [key]: Number(e.target.value) }))}
                       onMouseUp={(e) => void saveSetting(key, Number((e.target as HTMLInputElement).value))}
                       style={{ flex: 1, accentColor: "#FFD200", height: 3, cursor: "pointer" }}
                     />
                     <NumberInput
-                      min={1} max={99999} value={val}
+                      min={1} max={50000} value={val}
                       onChangeNum={(n) => setConfig(prev => ({ ...prev, [key]: n }))}
                       onBlurNum={(n) => void saveSetting(key, n)}
                       style={{ ...baseInput, width: 80, flexShrink: 0 }}

@@ -409,6 +409,11 @@ body.t6{
 // ── 파라미터 ──
 const P = new URLSearchParams(location.search);
 const room = P.get('room') || '';
+// hideIdle: 선물 트리거 모드 — 평소 숨김, 스핀 때 나타나고 끝나면 다시 숨김
+const HIDE_IDLE = P.get('hideIdle') === '1';
+let _hideTimer = null;
+function showStage() { if (HIDE_IDLE) { clearTimeout(_hideTimer); document.body.style.opacity = '1'; } }
+function hideStageLater(ms) { if (HIDE_IDLE) { clearTimeout(_hideTimer); _hideTimer = setTimeout(() => { document.body.style.opacity = '0'; }, ms); } }
 document.body.className = 't' + (P.get('theme') || '1');
 const _sc = parseFloat(P.get('scale') || '1');
 if (_sc !== 1) document.documentElement.style.zoom = String(_sc);
@@ -603,6 +608,7 @@ function showWinner(text) {
 function init() {
   setIH(ITEM_H());
   buildStatic(items, 0, false);
+  if (HIDE_IDLE) { document.body.style.transition = 'opacity .35s ease'; document.body.style.opacity = '0'; }
 }
 window.addEventListener('load', init);
 window.addEventListener('resize', () => { setIH(ITEM_H()); buildStatic(items, 0, false); });
@@ -643,7 +649,9 @@ function handleEvent(ev) {
     const idx = ev.selectedIndex ?? Math.floor(Math.random() * its.length);
     const dur = Math.min(Math.max(ev.spinDuration || 4200, 2000), 15000);
     items = its;
+    showStage();
     spin(items, Math.min(idx, items.length - 1), dur);
+    hideStageLater(dur + 7000);
   }
 }
 

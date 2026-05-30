@@ -7,8 +7,30 @@ type EngineWindow = {
   tikke?: {
     overlay?: { send: (msg: unknown) => Promise<unknown> };
     events?: { onEvent: (cb: (e: TikkeEvent) => void) => () => void };
+    settings?: { get: (k: string) => Promise<unknown> };
   };
 };
+
+// 룰렛 선물 트리거 설정 (설정에서 주기 로드) — 선물 오면 해당 룰렛 스핀
+type RouletteCfg = { drumGift: number; circGift: number; drumItems: string; drumDur: number; circItems: string; circDur: number };
+let rouletteCfg: RouletteCfg = { drumGift: 0, circGift: 0, drumItems: "", drumDur: 4200, circItems: "", circDur: 4500 };
+
+function buildRouletteSpin(itemsJson: string, dur: number): Record<string, unknown> {
+  let items: Array<{ weight?: number }> = [];
+  try { const p = JSON.parse(itemsJson || "[]"); if (Array.isArray(p)) items = p; } catch { /* ignore */ }
+  if (!items.length) return { type: "roulette", spinDuration: dur }; // 항목 미설정 → 오버레이 자체 항목/랜덤
+  const totalW = items.reduce((s, it) => s + (Number(it.weight) || 1), 0);
+  let r = Math.random() * totalW, cum = 0, idx = 0;
+  for (let i = 0; i < items.length; i++) { cum += (Number(items[i].weight) || 1); if (r < cum) { idx = i; break; } }
+  return { type: "roulette", items, selectedIndex: idx, spinDuration: dur };
+}
+
+function handleRouletteGift(giftId: number): void {
+  if (!giftId) return;
+  const tikke = (window as unknown as EngineWindow).tikke;
+  if (rouletteCfg.drumGift && giftId === rouletteCfg.drumGift) void tikke?.overlay?.send(buildRouletteSpin(rouletteCfg.drumItems, rouletteCfg.drumDur));
+  if (rouletteCfg.circGift && giftId === rouletteCfg.circGift) void tikke?.overlay?.send(buildRouletteSpin(rouletteCfg.circItems, rouletteCfg.circDur));
+}
 
 // 실행 중/변경된 모든 타이머 스냅샷을 각각 broadcast (오버레이는 자기 id만 적용)
 export function syncAllTimers(): void {
@@ -55,7 +77,31 @@ export function useTimerEngine(): void {
       if (ev.type !== "gift") return;
       const giftId = Number((ev as { giftId?: number }).giftId ?? 0);
       handleGift(giftId);
+      handleRouletteGift(giftId);
     });
+  }, []);
+
+  // 룰렛 트리거 설정 주기 로드 (설정 변경 반영)
+  useEffect(() => {
+    const sget = (window as unknown as EngineWindow).tikke?.settings?.get;
+    if (!sget) return;
+    let alive = true;
+    const load = async (): Promise<void> => {
+      const [dg, cg, di, dd, ci, cd] = await Promise.all([
+        sget("rouletteGiftTrigger"), sget("rouletteCircularGiftTrigger"),
+        sget("rouletteItems"), sget("rouletteSpinDuration"),
+        sget("rouletteCircularItems"), sget("rouletteCircularSpinDuration"),
+      ]);
+      if (!alive) return;
+      rouletteCfg = {
+        drumGift: Number(dg) || 0, circGift: Number(cg) || 0,
+        drumItems: typeof di === "string" ? di : "", drumDur: Number(dd) || 4200,
+        circItems: typeof ci === "string" ? ci : "", circDur: Number(cd) || 4500,
+      };
+    };
+    void load();
+    const iv = setInterval(() => void load(), 6000);
+    return () => { alive = false; clearInterval(iv); };
   }, []);
 
   // 전역 틱 루프 — 실행 중 타이머 tick + broadcast (페이지 무관)
