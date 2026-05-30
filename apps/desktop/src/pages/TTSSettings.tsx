@@ -1784,7 +1784,8 @@ function EngineSection({ config, update, inputStyle, voices, supertoneVoices, ha
           value={config.provider}
           onChange={(e) => {
             const v = e.target.value as TTSProvider;
-            if (v === "supertone" && !hasLockAccess) { alert("🔒 권한 없음"); return; }
+            const locked: TTSProvider[] = ["supertone", "supertone-clone", "tikketone", "tikketonic", "qwen3-tts"];
+            if (locked.includes(v) && !hasLockAccess) { alert("🔒 권한 없음"); return; }
             void update("provider", v);
           }}
           style={{ ...inputStyle, width: "100%" }}
@@ -1793,9 +1794,9 @@ function EngineSection({ config, update, inputStyle, voices, supertoneVoices, ha
           <option value="tiktok">🎵 TikTok TTS (틱톡 + Edge Neural 음성)</option>
           <option value="supertone" disabled={!hasLockAccess}>🎙 감정 표현 AI 음성 🔒{!hasLockAccess ? " (권한 없음)" : ""}</option>
           <option value="supertone-clone" disabled={!hasLockAccess}>🎭 감정 표현 AI 음성 (클로닝) 🔒{!hasLockAccess ? " (권한 없음)" : ""}</option>
-          <option value="tikketone">🔮 Tikketone 🔒 (로컬 보이스 클로닝)</option>
+          <option value="tikketone" disabled={!hasLockAccess}>🔮 Tikketone 🔒{!hasLockAccess ? " (권한 없음)" : " (로컬 보이스 클로닝)"}</option>
           <option value="tikketonic" disabled={!hasLockAccess}>⚡ Tikketonic 🔒 (로컬 온디바이스 · 31개 언어){!hasLockAccess ? " (권한 없음)" : ""}</option>
-          <option value="qwen3-tts">🧠 Qwen3-TTS 🔒 (로컬 GPU · 9개 스피커)</option>
+          <option value="qwen3-tts" disabled={!hasLockAccess}>🧠 Qwen3-TTS 🔒{!hasLockAccess ? " (권한 없음)" : " (로컬 GPU · 9개 스피커)"}</option>
         </select>
       </div>
 
