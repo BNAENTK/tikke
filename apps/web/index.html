@@ -963,6 +963,19 @@
     document.getElementById('langsw').addEventListener('click', e => {
       const b = e.target.closest('button[data-lang]'); if(b) window.applyLang(b.dataset.lang);
     });
+
+    // 어드민 KV 콘텐츠 오버라이드 머지 (api.tikke.kr/content) — 코드 배포와 분리된 편집분 반영
+    fetch("https://api.tikke.kr/content?v=" + Date.now(), { cache: "no-store" })
+      .then(r => r.ok ? r.json() : null)
+      .then(ov => {
+        if (!ov || typeof ov !== "object") return;
+        let changed = false;
+        for (const lang of ["ko","en","ja","zh"]) {
+          if (ov[lang] && typeof ov[lang] === "object") { Object.assign(DICT[lang], ov[lang]); changed = true; }
+        }
+        if (changed) window.applyLang(window.__TIKKE_LANG || "ko");
+      })
+      .catch(() => {});
   })();
   </script>
 
