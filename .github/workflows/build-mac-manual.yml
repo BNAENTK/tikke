@@ -32,6 +32,8 @@ jobs:
       - name: Build & Package (macOS)
         run: pnpm --filter @tikke/desktop dist:mac
         env:
+          # hoisted node_modules → electron-builder 하드링크 충돌(EEXIST link) 회피: 일반 복사 강제
+          USE_HARD_LINKS: "false"
           VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
           VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
 
