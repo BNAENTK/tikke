@@ -11,10 +11,22 @@ window.ADMIN_SCHEMA = [
       { key: "h1b",         label: "메인 타이틀 — 2줄 (그라디언트)", type: "text" },
       { key: "sub",         label: "서브 설명",                type: "textarea" },
       { key: "cta_modules", label: "보조 CTA (모듈 탐색)",      type: "text" },
-      { key: "cta_agency",  label: "에이전시 문의 버튼",         type: "text" },
-      { key: "stat1u",      label: "통계1 단위 (예: 개 언어)",   type: "text" },
-      { key: "stat2u",      label: "통계2 단위 (예: 오버레이)",  type: "text" },
-      { key: "stat3u",      label: "통계3 단위 (예: 분)",       type: "text" }
+      { key: "cta_agency",  label: "에이전시 문의 버튼",         type: "text" }
+    ]
+  },
+  {
+    id: "stats",
+    label: "통계 (Stats)",
+    fields: [
+      { key: "stat1n", label: "통계1 숫자 (예: 38)",                  type: "text" },
+      { key: "stat1u", label: "통계1 단위 (예: 개 언어)",            type: "text" },
+      { key: "stat1l", label: "통계1 라벨 (예: Real-time Translate)", type: "text" },
+      { key: "stat2n", label: "통계2 숫자 (예: 20+)",                 type: "text" },
+      { key: "stat2u", label: "통계2 단위 (예: 오버레이)",           type: "text" },
+      { key: "stat2l", label: "통계2 라벨 (예: On-screen Modules)",   type: "text" },
+      { key: "stat3n", label: "통계3 숫자 (예: <3)",                  type: "text" },
+      { key: "stat3u", label: "통계3 단위 (예: 분)",                 type: "text" },
+      { key: "stat3l", label: "통계3 라벨 (예: Setup → On-air)",      type: "text" }
     ]
   },
   {
