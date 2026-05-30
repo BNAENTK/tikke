@@ -2,6 +2,7 @@ import { CORS_HEADERS, jsonResponse, errorResponse } from "./lib/cors";
 import { handleHealth } from "./routes/health";
 import { handleMe } from "./routes/me";
 import { handleSettings } from "./routes/settings";
+import { handleContent } from "./routes/content";
 import { handleOverlayRooms } from "./routes/overlay";
 import { handleEventsIngest } from "./routes/events";
 import { handleDownload } from "./routes/download";
@@ -38,6 +39,7 @@ export default {
       if (path === "/league/coverage") return handleCutoffCoverage(url);
       if (path === "/me") return handleMe(request, env);
       if (path === "/settings") return handleSettings(request, env);
+      if (path === "/content") return handleContent(request, env);
       if (path.startsWith("/overlay/rooms")) return handleOverlayRooms(request, env);
 
       // Serve overlay HTML: /overlay/{type}?room={roomId}
