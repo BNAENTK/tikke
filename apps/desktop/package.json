@@ -28,6 +28,7 @@
     "ws": "^8.17.0"
   },
   "devDependencies": {
+    "@electron/fuses": "^2.1.1",
     "@types/jszip": "^3.4.1",
     "@types/node": "^20.12.7",
     "@types/react": "^18.3.1",
@@ -130,6 +131,7 @@
       "installerHeaderIcon": "build/icon.png",
       "include": "build/installer.nsh"
     },
+    "afterPack": "scripts/apply-fuses.cjs",
     "publish": {
       "provider": "github",
       "owner": "BNAENTK",
