@@ -8,7 +8,7 @@ import JSZip from "jszip";
 import { checkForUpdates, downloadUpdate, installUpdate } from "../services/updater";
 import * as tikketonic from "../services/tikketonic-service";
 import { sendTelegramMessage } from "../services/telegram";
-import { listCards as crmListCards, getCard as crmGetCard, updateCard as crmUpdateCard, setBroadcasterId as crmSetBroadcasterId, type CrmTier } from "../services/crm-collector";
+import { listCards as crmListCards, getCard as crmGetCard, updateCard as crmUpdateCard, type CrmTier } from "../services/crm-collector";
 import { testRespond as cohostTestRespond, getLastResponse as cohostGetLast } from "../services/cohost-ai";
 import { interestScoreService } from "../services/interest-score";
 import { rconSendCommand } from "../services/minecraft";
@@ -16,6 +16,8 @@ import { gtaPost } from "../services/gta-bridge";
 import { pushSettingsToCloud, pullSettingsFromCloud } from "../services/cloud-sync";
 import { cloudOverlayService } from "../services/cloud-overlay";
 import { getSetting, setSetting, getAllSettings } from "../services/settings";
+import { connectLive } from "../services/live-connect";
+import { setMonitorPaused } from "../services/live-monitor";
 import { getDb } from "../services/db";
 import {
   signInWithGoogle,
@@ -356,40 +358,14 @@ export function registerIpcHandlers(
     if (typeof username !== "string" || !username.trim()) {
       return { error: "유효한 사용자 이름을 입력하세요." };
     }
-    try {
-      const sessionId = getSetting("tiktokSessionId") ?? undefined;
-      const IDC_LIST = ["alisg", "useast1a", "useast2a"];
-      let lastErr: Error | null = null;
-      let connected = false;
-      for (const idc of IDC_LIST) {
-        try {
-          tikLiveService.setTargetIdc(idc);
-          await tikLiveService.connect(username, sessionId || undefined);
-          setSetting("tiktokTargetIdc", idc);
-          connected = true;
-          break;
-        } catch (e) {
-          lastErr = e instanceof Error ? e : new Error(String(e));
-        }
-      }
-      if (!connected) throw lastErr;
-      crmSetBroadcasterId(username.trim());
-      // Worker KV에 활성 room 저장 — Cron이 읽어서 전수 수집
-      const roomInfo = tikLiveService.getLastRoomInfo();
-      if (roomInfo) {
-        void browserFetch("https://api.tikke.kr/admin/rank/update-room", {
-          method: "POST",
-          headers: { "Content-Type": "application/json", "x-admin-secret": "tikke-admin-2024" },
-          body: JSON.stringify(roomInfo),
-        }).catch((e) => console.error("[ipc] update-room failed:", e));
-      }
-      return { ok: true };
-    } catch (err) {
-      return { error: err instanceof Error ? err.message : String(err) };
-    }
+    // 수동 연결 → 감시 재개 (이전 수동 해제로 일시정지됐을 수 있음)
+    setMonitorPaused(false);
+    return connectLive(username);
   });
 
   ipcMain.handle("tikke:live:disconnect", async () => {
+    // 수동 해제 → 같은 방송에 자동 재연결 방지 (방송 종료 시 감시 자동 재개)
+    setMonitorPaused(true);
     await tikLiveService.disconnect();
   });
 

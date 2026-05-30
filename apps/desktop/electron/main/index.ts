@@ -27,6 +27,7 @@ import { fetchUserProfile } from "../services/user-info-fetcher";
 import { startCohost, greetViewerAuto } from "../services/cohost-ai";
 import { interestScoreService, startInterestScore } from "../services/interest-score";
 import { startRoomObserver } from "../services/room-observer";
+import { startLiveMonitor } from "../services/live-monitor";
 import type { TikkeEvent } from "@tikke/shared";
 import type { Session } from "../services/supabase";
 
@@ -369,6 +370,9 @@ function setupEventPipeline(): void {
 
   // 16. P2 — 다중 룸 관찰
   startRoomObserver();
+
+  // 16-1. 내 라이브 자동 감지 → 자동 연결 (TikFinity 방식)
+  startLiveMonitor();
 
   // 15. N1 — 라이브 흥미도 점수
   startInterestScore();
