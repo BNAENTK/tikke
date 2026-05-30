@@ -1,7 +1,7 @@
 // 타이머 설정 — 여러 타이머를 추가/독립 실행. 각자 카운트다운/카운트업 + 설정 + 오버레이 URL
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { useTimerStore, formatTime, type Timer, type TimerMode, type GiftRef } from "../stores/timerStore";
-import { useTikfinityGiftStore } from "../stores/tikfinityGiftStore";
+import { useTimerStore, formatTime, type Timer, type TimerMode } from "../stores/timerStore";
+import { GiftPicker } from "../components/GiftPicker";
 import { syncAllTimers as syncAll } from "../hooks/useTimerEngine";
 
 const WORKER_BASE = "https://api.tikke.kr";
@@ -25,35 +25,12 @@ function obsUrl(id: string, roomKey: string | null): string {
 function sanitizeForSave(timers: Timer[]): Timer[] {
   return timers.map((t) => ({
     ...t,
+    triggers: t.triggers ?? {}, // 이전 저장본 호환
     isRunning: false,
     startedAt: null,
     elapsedMs: t.mode === "countdown" ? t.baseTargetMs : 0,
     targetMs: t.mode === "countdown" ? t.baseTargetMs : t.targetMs,
   }));
-}
-
-// 선물 선택 드롭다운 — 트리거용
-function GiftPicker({ label, value, onChange }: { label: string; value?: GiftRef; onChange: (g?: GiftRef) => void }): React.ReactElement {
-  const gifts = useTikfinityGiftStore((s) => s.gifts);
-  const sorted = useMemo(() => [...gifts].sort((a, b) => a.name.localeCompare(b.name)), [gifts]);
-  return (
-    <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-      <span style={{ fontSize: 11, color: "var(--text-muted)", minWidth: 52 }}>{label}</span>
-      <select
-        value={value?.giftId ?? ""}
-        onChange={(e) => {
-          const id = Number(e.target.value);
-          if (!id) { onChange(undefined); return; }
-          const g = sorted.find((x) => x.id === id);
-          onChange(g ? { giftId: g.id, giftName: g.name } : undefined);
-        }}
-        style={{ flex: 1, background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: 6, padding: "5px 8px", color: "var(--text)", fontSize: 12, cursor: "pointer" }}
-      >
-        <option value="">선물 없음</option>
-        {sorted.map((g) => <option key={g.id} value={g.id}>{g.name} ({g.diamondCount}💎)</option>)}
-      </select>
-    </div>
-  );
 }
 
 export function TimerSettings(): React.ReactElement {
@@ -181,6 +158,7 @@ function TimerCard({ timer, url, onUpdate, onRemove, onStart, onStop, onReset, o
   const card: React.CSSProperties = { background: "var(--surface)", border: "1px solid var(--border)", borderRadius: 10, padding: "16px 18px", marginBottom: 12 };
   const inputStyle: React.CSSProperties = { background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: 6, padding: "6px 10px", color: "var(--text)", fontSize: 13, outline: "none" };
   const isCd = timer.mode === "countdown";
+  const tr = timer.triggers ?? {}; // 이전 저장본은 triggers 없을 수 있음 — 방어
   const displayStr = formatTime(timer.elapsedMs, timer.showMs);
   const pct = isCd && timer.targetMs > 0 ? Math.max(0, Math.min(1, timer.elapsedMs / timer.targetMs)) : null;
 
@@ -261,12 +239,12 @@ function TimerCard({ timer, url, onUpdate, onRemove, onStart, onStop, onReset, o
       {/* 선물 트리거 */}
       <div style={{ paddingTop: 10, borderTop: "1px solid var(--border)", marginBottom: 12, display: "flex", flexDirection: "column", gap: 6 }}>
         <span style={{ fontSize: 11, fontWeight: 700, color: "var(--text-muted)" }}>🎁 선물 트리거 (선물 오면 발동)</span>
-        <GiftPicker label="시작" value={timer.triggers.start} onChange={(g) => onUpdate({ triggers: { ...timer.triggers, start: g } })} />
+        <GiftPicker label="시작" value={tr.start} onChange={(g) => onUpdate({ triggers: { ...tr, start: g } })} />
         {isCd && (
           <>
-            <GiftPicker label="+1분" value={timer.triggers.add60000} onChange={(g) => onUpdate({ triggers: { ...timer.triggers, add60000: g } })} />
-            <GiftPicker label="+3분" value={timer.triggers.add180000} onChange={(g) => onUpdate({ triggers: { ...timer.triggers, add180000: g } })} />
-            <GiftPicker label="+5분" value={timer.triggers.add300000} onChange={(g) => onUpdate({ triggers: { ...timer.triggers, add300000: g } })} />
+            <GiftPicker label="+1분" value={tr.add60000} onChange={(g) => onUpdate({ triggers: { ...tr, add60000: g } })} />
+            <GiftPicker label="+3분" value={tr.add180000} onChange={(g) => onUpdate({ triggers: { ...tr, add180000: g } })} />
+            <GiftPicker label="+5분" value={tr.add300000} onChange={(g) => onUpdate({ triggers: { ...tr, add300000: g } })} />
           </>
         )}
       </div>
