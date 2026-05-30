@@ -2,6 +2,7 @@
 import React, { useState, useEffect, useRef, useCallback } from "react";
 import { LATIN_FONTS, KOREAN_FONTS, buildFontFamily, buildGoogleFontsUrl, FONT_PREVIEW_TEXT } from "../config/fonts";
 import { FontSelect } from "../components/FontSelect";
+import { NumberInput } from "../components/NumberInput";
 import { useGiftImageStore } from "../stores/giftImageStore";
 import { useTikfinityGiftStore } from "../stores/tikfinityGiftStore";
 import { TIKTOK_GIFTS } from "../data/tiktokGifts";
@@ -933,13 +934,12 @@ export function EventOverlay({ category }: { category?: OverlayCategory } = {}):
           <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
             <label style={{ fontSize: 11, color: "var(--text-muted)" }}>{dc.label} (ms)</label>
             <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
-              <input
-                type="number"
+              <NumberInput
                 min={0}
                 step={500}
                 value={Number(config[dc.key] ?? dc.default)}
-                onChange={(e) => setConfig(prev => ({ ...prev, [dc.key]: Number(e.target.value) }))}
-                onBlur={(e) => void saveSetting(dc.key, Number(e.target.value))}
+                onChangeNum={(n) => setConfig(prev => ({ ...prev, [dc.key]: n }))}
+                onBlurNum={(n) => void saveSetting(dc.key, n)}
                 style={{ ...baseInput, width: 100 }}
               />
               <span style={{ fontSize: 11, color: "var(--text-muted)" }}>ms</span>
@@ -974,10 +974,10 @@ export function EventOverlay({ category }: { category?: OverlayCategory } = {}):
               </div>
               <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
                 <label style={{ fontSize: 11, color: "var(--text-muted)" }}>크기(px)</label>
-                <input type="number" min={10} max={120} step={2}
+                <NumberInput min={10} max={120} step={2}
                   value={Number(config.marqueeFontSize ?? 20)}
-                  onChange={(e) => setConfig(prev => ({ ...prev, marqueeFontSize: Number(e.target.value) }))}
-                  onBlur={(e) => void saveSetting("marqueeFontSize", Number(e.target.value))}
+                  onChangeNum={(n) => setConfig(prev => ({ ...prev, marqueeFontSize: n }))}
+                  onBlurNum={(n) => void saveSetting("marqueeFontSize", n)}
                   style={{ ...baseInput, width: 70 }} />
               </div>
             </div>
@@ -1024,10 +1024,10 @@ export function EventOverlay({ category }: { category?: OverlayCategory } = {}):
             <div style={{ display: "flex", gap: 8, alignItems: "flex-end" }}>
               <div style={{ flex: 1, display: "flex", flexDirection: "column", gap: 4 }}>
                 <label style={{ fontSize: 11, color: "var(--text-muted)" }}>외곽선 두께(px)</label>
-                <input type="number" min={0} max={10} step={1}
+                <NumberInput min={0} max={10} step={1}
                   value={Number(config.marqueeStrokeWidth ?? 0)}
-                  onChange={(e) => setConfig(prev => ({ ...prev, marqueeStrokeWidth: Number(e.target.value) }))}
-                  onBlur={(e) => void saveSetting("marqueeStrokeWidth", Number(e.target.value))}
+                  onChangeNum={(n) => setConfig(prev => ({ ...prev, marqueeStrokeWidth: n }))}
+                  onBlurNum={(n) => void saveSetting("marqueeStrokeWidth", n)}
                   style={{ ...baseInput }} />
               </div>
               <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
@@ -1151,19 +1151,19 @@ export function EventOverlay({ category }: { category?: OverlayCategory } = {}):
                 )}
                 <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
                   <label style={{ fontSize: 11, color: "var(--text-muted)" }}>회전 시간(MS)</label>
-                  <input type="number" min={1000} max={15000} step={500}
+                  <NumberInput min={1000} max={15000} step={500}
                     value={Number(config[durKey] ?? defaultDur)}
-                    onChange={(e) => setConfig(prev => ({ ...prev, [durKey]: Number(e.target.value) }))}
-                    onBlur={(e) => { void saveSetting(durKey, Number(e.target.value)); pushConfigToPreview(); }}
+                    onChangeNum={(n) => setConfig(prev => ({ ...prev, [durKey]: n }))}
+                    onBlurNum={(n) => { void saveSetting(durKey, n); pushConfigToPreview(); }}
                     style={{ ...baseInput, width: 110 }} />
                 </div>
                 {!isCircular && (
                   <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
                     <label style={{ fontSize: 11, color: "var(--text-muted)" }}>항목 폰트(PX)</label>
-                    <input type="number" min={12} max={80} step={2}
+                    <NumberInput min={12} max={80} step={2}
                       value={Number(config[fontKey] ?? 40)}
-                      onChange={(e) => setConfig(prev => ({ ...prev, [fontKey]: Number(e.target.value) }))}
-                      onBlur={(e) => { void saveSetting(fontKey, Number(e.target.value)); pushConfigToPreview(); }}
+                      onChangeNum={(n) => setConfig(prev => ({ ...prev, [fontKey]: n }))}
+                      onBlurNum={(n) => { void saveSetting(fontKey, n); pushConfigToPreview(); }}
                       style={{ ...baseInput, width: 90 }} />
                   </div>
                 )}
@@ -1203,8 +1203,8 @@ export function EventOverlay({ category }: { category?: OverlayCategory } = {}):
                         onChange={(e) => updateItem(item.id, "textColor", e.target.value)}
                         style={colorInput} />
                       <div style={{ display: "flex", alignItems: "center", gap: 3 }}>
-                        <input type="number" min={1} value={item.weight}
-                          onChange={(e) => updateItem(item.id, "weight", Math.max(1, Number(e.target.value)))}
+                        <NumberInput min={1} value={item.weight}
+                          onChangeNum={(n) => updateItem(item.id, "weight", Math.max(1, n))}
                           style={{ ...baseInput, width: 52, fontSize: 12 }} />
                         <span style={{ fontSize: 10, color: "var(--text-dim)", whiteSpace: "nowrap" }}>({pct}%)</span>
                       </div>
@@ -1384,24 +1384,24 @@ export function EventOverlay({ category }: { category?: OverlayCategory } = {}):
               <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 8 }}>
                 <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
                   <label style={{ fontSize: 10, color: "var(--text-dim)" }}>최소 다이아 (코인 ≥)</label>
-                  <input type="number" min={0} value={minDia}
-                    onChange={(e) => setConfig(prev => ({ ...prev, fireworksMinDiamondsAuto: Number(e.target.value) }))}
-                    onBlur={(e) => void saveSetting("fireworksMinDiamondsAuto", Number(e.target.value))}
+                  <NumberInput min={0} value={minDia}
+                    onChangeNum={(n) => setConfig(prev => ({ ...prev, fireworksMinDiamondsAuto: n }))}
+                    onBlurNum={(n) => void saveSetting("fireworksMinDiamondsAuto", n)}
                     placeholder="100"
                     style={baseInput} />
                 </div>
                 <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
                   <label style={{ fontSize: 10, color: "var(--text-dim)" }} title="연속 폭죽 발사 횟수 (1~5, 280ms 간격)">강도 (1~5)</label>
-                  <input type="number" min={1} max={5} value={intensity}
-                    onChange={(e) => setConfig(prev => ({ ...prev, fireworksAutoIntensity: Number(e.target.value) }))}
-                    onBlur={(e) => void saveSetting("fireworksAutoIntensity", Number(e.target.value))}
+                  <NumberInput min={1} max={5} value={intensity}
+                    onChangeNum={(n) => setConfig(prev => ({ ...prev, fireworksAutoIntensity: n }))}
+                    onBlurNum={(n) => void saveSetting("fireworksAutoIntensity", n)}
                     style={baseInput} />
                 </div>
                 <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
                   <label style={{ fontSize: 10, color: "var(--text-dim)" }}>지속 시간 (ms)</label>
-                  <input type="number" min={500} max={20000} step={500} value={durationMs}
-                    onChange={(e) => setConfig(prev => ({ ...prev, fireworksAutoDurationMs: Number(e.target.value) }))}
-                    onBlur={(e) => void saveSetting("fireworksAutoDurationMs", Number(e.target.value))}
+                  <NumberInput min={500} max={20000} step={500} value={durationMs}
+                    onChangeNum={(n) => setConfig(prev => ({ ...prev, fireworksAutoDurationMs: n }))}
+                    onBlurNum={(n) => void saveSetting("fireworksAutoDurationMs", n)}
                     style={baseInput} />
                 </div>
               </div>
@@ -1564,16 +1564,16 @@ export function EventOverlay({ category }: { category?: OverlayCategory } = {}):
               <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
                 <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
                   <label style={{ fontSize: 10, color: "var(--text-dim)" }}>최소 다이아 (이상)</label>
-                  <input type="number" min={1} value={threshold}
-                    onChange={(e) => setConfig(prev => ({ ...prev, bigSpenderThreshold: Number(e.target.value) }))}
-                    onBlur={(e) => void saveSetting("bigSpenderThreshold", Number(e.target.value))}
+                  <NumberInput min={1} value={threshold}
+                    onChangeNum={(n) => setConfig(prev => ({ ...prev, bigSpenderThreshold: n }))}
+                    onBlurNum={(n) => void saveSetting("bigSpenderThreshold", n)}
                     style={baseInput} />
                 </div>
                 <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
                   <label style={{ fontSize: 10, color: "var(--text-dim)" }}>표시 시간 (ms)</label>
-                  <input type="number" min={1000} max={20000} step={500} value={duration}
-                    onChange={(e) => setConfig(prev => ({ ...prev, bigSpenderDuration: Number(e.target.value) }))}
-                    onBlur={(e) => void saveSetting("bigSpenderDuration", Number(e.target.value))}
+                  <NumberInput min={1000} max={20000} step={500} value={duration}
+                    onChangeNum={(n) => setConfig(prev => ({ ...prev, bigSpenderDuration: n }))}
+                    onBlurNum={(n) => void saveSetting("bigSpenderDuration", n)}
                     style={baseInput} />
                 </div>
               </div>
@@ -1612,10 +1612,10 @@ export function EventOverlay({ category }: { category?: OverlayCategory } = {}):
                       onMouseUp={(e) => void saveSetting(key, Number((e.target as HTMLInputElement).value))}
                       style={{ flex: 1, accentColor: "#FFD200", height: 3, cursor: "pointer" }}
                     />
-                    <input
-                      type="number" min={1} max={99999} value={val}
-                      onChange={(e) => setConfig(prev => ({ ...prev, [key]: Number(e.target.value) }))}
-                      onBlur={(e) => void saveSetting(key, Number(e.target.value))}
+                    <NumberInput
+                      min={1} max={99999} value={val}
+                      onChangeNum={(n) => setConfig(prev => ({ ...prev, [key]: n }))}
+                      onBlurNum={(n) => void saveSetting(key, n)}
                       style={{ ...baseInput, width: 80, flexShrink: 0 }}
                     />
                   </div>
@@ -1685,23 +1685,23 @@ export function EventOverlay({ category }: { category?: OverlayCategory } = {}):
               <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 8 }}>
                 <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
                   <label style={{ fontSize: 10, color: "var(--text-dim)" }}>표시 시간 (ms)</label>
-                  <input type="number" min={1500} max={20000} step={500} value={duration}
-                    onChange={(e) => setConfig(prev => ({ ...prev, welcomeDuration: Number(e.target.value) }))}
-                    onBlur={(e) => void saveSetting("welcomeDuration", Number(e.target.value))}
+                  <NumberInput min={1500} max={20000} step={500} value={duration}
+                    onChangeNum={(n) => setConfig(prev => ({ ...prev, welcomeDuration: n }))}
+                    onBlurNum={(n) => void saveSetting("welcomeDuration", n)}
                     style={baseInput} />
                 </div>
                 <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
                   <label style={{ fontSize: 10, color: "var(--text-dim)" }}>최대 동시 표시</label>
-                  <input type="number" min={1} max={10} value={maxStack}
-                    onChange={(e) => setConfig(prev => ({ ...prev, welcomeMaxStack: Number(e.target.value) }))}
-                    onBlur={(e) => void saveSetting("welcomeMaxStack", Number(e.target.value))}
+                  <NumberInput min={1} max={10} value={maxStack}
+                    onChangeNum={(n) => setConfig(prev => ({ ...prev, welcomeMaxStack: n }))}
+                    onBlurNum={(n) => void saveSetting("welcomeMaxStack", n)}
                     style={baseInput} />
                 </div>
                 <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
                   <label style={{ fontSize: 10, color: "var(--text-dim)" }}>중복 차단 (ms)</label>
-                  <input type="number" min={2000} max={300000} step={1000} value={dedup}
-                    onChange={(e) => setConfig(prev => ({ ...prev, welcomeDedupMs: Number(e.target.value) }))}
-                    onBlur={(e) => void saveSetting("welcomeDedupMs", Number(e.target.value))}
+                  <NumberInput min={2000} max={300000} step={1000} value={dedup}
+                    onChangeNum={(n) => setConfig(prev => ({ ...prev, welcomeDedupMs: n }))}
+                    onBlurNum={(n) => void saveSetting("welcomeDedupMs", n)}
                     style={baseInput} />
                 </div>
               </div>
@@ -1740,9 +1740,9 @@ export function EventOverlay({ category }: { category?: OverlayCategory } = {}):
                 </div>
                 <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
                   <label style={{ fontSize: 10, color: "var(--text-dim)" }}>표시 시간 (ms)</label>
-                  <input type="number" min={3000} max={20000} step={500} value={duration}
-                    onChange={(e) => setConfig(prev => ({ ...prev, redCarpetDuration: Number(e.target.value) }))}
-                    onBlur={(e) => void saveSetting("redCarpetDuration", Number(e.target.value))}
+                  <NumberInput min={3000} max={20000} step={500} value={duration}
+                    onChangeNum={(n) => setConfig(prev => ({ ...prev, redCarpetDuration: n }))}
+                    onBlurNum={(n) => void saveSetting("redCarpetDuration", n)}
                     style={baseInput} />
                 </div>
               </div>
@@ -1777,9 +1777,9 @@ export function EventOverlay({ category }: { category?: OverlayCategory } = {}):
               <div style={{ fontWeight: 700, fontSize: 12, color: "var(--text)" }}>🎰 추첨 자격 조건</div>
               <div style={{ display: "flex", flexDirection: "column", gap: 3, maxWidth: 200 }}>
                 <label style={{ fontSize: 10, color: "var(--text-dim)" }}>최소 다이아 선물</label>
-                <input type="number" min={0} value={minDia}
-                  onChange={(e) => setConfig(prev => ({ ...prev, raffleMinDiamond: Number(e.target.value) }))}
-                  onBlur={(e) => void saveSetting("raffleMinDiamond", Number(e.target.value))}
+                <NumberInput min={0} value={minDia}
+                  onChangeNum={(n) => setConfig(prev => ({ ...prev, raffleMinDiamond: n }))}
+                  onBlurNum={(n) => void saveSetting("raffleMinDiamond", n)}
                   style={baseInput} />
               </div>
               <div style={{ fontSize: 11, color: "var(--text-dim)" }}>

@@ -3,6 +3,7 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import { FONT_OPTIONS as MENU_FONT_OPTIONS } from "../stores/menuBoardStore";
 import { KOREAN_FONTS } from "../config/fonts";
 import { FontSelect } from "../components/FontSelect";
+import { NumberInput } from "../components/NumberInput";
 import { useTikfinityGiftStore } from "../stores/tikfinityGiftStore";
 import { useGiftImageStore } from "../stores/giftImageStore";
 import { TIKTOK_GIFTS } from "../data/tiktokGifts";
@@ -267,21 +268,21 @@ function defaultsAnim(): DonorSettings {
     ...defaultsA(),
     titleText: "TOP GIFT",
     titleColor: "#00E5FF",
-    titleSize: 28,
+    titleSize: 21,
     titleYOffset: 12,
     titleXOffset: 0,
     titleStrokeColor: "#001a26",
     titleStrokeWidth: 2,
     titleGlow: true,
     usernameColor: "#FFFFFF",
-    usernameSize: 30,
+    usernameSize: 22,
     usernameYOffset: 3,
     usernameXOffset: 0,
     usernameStrokeColor: "#001a26",
     usernameStrokeWidth: 2,
     usernameGlow: false,
     counterColor: "#00E5FF",
-    counterSize: 40,
+    counterSize: 30,
     counterYOffset: 39,
     counterXOffset: 29,
     counterStrokeColor: "#001a26",
@@ -290,7 +291,7 @@ function defaultsAnim(): DonorSettings {
     showGiftValue: true,
     giftEnabled: true,
     giftOpacity: 100,
-    giftSize: 170,
+    giftSize: 128,
     giftYOffset: -18,
     giftXOffset: 0,
     enableBorder: false,
@@ -413,8 +414,8 @@ function NumInput({ value, onChange, min, max, step = 1, suffix }: { value: numb
 
   return (
     <>
-      <input type="number" value={value} min={min} max={max} step={step}
-        onChange={(e) => { const v = parseFloat(e.target.value); if (!isNaN(v)) onChange(v); }}
+      <NumberInput value={value} min={min} max={max} step={step}
+        onChangeNum={onChange}
         style={{ width: 64, background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: 5, padding: "5px 8px", color: "var(--text)", fontSize: 12 }} />
       {suffix && <span style={{ fontSize: 11, color: "var(--text-dim)", minWidth: 18 }}>{suffix}</span>}
       <input
