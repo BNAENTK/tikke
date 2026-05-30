@@ -24,12 +24,53 @@ export default {
   },
 
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
-    // IP 차단
     const clientIp = request.headers.get("CF-Connecting-IP") ?? "";
     const origin = request.headers.get("origin") ?? "";
+    const cf = request.cf as { asn?: number } | undefined;
+    const asn = cf?.asn ?? 0;
+
+    // 수동 차단 IP
     const BLOCKED_IPS = ["108.160.130.241"];
-    if (BLOCKED_IPS.includes(clientIp) || origin.startsWith("http://localhost:8788")) {
+
+    // 알려진 VPS/데이터센터 ASN (실제 사용자는 여기서 안 옴)
+    const BLOCKED_ASNS = [
+      20473,  // Vultr
+      14061,  // DigitalOcean
+      63949,  // Linode/Akamai
+      24940,  // Hetzner
+      51167,  // Contabo
+      9009,   // M247
+    ];
+
+    if (
+      BLOCKED_IPS.includes(clientIp) ||
+      BLOCKED_ASNS.includes(asn) ||
+      origin.startsWith("http://localhost:8788")
+    ) {
       return new Response("403 Forbidden", { status: 403 });
+    }
+
+    // 속도 제한: 분당 120회 초과 시 1시간 자동 차단
+    if (clientIp && env.TIKKE_SETTINGS) {
+      const minuteBucket = Math.floor(Date.now() / 60000);
+      const rateKey = `ratelimit:${clientIp}:${minuteBucket}`;
+      const blockKey = `blocked:${clientIp}`;
+
+      const [blocked, countStr] = await Promise.all([
+        env.TIKKE_SETTINGS.get(blockKey),
+        env.TIKKE_SETTINGS.get(rateKey),
+      ]);
+
+      if (blocked) {
+        return new Response("403 Forbidden", { status: 403 });
+      }
+
+      const count = parseInt(countStr ?? "0") + 1;
+      if (count > 120) {
+        ctx.waitUntil(env.TIKKE_SETTINGS.put(blockKey, "1", { expirationTtl: 3600 }));
+        return new Response("429 Too Many Requests", { status: 429 });
+      }
+      ctx.waitUntil(env.TIKKE_SETTINGS.put(rateKey, String(count), { expirationTtl: 120 }));
     }
 
     // CORS preflight
