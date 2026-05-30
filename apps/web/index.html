@@ -942,12 +942,50 @@
       ['.foot-col:nth-of-type(2) a:nth-of-type(1)','foot_about'],['.foot-col:nth-of-type(2) a:nth-of-type(2)','foot_privacy'],
       ['.foot-col:nth-of-type(2) a:nth-of-type(3)','foot_terms'],['.foot-col:nth-of-type(2) a:nth-of-type(4)','foot_contact'],
       ['.deploy .eyebrow','dep_eyebrow'],['.deploy h2','dep_h2'],['.deploy p.l','dep_lead'],['.deploy .ver','dep_ver'],
-      ['.deploy .btn.agency','cta_agency']
+      ['.deploy .btn.agency','cta_agency'],
+      ['ALL:.mod-title',['m1t','m2t','m3t','m4t','m5t']],
+      ['ALL:.mod-desc',['m1d','m2d','m3d','m4d','m5d']]
     ];
+    Object.assign(DICT.ko,{
+      m1t:"라이브 관제", m1d:"연결 한 번으로 흥미도·리그·룸 상태를 실시간 장악. 방송 중 무슨 일이 벌어지는지 한 화면에서 읽는다.",
+      m2t:"대화 · 번역 · AI", m2d:"언어 장벽도, 반복 응대도 — 시청자와의 모든 대화를 Tikke가 통역하고 자동화한다.",
+      m3t:"화면 송출", m3d:"방송 화면 위에 띄우는 모든 것. 드래그 한 번으로 TikTok LIVE Studio에 연결된다.",
+      m4t:"선물 · 사운드", m4d:"선물 하나하나에 소리와 반응을. 시청자의 후원이 방송 안에서 살아난다.",
+      m5t:"단골 · 통합", m5d:"한 번 온 시청자를 단골로, 그리고 쓰던 도구와 매끄럽게 연결."
+    });
+    Object.assign(DICT.en,{
+      m1t:"Broadcast Control", m1d:"Capture interest, league and room status in real time with one connection. Read everything happening during your broadcast from a single screen.",
+      m2t:"Chat · Translation · AI", m2d:"Language barriers and repetitive replies — Tikke translates and automates every conversation with your viewers.",
+      m3t:"On-Screen", m3d:"Everything you put on your broadcast screen. Connect to TikTok LIVE Studio with a single drag.",
+      m4t:"Gifts · Sound", m4d:"Sound and reaction for every gift. Your viewers' support comes alive inside the broadcast.",
+      m5t:"Regulars · Integration", m5d:"Turn one-time viewers into regulars, and connect seamlessly with the tools you already use."
+    });
+    Object.assign(DICT.ja,{
+      m1t:"配信管制", m1d:"ワンクリック接続で興味度・リーグ・ルーム状況をリアルタイムに掌握。配信中に何が起きているかを一画面で読む。",
+      m2t:"会話・翻訳・AI", m2d:"言語の壁も、繰り返しの対応も — 視聴者とのすべての会話をTikkeが通訳し自動化する。",
+      m3t:"画面送出", m3d:"配信画面に表示するすべて。ドラッグ一つでTikTok LIVE Studioに接続。",
+      m4t:"ギフト・サウンド", m4d:"ギフト一つ一つに音と反応を。視聴者の支援が配信の中で生きる。",
+      m5t:"常連・連携", m5d:"一度来た視聴者を常連に、そして使い慣れたツールと滑らかに連携。"
+    });
+    Object.assign(DICT.zh,{
+      m1t:"直播管控", m1d:"一次连接即可实时掌握兴趣度、段位与房间状态。一屏读懂直播中发生的一切。",
+      m2t:"聊天 · 翻译 · AI", m2d:"语言障碍、重复应答 — Tikke 为你翻译并自动化与观众的每一次对话。",
+      m3t:"画面输出", m3d:"叠加在直播画面上的一切。一次拖拽即可接入 TikTok LIVE Studio。",
+      m4t:"礼物 · 音效", m4d:"为每一份礼物配上声音与反应。观众的打赏在直播中鲜活起来。",
+      m5t:"常客 · 集成", m5d:"把来过一次的观众变成常客，并与你惯用的工具无缝衔接。"
+    });
     const HTML_KEYS = new Set(['dep_h2','dep_ver']);
     window.applyLang = function(lang){
       const d = DICT[lang] || DICT.ko;
       for(const [sel,key] of MAP){
+        if(sel.indexOf('ALL:') === 0){
+          document.querySelectorAll(sel.slice(4)).forEach((el,i) => {
+            const k = key[i]; if(!k) return;
+            const v = d[k] != null ? d[k] : DICT.ko[k]; if(v == null) return;
+            el.textContent = v; if(el.hasAttribute('data-text')) el.setAttribute('data-text', v);
+          });
+          continue;
+        }
         const el = document.querySelector(sel); if(!el) continue;
         const v = d[key] != null ? d[key] : DICT.ko[key]; if(v == null) continue;
         if(HTML_KEYS.has(key)) el.innerHTML = v;
