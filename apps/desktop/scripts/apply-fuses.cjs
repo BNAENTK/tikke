@@ -23,9 +23,11 @@ module.exports = async function afterPack(context) {
     version: FuseVersion.V1,
     [FuseV1Options.RunAsNode]: false,
     [FuseV1Options.EnableNodeCliInspectArguments]: false,
-    [FuseV1Options.EnableEmbeddedAsarIntegrityValidation]: true,
+    // EnableEmbeddedAsarIntegrityValidation: electron-builder가 asar 해시를 바이너리에
+    // 임베딩해야 동작함. 로컬 dist:win 테스트 후 정상 확인되면 true로 변경할 것.
+    [FuseV1Options.EnableEmbeddedAsarIntegrityValidation]: false,
     [FuseV1Options.OnlyLoadAppFromAsar]: true,
   });
 
-  console.log("[fuses] Applied: RunAsNode=off, Inspect=off, AsarIntegrity=on, OnlyFromAsar=on");
+  console.log("[fuses] Applied: RunAsNode=off, Inspect=off, AsarIntegrity=off(대기), OnlyFromAsar=on");
 };
