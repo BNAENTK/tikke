@@ -212,6 +212,26 @@ function ConfirmModal({ title, message, confirmLabel, danger, onConfirm, onClose
 /* ============================== META ============================== */
 const META_SECTION = { id: "meta", label: "메타태그", fields: [] };
 
+// 메타 필드 한 줄 — 언어 공통(top-level). FieldRow와 달리 lang/I18N 기본값 없음.
+function MetaFieldRow({ field, value, onChange, onReset }) {
+  const has = value != null && value !== "";
+  return (
+    <div className="ad-field">
+      <div className="ad-field-head">
+        <span className="ad-field-label">{field.label}</span>
+        <span className="ad-field-key">{field.key}</span>
+        {has && <span className="ad-field-mod">수정됨</span>}
+        {has && <button className="ad-field-reset" onClick={() => onReset(field.key)}>기본값으로 되돌리기</button>}
+      </div>
+      {field.type === "textarea"
+        ? <textarea className="ad-input" value={value || ""} placeholder={field.placeholder || ""} rows={3} onChange={(e) => onChange(field.key, e.target.value)} />
+        : <input type="text" className="ad-input" value={value || ""} placeholder={field.placeholder || ""} onChange={(e) => onChange(field.key, e.target.value)} />
+      }
+      {field.hint && <div className="ad-field-hint">{field.hint}</div>}
+    </div>
+  );
+}
+
 /* ============================== MAIN ============================== */
 function AdminApp() {
   // session
@@ -220,6 +240,9 @@ function AdminApp() {
   // overrides state
   const [overrides, setOverrides] = useState({ ko: {}, en: {}, ja: {}, zh: {} });
   const [savedOverrides, setSavedOverrides] = useState(null); // last published snapshot
+  // 메타태그(언어 공통, top-level) — 공유 미리보기·SEO. 서버(Pages Function)가 <head>에 주입
+  const [meta, setMeta] = useState({});
+  const [savedMeta, setSavedMeta] = useState({});
 
   // UI state
   const [lang, setLang] = useState("ko");
@@ -252,10 +275,14 @@ function AdminApp() {
 
       const draft = loadJSON(DRAFT_KEY, null);
       const initial = normalize(draft || published || {});
+      const pubMeta = (published && published.meta) || {};
+      const draftMeta = draft && draft.meta;
 
       if (!cancelled) {
         setOverrides(initial);
         setSavedOverrides(normalize(published || {}));
+        setMeta(draftMeta || pubMeta);
+        setSavedMeta(pubMeta);
         setBootLoading(false);
       }
     })();
@@ -284,11 +311,21 @@ function AdminApp() {
     return out;
   }, [overrides]);
 
-  // dirty = differs from savedOverrides
+  // 메타도 빈 키 제거
+  const cleanMeta = useMemo(() => {
+    const out = {};
+    for (const k of Object.keys(meta || {})) {
+      if (!isEmptyOverride(meta[k])) out[k] = meta[k];
+    }
+    return out;
+  }, [meta]);
+
+  // dirty = saved와 다름 (overrides 또는 meta)
   const dirty = useMemo(() => {
     if (!savedOverrides) return false;
-    return JSON.stringify(cleanOverrides) !== JSON.stringify(savedOverrides);
-  }, [cleanOverrides, savedOverrides]);
+    return JSON.stringify(cleanOverrides) !== JSON.stringify(savedOverrides)
+        || JSON.stringify(cleanMeta) !== JSON.stringify(savedMeta);
+  }, [cleanOverrides, savedOverrides, cleanMeta, savedMeta]);
 
   // edits per section (for sidebar count) — meta excluded (direct HTML edit)
   const editsPerSection = useMemo(() => {
@@ -303,8 +340,9 @@ function AdminApp() {
       });
       counts[sec.id] = n;
     });
+    counts.meta = (window.ADMIN_META_FIELDS || []).filter((f) => !isEmptyOverride(meta[f.key])).length;
     return counts;
-  }, [overrides]);
+  }, [overrides, meta]);
 
   // Postmessage overrides to preview iframe when they change
   useEffect(() => {
@@ -358,15 +396,22 @@ function AdminApp() {
       return next;
     });
   }
+  function setMetaField(key, value) {
+    setMeta((prev) => ({ ...prev, [key]: value }));
+  }
+  function resetMetaField(key) {
+    setMeta((prev) => { const next = { ...prev }; delete next[key]; return next; });
+  }
 
   function saveDraft() {
-    saveJSON(DRAFT_KEY, cleanOverrides);
+    saveJSON(DRAFT_KEY, { ...cleanOverrides, meta: cleanMeta });
     showToast("임시 저장되었습니다 (이 브라우저에만 저장).", "success");
   }
 
   function clearDraft() {
     localStorage.removeItem(DRAFT_KEY);
     setOverrides(savedOverrides || { ko: {}, en: {}, ja: {}, zh: {} });
+    setMeta(savedMeta || {});
     showToast("임시 저장을 초기화하고 게시된 내용으로 되돌렸습니다.", "success");
     setShowReset(false);
   }
@@ -384,7 +429,7 @@ function AdminApp() {
       const res = await fetch(API_BASE + "/content", {
         method: "PUT",
         headers: { "Content-Type": "application/json", "x-admin-secret": secret },
-        body: JSON.stringify(cleanOverrides),
+        body: JSON.stringify({ ...cleanOverrides, meta: cleanMeta }),
       });
       if (!res.ok) {
         if (res.status === 403) throw new Error("저장 권한 없음 — 로그인 비밀번호가 서버 ADMIN_SECRET과 일치해야 합니다.");
@@ -392,6 +437,7 @@ function AdminApp() {
       }
 
       setSavedOverrides(cleanOverrides);
+      setSavedMeta(cleanMeta);
       localStorage.removeItem(DRAFT_KEY);
       showToast("게시되었습니다. 사이트에 곧 반영됩니다.", "success");
       setShowPublish(false);
@@ -473,8 +519,7 @@ function AdminApp() {
         <aside className="ad-side">
           <div className="ad-side-section">메타태그</div>
           {(() => {
-            const metaSec = window.ADMIN_SCHEMA.find(s => s.id === "meta");
-            const n = metaSec ? (editsPerSection["meta"] || 0) : 0;
+            const n = editsPerSection["meta"] || 0;
             return (
               <button
                 className={"ad-side-item" + (section === "meta" ? " active" : "") + (n > 0 ? " has-edits" : "")}
@@ -514,14 +559,26 @@ function AdminApp() {
           <div className="ad-section-head">
             <h2 className="ad-section-h">{currentSection.label}</h2>
             <p className="ad-section-sub">
-              현재 편집 언어: <b>{window.ADMIN_LANGS.find((l) => l.code === lang).label}</b>
-              {" · "}
-              필드를 비워두면 기본값(원본)이 사용됩니다.
+              {section === "meta"
+                ? <span><b>사이트 공통</b> — 전 언어에 동일하게 적용됩니다. 비워두면 코드 기본값이 사용됩니다.</span>
+                : <span>현재 편집 언어: <b>{window.ADMIN_LANGS.find((l) => l.code === lang).label}</b> · 필드를 비워두면 기본값(원본)이 사용됩니다.</span>
+              }
             </p>
           </div>
 
           {currentSection.id === "meta"
-            ? <div className="ad-callout">메타태그(SEO · SNS 공유 미리보기) 편집 기능은 <b>준비 중</b>입니다. 곧 이 화면에서 직접 편집할 수 있게 됩니다.</div>
+            ? <React.Fragment>
+                <div className="ad-callout">검색 결과와 카톡·페북·트위터 <b>공유 미리보기</b>에 표시되는 정보입니다. 게시하면 서버가 모든 방문자에게 반영합니다.</div>
+                {(window.ADMIN_META_FIELDS || []).map((f) => (
+                  <MetaFieldRow
+                    key={f.key}
+                    field={f}
+                    value={meta[f.key]}
+                    onChange={setMetaField}
+                    onReset={resetMetaField}
+                  />
+                ))}
+              </React.Fragment>
             : currentSection.fields.map((f) => (
                 <FieldRow
                   key={f.key}

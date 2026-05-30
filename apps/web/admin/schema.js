@@ -69,3 +69,17 @@ window.ADMIN_LANGS = [
   { code: "ja", label: "日本語" },
   { code: "zh", label: "中文" }
 ];
+
+// 메타태그 (언어 공통 한 벌). 저장 형식: { meta: { title, description, og_image } } → KV.
+// 홈 Pages Function(functions/_middleware.js)이 <head>에 서버 주입. 각 필드는 여러 태그로 팬아웃.
+window.ADMIN_META_FIELDS = [
+  { key: "title",       label: "페이지 제목",            type: "text",
+    placeholder: "Tikke — TikTok Live 스트리머를 위한 방송 보조 도구",
+    hint: "브라우저 탭 · 검색 결과 · 공유 제목(og·twitter)에 모두 반영됩니다." },
+  { key: "description", label: "설명",                   type: "textarea",
+    placeholder: "Tikke는 TikTok LIVE에 바로 연결되는 데스크탑 방송 툴킷입니다…",
+    hint: "검색 결과 · 공유 설명. 150자 내외 권장." },
+  { key: "og_image",    label: "공유 썸네일 이미지 URL", type: "text",
+    placeholder: "https://www.tikke.kr/og-image.png",
+    hint: "카톡 · 페북 · 트위터 공유 시 보이는 이미지(og:image · twitter:image)." }
+];
