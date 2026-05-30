@@ -27,7 +27,7 @@ export default {
     // IP 차단
     const clientIp = request.headers.get("CF-Connecting-IP") ?? "";
     const origin = request.headers.get("origin") ?? "";
-    const BLOCKED_IPS = ["221.165.109.119", "108.160.130.241"];
+    const BLOCKED_IPS = ["108.160.130.241"];
     if (BLOCKED_IPS.includes(clientIp) || origin.startsWith("http://localhost:8788")) {
       return new Response("403 Forbidden", { status: 403 });
     }
