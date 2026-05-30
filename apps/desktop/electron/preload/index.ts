@@ -252,6 +252,10 @@ contextBridge.exposeInMainWorld("tikke", {
     remove: (email: string): Promise<{ ok?: boolean; emails?: string[]; error?: string }> =>
       ipcRenderer.invoke("tikke:vip:remove", email),
   },
+  connect: {
+    ping: (token?: string): Promise<void> =>
+      ipcRenderer.invoke("tikke:connect:ping", token),
+  },
   announcement: {
     get: (): Promise<{ announcement: unknown; error?: string }> =>
       ipcRenderer.invoke("tikke:announcement:get"),

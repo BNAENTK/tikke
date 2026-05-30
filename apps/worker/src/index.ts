@@ -14,6 +14,7 @@ import { handleSounds } from "./routes/sounds";
 import { handleVip } from "./routes/vip";
 import { runRankCron, updateActiveRoom } from "./lib/rank-cron";
 import { handleVoices } from "./routes/voices";
+import { sendDiscordAlert } from "./lib/discord";
 import type { Env } from "./lib/auth";
 
 export { OverlayRoom } from "./durable/OverlayRoom";
@@ -42,11 +43,29 @@ export default {
       9009,   // M247
     ];
 
-    if (
-      BLOCKED_IPS.includes(clientIp) ||
-      BLOCKED_ASNS.includes(asn) ||
-      origin.startsWith("http://localhost:8788")
-    ) {
+    const isBlockedIp = BLOCKED_IPS.includes(clientIp);
+    const isBlockedAsn = BLOCKED_ASNS.includes(asn);
+
+    if (isBlockedIp || isBlockedAsn || origin.startsWith("http://localhost:8788")) {
+      if ((isBlockedIp || isBlockedAsn) && env.DISCORD_WEBHOOK_SECURITY && env.TIKKE_SETTINGS) {
+        const cfMeta = request.cf as Record<string, unknown> | undefined;
+        const alertKey = `discord_alerted:${clientIp}`;
+        const webhook = env.DISCORD_WEBHOOK_SECURITY;
+        ctx.waitUntil((async () => {
+          const alreadyAlerted = await env.TIKKE_SETTINGS.get(alertKey);
+          if (!alreadyAlerted) {
+            await env.TIKKE_SETTINGS.put(alertKey, "1", { expirationTtl: 3600 });
+            await sendDiscordAlert(webhook, {
+              type: "BLOCKED",
+              ip: clientIp,
+              country: String(cfMeta?.country ?? "?"),
+              asn,
+              asOrg: String(cfMeta?.asOrganization ?? "?"),
+              url: request.url,
+            });
+          }
+        })());
+      }
       return new Response("403 Forbidden", { status: 403 });
     }
 
@@ -68,6 +87,18 @@ export default {
       const count = parseInt(countStr ?? "0") + 1;
       if (count > 120) {
         ctx.waitUntil(env.TIKKE_SETTINGS.put(blockKey, "1", { expirationTtl: 3600 }));
+        if (env.DISCORD_WEBHOOK_SECURITY) {
+          const cfMeta = request.cf as Record<string, unknown> | undefined;
+          const webhook = env.DISCORD_WEBHOOK_SECURITY;
+          ctx.waitUntil(sendDiscordAlert(webhook, {
+            type: "RATE_LIMITED",
+            ip: clientIp,
+            country: String(cfMeta?.country ?? "?"),
+            asn,
+            asOrg: String(cfMeta?.asOrganization ?? "?"),
+            url: request.url,
+          }));
+        }
         return new Response("429 Too Many Requests", { status: 429 });
       }
       ctx.waitUntil(env.TIKKE_SETTINGS.put(rateKey, String(count), { expirationTtl: 120 }));
@@ -99,15 +130,45 @@ export default {
     }
 
     const url = new URL(request.url);
-    const path = url.pathname;
+    const path = url.pathname.replace(/\/+/g, "/");
 
     try {
       if (path === "/health") return handleHealth(request, env);
+
+      if (path === "/ping") {
+        if (env.DISCORD_WEBHOOK && env.TIKKE_SETTINGS) {
+          const cfMeta = request.cf as Record<string, unknown> | undefined;
+          const alertKey = `user_connected:${clientIp}`;
+          const webhook = env.DISCORD_WEBHOOK;
+          ctx.waitUntil((async () => {
+            const alreadyAlerted = await env.TIKKE_SETTINGS.get(alertKey);
+            if (!alreadyAlerted) {
+              await env.TIKKE_SETTINGS.put(alertKey, "1", { expirationTtl: 3600 });
+              const token = request.headers.get("Authorization")?.replace("Bearer ", "");
+              let email = "";
+              if (token) {
+                try {
+                  const payload = JSON.parse(atob(token.split(".")[1]));
+                  email = payload.email ?? "";
+                } catch {}
+              }
+              await sendDiscordAlert(webhook, {
+                type: "USER_CONNECTED",
+                email,
+                userId: clientIp,
+                ip: clientIp,
+                country: String(cfMeta?.country ?? "?"),
+              });
+            }
+          })());
+        }
+        return new Response("ok");
+      }
       if (path === "/download") return handleDownload();
       if (path === "/league/cutoffs") return handleLeagueCutoffs();
       if (path === "/league/coverage") return handleCutoffCoverage(url);
-      if (path === "/me") return handleMe(request, env);
-      if (path === "/settings") return handleSettings(request, env);
+      if (path === "/me") return handleMe(request, env, ctx);
+      if (path === "/settings") return handleSettings(request, env, ctx);
       if (path === "/content") return handleContent(request, env);
       if (path.startsWith("/overlay/rooms")) return handleOverlayRooms(request, env);
 

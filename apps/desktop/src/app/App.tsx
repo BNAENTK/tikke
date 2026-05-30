@@ -225,6 +225,7 @@ export function App(): React.ReactElement {
         setProfile(p);
         const accepted = await tikke.settings?.get("termsAccepted").catch(() => null);
         setTermsAccepted(accepted === true);
+        tikke.connect?.ping(s.access_token).catch(() => {});
       } else {
         setTermsAccepted(false);
       }
@@ -238,6 +239,7 @@ export function App(): React.ReactElement {
         setProfile(p);
         const accepted = await tikke.settings?.get("termsAccepted").catch(() => null);
         setTermsAccepted(accepted === true);
+        tikke.connect?.ping(s.access_token).catch(() => {});
       } else {
         setTermsAccepted(false);
         reset();

@@ -49,9 +49,9 @@ export async function pushSettingsToCloud(): Promise<{ ok: boolean; error?: stri
   }
 }
 
-export async function pullSettingsFromCloud(): Promise<{ ok: boolean; error?: string; count?: number }> {
+export async function pullSettingsFromCloud(directToken?: string): Promise<{ ok: boolean; error?: string; count?: number }> {
   if (!WORKER_URL) return { ok: false, error: "CLOUDFLARE_API_BASE_URL이 설정되지 않았습니다." };
-  const token = getToken();
+  const token = directToken ?? getToken();
   if (!token) return { ok: false, error: "로그인이 필요합니다." };
 
   try {

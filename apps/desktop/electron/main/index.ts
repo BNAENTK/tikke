@@ -18,6 +18,7 @@ import { stopServer as stopTikketonic } from "../services/tikketonic-service";
 import { startQwenTTSServer, stopQwenTTSServer } from "../services/qwen-tts-manager";
 import { cloudOverlayService } from "../services/cloud-overlay";
 import { getSetting } from "../services/settings";
+import { pullSettingsFromCloud } from "../services/cloud-sync";
 import { initTelegram } from "../services/telegram";
 import { initMinecraft } from "../services/minecraft";
 import { initGtaBridge } from "../services/gta-bridge";
@@ -475,6 +476,7 @@ app.whenReady().then(async () => {
       restoredSession = await restoreSession(stored.accessToken, stored.refreshToken);
       if (restoredSession) {
         saveSession(restoredSession);
+        pullSettingsFromCloud(restoredSession.access_token).catch(() => {});
       }
       // 네트워크 오류 등 일시적 실패 시 저장된 토큰 유지 (clearSession 호출 안 함)
     }

@@ -610,6 +610,19 @@ export function registerIpcHandlers(
     } catch (err) { return { error: err instanceof Error ? err.message : String(err) }; }
   });
 
+  ipcMain.handle("tikke:connect:ping", async (_e: IpcMainInvokeEvent, token: unknown) => {
+    try {
+      let accessToken = typeof token === "string" && token ? token : null;
+      if (!accessToken && isSupabaseConfigured()) {
+        const { data } = await getSupabaseClient().auth.getSession();
+        accessToken = data.session?.access_token ?? null;
+      }
+      const headers: Record<string, string> = {};
+      if (accessToken) headers["Authorization"] = `Bearer ${accessToken}`;
+      await browserFetch(`${WORKER_BASE}/ping`, { headers });
+    } catch {}
+  });
+
   ipcMain.handle("tikke:announcement:get", async () => {
     try {
       const res = await browserFetch(`${WORKER_BASE}/announcement`);

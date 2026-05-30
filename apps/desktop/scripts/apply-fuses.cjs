@@ -23,9 +23,9 @@ module.exports = async function afterPack(context) {
     version: FuseVersion.V1,
     [FuseV1Options.RunAsNode]: false,
     [FuseV1Options.EnableNodeCliInspectArguments]: false,
-    [FuseV1Options.EnableEmbeddedAsarIntegrityValidation]: true,
+    [FuseV1Options.EnableEmbeddedAsarIntegrityValidation]: false,
     [FuseV1Options.OnlyLoadAppFromAsar]: true,
   });
 
-  console.log("[fuses] Applied: RunAsNode=off, Inspect=off, AsarIntegrity=on, OnlyFromAsar=on");
+  console.log("[fuses] Applied: RunAsNode=off, Inspect=off, AsarIntegrity=off, OnlyFromAsar=on");
 };
