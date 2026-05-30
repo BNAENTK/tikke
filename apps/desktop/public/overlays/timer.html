@@ -48,7 +48,8 @@ const _sc=parseFloat(new URLSearchParams(location.search).get('scale')||'1');if(
     const barEl  = document.getElementById('bar');
     const wrapEl = document.getElementById('wrap');
 
-    const modeFilter = new URLSearchParams(location.search).get('mode'); // 'countdown'|'countup'|null
+    const modeFilter = new URLSearchParams(location.search).get('mode'); // 'countdown'|'countup'|null (레거시)
+    const MY_ID = new URLSearchParams(location.search).get('id') || ''; // 타이머별 id (신규)
     let state = null;
     let rafId = null;
     let clientStart = null; // local performance.now() when we received the state
@@ -111,14 +112,10 @@ const _sc=parseFloat(new URLSearchParams(location.search).get('scale')||'1');if(
     }
 
     function applyState(s) {
-      // mode 필터: URL ?mode=countdown|countup 이면 해당 모드만 표시
-      if (modeFilter && s.mode !== modeFilter) {
-        if (rafId) { cancelAnimationFrame(rafId); rafId = null; }
-        state = null;
-        timeEl.textContent = '';
-        boxEl.style.background = 'transparent';
-        return;
-      }
+      // 필터: URL ?id= 있으면 자기 id sync만 적용(신규, 여러 타이머 독립).
+      // id 없으면 레거시 ?mode= 필터. 안 맞는 sync는 무시(blank 안 함) → 서로 안 지움.
+      if (MY_ID) { if (s.id !== MY_ID) return; }
+      else if (modeFilter && s.mode !== modeFilter) return;
       state = s;
       clientStart = performance.now();
       serverElapsed = s.elapsedMs;

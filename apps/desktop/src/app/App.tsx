@@ -39,6 +39,7 @@ import { useAnnouncementStore, type Announcement } from "../stores/announcementS
 import { useLiveStore } from "../stores/liveStore";
 import { useSoundPlayer } from "../hooks/useSoundPlayer";
 import { useTTSEngine } from "../hooks/useTTSEngine";
+import { useTimerEngine } from "../hooks/useTimerEngine";
 import { useGiftImageStore } from "../stores/giftImageStore";
 import type { TikkeEvent } from "@tikke/shared";
 import type { Session, TikkeProfile } from "../../electron/services/supabase";
@@ -196,6 +197,7 @@ export function App(): React.ReactElement {
   useSoundPlayer();
   useTTSEngine();
   useDbMeter();
+  useTimerEngine();
 
   const mergeGiftImages = useGiftImageStore((s) => s.merge);
   useEffect(() => {

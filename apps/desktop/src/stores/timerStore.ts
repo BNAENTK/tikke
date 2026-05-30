@@ -1,42 +1,46 @@
-// 타이머 오버레이 상태 관리
+// 타이머 오버레이 — 여러 개 독립 관리 (각자 카운트다운/카운트업, 설정, URL)
 import { create } from "zustand";
 
 export type TimerMode = "countdown" | "countup";
 
-export interface TimerState {
+// 선물 트리거 — 특정 선물이 오면 해당 액션 발동
+export interface GiftRef { giftId: number; giftName: string; }
+export interface TimerTriggers {
+  start?: GiftRef;      // 이 선물 오면 타이머 시작
+  add60000?: GiftRef;   // +1분
+  add180000?: GiftRef;  // +3분
+  add300000?: GiftRef;  // +5분
+}
+
+export interface Timer {
+  id: string;
+  name: string;            // 관리용 이름
   mode: TimerMode;
   isRunning: boolean;
-  elapsedMs: number;       // countup: 경과 시간 / countdown: 남은 시간
+  elapsedMs: number;       // countdown: 남은 시간 / countup: 경과 시간
   targetMs: number;        // countdown 현재 목표 (addTime으로 늘어날 수 있음)
   baseTargetMs: number;    // 사용자가 직접 설정한 목표 — reset() 기준값
   startedAt: number | null; // performance.now() 기준 시작 시각
-  // 스타일
+  // 스타일 (타이머별 독립)
   fontSize: number;
   color: string;
   bgColor: string;
   bgOpacity: number;
   showMs: boolean;
   align: "left" | "center" | "right";
+  triggers: TimerTriggers; // 선물 트리거
+  createdAt: number;
 }
 
-interface TimerStore extends TimerState {
-  start: () => void;
-  stop: () => void;
-  reset: () => void;
-  setMode: (mode: TimerMode) => void;
-  setTarget: (ms: number) => void;
-  addTime: (ms: number) => void;
-  tick: () => void;
-  setStyle: (patch: Partial<Pick<TimerState, "fontSize" | "color" | "bgColor" | "bgOpacity" | "showMs" | "align">>) => void;
-  getSnapshot: () => Omit<TimerState, "baseTargetMs">;
-}
+// 오버레이로 보내는 스냅샷 (id 포함 — 오버레이가 자기 id만 적용)
+export type TimerSnapshot = Omit<Timer, "name" | "baseTargetMs" | "triggers" | "createdAt">;
 
-export const useTimerStore = create<TimerStore>((set, get) => ({
+export const DEFAULT_TIMER: Omit<Timer, "id" | "name" | "createdAt"> = {
   mode: "countdown",
   isRunning: false,
-  elapsedMs: 0,
+  elapsedMs: 5 * 60 * 1000,
   targetMs: 5 * 60 * 1000,
-  baseTargetMs: 5 * 60 * 1000, // 기본 5분 — 사용자 설정값 기준
+  baseTargetMs: 5 * 60 * 1000,
   startedAt: null,
   fontSize: 80,
   color: "#FFFFFF",
@@ -44,66 +48,92 @@ export const useTimerStore = create<TimerStore>((set, get) => ({
   bgOpacity: 0,
   showMs: false,
   align: "center",
+  triggers: {},
+};
 
-  start: () => {
-    const s = get();
-    if (s.isRunning) return;
-    // countdown: elapsedMs = 남은 시간, 경과시간 = targetMs - remaining
-    // countup:   elapsedMs = 경과 시간
-    const elapsedSoFar = s.mode === "countdown" ? s.targetMs - s.elapsedMs : s.elapsedMs;
-    set({ isRunning: true, startedAt: performance.now() - elapsedSoFar });
-  },
+interface TimerStore {
+  timers: Timer[];
+  add: () => Timer;
+  update: (id: string, patch: Partial<Timer>) => void;
+  remove: (id: string) => void;
+  setAll: (list: Timer[]) => void;
+  start: (id: string) => void;
+  stop: (id: string) => void;
+  reset: (id: string) => void;
+  setMode: (id: string, mode: TimerMode) => void;
+  setTarget: (id: string, ms: number) => void;
+  addTime: (id: string, ms: number) => void;
+  tick: (id: string) => void;
+  getSnapshot: (id: string) => TimerSnapshot | null;
+}
 
-  stop: () => set({ isRunning: false, startedAt: null }),
+export const useTimerStore = create<TimerStore>((set, get) => {
+  const mapId = (id: string, fn: (t: Timer) => Timer): void =>
+    set((s) => ({ timers: s.timers.map((t) => (t.id === id ? fn(t) : t)) }));
 
-  // reset: 사용자가 직접 설정한 baseTargetMs 기준으로 복구
-  reset: () => {
-    const s = get();
-    const base = s.mode === "countdown" ? s.baseTargetMs : 0;
-    set({ isRunning: false, elapsedMs: base, targetMs: s.mode === "countdown" ? base : s.targetMs, startedAt: null });
-  },
+  return {
+    timers: [],
 
-  setMode: (mode) => {
-    const s = get();
-    set({ mode, isRunning: false, elapsedMs: mode === "countdown" ? s.baseTargetMs : 0, startedAt: null });
-  },
+    add: () => {
+      const id = "timer_" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+      const next: Timer = { id, name: `타이머 ${get().timers.length + 1}`, ...DEFAULT_TIMER, createdAt: Date.now() };
+      set((s) => ({ timers: [...s.timers, next] }));
+      return next;
+    },
 
-  // setTarget: 사용자 설정 → baseTargetMs와 targetMs 동시 업데이트
-  setTarget: (ms) => {
-    const s = get();
-    set({ targetMs: ms, baseTargetMs: ms, elapsedMs: s.mode === "countdown" ? ms : s.elapsedMs, isRunning: false, startedAt: null });
-  },
+    update: (id, patch) => mapId(id, (t) => ({ ...t, ...patch })),
 
-  // addTime: 현재 targetMs만 증가 (baseTargetMs 유지) → reset 시 원래값 복구 가능
-  addTime: (addMs) => {
-    const s = get();
-    if (s.mode !== "countdown") return;
-    set({ targetMs: s.targetMs + addMs, elapsedMs: s.elapsedMs + addMs });
-  },
+    remove: (id) => set((s) => ({ timers: s.timers.filter((t) => t.id !== id) })),
 
-  tick: () => {
-    const s = get();
-    if (!s.isRunning || s.startedAt === null) return;
-    const elapsed = performance.now() - s.startedAt;
-    if (s.mode === "countup") {
-      set({ elapsedMs: elapsed });
-    } else {
-      const remaining = Math.max(0, s.targetMs - elapsed);
-      if (remaining === 0) {
-        set({ elapsedMs: 0, isRunning: false, startedAt: null });
-      } else {
-        set({ elapsedMs: remaining });
-      }
-    }
-  },
+    setAll: (list) => set({ timers: list }),
 
-  setStyle: (patch) => set(patch),
+    start: (id) => mapId(id, (t) => {
+      if (t.isRunning) return t;
+      const elapsedSoFar = t.mode === "countdown" ? t.targetMs - t.elapsedMs : t.elapsedMs;
+      return { ...t, isRunning: true, startedAt: performance.now() - elapsedSoFar };
+    }),
 
-  getSnapshot: () => {
-    const { mode, isRunning, elapsedMs, targetMs, startedAt, fontSize, color, bgColor, bgOpacity, showMs, align } = get();
-    return { mode, isRunning, elapsedMs, targetMs, startedAt, fontSize, color, bgColor, bgOpacity, showMs, align }; // baseTargetMs 제외
-  },
-}));
+    stop: (id) => mapId(id, (t) => ({ ...t, isRunning: false, startedAt: null })),
+
+    reset: (id) => mapId(id, (t) => {
+      const base = t.mode === "countdown" ? t.baseTargetMs : 0;
+      return { ...t, isRunning: false, elapsedMs: base, targetMs: t.mode === "countdown" ? base : t.targetMs, startedAt: null };
+    }),
+
+    setMode: (id, mode) => mapId(id, (t) => ({
+      ...t, mode, isRunning: false, startedAt: null,
+      elapsedMs: mode === "countdown" ? t.baseTargetMs : 0,
+      targetMs: mode === "countdown" ? t.baseTargetMs : t.targetMs,
+    })),
+
+    setTarget: (id, ms) => mapId(id, (t) => ({
+      ...t, targetMs: ms, baseTargetMs: ms,
+      elapsedMs: t.mode === "countdown" ? ms : t.elapsedMs,
+      isRunning: false, startedAt: null,
+    })),
+
+    addTime: (id, addMs) => mapId(id, (t) => (
+      t.mode !== "countdown" ? t : { ...t, targetMs: t.targetMs + addMs, elapsedMs: t.elapsedMs + addMs }
+    )),
+
+    tick: (id) => mapId(id, (t) => {
+      if (!t.isRunning || t.startedAt === null) return t;
+      const elapsed = performance.now() - t.startedAt;
+      if (t.mode === "countup") return { ...t, elapsedMs: elapsed };
+      const remaining = Math.max(0, t.targetMs - elapsed);
+      if (remaining === 0) return { ...t, elapsedMs: 0, isRunning: false, startedAt: null };
+      return { ...t, elapsedMs: remaining };
+    }),
+
+    getSnapshot: (id) => {
+      const t = get().timers.find((x) => x.id === id);
+      if (!t) return null;
+      const { name: _n, baseTargetMs: _b, createdAt: _c, triggers: _tr, ...snap } = t;
+      void _n; void _b; void _c; void _tr;
+      return snap;
+    },
+  };
+});
 
 export function formatTime(ms: number, showMs: boolean): string {
   const totalSec = Math.floor(ms / 1000);
