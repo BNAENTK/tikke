@@ -3,6 +3,7 @@ import React, { useEffect, useState, useMemo } from "react";
 import { useSubtitleStore, type Subtitle, DEFAULT_SUBTITLE } from "../stores/subtitleStore";
 import { FONT_OPTIONS } from "../stores/menuBoardStore";
 import { FontSelect } from "../components/FontSelect";
+import { NumberInput } from "../components/NumberInput";
 
 const WORKER_BASE = "https://api.tikke.kr";
 const LOCAL_BASE = "http://localhost:18181";
@@ -17,6 +18,7 @@ type TikkeWindow = {
 
 function buildQuery(s: Subtitle): string {
   const p = new URLSearchParams();
+  p.set("id", s.id); // 자막별 식별 — 오버레이가 자기 id 업데이트만 적용 (방 공유 시 교차 갱신 방지)
   p.set("text", encodeURIComponent(s.text));
   p.set("mode", s.mode);
   if (s.mode === "scroll") {
@@ -146,7 +148,7 @@ function SubtitleCard({ sub, url, copied, onChange, onCopy, onRemove }: {
       strokeW: sub.strokeWidth, strokeC: sub.strokeColor.replace(/^#/,''), shadow: sub.shadow,
       animStyle: sub.animStyle, animSpeed: sub.animSpeed,
     };
-    const msg = { type: "subtitle_update", payload };
+    const msg = { type: "subtitle_update", id: sub.id, payload };
     try { iframeRef.current?.contentWindow?.postMessage(msg, "*"); } catch {}
     // 클라우드 broadcast — OBS 인스턴스 실시간 갱신
     const tikke = (window as unknown as TikkeWindow & { tikke?: { cloudOverlay?: { broadcast: (m: unknown) => Promise<void> } } }).tikke;
@@ -314,8 +316,8 @@ function SubtitleCard({ sub, url, copied, onChange, onCopy, onRemove }: {
         </div>
         <div>
           <div style={label}>외곽선 두께</div>
-          <input type="number" min={0} max={8} step={1} value={sub.strokeWidth}
-            onChange={(e) => onChange({ strokeWidth: Number(e.target.value) })}
+          <NumberInput min={0} max={8} step={1} value={sub.strokeWidth}
+            onChangeNum={(n) => onChange({ strokeWidth: n })}
             style={{ ...input, width: "100%" }} />
         </div>
         <div>
