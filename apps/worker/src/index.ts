@@ -24,6 +24,14 @@ export default {
   },
 
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+    // IP 차단
+    const clientIp = request.headers.get("CF-Connecting-IP") ?? "";
+    const origin = request.headers.get("origin") ?? "";
+    const BLOCKED_IPS = ["221.165.109.119", "108.160.130.241"];
+    if (BLOCKED_IPS.includes(clientIp) || origin.startsWith("http://localhost:8788")) {
+      return new Response("403 Forbidden", { status: 403 });
+    }
+
     // CORS preflight
     if (request.method === "OPTIONS") {
       return new Response(null, { status: 204, headers: CORS_HEADERS });
