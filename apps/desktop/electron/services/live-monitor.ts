@@ -1,9 +1,17 @@
 // 내 라이브 시작 자동 감지 → 자동 연결 (TikFinity 방식). 메인 프로세스 백그라운드 서비스.
+import * as TikTokLiveLib from "tiktok-live-connector";
 import { tikLiveService } from "./tiklive";
 import { getSetting } from "./settings";
 import { connectLive } from "./live-connect";
 
-const POLL_INTERVAL_MS = 5 * 1000;
+// 패키지에 v1.2.3(root) / v2.1.1-beta1(app) 혼재 → TS 타입 해석이 깨져 TikTokLiveConnection export를 못 봄.
+// 런타임엔 실재(Object.keys 확인). 네임스페이스 import + cast로 직접 사용. fetchIsLive는 v2 클래스 메서드.
+interface LiveProbeConn { fetchIsLive(): Promise<boolean> }
+const TikTokLiveConnection = (TikTokLiveLib as unknown as {
+  TikTokLiveConnection: new (uniqueId: string, options?: Record<string, unknown>) => LiveProbeConn;
+}).TikTokLiveConnection;
+
+const POLL_INTERVAL_MS = 10 * 1000;
 
 let pollTimer: ReturnType<typeof setInterval> | null = null;
 let ticking = false;
@@ -12,6 +20,24 @@ let monitorPaused = false;
 
 export function setMonitorPaused(paused: boolean): void {
   monitorPaused = paused;
+}
+
+// 가벼운 라이브 여부 체크 — tiktok-live-connector(TikFinity 저자 Zerody 라이브러리)의 fetchIsLive().
+// 이벤트 스트림 연결 없이 라이브 여부만 조회. 내부적으로 HTML → api-live → Euler 다중 소스 폴백 (= TikFinity 방식).
+// 생성자 uniqueId로 자동 roomId 해석 + 서명 처리 → net.fetch 봇차단 문제 없음. tikLiveService.status 안 건드림.
+async function checkLive(username: string): Promise<boolean> {
+  try {
+    const sessionId = String(getSetting("tiktokSessionId") ?? "");
+    // sessionId 설정 시 ttTargetIdc 필수 (라이브러리 요구). 저장된 idc 사용, 기본 alisg.
+    const ttTargetIdc = String(getSetting("tiktokTargetIdc") ?? "") || "alisg";
+    const conn = new TikTokLiveConnection(username, sessionId ? { sessionId, ttTargetIdc } : {});
+    const live = await conn.fetchIsLive();
+    console.log(`[live-monitor] check @${username} live=${live}`);
+    return live;
+  } catch (err) {
+    console.log(`[live-monitor] check @${username} not-live (${String(err).slice(0, 100)})`);
+    return false;
+  }
 }
 
 async function tick(): Promise<void> {
@@ -25,11 +51,14 @@ async function tick(): Promise<void> {
     const username = String(getSetting("lastConnectedUsername") ?? "").trim();
     if (!username) return;
 
-    // connectLive가 라이브면 연결 성공, 아니면 조용히 실패 → 다음 주기 재시도.
-    // (HTML isLive 스크랩은 시작 순간 viewerCount=0 등으로 불안정 → 직접 연결 시도가 더 신뢰성 높음)
+    // 게이트: 라이브일 때만 실제 연결. 오프라인이면 connectLive 호출 안 함 → status 안 건드림 → 앱 정상.
+    const live = await checkLive(username);
+    if (!live) return;
+
+    console.log(`[live-monitor] @${username} 라이브 감지 → 자동 연결`);
     const result = await connectLive(username);
     if ("error" in result) {
-      // 라이브 중 아님/일시 오류 — 조용히 대기
+      console.warn(`[live-monitor] 자동 연결 실패: ${result.error}`);
     }
   } catch (err) {
     console.warn("[live-monitor] tick error:", err);

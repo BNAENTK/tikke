@@ -9,6 +9,7 @@ import { startSession, endSession, recordGift, recordLike, recordViewers } from 
 import { collectRankSnapshot } from "./rank-collector";
 import { collectLeagueCutoff } from "./league-cutoff-collector";
 import { fetchGiftGallery, type GalleryFetchResult } from "./gift-gallery-fetcher";
+import { getSetting, setSetting } from "./settings";
 
 // ── 정적 선물 카탈로그 (gifts.json) — 라이브 fetch 실패/누락 보완 ───────────────
 
@@ -236,7 +237,9 @@ class TikLiveService {
       ...(sessionId ? { sessionId, ttTargetIdc: this.targetIdc } : {}),
     });
 
-    this.connection = new WebcastPushConnection(clean, buildOptions(true) as unknown as ConstructorParameters<typeof WebcastPushConnection>[1]);
+    // 이전에 extended gift info가 403났던 환경이면 처음부터 끄고 연결 → 403 재연결(두 번 연결) 생략 → 빠름.
+    const extendedGiftEnabled = !getSetting("tiktokExtendedGiftFailed");
+    this.connection = new WebcastPushConnection(clean, buildOptions(extendedGiftEnabled) as unknown as ConstructorParameters<typeof WebcastPushConnection>[1]);
 
     const makeEventHandler = (eventType: typeof LIVE_EVENTS[number]) => (data: unknown) => {
       try {
@@ -378,7 +381,12 @@ class TikLiveService {
         console.warn("[tiklive] fallback (무시):", info);
         return;
       }
-      console.error("[tiklive] error event:", info, err);
+      // ws 업그레이드 실패 → 요청 폴링으로 자동 대체됨(연결 유지). status error 안 띄움, 전체 객체 덤프 안 함.
+      if (info.includes("Websocket connection failed") || info.includes("Error while connecting")) {
+        console.warn("[tiklive] ws 실패 → 폴링 폴백 (무시):", info);
+        return;
+      }
+      console.error("[tiklive] error event:", info); // err 전체 덤프 제거 (sessionid 쿠키 누출 방지)
       this.setStatus("error", info);
     };
 
@@ -432,6 +440,8 @@ class TikLiveService {
         // 일부 사용자의 IP/지역에서 TikTok gift list API가 403 반환 → extended gift info 끄고 재시도.
         // 선물 이벤트 기본 필드(id/name/diamond/repeat)는 그대로 옴. 이미지 URL만 별도 캐시/정적 DB로 fallback.
         console.warn("[tiklive] extended gift info 403 — retry without it");
+        // 다음 연결부터 처음에 끄고 시작 → 재연결 생략 (이 환경은 항상 403)
+        setSetting("tiktokExtendedGiftFailed", true);
         try {
           this.connection?.removeAllListeners();
         } catch {}
@@ -555,7 +565,8 @@ class TikLiveService {
         console.log(`[tiklive] gift FX cache: ${Object.keys(fxMap).length}개 (animated=${Object.values(fxMap).filter(f => f.animated).length}, panel=${Object.values(fxMap).filter(f => f.panel).length}, gold=${Object.values(fxMap).filter(f => f.goldEffect).length})`);
       }
     } catch (err) {
-      console.error("[tiklive] fetchAvailableGifts error:", err);
+      // 선물 목록 API 403 등 — 선물 이미지만 못 받음(연결/이벤트엔 영향 없음). 메시지만 로깅 (전체 객체 덤프=sessionid 누출 방지).
+      console.warn("[tiklive] fetchAvailableGifts 실패 (무시):", err instanceof Error ? err.message : String(err));
     }
   }
 

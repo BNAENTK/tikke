@@ -193,6 +193,8 @@ export interface AppSettings {
   tiktokSessionId: string;
   // TikTok 데이터센터 (alisg/useast1a/useast2a)
   tiktokTargetIdc: string;
+  // 이 IP/지역에서 extended gift info API가 403 → 처음부터 끄고 연결(재연결 생략). 한 번 403나면 true.
+  tiktokExtendedGiftFailed: boolean;
   appPresets: string; // JSON — 프리셋 배열
   // 가상 코호스트 AI (N15)
   cohostEnabled: boolean;
@@ -401,6 +403,7 @@ const DEFAULTS: AppSettings = {
   tiktokStudioCookies: "",
   tiktokSessionId: "",
   tiktokTargetIdc: "alisg",
+  tiktokExtendedGiftFailed: false,
   appPresets: "[]",
   cohostEnabled: false,
   cohostProvider: "gemini",
