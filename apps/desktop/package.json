@@ -7,7 +7,7 @@
     "dev": "electron-vite dev",
     "build": "electron-vite build",
     "dist:win": "node scripts/prepare-deps.cjs && electron-vite build && electron-builder --win --publish never",
-    "dist:mac": "electron-vite build && electron-builder --mac --publish never",
+    "dist:mac": "node scripts/prepare-deps.cjs && electron-vite build && electron-builder --mac --publish never",
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.node.json",
     "harness:chat": "tsx harness/scenarios/basic-chat.ts",
     "harness:gift": "tsx harness/scenarios/gift-sound.ts",
