@@ -737,7 +737,7 @@ function AdminApp() {
           </div>
 
           {currentSection.id === "meta"
-            ? <MetaDirectEditor ghCfg={ghCfg} onToast={showToast} />
+            ? <div className="ad-callout">메타태그(SEO·OG)는 이제 <b>코드에서 직접 관리</b>합니다. 어드민이 index.html을 수정하지 않으므로 배포 시 덮어쓰임 문제가 없습니다. 변경이 필요하면 개발자에게 요청하세요.</div>
             : currentSection.fields.map((f) => (
                 <FieldRow
                   key={f.key}
