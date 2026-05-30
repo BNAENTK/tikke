@@ -15,6 +15,7 @@ export interface Env {
   TIKTOK_ROOM_ID: string;    // wrangler secret put TIKTOK_ROOM_ID
   TIKTOK_ANCHOR_ID: string;  // wrangler secret put TIKTOK_ANCHOR_ID
   ADMIN_SECRET?: string;    // wrangler secret put ADMIN_SECRET
+  TIKKE_LOGS?: R2Bucket;
 }
 
 // Verify Supabase JWT by calling the Supabase Auth API.

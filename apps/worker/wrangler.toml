@@ -33,6 +33,11 @@ new_sqlite_classes = ["OverlayRoom"]
 [triggers]
 crons = ["5 0 * * *"]
 
+# R2 버킷 — 요청 로그 저장
+[[r2_buckets]]
+binding = "TIKKE_LOGS"
+bucket_name = "tikke-logs"
+
 # Environment variables (set secrets with: wrangler secret put SUPABASE_URL)
 [vars]
 TIKKE_APP_VERSION = "0.1.0"

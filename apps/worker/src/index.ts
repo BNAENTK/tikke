@@ -73,6 +73,26 @@ export default {
       ctx.waitUntil(env.TIKKE_SETTINGS.put(rateKey, String(count), { expirationTtl: 120 }));
     }
 
+    // 요청 로그 R2 저장 (비동기, 응답 지연 없음)
+    if (env.TIKKE_LOGS) {
+      const cf = request.cf as Record<string, unknown> | undefined;
+      const logEntry = {
+        ts: new Date().toISOString(),
+        ip: clientIp,
+        country: request.headers.get("CF-IPCountry") ?? "",
+        asn: cf?.asn ?? 0,
+        asOrg: cf?.asOrganization ?? "",
+        city: cf?.city ?? "",
+        method: request.method,
+        url: request.url,
+        origin,
+        ua: request.headers.get("user-agent") ?? "",
+      };
+      const now = new Date();
+      const key = `logs/${now.toISOString().slice(0,10)}/${now.getUTCHours().toString().padStart(2,"0")}/${now.getTime()}-${clientIp.replace(/[:/]/g,"_")}.json`;
+      ctx.waitUntil(env.TIKKE_LOGS.put(key, JSON.stringify(logEntry)));
+    }
+
     // CORS preflight
     if (request.method === "OPTIONS") {
       return new Response(null, { status: 204, headers: CORS_HEADERS });
