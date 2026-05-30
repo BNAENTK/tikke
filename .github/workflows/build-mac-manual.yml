@@ -1,0 +1,43 @@
+name: Build macOS (manual)
+
+# 수동 전용 — macOS .dmg를 한 번 빌드해 아티팩트로 받음. 서명 없음(identity: null).
+# 자동 업데이트 아님. 받아서 직접 배포하는 용도.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-mac:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v3
+        with:
+          version: 10
+          run_install: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Install dependencies
+        run: pnpm install --shamefully-hoist --frozen-lockfile --prefer-offline
+        env:
+          npm_config_shamefully_hoist: "true"
+
+      - name: Build & Package (macOS)
+        run: pnpm --filter @tikke/desktop dist:mac
+        env:
+          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+
+      - name: Upload .dmg artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: tikke-mac-dmg
+          path: apps/desktop/release/*.dmg
+          retention-days: 30
