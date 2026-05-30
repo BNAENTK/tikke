@@ -168,6 +168,9 @@ export function Dashboard(): React.ReactElement {
   useEffect(() => {
     const tikke = (window as unknown as TikkeWindow).tikke;
     void tikke?.app?.getVersion().then((v) => setAppVersion(v));
+    tikke?.settings?.get("lastConnectedUsername").then((v) => {
+      if (v && typeof v === "string" && v.trim()) setInputUsername(v);
+    }).catch(() => {});
     tikke?.settings?.get("tiktokSessionId").then((v) => {
       if (v && typeof v === "string" && v.trim()) setSessionReady(true);
     }).catch(() => {});
