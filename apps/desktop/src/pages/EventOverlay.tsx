@@ -1077,6 +1077,8 @@ export function EventOverlay({ category }: { category?: OverlayCategory } = {}):
             };
             if (!isCircular) msg.fontSize = Number(config[fontKey] ?? 40);
             iframeRefs.current[card.id]?.contentWindow?.postMessage(msg, "*");
+            const tikke = (window as unknown as TikkeWindow).tikke;
+            void tikke?.overlay?.send(msg as Parameters<NonNullable<NonNullable<TikkeWindow["tikke"]>["overlay"]>["send"]>[0]);
           };
           const saveItems = (next: RouletteItem[]) => {
             const json = JSON.stringify(next);

@@ -31,6 +31,7 @@ export type OverlayMessageType =
   | "memory-echo"
   | "live-pet"
   | "goal_set" | "goal_add" | "goal_reset"
+  | "roulette-config"
   | "reload";
 
 export interface OverlayMessage {
