@@ -481,6 +481,7 @@ export function EventOverlay({ category }: { category?: OverlayCategory } = {}):
   const [reloading, setReloading] = useState(false);
   const iframeRefs = useRef<Record<string, HTMLIFrameElement | null>>({});
   const pendingActionRef = useRef<Record<string, TestAction | null>>({});
+  const rouletteNameComposing = useRef<Record<string, boolean>>({});
   const [activeRuleOverlayTypes, setActiveRuleOverlayTypes] = useState<Set<string>>(new Set());
   type CachedGiftAsset = { giftId: number; name: string; diamond: number; picUrl?: string; zipUrl?: string; videoUrl?: string; capturedAt: number };
   const [cachedGiftAssets, setCachedGiftAssets] = useState<CachedGiftAsset[]>([]);
@@ -1200,8 +1201,18 @@ export function EventOverlay({ category }: { category?: OverlayCategory } = {}):
                     <div key={item.id} style={{ ...rowGrid, marginBottom: 4 }}>
                       <button onClick={() => removeItem(item.id)} style={btnDelete}>🗑</button>
                       <input type="text" value={item.name}
-                        onChange={(e) => updateItem(item.id, "name", e.target.value)}
-                        onBlur={() => saveItems(rItems)}
+                        onCompositionStart={() => { rouletteNameComposing.current[item.id] = true; }}
+                        onCompositionEnd={(e) => {
+                          rouletteNameComposing.current[item.id] = false;
+                          updateItem(item.id, "name", e.currentTarget.value);
+                        }}
+                        onChange={(e) => {
+                          if (!rouletteNameComposing.current[item.id]) updateItem(item.id, "name", e.target.value);
+                        }}
+                        onBlur={(e) => {
+                          const finalItems = rItems.map(it => it.id === item.id ? { ...it, name: e.currentTarget.value } : it);
+                          saveItems(finalItems);
+                        }}
                         style={{ ...baseInput, fontSize: 12 }} />
                       <input type="color" value={item.textColor}
                         onChange={(e) => updateItem(item.id, "textColor", e.target.value)}
