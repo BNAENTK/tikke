@@ -550,6 +550,27 @@ export function registerIpcHandlers(
 
   ipcMain.handle("tikke:sound:newId", () => randomUUID());
 
+  // ── 틱피니티 .tfc 사운드 설정 가져오기 ────────────────────────────────────────
+  ipcMain.handle("tikke:tikfinity:import", async (e: IpcMainInvokeEvent) => {
+    const win = BrowserWindow.fromWebContents(e.sender);
+    const result = await dialog.showOpenDialog(win ?? BrowserWindow.getAllWindows()[0], {
+      title: "틱피니티 설정 파일 (.tfc) 선택",
+      filters: [
+        { name: "TikFinity 설정", extensions: ["tfc"] },
+        { name: "모든 파일", extensions: ["*"] },
+      ],
+      properties: ["openFile"],
+    });
+    if (result.canceled || !result.filePaths[0]) return { canceled: true };
+    try {
+      const content = (await import("node:fs")).readFileSync(result.filePaths[0], "utf8").trim();
+      const { importTikfinityTfc } = await import("../services/tikfinity-import");
+      return await importTikfinityTfc(content);
+    } catch (err) {
+      return { error: String(err).slice(0, 200) };
+    }
+  });
+
   // ── 로컬 이미지 선택 → base64 data URL 반환 ───────────────────────────────
   ipcMain.handle("tikke:image:openDialog", async (e: IpcMainInvokeEvent) => {
     const win = BrowserWindow.fromWebContents(e.sender);

@@ -79,10 +79,10 @@ const NAV_SECTIONS: NavSection[] = [
       { id: "giftbrowser", label: "선물 브라우저", icon: "🎁" },
       { id: "menuboard", label: "메뉴판 설정", icon: "🎛" },
       {
-        id: "giftsound", label: "선물 사운드", icon: "🔊",
+        id: "sounds", label: "사운드 관리", icon: "🎵",
         children: [
           { id: "soundbrowser", label: "사운드 브라우저", icon: "🌐" },
-          { id: "sounds", label: "사운드 관리", icon: "🎵" },
+          { id: "giftsound", label: "선물 사운드", icon: "🔊" },
         ],
       },
       {
@@ -333,13 +333,14 @@ function NavButton({ item, active, depth, hasChildren, open, onClick, onToggleCl
   const indent = depth * 14;
 
   const isGlowing = item.id === "eventoverlay" && !active;
+  const isGlowingGreen = item.id === "sounds" && !active;
 
   return (
     <button
       onClick={onClick}
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
-      className={isGlowing ? "nav-glow-pulse" : undefined}
+      className={isGlowing ? "nav-glow-pulse" : isGlowingGreen ? "nav-glow-pulse-green" : undefined}
       style={{
         display: "flex",
         alignItems: "center",

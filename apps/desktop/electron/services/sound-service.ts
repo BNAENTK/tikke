@@ -115,6 +115,9 @@ class SoundService {
   }
 
   handleEvent(event: TikkeEvent): void {
+    // 전역 사운드 토글 — soundEnabled=false면 재생 안 함 (틱피니티 "Sounds enabled" 대응)
+    if (getSetting("soundEnabled") === false) return;
+
     // 이모티콘 중복 방지
     if (event.type === "emote") {
       const dedupMs = getSetting("soundEmoteDedupeMs") ?? 300;

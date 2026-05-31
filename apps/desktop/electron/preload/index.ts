@@ -230,6 +230,10 @@ contextBridge.exposeInMainWorld("tikke", {
     search: (q: string, page: number): Promise<{ items?: unknown[]; error?: string }> =>
       ipcRenderer.invoke("tikke:sounds:search", q, page),
   },
+  tikfinity: {
+    import: (): Promise<{ canceled?: boolean; error?: string; diag?: unknown; sounds?: Array<{ triggerId: string; giftId: number | null; soundUrl: string; soundName: string; volume: number; enabled: boolean }> }> =>
+      ipcRenderer.invoke("tikke:tikfinity:import"),
+  },
   topDonor: {
     getSettings: (type: "a" | "b" | "anim" | "card"): Promise<{ settings?: unknown; error?: string }> =>
       ipcRenderer.invoke("tikke:topDonor:getSettings", type),
