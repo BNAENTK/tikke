@@ -10,6 +10,7 @@ import { collectRankSnapshot } from "./rank-collector";
 import { collectLeagueCutoff } from "./league-cutoff-collector";
 import { fetchGiftGallery, type GalleryFetchResult } from "./gift-gallery-fetcher";
 import { getSetting, setSetting } from "./settings";
+import { addPkOpponent } from "./room-observer";
 
 // ── 정적 선물 카탈로그 (gifts.json) — 라이브 fetch 실패/누락 보완 ───────────────
 
@@ -213,6 +214,25 @@ class TikLiveService {
     }
   }
 
+  // PK 배틀(linkMicBattle) 상대 자동 감지 → room-observer 등록.
+  // anchorInfo 맵 각 항목의 user.displayId(=uniqueId)에서 내 아이디 제외한 나머지 = PK 상대.
+  private handlePkBattle(data: unknown): void {
+    try {
+      const anchorInfo = (data as { anchorInfo?: Record<string, { user?: { displayId?: string; nickName?: string } }> })?.anchorInfo;
+      if (!anchorInfo || typeof anchorInfo !== "object") return;
+      const self = (this.connectedUsername ?? "").toLowerCase();
+      for (const entry of Object.values(anchorInfo)) {
+        const u = entry?.user;
+        const displayId = (u?.displayId ?? "").trim();
+        if (!displayId) continue;
+        if (displayId.toLowerCase() === self) continue; // 자기 자신 제외
+        addPkOpponent(displayId, u?.nickName);
+      }
+    } catch (e) {
+      console.warn("[tiklive] PK 상대 감지 실패:", String(e).slice(0, 100));
+    }
+  }
+
   async connect(username: string, sessionId?: string): Promise<void> {
     if (this.connection) {
       await this.disconnect();
@@ -396,6 +416,7 @@ class TikLiveService {
       }
       conn.on("disconnected", disconnectedHandler);
       conn.on("error", errorHandler);
+      conn.on("linkMicBattle", (data: unknown) => this.handlePkBattle(data)); // PK 상대 자동 감지 (별도 리스너)
     };
 
     attachListeners(this.connection);

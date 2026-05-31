@@ -17,6 +17,7 @@ export interface WatchedRoom {
   uniqueId: string;
   nickname?: string;
   addedAt: number;
+  source?: "manual" | "pk"; // pk = linkMicBattle 자동 감지. 없으면 수동(하위호환).
 }
 
 export interface RoomSnapshot {
@@ -55,10 +56,24 @@ export function addRoom(uniqueId: string, nickname?: string): WatchedRoom[] {
   if (!clean) return loadList();
   const list = loadList();
   if (list.find((r) => r.uniqueId === clean)) return list;
-  const next: WatchedRoom[] = [...list, { uniqueId: clean, nickname, addedAt: Date.now() }];
+  const next: WatchedRoom[] = [...list, { uniqueId: clean, nickname, addedAt: Date.now(), source: "manual" }];
   saveList(next);
   void fetchRoomSnapshot(clean); // 즉시 한 번 페치
   return next;
+}
+
+// PK 배틀(linkMicBattle)에서 감지된 상대 자동 등록. 비파괴: 이미 있으면 source 안 덮고 스냅샷만 갱신.
+export function addPkOpponent(uniqueId: string, nickname?: string): void {
+  const clean = uniqueId.replace(/^@/, "").trim();
+  if (!clean) return;
+  const list = loadList();
+  if (list.find((r) => r.uniqueId === clean)) {
+    void fetchRoomSnapshot(clean); // 이미 관찰 중 — 최신화만
+    return;
+  }
+  saveList([...list, { uniqueId: clean, nickname, addedAt: Date.now(), source: "pk" }]);
+  void fetchRoomSnapshot(clean);
+  console.log("[room-observer] PK 상대 자동 등록:", clean);
 }
 
 export function removeRoom(uniqueId: string): WatchedRoom[] {

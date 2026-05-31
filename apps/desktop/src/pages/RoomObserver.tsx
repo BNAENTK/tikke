@@ -5,6 +5,7 @@ interface WatchedRoom {
   uniqueId: string;
   nickname?: string;
   addedAt: number;
+  source?: "manual" | "pk";
 }
 
 interface RoomSnapshot {
@@ -194,7 +195,12 @@ export function RoomObserver(): React.ReactElement {
                     <div style={{ fontSize: 14, fontWeight: 700, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
                       {s?.nickname ?? r.nickname ?? r.uniqueId}
                     </div>
-                    <div style={{ fontSize: 11, color: "var(--text-muted)" }}>@{r.uniqueId}</div>
+                    <div style={{ fontSize: 11, color: "var(--text-muted)", display: "flex", alignItems: "center", gap: 4 }}>
+                      <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>@{r.uniqueId}</span>
+                      {r.source === "pk" && (
+                        <span style={{ flexShrink: 0, fontSize: 9, fontWeight: 700, color: "#FF0050", background: "rgba(255,0,80,0.12)", border: "1px solid rgba(255,0,80,0.35)", borderRadius: 4, padding: "1px 4px" }}>⚔️ PK</span>
+                      )}
+                    </div>
                   </div>
                 </div>
 

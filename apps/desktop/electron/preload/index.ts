@@ -118,13 +118,13 @@ contextBridge.exposeInMainWorld("tikke", {
     },
   },
   rooms: {
-    list: (): Promise<{ rooms: Array<{ uniqueId: string; nickname?: string; addedAt: number }>; snapshots: Array<{ uniqueId: string; nickname?: string; isLive: boolean; viewerCount: number; title?: string; roomId?: string; avatarUrl?: string; fetchedAt: number }> }> =>
+    list: (): Promise<{ rooms: Array<{ uniqueId: string; nickname?: string; addedAt: number; source?: "manual" | "pk" }>; snapshots: Array<{ uniqueId: string; nickname?: string; isLive: boolean; viewerCount: number; title?: string; roomId?: string; avatarUrl?: string; fetchedAt: number }> }> =>
       ipcRenderer.invoke("tikke:rooms:list"),
-    add: (uniqueId: string, nickname?: string): Promise<{ rooms?: Array<{ uniqueId: string; nickname?: string; addedAt: number }>; error?: string }> =>
+    add: (uniqueId: string, nickname?: string): Promise<{ rooms?: Array<{ uniqueId: string; nickname?: string; addedAt: number; source?: "manual" | "pk" }>; error?: string }> =>
       ipcRenderer.invoke("tikke:rooms:add", uniqueId, nickname),
-    remove: (uniqueId: string): Promise<{ rooms?: Array<{ uniqueId: string; nickname?: string; addedAt: number }>; error?: string }> =>
+    remove: (uniqueId: string): Promise<{ rooms?: Array<{ uniqueId: string; nickname?: string; addedAt: number; source?: "manual" | "pk" }>; error?: string }> =>
       ipcRenderer.invoke("tikke:rooms:remove", uniqueId),
-    refetch: (): Promise<{ rooms: Array<{ uniqueId: string; nickname?: string; addedAt: number }>; snapshots: Array<{ uniqueId: string; nickname?: string; isLive: boolean; viewerCount: number; title?: string; roomId?: string; avatarUrl?: string; fetchedAt: number }> }> =>
+    refetch: (): Promise<{ rooms: Array<{ uniqueId: string; nickname?: string; addedAt: number; source?: "manual" | "pk" }>; snapshots: Array<{ uniqueId: string; nickname?: string; isLive: boolean; viewerCount: number; title?: string; roomId?: string; avatarUrl?: string; fetchedAt: number }> }> =>
       ipcRenderer.invoke("tikke:rooms:refetch"),
   },
   interest: {
