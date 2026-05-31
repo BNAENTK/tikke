@@ -146,7 +146,9 @@ export default {
             let name = "";
             if (token) {
               try {
-                const payload = JSON.parse(atob(token.split(".")[1]));
+                const b64 = token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
+                const jsonStr = new TextDecoder().decode(Uint8Array.from(atob(b64), c => c.charCodeAt(0)));
+                const payload = JSON.parse(jsonStr);
                 email = payload.email ?? "";
                 userId = payload.sub ?? clientIp;
                 name = payload.user_metadata?.full_name ?? payload.user_metadata?.name ?? "";
