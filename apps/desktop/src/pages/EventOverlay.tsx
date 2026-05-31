@@ -237,7 +237,7 @@ const OVERLAYS: OverlayCard[] = [
     testQuery: "?scale=0.5",
     tags: ["게임", "인터랙티브"],
     testActions: [
-      { label: "스핀", color: "#00F2EA", send: { type: "roulette" } },
+      { label: "스핀", color: "#00F2EA", send: { type: "roulette-circular" } },
     ],
   },
   {
@@ -1071,7 +1071,7 @@ export function EventOverlay({ category }: { category?: OverlayCategory } = {}):
           const pushConfigToPreview = (overrideItems?: RouletteItem[]) => {
             const items = overrideItems ?? rItems;
             const msg: Record<string, unknown> = {
-              type: "roulette-config",
+              type: isCircular ? "roulette-circular-config" : "roulette-config",
               items: items.map(it => ({ ...it })),
               spinDuration: Number(config[durKey] ?? defaultDur),
             };

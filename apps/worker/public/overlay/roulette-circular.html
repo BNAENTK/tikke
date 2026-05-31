@@ -538,7 +538,7 @@ function handleEvent(ev) {
     applyStyle(ev);
     return;
   }
-  if (ev.type === 'roulette-config') {
+  if (ev.type === 'roulette-circular-config') {
     if (Array.isArray(ev.items) && ev.items.length) {
       items = normalizeItems(ev.items);
       currentAngle = 0;
@@ -549,7 +549,7 @@ function handleEvent(ev) {
     }
     return;
   }
-  if (ev.type === 'roulette') {
+  if (ev.type === 'roulette-circular') {
     const its = ev.items ? normalizeItems(ev.items) : items;
     if (!its.length) return;
     if (its !== items) {

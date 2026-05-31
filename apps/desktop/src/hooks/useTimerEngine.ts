@@ -29,7 +29,10 @@ function handleRouletteGift(giftId: number): void {
   if (!giftId) return;
   const tikke = (window as unknown as EngineWindow).tikke;
   if (rouletteCfg.drumGift && giftId === rouletteCfg.drumGift) void tikke?.overlay?.send(buildRouletteSpin(rouletteCfg.drumItems, rouletteCfg.drumDur));
-  if (rouletteCfg.circGift && giftId === rouletteCfg.circGift) void tikke?.overlay?.send(buildRouletteSpin(rouletteCfg.circItems, rouletteCfg.circDur));
+  if (rouletteCfg.circGift && giftId === rouletteCfg.circGift) {
+    const spin = buildRouletteSpin(rouletteCfg.circItems, rouletteCfg.circDur);
+    void tikke?.overlay?.send({ ...spin, type: "roulette-circular" } as Parameters<NonNullable<typeof tikke.overlay>["send"]>[0]);
+  }
 }
 
 // 실행 중/변경된 모든 타이머 스냅샷을 각각 broadcast (오버레이는 자기 id만 적용)
