@@ -764,7 +764,8 @@ function handleEvent(ev){
     return;
   }
   if(ev.type==='gift'){
-    const d=Number(ev.diamondCount??0)*Number(ev.repeatCount??1);
+    const src=ev.diamondCount!=null?ev:(ev.payload??ev);
+    const d=Number(src.diamondCount??0)*Number(src.repeatCount??1);
     if(d>0){
       totalDiamond+=d;update();
       // 선물 크기별 즉각 반응
@@ -774,7 +775,6 @@ function handleEvent(ev){
     }
     return;
   }
-  if(ev.payload?.type==='gift'){const g=ev.payload,d=Number(g.diamondCount??0)*Number(g.repeatCount??1);if(d>0){totalDiamond+=d;update();if(d>=500){const dur=doTrick('trick-spin',true);setTimeout(()=>doTrick('trick-float',true),dur+150);}else if(d>=50)doTrick('trick-excited',true);}}
 }
 
 const isLocal=location.hostname==='localhost'||location.hostname==='127.0.0.1';

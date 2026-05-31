@@ -143,7 +143,7 @@ export default {
           ctx.waitUntil((async () => {
             const alreadyAlerted = await env.TIKKE_SETTINGS.get(alertKey);
             if (!alreadyAlerted) {
-              await env.TIKKE_SETTINGS.put(alertKey, "1", { expirationTtl: 3600 });
+              await env.TIKKE_SETTINGS.put(alertKey, "1", { expirationTtl: 1800 });
               const token = request.headers.get("Authorization")?.replace("Bearer ", "");
               let email = "";
               if (token) {

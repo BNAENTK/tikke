@@ -85,6 +85,8 @@ function readField(raw: Record<string, unknown> | undefined, user: Record<string
 
 function detectSubscriber(raw: Record<string, unknown> | undefined, user: Record<string, unknown> | undefined): boolean {
   if (Boolean(readField(raw, user, "isSubscriber"))) return true;
+  const identity = raw?.["userIdentity"] as Record<string, unknown> | undefined;
+  if (Boolean(identity?.["isSubscriberOfAnchor"])) return true;
   if (Number(readField(raw, user, "subscribingMonths") ?? 0) > 0) return true;
   if (Number(readField(raw, user, "subscriberLevel") ?? 0) > 0) return true;
   // badges 배열에 subscriber URL/타입 포함되는지 (라이브러리 v2.x 구조)
@@ -105,13 +107,20 @@ function detectSubscriber(raw: Record<string, unknown> | undefined, user: Record
 
 function detectModerator(raw: Record<string, unknown> | undefined, user: Record<string, unknown> | undefined): boolean {
   if (Boolean(readField(raw, user, "isModerator"))) return true;
-  const badgeSources = [raw?.["userBadges"], raw?.["badges"], (raw?.["userAttributes"] as Record<string, unknown> | undefined)?.["userBadges"]];
+  const identity = raw?.["userIdentity"] as Record<string, unknown> | undefined;
+  if (Boolean(identity?.["isModeratorOfAnchor"])) return true;
+  const ua = raw?.["userAttributes"] as Record<string, unknown> | undefined;
+  const badgeSources = [
+    raw?.["userBadges"], raw?.["badges"],
+    ua?.["userBadges"], ua?.["badges"],
+    user?.["userBadges"], user?.["badges"],
+  ];
   for (const src of badgeSources) {
     if (!Array.isArray(src)) continue;
     for (const b of src as Record<string, unknown>[]) {
       const type = String(b?.["type"] ?? "").toLowerCase();
       const sceneType = Number(b?.["badgeSceneType"] ?? 0);
-      if (type.includes("moderator")) return true;
+      if (type.includes("moderator") || type === "mod") return true;
       if (sceneType === 1) return true;
     }
   }
@@ -138,21 +147,17 @@ function isUserAllowed(event: TikkeEvent, config: TTSConfig): boolean {
   const badgeLevel = Number(readField(raw, user, "teamMemberLevel") ?? readField(raw, user, "badgeLevel") ?? 0);
   const isModerator = detectModerator(raw, user);
   const isSubscriber = detectSubscriber(raw, user);
-  const isFollower = followRole >= 1;
+  const identity = raw?.["userIdentity"] as Record<string, unknown> | undefined;
+  const isFollower = followRole >= 1 || Boolean(identity?.["isFollowerOfAnchor"]);
+  const userSceneTypes = Array.isArray(raw?.["userSceneTypes"]) ? raw["userSceneTypes"] as number[] : [];
+  const isTeamMember = badgeLevel >= config.teamMembersMinLevel || userSceneTypes.includes(10);
 
   if (config.allowModerators && isModerator) return true;
   if (config.allowSubscribers && isSubscriber) return true;
   if (config.allowFollowers && isFollower) return true;
-  if (config.allowTeamMembers && badgeLevel >= config.teamMembersMinLevel) return true;
+  if (config.allowTeamMembers && isTeamMember) return true;
   if (config.allowTopGifters && topGifterRank > 0 && topGifterRank <= config.topGiftersTopN) return true;
 
-  // 디버그: 차단된 사용자 정보 (DevTools 콘솔에서 검토 가능)
-  if ((config as unknown as Record<string, unknown>).debug) {
-    console.log("[tts] blocked user:", uniqueId, {
-      isSubscriber, isModerator, isFollower, followRole, topGifterRank, badgeLevel,
-      rawKeys: raw ? Object.keys(raw) : [],
-    });
-  }
   return false;
 }
 
