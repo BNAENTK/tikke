@@ -2,6 +2,8 @@
 import { net } from "electron";
 import { captureRankRaw } from "./rank-browser";
 
+const WORKER_BASE = "https://api.tikke.kr";
+
 const TIKKE_SB_URL = "https://ihdubmvdpggiecnmhpsu.supabase.co";
 const TIKKE_SB_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImloZHVibXZkcGdnaWVjbm1ocHN1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzcyOTcyNjUsImV4cCI6MjA5Mjg3MzI2NX0._ub-ddK3VMOgDGIfFZxhi4KFwikFWzImvWXNI3J_wcc";
 
@@ -71,6 +73,16 @@ async function upsert(rec: CutoffRecord): Promise<void> {
   });
 }
 
+async function reportRoomToWorker(classType: number, roomId: string, anchorId: string): Promise<void> {
+  try {
+    await net.fetch(`${WORKER_BASE}/league/report-room`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ class_type: classType, room_id: roomId, anchor_id: anchorId }),
+    });
+  } catch { /* 실패해도 무시 */ }
+}
+
 export async function collectLeagueCutoff(sessionId: string, roomId: string, anchorId: string): Promise<void> {
   try {
     const res = await captureRankRaw(sessionId, roomId, anchorId, 16);
@@ -80,6 +92,8 @@ export async function collectLeagueCutoff(sessionId: string, roomId: string, anc
     if (!rec) return;
     await upsert(rec);
     console.log(`[league-cutoff] reported ct=${rec.class_type} p=${rec.percentile} cut=${rec.cutoff_score} tier=${rec.league_tier_id}`);
+    // Worker room pool에 등록 (30분 cron이 이 room으로 전체 클래스 수집)
+    void reportRoomToWorker(rec.class_type, roomId, anchorId);
   } catch (e) {
     console.error("[league-cutoff] collect error:", e);
   }

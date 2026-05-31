@@ -165,6 +165,9 @@ type TikkeWindow = {
     announcement?: {
       get: () => Promise<{ announcement: Announcement | null; error?: string }>;
     };
+    connect?: {
+      ping: (token?: string) => Promise<void>;
+    };
   };
 };
 

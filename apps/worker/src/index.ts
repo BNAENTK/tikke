@@ -12,7 +12,7 @@ import { handleTTS } from "./routes/tts";
 import { handleAnnouncement } from "./routes/announcement";
 import { handleSounds } from "./routes/sounds";
 import { handleVip } from "./routes/vip";
-import { runRankCron, runCutoffCron, fetchClassRankRaw, updateActiveRoom } from "./lib/rank-cron";
+import { runRankCron, runCutoffCron, fetchClassRankRaw, registerRoom, updateActiveRoom } from "./lib/rank-cron";
 import { handleVoices } from "./routes/voices";
 import { sendDiscordAlert } from "./lib/discord";
 import type { Env } from "./lib/auth";
@@ -179,6 +179,16 @@ export default {
       if (path === "/download") return handleDownload();
       if (path === "/league/cutoffs") return handleLeagueCutoffs();
       if (path === "/league/coverage") return handleCutoffCoverage(url);
+      if (path === "/league/report-room" && request.method === "POST") {
+        try {
+          const body = await request.json() as { class_type?: number; room_id?: string; anchor_id?: string };
+          const { class_type, room_id, anchor_id } = body;
+          if (typeof class_type !== "number" || !room_id || !anchor_id)
+            return new Response("bad request", { status: 400, headers: CORS_HEADERS });
+          ctx.waitUntil(registerRoom(env, class_type, room_id, anchor_id));
+          return new Response("ok", { headers: CORS_HEADERS });
+        } catch { return new Response("error", { status: 500, headers: CORS_HEADERS }); }
+      }
       if (path === "/league/cutoff-test") {
         const secret = request.headers.get("Authorization");
         if (!env.ADMIN_SECRET || secret !== `Bearer ${env.ADMIN_SECRET}`) return new Response("403", { status: 403 });

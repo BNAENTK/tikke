@@ -242,6 +242,22 @@ async function upsertCutoff(rec: ReturnType<typeof parseCutoffFromRankView>, sup
   else console.log(`[cutoff-cron] upserted ct=${rec.class_type} p=${rec.percentile} cut=${rec.cutoff_score} tier=${rec.league_tier_id}`);
 }
 
+type RoomEntry = { room_id: string; anchor_id: string };
+type RoomPool = Record<string, RoomEntry[]>; // class_type → rooms
+
+export async function registerRoom(env: Env, classType: number, roomId: string, anchorId: string): Promise<void> {
+  const key = "cutoff:rooms";
+  const pool = (await env.TIKKE_SETTINGS.get(key, "json") as RoomPool | null) ?? {};
+  const ct = String(classType);
+  const rooms = pool[ct] ?? [];
+  if (!rooms.find(r => r.room_id === roomId)) {
+    rooms.unshift({ room_id: roomId, anchor_id: anchorId });
+    if (rooms.length > 5) rooms.pop();
+    pool[ct] = rooms;
+    await env.TIKKE_SETTINGS.put(key, JSON.stringify(pool));
+  }
+}
+
 export async function runCutoffCron(env: Env): Promise<void> {
   const stripBom = (s: string) => s.replace(/^﻿/, "");
   const sessionId = stripBom(env.TIKTOK_SESSION_ID ?? "");
@@ -250,20 +266,39 @@ export async function runCutoffCron(env: Env): Promise<void> {
 
   if (!sessionId) { console.error("[cutoff-cron] TIKTOK_SESSION_ID missing"); return; }
 
+  // room pool + active room 합산
+  const pool = (await env.TIKKE_SETTINGS.get("cutoff:rooms", "json") as RoomPool | null) ?? {};
   const stored = await env.TIKKE_SETTINGS.get("rank:active_room");
   const activeRoom = stored ? (JSON.parse(stored) as { roomId?: string; anchorId?: string }) : null;
-  const roomId = activeRoom?.roomId || env.TIKTOK_ROOM_ID;
-  const anchorId = activeRoom?.anchorId || env.TIKTOK_ANCHOR_ID;
+  const activeRoomId = activeRoom?.roomId || env.TIKTOK_ROOM_ID;
+  const activeAnchorId = activeRoom?.anchorId || env.TIKTOK_ANCHOR_ID;
 
-  if (!roomId || !anchorId) { console.error("[cutoff-cron] room/anchor missing"); return; }
+  // 조회할 room 목록 (class_type당 최대 3개)
+  const toQuery: RoomEntry[] = [];
+  for (const rooms of Object.values(pool)) {
+    for (const r of rooms.slice(0, 3)) toQuery.push(r);
+  }
+  if (activeRoomId && activeAnchorId && !toQuery.find(r => r.room_id === activeRoomId)) {
+    toQuery.push({ room_id: activeRoomId, anchor_id: activeAnchorId });
+  }
+  if (toQuery.length === 0) { console.error("[cutoff-cron] no rooms in pool"); return; }
 
-  console.log(`[cutoff-cron] start — roomId=${roomId} anchorId=${anchorId}`);
-  const rankView = await fetchClassRankRaw(sessionId, roomId, anchorId);
-  if (!rankView) return;
+  console.log(`[cutoff-cron] querying ${toQuery.length} rooms (${Object.keys(pool).length} classes in pool)`);
 
-  const rec = parseCutoffFromRankView(rankView);
-  await upsertCutoff(rec, supabaseUrl, supabaseKey);
-  console.log(`[cutoff-cron] done`);
+  // 병렬 조회 (max 10 동시)
+  const CONCURRENCY = 10;
+  let ok = 0;
+  for (let i = 0; i < toQuery.length; i += CONCURRENCY) {
+    const batch = toQuery.slice(i, i + CONCURRENCY);
+    await Promise.all(batch.map(async ({ room_id, anchor_id }) => {
+      const rankView = await fetchClassRankRaw(sessionId, room_id, anchor_id);
+      if (!rankView) return;
+      const rec = parseCutoffFromRankView(rankView);
+      await upsertCutoff(rec, supabaseUrl, supabaseKey);
+      if (rec) ok++;
+    }));
+  }
+  console.log(`[cutoff-cron] done — ${ok}/${toQuery.length} upserted`);
 }
 
 export async function runRankCron(env: Env): Promise<void> {
