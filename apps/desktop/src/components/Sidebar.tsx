@@ -69,7 +69,7 @@ const NAV_SECTIONS: NavSection[] = [
           { id: "ev-redcarpet", label: "레드카펫 오버레이 🔒", icon: "🎬", locked: true },
         ],
       },
-      { id: "leaguecutoffs", label: "리그 조각컷", icon: "🏆" },
+      { id: "leaguecutoffs", label: "리그 조각컷 🔒", icon: "🏆", locked: true },
       { id: "roomobserver", label: "룸 관찰", icon: "👁️" },
     ],
   },
