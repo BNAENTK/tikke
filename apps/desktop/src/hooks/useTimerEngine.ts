@@ -71,8 +71,12 @@ function handleGift(giftId: number): void {
 }
 
 export function useTimerEngine(): void {
+  const isPip = window.location.hash === "#chat-pip" ||
+    new URLSearchParams(window.location.search).get("chatpip") === "1";
+
   // 선물 이벤트 구독 → 트리거
   useEffect(() => {
+    if (isPip) return;
     const tikke = (window as unknown as EngineWindow).tikke;
     if (!tikke?.events?.onEvent) return;
     return tikke.events.onEvent((ev) => {
@@ -108,6 +112,7 @@ export function useTimerEngine(): void {
 
   // 전역 틱 루프 — 실행 중 타이머 tick + broadcast (페이지 무관)
   useEffect(() => {
+    if (isPip) return;
     const iv = setInterval(() => {
       const st = useTimerStore.getState();
       let running = false;

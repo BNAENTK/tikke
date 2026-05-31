@@ -644,7 +644,7 @@ function SettingsPanel({ settings, update, type, tabKind, gifts, previewGiftId, 
       <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
         <Section title="🏷 타이틀">
           <Row label="텍스트">
-            <input type="text" value={settings.titleText} onChange={(e) => update({ titleText: e.target.value })}
+            <input type="text" defaultValue={settings.titleText} onBlur={(e) => update({ titleText: e.target.value })}
               style={{ flex: 1, background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: 5, padding: "5px 8px", color: "var(--text)", fontSize: 12 }} />
           </Row>
           <Row label="색상"><ColorInput value={settings.titleColor} onChange={(v) => update({ titleColor: v })} /></Row>
@@ -708,7 +708,7 @@ function SettingsPanel({ settings, update, type, tabKind, gifts, previewGiftId, 
             </>
           )}
           <Row label="별칭">
-            <input type="text" value={settings.coinsAlias} onChange={(e) => update({ coinsAlias: e.target.value })}
+            <input type="text" defaultValue={settings.coinsAlias} onBlur={(e) => update({ coinsAlias: e.target.value })}
               placeholder="없음" maxLength={6}
               style={{ width: 80, background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: 5, padding: "5px 8px", color: "var(--text)", fontSize: 12 }} />
           </Row>

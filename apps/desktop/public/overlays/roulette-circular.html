@@ -271,6 +271,8 @@ if (!isNaN(_sc) && _sc !== 1) {
   document.documentElement.style.setProperty('--stage-scale', String(_sc));
 }
 
+const MUTE = new URLSearchParams(location.search).get('mute') === '1';
+
 // ── Audio (mechanical 룰렛 tick + 화려한 fanfare) ──
 let audioCtx = null;
 let noiseBuf = null;
@@ -317,6 +319,7 @@ function playTick(progress) {
 
 // 당첨: sawtooth + filter sweep + 코드 진행 (fanfare)
 function playWin() {
+  if (MUTE) return;
   try {
     const ctx = getAudio();
     const t0 = ctx.currentTime;
@@ -361,6 +364,7 @@ function playWin() {
 }
 
 function scheduleTicks(duration, itemCount) {
+  if (MUTE) return;
   // 휠이 6바퀴 회전 → 각 segment 경계를 화살표가 통과할 때마다 tick.
   const total = Math.min(itemCount * 6, 80);
   for (let i = 0; i < total; i++) {
@@ -440,7 +444,7 @@ function buildWheel(arr) {
   document.getElementById('count').textContent = n + '명';
 }
 
-function spin(arr, selectedIdx, durationMs) {
+function spin(arr, selectedIdx, durationMs, noAudio) {
   const n = arr.length;
   if (!n) return;
   const segAngle = 360 / n;
@@ -464,7 +468,7 @@ function spin(arr, selectedIdx, durationMs) {
   winner.className = 'winner-name idle';
 
   // 효과음
-  scheduleTicks(durationMs, n);
+  if (!noAudio) scheduleTicks(durationMs, n);
 
   clearTimeout(spin._t);
   spin._t = setTimeout(() => {
@@ -472,7 +476,7 @@ function spin(arr, selectedIdx, durationMs) {
     winner.className = 'winner-name flash';
     status.textContent = 'WINNER';
     status.className = 'status done';
-    playWin();
+    if (!noAudio) playWin();
   }, durationMs);
 }
 
@@ -559,7 +563,7 @@ function handleEvent(ev) {
     const idx = Math.min(Math.max(ev.selectedIndex ?? Math.floor(Math.random() * items.length), 0), items.length - 1);
     const dur = Math.min(Math.max(ev.spinDuration || 4500, 2000), 15000);
     showStage();
-    spin(items, idx, dur);
+    spin(items, idx, dur, ev._preview);
     hideStageLater(dur + 7000); // 스핀 끝 + 당첨 연출 후 숨김
   }
 }

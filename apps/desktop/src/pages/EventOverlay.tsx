@@ -908,7 +908,7 @@ export function EventOverlay({ category }: { category?: OverlayCategory } = {}):
     void tikke?.overlay?.send(send);
     const iframe = iframeRefs.current[cardId];
     if (iframe?.contentWindow) {
-      iframe.contentWindow.postMessage(send, "*");
+      iframe.contentWindow.postMessage({ ...(send as object), _preview: true }, "*");
     } else {
       pendingActionRef.current[cardId] = { ...action, send };
     }
@@ -959,8 +959,7 @@ export function EventOverlay({ category }: { category?: OverlayCategory } = {}):
             {/* 텍스트 */}
             <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
               <label style={{ fontSize: 11, color: "var(--text-muted)" }}>자막 텍스트</label>
-              <input type="text" value={String(config.marqueeText ?? "테스트 자막입니다! 🎉")}
-                onChange={(e) => setConfig(prev => ({ ...prev, marqueeText: e.target.value }))}
+              <input type="text" defaultValue={String(config.marqueeText ?? "테스트 자막입니다! 🎉")}
                 onBlur={(e) => void saveSetting("marqueeText", e.target.value)}
                 style={baseInput} placeholder="테스트 자막입니다! 🎉" />
               {savedKey === "marqueeText" && <span style={{ fontSize: 11, color: "#34D399" }}>✓ 저장됨</span>}
@@ -1114,8 +1113,7 @@ export function EventOverlay({ category }: { category?: OverlayCategory } = {}):
               {/* 룰렛 이름 */}
               <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
                 <label style={{ fontSize: 11, color: "var(--text-muted)" }}>룰렛 이름</label>
-                <input type="text" value={String(config[nameKey] ?? "")}
-                  onChange={(e) => setConfig(prev => ({ ...prev, [nameKey]: e.target.value }))}
+                <input type="text" defaultValue={String(config[nameKey] ?? "")}
                   onBlur={(e) => void saveSetting(nameKey, e.target.value)}
                   style={baseInput} placeholder="룰렛 이름" />
               </div>
@@ -1214,9 +1212,11 @@ export function EventOverlay({ category }: { category?: OverlayCategory } = {}):
                           style={{ ...baseInput, width: 52, fontSize: 12 }} />
                         <span style={{ fontSize: 10, color: "var(--text-dim)", whiteSpace: "nowrap" }}>({pct}%)</span>
                       </div>
-                      <input type="text" value={item.trigger ?? ""}
-                        onChange={(e) => updateItem(item.id, "trigger", e.target.value)}
-                        onBlur={() => saveItems(rItems)}
+                      <input type="text" defaultValue={item.trigger ?? ""}
+                        onBlur={(e) => {
+                          const finalItems = rItems.map(it => it.id === item.id ? { ...it, trigger: e.currentTarget.value } : it);
+                          saveItems(finalItems);
+                        }}
                         style={{ ...baseInput, fontSize: 12 }}
                         placeholder="트리거" />
                     </div>
@@ -1431,8 +1431,7 @@ export function EventOverlay({ category }: { category?: OverlayCategory } = {}):
               <div style={{ display: "grid", gridTemplateColumns: "2fr 1fr 1fr", gap: 8 }}>
                 <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
                   <label style={{ fontSize: 10, color: "var(--text-dim)" }}>제목</label>
-                  <input type="text" value={title}
-                    onChange={(e) => setConfig(prev => ({ ...prev, goalBarTitle: e.target.value }))}
+                  <input type="text" defaultValue={title}
                     onBlur={(e) => {
                       void saveSetting("goalBarTitle", e.target.value);
                       const tikke = (window as unknown as TikkeWindow).tikke;

@@ -292,6 +292,7 @@ const _sc=parseFloat(new URLSearchParams(location.search).get('scale')||'1');if(
     })();
     const TEST   = params.get("test") === "true";
     const TITLE  = params.get("title");
+    const MUTE   = params.get("mute") === "1";
     if (TEST) document.body.classList.add("test-mode");
     if (TITLE) document.getElementById("slotTitle").textContent = "🎰 " + decodeURIComponent(TITLE);
 
@@ -305,6 +306,7 @@ const _sc=parseFloat(new URLSearchParams(location.search).get('scale')||'1');if(
 
     // 짧은 틱 소리 (스핀 중 스크롤)
     function soundTick() {
+      if (MUTE) return;
       try {
         const ctx = getAudio();
         const o = ctx.createOscillator();
@@ -320,6 +322,7 @@ const _sc=parseFloat(new URLSearchParams(location.search).get('scale')||'1');if(
 
     // 릴 정지음
     function soundStop() {
+      if (MUTE) return;
       try {
         const ctx = getAudio();
         const o = ctx.createOscillator();
@@ -336,6 +339,7 @@ const _sc=parseFloat(new URLSearchParams(location.search).get('scale')||'1');if(
 
     // 당첨 팡파르
     function soundWin() {
+      if (MUTE) return;
       try {
         const ctx = getAudio();
         const notes = [523, 659, 784, 1047];
@@ -356,6 +360,7 @@ const _sc=parseFloat(new URLSearchParams(location.search).get('scale')||'1');if(
 
     // 꽝 효과음
     function soundLose() {
+      if (MUTE) return;
       try {
         const ctx = getAudio();
         const o = ctx.createOscillator();

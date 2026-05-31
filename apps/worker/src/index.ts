@@ -138,24 +138,30 @@ export default {
       if (path === "/ping") {
         if (env.DISCORD_WEBHOOK && env.TIKKE_SETTINGS) {
           const cfMeta = request.cf as Record<string, unknown> | undefined;
-          const alertKey = `user_connected:${clientIp}`;
           const webhook = env.DISCORD_WEBHOOK;
           ctx.waitUntil((async () => {
+            const token = request.headers.get("Authorization")?.replace("Bearer ", "");
+            let email = "";
+            let userId = clientIp;
+            let name = "";
+            if (token) {
+              try {
+                const payload = JSON.parse(atob(token.split(".")[1]));
+                email = payload.email ?? "";
+                userId = payload.sub ?? clientIp;
+                name = payload.user_metadata?.full_name ?? payload.user_metadata?.name ?? "";
+              } catch {}
+            }
+            // IP-based 키 대신 사용자 UUID 기반으로 dedupe (CGNAT 동일 IP 문제 해결)
+            const alertKey = `user_connected:${userId}`;
             const alreadyAlerted = await env.TIKKE_SETTINGS.get(alertKey);
             if (!alreadyAlerted) {
               await env.TIKKE_SETTINGS.put(alertKey, "1", { expirationTtl: 1800 });
-              const token = request.headers.get("Authorization")?.replace("Bearer ", "");
-              let email = "";
-              if (token) {
-                try {
-                  const payload = JSON.parse(atob(token.split(".")[1]));
-                  email = payload.email ?? "";
-                } catch {}
-              }
               await sendDiscordAlert(webhook, {
                 type: "USER_CONNECTED",
                 email,
-                userId: clientIp,
+                name: name || undefined,
+                userId,
                 ip: clientIp,
                 country: String(cfMeta?.country ?? "?"),
               });

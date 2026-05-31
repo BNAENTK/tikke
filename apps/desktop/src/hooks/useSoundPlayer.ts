@@ -23,6 +23,8 @@ type TikkeWindow = {
 };
 
 export function useSoundPlayer(): void {
+  const isPip = window.location.hash === "#chat-pip" ||
+    new URLSearchParams(window.location.search).get("chatpip") === "1";
   const addActiveSound = useSoundStore((s) => s.addActiveSound);
   const removeActiveSound = useSoundStore((s) => s.removeActiveSound);
   const clearActiveSounds = useSoundStore((s) => s.clearActiveSounds);
@@ -36,6 +38,7 @@ export function useSoundPlayer(): void {
   const cfgRef = useRef({ simultaneous: false, maxQueue: 1000 });
 
   useEffect(() => {
+    if (isPip) return;
     const tikke = (window as unknown as TikkeWindow).tikke;
     if (!tikke?.sound) return;
 

@@ -331,6 +331,9 @@ function prefetchSynth(text: string, cfg: TTSConfig): void {
 // ── Hook ──────────────────────────────────────────────────────────────────────
 
 export function useTTSEngine(): void {
+  const isPip = window.location.hash === "#chat-pip" ||
+    new URLSearchParams(window.location.search).get("chatpip") === "1";
+
   // 일반 큐 처리용
   const isSpeakingRef = useRef(false);
   const utteranceRef = useRef<SpeechSynthesisUtterance | null>(null);
@@ -537,6 +540,7 @@ export function useTTSEngine(): void {
 
   // Subscribe to TikTok events
   useEffect(() => {
+    if (isPip) return;
     const tikke = (window as unknown as TikkeWindow).tikke;
     if (!tikke?.events?.onEvent) return;
 
@@ -653,6 +657,7 @@ export function useTTSEngine(): void {
 
   // Receive TTS speak requests from main process (e.g. command engine)
   useEffect(() => {
+    if (isPip) return;
     const tikke = (window as unknown as TikkeWindow).tikke;
     if (!tikke?.tts?.onSpeak) return;
     return tikke.tts.onSpeak(({ text }) => {

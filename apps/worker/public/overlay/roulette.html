@@ -421,6 +421,7 @@ if (_sc !== 1) document.documentElement.style.zoom = String(_sc);
 const ITEM_H = () => document.getElementById('drumWrap').offsetHeight / 3;
 const ROUNDS = 7;
 const WORKER = 'wss://api.tikke.kr';
+const MUTE = new URLSearchParams(location.search).get('mute') === '1';
 
 let items = [
   {id:'r1',name:'당첨 1',bgColor:'',textColor:'',weight:10},
@@ -451,6 +452,7 @@ function playTick(freq, vol) {
   } catch {}
 }
 function playWin() {
+  if (MUTE) return;
   try {
     const ctx = getAudio();
     const notes = [523, 659, 784, 988, 1047];
@@ -469,6 +471,7 @@ function playWin() {
   } catch {}
 }
 function scheduleTicks(duration, itemCount) {
+  if (MUTE) return;
   const total = ROUNDS * itemCount;
   const ticks = Math.min(total, 55);
   for (let i = 0; i < ticks; i++) {
@@ -554,7 +557,7 @@ function pulseArrows() {
   setTimeout(() => { l.classList.remove('pulse'); r.classList.remove('pulse'); }, 400);
 }
 
-function spin(its, selectedIndex, duration) {
+function spin(its, selectedIndex, duration, noAudio) {
   if (isSpinning) return;
   isSpinning = true;
   const h = ITEM_H();
@@ -573,7 +576,7 @@ function spin(its, selectedIndex, duration) {
   track.style.transform = 'translateY(0)';
   track.offsetHeight;
 
-  scheduleTicks(duration, its.length);
+  if (!noAudio) scheduleTicks(duration, its.length);
 
   const finalIdx = ROUNDS * its.length + selectedIndex;
   const finalY = -(finalIdx * h) + h;
@@ -590,7 +593,7 @@ function spin(its, selectedIndex, duration) {
       slot.classList.add('winning');
       flashScreen();
       pulseArrows();
-      playWin();
+      if (!noAudio) playWin();
       showWinner(itemText(its[selectedIndex]));
     }, 60);
   }, duration + 80);
@@ -650,7 +653,7 @@ function handleEvent(ev) {
     const dur = Math.min(Math.max(ev.spinDuration || 4200, 2000), 15000);
     items = its;
     showStage();
-    spin(items, Math.min(idx, items.length - 1), dur);
+    spin(items, Math.min(idx, items.length - 1), dur, ev._preview);
     hideStageLater(dur + 7000);
   }
 }
