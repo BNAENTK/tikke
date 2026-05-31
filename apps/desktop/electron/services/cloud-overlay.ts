@@ -20,6 +20,9 @@ class CloudOverlayService {
   private healthHandlers: Array<(h: { status: HealthStatus; lastSuccessAt: number; lastFailureAt: number; consecutiveFailures: number }) => void> = [];
   private batchQueue: unknown[] = [];
   private batchTimer: ReturnType<typeof setTimeout> | null = null;
+  // timer_sync는 1초에 최신 1개만 — 200ms 틱이 분당 300건 만드는 것 방지
+  private timerSyncThrottle: ReturnType<typeof setTimeout> | null = null;
+  private timerSyncPending: unknown[] = [];
 
   /** Call after DB is initialized to restore persisted room key. */
   init(): void {
@@ -115,7 +118,20 @@ class CloudOverlayService {
   }
 
   // 100ms 디바운스 배치 — 짧은 시간 내 이벤트 묶어서 1회 전송
+  // timer_sync는 별도 1초 스로틀 (200ms 틱 → 분당 300건 방지)
   private _enqueue(item: unknown): void {
+    const type = (item as { type?: string })?.type;
+    if (type === "timer_sync") {
+      this.timerSyncPending.push(item);
+      if (!this.timerSyncThrottle) {
+        this.timerSyncThrottle = setTimeout(() => {
+          this.timerSyncThrottle = null;
+          const batch = this.timerSyncPending.splice(0);
+          if (batch.length > 0) void this._post(batch);
+        }, 1000);
+      }
+      return;
+    }
     this.batchQueue.push(item);
     if (!this.batchTimer) {
       this.batchTimer = setTimeout(() => {
