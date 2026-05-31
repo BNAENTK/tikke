@@ -13,7 +13,7 @@
 - 브라우저에서 `new Audio(googleTTSUrl).play()` 사용
 - `<audio>` 엘리먼트는 CORS preflight 없이 크로스오리진 리소스 로드 가능
 - Google Speech API v2: `https://www.google.com/speech-api/v2/synthesize?key=...`
-- 공개 API key: `AIzaSyBOti4mM-6x9WDnZIjIeyEU21OpBXqWBgw` (TikFinity와 동일)
+- 공개 API key: `.env`의 `GOOGLE_TTS_API_KEY`로 주입 (TikFinity와 동일 계열 공개 키). 키 값은 소스·문서에 기록하지 않음.
 
 ### TikFinity와의 비교
 - TikFinity: Electron 렌더러가 `https://tikfinity.zerody.one` origin → Google 직접 신뢰

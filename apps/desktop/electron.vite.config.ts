@@ -43,6 +43,7 @@ export default defineConfig(({ mode }) => {
     "process.env.TIKKE_WS_PORT": JSON.stringify(env.TIKKE_WS_PORT ?? "18182"),
     "process.env.CLOUDFLARE_API_BASE_URL": JSON.stringify(env.CLOUDFLARE_API_BASE_URL ?? ""),
     "process.env.TIKKE_ADMIN_SECRET": JSON.stringify(env.TIKKE_ADMIN_SECRET ?? ""),
+    "process.env.GOOGLE_TTS_API_KEY": JSON.stringify(env.GOOGLE_TTS_API_KEY ?? ""),
   };
 
   return {
