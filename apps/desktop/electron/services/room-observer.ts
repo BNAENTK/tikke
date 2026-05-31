@@ -1,9 +1,17 @@
-// 다중 룸 관찰 (P2) — TikTok 웹 라이브 폴링. PK 상대 사전 정찰용.
-import { net } from "electron";
+// 다중 룸 관찰 (P2) — TikTok 라이브 여부 폴링. PK 상대 사전 정찰용.
+import * as TikTokLiveLib from "tiktok-live-connector";
 import { getSetting, setSetting } from "./settings";
 
-const USER_AGENT =
-  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/136.0.0.0 Safari/537.36";
+// live-monitor.ts와 동일 패턴: 패키지 버전 혼재(root v1 / app v2)로 TS가 TikTokLiveConnection export를 못 봄.
+// 런타임엔 실재 → 네임스페이스 import + cast. fetchIsLive/fetchRoomInfo는 v2 클래스 메서드.
+interface RoomProbeConn {
+  fetchIsLive(): Promise<boolean>;
+  // api-live 소스: uniqueId 기반 리치 데이터(user/liveRoom/stats). webcast room/info는 params 에러(10011) 나서 안 씀.
+  webClient: { fetchRoomInfoFromApiLive(params: { uniqueId: string }): Promise<unknown> };
+}
+const TikTokLiveConnection = (TikTokLiveLib as unknown as {
+  TikTokLiveConnection: new (uniqueId: string, options?: Record<string, unknown>) => RoomProbeConn;
+}).TikTokLiveConnection;
 
 export interface WatchedRoom {
   uniqueId: string;
@@ -65,69 +73,47 @@ export function getSnapshots(): RoomSnapshot[] {
 }
 
 export async function fetchRoomSnapshot(uniqueId: string): Promise<RoomSnapshot | null> {
+  const offline: RoomSnapshot = { uniqueId, isLive: false, viewerCount: 0, fetchedAt: Date.now() };
   try {
-    // TikTok 웹 라이브 페이지 메타 (서버 사이드 렌더링 페이지에 JSON 임베드)
-    const url = `https://www.tiktok.com/@${encodeURIComponent(uniqueId)}/live`;
-    const res = await net.fetch(url, {
-      method: "GET",
-      headers: {
-        "User-Agent": USER_AGENT,
-        Accept: "text/html,application/xhtml+xml",
-        "Accept-Language": "ko-KR,ko;q=0.9",
-      },
-    });
-    if (!res.ok) {
-      const snap: RoomSnapshot = {
-        uniqueId,
-        isLive: false,
-        viewerCount: 0,
-        fetchedAt: Date.now(),
-      };
-      snapshots.set(uniqueId, snap);
-      return snap;
-    }
-    const html = await res.text();
-    // SIGI_STATE 또는 __UNIVERSAL_DATA_FOR_REHYDRATION__ JSON 추출
-    let json: Record<string, unknown> | null = null;
-    const m1 = html.match(/<script id="__UNIVERSAL_DATA_FOR_REHYDRATION__"[^>]*>([\s\S]*?)<\/script>/);
-    const m2 = html.match(/<script id="SIGI_STATE"[^>]*>([\s\S]*?)<\/script>/);
-    try { if (m1) json = JSON.parse(m1[1]); } catch {}
-    if (!json) { try { if (m2) json = JSON.parse(m2[1]); } catch {} }
+    // sessionId 설정 시 ttTargetIdc 필수 (라이브러리 요구). 저장된 idc 사용, 기본 alisg. live-monitor와 동일.
+    const sessionId = String(getSetting("tiktokSessionId") ?? "");
+    const ttTargetIdc = String(getSetting("tiktokTargetIdc") ?? "") || "alisg";
+    const conn = new TikTokLiveConnection(uniqueId, sessionId ? { sessionId, ttTargetIdc } : {});
 
-    // 시청자 수 파싱 — 다양한 위치 시도
+    // 라이브 여부는 fetchIsLive()만으로 판정. HTML→api-live→Euler 다중 소스 폴백(=TikFinity 방식, live-monitor 검증된 경로).
+    // 통계 파싱 실패가 isLive를 절대 뒤집지 못하게 분리 — 기존 "&& viewerCount>0" 오프라인 오판 버그 방지.
+    const live = await conn.fetchIsLive();
+    if (!live) {
+      snapshots.set(uniqueId, offline);
+      return offline;
+    }
+
+    // 라이브 확정 → 시청자/제목/닉네임/아바타 보강 (실패해도 LIVE 유지).
     let viewerCount = 0;
-    let isLive = false;
     let title: string | undefined;
     let roomId: string | undefined;
     let nickname: string | undefined;
     let avatarUrl: string | undefined;
-
-    if (json) {
-      const flat = JSON.stringify(json);
-      const vcMatch = flat.match(/"user_count":(\d+)/);
-      if (vcMatch) viewerCount = Number(vcMatch[1]);
-      const liveMatch = flat.match(/"status":2|"liveStatus":1|"live_room_status":1/);
-      isLive = !!liveMatch && viewerCount > 0;
-      const titleMatch = flat.match(/"title":"([^"]+)"/);
-      if (titleMatch) title = titleMatch[1];
-      const ridMatch = flat.match(/"room_id":"(\d+)"|"roomId":"(\d+)"/);
-      if (ridMatch) roomId = ridMatch[1] ?? ridMatch[2];
-      const nickMatch = flat.match(/"nickname":"([^"]+)"/);
-      if (nickMatch) nickname = nickMatch[1];
-      const avatarMatch = flat.match(/"avatar(?:_larger|Larger)?":\{"url_list":\["([^"]+)"/);
-      if (avatarMatch) avatarUrl = avatarMatch[1];
-    }
-
-    // HTML fallback
-    if (viewerCount === 0) {
-      const fallback = html.match(/(\d[\d,]*)\s*(viewers|시청자|명)/i);
-      if (fallback) viewerCount = Number(fallback[1].replace(/,/g, ""));
+    try {
+      const info = await conn.webClient.fetchRoomInfoFromApiLive({ uniqueId });
+      const data = ((info as Record<string, unknown>)?.data ?? {}) as Record<string, unknown>;
+      const user = (data.user ?? {}) as Record<string, unknown>;
+      const liveRoom = (data.liveRoom ?? {}) as Record<string, unknown>;
+      const liveRoomStats = (liveRoom.liveRoomStats ?? {}) as Record<string, unknown>;
+      viewerCount = Number(liveRoomStats.userCount ?? 0) || 0;
+      if (typeof liveRoom.title === "string") title = liveRoom.title;
+      if (user.roomId != null) roomId = String(user.roomId);
+      if (typeof user.nickname === "string") nickname = user.nickname;
+      if (typeof user.avatarThumb === "string") avatarUrl = user.avatarThumb;
+      else if (typeof user.avatarLarger === "string") avatarUrl = user.avatarLarger;
+    } catch (e) {
+      console.warn("[room-observer] roomInfo 보강 실패 (LIVE 유지):", uniqueId, String(e).slice(0, 80));
     }
 
     const snap: RoomSnapshot = {
       uniqueId,
       nickname,
-      isLive,
+      isLive: true,
       viewerCount,
       title,
       roomId,
@@ -137,8 +123,10 @@ export async function fetchRoomSnapshot(uniqueId: string): Promise<RoomSnapshot 
     snapshots.set(uniqueId, snap);
     return snap;
   } catch (err) {
-    console.warn("[room-observer] fetch error:", uniqueId, err);
-    return null;
+    // 진짜 에러/네트워크 실패 — 기존 스냅샷 있으면 깜빡임 방지로 유지, 없으면 오프라인 표시.
+    console.warn("[room-observer] fetch error:", uniqueId, String(err).slice(0, 120));
+    if (!snapshots.has(uniqueId)) snapshots.set(uniqueId, offline);
+    return snapshots.get(uniqueId) ?? null;
   }
 }
 
