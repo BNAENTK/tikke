@@ -369,7 +369,7 @@ export function OverlaySettings(): React.ReactElement {
   const [roomKeyInput, setRoomKeyInput] = useState("");
   const [roomKeySaved, setRoomKeySaved] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [tab, setTab] = useState<"server" | "rules" | "cloud">("cloud");
+  const [tab, setTab] = useState<"rules" | "cloud">("cloud");
 
   const load = useCallback(async () => {
     const tikke = (window as unknown as TikkeWindow & { tikke?: { cloudOverlay?: { getUrls: () => Promise<Record<string, string>>; getRoomKey: () => Promise<string>; setRoomKey: (k: string) => Promise<void> } } }).tikke;
@@ -454,9 +454,9 @@ export function OverlaySettings(): React.ReactElement {
 
       {/* Tabs */}
       <div style={{ display: "flex", borderBottom: "1px solid var(--border)" }}>
-        {(["cloud", "server", "rules"] as const).map((t) => (
+        {(["cloud", "rules"] as const).map((t) => (
           <button key={t} onClick={() => setTab(t)} style={{ padding: "7px 18px", background: tab === t ? "rgba(0,242,234,0.1)" : "transparent", border: "none", borderBottom: `2px solid ${tab === t ? "var(--primary)" : "transparent"}`, color: tab === t ? "var(--primary)" : "var(--text-muted)", cursor: "pointer", fontSize: 13, fontWeight: tab === t ? 700 : 400 }}>
-            {t === "cloud" ? "☁ 클라우드 (HTTPS)" : t === "server" ? "로컬 서버" : "오버레이 규칙"}
+            {t === "cloud" ? "☁ 클라우드 (HTTPS)" : "오버레이 규칙"}
           </button>
         ))}
       </div>
@@ -511,54 +511,6 @@ export function OverlaySettings(): React.ReactElement {
         </div>
       )}
 
-      {tab === "server" && <>
-
-      {/* Server Status */}
-      {sectionTitle("서버 상태")}
-      <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
-        {[
-          { label: "HTTP 서버", value: status ? (status.running ? "실행 중" : "중지됨") : "...", color: status?.running ? "#34D399" : "var(--secondary)" },
-          { label: "포트", value: status ? String(status.httpPort) : "...", color: "var(--primary)" },
-          { label: "WS 포트", value: status ? String(status.wsPort) : "...", color: "var(--primary)" },
-          { label: "연결된 클라이언트", value: status ? String(status.clientCount) : "...", color: status?.clientCount ? "#34D399" : "var(--text-muted)" },
-        ].map((item) => (
-          <div key={item.label} style={{ flex: 1, minWidth: 100, padding: "12px 16px", background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: 8 }}>
-            <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>{item.label}</div>
-            <div style={{ fontSize: 18, fontWeight: 700, color: item.color }}>{item.value}</div>
-          </div>
-        ))}
-      </div>
-
-      {/* 설정 안내 */}
-      <div style={{ padding: "12px 16px", background: "rgba(0,242,234,0.04)", border: "1px solid rgba(0,242,234,0.15)", borderRadius: 8, fontSize: 12, color: "var(--text-muted)", lineHeight: 1.8 }}>
-        <div style={{ fontWeight: 700, color: "var(--primary)", marginBottom: 4 }}>로컬 오버레이 설정 방법 (같은 PC 권장)</div>
-        <div>• <strong style={{ color: "var(--text)" }}>TikTok LIVE Studio</strong> → 레이어 추가 → 링크 소스 → 아래 URL 입력</div>
-        <div>• 너비: 1920, 높이: 1080 · 투명 배경 활성화</div>
-        <div>• URL 오른쪽 초록 점 = WebSocket 연결됨 확인용</div>
-      </div>
-
-      {/* URLs */}
-      {sectionTitle("오버레이 URL")}
-      <div style={{ display: "flex", flexDirection: "column", gap: 5 }}>
-        {Object.entries(urls)
-          .filter(([key]) => !["translation", "chat"].includes(key))
-          .map(([key, url]) => (
-            <UrlRow key={key} label={LOCAL_LABELS[key] ?? key} url={url} />
-          ))}
-        {Object.keys(urls).length === 0 && (
-          <div style={{ fontSize: 12, color: "var(--text-muted)", padding: "8px 0" }}>서버 시작 대기 중...</div>
-        )}
-      </div>
-      <div style={{ padding: "10px 14px", background: "rgba(255,100,50,0.06)", border: "1px solid rgba(255,100,50,0.2)", borderRadius: 8, fontSize: 12, color: "var(--text-muted)", lineHeight: 1.7, marginTop: 4 }}>
-        <b style={{ color: "#FB923C" }}>⚠ TikTok LIVE Studio</b>는 로컬 IP 접속을 차단하는 경우가 있습니다.<br />
-        동작하지 않으면 <b style={{ color: "var(--primary)" }}>☁ 클라우드 탭</b>의 HTTPS URL을 사용하세요.
-      </div>
-
-      <div style={{ fontSize: 11, color: "var(--text-muted)", padding: "8px 12px", background: "var(--surface-2)", borderRadius: 6, lineHeight: 1.6, marginTop: 4 }}>
-        💡 이벤트 오버레이 탭에서 테스트 전송·카드별 설정(⚙)을 이용하세요.
-      </div>
-
-      </>}
     </div>
   );
 }

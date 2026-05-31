@@ -1089,7 +1089,6 @@ export function EventOverlay({ category }: { category?: OverlayCategory } = {}):
           const updateItem = (id: string, field: keyof RouletteItem, value: unknown) =>
             saveItems(rItems.map(it => it.id === id ? { ...it, [field]: value } : it));
 
-          const rouletteCloudUrl = cloudUrl(card);
 
           const rowGrid: React.CSSProperties = {
             display: "grid",
@@ -1110,27 +1109,13 @@ export function EventOverlay({ category }: { category?: OverlayCategory } = {}):
 
           return (
             <>
-              {/* 이름 + URL 복사 */}
-              <div style={{ display: "flex", gap: 8 }}>
-                <div style={{ flex: 1, display: "flex", flexDirection: "column", gap: 4 }}>
-                  <label style={{ fontSize: 11, color: "var(--text-muted)" }}>룰렛 이름</label>
-                  <input type="text" value={String(config[nameKey] ?? "")}
-                    onChange={(e) => setConfig(prev => ({ ...prev, [nameKey]: e.target.value }))}
-                    onBlur={(e) => void saveSetting(nameKey, e.target.value)}
-                    style={baseInput} placeholder="룰렛 이름" />
-                </div>
-                <div style={{ flex: 2, display: "flex", flexDirection: "column", gap: 4 }}>
-                  <label style={{ fontSize: 11, color: "var(--text-muted)" }}>URL 복사</label>
-                  <button
-                    onClick={() => {
-                      const tikke = (window as unknown as TikkeWindow).tikke;
-                      void tikke?.clipboard?.write(rouletteCloudUrl).then(() => { setSavedKey("rouletteUrl"); setTimeout(() => setSavedKey(null), 1500); });
-                    }}
-                    style={{ ...urlInput as React.CSSProperties, cursor: "pointer", display: "flex", gap: 6, alignItems: "center", border: "1px solid var(--border)", borderRadius: 5, padding: "4px 10px" }}>
-                    🔗 {rouletteCloudUrl.replace(`http://localhost:${httpPort}`, "")}
-                    {savedKey === "rouletteUrl" && <span style={{ color: "#34D399", marginLeft: 4 }}>✓</span>}
-                  </button>
-                </div>
+              {/* 룰렛 이름 */}
+              <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+                <label style={{ fontSize: 11, color: "var(--text-muted)" }}>룰렛 이름</label>
+                <input type="text" value={String(config[nameKey] ?? "")}
+                  onChange={(e) => setConfig(prev => ({ ...prev, [nameKey]: e.target.value }))}
+                  onBlur={(e) => void saveSetting(nameKey, e.target.value)}
+                  style={baseInput} placeholder="룰렛 이름" />
               </div>
 
               {/* 선물 트리거 — 이 선물 오면 룰렛이 나타나 스핀 */}
