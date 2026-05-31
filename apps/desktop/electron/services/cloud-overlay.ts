@@ -18,6 +18,8 @@ class CloudOverlayService {
   private lastSuccessAt = 0;
   private lastFailureAt = 0;
   private healthHandlers: Array<(h: { status: HealthStatus; lastSuccessAt: number; lastFailureAt: number; consecutiveFailures: number }) => void> = [];
+  private batchQueue: unknown[] = [];
+  private batchTimer: ReturnType<typeof setTimeout> | null = null;
 
   /** Call after DB is initialized to restore persisted room key. */
   init(): void {
@@ -105,11 +107,23 @@ class CloudOverlayService {
   }
 
   async broadcast(event: TikkeEvent): Promise<void> {
-    await this._post([event]);
+    this._enqueue(event);
   }
 
   async broadcastMessage(msg: OverlayMessage): Promise<void> {
-    await this._post([msg]);
+    this._enqueue(msg);
+  }
+
+  // 100ms 디바운스 배치 — 짧은 시간 내 이벤트 묶어서 1회 전송
+  private _enqueue(item: unknown): void {
+    this.batchQueue.push(item);
+    if (!this.batchTimer) {
+      this.batchTimer = setTimeout(() => {
+        this.batchTimer = null;
+        const batch = this.batchQueue.splice(0);
+        if (batch.length > 0) void this._post(batch);
+      }, 100);
+    }
   }
 
   private async _post(events: unknown[]): Promise<void> {
