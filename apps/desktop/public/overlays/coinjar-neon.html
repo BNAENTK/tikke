@@ -139,6 +139,7 @@ function processQueue(){if(!giftQueue.length){processing=false;return}processing
 function handleEvent(ev){if(!ev||!ev.type)return;if(ev.type==='reset'){resetJar();return}if(ev.type==='coinjar_neon_color'&&ev.color){applyNeonColor(ev.color);return}const d=ev.payload||ev;if((ev.type==='gift'||d.type==='gift')&&d.isStreakEnd!==false)enqueueGift(d)}
 // 로컬 WS — dev/로컬 환경 실시간 수신
 function connectLocal(){
+  if(room)return;
   const lws=new WebSocket('ws://localhost:18182');
   lws.onmessage=e=>{try{const d=JSON.parse(e.data);(d.type==='events'?d.events:[d]).forEach(handleEvent)}catch{}};
   lws.onclose=()=>setTimeout(connectLocal,2000);

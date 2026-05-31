@@ -238,13 +238,17 @@ function TimerCard({ timer, url, onUpdate, onRemove, onStart, onStop, onReset, o
 
       {/* 선물 트리거 */}
       <div style={{ paddingTop: 10, borderTop: "1px solid var(--border)", marginBottom: 12, display: "flex", flexDirection: "column", gap: 6 }}>
-        <span style={{ fontSize: 11, fontWeight: 700, color: "var(--text-muted)" }}>🎁 선물 트리거 (선물 오면 발동)</span>
-        <GiftPicker label="시작" value={tr.start} onChange={(g) => onUpdate({ triggers: { ...tr, start: g } })} />
+        <span style={{ fontSize: 11, fontWeight: 700, color: "var(--text-muted)" }}>🎁 선물 트리거 (선물 오면 자동 시작+시간 추가)</span>
         {isCd && (
           <>
             <GiftPicker label="+1분" value={tr.add60000} onChange={(g) => onUpdate({ triggers: { ...tr, add60000: g } })} />
             <GiftPicker label="+3분" value={tr.add180000} onChange={(g) => onUpdate({ triggers: { ...tr, add180000: g } })} />
             <GiftPicker label="+5분" value={tr.add300000} onChange={(g) => onUpdate({ triggers: { ...tr, add300000: g } })} />
+            <label style={{ display: "flex", alignItems: "center", gap: 7, cursor: "pointer", marginTop: 2 }}>
+              <input type="checkbox" checked={!!timer.hideWhenIdle} onChange={(e) => onUpdate({ hideWhenIdle: e.target.checked })}
+                style={{ accentColor: "var(--primary)", width: 14, height: 14 }} />
+              <span style={{ fontSize: 11, color: "var(--text-muted)" }}>미실행 시 오버레이 자동 숨김 (선물 트리거로 시작 시 나타남)</span>
+            </label>
           </>
         )}
       </div>

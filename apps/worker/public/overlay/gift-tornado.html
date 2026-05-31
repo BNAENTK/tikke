@@ -67,7 +67,8 @@ function spawn(giftUrl, dia, repeat) {
 
 function handleEvent(ev) {
   if (ev.type === 'gift') {
-    spawn(ev.giftPictureUrl||'', ev.diamondCount||1, ev.repeatCount||1);
+    const src=ev.giftPictureUrl!=null?ev:(ev.payload??ev);
+    spawn(src.giftPictureUrl||'', src.diamondCount||1, src.repeatCount||1);
   } else if (ev.type === 'tornado' && ev.payload) {
     spawn(ev.payload.giftImageUrl||'', ev.payload.diamonds||1, ev.payload.repeat||1);
   }

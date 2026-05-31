@@ -465,6 +465,7 @@
       }
 
       function connectLocal() {
+        if (ROOM) return;
         try {
           const ws = new WebSocket("ws://localhost:18182");
           ws.onmessage = (e) => { try { const d = JSON.parse(e.data); if (d.type === "events" && Array.isArray(d.events)) d.events.forEach(handleEvent); else handleEvent(d); } catch {} };

@@ -80,8 +80,8 @@ function handleEvent(ev){
   } else if (ev.type === 'light_stick') {
     trigger();
   } else if (ev.type === 'gift') {
-    // gift도 트리거 (좋아요 적은 상황 보완)
-    const dia = (ev.diamondCount||1)*(ev.repeatCount||1);
+    const src=ev.diamondCount!=null?ev:(ev.payload??ev);
+    const dia = (src.diamondCount||1)*(src.repeatCount||1);
     const count = Math.min(12, Math.max(2, Math.floor(dia/5)));
     for (let i=0;i<count;i++) setTimeout(trigger, i*80);
   }

@@ -707,6 +707,7 @@
     }
 
     function connectLocal() {
+      if (CONFIG.room) return;
       const ws = new WebSocket('ws://localhost:18182');
       ws.onmessage = e => {
         try {

@@ -6,8 +6,7 @@ export type TimerMode = "countdown" | "countup";
 // 선물 트리거 — 특정 선물이 오면 해당 액션 발동
 export interface GiftRef { giftId: number; giftName: string; }
 export interface TimerTriggers {
-  start?: GiftRef;      // 이 선물 오면 타이머 시작
-  add60000?: GiftRef;   // +1분
+  add60000?: GiftRef;   // +1분 (타이머 미실행 시 자동 시작 포함)
   add180000?: GiftRef;  // +3분
   add300000?: GiftRef;  // +5분
 }
@@ -29,6 +28,7 @@ export interface Timer {
   showMs: boolean;
   align: "left" | "center" | "right";
   triggers: TimerTriggers; // 선물 트리거
+  hideWhenIdle: boolean;   // 미실행 시 오버레이 자동 숨김
   createdAt: number;
 }
 
@@ -49,6 +49,7 @@ export const DEFAULT_TIMER: Omit<Timer, "id" | "name" | "createdAt"> = {
   showMs: false,
   align: "center",
   triggers: {},
+  hideWhenIdle: false,
 };
 
 interface TimerStore {

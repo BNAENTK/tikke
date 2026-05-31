@@ -66,7 +66,8 @@ function handleEvent(ev){
     ], { duration, easing:'linear' }).onfinish = () => img.remove();
   } else if (ev.type === 'gift') {
     // 선물 강도에 따라 fallback 이모지 비
-    const dia = (ev.diamondCount||0)*(ev.repeatCount||1);
+    const src=ev.diamondCount!=null?ev:(ev.payload??ev);
+    const dia = (src.diamondCount||0)*(src.repeatCount||1);
     if (dia > 0) {
       const count = Math.min(20, Math.max(3, Math.floor(dia/5)));
       for (let i=0;i<count;i++) setTimeout(()=>drop(fallback[i%fallback.length]), i*80);

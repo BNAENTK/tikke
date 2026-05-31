@@ -133,13 +133,14 @@ function handleEvent(ev){
   if (ev.type === 'bsStyle' && ev.state) { Object.assign(state, ev.state); applyGroup(); return; }
   if (ev.type === 'big_spender' && ev.payload) { show(ev.payload); return; }
   if (ev.type === 'gift') {
-    const dia = (ev.diamondCount||0) * (ev.repeatCount||1);
+    const src=ev.diamondCount!=null?ev:(ev.payload??ev);
+    const dia = (src.diamondCount||0) * (src.repeatCount||1);
     if (dia >= THRESHOLD) {
       show({
-        nickname: ev.user?.nickname || ev.user?.uniqueId,
-        giftName: ev.giftName,
+        nickname: src.user?.nickname || src.user?.uniqueId,
+        giftName: src.giftName,
         diamonds: dia,
-        giftImageUrl: SHOW_GIFT ? ev.giftPictureUrl : '',
+        giftImageUrl: SHOW_GIFT ? src.giftPictureUrl : '',
       });
     }
   }

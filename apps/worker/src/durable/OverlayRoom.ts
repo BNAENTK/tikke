@@ -5,6 +5,8 @@ export class OverlayRoom implements DurableObject {
 
   // 마지막 sync 상태 — 새 연결자에게 재전송
   private lastSyncStates: Record<string, unknown> = {};
+  // top-donor/top-gift 재전송 TTL용 타임스탬프 (세션 간 오염 방지)
+  private lastSyncTimestamps: Record<string, number> = {};
 
   constructor(state: DurableObjectState) {
     this.state = state;
@@ -12,6 +14,7 @@ export class OverlayRoom implements DurableObject {
       this.config = (await this.state.storage.get<Record<string, unknown>>("config")) ?? {};
       this.createdBy = (await this.state.storage.get<string>("createdBy")) ?? null;
       this.lastSyncStates = (await this.state.storage.get<Record<string, unknown>>("lastSyncStates")) ?? {};
+      this.lastSyncTimestamps = (await this.state.storage.get<Record<string, number>>("lastSyncTimestamps")) ?? {};
     });
   }
 
@@ -24,12 +27,24 @@ export class OverlayRoom implements DurableObject {
       const [client, server] = Object.values(pair) as [WebSocket, WebSocket];
       this.state.acceptWebSocket(server);
 
-      // 저장된 sync 상태 재전송 (menu_board_sync, timer_sync 등)
-      const syncEvents = Object.values(this.lastSyncStates);
+      // 저장된 sync 상태 재전송
+      // SYNC_ALWAYS: UI 설정값 (menu_board_sync, timer_sync 등) — TTL 없이 항상 재전송
+      // TOP_DONOR 계열: 12시간 TTL — 이전 세션 데이터가 다음 라이브에 나타나는 오염 방지
+      const SYNC_ALWAYS = new Set(["menu_board_sync", "timer_sync", "translation_config"]);
+      const TTL_MS = 12 * 60 * 60 * 1000;
+      const now = Date.now();
+      const syncEvents: unknown[] = [];
+      for (const [type, ev] of Object.entries(this.lastSyncStates)) {
+        if (SYNC_ALWAYS.has(type)) {
+          syncEvents.push(ev);
+        } else {
+          const ts = this.lastSyncTimestamps[type];
+          if (ts && now - ts < TTL_MS) syncEvents.push(ev);
+          // ts 없음(구형 데이터) 또는 만료 → 재전송 안 함
+        }
+      }
       if (syncEvents.length > 0) {
-        try {
-          server.send(JSON.stringify({ type: "events", events: syncEvents }));
-        } catch {}
+        try { server.send(JSON.stringify({ type: "events", events: syncEvents })); } catch {}
       }
 
       return new Response(null, { status: 101, webSocket: client });
@@ -72,16 +87,19 @@ export class OverlayRoom implements DurableObject {
           if (e.action === "update") {
             // 최신 top-donor update 저장 — key = type (e.g. "top-donor-i")
             this.lastSyncStates[e.type] = ev;
+            this.lastSyncTimestamps[e.type] = Date.now(); // TTL 갱신
             stateChanged = true;
           } else if (e.action === "reset" && this.lastSyncStates[e.type] !== undefined) {
             // reset 시 저장된 상태 삭제
             delete this.lastSyncStates[e.type];
+            delete this.lastSyncTimestamps[e.type];
             stateChanged = true;
           }
         }
       }
       if (stateChanged) {
         void this.state.storage.put("lastSyncStates", this.lastSyncStates);
+        void this.state.storage.put("lastSyncTimestamps", this.lastSyncTimestamps);
       }
 
       this.broadcast(JSON.stringify({ type: "events", events }));

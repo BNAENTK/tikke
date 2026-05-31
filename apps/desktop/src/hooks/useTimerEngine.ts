@@ -48,7 +48,7 @@ const ADD_KEYS = [
   ["add300000", 300000],
 ] as const;
 
-// 선물 도착 → 트리거 발동: 정지 상태 + start 트리거 선물이면 시작, 아니면 매칭되는 +시간 추가
+// 선물 도착 → 트리거 발동: +시간 선물 매칭 시 미실행이면 자동 시작 후 시간 추가
 function handleGift(giftId: number): void {
   if (!giftId) return;
   const st = useTimerStore.getState();
@@ -56,13 +56,12 @@ function handleGift(giftId: number): void {
   for (const t of st.timers) {
     const tr = t.triggers;
     if (!tr) continue;
-    if (!t.isRunning && tr.start?.giftId === giftId) {
-      st.start(t.id);
-      changed = true;
-      continue; // 시작 시엔 같은 선물의 +시간은 적용 안 함 (다음 선물부터 +)
-    }
     for (const [key, ms] of ADD_KEYS) {
-      if (tr[key]?.giftId === giftId) { st.addTime(t.id, ms); changed = true; }
+      if (tr[key]?.giftId === giftId) {
+        if (!t.isRunning) st.start(t.id);
+        st.addTime(t.id, ms);
+        changed = true;
+      }
     }
   }
   if (changed) syncAllTimers();

@@ -81,7 +81,8 @@ function boost(durationMs){
 
 function handleEvent(ev){
   if (ev.type === 'gift') {
-    const dia = (ev.diamondCount||1) * (ev.repeatCount||1);
+    const src=ev.diamondCount!=null?ev:(ev.payload??ev);
+    const dia = (src.diamondCount||1) * (src.repeatCount||1);
     boost(Math.min(2400, 600 + dia*8));
   } else if (ev.type === 'like') {
     boost(220);

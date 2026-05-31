@@ -222,6 +222,7 @@ const _sc=parseFloat(new URLSearchParams(location.search).get('scale')||'1');if(
 
     // 로컬 WS — 앱과 같은 기기 (타이머/dB측정기와 동일한 패턴)
     function connectLocal() {
+      if (room) return;
       const lws = new WebSocket('ws://localhost:18182');
       lws.onmessage = (e) => { try { const d = JSON.parse(e.data); (d.type === 'events' ? d.events : [d]).forEach(handleMsg); } catch {} };
       lws.onclose = () => setTimeout(connectLocal, 2000);
@@ -233,7 +234,7 @@ const _sc=parseFloat(new URLSearchParams(location.search).get('scale')||'1');if(
     let ws, pingTimer, retryTimer;
     function connect() {
       clearTimeout(retryTimer);
-      if (!room) { retryTimer = setTimeout(connect, 3000); return; }
+      if (!room) return;
       try { ws = new WebSocket(`${WORKER}/overlay/rooms/${room}/ws`); } catch { retryTimer = setTimeout(connect, 3000); return; }
       ws.onopen = () => {  pingTimer = setInterval(() => { try { ws.send('ping'); } catch {} }, 25000); };
       ws.onclose = () => {  clearInterval(pingTimer); retryTimer = setTimeout(connect, 2000); };

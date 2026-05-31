@@ -141,8 +141,9 @@ function clear() {
 
 function handleEvent(ev){
   if (ev.type === 'gift') {
-    const dia = (ev.diamondCount||0) * (ev.repeatCount||1);
-    if (dia >= MIN_DIA && ev.user) addParticipant(ev.user);
+    const src=ev.diamondCount!=null?ev:(ev.payload??ev);
+    const dia = (src.diamondCount||0) * (src.repeatCount||1);
+    if (dia >= MIN_DIA && src.user) addParticipant(src.user);
     return;
   }
   if (ev.type === 'raffle_spin') { spin(ev.duration); return; }

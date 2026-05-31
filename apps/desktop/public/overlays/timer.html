@@ -119,6 +119,7 @@ const _sc=parseFloat(new URLSearchParams(location.search).get('scale')||'1');if(
       state = s;
       clientStart = performance.now();
       serverElapsed = s.elapsedMs;
+      wrapEl.style.display = (s.hideWhenIdle && !s.isRunning) ? 'none' : '';
       if (!rafId) loop();
     }
 
@@ -130,6 +131,7 @@ const _sc=parseFloat(new URLSearchParams(location.search).get('scale')||'1');if(
 
     // 로컬 WS — 앱과 같은 기기
     function connectLocal() {
+      if (new URLSearchParams(location.search).get('room')) return;
       const lws = new WebSocket('ws://localhost:18182');
       lws.onmessage = (e) => { try { const d = JSON.parse(e.data); (d.type==='events'?d.events:[d]).forEach(handleMsg); } catch {} };
       lws.onclose = () => setTimeout(connectLocal, 2000);
@@ -143,7 +145,7 @@ let ws, retryTimer;
     function connect() {
       clearTimeout(retryTimer);
       const room=new URLSearchParams(location.search).get('room')||'';
-      if(!room){retryTimer=setTimeout(connect,3000);return;}
+      if(!room) return;
       try { ws = new WebSocket('wss://api.tikke.kr/overlay/rooms/'+room+'/ws'); } catch { retryTimer = setTimeout(connect, 3000); return; }
       ws.onopen = () => {  setInterval(()=>{try{ws.send("ping");}catch{}},25000); };
       ws.onclose = () => {  retryTimer = setTimeout(connect, 2000); };
