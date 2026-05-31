@@ -74,7 +74,9 @@ export default {
     }
 
     // 속도 제한: 분당 120회 초과 시 1시간 자동 차단
-    if (clientIp && env.TIKKE_SETTINGS) {
+    // 브로드캐스트 경로는 room key가 암묵적 인증 — 선물/채팅마다 호출되므로 제외
+    const skipRateLimit = /^\/overlay\/rooms\/[a-z0-9]{8,16}\/broadcast$/.test(new URL(request.url).pathname);
+    if (!skipRateLimit && clientIp && env.TIKKE_SETTINGS) {
       const minuteBucket = Math.floor(Date.now() / 60000);
       const rateKey = `ratelimit:${clientIp}:${minuteBucket}`;
       const blockKey = `blocked:${clientIp}`;
