@@ -12,7 +12,7 @@ import { handleTTS } from "./routes/tts";
 import { handleAnnouncement } from "./routes/announcement";
 import { handleSounds } from "./routes/sounds";
 import { handleVip } from "./routes/vip";
-import { runRankCron, updateActiveRoom } from "./lib/rank-cron";
+import { runRankCron, runCutoffCron, fetchClassRankRaw, updateActiveRoom } from "./lib/rank-cron";
 import { handleVoices } from "./routes/voices";
 import { sendDiscordAlert } from "./lib/discord";
 import type { Env } from "./lib/auth";
@@ -20,8 +20,12 @@ import type { Env } from "./lib/auth";
 export { OverlayRoom } from "./durable/OverlayRoom";
 
 export default {
-  async scheduled(_event: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
-    ctx.waitUntil(runRankCron(env));
+  async scheduled(event: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
+    if (event.cron === "*/30 * * * *") {
+      ctx.waitUntil(runCutoffCron(env));
+    } else {
+      ctx.waitUntil(runRankCron(env));
+    }
   },
 
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
@@ -175,6 +179,18 @@ export default {
       if (path === "/download") return handleDownload();
       if (path === "/league/cutoffs") return handleLeagueCutoffs();
       if (path === "/league/coverage") return handleCutoffCoverage(url);
+      if (path === "/league/cutoff-test") {
+        const secret = request.headers.get("Authorization");
+        if (!env.ADMIN_SECRET || secret !== `Bearer ${env.ADMIN_SECRET}`) return new Response("403", { status: 403 });
+        const stripBom = (s: string) => s.replace(/^﻿/, "");
+        const sessionId = stripBom(env.TIKTOK_SESSION_ID ?? "");
+        const stored = await env.TIKKE_SETTINGS.get("rank:active_room");
+        const activeRoom = stored ? (JSON.parse(stored) as { roomId?: string; anchorId?: string }) : null;
+        const roomId = activeRoom?.roomId || env.TIKTOK_ROOM_ID;
+        const anchorId = activeRoom?.anchorId || env.TIKTOK_ANCHOR_ID;
+        const rankView = await fetchClassRankRaw(sessionId, roomId ?? "", anchorId ?? "");
+        return new Response(JSON.stringify({ rankView }, null, 2), { headers: { ...CORS_HEADERS, "Content-Type": "application/json" } });
+      }
       if (path === "/me") return handleMe(request, env, ctx);
       if (path === "/settings") return handleSettings(request, env, ctx);
       if (path === "/content") return handleContent(request, env);

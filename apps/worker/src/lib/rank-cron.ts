@@ -158,6 +158,115 @@ export async function updateActiveRoom(env: Env, roomId: string, anchorId: strin
   await env.TIKKE_SETTINGS.put("rank:active_room", JSON.stringify({ roomId, anchorId }));
 }
 
+// rank_type=16(ClassRank) 원본 JSON 반환 (export — 테스트 엔드포인트용)
+export async function fetchClassRankRaw(sessionId: string, roomId: string, anchorId: string): Promise<Record<string, unknown> | null> {
+  const body = new URLSearchParams({
+    room_id: roomId,
+    rank_type: "16",
+    anchor_id: anchorId,
+    gap_interval: "0",
+  }).toString();
+
+  const ssStub = md5Hex(body);
+  const khronos = Math.floor(Date.now() / 1000).toString();
+
+  const urlParams = new URLSearchParams({
+    aid: "8311", app_name: "tiktok_live_studio",
+    device_id: STUDIO_DEVICE_ID, install_id: STUDIO_INSTALL_ID,
+    channel: "studio", version_code: "1.27.0",
+    device_platform: "windows", timezone_name: "Asia/Seoul",
+    language: "ko-KR", app_language: "ko-KR", webcast_language: "ko-KR",
+    priority_region: "kr", webcast_sdk_version: "1270", live_mode: "6",
+  }).toString();
+
+  const url = `https://webcast22-normal-c-alisg.tiktokv.com/webcast/ranklist/list/v2/?${urlParams}`;
+  const res = await fetch(url, {
+    method: "POST",
+    headers: {
+      "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) TikTokLIVEStudio/1.27.0 Chrome/136.0.7103.59 Electron/36.4.0-alpha.17 TTElectron/36.4.0-alpha.17 Safari/537.36",
+      "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8",
+      Accept: "application/json, text/plain, */*",
+      Cookie: `sessionid=${sessionId}; sessionid_ss=${sessionId}; sid_tt=${sessionId}; store-idc=alisg; store-country-code=kr; tt-target-idc=alisg`,
+      "x-ss-stub": ssStub,
+      "x-khronos": khronos,
+      "x-tt-store-region": "kr",
+    },
+    body,
+  });
+  if (!res.ok) { console.error(`[cutoff-cron] rank_type=16 HTTP ${res.status}`); return null; }
+  const json = await res.json() as Record<string, unknown>;
+  const data = (json?.data as Record<string, unknown>)?.data as Record<string, unknown> | undefined;
+  const rankView = data?.rank_view as Record<string, unknown> | undefined;
+  if (!rankView) { console.error("[cutoff-cron] no rank_view", JSON.stringify(json).slice(0, 200)); return null; }
+  return rankView;
+}
+
+function parseCutoffFromRankView(rankView: Record<string, unknown>): { class_type: number; percentile: number; cutoff_score: number; league_tier_id: string; league_date: string; created_at: string; source: string } | null {
+  const classExtra = ((rankView?.rank_extra_info as Record<string, unknown>)?.class_extra as Record<string, unknown> | undefined);
+  const classType = classExtra?.class_type as number | undefined;
+  if (typeof classType !== "number") return null;
+
+  const ownerRank = rankView?.owner_rank as Record<string, unknown> | undefined;
+  const gap = ownerRank?.gap as Record<string, unknown> | undefined;
+  if (!gap) { console.log(`[cutoff-cron] no gap (owner already at top?) ct=${classType}`); return null; }
+
+  const pieces = ((gap.gap_description as Record<string, unknown>)?.pieces as Array<{ string_value?: string }>) ?? [];
+  const nums = pieces.map((p) => parseInt(String(p?.string_value ?? ""), 10));
+  const diamondsNeeded = nums[0];
+  const targetPercentile = nums[1];
+  if (!Number.isFinite(diamondsNeeded) || !Number.isFinite(targetPercentile)) return null;
+  if (targetPercentile < 1 || targetPercentile > 99) return null;
+
+  const ownerScore = Number(ownerRank?.score ?? 0) || 0;
+  const cutoffScore = ownerScore + diamondsNeeded;
+
+  const tierTip = ((((gap.gap_extra as Record<string, unknown>)?.class_rank_extra as Record<string, unknown>)?.class_title as Record<string, unknown>)?.class_label as Record<string, unknown>)?.tip_text as string | undefined;
+
+  const now = new Date().toISOString();
+  const leagueDate = new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10);
+  return { class_type: classType, percentile: targetPercentile, cutoff_score: cutoffScore, league_tier_id: tierTip ?? "", league_date: leagueDate, created_at: now, source: "tikke" };
+}
+
+async function upsertCutoff(rec: ReturnType<typeof parseCutoffFromRankView>, supabaseUrl: string, supabaseKey: string): Promise<void> {
+  if (!rec) return;
+  const res = await fetch(`${supabaseUrl}/rest/v1/league_cutoffs`, {
+    method: "POST",
+    headers: {
+      apikey: supabaseKey,
+      Authorization: `Bearer ${supabaseKey}`,
+      "Content-Type": "application/json",
+      Prefer: "resolution=merge-duplicates",
+    },
+    body: JSON.stringify([rec]),
+  });
+  if (!res.ok) console.error(`[cutoff-cron] upsert failed ${res.status}: ${(await res.text()).slice(0, 200)}`);
+  else console.log(`[cutoff-cron] upserted ct=${rec.class_type} p=${rec.percentile} cut=${rec.cutoff_score} tier=${rec.league_tier_id}`);
+}
+
+export async function runCutoffCron(env: Env): Promise<void> {
+  const stripBom = (s: string) => s.replace(/^﻿/, "");
+  const sessionId = stripBom(env.TIKTOK_SESSION_ID ?? "");
+  const supabaseUrl = stripBom(env.SUPABASE_URL || "https://ihdubmvdpggiecnmhpsu.supabase.co");
+  const supabaseKey = stripBom(env.SUPABASE_ANON_KEY ?? "");
+
+  if (!sessionId) { console.error("[cutoff-cron] TIKTOK_SESSION_ID missing"); return; }
+
+  const stored = await env.TIKKE_SETTINGS.get("rank:active_room");
+  const activeRoom = stored ? (JSON.parse(stored) as { roomId?: string; anchorId?: string }) : null;
+  const roomId = activeRoom?.roomId || env.TIKTOK_ROOM_ID;
+  const anchorId = activeRoom?.anchorId || env.TIKTOK_ANCHOR_ID;
+
+  if (!roomId || !anchorId) { console.error("[cutoff-cron] room/anchor missing"); return; }
+
+  console.log(`[cutoff-cron] start — roomId=${roomId} anchorId=${anchorId}`);
+  const rankView = await fetchClassRankRaw(sessionId, roomId, anchorId);
+  if (!rankView) return;
+
+  const rec = parseCutoffFromRankView(rankView);
+  await upsertCutoff(rec, supabaseUrl, supabaseKey);
+  console.log(`[cutoff-cron] done`);
+}
+
 export async function runRankCron(env: Env): Promise<void> {
   const stripBom = (s: string) => s.replace(/^﻿/, "");
   const sessionId = stripBom(env.TIKTOK_SESSION_ID ?? "");
