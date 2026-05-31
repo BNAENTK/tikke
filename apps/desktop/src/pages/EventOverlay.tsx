@@ -481,7 +481,6 @@ export function EventOverlay({ category }: { category?: OverlayCategory } = {}):
   const [reloading, setReloading] = useState(false);
   const iframeRefs = useRef<Record<string, HTMLIFrameElement | null>>({});
   const pendingActionRef = useRef<Record<string, TestAction | null>>({});
-  const rouletteNameComposing = useRef<Record<string, boolean>>({});
   const [activeRuleOverlayTypes, setActiveRuleOverlayTypes] = useState<Set<string>>(new Set());
   type CachedGiftAsset = { giftId: number; name: string; diamond: number; picUrl?: string; zipUrl?: string; videoUrl?: string; capturedAt: number };
   const [cachedGiftAssets, setCachedGiftAssets] = useState<CachedGiftAsset[]>([]);
@@ -1200,15 +1199,7 @@ export function EventOverlay({ category }: { category?: OverlayCategory } = {}):
                   return (
                     <div key={item.id} style={{ ...rowGrid, marginBottom: 4 }}>
                       <button onClick={() => removeItem(item.id)} style={btnDelete}>🗑</button>
-                      <input type="text" value={item.name}
-                        onCompositionStart={() => { rouletteNameComposing.current[item.id] = true; }}
-                        onCompositionEnd={(e) => {
-                          rouletteNameComposing.current[item.id] = false;
-                          updateItem(item.id, "name", e.currentTarget.value);
-                        }}
-                        onChange={(e) => {
-                          if (!rouletteNameComposing.current[item.id]) updateItem(item.id, "name", e.target.value);
-                        }}
+                      <input type="text" defaultValue={item.name}
                         onBlur={(e) => {
                           const finalItems = rItems.map(it => it.id === item.id ? { ...it, name: e.currentTarget.value } : it);
                           saveItems(finalItems);
