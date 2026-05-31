@@ -196,6 +196,33 @@ export function Sidebar({ current, onNavigate, hasUpdate }: SidebarProps): React
     });
   }
 
+  // ── 드래그 재정렬 (최상위 항목, 같은 섹션 내). 순서 localStorage 저장 ──
+  const [order, setOrder] = React.useState<Record<number, SidebarPage[]>>(() => {
+    try { return JSON.parse(localStorage.getItem("tikke:sidebarOrder") || "{}"); } catch { return {}; }
+  });
+  const [dragging, setDragging] = React.useState<{ idx: number; id: SidebarPage } | null>(null);
+  const [dragOverId, setDragOverId] = React.useState<SidebarPage | null>(null);
+
+  function orderedItems(idx: number, items: NavItem[]): NavItem[] {
+    const saved = order[idx];
+    if (!saved || !saved.length) return items;
+    const byId = new Map(items.map((it) => [it.id, it]));
+    const out: NavItem[] = [];
+    for (const id of saved) { const it = byId.get(id); if (it) { out.push(it); byId.delete(id); } }
+    for (const it of items) if (byId.has(it.id)) out.push(it); // 저장에 없는 신규 항목은 뒤에
+    return out;
+  }
+  function handleDrop(idx: number, targetId: SidebarPage, items: NavItem[]): void {
+    if (!dragging || dragging.idx !== idx || dragging.id === targetId) return;
+    const ids = orderedItems(idx, items).map((it) => it.id);
+    const from = ids.indexOf(dragging.id), to = ids.indexOf(targetId);
+    if (from < 0 || to < 0) return;
+    ids.splice(to, 0, ids.splice(from, 1)[0]);
+    const next = { ...order, [idx]: ids };
+    setOrder(next);
+    try { localStorage.setItem("tikke:sidebarOrder", JSON.stringify(next)); } catch {}
+  }
+
   return (
     <nav
       style={{
@@ -249,18 +276,28 @@ export function Sidebar({ current, onNavigate, hasUpdate }: SidebarProps): React
                 {section.title}
               </div>
             )}
-            {section.items.map((item) => (
-              <NavTree
+            {orderedItems(si, section.items).map((item) => (
+              <div
                 key={item.id}
-                item={item}
-                depth={0}
-                current={current}
-                expanded={expanded}
-                onNavigate={guardedNavigate}
-                onToggle={toggle}
-                hasUpdate={hasUpdate}
-                hasLockAccess={hasLockAccess}
-              />
+                draggable
+                onDragStart={(e) => { setDragging({ idx: si, id: item.id }); e.dataTransfer.effectAllowed = "move"; try { e.dataTransfer.setData("text/plain", item.id); } catch { /* noop */ } }}
+                onDragOver={(e) => { if (dragging && dragging.idx === si && dragging.id !== item.id) { e.preventDefault(); if (dragOverId !== item.id) setDragOverId(item.id); } }}
+                onDragLeave={() => { if (dragOverId === item.id) setDragOverId(null); }}
+                onDrop={(e) => { e.preventDefault(); handleDrop(si, item.id, section.items); setDragOverId(null); }}
+                onDragEnd={() => { setDragging(null); setDragOverId(null); }}
+                style={{ opacity: dragging?.id === item.id ? 0.4 : 1, borderRadius: 8, boxShadow: dragOverId === item.id ? "inset 0 2px 0 0 var(--primary)" : "none" }}
+              >
+                <NavTree
+                  item={item}
+                  depth={0}
+                  current={current}
+                  expanded={expanded}
+                  onNavigate={guardedNavigate}
+                  onToggle={toggle}
+                  hasUpdate={hasUpdate}
+                  hasLockAccess={hasLockAccess}
+                />
+              </div>
             ))}
           </div>
         ))}

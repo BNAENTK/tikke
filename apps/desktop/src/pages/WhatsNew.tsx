@@ -13,6 +13,81 @@ interface Feature {
 
 const FEATURES: Feature[] = [
   {
+    id: "tikfinity-import",
+    emoji: "📥",
+    title: "틱피니티 사운드 가져오기",
+    category: "v1.8.67 NEW",
+    description: "틱피니티에서 내보낸 .tfc 설정 파일을 그대로 가져와 선물→사운드 매핑을 한 번에 등록. 틱피니티 로그인·창 없이 오프라인으로 복호화하므로 빠르고 안전.",
+    steps: [
+      "사이드바 → 선물 사운드 → 사운드 관리 → 📥 틱피니티 가져오기",
+      "안내 모달의 '틱피니티 설정 페이지 열기'에서 Export → Sound Alerts 체크 → Download",
+      "받은 .tfc 파일을 'tfc 파일 선택'으로 고르기",
+      "선물별 사운드가 자동으로 목록에 추가됨 (볼륨·ON/OFF 포함)",
+    ],
+    tips: [
+      "myinstants 사운드 URL을 그대로 사용 — 다운로드 불필요",
+      "이미 있는 항목은 건너뛰고 새 매핑만 추가",
+    ],
+  },
+  {
+    id: "sound-manager",
+    emoji: "🎵",
+    title: "사운드 관리 개편",
+    category: "v1.8.67 NEW",
+    description: "선물→사운드 매핑을 틱피니티처럼 한 테이블에서 관리. 선물 선택 + Myinstants 검색/내 파일 + 볼륨을 한 화면에서 처리.",
+    steps: [
+      "사이드바 → 선물 사운드 → 사운드 관리",
+      "+ 새 사운드 알림 → 선물 선택 → 사운드 선택(Myinstants 검색 또는 내 파일) → 저장",
+      "행에서 ON/OFF·볼륨·미리듣기·삭제 바로 조작",
+      "상단에서 동시 재생·최대 대기열·이모티콘 중복방지 설정",
+    ],
+    tips: [
+      "사운드 선택 시 [Myinstants 검색] / [내 파일] 토글",
+      "사운드 활성화 체크 해제하면 전체 음소거",
+    ],
+  },
+  {
+    id: "pk-autodetect",
+    emoji: "⚔️",
+    title: "PK 상대 자동 감지",
+    category: "v1.8.67 NEW",
+    description: "방송 중 PK 매칭이 잡히면 상대 계정을 다중 룸 관찰 목록에 자동 등록. ⚔️ PK 뱃지로 표시.",
+    steps: [
+      "본인 라이브 연결 상태에서 PK 시작",
+      "상대가 👁️ 룸 관찰 목록에 자동 추가됨",
+      "PK 뱃지로 자동 등록된 상대 구분",
+    ],
+    tips: [
+      "배틀이 끝나도 목록 유지 — 정찰 기록으로 누적",
+      "수동 등록 항목은 그대로 보존",
+    ],
+  },
+  {
+    id: "room-observer-fix",
+    emoji: "👁️",
+    title: "다중 룸 관찰 수정",
+    category: "v1.8.67 NEW",
+    description: "방송 중인 아이디를 추가해도 오프라인으로 표시되던 문제 해결. 시청자 수·제목·라이브 상태가 정상 표시됩니다.",
+    steps: [
+      "사이드바 → 라이브 → 👁️ 룸 관찰",
+      "TikTok uniqueId (@제외) 입력 → 추가",
+      "라이브 중이면 LIVE + 시청자 수 정상 표시",
+    ],
+    tips: ["자동 연결과 동일한 검증된 방식으로 라이브 판정"],
+  },
+  {
+    id: "sidebar-reorder",
+    emoji: "↕️",
+    title: "사이드바 메뉴 순서 변경",
+    category: "v1.8.67 NEW",
+    description: "사이드바 최상위 메뉴를 드래그해서 원하는 순서로 재배치. 변경한 순서는 자동 저장되어 앱을 재시작해도 유지됩니다.",
+    steps: [
+      "사이드바에서 메뉴 항목을 끌어서 같은 섹션 내 원하는 위치로 이동",
+      "놓으면 즉시 순서 적용 + 저장",
+    ],
+    tips: ["같은 섹션 안에서만 이동 가능"],
+  },
+  {
     id: "goal-bar",
     emoji: "🎯",
     title: "목표 달성 바",
@@ -322,9 +397,9 @@ const FEATURES: Feature[] = [
 ];
 
 const NEW_FEATURES_META = {
-  version: "v1.8.9",
-  title: "AI 코호스트 + 단골 CRM + 진화 펫 + 14개 신기능",
-  intro: "라이브 자동화 + AI 활용의 큰 도약. 무료 AI 코호스트, 단골 자동 추적, 단골 환생 알림, 무작위 진화 펫, 흥미도 점수, 음성 명령 등 14개 신기능이 추가되었습니다.",
+  version: "v1.8.67",
+  title: "틱피니티 사운드 가져오기 + 사운드 관리 개편",
+  intro: "틱피니티 .tfc 설정을 그대로 가져와 선물→사운드를 한 번에 등록. 사운드 관리 화면을 한 테이블로 개편하고, PK 상대 자동 감지·다중 룸 관찰 수정·사이드바 드래그 정렬을 추가했습니다.",
 };
 
 export function WhatsNew(): React.ReactElement {
