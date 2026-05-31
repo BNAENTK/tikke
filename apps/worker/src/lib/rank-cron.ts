@@ -195,8 +195,7 @@ export async function fetchClassRankRaw(sessionId: string, roomId: string, ancho
   });
   if (!res.ok) { console.error(`[cutoff-cron] rank_type=16 HTTP ${res.status}`); return null; }
   const json = await res.json() as Record<string, unknown>;
-  const data = (json?.data as Record<string, unknown>)?.data as Record<string, unknown> | undefined;
-  const rankView = data?.rank_view as Record<string, unknown> | undefined;
+  const rankView = (json?.data as Record<string, unknown>)?.rank_view as Record<string, unknown> | undefined;
   if (!rankView) { console.error("[cutoff-cron] no rank_view", JSON.stringify(json).slice(0, 200)); return null; }
   return rankView;
 }

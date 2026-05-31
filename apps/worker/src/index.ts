@@ -188,8 +188,31 @@ export default {
         const activeRoom = stored ? (JSON.parse(stored) as { roomId?: string; anchorId?: string }) : null;
         const roomId = activeRoom?.roomId || env.TIKTOK_ROOM_ID;
         const anchorId = activeRoom?.anchorId || env.TIKTOK_ANCHOR_ID;
-        const rankView = await fetchClassRankRaw(sessionId, roomId ?? "", anchorId ?? "");
-        return new Response(JSON.stringify({ rankView }, null, 2), { headers: { ...CORS_HEADERS, "Content-Type": "application/json" } });
+        // raw TikTok 응답 전체 반환 (파싱 없이)
+        try {
+          // @ts-ignore
+          const { createHash } = await import("node:crypto");
+          const body = new URLSearchParams({ room_id: roomId ?? "", rank_type: "16", anchor_id: anchorId ?? "", gap_interval: "0" }).toString();
+          const ssStub = createHash("md5").update(body).digest("hex");
+          const khronos = Math.floor(Date.now() / 1000).toString();
+          const urlParams = new URLSearchParams({ aid:"8311",app_name:"tiktok_live_studio",device_id:"7554000689589044756",install_id:"7554001404097169173",channel:"studio",version_code:"1.27.0",device_platform:"windows",timezone_name:"Asia/Seoul",language:"ko-KR",app_language:"ko-KR",webcast_language:"ko-KR",priority_region:"kr",webcast_sdk_version:"1270",live_mode:"6" }).toString();
+          const ttUrl = `https://webcast22-normal-c-alisg.tiktokv.com/webcast/ranklist/list/v2/?${urlParams}`;
+          const ttRes = await fetch(ttUrl, {
+            method: "POST",
+            headers: {
+              "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) TikTokLIVEStudio/1.27.0 Chrome/136.0.7103.59 Electron/36.4.0-alpha.17 TTElectron/36.4.0-alpha.17 Safari/537.36",
+              "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8",
+              Accept: "application/json, text/plain, */*",
+              Cookie: `sessionid=${sessionId}; sessionid_ss=${sessionId}; sid_tt=${sessionId}; store-idc=alisg; store-country-code=kr; tt-target-idc=alisg`,
+              "x-ss-stub": ssStub, "x-khronos": khronos, "x-tt-store-region": "kr",
+            },
+            body,
+          });
+          const raw = await ttRes.text();
+          return new Response(JSON.stringify({ http_status: ttRes.status, roomId, anchorId, session_len: sessionId.length, raw: JSON.parse(raw) }, null, 2), { headers: { ...CORS_HEADERS, "Content-Type": "application/json" } });
+        } catch (e) {
+          return new Response(JSON.stringify({ error: String(e) }), { headers: { ...CORS_HEADERS, "Content-Type": "application/json" } });
+        }
       }
       if (path === "/me") return handleMe(request, env, ctx);
       if (path === "/settings") return handleSettings(request, env, ctx);
