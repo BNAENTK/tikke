@@ -51,9 +51,9 @@ const sc=parseFloat(P.get('scale')||'1'); if(sc!==1) document.documentElement.st
 const DURATION=parseInt(P.get('duration')||'0',10);
 const MAX=parseInt(P.get('max')||'0',10);
 const PREVIEW=P.get('preview')==='1';
-// 트리거 선물 ID 필터 — CSV. 비면 모든 선물 허용.
+// 선물 트리거 = 다이아 임계값 OR 선택 선물. threshold 0이면 임계값 무시(모든 선물), 선택 선물은 임계값 미만이어도 통과
+const THRESHOLD=Math.max(0, parseInt(P.get('threshold')||'1000',10));
 const GIFT_IDS=(P.get('giftIds')||'').split(',').map(s=>parseInt(s,10)).filter(n=>!isNaN(n));
-const giftAllowed=id=>GIFT_IDS.length===0||GIFT_IDS.includes(Number(id));
 // 표시 토글
 const SHOW_GIFT_TRIG=P.get('gift')!=='0';
 const SHOW_SUB=P.get('sub')!=='0';
@@ -129,7 +129,10 @@ function handleEvent(ev){
   if(ev.type==='gift'){
     if(!SHOW_GIFT_TRIG)return;
     const src=ev.payload??ev;
-    if(!giftAllowed(src.giftId))return;
+    const dia=(src.diamondCount||0)*(src.repeatCount||1);
+    const byThreshold=dia>=THRESHOLD;                       // threshold 0이면 항상 통과
+    const bySelect=GIFT_IDS.includes(Number(src.giftId));    // 선택 선물은 임계값 미만이어도 통과
+    if(!byThreshold && !bySelect)return;
     showGift({
       nickname:src.user?.nickname||src.user?.uniqueId,
       profileUrl:src.user?.profilePictureUrl||'',

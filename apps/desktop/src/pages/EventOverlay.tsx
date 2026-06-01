@@ -347,12 +347,12 @@ const OVERLAYS: OverlayCard[] = [
   {
     id: "fan-alert",
     name: "💜 팬 알림 피드",
-    description: "선택한 선물·슈퍼팬 구독·멤버 레벨업 시 보라핑크 그라데이션 알림이 세로로 쌓이는 피드. TikTok 라이브 채팅 알림 스타일.\n트리거 선물을 여러 종류 선택할 수 있고, 비워두면 모든 선물에 반응.",
+    description: "큰 선물·슈퍼팬 구독·멤버 레벨업 시 보라핑크 그라데이션 알림이 좌하단에 쌓이는 피드. TikTok 라이브 채팅 알림 스타일.\n다이아 임계값(기본 1000) 이상 선물 + 지정 선물에 반응. 가로 최대 3열, 가득 차면 자동 축소.",
     path: "/overlay/fan-alert",
     testQuery: "?scale=0.4&test=1",
     tags: ["선물", "이벤트"],
     testActions: [
-      { label: "선물 알림", color: "#FF0050", send: { type: "gift", user: { nickname: "테스터" }, giftName: "고래 다이빙", giftPictureUrl: "" } },
+      { label: "선물 알림", color: "#FF0050", send: { type: "gift", user: { nickname: "테스터" }, giftName: "고래 다이빙", diamondCount: 1500, repeatCount: 1, giftPictureUrl: "" } },
       { label: "슈퍼팬", color: "#A855F7", send: { type: "subscribe", user: { nickname: "슈퍼팬님" } } },
       { label: "레벨업", color: "#EC4899", send: { type: "fan_levelup", nickname: "테스터", level: 48 } },
     ],
@@ -721,6 +721,8 @@ export function EventOverlay({ category }: { category?: OverlayCategory } = {}):
       const p = new URLSearchParams();
       const gifts = parseFanGifts(config.fanAlertGiftIds);
       if (gifts.length) p.set("giftIds", gifts.map((g) => g.giftId).join(","));
+      const threshold = Number(config.fanAlertThreshold ?? 1000);
+      if (threshold !== 1000) p.set("threshold", String(threshold));
       if (config.fanAlertGift   === false || config.fanAlertGift   === "false") p.set("gift",   "0");
       if (config.fanAlertSub    === false || config.fanAlertSub    === "false") p.set("sub",    "0");
       if (config.fanAlertLvl    === false || config.fanAlertLvl    === "false") p.set("lvl",    "0");
@@ -1633,6 +1635,8 @@ export function EventOverlay({ category }: { category?: OverlayCategory } = {}):
         {/* 팬 알림 피드 설정 */}
         {card.id === "fan-alert" && (() => {
           const fanGifts = parseFanGifts(config.fanAlertGiftIds);
+          const threshold = Number(config.fanAlertThreshold ?? 1000);
+          const baseInput: React.CSSProperties = { background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: 5, padding: "5px 8px", color: "var(--text)", fontSize: 12, width: "100%" };
 
           const addGift = (g?: GiftRef) => {
             if (!g || fanGifts.some((x) => x.giftId === g.giftId)) return;
@@ -1659,9 +1663,18 @@ export function EventOverlay({ category }: { category?: OverlayCategory } = {}):
 
           return (
             <div style={{ display: "flex", flexDirection: "column", gap: 8, borderTop: "1px solid var(--border)", paddingTop: 12 }}>
+              {/* 다이아 임계값 */}
+              <div style={{ fontWeight: 700, fontSize: 12, color: "var(--text)" }}>💎 다이아 임계값</div>
+              <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
+                <label style={{ fontSize: 11, color: "var(--text-dim)" }}>이 값(다이아 × 반복) 이상 선물에 알림. 0 = 모든 선물.</label>
+                <NumberInput min={0} step={100} value={threshold}
+                  onChangeNum={(n) => setConfig((p) => ({ ...p, fanAlertThreshold: n }))}
+                  onBlurNum={(n) => void saveSetting("fanAlertThreshold", n)} style={baseInput} />
+              </div>
+
               {/* 트리거 선물 다중선택 */}
-              <div style={{ fontWeight: 700, fontSize: 12, color: "var(--text)" }}>🎁 트리거 선물</div>
-              <div style={{ fontSize: 11, color: "var(--text-dim)" }}>선택한 선물에만 알림이 뜸. 비워두면 모든 선물에 반응.</div>
+              <div style={{ fontWeight: 700, fontSize: 12, color: "var(--text)", borderTop: "1px solid var(--border)", paddingTop: 8, marginTop: 2 }}>🎁 지정 선물 (임계값 미만이어도 알림)</div>
+              <div style={{ fontSize: 11, color: "var(--text-dim)" }}>여기 고른 선물은 다이아와 무관하게 항상 알림. 비워두면 임계값만 적용.</div>
               <GiftPicker label="추가" value={null} onChange={addGift} placeholder="선물 선택하여 추가..." />
               {fanGifts.length > 0 && (
                 <div style={{ display: "flex", flexWrap: "wrap", gap: 5 }}>
