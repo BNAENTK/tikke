@@ -10,7 +10,7 @@
 *{margin:0;padding:0;box-sizing:border-box}
 html,body{background:transparent;overflow:hidden;width:100%;height:100%;font-family:'Noto Sans KR',sans-serif}
 /* 좌하단부터 위로 쌓이다 한 열 차면 옆 열로 wrap. 열 수·scale을 동적 계산해 화면 가로·세로를 꽉 채움 */
-#feed{position:fixed;left:0;bottom:0;padding:10px;display:flex;flex-direction:column;flex-wrap:wrap;justify-content:flex-end;align-content:flex-start;gap:6px 10px;transform-origin:left bottom}
+#feed{position:fixed;left:0;bottom:0;padding:10px;display:grid;grid-auto-flow:column;align-content:end;justify-content:start;gap:6px 10px;transform-origin:left bottom}
 
 .row{will-change:transform,opacity;display:inline-flex;align-items:center;gap:9px;flex-shrink:0;
   padding:5px 18px 5px 5px;border-radius:999px;max-width:96vw;
@@ -65,33 +65,28 @@ const rows=[];
 
 function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}
 
-// 알림 개수에 맞춰 최적 열 수 + scale을 계산 → 화면 가로·세로를 최대한 꽉 채움 (좌하단 기준)
-const GAP_Y=6, GAP_X=10, PAD=10;
+// CSS Grid로 좌하단부터 열 우선 채움. 가로 열 수는 MAXCOLS(기본 3)로 제한 — 넘으면 행을 늘려 세로로
+// 그리드 실제 크기를 측정해 화면을 넘으면 좌하단 기준 scale 축소 → 무조건 화면 안
+const MAXCOLS=Math.max(1, parseInt(P.get('cols')||'3', 10));
 function fit(){
   feed.style.transform='none';
-  feed.style.height='auto'; // 자연 상태(한 열)에서 항목 크기 측정
-  const items=feed.children;
-  const N=items.length;
+  const N=feed.children.length;
   if(N===0) return;
-  let iw=0, ih=0;
-  for(const el of items){ iw=Math.max(iw, el.offsetWidth); ih=Math.max(ih, el.offsetHeight); }
-  const cellW=iw+GAP_X, cellH=ih+GAP_Y;
-  const vw=window.innerWidth-PAD*2, vh=window.innerHeight-PAD*2;
-  // 열 수 c를 1..N 훑어 화면을 가장 꽉 채우는(scale 최대) 조합 선택
-  let best={s:0, rows:N};
-  for(let c=1;c<=N;c++){
-    const rows=Math.ceil(N/c);
-    const gridW=c*cellW, gridH=rows*cellH;
-    const s=Math.min(vw/gridW, vh/gridH, 1.6); // 과대 확대 방지 상한
-    if(s>best.s) best={s, rows};
-  }
-  feed.style.height=(best.rows*cellH)+'px'; // 이 높이 기준으로 flex-wrap이 열을 나눔
-  // 실제 wrap 결과가 계산과 다를 수 있어, 렌더된 박스 크기로 scale 재보정 → 절대 화면 안 넘침
+  const cols=Math.min(N, MAXCOLS);
+  const rows=Math.ceil(N/cols);
+  feed.style.gridTemplateRows=`repeat(${rows}, auto)`; // 행 수 고정 → 열 우선 채움이 정확히 cols열
   const realW=feed.offsetWidth, realH=feed.offsetHeight;
   const s=Math.min((window.innerWidth-2)/realW, (window.innerHeight-2)/realH, 1.6);
   feed.style.transform=`scale(${s.toFixed(4)})`;
 }
-window.addEventListener('resize',fit);
+window.addEventListener('resize',scheduleFit);
+
+// 알림 폭주 시 fit이 연속 호출되면 측정이 꼬임 → 디바운스로 폭주가 멎은 뒤 1회만 실행
+let fitTimer=null;
+function scheduleFit(){
+  clearTimeout(fitTimer);
+  fitTimer=setTimeout(fit, 60);
+}
 
 function addRow(html,cls){
   const el=document.createElement('div');
@@ -101,9 +96,9 @@ function addRow(html,cls){
   rows.push(el);
   // max>0 일 때만 오래된 항목 제거 (기본 0=무제한)
   if(MAX>0){while(rows.length>MAX){const old=rows.shift();old.remove();}}
-  requestAnimationFrame(fit);
+  scheduleFit();
   // duration>0 일 때만 자동 제거 (기본 0=영구)
-  if(DURATION>0)setTimeout(()=>{el.classList.add('fade-out');setTimeout(()=>{el.remove();const i=rows.indexOf(el);if(i>=0)rows.splice(i,1);fit();},450);},DURATION);
+  if(DURATION>0)setTimeout(()=>{el.classList.add('fade-out');setTimeout(()=>{el.remove();const i=rows.indexOf(el);if(i>=0)rows.splice(i,1);scheduleFit();},450);},DURATION);
 }
 
 function avatarHtml(nick,url){
