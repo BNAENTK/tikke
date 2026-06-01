@@ -6,7 +6,7 @@ import { NumberInput } from "../components/NumberInput";
 import { useGiftImageStore } from "../stores/giftImageStore";
 import { useTikfinityGiftStore } from "../stores/tikfinityGiftStore";
 import { TIKTOK_GIFTS } from "../data/tiktokGifts";
-import { GiftPicker } from "../components/GiftPicker";
+import { GiftPicker, type GiftRef } from "../components/GiftPicker";
 
 type TikkeWindow = {
   tikke?: {
@@ -62,6 +62,7 @@ const CATEGORY_MAP: Record<string, OverlayCategory> = {
   "gift-tornado": "gift",
   "big-spender": "gift",
   "gift-fx": "gift",
+  "fan-alert": "gift",
   "roulette": "roulette",
   "roulette-circular": "roulette",
   "gift-raffle": "roulette",
@@ -152,6 +153,7 @@ const RECOMMENDED_SIZE: Record<string, string> = {
   "goal-bar-circular":   "400 × 400",
   "big-spender":         "1080 × 1920",
   "big-spender-wide":    "1920 × 1080",
+  "fan-alert":           "500 × 900",
   "welcome-banner":      "440 × 480",
   "red-carpet":          "1280 × 720",
   "memory-echo":         "440 × 320",
@@ -343,6 +345,19 @@ const OVERLAYS: OverlayCard[] = [
     ],
   },
   {
+    id: "fan-alert",
+    name: "💜 팬 알림 피드",
+    description: "선택한 선물·슈퍼팬 구독·멤버 레벨업 시 보라핑크 그라데이션 알림이 세로로 쌓이는 피드. TikTok 라이브 채팅 알림 스타일.\n트리거 선물을 여러 종류 선택할 수 있고, 비워두면 모든 선물에 반응.",
+    path: "/overlay/fan-alert",
+    testQuery: "?scale=0.4&test=1",
+    tags: ["선물", "이벤트"],
+    testActions: [
+      { label: "선물 알림", color: "#FF0050", send: { type: "gift", user: { nickname: "테스터" }, giftName: "고래 다이빙", giftPictureUrl: "" } },
+      { label: "슈퍼팬", color: "#A855F7", send: { type: "subscribe", user: { nickname: "슈퍼팬님" } } },
+      { label: "레벨업", color: "#EC4899", send: { type: "fan_levelup", nickname: "테스터", level: 48 } },
+    ],
+  },
+  {
     id: "gift-fx",
     name: "🎁 선물 이펙트 (애니 + 풀스크린)",
     description: "선물 받으면 실제 선물 이미지(애니 webp) 카드로 표시. 작은 선물은 코너 큐로 동시 재생, 임계치 이상 고가 선물은 화면 전체 takeover + 컨페티.\n파라미터: threshold(다이아 임계치), maxParallel(동시 재생 수), size(작은 카드 크기), pos(tl/tr/bl/br).",
@@ -465,6 +480,12 @@ const TAG_COLOR: Record<string, string> = {
   효과: "#FB923C", 텍스트: "#60A5FA", 번역: "#34D399",
   자막: "#34D399", 인터랙티브: "#FBBF24", 유틸: "#94A3B8",
 };
+
+// 팬 알림 트리거 선물 목록 파싱 — config는 GiftRef[] JSON 문자열로 저장
+function parseFanGifts(v: unknown): GiftRef[] {
+  if (Array.isArray(v)) return v as GiftRef[];
+  try { const a = JSON.parse(String(v ?? "[]")); return Array.isArray(a) ? a : []; } catch { return []; }
+}
 
 
 export function EventOverlay({ category }: { category?: OverlayCategory } = {}): React.ReactElement {
@@ -590,6 +611,7 @@ export function EventOverlay({ category }: { category?: OverlayCategory } = {}):
     "light-stick":         "응원봉 라이트",
     "light-stick-wide":    "응원봉 라이트",
     "gift-raffle":         "선물 추첨",
+    "fan-alert":           "팬 알림",
   };
 
   function getBaseCloudUrl(card: OverlayCard): string {
@@ -693,6 +715,19 @@ export function EventOverlay({ category }: { category?: OverlayCategory } = {}):
       if (groupSY !== 1) p.set("groupSY", String(groupSY));
       const sep = base.includes("?") ? "&" : "?";
       return `${base}${sep}${p.toString()}`;
+    }
+    if (card.id === "fan-alert") {
+      // 좌하단 무제한 스택 + 자동 축소가 기본 (duration/max 미지정 = 영구·무제한)
+      const p = new URLSearchParams();
+      const gifts = parseFanGifts(config.fanAlertGiftIds);
+      if (gifts.length) p.set("giftIds", gifts.map((g) => g.giftId).join(","));
+      if (config.fanAlertGift   === false || config.fanAlertGift   === "false") p.set("gift",   "0");
+      if (config.fanAlertSub    === false || config.fanAlertSub    === "false") p.set("sub",    "0");
+      if (config.fanAlertLvl    === false || config.fanAlertLvl    === "false") p.set("lvl",    "0");
+      if (config.fanAlertAvatar === false || config.fanAlertAvatar === "false") p.set("avatar", "0");
+      const qs = p.toString();
+      const sep = base.includes("?") ? "&" : "?";
+      return qs ? `${base}${sep}${qs}` : base;
     }
     if (card.id === "welcome-banner") {
       const p = new URLSearchParams();
@@ -827,6 +862,14 @@ export function EventOverlay({ category }: { category?: OverlayCategory } = {}):
         const gift = bigSpenderGifts.find((g) => g.id === bigSpenderPreviewGiftId);
         if (gift?.name) params.set("previewGiftName", gift.name);
       }
+    }
+    // 팬 알림: 미리보기 test 모드 (giftIds 필터 없이 3종 데모 표시)
+    if (card.id === "fan-alert") {
+      params.set("test", "1");
+      if (config.fanAlertGift   === false || config.fanAlertGift   === "false") params.set("gift",   "0");
+      if (config.fanAlertSub    === false || config.fanAlertSub    === "false") params.set("sub",    "0");
+      if (config.fanAlertLvl    === false || config.fanAlertLvl    === "false") params.set("lvl",    "0");
+      if (config.fanAlertAvatar === false || config.fanAlertAvatar === "false") params.set("avatar", "0");
     }
     // dB측정기: 배경 투명도 즉시 반영
     if (card.id === "dbmeter") {
@@ -1583,6 +1626,66 @@ export function EventOverlay({ category }: { category?: OverlayCategory } = {}):
                 </div>
               </div>
               <div style={{ fontSize: 11, color: "var(--text-dim)" }}>다이아 × 반복 ≥ 임계값 시 풀스크린 폭발 연출.</div>
+            </div>
+          );
+        })()}
+
+        {/* 팬 알림 피드 설정 */}
+        {card.id === "fan-alert" && (() => {
+          const fanGifts = parseFanGifts(config.fanAlertGiftIds);
+
+          const addGift = (g?: GiftRef) => {
+            if (!g || fanGifts.some((x) => x.giftId === g.giftId)) return;
+            const next = JSON.stringify([...fanGifts, g]);
+            setConfig((p) => ({ ...p, fanAlertGiftIds: next })); void saveSetting("fanAlertGiftIds", next);
+          };
+          const removeGift = (id: number) => {
+            const next = JSON.stringify(fanGifts.filter((x) => x.giftId !== id));
+            setConfig((p) => ({ ...p, fanAlertGiftIds: next })); void saveSetting("fanAlertGiftIds", next);
+          };
+
+          const FanToggle = ({ label, ck, hint }: { label: string; ck: string; hint?: string }) => {
+            const val = config[ck] !== false && config[ck] !== "false";
+            return (
+              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+                <label style={{ fontSize: 11, color: "var(--text-dim)" }}>{label}{hint && <span style={{ color: "var(--text-muted)", marginLeft: 4 }}>{hint}</span>}</label>
+                <button type="button" onClick={() => { const n = !val; setConfig((p) => ({ ...p, [ck]: n })); void saveSetting(ck, n); }}
+                  style={{ width: 42, height: 22, borderRadius: 11, background: val ? "var(--primary)" : "var(--border)", border: "none", cursor: "pointer", position: "relative", transition: "background 0.2s" }}>
+                  <span style={{ position: "absolute", top: 2, left: val ? 22 : 2, width: 18, height: 18, borderRadius: "50%", background: "#fff", transition: "left 0.2s" }} />
+                </button>
+              </div>
+            );
+          };
+
+          return (
+            <div style={{ display: "flex", flexDirection: "column", gap: 8, borderTop: "1px solid var(--border)", paddingTop: 12 }}>
+              {/* 트리거 선물 다중선택 */}
+              <div style={{ fontWeight: 700, fontSize: 12, color: "var(--text)" }}>🎁 트리거 선물</div>
+              <div style={{ fontSize: 11, color: "var(--text-dim)" }}>선택한 선물에만 알림이 뜸. 비워두면 모든 선물에 반응.</div>
+              <GiftPicker label="추가" value={null} onChange={addGift} placeholder="선물 선택하여 추가..." />
+              {fanGifts.length > 0 && (
+                <div style={{ display: "flex", flexWrap: "wrap", gap: 5 }}>
+                  {fanGifts.map((g) => (
+                    <span key={g.giftId} style={{ display: "inline-flex", alignItems: "center", gap: 5, background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: 999, padding: "3px 6px 3px 10px", fontSize: 11, color: "var(--text)" }}>
+                      {g.giftName}
+                      <button type="button" onClick={() => removeGift(g.giftId)} style={{ border: "none", background: "var(--border)", color: "var(--text)", borderRadius: "50%", width: 16, height: 16, cursor: "pointer", fontSize: 11, lineHeight: 1 }}>×</button>
+                    </span>
+                  ))}
+                </div>
+              )}
+
+              {/* 항목 표시 */}
+              <div style={{ fontWeight: 700, fontSize: 12, color: "var(--text)", borderTop: "1px solid var(--border)", paddingTop: 8, marginTop: 2 }}>🎛 알림 종류</div>
+              <FanToggle label="선물 알림" ck="fanAlertGift" />
+              <FanToggle label="슈퍼팬 구독" ck="fanAlertSub" />
+              <FanToggle label="멤버 레벨업" ck="fanAlertLvl" hint="(라이브 확인 필요)" />
+              <FanToggle label="프로필 아바타" ck="fanAlertAvatar" />
+
+              {/* 동작 안내 */}
+              <div style={{ fontSize: 11, color: "var(--text-dim)", borderTop: "1px solid var(--border)", paddingTop: 8, marginTop: 2 }}>
+                알림은 화면 <b>좌측 하단</b>에 시간·개수 제한 없이 계속 쌓이며, 가득 차면 자동으로 작아짐. 권장 브라우저 소스 크기는 세로로 길게(예: 500 × 900).
+              </div>
+              <div style={{ fontSize: 11, color: "var(--text-dim)" }}>멤버 레벨업은 라이브 연결 후 실제 감지 여부 확인이 필요함. 선물·슈퍼팬은 바로 동작.</div>
             </div>
           );
         })()}

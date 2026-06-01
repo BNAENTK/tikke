@@ -130,6 +130,8 @@ class TikLiveService {
   private giftAssetCache: Record<number, { name: string; diamond: number; picUrl?: string; zipUrl?: string; videoUrl?: string; capturedAt: number }> = loadGiftAssetCache();
   private giftStructLogged = false;
   private giftEventRawLogged = false;
+  // 멤버 레벨업 감지 진단 — member 이벤트 raw 1회 로그 (badge에 팬클럽 레벨 있는지 확인용)
+  private memberRawLogged = false;
   private giftHeavyLogged = new Set<number>();
   private lastRoomId: string | null = null;
   private lastAnchorId: string | null = null;
@@ -263,6 +265,15 @@ class TikLiveService {
 
     const makeEventHandler = (eventType: typeof LIVE_EVENTS[number]) => (data: unknown) => {
       try {
+          // 멤버 레벨업 감지용 — member 이벤트 raw 1회 로그 (badge에 팬클럽 레벨 필드 있는지 확인)
+          if (eventType === "member" && !this.memberRawLogged) {
+            this.memberRawLogged = true;
+            const d = data as Record<string, unknown>;
+            const u = d.user as Record<string, unknown> | undefined;
+            console.log("[member-raw] top keys:", Object.keys(d).join(","));
+            console.log("[member-raw] user.badges:", JSON.stringify(u?.badges ?? d.userBadges ?? "none").slice(0, 1500));
+            console.log("[member-raw] full:", JSON.stringify(d).slice(0, 2000));
+          }
           // 고가(≥50다이아) gift 이벤트 raw 구조 로그 — giftId별 1회
           if (eventType === "gift") {
             const d = data as Record<string, unknown>;

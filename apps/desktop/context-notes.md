@@ -52,3 +52,30 @@ apps/web/companion/
 - apps/web는 raw 배포 (dist 배포 금지, babel-standalone 브라우저 컴파일)
 - React 18 UMD CDN 사용
 - 글로벌 React/ReactDOM window 변수 사용
+
+---
+
+# 팬 알림 피드 오버레이 (fan-alert) — 2026-06-01
+
+## 배경
+호스트가 큰 선물·멤버 레벨업·슈퍼팬 구독을 방송 화면에 수동 캡쳐 이미지로 올리던 걸 자동 오버레이로 대체. 디자인 스펙 = 사용자가 보낸 이미지 2장(보라핑크 그라데이션 피드, 노란 닉네임).
+
+## 디자인 결정
+- **디자인 출처**: 사용자 이미지 = TikTok 라이브룸 채팅 피드 시스템 메시지 스타일. TTLS 데스크탑 앱 자체 토스트(`interactive-notice`, 다크그레이)와는 다른 화면. TTLS 로컬 파일엔 이 디자인 없음(서버 렌더). → 이미지대로 구현.
+- **구조 레퍼런스**: `chat.html`의 세로 스택 피드(flex column, slideIn, maxMsgs, fade-out, WS+postMessage). big-spender의 풀스크린 takeover 아님.
+
+## 감지 (확인된 사실 — tikke 코드 직접 검증)
+- 🟢 gift: `gift` 이벤트, `eventBus.subscribe("*")` → cloudOverlay 브로드캐스트
+- 🟢 슈퍼팬: `subscribe` 이벤트 정상
+- 🟡 멤버 레벨업: 전용 이벤트 없음. `tiktok-live-connector`의 `WebcastMemberMessage` proto는 `actionId`만 디코드(레벨 숫자 X). `User.badges`(id 64)는 디코드되나 simplify에서 가공 안 됨. → `tiklive.ts`에 member raw 1회 로그 추가, 라이브에서 badge에 팬클럽 레벨 있는지 확인 후 `fan_levelup` emit 구현 예정.
+- **TTLS main.js protobuf 발굴은 dead end** — tikke는 다른 라이브러리라 스키마 이식 불가.
+
+## 파일
+- `apps/desktop/public/overlays/fan-alert.html` + `apps/worker/public/overlay/fan-alert.html` (양쪽 동기화 필수)
+- URL 파라미터: room, scale, max, duration, pos(top/bottom), giftIds(CSV 필터), gift/sub/lvl/avatar(0=숨김), preview/test
+- HTML 이벤트 타입: `gift`(giftIds 필터) / `subscribe` / `fan_levelup`
+- config 키: fanAlertGiftIds(GiftRef[] JSON), fanAlertMax, fanAlertDuration, fanAlertPos, fanAlertGift/Sub/Lvl/Avatar (default-settings.ts 미등록 — 컴포넌트 `??` 폴백, big-spender 선례 동일)
+
+## 미해결
+- 레벨업 "도달 순간" 완전 재현은 라이브 raw 바이트 확인 필요. 현재는 HTML 표시 로직 + test만 구현, main emit은 badge 확인 후.
+- 미배포 (사용자 "배포해" 대기)
