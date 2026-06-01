@@ -503,6 +503,11 @@ export function EventOverlay({ category }: { category?: OverlayCategory } = {}):
   const iframeRefs = useRef<Record<string, HTMLIFrameElement | null>>({});
   const pendingActionRef = useRef<Record<string, TestAction | null>>({});
   const [activeRuleOverlayTypes, setActiveRuleOverlayTypes] = useState<Set<string>>(new Set());
+  const [cardOrder, setCardOrder] = useState<Record<string, string[]>>(() => {
+    try { return JSON.parse(localStorage.getItem("tikke:overlayCardOrder") || "{}"); } catch { return {}; }
+  });
+  const [draggingCard, setDraggingCard] = useState<string | null>(null);
+  const [dragOverCard, setDragOverCard] = useState<string | null>(null);
   type CachedGiftAsset = { giftId: number; name: string; diamond: number; picUrl?: string; zipUrl?: string; videoUrl?: string; capturedAt: number };
   const [cachedGiftAssets, setCachedGiftAssets] = useState<CachedGiftAsset[]>([]);
   const [pickedGiftId, setPickedGiftId] = useState<number | null>(null);
@@ -1959,6 +1964,28 @@ export function EventOverlay({ category }: { category?: OverlayCategory } = {}):
     );
   }
 
+  function orderedCards(filtered: OverlayCard[]): OverlayCard[] {
+    const key = category || "all";
+    const saved = cardOrder[key];
+    if (!saved?.length) return filtered;
+    const byId = new Map(filtered.map(c => [c.id, c]));
+    const out: OverlayCard[] = [];
+    for (const id of saved) { const c = byId.get(id); if (c) { out.push(c); byId.delete(id); } }
+    for (const c of filtered) if (byId.has(c.id)) out.push(c);
+    return out;
+  }
+  function handleCardDrop(filtered: OverlayCard[], targetId: string): void {
+    if (!draggingCard || draggingCard === targetId) return;
+    const key = category || "all";
+    const ids = orderedCards(filtered).map(c => c.id);
+    const from = ids.indexOf(draggingCard), to = ids.indexOf(targetId);
+    if (from < 0 || to < 0) return;
+    ids.splice(to, 0, ids.splice(from, 1)[0]);
+    const next = { ...cardOrder, [key]: ids };
+    setCardOrder(next);
+    try { localStorage.setItem("tikke:overlayCardOrder", JSON.stringify(next)); } catch {}
+  }
+
   function reloadAll(): void {
     const tikke = (window as unknown as TikkeWindow).tikke;
     setReloading(true);
@@ -2008,20 +2035,28 @@ export function EventOverlay({ category }: { category?: OverlayCategory } = {}):
           </div>
         )}
 
-        {OVERLAYS.filter((card) => {
-          if (card.id === "gift-fx") return false;
-          const cat = getCategory(card);
-          if (category) return cat === category;
-          // 메인 eventoverlay: 사용자가 즐겨찾기 별표 + 자동 룰 활성 overlay만 표시
-          const isFav = !!config[`overlayFav:${card.id}`];
-          const hasActiveRule = activeRuleOverlayTypes.has(card.id);
-          return isFav || hasActiveRule;
-        }).map((card) => {
+        {(() => {
+          const _fc = OVERLAYS.filter((card) => {
+            if (card.id === "gift-fx") return false;
+            const cat = getCategory(card);
+            if (category) return cat === category;
+            // 메인 eventoverlay: 사용자가 즐겨찾기 별표 + 자동 룰 활성 overlay만 표시
+            const isFav = !!config[`overlayFav:${card.id}`];
+            const hasActiveRule = activeRuleOverlayTypes.has(card.id);
+            return isFav || hasActiveRule;
+          });
+          return orderedCards(_fc).map((card) => {
           const isPreviewing = previewing === card.id;
           const hasPreview = !NO_PREVIEW.has(card.id);
           return (
             <div
               key={card.id}
+              draggable
+              onDragStart={(e) => { setDraggingCard(card.id); e.dataTransfer.effectAllowed = "move"; try { e.dataTransfer.setData("text/plain", card.id); } catch {} }}
+              onDragOver={(e) => { if (draggingCard && draggingCard !== card.id) { e.preventDefault(); if (dragOverCard !== card.id) setDragOverCard(card.id); } }}
+              onDragLeave={() => { if (dragOverCard === card.id) setDragOverCard(null); }}
+              onDrop={(e) => { e.preventDefault(); handleCardDrop(_fc, card.id); setDragOverCard(null); }}
+              onDragEnd={() => { setDraggingCard(null); setDragOverCard(null); }}
               style={{
                 background: "var(--surface)",
                 border: "1px solid var(--border)",
@@ -2029,7 +2064,9 @@ export function EventOverlay({ category }: { category?: OverlayCategory } = {}):
                 overflow: "hidden",
                 display: "flex",
                 flexDirection: "column",
-                transition: "border-color 0.15s",
+                transition: "border-color 0.15s, opacity 0.15s",
+                opacity: draggingCard === card.id ? 0.4 : 1,
+                boxShadow: dragOverCard === card.id ? "inset 0 2px 0 0 var(--primary)" : "none",
               }}
               onMouseEnter={(e) => { e.currentTarget.style.borderColor = "rgba(0,242,234,0.3)"; }}
               onMouseLeave={(e) => { e.currentTarget.style.borderColor = "var(--border)"; }}
@@ -2353,7 +2390,8 @@ export function EventOverlay({ category }: { category?: OverlayCategory } = {}):
               {renderSettingsPanel(card)}
             </div>
           );
-        })}
+          });
+        })()}
       </div>
 
     </div>
