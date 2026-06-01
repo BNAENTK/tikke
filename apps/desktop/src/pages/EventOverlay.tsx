@@ -188,6 +188,19 @@ const OVERLAYS: OverlayCard[] = [
     ],
   },
   {
+    id: "fan-alert",
+    name: "💜 판추 배너",
+    description: "큰 선물·슈퍼팬 구독·멤버 레벨업 시 보라핑크 그라데이션 알림이 좌하단에 쌓이는 피드. TikTok 라이브 채팅 알림 스타일.\n다이아 임계값(기본 1000) 이상 선물 + 지정 선물에 반응. 가로 최대 3열, 가득 차면 자동 축소.",
+    path: "/overlay/fan-alert",
+    testQuery: "?scale=0.4&test=1",
+    tags: ["선물", "이벤트"],
+    testActions: [
+      { label: "선물 알림", color: "#FF0050", send: { type: "gift", user: { nickname: "테스터" }, giftName: "고래 다이빙", diamondCount: 1500, repeatCount: 1, giftPictureUrl: "" } },
+      { label: "슈퍼팬", color: "#A855F7", send: { type: "subscribe", user: { nickname: "슈퍼팬님" } } },
+      { label: "레벨업", color: "#EC4899", send: { type: "fan_levelup", nickname: "테스터", level: 48 } },
+    ],
+  },
+  {
     id: "coinjar",
     name: "🪣 코인 항아리",
     description: "선물 수신 시 선물 이미지가 물리 엔진으로 컨테이너 안에 쌓이는 오버레이.",
@@ -342,19 +355,6 @@ const OVERLAYS: OverlayCard[] = [
     variants: [
       { id: "big-spender",      label: "📱 9:16 세로", path: "/overlay/big-spender", aspectRatio: "9:16", testQuery: "?scale=0.15&threshold=1000", testActions: [{ label: "테스트 발사", color: "#FF0050", send: { type: "big_spender", payload: { nickname: "테스터", giftName: "왕관", diamonds: 1500, giftImageUrl: "" } } }] },
       { id: "big-spender-wide", label: "🖥 16:9 가로",  path: "/overlay/big-spender", aspectRatio: "16:9", testQuery: "?scale=0.2&threshold=1000",  testActions: [{ label: "테스트 발사", color: "#FF0050", send: { type: "big_spender", payload: { nickname: "테스터", giftName: "왕관", diamonds: 1500, giftImageUrl: "" } } }] },
-    ],
-  },
-  {
-    id: "fan-alert",
-    name: "💜 팬 알림 피드",
-    description: "큰 선물·슈퍼팬 구독·멤버 레벨업 시 보라핑크 그라데이션 알림이 좌하단에 쌓이는 피드. TikTok 라이브 채팅 알림 스타일.\n다이아 임계값(기본 1000) 이상 선물 + 지정 선물에 반응. 가로 최대 3열, 가득 차면 자동 축소.",
-    path: "/overlay/fan-alert",
-    testQuery: "?scale=0.4&test=1",
-    tags: ["선물", "이벤트"],
-    testActions: [
-      { label: "선물 알림", color: "#FF0050", send: { type: "gift", user: { nickname: "테스터" }, giftName: "고래 다이빙", diamondCount: 1500, repeatCount: 1, giftPictureUrl: "" } },
-      { label: "슈퍼팬", color: "#A855F7", send: { type: "subscribe", user: { nickname: "슈퍼팬님" } } },
-      { label: "레벨업", color: "#EC4899", send: { type: "fan_levelup", nickname: "테스터", level: 48 } },
     ],
   },
   {
@@ -611,7 +611,7 @@ export function EventOverlay({ category }: { category?: OverlayCategory } = {}):
     "light-stick":         "응원봉 라이트",
     "light-stick-wide":    "응원봉 라이트",
     "gift-raffle":         "선물 추첨",
-    "fan-alert":           "팬 알림",
+    "fan-alert":           "판추 배너",
   };
 
   function getBaseCloudUrl(card: OverlayCard): string {
