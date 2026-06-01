@@ -86,7 +86,10 @@ function fit(){
     if(s>best.s) best={s, rows};
   }
   feed.style.height=(best.rows*cellH)+'px'; // 이 높이 기준으로 flex-wrap이 열을 나눔
-  feed.style.transform=`scale(${best.s.toFixed(4)})`;
+  // 실제 wrap 결과가 계산과 다를 수 있어, 렌더된 박스 크기로 scale 재보정 → 절대 화면 안 넘침
+  const realW=feed.offsetWidth, realH=feed.offsetHeight;
+  const s=Math.min((window.innerWidth-2)/realW, (window.innerHeight-2)/realH, 1.6);
+  feed.style.transform=`scale(${s.toFixed(4)})`;
 }
 window.addEventListener('resize',fit);
 

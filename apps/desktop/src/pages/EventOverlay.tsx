@@ -153,7 +153,7 @@ const RECOMMENDED_SIZE: Record<string, string> = {
   "goal-bar-circular":   "400 × 400",
   "big-spender":         "1080 × 1920",
   "big-spender-wide":    "1920 × 1080",
-  "fan-alert":           "500 × 900",
+  "fan-alert":           "800 × 600",
   "welcome-banner":      "440 × 480",
   "red-carpet":          "1280 × 720",
   "memory-echo":         "440 × 320",
@@ -1683,7 +1683,7 @@ export function EventOverlay({ category }: { category?: OverlayCategory } = {}):
 
               {/* 동작 안내 */}
               <div style={{ fontSize: 11, color: "var(--text-dim)", borderTop: "1px solid var(--border)", paddingTop: 8, marginTop: 2 }}>
-                알림은 화면 <b>좌측 하단</b>에 시간·개수 제한 없이 계속 쌓이며, 가득 차면 자동으로 작아짐. 권장 브라우저 소스 크기는 세로로 길게(예: 500 × 900).
+                알림은 화면 <b>좌측 하단</b>에 시간·개수 제한 없이 계속 쌓이며, 가득 차면 열 수·크기가 자동 조절돼 항상 화면 안에 다 보임. TTLS 브라우저 소스 기본 크기(800 × 600) 그대로 사용 권장.
               </div>
               <div style={{ fontSize: 11, color: "var(--text-dim)" }}>멤버 레벨업은 라이브 연결 후 실제 감지 여부 확인이 필요함. 선물·슈퍼팬은 바로 동작.</div>
             </div>
