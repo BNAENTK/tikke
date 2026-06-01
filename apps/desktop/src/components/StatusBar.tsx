@@ -111,6 +111,7 @@ export function StatusBar({ status, username, onSignOut, onPresetApplied }: Stat
             fontWeight: 700,
             color: "var(--text-dim)",
             letterSpacing: 0.2,
+            fontFamily: "var(--f-mono)",
           }}
         >
           {version ? `v${version}` : ""}

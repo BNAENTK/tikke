@@ -130,6 +130,7 @@ function StatCard({ label, value, color, icon }: StatCardProps): React.ReactElem
         style={{
           fontSize: 28,
           fontWeight: 800,
+          fontFamily: "var(--f-mono)",
           color,
           letterSpacing: -1,
           lineHeight: 1,
@@ -427,7 +428,7 @@ export function Dashboard(): React.ReactElement {
                 <span style={{ fontSize: 24, fontWeight: 800, color, fontFamily: "'Bebas Neue', sans-serif", letterSpacing: "0.05em" }}>{score}</span>
                 <span style={{ fontSize: 11, color: "var(--text-muted)" }}>/ 100</span>
               </div>
-              <div style={{ display: "flex", gap: 12, fontSize: 11, color: "var(--text-muted)", marginTop: 2 }}>
+              <div style={{ display: "flex", gap: 12, fontSize: 11, color: "var(--text-muted)", marginTop: 2, fontFamily: "var(--f-mono)" }}>
                 <span>💬 {interestSample.chatPerMin}/min</span>
                 <span>💎 {interestSample.diamondPerMin}/min</span>
                 <span>👥 {interestSample.viewers}</span>
