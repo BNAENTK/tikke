@@ -65,19 +65,25 @@ const rows=[];
 
 function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}
 
-// CSS Grid로 좌상단부터 열 우선(위→아래) 채움. 가로 열 수는 MAXCOLS(기본 3)로 제한 — 넘으면 행을 늘려 세로로
-// 그리드 실제 크기를 측정해 화면을 넘으면 좌상단 기준 scale 축소 → 무조건 화면 안
+// 좌상단부터 한 열을 세로로 꽉 채우고(위→아래) → 넘치면 옆 열 추가 → 열 수가 MAXCOLS 넘으면 그때 전체 축소
+// 처음부터 가로로 분산되지 않음. 축소되면 한 열에 더 들어가 열 수가 줄며 좌측으로 재배치됨
+const GAP_Y=6, PAD=10;
 const MAXCOLS=Math.max(1, parseInt(P.get('cols')||'3', 10));
 function fit(){
   feed.style.transform='none';
   const N=feed.children.length;
   if(N===0) return;
-  const cols=Math.min(N, MAXCOLS);
-  const rows=Math.ceil(N/cols);
-  feed.style.gridTemplateRows=`repeat(${rows}, auto)`; // 행 수 고정 → 열 우선 채움이 정확히 cols열
+  let ih=0; for(const el of feed.children) ih=Math.max(ih, el.offsetHeight);
+  const cellH=ih+GAP_Y;
+  const vh=window.innerHeight-PAD*2;
+  const rowsNatural=Math.max(1, Math.floor((vh+GAP_Y)/cellH)); // 화면 높이에 자연히 들어가는 행 수
+  let rows=Math.min(N, rowsNatural);   // 한 열 행 수 — N개가 한 열에 다 들어가면 N
+  let cols=Math.ceil(N/rows);
+  if(cols>MAXCOLS){ cols=MAXCOLS; rows=Math.ceil(N/cols); } // 열 수 초과 → MAXCOLS 고정하고 행 늘림(→ 축소됨)
+  feed.style.gridTemplateRows=`repeat(${rows}, auto)`;
   const realW=feed.offsetWidth, realH=feed.offsetHeight;
-  const s=Math.min((window.innerWidth-2)/realW, (window.innerHeight-2)/realH, 1.6);
-  feed.style.transform=`scale(${s.toFixed(4)})`;
+  const s=Math.min((window.innerWidth-2)/realW, (window.innerHeight-2)/realH, 1); // 확대 안 함(상한 1)
+  feed.style.transform = s<1 ? `scale(${s.toFixed(4)})` : 'none';
 }
 window.addEventListener('resize',scheduleFit);
 
@@ -152,7 +158,8 @@ function handleEvent(ev){
 
 const isLocal=location.hostname==='localhost'||location.hostname==='127.0.0.1';
 function connect(){let ws;try{ws=isLocal?new WebSocket(`ws://${location.hostname}:18182`):new WebSocket(`${WORKER}/overlay/rooms/${room}/ws`);}catch{setTimeout(connect,3000);return;}ws.onmessage=e=>{try{const d=JSON.parse(e.data);(d.type==='events'?d.events:[d]).forEach(handleEvent);}catch{}};ws.onclose=()=>setTimeout(connect,3000);ws.onerror=()=>ws.close();}
-connect();
+// 미리보기 iframe은 postMessage로만 받음 — WS까지 연결하면 테스트 알림이 2번(postMessage+WS) 수신됨
+if(window.self===window.top) connect();
 
 window.addEventListener('message',e=>{try{const m=typeof e.data==='string'?JSON.parse(e.data):e.data;handleEvent(m);}catch{}});
 

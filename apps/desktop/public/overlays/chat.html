@@ -75,7 +75,8 @@ function addMsg(nick,text){
 }
 
 function esc(s){return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}
-connect();
+// 미리보기 iframe은 postMessage로만 받음 — WS까지 연결하면 테스트가 2번 수신됨
+if(window.self===window.top) connect();
 
 // 로컬 iframe 미리보기 — postMessage 수신
 window.addEventListener('message',function(e){

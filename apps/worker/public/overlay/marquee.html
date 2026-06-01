@@ -6,8 +6,8 @@
 <style>
 *{margin:0;padding:0;box-sizing:border-box}
 html,body{background:transparent;overflow:hidden;width:100%;height:100%;font-family:'Segoe UI',sans-serif}
-#_tb{position:fixed;bottom:6px;right:6px;display:flex;align-items:center;gap:4px;background:rgba(0,0,0,0.55);border:1px solid rgba(255,255,255,0.1);border-radius:99px;padding:3px 8px 3px 6px;font-family:sans-serif;font-size:9px;font-weight:700;color:rgba(255,255,255,0.55);pointer-events:none;transition:opacity 0.5s}
-#_tb._h{opacity:0}#_td{width:6px;height:6px;border-radius:50%;background:#FF0050;flex-shrink:0;transition:background 0.3s}#_td._on{background:#34D399}
+
+#_td._on{background:#34D399}
 #marquee-wrap{contain:strict;position:fixed;bottom:0;left:0;right:0;overflow:hidden;height:var(--mq-height,80px);display:flex;align-items:center}
 #marquee-track{display:flex;white-space:nowrap;will-change:transform;transform:translateZ(0)}
 .marquee-item{
@@ -25,9 +25,9 @@ html,body{background:transparent;overflow:hidden;width:100%;height:100%;font-fam
 <body>
 <script>/* tikke-reload-patch */(function(){var _W=window.WebSocket;window.WebSocket=function(u){var ws=new _W(u);ws.addEventListener('message',function(e){try{var d=JSON.parse(e.data);var evts=d.type==='events'?d.events:[d];for(var i=0;i<evts.length;i++)if(evts[i]&&evts[i].type==='reload'){location.reload();return;}}catch(x){}});return ws;};window.WebSocket.prototype=_W.prototype;window.WebSocket.CONNECTING=0;window.WebSocket.OPEN=1;window.WebSocket.CLOSING=2;window.WebSocket.CLOSED=3;window.addEventListener('message',function(e){try{var m=typeof e.data==='string'?JSON.parse(e.data):e.data;if(m&&m.type==='reload')location.reload();}catch(x){}});})();</script>
 <div id="marquee-wrap"><div id="marquee-track"></div></div>
-<div id="_tb"><div id="_td"></div>TIKKE</div>
 <script>
 const _sc=parseFloat(new URLSearchParams(location.search).get('scale')||'1');if(_sc!==1)document.documentElement.style.zoom=String(_sc);
+if(_sc!==1){document.addEventListener('DOMContentLoaded',function(){const _m=document.getElementById('marquee-wrap');if(_m){_m.style.bottom='auto';_m.style.top='50%';_m.style.transform='translateY(-50%)';}});}
 const params=new URLSearchParams(location.search);
     // ── Google Fonts 폰트 선택 파라미터 ─────────────────────────────────────
     (function(){
@@ -49,7 +49,8 @@ const room=params.get('room')||'';
 let speed=parseFloat(params.get('speed')||'80');
 const defaultDuration=parseInt(params.get('duration')||'0',10);
 const loop=defaultDuration<=0;
-const WORKER='wss://tikke-worker.tikke.workers.dev';
+const isPreview=params.get('preview')==='1';
+const WORKER='wss://api.tikke.kr';
 
 const R=document.documentElement;
 
@@ -69,19 +70,22 @@ applyStyle({
 });
 
 const track=document.getElementById('marquee-track');
-let anim=null,texts=[];
+let anim=null,texts=[];let _ht;
 
-const _tb=document.getElementById('_tb'),_td=document.getElementById('_td');
-let _ht;
-function _setConn(ok){_td.classList.toggle('_on',ok);_tb.classList.remove('_h');clearTimeout(_ht);if(ok)_ht=setTimeout(()=>_tb.classList.add('_h'),5000);}
 
+const isLocal=location.hostname==='localhost'||location.hostname==='127.0.0.1';
 let pingTimer;
 function connect(){
-  if(!room)return;
-  const ws=new WebSocket(`${WORKER}/overlay/rooms/${room}/ws`);
-  ws.onopen=()=>{_setConn(true);clearInterval(pingTimer);pingTimer=setInterval(()=>{if(ws.readyState===1)ws.send('{"type":"ping"}')},25000);};
-  ws.onmessage=e=>{try{const d=JSON.parse(e.data);if(d.type==='events')d.events.forEach(handleEvent)}catch{}};
-  ws.onclose=()=>{_setConn(false);clearInterval(pingTimer);setTimeout(connect,3000)};
+  let ws;
+  if(isLocal){
+    try{ws=new WebSocket(`ws://${location.hostname}:18182`);}catch{setTimeout(connect,3000);return;}
+  }else{
+    if(!room){setTimeout(connect,3000);return;}
+    try{const ws=new WebSocket(`${WORKER}/overlay/rooms/${room}/ws`);}catch{setTimeout(connect,3000);return;}
+  }
+  ws.onopen=()=>{clearInterval(pingTimer);pingTimer=setInterval(()=>{if(ws.readyState===1)ws.send('{"type":"ping"}')},25000);};
+  ws.onmessage=e=>{try{const d=JSON.parse(e.data);if(d.type==='events'){d.events.forEach(handleEvent);}else{handleEvent(d);}}catch{}};
+  ws.onclose=()=>{clearInterval(pingTimer);setTimeout(connect,3000)};
   ws.onerror=()=>ws.close();
 }
 
@@ -146,7 +150,7 @@ function render(){
     // iterations:Infinity — onfinish 없이 compositor가 영구 루프
     anim=track.animate(
       [{transform:`translateX(${window.innerWidth}px)`},{transform:`translateX(-${w}px)`}],
-      {duration:dur,easing:'linear',iterations:Infinity}
+      {duration:dur,easing:'linear',iterations:Infinity,delay:isPreview?Math.round(-(window.innerWidth/(w+window.innerWidth))*dur):0}
     );
   }else{
     anim=track.animate(
@@ -158,8 +162,20 @@ function render(){
 }
 
 function esc(s){return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}
-connect();
+// URL ?text= 파라미터로 즉시 텍스트 렌더링 (미리보기용)
+const _initText=params.get('text');
+if(_initText){window.addEventListener('load',function(){requestAnimationFrame(function(){requestAnimationFrame(function(){addText(_initText,0);});});})}
+
+// 미리보기 iframe은 postMessage로만 받음 — WS까지 연결하면 테스트가 2번 수신됨
+if(window.self===window.top) connect();
+
+// 로컬 iframe 미리보기 — postMessage 수신
+window.addEventListener('message',function(e){
+  try{
+    const m=typeof e.data==='string'?JSON.parse(e.data):e.data;
+    if(m&&m.type){handleEvent(m);}
+  }catch{}
+});
 </script>
-<script>/* tikke-perf-patch */(function(){function applyWC(el){try{if(getComputedStyle(el).animationName!=="none"){el.style.willChange="transform";}}catch(e){}}function scanAll(){document.querySelectorAll("*").forEach(applyWC);}if(document.readyState==="loading"){document.addEventListener("DOMContentLoaded",scanAll);}else{scanAll();}var obs=new MutationObserver(function(ms){ms.forEach(function(m){m.addedNodes.forEach(function(n){if(n.nodeType===1){applyWC(n);if(n.querySelectorAll)n.querySelectorAll("*").forEach(applyWC);}});});});if(document.body)obs.observe(document.body,{childList:true,subtree:true});else document.addEventListener("DOMContentLoaded",function(){obs.observe(document.body,{childList:true,subtree:true});});})();</script>
 </body>
 </html>

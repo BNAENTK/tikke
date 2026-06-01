@@ -325,7 +325,8 @@ function connect() {
   ws.onclose = () => setTimeout(connect, 3000);
   ws.onerror = () => ws.close();
 }
-connect();
+// 미리보기 iframe은 postMessage로만 받음 — WS까지 연결하면 테스트가 2번 수신됨
+if(window.self===window.top) connect();
 </script>
 </body>
 </html>
