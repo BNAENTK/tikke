@@ -2401,28 +2401,98 @@ function edgeTimestamp(): string {
 
 // Google Speech API v2 — browserFetch로 오디오 데이터 수신 → base64 + mimeType 반환
 // renderer에서 blob URL 생성 후 <audio> 재생 (AudioContext.decodeAudioData 오버헤드 없음)
+// 키 없음/만료(403) 시 키 불필요한 translate_tts 엔드포인트로 자동 폴백.
 async function synthesizeGoogleSpeechV2(r: SynthesizeRequest): Promise<{ audioBytes?: Uint8Array<ArrayBuffer>; audioMimeType?: string; error?: string }> {
+  const lang = r.googleSpeechV2Lang ?? "ko-KR";
   const key = r.googleSpeechV2Key?.trim() || process.env.GOOGLE_TTS_API_KEY || "";
-  const params = new URLSearchParams({
-    key,
-    enc: "mpeg",
-    lang: r.googleSpeechV2Lang ?? "ko-KR",
-    text: r.text,
-    speed: String(r.googleSpeechV2Speed ?? 0.50),
-    pitch: String(r.googleSpeechV2Pitch ?? 0.50),
-    rate: "48000",
-    gender: r.googleSpeechV2Gender ?? "female",
-  });
-  const googleUrl = `https://www.google.com/speech-api/v2/synthesize?${params.toString()}`;
+
+  // 유효한 키가 있을 때만 speech-api/v2 시도 (키 없으면 무조건 403이라 바로 폴백)
+  if (key) {
+    const params = new URLSearchParams({
+      key,
+      enc: "mpeg",
+      lang,
+      text: r.text,
+      speed: String(r.googleSpeechV2Speed ?? 0.50),
+      pitch: String(r.googleSpeechV2Pitch ?? 0.50),
+      rate: "48000",
+      gender: r.googleSpeechV2Gender ?? "female",
+    });
+    const googleUrl = `https://www.google.com/speech-api/v2/synthesize?${params.toString()}`;
+    try {
+      const res = await browserFetch(googleUrl, { headers: { Accept: "audio/mpeg, audio/*;q=0.9" } } as RequestInit);
+      if (res.ok) {
+        const mimeType = res.headers.get("Content-Type") ?? "audio/mpeg";
+        const ab = await res.arrayBuffer();
+        return { audioBytes: new Uint8Array(ab), audioMimeType: mimeType };
+      }
+      // 403/기타 실패 → translate_tts 폴백으로 진행
+    } catch {
+      // 네트워크 오류도 폴백 시도
+    }
+  }
+
+  return await synthesizeGoogleTranslateTTS(r.text, lang, r.googleSpeechV2Speed ?? 0.50);
+}
+
+// 키 불필요한 무료 Google Translate TTS (gtts와 동일한 client=tw-ob 방식).
+// translate_tts는 요청당 ~200자 제한이 있어 어절 경계로 청크 분할 후 mp3 이어붙임.
+async function synthesizeGoogleTranslateTTS(
+  text: string,
+  rawLang: string,
+  speed: number,
+): Promise<{ audioBytes?: Uint8Array<ArrayBuffer>; audioMimeType?: string; error?: string }> {
+  // speech-api 언어코드(ko-KR) → translate_tts 코드(ko). 중국어 변종은 지역코드 유지.
+  const tl = /^zh/i.test(rawLang) ? rawLang : rawLang.split("-")[0];
+  const ttsspeed = speed < 0.5 ? "0.3" : "1";
+  const chunks = chunkForTranslateTTS(text);
+  const buffers: Uint8Array[] = [];
   try {
-    const res = await browserFetch(googleUrl, { headers: { Accept: "audio/mpeg, audio/*;q=0.9" } } as RequestInit);
-    if (!res.ok) return { error: `Google TTS 오류 (${res.status})` };
-    const mimeType = res.headers.get("Content-Type") ?? "audio/mpeg";
-    const ab = await res.arrayBuffer();
-    return { audioBytes: new Uint8Array(ab), audioMimeType: mimeType };
+    for (const chunk of chunks) {
+      const params = new URLSearchParams({
+        ie: "UTF-8",
+        q: chunk,
+        tl,
+        ttsspeed,
+        total: "1",
+        idx: "0",
+        textlen: String(chunk.length),
+        client: "tw-ob",
+        prev: "input",
+      });
+      const url = `https://translate.google.com/translate_tts?${params.toString()}`;
+      const res = await browserFetch(url, { headers: { Accept: "audio/mpeg, audio/*;q=0.9" } } as RequestInit);
+      if (!res.ok) return { error: `Google TTS 오류 (${res.status})` };
+      buffers.push(new Uint8Array(await res.arrayBuffer()));
+    }
   } catch (e) {
     return { error: `Google TTS 네트워크 오류: ${String(e)}` };
   }
+  const total = buffers.reduce((n, b) => n + b.byteLength, 0);
+  const merged = new Uint8Array(total);
+  let off = 0;
+  for (const b of buffers) { merged.set(b, off); off += b.byteLength; }
+  return { audioBytes: merged, audioMimeType: "audio/mpeg" };
+}
+
+// translate_tts 200자 제한에 맞춰 공백/문장부호 경계로 분할.
+function chunkForTranslateTTS(text: string, max = 180): string[] {
+  const out: string[] = [];
+  let rest = text.trim();
+  while (rest.length > max) {
+    let cut = rest.lastIndexOf(" ", max);
+    // 한국어 등 공백 없는 구간 대비: 문장부호 경계도 탐색
+    const punct = Math.max(
+      rest.lastIndexOf(". ", max), rest.lastIndexOf("! ", max),
+      rest.lastIndexOf("? ", max), rest.lastIndexOf(", ", max),
+    );
+    if (punct > 0) cut = punct + 1;
+    if (cut <= 0) cut = max; // 경계 없으면 강제 분할
+    out.push(rest.slice(0, cut).trim());
+    rest = rest.slice(cut).trim();
+  }
+  if (rest) out.push(rest);
+  return out.length ? out : [text];
 }
 
 // ── Edge TTS Persistent Connection Pool ────────────────────────────────────────
