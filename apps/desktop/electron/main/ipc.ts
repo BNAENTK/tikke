@@ -2402,7 +2402,7 @@ function edgeTimestamp(): string {
 // Google Speech API v2 — browserFetch로 오디오 데이터 수신 → base64 + mimeType 반환
 // renderer에서 blob URL 생성 후 <audio> 재생 (AudioContext.decodeAudioData 오버헤드 없음)
 async function synthesizeGoogleSpeechV2(r: SynthesizeRequest): Promise<{ audioBytes?: Uint8Array<ArrayBuffer>; audioMimeType?: string; error?: string }> {
-  const key = r.googleSpeechV2Key?.trim() || process.env.GOOGLE_TTS_API_KEY || "";
+  const key = r.googleSpeechV2Key?.trim() || "AIzaSyBOti4mM-6x9WDnZIjIeyEU21OpBXqWBgw";
   const params = new URLSearchParams({
     key,
     enc: "mpeg",
