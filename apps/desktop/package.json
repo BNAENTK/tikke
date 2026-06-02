@@ -135,7 +135,8 @@
     "publish": {
       "provider": "github",
       "owner": "BNAENTK",
-      "repo": "tikke-download"
+      "repo": "tikke-download",
+      "draft": false
     }
   }
 }
