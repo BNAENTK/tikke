@@ -676,9 +676,8 @@ export function EventOverlay({ category }: { category?: OverlayCategory } = {}):
     if (card.id === "roulette") {
       const theme = Number(config.rouletteTheme ?? 1);
       const sep = base.includes("?") ? "&" : "?";
-      let url = `${base}${sep}theme=${theme}`;
-      if (Number(config.rouletteGiftTrigger ?? 0) > 0) url += "&hideIdle=1"; // 선물 트리거 = 평소 숨김
-      return url;
+      // hideIdle(선물 트리거 = 평소 숨김)은 URL이 아닌 roulette-config WS로 전달 — 트리거 변경 시 URL 재복사 불필요
+      return `${base}${sep}theme=${theme}`;
     }
     if (card.id === "dbmeter") {
       const op = Number(config.dbmeterBgOpacity ?? 0.85);
@@ -797,7 +796,7 @@ export function EventOverlay({ category }: { category?: OverlayCategory } = {}):
       if (op !== 1) p.set("panelOpacity", String(op));
       const pos = String(config.rouletteCircularPanelPosition ?? "right");
       if (pos !== "right") p.set("panelPosition", pos);
-      if (Number(config.rouletteCircularGiftTrigger ?? 0) > 0) p.set("hideIdle", "1"); // 선물 트리거 = 평소 숨김
+      // hideIdle(선물 트리거 = 평소 숨김)은 URL이 아닌 roulette-circular-config WS로 전달 — 트리거 변경 시 URL 재복사 불필요
       const qs = p.toString();
       const sep = base.includes("?") ? "&" : "?";
       return qs ? `${base}${sep}${qs}` : base;
@@ -1112,12 +1111,13 @@ export function EventOverlay({ category }: { category?: OverlayCategory } = {}):
           try { rItems = JSON.parse(String(config[itemsKey] ?? "null")) || DEFAULT_ROULETTE_ITEMS; } catch {}
           const totalW = rItems.reduce((s, it) => s + it.weight, 0);
 
-          const pushConfigToPreview = (overrideItems?: RouletteItem[]) => {
+          const pushConfigToPreview = (overrideItems?: RouletteItem[], overrideHideIdle?: boolean) => {
             const items = overrideItems ?? rItems;
             const msg: Record<string, unknown> = {
               type: isCircular ? "roulette-circular-config" : "roulette-config",
               items: items.map(it => ({ ...it })),
               spinDuration: Number(config[durKey] ?? defaultDur),
+              hideIdle: overrideHideIdle ?? (triggerGiftId > 0),
             };
             if (!isCircular) msg.fontSize = Number(config[fontKey] ?? 40);
             iframeRefs.current[card.id]?.contentWindow?.postMessage(msg, "*");
@@ -1166,10 +1166,10 @@ export function EventOverlay({ category }: { category?: OverlayCategory } = {}):
               {/* 선물 트리거 — 이 선물 오면 룰렛이 나타나 스핀 */}
               <div style={{ display: "flex", flexDirection: "column", gap: 4, padding: "8px 10px", background: "rgba(167,139,250,0.06)", border: "1px solid rgba(167,139,250,0.2)", borderRadius: 8 }}>
                 <label style={{ fontSize: 11, fontWeight: 700, color: "#A78BFA" }}>🎁 선물 트리거</label>
-                <div style={{ fontSize: 10, color: "var(--text-dim)" }}>선택한 선물이 오면 평소 숨겨진 룰렛이 나타나 자동 스핀. (URL 다시 복사 필요)</div>
+                <div style={{ fontSize: 10, color: "var(--text-dim)" }}>선택한 선물이 오면 평소 숨겨진 룰렛이 나타나 자동 스핀. (URL 재복사 불필요)</div>
                 <GiftPicker
                   value={triggerGiftId ? { giftId: triggerGiftId } : undefined}
-                  onChange={(g) => { const v = g?.giftId ?? 0; setConfig(prev => ({ ...prev, [triggerKey]: v })); void saveSetting(triggerKey, v); }}
+                  onChange={(g) => { const v = g?.giftId ?? 0; setConfig(prev => ({ ...prev, [triggerKey]: v })); void saveSetting(triggerKey, v); pushConfigToPreview(undefined, v > 0); }}
                   placeholder="트리거 없음 (항상 표시)"
                 />
               </div>

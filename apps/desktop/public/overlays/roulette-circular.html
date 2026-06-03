@@ -259,7 +259,7 @@
 const P = new URLSearchParams(location.search);
 const room = P.get('room') || '';
 // hideIdle: 선물 트리거 모드 — 평소 숨김, 스핀 때 나타나고 끝나면 다시 숨김
-const HIDE_IDLE = P.get('hideIdle') === '1';
+let HIDE_IDLE = P.get('hideIdle') === '1';
 let _hideTimer = null;
 function showStage() { if (HIDE_IDLE) { clearTimeout(_hideTimer); document.body.style.opacity = '1'; } }
 function hideStageLater(ms) { if (HIDE_IDLE) { clearTimeout(_hideTimer); _hideTimer = setTimeout(() => { document.body.style.opacity = '0'; }, ms); } }
@@ -551,6 +551,7 @@ function handleEvent(ev) {
       wheel.style.transform = 'rotate(0deg)';
       buildWheel(items);
     }
+    if (typeof ev.hideIdle === 'boolean') { HIDE_IDLE = ev.hideIdle; document.body.style.transition = 'opacity .35s ease'; document.body.style.opacity = HIDE_IDLE ? '0' : '1'; }
     return;
   }
   if (ev.type === 'roulette-circular') {
