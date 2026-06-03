@@ -118,11 +118,11 @@ interface RouletteItem {
 }
 
 const DEFAULT_ROULETTE_ITEMS: RouletteItem[] = [
-  { id: "r1", name: "당첨 1", bgColor: "", textColor: "", weight: 10, trigger: "" },
+  { id: "r1", name: "당첨 1", bgColor: "", textColor: "", weight: 20, trigger: "" },
   { id: "r2", name: "당첨 2", bgColor: "", textColor: "", weight: 20, trigger: "" },
-  { id: "r3", name: "당첨 3", bgColor: "", textColor: "", weight: 30, trigger: "" },
-  { id: "r4", name: "꽝",     bgColor: "", textColor: "", weight: 30, trigger: "" },
-  { id: "r5", name: "한번 더", bgColor: "", textColor: "", weight: 10, trigger: "" },
+  { id: "r3", name: "당첨 3", bgColor: "", textColor: "", weight: 20, trigger: "" },
+  { id: "r4", name: "꽝",     bgColor: "", textColor: "", weight: 20, trigger: "" },
+  { id: "r5", name: "한번 더", bgColor: "", textColor: "", weight: 20, trigger: "" },
 ];
 
 // 미리보기 없이 카드만 표시할 오버레이
