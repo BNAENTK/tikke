@@ -86,6 +86,7 @@ function mapTikLiveError(msg: string): string {
   if (msg.includes("not found") || msg.includes("404")) return "존재하지 않는 아이디입니다.";
   if (msg.includes("timed out") || msg.includes("timeout")) return "연결 시간이 초과되었습니다. 다시 시도하세요.";
   if (msg.includes("rate limit") || msg.includes("429")) return "요청이 너무 많습니다. 잠시 후 다시 시도하세요.";
+  if (msg.includes("sign server") || msg.includes("socket disconnected before secure TLS")) return "TikTok 서명 서버 연결 실패. 방화벽/보안 프로그램이 연결을 차단하고 있습니다. VPN을 끄거나 보안 소프트웨어 설정을 확인하세요.";
   return msg;
 }
 
@@ -418,7 +419,7 @@ class TikLiveService {
         return;
       }
       console.error("[tiklive] error event:", info); // err 전체 덤프 제거 (sessionid 쿠키 누출 방지)
-      this.setStatus("error", info);
+      this.setStatus("error", mapTikLiveError(info));
     };
 
     const attachListeners = (conn: WebcastPushConnection) => {
