@@ -83,6 +83,27 @@ function readField(raw: Record<string, unknown> | undefined, user: Record<string
   return undefined;
 }
 
+// 팀 멤버(팬클럽) 레벨 — TikTok은 user.fansClub.data.level에 담음 (teamMemberLevel/badgeLevel 키는 존재하지 않음).
+// raw가 user 필드를 평탄화하는지(raw.fansClub) 중첩 유지(raw.user.fansClub)인지 런타임 미확정 → 다중 경로 + 1회 진단 로그.
+let _fansClubLogged = false;
+function readFansClubLevel(raw: Record<string, unknown> | undefined, user: Record<string, unknown> | undefined): number {
+  const candidates = [
+    raw?.["fansClub"],
+    (raw?.["user"] as Record<string, unknown> | undefined)?.["fansClub"],
+    user?.["fansClub"],
+  ];
+  const fc = candidates.find((c) => c && typeof c === "object") as { data?: { level?: number } } | undefined;
+  const level = Number(fc?.data?.level ?? readField(raw, user, "teamMemberLevel") ?? readField(raw, user, "badgeLevel") ?? 0);
+  if (!_fansClubLogged) {
+    _fansClubLogged = true;
+    try {
+      console.log("[tts-fansclub] level=", level, "fansClub=", JSON.stringify(fc)?.slice(0, 300),
+        "rawKeys=", raw ? Object.keys(raw).slice(0, 40).join(",") : "none");
+    } catch { /* noop */ }
+  }
+  return level;
+}
+
 function detectSubscriber(raw: Record<string, unknown> | undefined, user: Record<string, unknown> | undefined): boolean {
   if (Boolean(readField(raw, user, "isSubscriber"))) return true;
   const identity = raw?.["userIdentity"] as Record<string, unknown> | undefined;
@@ -144,7 +165,7 @@ function isUserAllowed(event: TikkeEvent, config: TTSConfig): boolean {
 
   const followRole = Number(readField(raw, user, "followRole") ?? 0);
   const topGifterRank = Number(readField(raw, user, "topGifterRank") ?? 0);
-  const badgeLevel = Number(readField(raw, user, "teamMemberLevel") ?? readField(raw, user, "badgeLevel") ?? 0);
+  const badgeLevel = readFansClubLevel(raw, user);
   const isModerator = detectModerator(raw, user);
   const isSubscriber = detectSubscriber(raw, user);
   const identity = raw?.["userIdentity"] as Record<string, unknown> | undefined;
