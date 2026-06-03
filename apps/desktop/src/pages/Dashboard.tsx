@@ -226,6 +226,20 @@ export function Dashboard(): React.ReactElement {
   const [interestSample, setInterestSample] = useState<InterestSample | null>(null);
   const [interestHistory, setInterestHistory] = useState<InterestSample[]>([]);
   const [interestSuggestion, setInterestSuggestion] = useState<{ type: "drop" | "peak"; score: number; message: string; ts: number } | null>(null);
+  // 흥미도 알림(제안 토스트) on/off — 설정 저장
+  const [interestAlertOn, setInterestAlertOn] = useState(true);
+  useEffect(() => {
+    const tikke = (window as unknown as TikkeWindow).tikke;
+    tikke?.settings?.get("interestAlertEnabled").then((v) => { if (v === false) setInterestAlertOn(false); }).catch(() => {});
+  }, []);
+  const toggleInterestAlert = (): void => {
+    setInterestAlertOn((prev) => {
+      const next = !prev;
+      void (window as unknown as TikkeWindow).tikke?.settings?.set("interestAlertEnabled", next);
+      if (!next) setInterestSuggestion(null);
+      return next;
+    });
+  };
   useEffect(() => {
     const tikke = (window as unknown as TikkeWindow).tikke;
     if (!tikke?.interest) return;
@@ -440,12 +454,21 @@ export function Dashboard(): React.ReactElement {
                 <polyline points={`0,${h} ${points} ${w},${h}`} fill={`${color}22`} stroke="none" />
               </svg>
             )}
+            <button onClick={toggleInterestAlert} title="흥미도 점수 변화 알림(제안 토스트) 켜고 끄기"
+              style={{
+                flexShrink: 0, cursor: "pointer", borderRadius: 6, padding: "4px 10px", fontSize: 11, fontWeight: 700,
+                background: interestAlertOn ? "rgba(52,211,153,0.15)" : "var(--surface-2)",
+                border: `1px solid ${interestAlertOn ? "rgba(52,211,153,0.4)" : "var(--border)"}`,
+                color: interestAlertOn ? "#34D399" : "var(--text-muted)",
+              }}>
+              {interestAlertOn ? "🔔 알림 ON" : "🔕 알림 OFF"}
+            </button>
           </div>
         );
       })()}
 
       {/* N1 — 흥미도 제안 토스트 */}
-      {interestSuggestion && (
+      {interestAlertOn && interestSuggestion && (
         <div style={{
           padding: "10px 14px", marginBottom: 12,
           background: interestSuggestion.type === "drop" ? "rgba(255,0,80,0.1)" : "rgba(52,211,153,0.1)",
