@@ -83,23 +83,10 @@ function readField(raw: Record<string, unknown> | undefined, user: Record<string
   return undefined;
 }
 
-// 팀 멤버(팬클럽) 레벨. connector 레거시 변환기(data-converter.js)가 badges 중
-// badgeSceneType===10(Fans) 배지의 .level을 raw.teamMemberLevel로 합성함. → 이 키가 정식 경로.
-// 진단: 팀멤버(sceneType 10) 또는 level>0 채팅 시 최대 5회 실제 구조 로그 (라이브 검증용).
-let _teamLogCount = 0;
+// 팀 멤버(팬클럽) 레벨. main의 tiklive.ts가 rawData에서 Fans 배지(badgeScene 10) logExtra.level을
+// 디코딩해 chat 이벤트 raw.teamMemberLevel로 주입함 (connector simplify는 이 값을 버림).
 function readTeamMemberLevel(raw: Record<string, unknown> | undefined, user: Record<string, unknown> | undefined): number {
-  const level = Number(readField(raw, user, "teamMemberLevel") ?? readField(raw, user, "badgeLevel") ?? 0);
-  const scenes = Array.isArray(raw?.["userSceneTypes"]) ? (raw!["userSceneTypes"] as number[]) : [];
-  if (_teamLogCount < 5 && (scenes.includes(10) || level > 0)) {
-    _teamLogCount++;
-    try {
-      const badges = (raw?.["userBadges"] as Array<Record<string, unknown>>) ?? [];
-      const fansBadge = badges.find((b) => Number(b?.["badgeSceneType"]) === 10);
-      console.log("[tts-team] teamMemberLevel=", level, "sceneTypes=", JSON.stringify(scenes),
-        "fansBadge=", JSON.stringify(fansBadge)?.slice(0, 300));
-    } catch { /* noop */ }
-  }
-  return level;
+  return Number(readField(raw, user, "teamMemberLevel") ?? readField(raw, user, "badgeLevel") ?? 0);
 }
 
 function detectSubscriber(raw: Record<string, unknown> | undefined, user: Record<string, unknown> | undefined): boolean {
@@ -168,8 +155,8 @@ function isUserAllowed(event: TikkeEvent, config: TTSConfig): boolean {
   const isSubscriber = detectSubscriber(raw, user);
   const identity = raw?.["userIdentity"] as Record<string, unknown> | undefined;
   const isFollower = followRole >= 1 || Boolean(identity?.["isFollowerOfAnchor"]);
-  const userSceneTypes = Array.isArray(raw?.["userSceneTypes"]) ? raw["userSceneTypes"] as number[] : [];
-  const isTeamMember = badgeLevel >= config.teamMembersMinLevel || userSceneTypes.includes(10);
+  // 팀멤버 = 주입된 팬클럽 레벨이 Min Level 이상. (이전 `|| userSceneTypes.includes(10)`는 레벨 무시 전원통과 → Min Level 무력화라 제거)
+  const isTeamMember = badgeLevel >= config.teamMembersMinLevel;
 
   if (config.allowModerators && isModerator) return true;
   if (config.allowSubscribers && isSubscriber) return true;

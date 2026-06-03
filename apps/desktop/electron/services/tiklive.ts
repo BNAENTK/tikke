@@ -140,7 +140,6 @@ class TikLiveService {
   // 팀멤버(팬클럽) 레벨 캐시 — rawData의 WebcastChatMessage 원본을 직접 디코딩해 user.fansClub.data.level 보관.
   // legacy simplify가 user.fansClub을 버려서 chat 이벤트엔 없음. 여기서 뽑아 chat 이벤트에 주입 → TTS 팀멤버 필터용.
   private fansClubLevels = new Map<string, { level: number; ts: number }>();
-  private fansClubLogCount = 0;
   private lastRoomId: string | null = null;
   private lastAnchorId: string | null = null;
   private leagueCutoffTimer: ReturnType<typeof setInterval> | null = null;
@@ -276,20 +275,15 @@ class TikLiveService {
     if (!codec) return;
     try {
       const decoded = codec.decode(payload) as {
-        user?: { userId?: unknown; fansClub?: { data?: { level?: number } }; fansClubInfo?: unknown; badges?: unknown };
+        user?: { userId?: unknown; badges?: Array<{ badgeScene?: number; logExtra?: { level?: string } }> };
       };
       const u = decoded.user;
       if (!u) return;
       const uid = String(u.userId ?? "");
-      const level = Number(u.fansClub?.data?.level ?? 0);
-      // 확정 진단 — 첫 5건 chat 원본 구조 덤프 (fansClub 실제 경로/채워짐 확인용)
-      if (this.fansClubLogCount < 5) {
-        this.fansClubLogCount++;
-        console.log("[fansclub-decode] uid=", uid, "level=", level,
-          "fansClub=", JSON.stringify(u.fansClub)?.slice(0, 400),
-          "fansClubInfo=", JSON.stringify(u.fansClubInfo)?.slice(0, 200),
-          "badges=", JSON.stringify(u.badges)?.slice(0, 400));
-      }
+      const badges = Array.isArray(u.badges) ? u.badges : [];
+      // 팀멤버(Fans) 배지 = badgeScene 10. 레벨은 logExtra.level(문자열). (connector mapBadges가 badgeSceneType/privilegeLogExtra로 잘못 찾아 0이던 값)
+      const fansBadge = badges.find((b) => Number(b?.badgeScene) === 10);
+      const level = parseInt(String(fansBadge?.logExtra?.level ?? "0"), 10) || 0;
       if (uid && level > 0) this.fansClubLevels.set(uid, { level, ts: Date.now() });
       if (this.fansClubLevels.size > 3000) {
         const cutoff = Date.now() - 10 * 60 * 1000;
