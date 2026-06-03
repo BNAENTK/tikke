@@ -402,7 +402,7 @@
       function connectCloud() {
         if (!ROOM) return;
         try {
-          const ws = new WebSocket(`wss://tikke-worker.tikke.workers.dev/overlay/rooms/${ROOM}/ws`);
+          const ws = new WebSocket(`wss://api.tikke.kr/overlay/rooms/${ROOM}/ws`);
           let ping;
           ws.onopen = () => { ping = setInterval(() => ws.readyState === 1 && ws.send('{"type":"ping"}'), 25000); };
           ws.onmessage = (e) => {
