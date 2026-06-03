@@ -1,4 +1,5 @@
 import { WebcastPushConnection } from "tiktok-live-connector";
+import * as TikTokLiveConnector from "tiktok-live-connector";
 import { app } from "electron";
 import * as fs from "fs";
 import * as path from "path";
@@ -136,6 +137,10 @@ class TikLiveService {
   // 멤버 레벨업 감지 진단 — member 이벤트 raw 1회 로그 (badge에 팬클럽 레벨 있는지 확인용)
   private memberRawLogged = false;
   private giftHeavyLogged = new Set<number>();
+  // 팀멤버(팬클럽) 레벨 캐시 — rawData의 WebcastChatMessage 원본을 직접 디코딩해 user.fansClub.data.level 보관.
+  // legacy simplify가 user.fansClub을 버려서 chat 이벤트엔 없음. 여기서 뽑아 chat 이벤트에 주입 → TTS 팀멤버 필터용.
+  private fansClubLevels = new Map<string, { level: number; ts: number }>();
+  private fansClubLogCount = 0;
   private lastRoomId: string | null = null;
   private lastAnchorId: string | null = null;
   private leagueCutoffTimer: ReturnType<typeof setInterval> | null = null;
@@ -261,6 +266,36 @@ class TikLiveService {
     const msg = { type: "fan_levelup" as const, payload: { nickname, level } };
     overlayServer.broadcast(msg as Parameters<typeof overlayServer.broadcast>[0]);
     void cloudOverlayService.broadcastMessage(msg as Parameters<typeof cloudOverlayService.broadcastMessage>[0]);
+  }
+
+  // rawData(원본 protobuf 바이트)에서 WebcastChatMessage를 직접 디코딩 → user.fansClub.data.level 캐시.
+  // legacy 연결의 simplify가 user.fansClub을 버리므로 여기서만 얻을 수 있음. chat 이벤트에 주입해 TTS 팀멤버 Min Level에 사용.
+  private cacheFansClubLevel(type: string, payload: unknown): void {
+    if (type !== "WebcastChatMessage" || !(payload instanceof Uint8Array)) return;
+    const codec = (TikTokLiveConnector as { WebcastChatMessage?: { decode(b: Uint8Array): unknown } }).WebcastChatMessage;
+    if (!codec) return;
+    try {
+      const decoded = codec.decode(payload) as {
+        user?: { userId?: unknown; fansClub?: { data?: { level?: number } }; fansClubInfo?: unknown; badges?: unknown };
+      };
+      const u = decoded.user;
+      if (!u) return;
+      const uid = String(u.userId ?? "");
+      const level = Number(u.fansClub?.data?.level ?? 0);
+      // 확정 진단 — 첫 5건 chat 원본 구조 덤프 (fansClub 실제 경로/채워짐 확인용)
+      if (this.fansClubLogCount < 5) {
+        this.fansClubLogCount++;
+        console.log("[fansclub-decode] uid=", uid, "level=", level,
+          "fansClub=", JSON.stringify(u.fansClub)?.slice(0, 400),
+          "fansClubInfo=", JSON.stringify(u.fansClubInfo)?.slice(0, 200),
+          "badges=", JSON.stringify(u.badges)?.slice(0, 400));
+      }
+      if (uid && level > 0) this.fansClubLevels.set(uid, { level, ts: Date.now() });
+      if (this.fansClubLevels.size > 3000) {
+        const cutoff = Date.now() - 10 * 60 * 1000;
+        for (const [k, v] of this.fansClubLevels) if (v.ts < cutoff) this.fansClubLevels.delete(k);
+      }
+    } catch { /* decode 실패 무시 */ }
   }
 
   async connect(username: string, sessionId?: string): Promise<void> {
@@ -399,6 +434,17 @@ class TikLiveService {
                 `repeat=${effectiveRepeat} pic=${giftEv.giftPictureUrl ? "O" : "X"}`
               );
             }
+            // 팀멤버(팬클럽) 레벨 주입 — rawData 디코딩 캐시에서 (legacy가 버린 값 복원)
+            if (event.type === "chat") {
+              const uid = String(event.user?.userId ?? "");
+              const cached = uid ? this.fansClubLevels.get(uid) : undefined;
+              if (cached && cached.level > 0) {
+                (event as { raw?: Record<string, unknown> }).raw = {
+                  ...((event as { raw?: Record<string, unknown> }).raw ?? {}),
+                  teamMemberLevel: cached.level,
+                };
+              }
+            }
             this.emitEvent(event);
           }
         } catch (err) {
@@ -457,6 +503,7 @@ class TikLiveService {
       conn.on("error", errorHandler);
       conn.on("linkMicBattle", (data: unknown) => this.handlePkBattle(data)); // PK 상대 자동 감지 (별도 리스너)
       conn.on("decodedData", (type: string, dec: unknown) => this.handleBarrage(type, dec)); // 멤버 레벨업(barrage) 감지
+      conn.on("rawData", (type: string, payload: unknown) => this.cacheFansClubLevel(type, payload)); // 팀멤버 레벨 원본 디코딩
     };
 
     attachListeners(this.connection);
