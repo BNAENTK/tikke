@@ -1962,7 +1962,7 @@ export function EventOverlay({ category }: { category?: OverlayCategory } = {}):
   function reloadAll(): void {
     const tikke = (window as unknown as TikkeWindow).tikke;
     setReloading(true);
-    // WS 클라이언트 (OBS/LIVE Studio) 전송
+    // WS 클라이언트 (TikTok LIVE Studio) 전송
     void tikke?.overlay?.reloadAll?.();
     // 앱 내 iframe 전체 새로고침
     for (const iframe of Object.values(iframeRefs.current)) {

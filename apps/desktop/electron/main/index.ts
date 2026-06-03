@@ -524,7 +524,7 @@ app.whenReady().then(async () => {
         if (active) send({ type: "menu_board_sync" as const, payload: active });
       }
     } catch {}
-    // top-donor 현재 데이터 재전송 (OBS 새로고침 시 즉시 복원)
+    // top-donor 현재 데이터 재전송 (TikTok LIVE Studio 새로고침 시 즉시 복원)
     try {
       const top = topDonorService.getCurrentTop();
       if (top) {

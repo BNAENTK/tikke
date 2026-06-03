@@ -1,4 +1,4 @@
-// 최고 후원자 (Type A/B) 설정 — 일별 누적 최고 후원자 OBS 오버레이
+// 최고 후원자 (Type A/B) 설정 — 일별 누적 최고 후원자 TikTok LIVE Studio 오버레이
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { FONT_OPTIONS as MENU_FONT_OPTIONS } from "../stores/menuBoardStore";
 import { KOREAN_FONTS } from "../config/fonts";
@@ -1078,12 +1078,12 @@ export function TopDonor(): React.ReactElement {
     return () => clearTimeout(t);
   }, [active.fontFamily]);
 
-  // 모든 탭: 선택한 미리보기 선물 → 실제 OBS 오버레이로 즉시 푸시
+  // 모든 탭: 선택한 미리보기 선물 → 실제 TikTok LIVE Studio 오버레이로 즉시 푸시
   useEffect(() => {
     const w = window as unknown as { tikke?: { overlay?: { send: (msg: unknown) => Promise<unknown> } } };
     const sender = w.tikke?.overlay?.send;
     if (!sender) return;
-    // 미리보기 선물 미선택(빈 url) 시 전송 안 함 — 빈 url 보내면 OBS의 실제 수신 선물 이미지가 지워짐
+    // 미리보기 선물 미선택(빈 url) 시 전송 안 함 — 빈 url 보내면 TikTok LIVE Studio의 실제 수신 선물 이미지가 지워짐
     if (!previewGiftUrl) return;
     const overlayType =
       tab === "a"    ? "top-donor-a" :

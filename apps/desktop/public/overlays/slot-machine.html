@@ -495,7 +495,7 @@ const _sc=parseFloat(new URLSearchParams(location.search).get('scale')||'1');if(
             // 다음 항목 있으면 숨기지 않고 바로 재생
             setTimeout(processQueue, 200);
           } else {
-            // 마지막 항목이면 숨김 (OBS 모드만)
+            // 마지막 항목이면 숨김 (TikTok LIVE Studio 모드만)
             if (!TEST) wrap.classList.remove("visible");
           }
         }, hideDelay);
@@ -525,7 +525,7 @@ const _sc=parseFloat(new URLSearchParams(location.search).get('scale')||'1');if(
       document.getElementById("editPanel").classList.remove("open");
     };
 
-    // ── WebSocket (OBS 모드) ───────────────────────────────────────────────
+    // ── WebSocket (TikTok LIVE Studio 모드) ───────────────────────────────────────────────
     // ?room=KEY → 클라우드 Durable Object WS, 없으면 로컬 WS
     const ROOM_KEY = params.get("room");
     const WS_URL = ROOM_KEY

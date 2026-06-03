@@ -138,7 +138,7 @@ function SubtitleCard({ sub, url, copied, onChange, onCopy, onRemove }: {
   const previewUrl = useMemo(() => `${LOCAL_BASE}/overlay/subtitle.html?${buildQuery(sub)}`, [sub.id]);
   const iframeRef = React.useRef<HTMLIFrameElement | null>(null);
 
-  // sub 변경 시 iframe + cloud(OBS)에 실시간 patch 전송
+  // sub 변경 시 iframe + cloud(TikTok LIVE Studio)에 실시간 patch 전송
   React.useEffect(() => {
     const payload = {
       text: sub.text, mode: sub.mode, direction: sub.direction, speed: sub.speed,
@@ -150,7 +150,7 @@ function SubtitleCard({ sub, url, copied, onChange, onCopy, onRemove }: {
     };
     const msg = { type: "subtitle_update", id: sub.id, payload };
     try { iframeRef.current?.contentWindow?.postMessage(msg, "*"); } catch {}
-    // 클라우드 broadcast — OBS 인스턴스 실시간 갱신
+    // 클라우드 broadcast — TikTok LIVE Studio 인스턴스 실시간 갱신
     const tikke = (window as unknown as TikkeWindow & { tikke?: { cloudOverlay?: { broadcast: (m: unknown) => Promise<void> } } }).tikke;
     void tikke?.cloudOverlay?.broadcast(msg);
   }, [sub]);

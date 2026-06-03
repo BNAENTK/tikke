@@ -43,7 +43,7 @@ const OVERLAYS: OverlayCard[] = [
   {
     id: "chat",
     name: "💬 채팅 오버레이",
-    description: "실시간 채팅 메시지를 OBS 화면에 표시.",
+    description: "실시간 채팅 메시지를 TikTok LIVE Studio 화면에 표시.",
     path: "/overlay/chat",
     tags: ["채팅"],
   },
@@ -123,7 +123,7 @@ export function EventOverlay(): React.ReactElement {
     "menu-board": "메뉴판", "timer": "타이머", "video": "영상",
   };
 
-  // OBS 복사용 = 클라우드 URL
+  // TikTok LIVE Studio 복사용 = 클라우드 URL
   // getUrls()에 없는 항목은 room key로 직접 생성
   function cloudUrl(card: OverlayCard): string {
     const label = ID_TO_LABEL[card.id];
@@ -180,7 +180,7 @@ export function EventOverlay(): React.ReactElement {
       <div>
         <h1 style={{ fontSize: 22, fontWeight: 700, marginBottom: 4 }}>이벤트 오버레이</h1>
         <p style={{ fontSize: 13, color: "var(--text-muted)" }}>
-          OBS Browser Source에 추가할 클라우드 오버레이 URL을 복사하세요.
+          TikTok LIVE Studio Browser Source에 추가할 클라우드 오버레이 URL을 복사하세요.
         </p>
       </div>
 
@@ -307,7 +307,7 @@ export function EventOverlay(): React.ReactElement {
       </div>
 
       <div style={{ fontSize: 11, color: "var(--text-muted)", textAlign: "center", paddingBottom: 8 }}>
-        카드 클릭 → 미리보기 · URL 복사 → OBS Browser Source에 붙여넣기
+        카드 클릭 → 미리보기 · URL 복사 → TikTok LIVE Studio Browser Source에 붙여넣기
       </div>
     </div>
   );

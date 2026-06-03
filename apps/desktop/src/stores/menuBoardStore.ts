@@ -41,7 +41,7 @@ export interface MenuBoard {
   textImgGap: number;  // 폰트↔이미지 간격 (px)
   flipEnabled?: boolean;      // 한/영 뒤집기 활성화
   flipIntervalMs?: number;    // 각 언어 표시 시간 (ms)
-  overlayScale?: number;      // OBS 오버레이 화면 배율 (1=기본, 1.5/2 등)
+  overlayScale?: number;      // TikTok LIVE Studio 오버레이 화면 배율 (1=기본, 1.5/2 등)
   cells: MenuCell[];
   createdAt: string;
   updatedAt: string;

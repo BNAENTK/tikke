@@ -1141,7 +1141,7 @@ function MenuBoardTab(): React.ReactElement {
                 style={{ width: 80, accentColor: "var(--primary)" }} />
               <span style={{ fontSize: 11, color: "var(--text-dim)", minWidth: 30 }}>{board.cellBorderRadius ?? 12}px</span>
             </div>
-            {/* OBS 오버레이 화면 배율 — URL에 ?scale=N 자동 추가 */}
+            {/* TikTok LIVE Studio 오버레이 화면 배율 — URL에 ?scale=N 자동 추가 */}
             <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
               <span style={{ fontSize: 11, color: "var(--text-muted)", minWidth: 36 }}>화면 배율</span>
               <input type="range" min={0.5} max={3.0} step={0.1}

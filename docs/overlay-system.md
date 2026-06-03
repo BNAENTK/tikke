@@ -6,7 +6,7 @@ TIKKE overlay is a futuristic realtime livestream HUD system
 optimized for TikTok LIVE streamers.
 
 The overlay system must:
-- support OBS browser source rendering
+- support TikTok LIVE Studio browser source rendering
 - maintain high FPS
 - support vertical livestream layouts
 - provide premium realtime interactions
@@ -192,7 +192,7 @@ The subtitle HUD is one of the most important systems.
 It should support:
 - realtime speech-to-text
 - realtime translation
-- transparent OBS rendering
+- transparent TikTok LIVE Studio rendering
 - multilingual subtitles
 
 ---
@@ -293,9 +293,9 @@ Effects must remain GPU optimized.
 
 ---
 
-# OBS Integration
+# TikTok LIVE Studio Integration
 
-## OBS Requirements
+## TikTok LIVE Studio Requirements
 
 Overlay must support:
 - browser source rendering
