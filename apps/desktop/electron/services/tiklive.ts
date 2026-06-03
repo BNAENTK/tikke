@@ -11,6 +11,8 @@ import { collectLeagueCutoff } from "./league-cutoff-collector";
 import { fetchGiftGallery, type GalleryFetchResult } from "./gift-gallery-fetcher";
 import { getSetting, setSetting } from "./settings";
 import { addPkOpponent } from "./room-observer";
+import { overlayServer } from "./overlay-server";
+import { cloudOverlayService } from "./cloud-overlay";
 
 // ── 정적 선물 카탈로그 (gifts.json) — 라이브 fetch 실패/누락 보완 ───────────────
 
@@ -236,6 +238,31 @@ class TikLiveService {
     }
   }
 
+  // 멤버(팬클럽) 레벨업 → 판추 배너(fan-alert) 오버레이로 직접 브로드캐스트.
+  // 출처: WebcastBarrageMessage(subType='fans_upgrade'). 룰/사운드 의미 없어 EventBus 거치지 않고 top-gift처럼 직접 push.
+  private handleBarrage(type: string, data: unknown): void {
+    if (type !== "WebcastBarrageMessage" || !data || typeof data !== "object") return;
+    const d = data as {
+      subType?: string;
+      fansLevelParam?: { currentGrade?: number };
+      commonBarrageContent?: { piecesList?: Array<{ userValue?: { user?: { nickname?: string } } }> };
+      user?: { nickname?: string };
+    };
+    // 라이브 필드 경로 검증용 로그 (레벨/팬 관련 barrage만 — 전체 barrage 스팸 방지)
+    if (d.subType && /fan|level|upgrade/i.test(d.subType)) {
+      console.log("[barrage-fields]", JSON.stringify(d).slice(0, 2000));
+    }
+    if (d.subType !== "fans_upgrade") return; // 멤버레벨 업그레이드만
+    const level = Number(d.fansLevelParam?.currentGrade ?? 0);
+    if (!level) return;
+    const nickname =
+      d.commonBarrageContent?.piecesList?.[0]?.userValue?.user?.nickname ||
+      d.user?.nickname || "";
+    const msg = { type: "fan_levelup" as const, payload: { nickname, level } };
+    overlayServer.broadcast(msg as Parameters<typeof overlayServer.broadcast>[0]);
+    void cloudOverlayService.broadcastMessage(msg as Parameters<typeof cloudOverlayService.broadcastMessage>[0]);
+  }
+
   async connect(username: string, sessionId?: string): Promise<void> {
     if (this.connection) {
       await this.disconnect();
@@ -429,6 +456,7 @@ class TikLiveService {
       conn.on("disconnected", disconnectedHandler);
       conn.on("error", errorHandler);
       conn.on("linkMicBattle", (data: unknown) => this.handlePkBattle(data)); // PK 상대 자동 감지 (별도 리스너)
+      conn.on("decodedData", (type: string, dec: unknown) => this.handleBarrage(type, dec)); // 멤버 레벨업(barrage) 감지
     };
 
     attachListeners(this.connection);

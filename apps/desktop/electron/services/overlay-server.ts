@@ -32,6 +32,7 @@ export type OverlayMessageType =
   | "live-pet"
   | "goal_set" | "goal_add" | "goal_reset"
   | "roulette" | "roulette-circular" | "roulette-config" | "roulette-circular-config"
+  | "fan_levelup"
   | "reload";
 
 export interface OverlayMessage {
