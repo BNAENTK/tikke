@@ -95,7 +95,7 @@ function GiftSelect({ gifts, value, onChange }: {
       if (btnRef.current?.contains(t) || menuRef.current?.contains(t)) return;
       setOpen(false);
     }
-    function onMove(): void { setOpen(false); } // 스크롤/리사이즈 시 fixed 좌표 stale → 닫음
+    function onMove(): void { if (btnRef.current) setRect(btnRef.current.getBoundingClientRect()); } // 스크롤/리사이즈 시 트리거 위치에 다시 붙임
     document.addEventListener("mousedown", onDown);
     window.addEventListener("scroll", onMove, true);
     window.addEventListener("resize", onMove);
