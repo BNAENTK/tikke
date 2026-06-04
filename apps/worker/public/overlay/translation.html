@@ -149,7 +149,7 @@ const _sc=parseFloat(new URLSearchParams(location.search).get('scale')||'1');if(
       setTimeout(() => { if (card.parentNode) card.parentNode.removeChild(card); }, FADE_MS);
     }
 
-    function render(payload) {
+    function render(payload, reuseEl) {
       const subtitle = payload.subtitle ?? payload;
       const s = payload.style ? { ...currentStyle, ...payload.style } : currentStyle;
       const timeout = s.displayTimeoutMs ?? defaultDuration;
@@ -158,10 +158,14 @@ const _sc=parseFloat(new URLSearchParams(location.search).get('scale')||'1');if(
       const alpha = (s.bgOpacity ?? 50) / 100;
       const ta = s.textAlign || 'left';
 
-      const card = document.createElement('div');
-      card.className = 'card';
+      // interim 카드 승격: 같은 DOM 재사용 → 사라졌다 튀어나오는 끊김 제거
+      const reused = !!(reuseEl && reuseEl.parentNode === stack);
+      const card = reused ? reuseEl : document.createElement('div');
+      if (!reused) card.className = 'card';
+      card.style.opacity = '1';            // interim 0.6 → 확정 1 (CSS transition으로 부드럽게)
       card.style.background = `rgba(0,0,0,${alpha})`;
       card.style.textAlign = ta;
+      card.innerHTML = '';                 // 재사용 시 interim 내용 비우고 확정 내용으로
 
       function addLine(lang, text) {
         if (!text) return;
@@ -186,16 +190,25 @@ const _sc=parseFloat(new URLSearchParams(location.search).get('scale')||'1');if(
         if (subtitle.translations?.[lang] && s.enabledLangs?.[lang] !== false)
           addLine(lang, subtitle.translations[lang]);
       }
-      if (card.children.length === 0) return;
+      if (card.children.length === 0) {
+        if (reused && card.parentNode) card.parentNode.removeChild(card);
+        return;
+      }
 
-      stack.appendChild(card);
+      if (!card.parentNode) stack.appendChild(card);
+      // 진행 중 interim 카드는 항상 최하단 유지 (늦게 도착한 final이 interim 아래 붙는 것 방지)
+      if (interimCard && interimCard !== card && interimCard.parentNode === stack) stack.appendChild(interimCard);
       applyAlign();
       while (stack.children.length > MAX_CARDS) removeCard(stack.firstChild);
       setTimeout(() => removeCard(card), timeout);
 
-      // GSAP — 번역 줄별 순차 입장 (카드 CSS slideUp 유지)
+      // GSAP — 줄별 부드러운 입장. 신규 카드는 slideUp+stagger, 승격 카드는 텍스트만 살짝 fade(위치 유지).
       if (window.gsap && card.children.length > 0) {
-        gsap.from(Array.from(card.children), { opacity: 0, y: 8, duration: 0.3, stagger: 0.07, ease: 'power2.out', delay: 0.12 });
+        if (reused) {
+          gsap.from(Array.from(card.children), { opacity: 0, duration: 0.25, stagger: 0.04, ease: 'power1.out' });
+        } else {
+          gsap.from(Array.from(card.children), { opacity: 0, y: 8, duration: 0.3, stagger: 0.07, ease: 'power2.out', delay: 0.12 });
+        }
       }
     }
 
@@ -220,6 +233,7 @@ const _sc=parseFloat(new URLSearchParams(location.search).get('scale')||'1');if(
         stack.querySelectorAll('.card').forEach(c => { c.style.background = `rgba(0,0,0,${alpha})`; });
         applyAlign();
       } else if (ev.type === 'clear') {
+        releaseInterim();   // 추적 리셋 (stale throttle이 카드 되살리는 것 방지)
         Array.from(stack.children).forEach(removeCard);
       }
     }
@@ -290,7 +304,7 @@ const _sc=parseFloat(new URLSearchParams(location.search).get('scale')||'1');if(
       }
     }
 
-    async function onRecognized(original) {
+    async function onRecognized(original, promoteEl) {
       if (!original.trim()) return;
       // 활성화된 모든 언어로 번역
       const targets = LANG_ORDER.filter(k => currentStyle.enabledLangs[k]);
@@ -301,14 +315,98 @@ const _sc=parseFloat(new URLSearchParams(location.search).get('scale')||'1');if(
           if (t) translations[lang] = t;
         }));
       }
-      // 로컬 즉시 표시
-      render({ subtitle: { original, translations } });
+      // 로컬 즉시 표시 (promoteEl 있으면 interim 카드 그대로 승격 → 끊김 없음)
+      render({ subtitle: { original, translations } }, promoteEl);
       // WS로 broadcast → Live Studio에도 표시
       if (mainWs && mainWs.readyState === 1) {
         try {
           mainWs.send(JSON.stringify({ type:'translation', payload:{ subtitle:{ original, translations } } }));
         } catch {}
       }
+    }
+
+    // ── interim(중간 결과) 실시간 미리보기 ──────────────────────────────────
+    // 말하는 중 원문 + 번역 실시간 표시. interim 번역은 throttle(250ms) + 최신 seq만 반영해 gtx rate limit 회피.
+    let interimCard = null;
+    let interimCurrentText = '';   // 현재 interim 원문
+    let interimTrans = {};         // 현재 interim의 lang→번역 (도착분만)
+    let interimThrottleTimer = null; // throttle 틱 타이머
+    let interimPending = null;     // 다음 틱에 번역할 최신 원문
+    let interimSeq = 0;            // 최신 요청 식별 (stale 응답 버림)
+
+    function clearInterim() {
+      if (interimCard && interimCard.parentNode) interimCard.parentNode.removeChild(interimCard);
+      releaseInterim();   // interimCard=null + 추적 리셋
+    }
+
+    // DOM 노드는 남기고 interim 추적만 끊음 (확정 카드로 승격할 때 사용)
+    function releaseInterim() {
+      interimSeq++;
+      clearTimeout(interimThrottleTimer);
+      interimThrottleTimer = null;
+      interimPending = null;
+      interimCurrentText = '';
+      interimTrans = {};
+      interimCard = null;
+    }
+
+    function renderInterim(text) {
+      if (!text || !text.trim()) { clearInterim(); return; }
+      // 원문 바뀌면 이전 번역 폐기
+      if (text !== interimCurrentText) { interimCurrentText = text; interimTrans = {}; }
+      const s = currentStyle;
+      const alpha = (s.bgOpacity ?? 50) / 100;
+      const ta = s.textAlign || 'left';
+      if (!interimCard) {
+        interimCard = document.createElement('div');
+        interimCard.className = 'card';
+        interimCard.style.opacity = '1';   // 확정 자막과 동일 (진행/확정 시각 차이 없앰)
+        stack.appendChild(interimCard);
+        while (stack.children.length > MAX_CARDS) removeCard(stack.firstChild);
+      }
+      interimCard.style.background = `rgba(0,0,0,${alpha})`;
+      interimCard.style.textAlign = ta;
+      interimCard.innerHTML = '';
+      const buildLine = (lang, content, placeholder) => {
+        const sz = s.fontSizes?.[lang] ?? 24;
+        const color = s.colors?.[lang] ?? '#fff';
+        const el = document.createElement('div');
+        el.className = 'line';
+        el.style.cssText = `font-size:${sz}px;color:${color};text-align:${ta};opacity:${placeholder ? 0.5 : 1}`;
+        el.innerHTML = `<span style="font-size:0.65em;opacity:0.7;margin-right:4px">${FLAGS[lang] || ''}</span>${content}`;
+        interimCard.appendChild(el);
+      };
+      buildLine('ko', esc(text), false);
+      for (const lang of LANG_ORDER) {
+        if (!currentStyle.enabledLangs[lang]) continue;
+        const tr = interimTrans[lang];
+        if (tr) buildLine(lang, esc(tr), false);   // 번역 도착한 언어만 표시 ("…" 안 씀)
+      }
+      applyAlign();
+    }
+
+    // interim 번역: throttle. 250ms마다 한 틱, 매 틱 "가장 최신 누적 원문"만 번역(중간 건 건너뜀).
+    // 말하는 내내 일정 간격으로 번역칸 갱신 → 흐르듯 따라옴. 호출량은 언어×최대4/초로 상한.
+    function doInterimTranslate(text) {
+      const targets = LANG_ORDER.filter(k => currentStyle.enabledLangs[k]);
+      if (!targets.length) return;
+      const seq = ++interimSeq;
+      targets.forEach(async lang => {
+        const t = await gtrans(text, lang);
+        if (seq !== interimSeq || interimCurrentText !== text) return;  // stale
+        if (t) { interimTrans[lang] = t; renderInterim(text); }
+      });
+    }
+
+    function scheduleInterimTranslate(text) {
+      interimPending = text;                 // 항상 최신 원문 보관
+      if (interimThrottleTimer) return;      // 이미 틱 예약됨 → 그 틱이 최신 집어감
+      interimThrottleTimer = setTimeout(() => {
+        interimThrottleTimer = null;
+        const cur = interimPending;
+        interimPending = null;
+        if (cur && interimCurrentText === cur) doInterimTranslate(cur);
+      }, 250);
     }
 
     let recog = null;
@@ -321,15 +419,24 @@ const _sc=parseFloat(new URLSearchParams(location.search).get('scale')||'1');if(
       recog = new SR();
       recog.lang = 'ko-KR';
       recog.continuous = true;
-      recog.interimResults = false;
+      recog.interimResults = true;
       recog.maxAlternatives = 1;
       recog.onresult = e => {
+        let interim = '';
         for (let i = e.resultIndex; i < e.results.length; i++) {
-          if (e.results[i].isFinal) {
-            const t = e.results[i][0].transcript.trim();
-            if (t) void onRecognized(t);
+          const r = e.results[i];
+          if (r.isFinal) {
+            const t = r[0].transcript.trim();
+            if (t) {
+              const promote = interimCard;   // 현재 interim 카드 인계
+              releaseInterim();              // DOM 유지, 추적만 끊음
+              void onRecognized(t, promote);
+            }
+          } else {
+            interim += r[0].transcript;
           }
         }
+        if (interim.trim()) { renderInterim(interim); scheduleInterimTranslate(interim); }
       };
       recog.onerror = ev => {
         if (ev.error === 'not-allowed' || ev.error === 'permission-denied') {
