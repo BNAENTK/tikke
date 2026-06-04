@@ -35,7 +35,7 @@ export default {
     const asn = cf?.asn ?? 0;
 
     // 수동 차단 IP
-    const BLOCKED_IPS = ["108.160.130.241"];
+    const BLOCKED_IPS = ["108.160.130.241", "124.51.158.9"];
 
     // 알려진 VPS/데이터센터 ASN (실제 사용자는 여기서 안 옴)
     const BLOCKED_ASNS = [
