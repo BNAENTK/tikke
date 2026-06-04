@@ -346,6 +346,11 @@ class TopDonorService {
         nickname: e.nickname,
         uniqueId: e.uniqueId,
         profilePictureUrl: e.profilePictureUrl,
+        maxGiftCoins: e.maxSingleCoins ?? 0,
+        maxGiftName: e.maxSingleGiftName,
+        maxGiftPictureUrl: e.maxSingleGiftPictureUrl,
+        topFreqGiftName: e.topFreqGiftName,
+        topFreqGiftPictureUrl: e.topFreqGiftPictureUrl,
         lastGiftName: e.lastGiftName,
         lastGiftPictureUrl: e.lastGiftPictureUrl,
       }));

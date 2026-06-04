@@ -25,7 +25,7 @@ class InterestScoreService {
   private suggestionHandlers: Array<(s: { type: "drop" | "peak"; score: number; message: string }) => void> = [];
 
   start(): void {
-    eventBus.subscribe("chat", () => this.chatTimestamps.push(Date.now()));
+    eventBus.subscribe("chat", () => { this.chatTimestamps.push(Date.now()); });
     eventBus.subscribe("gift", (ev) => {
       const e = ev as unknown as Record<string, unknown>;
       const dia = Number(e["diamondCount"] ?? 0) * Number(e["repeatCount"] ?? 1);

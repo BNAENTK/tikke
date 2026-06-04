@@ -1,4 +1,6 @@
 import { contextBridge, ipcRenderer } from "electron";
+// preload는 렌더러 컨텍스트에서 실행되어 DOM window 접근 가능 (node tsconfig엔 DOM lib 미포함이라 선언)
+declare const window: { dispatchEvent: (event: unknown) => boolean };
 import type { TikkeEvent } from "@tikke/shared";
 import type { AppSettings } from "../services/settings";
 import type { Session, TikkeProfile } from "../services/supabase";

@@ -108,7 +108,7 @@ export function registerIpcHandlers(
   }
 
   function snapshotSettings(): Record<string, unknown> {
-    const all = getAllSettings() as Record<string, unknown>;
+    const all = getAllSettings() as unknown as Record<string, unknown>;
     return Object.fromEntries(Object.entries(all).filter(([k]) => !PRESET_EXCLUDE.has(k)));
   }
 
@@ -2876,7 +2876,7 @@ async function silentRefreshSupertoneToken(): Promise<string | null> {
       return await new Promise<string | null>((resolve) => {
         const timeout = setTimeout(() => { cleanup(); resolve(null); }, 8000);
         const cleanup = () => {
-          ses.webRequest.onBeforeSendHeaders({ urls: ["*://play.voiceapi.net/*"] }, null as unknown as Parameters<typeof ses.webRequest.onBeforeSendHeaders>[1]);
+          ses.webRequest.onBeforeSendHeaders(null);
           clearTimeout(timeout);
         };
         ses.webRequest.onBeforeSendHeaders(

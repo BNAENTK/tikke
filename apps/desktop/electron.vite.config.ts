@@ -1,5 +1,6 @@
 import { defineConfig, externalizeDepsPlugin } from "electron-vite";
 import react from "@vitejs/plugin-react";
+// @ts-expect-error — vite-plugin-obfuscator 타입 선언 파일 없음 (config 한정 허용)
 import { viteObfuscateFile } from "vite-plugin-obfuscator";
 import { resolve } from "path";
 import { loadEnv } from "vite";

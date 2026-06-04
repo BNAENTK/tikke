@@ -42,9 +42,16 @@ export interface GiftEvent extends TikkeEventBase {
   giftId?: number;
   giftName?: string;
   giftPictureUrl?: string;
+  giftAnimatedUrl?: string;
+  giftPanelUrl?: string;
+  giftGoldEffect?: string;
+  giftEffectZipUrl?: string;
+  giftEffectVideoUrl?: string;
+  giftEffectId?: string;
   repeatCount?: number;
   diamondCount?: number;
   isStreakEnd?: boolean;
+  groupId?: string;
 }
 
 export interface LikeEvent extends TikkeEventBase {

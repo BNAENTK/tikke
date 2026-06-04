@@ -9,8 +9,9 @@ const CACHE_TTL = 180;
 const SB_HEADERS = { "apikey": SB_KEY, "Authorization": `Bearer ${SB_KEY}` };
 
 async function fetchFromSupabase(): Promise<string> {
-  const today = new Date().toISOString().slice(0, 10);
-  const yesterday = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
+  const kstNow = Date.now() + 9 * 3600 * 1000;
+  const today = new Date(kstNow).toISOString().slice(0, 10);
+  const yesterday = new Date(kstNow - 86400000).toISOString().slice(0, 10);
 
   const [todayRes, yestRes, samRes] = await Promise.all([
     fetch(`${SB_URL}/rest/v1/league_cutoffs?league_date=eq.${today}&order=created_at.desc&limit=1000`, { headers: SB_HEADERS }),
