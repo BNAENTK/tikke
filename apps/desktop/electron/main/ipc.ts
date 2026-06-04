@@ -52,6 +52,66 @@ const lastSyncCache = new Map<string, OverlayMessage>();
 // TOP GIFT 추적 — 세션 내 최고 다이아 선물
 let topGiftState = { name: "", coins: 0, giftName: "", timestamp: 0 };
 
+// 번역 오버레이 스타일 빌더 — translation_result/translation_config 양쪽 단일 출처 (언어 드리프트 방지)
+function buildTranslationStyle(s: AppSettings) {
+  return {
+    showOriginal: s.translationShowOriginal !== false,
+    enabledLangs: {
+      en:      s.translationLangEn    !== false,
+      ja:      s.translationLangJa    !== false,
+      "zh-CN": s.translationLangZhCN  !== false,
+      "zh-TW": s.translationLangZhTW  === true,
+      fr:      s.translationLangFr    === true,
+      ar:      s.translationLangAr    === true,
+      th:      s.translationLangTh    === true,
+      de:      s.translationLangDe    === true,
+      es:      s.translationLangEs    === true,
+      pt:      s.translationLangPt    === true,
+      ru:      s.translationLangRu    === true,
+      vi:      s.translationLangVi    === true,
+      id:      s.translationLangId    === true,
+    },
+    fontSizes: {
+      ko:      Number(s.translationFontSizeKo   ?? 28),
+      en:      Number(s.translationFontSizeEn   ?? 24),
+      ja:      Number(s.translationFontSizeJa   ?? 22),
+      "zh-CN": Number(s.translationFontSizeZhCN ?? 22),
+      "zh-TW": Number(s.translationFontSizeZhTW ?? 22),
+      fr:      Number(s.translationFontSizeFr   ?? 24),
+      ar:      Number(s.translationFontSizeAr   ?? 24),
+      th:      Number(s.translationFontSizeTh   ?? 22),
+      de:      Number(s.translationFontSizeDe   ?? 24),
+      es:      Number(s.translationFontSizeEs   ?? 24),
+      pt:      Number(s.translationFontSizePt   ?? 24),
+      ru:      Number(s.translationFontSizeRu   ?? 24),
+      vi:      Number(s.translationFontSizeVi   ?? 24),
+      id:      Number(s.translationFontSizeId   ?? 24),
+    },
+    colors: {
+      ko:      String(s.translationColorKo    ?? "#FFFFFF"),
+      en:      String(s.translationColorEn    ?? "#A7F3D0"),
+      ja:      String(s.translationColorJa    ?? "#BAE6FD"),
+      "zh-CN": String(s.translationColorZhCN  ?? "#FDE68A"),
+      "zh-TW": String(s.translationColorZhTW  ?? "#FCD34D"),
+      fr:      String(s.translationColorFr    ?? "#C4B5FD"),
+      ar:      String(s.translationColorAr    ?? "#FCA5A5"),
+      th:      String(s.translationColorTh    ?? "#86EFAC"),
+      de:      String(s.translationColorDe    ?? "#FDE68A"),
+      es:      String(s.translationColorEs    ?? "#FCA5A5"),
+      pt:      String(s.translationColorPt    ?? "#86EFAC"),
+      ru:      String(s.translationColorRu    ?? "#C4B5FD"),
+      vi:      String(s.translationColorVi    ?? "#BAE6FD"),
+      id:      String(s.translationColorId    ?? "#A7F3D0"),
+    },
+    strokeWidth:      Number(s.translationStrokeWidth      ?? 2),
+    shadowBlur:       Number(s.translationShadowBlur       ?? 6),
+    shadowColor:      String(s.translationShadowColor      ?? "#000000"),
+    bgOpacity:        Number(s.translationBgOpacity        ?? 50),
+    displayTimeoutMs: Number(s.translationDisplayTimeoutMs ?? 10000),
+    textAlign:        String(s.translationTextAlign         ?? "center"),
+  };
+}
+
 export function registerIpcHandlers(
   onMockEvent: (event: TikkeEvent) => void,
   onPushSession: (session: Session | null) => void
@@ -773,43 +833,7 @@ export function registerIpcHandlers(
     const msg = raw as { type?: string; original?: string; translations?: Record<string, string> };
     if (msg.type !== "translation_result" || !msg.original) return;
     const s = getAllSettings();
-    const style = {
-      showOriginal: s.translationShowOriginal !== false,
-      enabledLangs: {
-        en:      s.translationLangEn    !== false,
-        ja:      s.translationLangJa    !== false,
-        "zh-CN": s.translationLangZhCN  !== false,
-        "zh-TW": s.translationLangZhTW  === true,
-        fr:      s.translationLangFr    === true,
-        ar:      s.translationLangAr    === true,
-        th:      s.translationLangTh    === true,
-      },
-      fontSizes: {
-        ko:      Number(s.translationFontSizeKo   ?? 28),
-        en:      Number(s.translationFontSizeEn   ?? 24),
-        ja:      Number(s.translationFontSizeJa   ?? 22),
-        "zh-CN": Number(s.translationFontSizeZhCN ?? 22),
-        "zh-TW": Number(s.translationFontSizeZhTW ?? 22),
-        fr:      Number(s.translationFontSizeFr   ?? 24),
-        ar:      Number(s.translationFontSizeAr   ?? 24),
-        th:      Number(s.translationFontSizeTh   ?? 22),
-      },
-      colors: {
-        ko:      String(s.translationColorKo    ?? "#FFFFFF"),
-        en:      String(s.translationColorEn    ?? "#A7F3D0"),
-        ja:      String(s.translationColorJa    ?? "#BAE6FD"),
-        "zh-CN": String(s.translationColorZhCN  ?? "#FDE68A"),
-        "zh-TW": String(s.translationColorZhTW  ?? "#FCD34D"),
-        fr:      String(s.translationColorFr    ?? "#C4B5FD"),
-        ar:      String(s.translationColorAr    ?? "#FCA5A5"),
-        th:      String(s.translationColorTh    ?? "#86EFAC"),
-      },
-      strokeWidth:      Number(s.translationStrokeWidth      ?? 2),
-      shadowBlur:       Number(s.translationShadowBlur       ?? 6),
-      shadowColor:      String(s.translationShadowColor      ?? "#000000"),
-      bgOpacity:        Number(s.translationBgOpacity        ?? 50),
-      displayTimeoutMs: Number(s.translationDisplayTimeoutMs ?? 10000),
-    };
+    const style = buildTranslationStyle(s);
     const translationMsg = {
       type: "translation",
       payload: { subtitle: { original: msg.original, translations: msg.translations ?? {} }, style },
@@ -833,44 +857,7 @@ export function registerIpcHandlers(
     const s = getAllSettings();
     send({
       type: "translation_config" as OverlayMessage["type"],
-      payload: {
-        showOriginal: s.translationShowOriginal !== false,
-        enabledLangs: {
-          en:      s.translationLangEn    !== false,
-          ja:      s.translationLangJa    !== false,
-          "zh-CN": s.translationLangZhCN  !== false,
-          "zh-TW": s.translationLangZhTW  === true,
-          fr:      s.translationLangFr    === true,
-          ar:      s.translationLangAr    === true,
-          th:      s.translationLangTh    === true,
-        },
-        fontSizes: {
-          ko:      Number(s.translationFontSizeKo   ?? 28),
-          en:      Number(s.translationFontSizeEn   ?? 24),
-          ja:      Number(s.translationFontSizeJa   ?? 22),
-          "zh-CN": Number(s.translationFontSizeZhCN ?? 22),
-          "zh-TW": Number(s.translationFontSizeZhTW ?? 22),
-          fr:      Number(s.translationFontSizeFr   ?? 24),
-          ar:      Number(s.translationFontSizeAr   ?? 24),
-          th:      Number(s.translationFontSizeTh   ?? 22),
-        },
-        colors: {
-          ko:      String(s.translationColorKo    ?? "#FFFFFF"),
-          en:      String(s.translationColorEn    ?? "#A7F3D0"),
-          ja:      String(s.translationColorJa    ?? "#BAE6FD"),
-          "zh-CN": String(s.translationColorZhCN  ?? "#FDE68A"),
-          "zh-TW": String(s.translationColorZhTW  ?? "#FCD34D"),
-          fr:      String(s.translationColorFr    ?? "#C4B5FD"),
-          ar:      String(s.translationColorAr    ?? "#FCA5A5"),
-          th:      String(s.translationColorTh    ?? "#86EFAC"),
-        },
-        strokeWidth:      Number(s.translationStrokeWidth      ?? 2),
-        shadowBlur:       Number(s.translationShadowBlur       ?? 6),
-        shadowColor:      String(s.translationShadowColor      ?? "#000000"),
-        bgOpacity:        Number(s.translationBgOpacity        ?? 50),
-        displayTimeoutMs: Number(s.translationDisplayTimeoutMs ?? 10000),
-        textAlign:        String(s.translationTextAlign         ?? "left"),
-      },
+      payload: buildTranslationStyle(s),
     } as unknown as OverlayMessage);
   });
 

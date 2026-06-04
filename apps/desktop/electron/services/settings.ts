@@ -93,6 +93,12 @@ export interface AppSettings {
   translationLangFr: boolean;
   translationLangAr: boolean;
   translationLangTh: boolean;
+  translationLangDe: boolean;
+  translationLangEs: boolean;
+  translationLangPt: boolean;
+  translationLangRu: boolean;
+  translationLangVi: boolean;
+  translationLangId: boolean;
   translationFontSizeKo: number;
   translationFontSizeEn: number;
   translationFontSizeJa: number;
@@ -101,6 +107,12 @@ export interface AppSettings {
   translationFontSizeFr: number;
   translationFontSizeAr: number;
   translationFontSizeTh: number;
+  translationFontSizeDe: number;
+  translationFontSizeEs: number;
+  translationFontSizePt: number;
+  translationFontSizeRu: number;
+  translationFontSizeVi: number;
+  translationFontSizeId: number;
   translationColorKo: string;
   translationColorEn: string;
   translationColorJa: string;
@@ -109,6 +121,12 @@ export interface AppSettings {
   translationColorFr: string;
   translationColorAr: string;
   translationColorTh: string;
+  translationColorDe: string;
+  translationColorEs: string;
+  translationColorPt: string;
+  translationColorRu: string;
+  translationColorVi: string;
+  translationColorId: string;
   translationStrokeWidth: number;
   translationShadowBlur: number;
   translationShadowColor: string;
@@ -316,6 +334,12 @@ const DEFAULTS: AppSettings = {
   translationLangFr: false,
   translationLangAr: false,
   translationLangTh: false,
+  translationLangDe: false,
+  translationLangEs: false,
+  translationLangPt: false,
+  translationLangRu: false,
+  translationLangVi: false,
+  translationLangId: false,
   translationFontSizeKo: 28,
   translationFontSizeEn: 24,
   translationFontSizeJa: 22,
@@ -324,6 +348,12 @@ const DEFAULTS: AppSettings = {
   translationFontSizeFr: 24,
   translationFontSizeAr: 24,
   translationFontSizeTh: 22,
+  translationFontSizeDe: 24,
+  translationFontSizeEs: 24,
+  translationFontSizePt: 24,
+  translationFontSizeRu: 24,
+  translationFontSizeVi: 24,
+  translationFontSizeId: 24,
   translationColorKo: "#FFFFFF",
   translationColorEn: "#A7F3D0",
   translationColorJa: "#BAE6FD",
@@ -332,6 +362,12 @@ const DEFAULTS: AppSettings = {
   translationColorFr: "#C4B5FD",
   translationColorAr: "#FCA5A5",
   translationColorTh: "#86EFAC",
+  translationColorDe: "#FDE68A",
+  translationColorEs: "#FCA5A5",
+  translationColorPt: "#86EFAC",
+  translationColorRu: "#C4B5FD",
+  translationColorVi: "#BAE6FD",
+  translationColorId: "#A7F3D0",
   translationStrokeWidth: 2,
   translationShadowBlur: 6,
   translationShadowColor: "#000000",

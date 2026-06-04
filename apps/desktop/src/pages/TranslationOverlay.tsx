@@ -51,57 +51,42 @@ function saveSetting(key: string, value: unknown): void {
 
 function sendStyleConfig(config: ReturnType<typeof useTranslationStore.getState>["config"]): void {
   const tikke = (window as unknown as TikkeWindow).tikke;
-  void tikke?.overlay?.send({
-    type: "translation_config",
-    style: {
-      showOriginal: config.showOriginal,
-      enabledLangs: {
-        en: config.langEn, ja: config.langJa,
-        "zh-CN": config.langZhCN, "zh-TW": config.langZhTW,
-        fr: config.langFr, ar: config.langAr, th: config.langTh,
-        de: config.langDe, es: config.langEs, pt: config.langPt,
-        ru: config.langRu, vi: config.langVi, id: config.langId,
-      },
-      fontSizes: {
-        ko: config.fontSizeKo,
-        en: config.fontSizeEn, ja: config.fontSizeJa,
-        "zh-CN": config.fontSizeZhCN, "zh-TW": config.fontSizeZhTW,
-        fr: config.fontSizeFr, ar: config.fontSizeAr, th: config.fontSizeTh,
-        de: config.fontSizeDe, es: config.fontSizeEs, pt: config.fontSizePt,
-        ru: config.fontSizeRu, vi: config.fontSizeVi, id: config.fontSizeId,
-      },
-      colors: {
-        ko: config.colorKo,
-        en: config.colorEn, ja: config.colorJa,
-        "zh-CN": config.colorZhCN, "zh-TW": config.colorZhTW,
-        fr: config.colorFr, ar: config.colorAr, th: config.colorTh,
-        de: config.colorDe, es: config.colorEs, pt: config.colorPt,
-        ru: config.colorRu, vi: config.colorVi, id: config.colorId,
-      },
-      strokeWidth: config.strokeWidth,
-      shadowBlur: config.shadowBlur,
-      shadowColor: config.shadowColor,
-      bgOpacity: config.bgOpacity,
-      displayTimeoutMs: config.displayTimeoutMs,
-      textAlign: config.textAlign,
+  // 로컬/클라우드 단일 출처 — 클라우드(TTLS)도 풀스타일 즉시 반영
+  const style = {
+    showOriginal: config.showOriginal,
+    enabledLangs: {
+      en: config.langEn, ja: config.langJa,
+      "zh-CN": config.langZhCN, "zh-TW": config.langZhTW,
+      fr: config.langFr, ar: config.langAr, th: config.langTh,
+      de: config.langDe, es: config.langEs, pt: config.langPt,
+      ru: config.langRu, vi: config.langVi, id: config.langId,
     },
-  });
-  // 클라우드 오버레이에도 설정 전송
-  void tikke?.cloudOverlay?.broadcast({
-    type: "translation_config",
-    style: {
-      showOriginal: config.showOriginal,
-      enabledLangs: {
-        en: config.langEn, ja: config.langJa,
-        "zh-CN": config.langZhCN, "zh-TW": config.langZhTW,
-        fr: config.langFr, ar: config.langAr, th: config.langTh,
-        de: config.langDe, es: config.langEs, pt: config.langPt,
-        ru: config.langRu, vi: config.langVi, id: config.langId,
-      },
-      displayTimeoutMs: config.displayTimeoutMs,
-      textAlign: config.textAlign,
+    fontSizes: {
+      ko: config.fontSizeKo,
+      en: config.fontSizeEn, ja: config.fontSizeJa,
+      "zh-CN": config.fontSizeZhCN, "zh-TW": config.fontSizeZhTW,
+      fr: config.fontSizeFr, ar: config.fontSizeAr, th: config.fontSizeTh,
+      de: config.fontSizeDe, es: config.fontSizeEs, pt: config.fontSizePt,
+      ru: config.fontSizeRu, vi: config.fontSizeVi, id: config.fontSizeId,
     },
-  });
+    colors: {
+      ko: config.colorKo,
+      en: config.colorEn, ja: config.colorJa,
+      "zh-CN": config.colorZhCN, "zh-TW": config.colorZhTW,
+      fr: config.colorFr, ar: config.colorAr, th: config.colorTh,
+      de: config.colorDe, es: config.colorEs, pt: config.colorPt,
+      ru: config.colorRu, vi: config.colorVi, id: config.colorId,
+    },
+    strokeWidth: config.strokeWidth,
+    shadowBlur: config.shadowBlur,
+    shadowColor: config.shadowColor,
+    bgOpacity: config.bgOpacity,
+    displayTimeoutMs: config.displayTimeoutMs,
+    textAlign: config.textAlign,
+  };
+  void tikke?.overlay?.send({ type: "translation_config", style });
+  // 클라우드 오버레이에도 동일 풀스타일 전송
+  void tikke?.cloudOverlay?.broadcast({ type: "translation_config", style });
 }
 
 export function TranslationOverlay(): React.ReactElement {

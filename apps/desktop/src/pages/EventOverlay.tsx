@@ -1119,7 +1119,7 @@ export function EventOverlay({ category }: { category?: OverlayCategory } = {}):
               spinDuration: Number(config[durKey] ?? defaultDur),
               hideIdle: overrideHideIdle ?? (triggerGiftId > 0),
             };
-            if (!isCircular) msg.fontSize = Number(config[fontKey] ?? 40);
+            msg.fontSize = Number(config[fontKey] ?? (isCircular ? 13 : 40));
             iframeRefs.current[card.id]?.contentWindow?.postMessage(msg, "*");
             const tikke = (window as unknown as TikkeWindow).tikke;
             void tikke?.overlay?.send(msg as Parameters<NonNullable<NonNullable<TikkeWindow["tikke"]>["overlay"]>["send"]>[0]);
@@ -1184,7 +1184,10 @@ export function EventOverlay({ category }: { category?: OverlayCategory } = {}):
                         const t = Number(e.target.value);
                         setConfig(prev => ({ ...prev, rouletteTheme: t }));
                         void saveSetting("rouletteTheme", t);
-                        iframeRefs.current[card.id]?.contentWindow?.postMessage({ type: "roulette-theme", theme: t }, "*");
+                        const themeMsg = { type: "roulette-theme", theme: t };
+                        iframeRefs.current[card.id]?.contentWindow?.postMessage(themeMsg, "*");
+                        const tikke = (window as unknown as TikkeWindow).tikke;
+                        void tikke?.overlay?.send(themeMsg as Parameters<NonNullable<NonNullable<TikkeWindow["tikke"]>["overlay"]>["send"]>[0]);
                       }}
                       style={{ ...baseInput, width: 150 }}>
                       <option value="1">☁️ 화이트/퍼플</option>
@@ -1204,16 +1207,14 @@ export function EventOverlay({ category }: { category?: OverlayCategory } = {}):
                     onBlurNum={(n) => { void saveSetting(durKey, n); pushConfigToPreview(); }}
                     style={{ ...baseInput, width: 110 }} />
                 </div>
-                {!isCircular && (
-                  <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-                    <label style={{ fontSize: 11, color: "var(--text-muted)" }}>항목 폰트(PX)</label>
-                    <NumberInput min={12} max={80} step={2}
-                      value={Number(config[fontKey] ?? 40)}
-                      onChangeNum={(n) => setConfig(prev => ({ ...prev, [fontKey]: n }))}
-                      onBlurNum={(n) => { void saveSetting(fontKey, n); pushConfigToPreview(); }}
-                      style={{ ...baseInput, width: 90 }} />
-                  </div>
-                )}
+                <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+                  <label style={{ fontSize: 11, color: "var(--text-muted)" }}>항목 폰트(PX)</label>
+                  <NumberInput min={isCircular ? 8 : 12} max={isCircular ? 40 : 80} step={isCircular ? 1 : 2}
+                    value={Number(config[fontKey] ?? (isCircular ? 13 : 40))}
+                    onChangeNum={(n) => setConfig(prev => ({ ...prev, [fontKey]: n }))}
+                    onBlurNum={(n) => { void saveSetting(fontKey, n); pushConfigToPreview(); }}
+                    style={{ ...baseInput, width: 90 }} />
+                </div>
               </div>
 
               {/* 항목 관리 */}
@@ -1282,7 +1283,10 @@ export function EventOverlay({ category }: { category?: OverlayCategory } = {}):
                 const panelPosition = String(config.rouletteCircularPanelPosition ?? "right");
 
                 const sendStyle = (patch: Record<string, unknown>) => {
-                  iframeRefs.current[card.id]?.contentWindow?.postMessage({ type: "roulette-style", ...patch }, "*");
+                  const styleMsg = { type: "roulette-style", ...patch };
+                  iframeRefs.current[card.id]?.contentWindow?.postMessage(styleMsg, "*");
+                  const tikke = (window as unknown as TikkeWindow).tikke;
+                  void tikke?.overlay?.send(styleMsg as Parameters<NonNullable<NonNullable<TikkeWindow["tikke"]>["overlay"]>["send"]>[0]);
                 };
                 const toggleSetting = (key: string, current: boolean, msgPatch: Record<string, unknown>) => {
                   const next = !current;
@@ -1388,6 +1392,7 @@ export function EventOverlay({ category }: { category?: OverlayCategory } = {}):
                       },
                       panelOpacity: Number(config.rouletteCircularPanelOpacity ?? 1),
                       panelPosition: String(config.rouletteCircularPanelPosition ?? "right"),
+                      segFontSize: Number(config[fontKey] ?? 13),
                     }, "*");
                   }
                 }}

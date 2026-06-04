@@ -88,7 +88,7 @@
     display:inline-block;
     color:#fff;
     font-weight:700;
-    font-size:13px;
+    font-size:var(--seg-fs,13px);
     letter-spacing:-0.01em;
     text-shadow:0 1px 3px rgba(0,0,0,0.7), 0 0 8px rgba(0,0,0,0.5);
     white-space:nowrap;
@@ -515,6 +515,10 @@ function applyStyle(opts) {
   } else if (opts.panelPosition === 'right') {
     document.getElementById('stage').style.flexDirection = 'row';
   }
+  if (opts.segFontSize !== undefined) {
+    const fs = Number(opts.segFontSize);
+    if (fs > 0) document.documentElement.style.setProperty('--seg-fs', fs + 'px');
+  }
 }
 
 // URL 쿼리로 초기 스타일 적용
@@ -552,6 +556,7 @@ function handleEvent(ev) {
       buildWheel(items);
     }
     if (typeof ev.hideIdle === 'boolean') { HIDE_IDLE = ev.hideIdle; document.body.style.transition = 'opacity .35s ease'; document.body.style.opacity = HIDE_IDLE ? '0' : '1'; }
+    if (typeof ev.fontSize === 'number' && ev.fontSize > 0) document.documentElement.style.setProperty('--seg-fs', ev.fontSize + 'px');
     return;
   }
   if (ev.type === 'roulette-circular') {
