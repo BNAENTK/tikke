@@ -209,10 +209,10 @@ class TopDonorService {
           totalCoins: existing.totalCoins + addedDiamonds,
           maxSingleCoins: isNewMax ? diamonds : existing.maxSingleCoins,
           maxSingleGiftName: isNewMax ? (gift.giftName || existing.maxSingleGiftName) : existing.maxSingleGiftName,
-          // isNewMax 시 새 picture 우선. 그 외에도 existing이 빈 채면 새 picture로 채움 (옛 데이터 보강)
+          // isNewMax 시 새 picture 우선. 비-최고 선물 picture로는 덮지 않음 (최고선물 사진만 유지)
           maxSingleGiftPictureUrl: isNewMax
             ? (gift.giftPictureUrl || existing.maxSingleGiftPictureUrl)
-            : (existing.maxSingleGiftPictureUrl || gift.giftPictureUrl || ""),
+            : existing.maxSingleGiftPictureUrl,
           topFreqGiftName: topFreqEntry.name,
           topFreqGiftPictureUrl: topFreqEntry.pictureUrl,
           giftFreq: newFreq,
