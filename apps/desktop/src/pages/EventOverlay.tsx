@@ -180,6 +180,11 @@ const OVERLAYS: OverlayCard[] = [
     tags: ["이벤트", "누적"],
     testActions: [
       { label: "🎲 새 펫 뽑기", color: "#A78BFA", send: { type: "live-pet", action: "reseed" } },
+      { label: "먹이주기 🍖", color: "#22C55E", send: { type: "live-pet", action: "feed", value: 25 } },
+      { label: "간식 폭식 🍗", color: "#F97316", send: { type: "live-pet", action: "feed", value: 120 } },
+      { label: "칭찬 채팅 💬", color: "#3B82F6", send: { type: "chat", text: "귀여워 ㅋㅋ" } },
+      { label: "점프 시켜 🐾", color: "#8B5CF6", send: { type: "chat", text: "점프해" } },
+      { label: "심심하게 두기 💤", color: "#64748B", send: { type: "chat", text: "..." } },
       { label: "리셋 (알)", color: "#94A3B8", send: { type: "live-pet", action: "reset" } },
       { label: "+다이아 500", color: "#FFD200", send: { type: "live-pet", action: "addDiamond", value: 500 } },
       { label: "+다이아 2000", color: "#FF0050", send: { type: "live-pet", action: "addDiamond", value: 2000 } },
