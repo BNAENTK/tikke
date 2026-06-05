@@ -1119,7 +1119,14 @@ export function EventOverlay({ category }: { category?: OverlayCategory } = {}):
               spinDuration: Number(config[durKey] ?? defaultDur),
               hideIdle: overrideHideIdle ?? (triggerGiftId > 0),
             };
-            msg.fontSize = Number(config[fontKey] ?? (isCircular ? 13 : 40));
+            msg.fontSize = Number(config[fontKey] ?? (isCircular ? 25 : 40));
+            iframeRefs.current[card.id]?.contentWindow?.postMessage(msg, "*");
+            const tikke = (window as unknown as TikkeWindow).tikke;
+            void tikke?.overlay?.send(msg as Parameters<NonNullable<NonNullable<TikkeWindow["tikke"]>["overlay"]>["send"]>[0]);
+          };
+          // 원형 룰렛 항목 폰트 실시간 반영 — 휠 재빌드 없이 --seg-fs만 갱신 (roulette-style 경량 경로)
+          const pushCircularFontLive = (n: number) => {
+            const msg = { type: "roulette-style", segFontSize: n };
             iframeRefs.current[card.id]?.contentWindow?.postMessage(msg, "*");
             const tikke = (window as unknown as TikkeWindow).tikke;
             void tikke?.overlay?.send(msg as Parameters<NonNullable<NonNullable<TikkeWindow["tikke"]>["overlay"]>["send"]>[0]);
@@ -1210,8 +1217,8 @@ export function EventOverlay({ category }: { category?: OverlayCategory } = {}):
                 <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
                   <label style={{ fontSize: 11, color: "var(--text-muted)" }}>항목 폰트(PX)</label>
                   <NumberInput min={isCircular ? 8 : 12} max={isCircular ? 40 : 80} step={isCircular ? 1 : 2}
-                    value={Number(config[fontKey] ?? (isCircular ? 13 : 40))}
-                    onChangeNum={(n) => setConfig(prev => ({ ...prev, [fontKey]: n }))}
+                    value={Number(config[fontKey] ?? (isCircular ? 25 : 40))}
+                    onChangeNum={(n) => { setConfig(prev => ({ ...prev, [fontKey]: n })); if (isCircular) pushCircularFontLive(n); }}
                     onBlurNum={(n) => { void saveSetting(fontKey, n); pushConfigToPreview(); }}
                     style={{ ...baseInput, width: 90 }} />
                 </div>
@@ -1392,7 +1399,7 @@ export function EventOverlay({ category }: { category?: OverlayCategory } = {}):
                       },
                       panelOpacity: Number(config.rouletteCircularPanelOpacity ?? 1),
                       panelPosition: String(config.rouletteCircularPanelPosition ?? "right"),
-                      segFontSize: Number(config[fontKey] ?? 13),
+                      segFontSize: Number(config[fontKey] ?? 25),
                     }, "*");
                   }
                 }}
