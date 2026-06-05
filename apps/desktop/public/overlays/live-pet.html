@@ -12,12 +12,15 @@
   .stage{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none}
 
   /* ── 래퍼 가로 드리프트 (단계별) ── */
-  .pet-wrap{position:relative;width:280px;height:280px;display:flex;flex-direction:column;align-items:center;justify-content:center;animation:idle-drift 5.3s ease-in-out infinite}
+  .pet-wrap{position:relative;width:280px;height:280px;display:flex;flex-direction:column;align-items:center;justify-content:center;animation:idle-drift 5.3s ease-in-out infinite;transition:transform .35s ease,filter .35s ease,opacity .35s ease}
   .pet-wrap.s0{animation:egg-drift  6s   ease-in-out infinite}
   .pet-wrap.s1{animation:idle-drift 3.2s ease-in-out infinite}
   .pet-wrap.s2{animation:baby-drift 3.6s ease-in-out infinite}
   .pet-wrap.s3{animation:idle-drift 7s   ease-in-out infinite}
   .pet-wrap.s4{animation:myth-drift 10s  ease-in-out infinite}
+  .pet-wrap.is-hungry{transform:translateY(10px) scaleY(.95);filter:saturate(.8) brightness(.9)}
+  .pet-wrap.is-cheerful{filter:saturate(1.12) brightness(1.06)}
+  .pet-wrap.chat-burst::after{content:'';position:absolute;inset:24px;border-radius:50%;border:1.5px solid rgba(0,242,234,.4);box-shadow:0 0 18px rgba(0,242,234,.18);animation:chat-ring 1.2s ease-out 1;pointer-events:none}
   @keyframes idle-drift{0%{transform:translateX(0)}25%{transform:translateX(14px)}75%{transform:translateX(-14px)}100%{transform:translateX(0)}}
   @keyframes egg-drift {0%,100%{transform:translateX(0) rotate(0deg)}30%{transform:translateX(8px) rotate(1.5deg)}70%{transform:translateX(-8px) rotate(-1.5deg)}}
   @keyframes baby-drift{0%,100%{transform:translateX(0)}25%{transform:translateX(20px)}75%{transform:translateX(-20px)}}
@@ -26,7 +29,9 @@
   #fx{position:absolute;top:0;left:0;width:280px;height:280px;pointer-events:none;z-index:10}
 
   /* ── 펫 기본 모션 ── */
-  .pet{width:200px;height:200px;animation:idle-bob 3s ease-in-out infinite;position:relative;z-index:5;filter:drop-shadow(0 8px 24px rgba(0,0,0,0.4))}
+  .pet{width:200px;height:200px;animation:idle-bob 3s ease-in-out infinite;position:relative;z-index:5;filter:drop-shadow(0 8px 24px rgba(0,0,0,0.4));transition:transform .35s ease,filter .35s ease,opacity .35s ease}
+  .pet.mood-good{filter:drop-shadow(0 0 16px rgba(255,255,255,.25)) drop-shadow(0 0 24px rgba(0,255,180,.22)) drop-shadow(0 8px 24px rgba(0,0,0,.35))}
+  .pet.mood-low{transform:translateY(8px) scaleY(.96);opacity:.92;filter:drop-shadow(0 5px 14px rgba(0,0,0,.28))}
   @keyframes idle-bob{0%{transform:translateY(0) rotate(0deg)}25%{transform:translateY(-9px) rotate(3deg)}50%{transform:translateY(-4px) rotate(-1deg)}75%{transform:translateY(-9px) rotate(-3deg)}100%{transform:translateY(0) rotate(0deg)}}
 
   /* ── 단계별 고유 모션 + 글로우 ── */
@@ -87,7 +92,7 @@
   .stage-label{font-size:11px;letter-spacing:0.2em;text-transform:uppercase;color:rgba(255,255,255,0.6);font-weight:700;margin-bottom:2px}
   .stage-name{font-size:18px;font-weight:900;background:linear-gradient(135deg,#FFD700,#FF0050,#A78BFA);background-size:200% 200%;-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;animation:shimmer 4s linear infinite}
   @keyframes shimmer{0%{background-position:0% 50%}100%{background-position:200% 50%}}
-  .stats{display:flex;gap:10px;justify-content:center;margin-top:4px;font-size:11px;color:rgba(255,255,255,0.7)}
+  .stats{display:flex;gap:10px;justify-content:center;margin-top:4px;font-size:11px;color:rgba(255,255,255,0.7);flex-wrap:wrap;max-width:220px}
   /* ── 진화 게이지 ── */
   .gauge-wrap{margin-top:7px;display:flex;flex-direction:column;gap:3px;width:100%}
   .gauge-row{display:flex;align-items:center;gap:5px}
@@ -96,6 +101,8 @@
   .gauge-fill{height:100%;border-radius:3px;transition:width .6s ease;min-width:2px}
   .gauge-dia{background:linear-gradient(90deg,#00F2EA,#FFD700)}
   .gauge-time{background:linear-gradient(90deg,#A78BFA,#FF0050)}
+  .gauge-hunger{background:linear-gradient(90deg,#f59e0b,#ef4444)}
+  .gauge-mood{background:linear-gradient(90deg,#22c55e,#14b8a6)}
   .gauge-fill.done{background:linear-gradient(90deg,#4ade80,#22c55e)}
   .gauge-pct{font-size:9px;color:rgba(255,255,255,0.45);width:26px;text-align:right;flex-shrink:0}
   .stage-dots{display:flex;justify-content:center;gap:7px;margin-top:6px}
@@ -111,6 +118,7 @@
   .banner{position:absolute;top:-40px;left:50%;transform:translateX(-50%) translateY(20px);padding:6px 16px;border-radius:20px;background:linear-gradient(135deg,#FFD700,#FF0050);color:#fff;font-weight:800;font-size:13px;letter-spacing:0.1em;box-shadow:0 4px 16px rgba(255,0,80,0.4);opacity:0;pointer-events:none;white-space:nowrap;z-index:20}
   .banner.show{animation:banner-pop 2.5s ease forwards}
   @keyframes banner-pop{0%{transform:translateX(-50%) translateY(20px);opacity:0}15%{transform:translateX(-50%) translateY(0);opacity:1}80%{transform:translateX(-50%) translateY(0);opacity:1}100%{transform:translateX(-50%) translateY(-12px);opacity:0}}
+  @keyframes chat-ring{0%{transform:scale(.78);opacity:0}20%{opacity:.9}100%{transform:scale(1.2);opacity:0}}
 </style>
 </head>
 <body>
@@ -124,14 +132,7 @@
       <div class="stage-label">단계</div>
       <div class="stage-name" id="stageName">알</div>
       <div class="stats" id="stats"></div>
-      <div class="gauge-wrap" id="gaugeWrap">
-        <div class="gauge-row">
-          <span class="gauge-icon">💎</span>
-          <div class="gauge-track"><div class="gauge-fill gauge-dia" id="gaugeDia" style="width:0%"></div></div>
-          <span class="gauge-pct" id="gaugeDiaPct">0%</span>
-        </div>
-        <div class="stage-dots" id="stageDots"></div>
-      </div>
+      <div class="stage-dots" id="stageDots"></div>
     </div>
   </div>
 </div>
@@ -155,6 +156,73 @@ const STAGES = [
 ];
 
 let startedAt=Date.now(), totalDiamond=0, currentStage=0, petSeed=generateSeed();
+let hunger=100, mood=80, lastCareAt=Date.now(), lastMoodDecayAt=Date.now(), lastChatAt=0;
+let lastIdleLineAt=Date.now(), lastBehaviorPulseAt=0, chatBurstUntil=0;
+
+const HUNGER_MAX=100;
+const MOOD_MAX=100;
+const CHAT_MOOD_COOLDOWN=15_000;
+const HUNGER_DECAY_PER_MIN=1.2;
+const MOOD_DECAY_PER_MIN=0.35;
+const HUNGER_MOOD_PENALTY_THRESHOLD=35;
+
+function clamp(v,min,max){return Math.max(min,Math.min(max,v));}
+
+function applyPassiveStateDecay(now=Date.now()){
+  const elapsedMin=(now-lastMoodDecayAt)/60_000;
+  if(elapsedMin<=0)return;
+  hunger=clamp(hunger-elapsedMin*HUNGER_DECAY_PER_MIN,0,HUNGER_MAX);
+  let moodLoss=elapsedMin*MOOD_DECAY_PER_MIN;
+  if(hunger<=HUNGER_MOOD_PENALTY_THRESHOLD){
+    moodLoss += elapsedMin * ((HUNGER_MOOD_PENALTY_THRESHOLD-hunger)/35) * 1.1;
+  }
+  mood=clamp(mood-moodLoss,0,MOOD_MAX);
+  lastMoodDecayAt=now;
+}
+
+function getMoodLabel(){
+  if(mood>=85)return '신남';
+  if(mood>=60)return '좋음';
+  if(mood>=35)return '잔잔';
+  return '시무룩';
+}
+
+function getMoodEmoji(){
+  if(mood>=85)return '🤩';
+  if(mood>=60)return '😊';
+  if(mood>=35)return '😶';
+  return '🥺';
+}
+
+function getCareHint(){
+  if(hunger<25)return '배고파요';
+  if(mood<25)return '놀아주세요';
+  if(mood>=85)return '채팅이 좋아요';
+  return '잘 지내는 중';
+}
+
+function maybeIdleMessage(now=Date.now()){
+  if(now-lastCareAt<90_000)return;
+  if(now-lastIdleLineAt<70_000)return;
+  lastIdleLineAt=now;
+  if(hunger<35)showBanner('🍽️ 꼬르륵... 배고파요');
+  else if(mood<35)showBanner('🥺 심심해요...');
+}
+
+function applyBehaviorFX(now=Date.now()){
+  const wrap=document.querySelector('.pet-wrap');
+  const pet=document.getElementById('pet');
+  if(!wrap||!pet)return;
+  wrap.classList.toggle('is-hungry', hunger<32);
+  wrap.classList.toggle('is-cheerful', mood>=82);
+  pet.classList.toggle('mood-low', hunger<32||mood<32);
+  pet.classList.toggle('mood-good', mood>=82);
+  wrap.classList.toggle('chat-burst', chatBurstUntil>now);
+  if(mood>=82&&now-lastBehaviorPulseAt>16_000){
+    spawnSparkles(8);
+    lastBehaviorPulseAt=now;
+  }
+}
 
 function generateSeed(){const f=parseInt(P.get('seed')||'0',10);return f>0?f:Math.floor(Math.random()*1_000_000_000)}
 
@@ -612,15 +680,98 @@ function buildPet(stage){
   `);
 }
 
+// ===== 픽셀 렌더러 (진화펫 도트 — 13종 + 알/부화) =====
+const PXEGG=[
+"....OOOO....","..OOBLLBOO..",".OBLLLLLLBO.",".OBLLLLLLBO.","OBLLLLLLLLBO",
+"OBLLAALLLLBO","OBLLLLLLAABO","OBLALLLLLLBO","OBLLLLAALLBO",".OBLLLLLLBO.",
+".OSBLLLLBSO.","..OSAAAASO..","...OOOOOO...",
+];
+const PXHATCH=[
+"  O        O","   O  OO  O","    OOBBOO","   OBLLLLBO","  OBLEWWELBO",
+"  OBLEPPEBLO"," OBLLLLLLLLBO"," OBLLOLLLLLBO"," OBLOLLOLLLBO"," OBLLLLLOOLBO",
+" OBLLOLLLLLBO"," OBBLLLLLLBBO"," .OSBBBBBBSO.","  .OAAAAAAO.","   .OOOOOO.","  A   OO   A",
+];
+const PXT={
+  blob:["     OOOOO","   OOBLLLBOO","  OBLLLLLLLBO","  OBLWLLLLLBO"," OBLLLLLLLLLBO","OBLEWPLLLPWELBO","OBLEEELLLEEELBO","BBLLLLMMMLLLLBB","OBLLLLLLLLLLLBO"," OBLLLLLLLLLBO","  OBBLLLLLBBO","   OOBBBBBOO","     OOOOO"],
+  cat:[" OO       OO","OBBO     OBBO","OBLBOOOOOBLBO","OBLLLLLLLLLLBO","OBLLEPLLPELLBO","OBLCLLMMLLCLBO","OBPPPLLLLPPPBO","OBLLLLLLLLLLBO","OBPPPLLLLPPPBO","OBLLLLLLLLLLBO OAO","OBPPPLLLLPPPBOOABO","OBBLLLLLLLLBBOABBO"," OOBBBBBBBBOO ABBO","     AAAAA   AAO"],
+  fox:["OAO        OAO","OBAO      OBAO","OBLBO    OBLBO","OBLLBOOOOBLLBO","OBLLLLLLLLLLBO","OBEWPLLLLPWEBO","OBLLLWWWWLLLBO","OBLLLLMMLLLLBO","OBLLLLLLLLLBO  AAO","OBLLLLLLLLLBO ASSAO","OBLLLLLLLLBO ASSWAO","OBBLLLLLLBBOASWWAO"," OOBBBBBBOO AAAAO","   OWOOWO   AAO"],
+  rabbit:["   OAO  OAO","   OBO  OBO","   OBO  OBO","   OBO  OBO","   OBLOOBLO","  OBLLLLLLBO","  OBEWPLPWEBO","  OBLEELLEEBO","  OBLLMMMMLBO"," OBLLLLLLLLLBO"," OBLLLLLLLLLBO"," OBBLLLLLLLBBO","  OOBBBBBBBOO","    OWWWWWO"],
+  slime:["      OOOOOO","    OOBBBBBBOO","   OBLLLLLLLLBO","  OBLWWLLLLLLLBO","  OBLWWLLLLLLLLBO"," OBLLLLLLLLLLLLLBO"," OBLLEEWLLLWEELLBO"," OBLLEEPLLLPEELLBO"," OBLLLLLLLLLLLLLBO"," OBLLLLLMMMMLLLLBO","OBLLLLLLLLLLLLLLLBO","OBLLLLLLLLLLLLLLLBO","OBBLLLLLLLLLLLLLBBO"," OSBBBBBBBBBBBBBSO"," .OSSBBBBBBBBSSO.","  ..OOSSSSSSOO..","      .OOOO."],
+  mushroom:["    OOAAAAOO","  OOBBBBBBBBOO"," OBLBAALLAABLBO","OBLLLLAALLLLLLBO","OBLAALLLLLLAALBO","OBLLLLLLLLLLLLBO"," OOOOBBBBBBOOOO","    OBLLLLLLBO","    OBLEELEEBO","    OBLEELEEBO","    OBLLLMMLBO","    OBLLLLLLBO","    OBBLLLLBBO","    .OOOOOOOO."],
+  ghost:[".......OOOO......",".....OOBBBBOO....","...OOBLLLLLLBOO..","..OBLLLLLLLLLLBO.",".OBLLLLLLLLLLLLBO",".OBLLLLLLLLLLLLBO",".OBLEWPLLLLPWELBO",".OBLEEELLLLEEELBO",".OBLLLLLMMLLLLLBO",".OBLLLLMMMMLLLLBO",".OBLLLLLMMLLLLLBO",".OBLLLLLLLLLLLLBO",".OSLLLLLLLLLLLLSO",".OSBLLLLLLLLLLBSO",".OSBBLLLLLLLLBBSO",".OSBO.OSBSO.OBSO.","..AO...AAA...OA..",".AAA..AA.AA..AAA."],
+  crystal:["     A O A","      OAO","     OBLBO","    OBLLLBO","   OBLWSLLBO","  OBLLLSLLLBO"," OBLLLLSLLLLBO"," OBLEPLSLPELBO"," OBLLLLSLLLLBO"," OBLLLLSLLLLBO","  OBLLLSLLLBO","   OBLLSLLBO","    OBLSLBO","     OBSBO","      OBO","   A  OO  A"],
+  fish:["       OOOO","     OOBBBBBO","   OOBLLLLLLBO","  OBLLLLLLLLLBO      OAO"," OBLEWLLLLLLLLBO   OASSO"," OBLEPLLLLLLLLBO OASSSSO"," OBLLLLLLLLLLLLBOASSSSSO"," OBLLLLLLLLLLLLBOASSSSO"," OBLLLLMMMLLLLBO OASSSO","  OBLLLLLLLLLBO    OASO","   OOBLLLLLBOO      OAO","    OAAOOAAO","     AA  AA"],
+  wolf:[" OBO        OBO","OBSBO      OBSBO","OBLLBOOOOOOBLLBO","OBLEWPLLLLPWELBO","OBLLLLLLLLLLLLBO","OSBLLLLLLLLLLBSO","OSSBLLOOOOLLBSSO"," OBLLOWWWWOLLBO"," OBLLLOMMOLLLBO"," OBBLLLLLLLLBBO","  OBLLLLLLLLBO","  OBBO    OBBO ASO","   OO      OO AASO"],
+  bear:["   OBO      OBO","  OBLBO    OBLBO"," OBLLLLLLLLLLLLBO","OBLLLLLLLLLLLLLLBO","OBLLEPLLLLLLPELLBO","OBLLLLLLLLLLLLLLBO","OBLLLLLOOOOLLLLLBO","OBLLLLOWWWWOLLLLBO","OBLLLLLOMMOLLLLLBO","OBLLLLLLLLLLLLLLBO","OBBLLLLLLLLLLLLBBO"," OBLLLLLLLLLLLLBO"," OBBLLLLLLLLLLBBO","  OOBWWO  OWWBOO"],
+  penguin:["      OOOO","    OOBBBBOO","   OBBBBBBBBO","  OBBLWWWWLBBO","  OBBWEPPEWBBO","  OBBWWAAWWBBO"," OBBWWWWWWWWBBO","OBBOWWWWWWWWOBBO","OBBOWWWWWWWWOBBO","OBBOWWWWWWWWOBBO"," OBOWWWWWWWWOBO"," OBBWWWWWWWWBBO","  OBBWWWWWWBBO","   OOOAAAAOOO","     AAA AAA"],
+  deer:[" A A      A A","AOAOA    AOAOA"," AOA  OO  AOA","  OAOOBBOOAO","   OBLLLLBO","   OBEWWEBO","   OBLEELBO","   OBLMMLBO","    OBLLBO","    OBLLBO","   OBLLLLBO","  OBLLLLLLBO","  OBLLLLLLBO","  OBO OO OBO","   L L L L"],
+};
+function pxAdj(hex,amt){
+  const c=hex.replace('#','');let r=parseInt(c.slice(0,2),16),g=parseInt(c.slice(2,4),16),b=parseInt(c.slice(4,6),16);
+  if(amt>=0){r+=(255-r)*amt;g+=(255-g)*amt;b+=(255-b)*amt;}else{r*=1+amt;g*=1+amt;b*=1+amt;}
+  const h=v=>Math.max(0,Math.min(255,Math.round(v))).toString(16).padStart(2,'0');
+  return '#'+h(r)+h(g)+h(b);
+}
+function pxRole(pal){
+  return {'B':pal.main,'L':pxAdj(pal.main,.28),'S':pal.shade,'D':pxAdj(pal.shade,-.35),
+    'O':pxAdj(pal.shade,-.6),'A':pal.accent,'H':pal.accent,'E':pal.eye,
+    'W':'#ffffff','P':'#141622','M':pxAdj(pal.accent,-.05),'C':'#FF9CB4'};
+}
+function pxCells(tpl){
+  const h=tpl.length,w=Math.max(...tpl.map(r=>r.length));const cells=[];const occ=new Set();
+  for(let y=0;y<h;y++){const row=tpl[y];for(let x=0;x<row.length;x++){const ch=row[x];if(ch==='.'||ch===' ')continue;cells.push([x,y,ch]);occ.add(x+','+y);}}
+  return {w,h,cells,occ};
+}
+function pixelDraw(canvas,type,pal,stage){
+  const ctx=canvas.getContext('2d');ctx.imageSmoothingEnabled=false;
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  const rm=pxRole(pal);
+  const tpl=stage===0?PXEGG:stage===1?PXHATCH:(PXT[type]||PXT.slime);
+  const {w,h,cells,occ}=pxCells(tpl);
+  const pad=2,ow=w+pad*2,oh=h+pad*2;
+  const off=document.createElement('canvas');off.width=ow;off.height=oh;
+  const o=off.getContext('2d');o.imageSmoothingEnabled=false;
+  if(stage>=3){
+    o.fillStyle=pxAdj(pal.accent,.5);
+    const dirs=[[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]];
+    const rim=new Set();
+    occ.forEach(k=>{const[x,y]=k.split(',').map(Number);dirs.forEach(([dx,dy])=>{const nx=x+dx,ny=y+dy;if(!occ.has(nx+','+ny))rim.add(nx+','+ny);});});
+    rim.forEach(k=>{const[x,y]=k.split(',').map(Number);o.fillRect(x+pad,y+pad,1,1);});
+    if(stage>=4){
+      o.globalAlpha=0.5;const rim2=new Set();
+      rim.forEach(k=>{const[x,y]=k.split(',').map(Number);dirs.forEach(([dx,dy])=>{const nx=x+dx,ny=y+dy;const kk=nx+','+ny;if(!occ.has(kk)&&!rim.has(kk))rim2.add(kk);});});
+      rim2.forEach(k=>{const[x,y]=k.split(',').map(Number);o.fillRect(x+pad,y+pad,1,1);});
+      o.globalAlpha=1;
+    }
+  }
+  cells.forEach(([x,y,ch])=>{const col=rm[ch];if(!col)return;o.fillStyle=col;o.fillRect(x+pad,y+pad,1,1);});
+  const baseScale=Math.min(canvas.width/(ow+2),canvas.height/(oh+2));
+  const stageMul={0:0.8,1:0.82,2:0.92,3:1.0,4:1.08}[stage];
+  const scale=Math.max(1,Math.floor(baseScale*stageMul));
+  const dw=ow*scale,dh=oh*scale;
+  const dx=Math.round((canvas.width-dw)/2),dy=Math.round((canvas.height-dh)/2);
+  if(stage>=4){
+    ctx.save();ctx.globalAlpha=0.55;ctx.fillStyle=pal.accent;
+    const cx=canvas.width/2,cy=canvas.height/2,R=canvas.width*0.46,n=44;
+    for(let i=0;i<n;i++){if(i%2)continue;const a=i/n*Math.PI*2;ctx.fillRect(Math.round(cx+Math.cos(a)*R)-scale,Math.round(cy+Math.sin(a)*R)-scale,scale*2,scale*2);}
+    ctx.restore();
+  }
+  ctx.drawImage(off,0,0,ow,oh,dx,dy,dw,dh);
+}
+
 // ===== 렌더링 =====
 function renderPet(stage){
   const el=document.getElementById('pet');
   const wrap=document.querySelector('.pet-wrap');
-  el.innerHTML=buildPet(stage);
+  let cv=el.querySelector('canvas.pxpet');
+  if(!cv){el.innerHTML='';el.style.width='240px';el.style.height='240px';cv=document.createElement('canvas');cv.className='pxpet';cv.width=240;cv.height=240;cv.style.width='240px';cv.style.height='240px';cv.style.imageRendering='pixelated';el.appendChild(cv);}
+  const pal={main:genome.palette.body[0],shade:genome.palette.body[1],accent:genome.palette.accent,eye:genome.palette.eye};
+  pixelDraw(cv,genome.petType||'blob',pal,stage);
   el.className=`pet s${stage}`;
   if(wrap)wrap.className=`pet-wrap s${stage}`;
   if(stage>=4){setMythicCSS(genome.palette.accent);startMythicFX()}
   else stopMythicFX();
+  applyBehaviorFX();
 }
 
 function computeStage(min,dia){
@@ -644,7 +795,9 @@ function showBanner(text){
 }
 
 function update(){
-  const minutes=Math.floor((Date.now()-startedAt)/60_000);
+  const now=Date.now();
+  applyPassiveStateDecay(now);
+  const minutes=Math.floor((now-startedAt)/60_000);
   const newStage=computeStage(minutes,totalDiamond);
   if(newStage>currentStage){
     currentStage=newStage;
@@ -660,29 +813,15 @@ function update(){
   document.getElementById('stageName').textContent=STAGES[currentStage].name+` · ${genome.petType||'blob'} · ${genome.palette.name}`;
   if(SHOW_STATS){
     const next=STAGES[currentStage+1];
-    const rem=next?`다음: ${next.name} (${Math.max(0,next.minDiamond-totalDiamond)}💎)`:'진화 완료!';
-    document.getElementById('stats').innerHTML=`<span>💎 ${totalDiamond}</span><span>${rem}</span>`;
+    const rem=next?`${Math.max(0,next.minDiamond-totalDiamond)}💎 남음`:'진화 완료';
+    document.getElementById('stats').innerHTML=`<span>💎 ${totalDiamond}</span><span>🍖 ${Math.round(hunger)}</span><span>${getMoodEmoji()} ${getMoodLabel()}</span><span>${getCareHint()}</span><span>${rem}</span>`;
   }else document.getElementById('stats').innerHTML='';
+  maybeIdleMessage(now);
+  applyBehaviorFX(now);
   updateGauge(minutes);
 }
 
 function updateGauge(minutes){
-  const wrap=document.getElementById('gaugeWrap');
-  if(!wrap)return;
-  if(!SHOW_GAUGE){wrap.style.display='none';return;}
-  wrap.style.display='';
-  const next=STAGES[currentStage+1];
-  const diaFill=document.getElementById('gaugeDia');
-  const diaPct=document.getElementById('gaugeDiaPct');
-  if(!next){
-    if(diaFill){diaFill.style.width='100%';diaFill.className='gauge-fill done';}
-    if(diaPct)diaPct.textContent='MAX';
-  }else{
-    const dp=Math.min(100,next.minDiamond>0?Math.round(totalDiamond/next.minDiamond*100):100);
-    if(diaFill){diaFill.style.width=dp+'%';diaFill.className=dp>=100?'gauge-fill done':'gauge-fill gauge-dia';}
-    if(diaPct)diaPct.textContent=dp+'%';
-  }
-  // 단계 점
   const dots=document.getElementById('stageDots');
   if(dots){
     const EMOJIS=['🥚','🐣','🐥','🦋','✨'];
@@ -742,6 +881,8 @@ function regeneratePet(newSeed){
   petSeed=newSeed!=null?newSeed:generateSeed();
   genome=pickGenome(petSeed);
   startedAt=Date.now();totalDiamond=0;currentStage=0;
+  hunger=100;mood=80;lastCareAt=Date.now();lastMoodDecayAt=Date.now();lastChatAt=0;
+  lastIdleLineAt=Date.now();lastBehaviorPulseAt=0;chatBurstUntil=0;
   stopMythicFX();renderPet(0);update();
   showBanner(`🥚 ${genome.petType||'blob'} (${genome.palette.name}) 등장`);
 }
@@ -751,6 +892,18 @@ function handleEvent(ev){
     if(ev.action==='reset')regeneratePet();
     else if(ev.action==='reseed')regeneratePet(typeof ev.seed==='number'?ev.seed:undefined);
     else if(ev.action==='addDiamond'&&typeof ev.value==='number'){totalDiamond+=ev.value;update()}
+    else if(ev.action==='feed'){
+      const feedValue=typeof ev.value==='number'&&Number.isFinite(ev.value)?Math.max(1,Math.floor(ev.value)):25;
+      totalDiamond+=feedValue;
+      hunger=clamp(hunger+Math.max(12,Math.min(35,Math.floor(feedValue*0.9))),0,HUNGER_MAX);
+      mood=clamp(mood+(feedValue>=40?8:4),0,MOOD_MAX);
+      lastCareAt=Date.now();
+      update();
+      const trick=feedValue>=100?'trick-spin':feedValue>=40?'trick-bounce':'trick-excited';
+      doTrick(trick,true);
+      spawnSparkles(18+Math.min(30,Math.floor(feedValue/4)));
+      showBanner(`🍖 먹이 냠냠 +${feedValue}💎`);
+    }
     else if(ev.action==='evolve'){
       const next=Math.min(STAGES.length-1,currentStage+1),sd=STAGES[next];
       startedAt=Math.min(startedAt,Date.now()-sd.minMinutes*60_000);
@@ -763,11 +916,36 @@ function handleEvent(ev){
     }
     return;
   }
+  if(ev.type==='chat'){
+    const now=Date.now();
+    if(now-lastChatAt>=CHAT_MOOD_COOLDOWN){
+      const src=ev.payload??ev;
+      const text=String(src.comment||src.text||src.message||'').toLowerCase();
+      let gain=2;
+      if(/귀여워|좋아|love|cute|ㅋㅋ|ㅎㅎ|하이|안녕/.test(text))gain+=1;
+      mood=clamp(mood+gain,0,MOOD_MAX);
+      if(hunger<40)hunger=clamp(hunger+1,0,HUNGER_MAX);
+      lastChatAt=now;
+      lastCareAt=now;
+      chatBurstUntil=now+2200;
+      update();
+      if(/점프|jump/.test(text))doTrick('trick-jump',true);
+      else if(/돌아|spin|빙글/.test(text))doTrick('trick-spin',true);
+      else doTrick('trick-nod',false);
+      showBanner(mood>=85?'💬 채팅이 많아서 신나요!':'💬 말 걸어줘서 기뻐요!');
+    }
+    return;
+  }
   if(ev.type==='gift'){
     const src=ev.diamondCount!=null?ev:(ev.payload??ev);
     const d=Number(src.diamondCount??0)*Number(src.repeatCount??1);
     if(d>0){
       totalDiamond+=d;update();
+      mood=clamp(mood+Math.max(3,Math.min(24,Math.floor(d/20))),0,MOOD_MAX);
+      if(d>=100)hunger=clamp(hunger+4,0,HUNGER_MAX);
+      lastCareAt=Date.now();
+      if(d>=50)chatBurstUntil=Date.now()+1800;
+      update();
       // 선물 크기별 즉각 반응
       if(d>=500){const dur=doTrick('trick-spin',true);setTimeout(()=>doTrick('trick-float',true),dur+150);}
       else if(d>=50){doTrick('trick-excited',true);}
