@@ -10,31 +10,31 @@
 *{margin:0;padding:0;box-sizing:border-box}
 html,body{background:transparent;overflow:hidden;width:100%;height:100%;font-family:'Noto Sans KR',sans-serif}
 /* 좌상단부터 위→아래로 쌓이다 한 열 차면 옆 열로. 열 수·scale을 동적 계산해 화면 가로·세로를 꽉 채움 */
-#feed{position:fixed;left:0;top:0;padding:10px;display:grid;grid-auto-flow:column;align-content:start;justify-content:start;gap:6px 10px;transform-origin:left top}
+#feed{position:fixed;left:0;top:0;padding:15px;display:grid;grid-auto-flow:column;align-content:start;justify-content:start;gap:9px 15px;transform-origin:left top}
 
-.row{will-change:transform,opacity;display:inline-flex;align-items:center;gap:9px;flex-shrink:0;
-  padding:5px 18px 5px 5px;border-radius:999px;max-width:96vw;
+.row{will-change:transform,opacity;display:inline-flex;align-items:center;gap:14px;flex-shrink:0;
+  padding:8px 27px 8px 8px;border-radius:999px;max-width:96vw;
   box-shadow:0 2px 9px rgba(0,0,0,0.4);animation:slideIn .3s cubic-bezier(.2,.9,.3,1.2);contain:layout style}
 /* 선물: 어두운 남보라 반투명 */
 .row.gift{background:linear-gradient(90deg, rgba(44,30,72,0.92) 0%, rgba(36,26,58,0.7) 62%, rgba(36,26,58,0.18) 100%)}
 /* 슈퍼팬: 밝은 보라→마젠타 */
 .row.sub{background:linear-gradient(90deg, rgba(150,40,205,0.95) 0%, rgba(220,55,150,0.7) 64%, rgba(230,60,140,0.16) 100%)}
 /* 레벨업: 보라→마젠타 알약 (아바타 없음) */
-.row.lvl{padding:6px 20px;gap:0;background:linear-gradient(90deg, rgba(150,38,210,0.95) 0%, rgba(225,55,140,0.68) 70%, rgba(235,62,135,0.16) 100%)}
+.row.lvl{padding:9px 30px;gap:0;background:linear-gradient(90deg, rgba(150,38,210,0.95) 0%, rgba(225,55,140,0.68) 70%, rgba(235,62,135,0.16) 100%)}
 .row.fade-out{animation:fadeOut .45s ease forwards}
 @keyframes slideIn{from{opacity:0;transform:translateX(-22px)}to{opacity:1;transform:translateX(0)}}
 @keyframes fadeOut{to{opacity:0;transform:translateX(-22px)}}
 
-.avatar{width:30px;height:30px;border-radius:50%;object-fit:cover;flex-shrink:0;
+.avatar{width:45px;height:45px;border-radius:50%;object-fit:cover;flex-shrink:0;
   background:linear-gradient(135deg,#ff0050,#7c28c8);display:flex;align-items:center;justify-content:center;
-  font-size:13px;font-weight:700;color:#fff}
-.body{display:flex;align-items:center;gap:5px;min-width:0;font-size:15px;line-height:1.3;white-space:nowrap}
-.nick{font-weight:900;text-shadow:0 1px 2px rgba(0,0,0,.5);overflow:hidden;text-overflow:ellipsis;max-width:260px}
+  font-size:20px;font-weight:700;color:#fff}
+.body{display:flex;align-items:center;gap:8px;min-width:0;font-size:23px;line-height:1.3;white-space:nowrap}
+.nick{font-weight:900;text-shadow:0 1px 2px rgba(0,0,0,.5);overflow:hidden;text-overflow:ellipsis;max-width:390px}
 .row.gift .nick,.row.sub .nick{color:#fff}
 .row.lvl .nick{color:#FFE14D}
 .txt{color:rgba(255,255,255,0.92);font-weight:500;text-shadow:0 1px 2px rgba(0,0,0,.5)}
 .txt b{font-weight:700;color:#fff}
-.gift-img{width:26px;height:26px;object-fit:contain;flex-shrink:0;filter:drop-shadow(0 1px 3px rgba(0,0,0,.5))}
+.gift-img{width:39px;height:39px;object-fit:contain;flex-shrink:0;filter:drop-shadow(0 1px 3px rgba(0,0,0,.5))}
 </style>
 </head>
 <body>
@@ -67,7 +67,7 @@ function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').repl
 
 // 좌상단부터 한 열을 세로로 꽉 채우고(위→아래) → 넘치면 옆 열 추가 → 열 수가 MAXCOLS 넘으면 그때 전체 축소
 // 처음부터 가로로 분산되지 않음. 축소되면 한 열에 더 들어가 열 수가 줄며 좌측으로 재배치됨
-const GAP_Y=6, PAD=10;
+const GAP_Y=9, PAD=15;
 const MAXCOLS=Math.max(1, parseInt(P.get('cols')||'3', 10));
 function fit(){
   feed.style.transform='none';
