@@ -21,6 +21,7 @@ function onnxDir(): string { return join(modelRoot(), "onnx"); }
 function voiceDir(): string { return join(modelRoot(), "voice_styles"); }
 
 let engine: TikketonicEngine | null = null;
+let _engineEP = "unknown"; // 로드된 ONNX 실행 프로바이더(GPU/CPU) — 지연 진단용
 let _status: "stopped" | "starting" | "running" | "error" = "stopped";
 let _installLog = "";
 let _installing = false;
@@ -143,8 +144,17 @@ export async function startServer(onLog?: (line: string) => void): Promise<{ ok:
       vocoderPath: join(onnxDir(), "vocoder.onnx"),
     });
     _status = "running";
-    onLog?.("Tikketonic 준비 완료\n");
-    flog("engine loaded, status=running");
+    _engineEP = TikketonicEngine.activeEP;
+    onLog?.(`Tikketonic 준비 완료 (ONNX EP: ${_engineEP})\n`);
+    flog(`engine loaded, status=running, EP=${_engineEP}`);
+    // 워밍업 — 첫 실합성 지연(콜드 ~600ms) 제거: 더미 1회로 ONNX 세션 데움(백그라운드, 비차단).
+    void (async () => {
+      try {
+        const t0 = Date.now();
+        await engine!.synthesize("워밍업", "ko", loadVoiceStyle("M1"), 5, 1.05);
+        flog(`warmup done in ${Date.now() - t0}ms`);
+      } catch (e) { flog(`warmup skip: ${String(e)}`); }
+    })();
     return { ok: true };
   } catch (e) {
     _status = "error";
@@ -269,13 +279,18 @@ export async function synthesize(req: TikketonicRequest): Promise<{ audioBase64?
       : req.commercialVoiceId
         ? await fetchCommercialStyle(req.commercialVoiceId, lang, req.supertoneToken ?? "", req.commercialStyle || undefined)
         : loadVoiceStyle(req.voice ?? "M1");
-    const { wav } = await engine.synthesize(
+    const _t0 = Date.now();
+    const { wav, duration } = await engine.synthesize(
       req.text,
       lang,
       style,
       req.steps ?? 8,
       req.speed ?? 1.05,
     );
+    // 지연 진단 — RTF(합성시간/오디오길이). GPU면 보통 <0.5, CPU면 ~1 이상.
+    const _ms = Date.now() - _t0;
+    const _rtf = duration > 0 ? (_ms / 1000) / duration : 0;
+    flog(`synth: ${_ms}ms, audio ${duration.toFixed(2)}s, RTF ${_rtf.toFixed(2)}, EP ${_engineEP}, steps ${req.steps ?? 8}`);
     return { audioBase64: wav.toString("base64") };
   } catch (e) {
     flog(`synth error: ${String(e)}`);

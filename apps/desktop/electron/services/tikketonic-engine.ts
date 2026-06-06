@@ -136,6 +136,8 @@ function encodeWav(audioData: number[], sampleRate: number): Buffer {
 }
 
 export class TikketonicEngine {
+  // 실제 로드된 ONNX 실행 프로바이더 — 지연 진단용(GPU/CPU)
+  static activeEP = "unknown";
   private cfg: TtsCfg;
   private textProcessor: UnicodeProcessor;
   private dpOrt: ort.InferenceSession;
@@ -173,12 +175,15 @@ export class TikketonicEngine {
     ]);
     let dp: ort.InferenceSession, te: ort.InferenceSession, ve: ort.InferenceSession, voc: ort.InferenceSession;
     try {
-      // DirectML(GPU) 우선 — DirectML.dll 번들됨. 미지원 GPU/빌드면 CPU 폴백.
+      // DirectML(GPU) 우선 + CPU 폴백(op별 혼합). 성능 위해 혼합 유지 — 실제 GPU 가동 여부는 RTF로 판정.
       [dp, te, ve, voc] = await all({ ...base, executionProviders: ["dml", "cpu"] as unknown as string[] });
+      TikketonicEngine.activeEP = "dml+cpu(혼합, RTF로 GPU 판정)";
     } catch (e) {
-      console.warn("[tikketonic] DirectML EP 사용 불가 → CPU 폴백:", e instanceof Error ? e.message : e);
+      console.warn("[tikketonic] DirectML EP 사용 불가 → CPU 전용 폴백:", e instanceof Error ? e.message : e);
       [dp, te, ve, voc] = await all(base);
+      TikketonicEngine.activeEP = "cpu(DML 로드 실패)";
     }
+    console.log(`[tikketonic] ONNX EP: ${TikketonicEngine.activeEP}`);
     return new TikketonicEngine(paths.cfg, new UnicodeProcessor(paths.indexer), dp, te, ve, voc);
   }
 
