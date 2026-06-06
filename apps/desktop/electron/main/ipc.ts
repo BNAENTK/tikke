@@ -2868,33 +2868,50 @@ async function silentRefreshSupertoneToken(): Promise<string | null> {
   if (_supertoneRefreshing) return _supertoneRefreshing;
   _supertoneRefreshing = (async () => {
     try {
-      const { session } = await import("electron");
-      const ses = session.fromPartition("persist:supertone-tts");
+      // 히든 창으로 play.supertone.ai 로드 → 영구 세션(persist:supertone-tts)으로 Auth0 무음 재인증
+      // → 토큰 캡처. 세션 살아있으면 로그인 폼 없이 새 토큰. auth 폼으로 튕기면 세션 만료 → 무음 실패(null).
       return await new Promise<string | null>((resolve) => {
-        const timeout = setTimeout(() => { cleanup(); resolve(null); }, 8000);
-        const cleanup = () => {
-          ses.webRequest.onBeforeSendHeaders(null);
-          clearTimeout(timeout);
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        let done = false;
+        const win = new BrowserWindow({
+          show: false,
+          webPreferences: { nodeIntegration: false, contextIsolation: true, partition: "persist:supertone-tts" },
+        });
+        win.webContents.setUserAgent(
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
+        );
+        const finish = (token: string | null) => {
+          if (done) return;
+          done = true;
+          if (timer) clearTimeout(timer);
+          if (token) { _supertoneTokenCache = token; setSetting("ttsSupertoneToken", token); }
+          try { if (!win.isDestroyed()) win.destroy(); } catch { /* noop */ }
+          resolve(token);
         };
-        ses.webRequest.onBeforeSendHeaders(
+        timer = setTimeout(() => finish(null), 12000);
+        // 1) supertone 앱이 보내는 voiceapi 요청의 Bearer 캡처
+        win.webContents.session.webRequest.onBeforeSendHeaders(
           { urls: ["*://play.voiceapi.net/*"] },
           (details, callback) => {
-            const headers = details.requestHeaders as Record<string, string>;
-            const auth = headers["authorization"] || headers["Authorization"];
-            if (auth?.startsWith("Bearer ") && auth.length > 60) {
-              const token = auth.slice(7).trim();
-              _supertoneTokenCache = token;
-              setSetting("ttsSupertoneToken", token);
-              cleanup();
-              resolve(token);
-            }
+            const h = details.requestHeaders as Record<string, string>;
+            const auth = h["authorization"] || h["Authorization"];
+            if (auth?.startsWith("Bearer ") && auth.length > 60) finish(auth.slice(7).trim());
             callback({ requestHeaders: details.requestHeaders });
           }
         );
-        // 인증된 요청 트리거
-        ses.fetch("https://play.voiceapi.net/user/get-user-credit-balance", {
-          headers: { "x-timezone": "Asia/Seoul" },
-        }).catch(() => {});
+        // 2) play 로드 시 Auth0 localStorage access_token 추출. auth 폼으로 가면 세션 만료 → 무음 실패.
+        win.webContents.on("did-navigate", async (_e, url) => {
+          if (url.includes("auth.supertone.ai")) { finish(null); return; }
+          if (!url.startsWith("https://play.supertone.ai")) return;
+          await new Promise<void>((r) => setTimeout(r, 1500));
+          const tok = await win.webContents.executeJavaScript(
+            `(function(){try{for(var i=0;i<localStorage.length;i++){var k=localStorage.key(i);try{var v=JSON.parse(localStorage.getItem(k));var t=(v&&v.body&&v.body.access_token)||(v&&v.access_token);if(typeof t==='string'&&t.length>60)return t;}catch(e){}}}catch(e){}return null;})()`
+          ).catch(() => null);
+          if (typeof tok === "string" && tok.length > 60) { finish(tok); return; }
+          win.webContents.executeJavaScript(`fetch('https://play.voiceapi.net/user/get-user-credit-balance',{credentials:'include'}).catch(()=>{});`).catch(() => {});
+        });
+        win.webContents.on("did-fail-load", (_e, _c, _d, validatedURL) => { if (validatedURL.startsWith("https://play.supertone.ai")) finish(null); });
+        win.loadURL("https://play.supertone.ai").catch(() => finish(null));
       });
     } catch {
       return null;
@@ -2937,6 +2954,7 @@ function openSupertoneLoginWindow(
       resizable: false,
       minimizable: false,
       maximizable: false,
+      autoHideMenuBar: true, // File/Edit/View 메뉴바 숨김 (제목바·X는 유지)
       webPreferences: {
         nodeIntegration: false,
         contextIsolation: true,
@@ -2997,7 +3015,9 @@ function openSupertoneLoginWindow(
         win.setSize(400, 560); // 로그인/회원가입 폼
         win.center();
       } else if (url.startsWith("https://play.supertone.ai")) {
-        win.setSize(400, 560); // 메인 — supertone 앱 정상 동작(voiceapi 토큰 캡처)용
+        // 랜딩(마케팅)은 보일 필요 없음 — 상단 로그인/회원가입 줄만 보이게 더 작게(프로모 배너 잘라냄).
+        // 페이지는 백그라운드로 완전 로드되니 토큰 캡처(네트워크/localStorage)는 그대로 동작.
+        win.setSize(440, 84);
         win.center();
       }
     });
@@ -3013,6 +3033,9 @@ function openSupertoneLoginWindow(
           // body 숨김 금지 — supertone 앱이 정상 동작해야 voiceapi 토큰이 캡처됨.
           // Supertone 브랜드(로고/소셜/문구)만 숨김.
           document.querySelectorAll('img[alt*="Supertone" i]').forEach(function(e){ e.style.display='none'; });
+          // 나브 좌측 로고(svg) 숨김 — 헤더 내 왼쪽(left<150) svg의 섹션 통째.
+          // css 해시 클래스 대신 좌표 기반(빌드마다 클래스 바뀌어도 안정). Playwright로 검증함.
+          (function(){ var hdr=document.querySelector('header'); if(!hdr)return; hdr.querySelectorAll('svg').forEach(function(s){ var r=s.getBoundingClientRect(); if(r.left<150&&r.width>0){ var sec=s.closest('section')||s; sec.style.display='none'; } }); })();
           // 소셜 로그인 버튼(Google/Facebook/LINE/Kakao 계정으로 계속) 제거
           document.querySelectorAll('a,button,[role="button"]').forEach(function(el){
             if(/계정으로 계속|continue with/i.test(el.textContent||'')) el.style.display='none';
