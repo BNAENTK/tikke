@@ -2141,7 +2141,7 @@ async function synthesizeExternalTTS(req: unknown): Promise<{ audioBase64?: stri
       const result = await synthesizeSupertone(r);
       // 401/세션 만료 → 자동 갱신 후 재시도
       if (result.error?.includes("세션 만료") || result.error?.includes("401")) {
-        const newToken = await silentRefreshSupertoneToken();
+        const newToken = await recoverSupertoneToken();
         if (newToken) {
           return synthesizeSupertone({ ...r, supertoneToken: newToken });
         }
@@ -2154,7 +2154,7 @@ async function synthesizeExternalTTS(req: unknown): Promise<{ audioBase64?: stri
       if (!cloneVoiceId) return { error: "클로닝 음성을 선택해주세요." };
       const result = await synthesizeSupertone({ ...r, supertoneVoiceId: cloneVoiceId });
       if (result.error?.includes("세션 만료") || result.error?.includes("401")) {
-        const newToken = await silentRefreshSupertoneToken();
+        const newToken = await recoverSupertoneToken();
         if (newToken) {
           return synthesizeSupertone({ ...r, supertoneToken: newToken, supertoneVoiceId: cloneVoiceId });
         }
@@ -2194,7 +2194,7 @@ async function synthesizeExternalTTS(req: unknown): Promise<{ audioBase64?: stri
       let res = await tikketonic.synthesize({ ...baseReq, supertoneToken: isPreset ? undefined : tk });
       // 토큰 만료(401) → 쿠키로 무창 갱신 후 1회 재시도
       if (!isPreset && res.error && /401|로그인 만료|로그인 필요/.test(res.error)) {
-        const fresh = await silentRefreshSupertoneToken().catch(() => null);
+        const fresh = await recoverSupertoneToken();
         if (fresh) res = await tikketonic.synthesize({ ...baseReq, supertoneToken: fresh });
       }
       return res;
@@ -2893,6 +2893,25 @@ async function silentRefreshSupertoneToken(): Promise<string | null> {
     }
   })();
   return _supertoneRefreshing;
+}
+
+// 401 복구 — 무창 갱신 먼저, 실패하면(쿠키도 만료) 로그인 창 1회 띄워 재로그인.
+// 가드로 동시 401이 와도 창은 하나만. 항상 resolve(토큰/닫힘/5분 타임아웃)되므로 행 안 걸림.
+let _supertoneRecovering: Promise<string | null> | null = null;
+async function recoverSupertoneToken(): Promise<string | null> {
+  if (_supertoneRecovering) return _supertoneRecovering;
+  _supertoneRecovering = (async () => {
+    try {
+      const silent = await silentRefreshSupertoneToken().catch(() => null);
+      if (silent) return silent;
+      const parent = BrowserWindow.getAllWindows().find((w) => !w.isDestroyed() && !w.getParentWindow()) ?? null;
+      const r = await openSupertoneLoginWindow(parent).catch(() => null);
+      return r?.token ?? null;
+    } finally {
+      _supertoneRecovering = null;
+    }
+  })();
+  return _supertoneRecovering;
 }
 
 function openSupertoneLoginWindow(
