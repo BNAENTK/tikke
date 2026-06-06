@@ -92,9 +92,12 @@ export function ChatViewer(): React.ReactElement {
     );
   }, [chats, search, translations]);
 
+  // 마지막 항목 id로 트리거 — 캡(MAX_EVENTS) 도달로 length가 불변이어도 새 메시지마다 fire.
+  const lastChatId = filtered.length ? filtered[filtered.length - 1].id : null;
   useEffect(() => {
-    if (autoScroll) bottomRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [filtered.length, autoScroll]);
+    // behavior:"auto"(즉시) — 바쁜 채팅에서 smooth 애니메이션이 못 따라가 하단을 놓치는 문제 해결.
+    if (autoScroll) bottomRef.current?.scrollIntoView({ behavior: "auto", block: "end" });
+  }, [lastChatId, autoScroll]);
 
   // 자동 번역 — 새 chat 도착 시 외국어면 비동기 번역
   useEffect(() => {
