@@ -420,7 +420,10 @@ export function registerIpcHandlers(
     }
     // 수동 연결 → 감시 재개 (이전 수동 해제로 일시정지됐을 수 있음)
     setMonitorPaused(false);
-    return connectLive(username);
+    const r = await connectLive(username);
+    // 연결 성공 시 접속 알림 갱신 — 이제 연결된 틱톡 아이디가 헤더에 실림
+    if ("ok" in r) void pingWorker();
+    return r;
   });
 
   ipcMain.handle("tikke:live:disconnect", async () => {
@@ -692,16 +695,7 @@ export function registerIpcHandlers(
   });
 
   ipcMain.handle("tikke:connect:ping", async (_e: IpcMainInvokeEvent, token: unknown) => {
-    try {
-      let accessToken = typeof token === "string" && token ? token : null;
-      if (!accessToken && isSupabaseConfigured()) {
-        const { data } = await getSupabaseClient().auth.getSession();
-        accessToken = data.session?.access_token ?? null;
-      }
-      const headers: Record<string, string> = {};
-      if (accessToken) headers["Authorization"] = `Bearer ${accessToken}`;
-      await browserFetch(`${WORKER_BASE}/ping`, { headers });
-    } catch {}
+    await pingWorker(typeof token === "string" ? token : null);
   });
 
   ipcMain.handle("tikke:announcement:get", async () => {
@@ -2838,6 +2832,22 @@ async function synthesizeSupertone(r: SynthesizeRequest): Promise<{ audioBase64?
   } catch (e) {
     return { error: `TTS 요청 실패: ${(e as Error).message}` };
   }
+}
+
+// 접속 알림(worker /ping) — 로그인 토큰 + 연결된 틱톡 아이디를 헤더로 전송.
+async function pingWorker(token?: string | null): Promise<void> {
+  try {
+    let accessToken = typeof token === "string" && token ? token : null;
+    if (!accessToken && isSupabaseConfigured()) {
+      const { data } = await getSupabaseClient().auth.getSession();
+      accessToken = data.session?.access_token ?? null;
+    }
+    const headers: Record<string, string> = {};
+    if (accessToken) headers["Authorization"] = `Bearer ${accessToken}`;
+    const tiktokId = tikLiveService.getUsername();
+    if (tiktokId) headers["X-Tikke-Tiktok-Id"] = tiktokId;
+    await browserFetch(`https://api.tikke.kr/ping`, { headers });
+  } catch { /* 알림 실패 무시 */ }
 }
 
 // ── Supertone Login Window ────────────────────────────────────────────────────

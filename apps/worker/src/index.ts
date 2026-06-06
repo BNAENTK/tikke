@@ -160,8 +160,10 @@ export default {
                 name = payload.user_metadata?.full_name ?? payload.user_metadata?.name ?? "";
               } catch {}
             }
-            // IP-based 키 대신 사용자 UUID 기반으로 dedupe (CGNAT 동일 IP 문제 해결)
-            const alertKey = `user_connected:${userId}`;
+            // 앱에서 연결한 틱톡 아이디(헤더). 미연결이면 빈 문자열.
+            const tiktokId = request.headers.get("X-Tikke-Tiktok-Id") ?? "";
+            // userId + 틱톡 아이디 기반 dedupe — 새 틱톡 계정 연결 시 별도 알림(같은 유저라도)
+            const alertKey = `user_connected:${userId}${tiktokId ? `:${tiktokId}` : ""}`;
             const alreadyAlerted = await env.TIKKE_SETTINGS.get(alertKey);
             if (!alreadyAlerted) {
               await env.TIKKE_SETTINGS.put(alertKey, "1", { expirationTtl: 1800 });
@@ -170,6 +172,7 @@ export default {
                 email,
                 name: name || undefined,
                 userId,
+                tiktokId: tiktokId || undefined,
                 ip: clientIp,
                 country: String(cfMeta?.country ?? "?"),
               });

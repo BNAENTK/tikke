@@ -14,6 +14,7 @@ type UserConnectedAlert = {
   name?: string;
   userId: string;
   role?: string;
+  tiktokId?: string;
   ip: string;
   country: string;
 };
@@ -32,6 +33,7 @@ export async function sendDiscordAlert(
         { name: "이름", value: data.name || "(없음)", inline: true },
         { name: "이메일", value: data.email || "(없음)", inline: true },
         { name: "역할", value: data.role || "일반", inline: true },
+        { name: "틱톡 아이디", value: data.tiktokId || "(미연결)", inline: true },
         { name: "IP", value: `${data.ip} (${data.country})`, inline: false },
       ],
       timestamp: new Date().toISOString(),
