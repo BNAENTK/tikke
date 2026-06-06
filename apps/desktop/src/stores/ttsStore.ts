@@ -193,6 +193,9 @@ export const TTS_CONFIG_DEFAULTS: TTSConfig = {
 };
 
 const MAX_QUEUE_SIZE = 30;
+// 스테일 드롭 — 재생 차례에 이만큼(20초) 넘게 큐에서 기다린 항목은 스킵.
+// 묵은 채팅 대신 현재 채팅을 따라가게 해 체감 지연을 줄임.
+const STALE_MS = 20_000;
 
 interface TTSStore {
   config: TTSConfig;
@@ -240,9 +243,13 @@ export const useTTSStore = create<TTSStore>((set, get) => ({
     }),
 
   dequeue: () => {
-    const state = get();
-    if (state.queue.length === 0) return undefined;
-    const [first, ...rest] = state.queue;
+    const now = Date.now();
+    // 앞쪽의 묵은(20초+ 대기) 항목 스킵 → 현재 채팅만 재생
+    let q = get().queue;
+    let dropped = 0;
+    while (q.length > 0 && now - q[0].timestamp > STALE_MS) { q = q.slice(1); dropped++; }
+    if (q.length === 0) { if (dropped) set({ queue: [] }); return undefined; }
+    const [first, ...rest] = q;
     set({ queue: rest });
     return first;
   },
@@ -259,9 +266,12 @@ export const useTTSStore = create<TTSStore>((set, get) => ({
     }),
 
   dequeueMvp: () => {
-    const state = get();
-    if (state.mvpQueue.length === 0) return undefined;
-    const [first, ...rest] = state.mvpQueue;
+    const now = Date.now();
+    let q = get().mvpQueue;
+    let dropped = 0;
+    while (q.length > 0 && now - q[0].timestamp > STALE_MS) { q = q.slice(1); dropped++; }
+    if (q.length === 0) { if (dropped) set({ mvpQueue: [] }); return undefined; }
+    const [first, ...rest] = q;
     set({ mvpQueue: rest });
     return first;
   },

@@ -43,8 +43,9 @@
 - 임시 파일: `__manifest.json`(28MB 원본), `__dump_manifest.cjs`, `__compact_manifest.cjs` — 언어 추가 재베이크용. 토큰 파일은 삭제함
 
 ## Phase 3: 마무리
-- [ ] 기존 audioCache와 연동 (반복 문구 캐시)
-- [ ] 임시 디버그 코드 제거 (ipc.ts + preload supertoneDebug)
+- [x] 기존 audioCache와 연동 (반복 문구 캐시) — pitch=1일 때 캐싱(useTTSEngine.ts). rate는 합성에 구워져 캐시 충실, pitch만 재생전용이라 pitch=1로 게이트.
+- [x] **[버그픽스] rate 이중적용 제거 (4 provider 전수)** — 합성서 rate를 굽는데(speed=cfg.rate) 재생 playbackRate=cfg.rate로 또 적용 → rate≠1에서 2배. 동일패턴 provider 전수조사 결과 **tikketonic·supertone·supertone-clone·qwen3-tts** 4개 해당(edge는 rateApplied=true로 이미 정상, tiktok/tikketone/gspeech는 rate 안 구워 정상). useTTSEngine.ts `RATE_BAKED_PROVIDERS` 집합으로 재생 playbackRate=1.0 처리(rate=1은 전부 무변화). pitch detune 유지. **청취 검증 필요**(각 provider rate=1.5에서 정상 속도 + pitch).
+- [ ] 임시 디버그 코드 제거 (ipc.ts + preload supertoneDebug) — 인앱검증(위) 끝나면 제거. 그 전엔 보류.
 - [ ] 실사용 테스트: rate_limited 0회 확인, 지연 측정
 
 ## 차단/주의

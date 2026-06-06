@@ -231,6 +231,10 @@ const synthCache = new Map<string, Promise<SynthResult>>();
 // 반복 문구 즉시 재생 캐시 — Blob 최대 100개, LRU 방식
 const audioCache = new Map<string, Blob>();
 
+// rate(속도)를 합성 단계에서 이미 굽는 provider — 재생 playbackRate를 1.0으로 둬야 함(이중적용 방지).
+// (pitch는 안 구워 detune은 그대로 적용.) edge는 별도로 result.rateApplied=true로 처리됨.
+const RATE_BAKED_PROVIDERS = new Set(["tikketonic", "supertone", "supertone-clone", "qwen3-tts"]);
+
 function makeAudioCacheKey(text: string, cfg: TTSConfig): string {
   let voiceId: string;
   switch (cfg.provider) {
@@ -383,7 +387,8 @@ export function useTTSEngine(): void {
     }
 
     const item = state.dequeue();
-    if (!item) return;
+    // 묵은 항목 전부 스킵돼 큐가 빈 경우 — speaking/currentItem 리셋(UI 잔존 방지)
+    if (!item) { state.setSpeaking(false); state.setCurrentItem(null); return; }
 
     isSpeakingRef.current = true;
     state.setSpeaking(true);
@@ -449,7 +454,7 @@ export function useTTSEngine(): void {
     }
 
     const item = state.dequeueMvp();
-    if (!item) return;
+    if (!item) { state.setMvpSpeaking(false); state.setMvpCurrentItem(null); return; }
 
     isMvpSpeakingRef.current = true;
     state.setMvpSpeaking(true);
@@ -896,13 +901,21 @@ async function speakExternal(
     for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
     // rateApplied=true: rate/pitch이 오디오에 이미 구워짐 → Blob 그대로 캐싱해도 소리 동일
     if (result.rateApplied) saveToAudioCache(makeAudioCacheKey(text, cfg), new Blob([bytes], { type: "audio/mpeg" }));
+    // tikketonic(로컬 합성): rate는 합성에 구워져 캐시 재생 시 충실. pitch만 미구움이라
+    // pitch=1일 때 캐싱(그땐 plain audio 재생 == 라이브). 반복 문구 ONNX 재추론 회피.
+    else if (cfg.provider === "tikketonic" && cfg.pitch === 1) {
+      saveToAudioCache(makeAudioCacheKey(text, cfg), new Blob([bytes], { type: "audio/wav" }));
+    }
 
     const audioCtx = new AudioContext();
     const audioBuffer = await audioCtx.decodeAudioData(bytes.buffer);
     const source = audioCtx.createBufferSource();
     source.buffer = audioBuffer;
     // Edge TTS는 SSML에서 rate/pitch 적용 완료 → 후처리 스킵
-    source.playbackRate.value = result.rateApplied ? 1.0 : cfg.rate;
+    // tikketonic/supertone/supertone-clone/qwen3-tts는 rate를 합성 단계(speed=cfg.rate)에서 이미 구움
+    // → 재생 playbackRate는 1.0으로(안 그러면 합성+재생 이중 적용). pitch는 미구움이라 detune은 그대로.
+    const rateBaked = result.rateApplied || RATE_BAKED_PROVIDERS.has(cfg.provider);
+    source.playbackRate.value = rateBaked ? 1.0 : cfg.rate;
     source.detune.value = result.rateApplied ? 0 : (cfg.pitch - 1.0) * 1200;
     const gain = audioCtx.createGain();
     gain.gain.value = cfg.volume;
