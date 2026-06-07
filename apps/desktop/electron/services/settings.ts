@@ -205,6 +205,18 @@ export interface AppSettings {
   slotMachineTitle: string;
   slotMachineItems: string;
   slotMachineSpinMs: number;
+  // 룰렛 (드럼 + 원형 공통, *Circular 접미사로 원형 변형)
+  rouletteItems: string;                 // JSON RouletteItem[]
+  rouletteCircularItems: string;         // JSON RouletteItem[]
+  rouletteName: string;
+  rouletteCircularName: string;
+  rouletteFontSize: number;
+  rouletteCircularFontSize: number;
+  rouletteSpinDuration: number;
+  rouletteCircularSpinDuration: number;
+  rouletteGiftTrigger: number;
+  rouletteCircularGiftTrigger: number;
+  rouletteTheme: number;
   // TikTok Studio 쿠키 (랭킹 수집용)
   tiktokStudioCookies: string;
   // TikTok 세션 ID
@@ -436,6 +448,17 @@ const DEFAULTS: AppSettings = {
   slotMachineTitle: "",
   slotMachineItems: "😈 벌칙 1 (30)\n🔥 벌칙 2 (25)\n💀 벌칙 3 (20)\n🍀 행운 (15)\n✨ 면제 (10)",
   slotMachineSpinMs: 2400,
+  rouletteItems: '[{"id":"r1","name":"당첨 1","bgColor":"","textColor":"","weight":10,"trigger":""},{"id":"r2","name":"당첨 2","bgColor":"","textColor":"","weight":20,"trigger":""},{"id":"r3","name":"당첨 3","bgColor":"","textColor":"","weight":30,"trigger":""},{"id":"r4","name":"꽝","bgColor":"","textColor":"","weight":30,"trigger":""},{"id":"r5","name":"한번 더","bgColor":"","textColor":"","weight":10,"trigger":""}]',
+  rouletteCircularItems: '[{"id":"r1","name":"당첨 1","bgColor":"","textColor":"","weight":10,"trigger":""},{"id":"r2","name":"당첨 2","bgColor":"","textColor":"","weight":20,"trigger":""},{"id":"r3","name":"당첨 3","bgColor":"","textColor":"","weight":30,"trigger":""},{"id":"r4","name":"꽝","bgColor":"","textColor":"","weight":30,"trigger":""},{"id":"r5","name":"한번 더","bgColor":"","textColor":"","weight":10,"trigger":""}]',
+  rouletteName: "",
+  rouletteCircularName: "",
+  rouletteFontSize: 40,
+  rouletteCircularFontSize: 25,
+  rouletteSpinDuration: 4200,
+  rouletteCircularSpinDuration: 4500,
+  rouletteGiftTrigger: 0,
+  rouletteCircularGiftTrigger: 0,
+  rouletteTheme: 5,
   tiktokStudioCookies: "",
   tiktokSessionId: "",
   tiktokTargetIdc: "alisg",
