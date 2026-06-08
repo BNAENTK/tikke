@@ -129,6 +129,11 @@ function showLevelUp(d){
   const nick=d.nickname||'익명';
   addRow(`<div class="body"><span class="nick">${esc(nick)}</span><span class="txt">님이 멤버 레벨 <b>${esc(d.level||0)}</b> 에 도달함</span></div>`,'lvl');
 }
+// 후원레벨업: 닉네임 님이 후원 레벨 N 에 도달함
+function showSponsorUp(d){
+  const nick=d.nickname||'익명';
+  addRow(`<div class="body"><span class="nick">${esc(nick)}</span><span class="txt">님이 후원 레벨 <b>${esc(d.level||0)}</b> 에 도달함</span></div>`,'lvl');
+}
 
 function handleEvent(ev){
   if(!ev||!ev.type)return;
@@ -153,6 +158,10 @@ function handleEvent(ev){
     if(!SHOW_LVL)return;
     const src=ev.payload??ev;
     showLevelUp({nickname:src.nickname||src.user?.nickname,level:src.level});
+  }else if(ev.type==='sub_levelup'){
+    if(!SHOW_LVL)return;
+    const src=ev.payload??ev;
+    showSponsorUp({nickname:src.nickname||src.user?.nickname,level:src.level});
   }
 }
 
@@ -167,6 +176,7 @@ if(PREVIEW||P.get('test')==='1'){
   setTimeout(()=>showGift({nickname:'테스터',giftName:'Viking',giftImageUrl:P.get('previewGiftUrl')||''}),300);
   setTimeout(()=>showSub({nickname:'테스터'}),700);
   setTimeout(()=>showLevelUp({nickname:'테스터',level:48}),1100);
+  setTimeout(()=>showSponsorUp({nickname:'테스터',level:12}),1500);
 }
 </script>
 </body>

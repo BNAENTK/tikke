@@ -203,6 +203,7 @@ const OVERLAYS: OverlayCard[] = [
       { label: "선물 알림", color: "#FF0050", send: { type: "gift", user: { nickname: "테스터" }, giftName: "고래 다이빙", diamondCount: 1500, repeatCount: 1, giftPictureUrl: "" } },
       { label: "슈퍼팬", color: "#A855F7", send: { type: "subscribe", user: { nickname: "슈퍼팬님" } } },
       { label: "레벨업", color: "#EC4899", send: { type: "fan_levelup", nickname: "테스터", level: 48 } },
+      { label: "후원레벨업", color: "#F472B6", send: { type: "sub_levelup", nickname: "테스터", level: 12 } },
     ],
   },
   {
