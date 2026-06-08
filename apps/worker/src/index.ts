@@ -162,20 +162,40 @@ export default {
             }
             // 앱에서 연결한 틱톡 아이디(헤더). 미연결이면 빈 문자열.
             const tiktokId = request.headers.get("X-Tikke-Tiktok-Id") ?? "";
-            // userId + 틱톡 아이디 기반 dedupe — 새 틱톡 계정 연결 시 별도 알림(같은 유저라도)
-            const alertKey = `user_connected:${userId}${tiktokId ? `:${tiktokId}` : ""}`;
-            const alreadyAlerted = await env.TIKKE_SETTINGS.get(alertKey);
-            if (!alreadyAlerted) {
-              await env.TIKKE_SETTINGS.put(alertKey, "1", { expirationTtl: 1800 });
-              await sendDiscordAlert(webhook, {
-                type: "USER_CONNECTED",
-                email,
-                name: name || undefined,
-                userId,
-                tiktokId: tiktokId || undefined,
-                ip: clientIp,
-                country: String(cfMeta?.country ?? "?"),
-              });
+            const country = String(cfMeta?.country ?? "?");
+            // 구글 로그인(틱톡 미연결)과 틱톡 연결을 type·dedup 키 모두 분리.
+            // 같은 prefix를 쓰면 로그인 알림이 먼저 키를 점유해 틱톡 알림을 묻어버림(누락 원인).
+            if (tiktokId) {
+              // 틱톡 연결 — userId+tiktokId별 dedup(새 틱톡 계정 연결 시 별도 알림). 30분.
+              const alertKey = `tiktok_connected:${userId}:${tiktokId}`;
+              const alreadyAlerted = await env.TIKKE_SETTINGS.get(alertKey);
+              if (!alreadyAlerted) {
+                await env.TIKKE_SETTINGS.put(alertKey, "1", { expirationTtl: 1800 });
+                await sendDiscordAlert(webhook, {
+                  type: "TIKTOK_CONNECTED",
+                  email,
+                  name: name || undefined,
+                  userId,
+                  tiktokId,
+                  ip: clientIp,
+                  country,
+                });
+              }
+            } else {
+              // 구글 로그인 — userId별 dedup. 1시간.
+              const alertKey = `login:${userId}`;
+              const alreadyAlerted = await env.TIKKE_SETTINGS.get(alertKey);
+              if (!alreadyAlerted) {
+                await env.TIKKE_SETTINGS.put(alertKey, "1", { expirationTtl: 3600 });
+                await sendDiscordAlert(webhook, {
+                  type: "LOGIN",
+                  email,
+                  name: name || undefined,
+                  userId,
+                  ip: clientIp,
+                  country,
+                });
+              }
             }
           })());
         }

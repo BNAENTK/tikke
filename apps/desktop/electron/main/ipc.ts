@@ -421,8 +421,10 @@ export function registerIpcHandlers(
     // 수동 연결 → 감시 재개 (이전 수동 해제로 일시정지됐을 수 있음)
     setMonitorPaused(false);
     const r = await connectLive(username);
-    // 연결 성공 시 접속 알림 갱신 — 이제 연결된 틱톡 아이디가 헤더에 실림
-    if ("ok" in r) void pingWorker();
+    // 연결 성공 시 접속 알림 갱신 — 이제 연결된 틱톡 아이디가 헤더에 실림.
+    // tiktokId를 await 전에 캡처해 넘김. pingWorker 내부 await 사이 연결이 흔들려 getUsername()이 null이 되면
+    // 헤더가 비어 서버에서 로그인 알림으로 오분류·dedup되는 race를 차단.
+    if ("ok" in r) { const tid = tikLiveService.getUsername(); void pingWorker(undefined, tid); }
     return r;
   });
 
@@ -2835,7 +2837,8 @@ async function synthesizeSupertone(r: SynthesizeRequest): Promise<{ audioBase64?
 }
 
 // 접속 알림(worker /ping) — 로그인 토큰 + 연결된 틱톡 아이디를 헤더로 전송.
-async function pingWorker(token?: string | null): Promise<void> {
+// tiktokIdOverride: 호출자가 await 전에 캡처한 확정 tiktokId(틱톡 연결 직후 경로). 내부 getUsername() race 회피.
+async function pingWorker(token?: string | null, tiktokIdOverride?: string | null): Promise<void> {
   try {
     let accessToken = typeof token === "string" && token ? token : null;
     if (!accessToken && isSupabaseConfigured()) {
@@ -2844,7 +2847,7 @@ async function pingWorker(token?: string | null): Promise<void> {
     }
     const headers: Record<string, string> = {};
     if (accessToken) headers["Authorization"] = `Bearer ${accessToken}`;
-    const tiktokId = tikLiveService.getUsername();
+    const tiktokId = (typeof tiktokIdOverride === "string" ? tiktokIdOverride : null) ?? tikLiveService.getUsername();
     if (tiktokId) headers["X-Tikke-Tiktok-Id"] = tiktokId;
     await browserFetch(`https://api.tikke.kr/ping`, { headers });
   } catch { /* 알림 실패 무시 */ }
