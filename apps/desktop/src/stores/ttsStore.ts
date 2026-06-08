@@ -102,6 +102,8 @@ export interface TTSConfig {
   googleSpeechV2Gender: "female" | "male";
   googleSpeechV2Speed: number;
   googleSpeechV2Pitch: number;
+  // 랜덤 보이스 — 켜면 매 발화마다 현재 provider 음성 풀에서 무작위 선택(TikTok/Edge/브라우저 음성만 지원)
+  randomVoice: boolean;
   // Common
   readUsername: boolean;
   eventChat: boolean;
@@ -168,6 +170,7 @@ export const TTS_CONFIG_DEFAULTS: TTSConfig = {
   googleSpeechV2Gender: "female",
   googleSpeechV2Speed: 0.50,
   googleSpeechV2Pitch: 0.50,
+  randomVoice: false,
   readUsername: false,
   eventChat: true,
   eventGift: false,

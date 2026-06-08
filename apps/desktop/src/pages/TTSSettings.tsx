@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback } from "react";
 import { useHasLockAccess } from "../hooks/useAccessTier";
 import { useTTSStore, type TTSConfig, type TTSProvider, type MvpUser, DEFAULT_MVP_USER } from "../stores/ttsStore";
 import { stopTTS } from "../hooks/useTTSEngine";
+import { TIKTOK_VOICES, EDGE_VOICES } from "../data/ttsVoices";
 
 type StreamChunk = { audioBase64?: string; sampleRate?: number; sentence?: string; done?: boolean; error?: string };
 
@@ -24,6 +25,7 @@ type TikkeWindow = {
 const CONFIG_KEY_MAP: Record<keyof TTSConfig, string> = {
   enabled: "ttsEnabled",
   provider: "ttsProvider",
+  randomVoice: "ttsRandomVoice",
   voiceName: "ttsVoiceName",
   rate: "ttsRate",
   pitch: "ttsPitch",
@@ -74,170 +76,7 @@ const CONFIG_KEY_MAP: Record<keyof TTSConfig, string> = {
   tikketonicSteps: "ttsTikketonicSteps",
 };
 
-const TIKTOK_VOICES: { group: string; voices: { value: string; label: string }[] }[] = [
-  {
-    group: "한국어",
-    voices: [
-      { value: "kr_002", label: "kr_002 — 한국어 남성" },
-      { value: "kr_003", label: "kr_003 — 한국어 여성" },
-      { value: "kr_004", label: "kr_004 — 한국어 남성 2" },
-    ],
-  },
-  {
-    group: "Google Speech API v2 (한국어)",
-    voices: [
-      { value: "gspeech:ko-KR:female", label: "Default Voice (한국어 여성)" },
-      { value: "gspeech:ko-KR:male",   label: "한국어 남성" },
-    ],
-  },
-  {
-    group: "Google Speech API v2 한글X",
-    voices: [
-      { value: "gspeech:en-US:female", label: "English (US) Female 한글X" },
-      { value: "gspeech:en-US:male",   label: "English (US) Male 한글X" },
-      { value: "gspeech:ja-JP:female", label: "日本語 Female 한글X" },
-      { value: "gspeech:zh-CN:female", label: "中文 Female 한글X" },
-    ],
-  },
-  {
-    group: "Google TTS 한글X",
-    voices: [
-      { value: "google:en-US", label: "Google US English 한글X" },
-      { value: "google:en-GB", label: "Google UK English Female 한글X" },
-      { value: "google:en-GB-male", label: "Google UK English Male 한글X" },
-      { value: "google:de", label: "Google Deutsch 한글X" },
-      { value: "google:es", label: "Google español 한글X" },
-      { value: "google:es-US", label: "Google español de Estados Unidos 한글X" },
-      { value: "google:fr", label: "Google français 한글X" },
-      { value: "google:hi", label: "Google हिन्दी 한글X" },
-      { value: "google:id", label: "Google Bahasa Indonesia 한글X" },
-      { value: "google:it", label: "Google italiano 한글X" },
-      { value: "google:ja", label: "Google 日本語 한글X" },
-      { value: "google:nl", label: "Google Nederlands 한글X" },
-      { value: "google:pl", label: "Google polski 한글X" },
-      { value: "google:pt-BR", label: "Google português do Brasil 한글X" },
-      { value: "google:ru", label: "Google русский 한글X" },
-      { value: "google:zh-CN", label: "Google 普通话（中国大陆）한글X" },
-      { value: "google:zh-HK", label: "Google 粤語（香港）한글X" },
-      { value: "google:zh-TW", label: "Google 國語（臺灣）한글X" },
-    ],
-  },
-  {
-    group: "영어 (일반) 한글X",
-    voices: [
-      { value: "en_us_001", label: "en_us_001 — US 여성 1" },
-      { value: "en_us_002", label: "en_us_002 — US 여성 2" },
-      { value: "en_us_006", label: "en_us_006 — US 남성 1" },
-      { value: "en_us_007", label: "en_us_007 — US 남성 2" },
-      { value: "en_us_009", label: "en_us_009 — US 남성 3" },
-      { value: "en_us_010", label: "en_us_010 — US 남성 4" },
-      { value: "en_au_001", label: "en_au_001 — AU 여성" },
-      { value: "en_au_002", label: "en_au_002 — AU 남성" },
-      { value: "en_uk_001", label: "en_uk_001 — UK 남성 1" },
-      { value: "en_uk_003", label: "en_uk_003 — UK 남성 2" },
-    ],
-  },
-  {
-    group: "영어 (캐릭터/특수) 한글X",
-    voices: [
-      { value: "en_male_funny", label: "en_male_funny — Wacky" },
-      { value: "en_female_emotional", label: "en_female_emotional — Peaceful" },
-      { value: "en_male_narration", label: "en_male_narration — Narrator" },
-      { value: "en_male_cody", label: "en_male_cody — Serious" },
-    ],
-  },
-  {
-    group: "영어 (Disney/특수 캐릭터) 한글X",
-    voices: [
-      { value: "en_us_ghostface", label: "en_us_ghostface — Ghost Face" },
-      { value: "en_us_chewbacca", label: "en_us_chewbacca — Chewbacca" },
-      { value: "en_us_c3po", label: "en_us_c3po — C-3PO" },
-      { value: "en_us_stitch", label: "en_us_stitch — Stitch" },
-      { value: "en_us_stormtrooper", label: "en_us_stormtrooper — Stormtrooper" },
-      { value: "en_us_rocket", label: "en_us_rocket — Rocket" },
-      { value: "en_female_madam_leota", label: "en_female_madam_leota — Madame Leota" },
-      { value: "en_male_ghosthost", label: "en_male_ghosthost — Ghost Host" },
-      { value: "en_male_pirate", label: "en_male_pirate — Pirate" },
-    ],
-  },
-  {
-    group: "노래 (보컬) 한글X",
-    voices: [
-      { value: "en_random_singing", label: "en_random_singing — Random Singing" },
-      { value: "en_female_f08_salut_damour", label: "en_female_f08_salut_damour — Alto" },
-      { value: "en_male_m03_lobby", label: "en_male_m03_lobby — Tenor" },
-      { value: "en_male_m03_sunshine_soon", label: "en_male_m03_sunshine_soon — Sunshine Soon" },
-      { value: "en_female_f08_warmy_breeze", label: "en_female_f08_warmy_breeze — Warmy Breeze" },
-      { value: "en_female_ht_f08_glorious", label: "en_female_ht_f08_glorious — Glorious" },
-      { value: "en_male_sing_funny_it_goes_up", label: "en_male_sing_funny_it_goes_up — It Goes Up" },
-      { value: "en_male_m2_xhxs_m03_silly", label: "en_male_m2_xhxs_m03_silly — Chipmunk" },
-      { value: "en_female_ht_f08_wonderful_world", label: "en_female_ht_f08_wonderful_world — Dramatic" },
-    ],
-  },
-  {
-    group: "일본어 한글X",
-    voices: [
-      { value: "jp_001", label: "jp_001 — 일본어 여성 1" },
-      { value: "jp_003", label: "jp_003 — 일본어 여성 2" },
-      { value: "jp_005", label: "jp_005 — 일본어 여성 3" },
-      { value: "jp_006", label: "jp_006 — 일본어 남성" },
-    ],
-  },
-  {
-    group: "기타 언어 한글X",
-    voices: [
-      { value: "fr_001", label: "fr_001 — 프랑스어 남성 1" },
-      { value: "fr_002", label: "fr_002 — 프랑스어 남성 2" },
-      { value: "de_001", label: "de_001 — 독일어 여성" },
-      { value: "de_002", label: "de_002 — 독일어 남성" },
-      { value: "es_002", label: "es_002 — 스페인어 남성" },
-      { value: "es_mx_002", label: "es_mx_002 — 멕시코 스페인어 남성" },
-      { value: "br_001", label: "br_001 — 포르투갈어 BR 여성 1" },
-      { value: "br_003", label: "br_003 — 포르투갈어 BR 여성 2" },
-      { value: "br_004", label: "br_004 — 포르투갈어 BR 여성 3" },
-      { value: "br_005", label: "br_005 — 포르투갈어 BR 남성" },
-      { value: "id_001", label: "id_001 — 인도네시아어 여성" },
-    ],
-  },
-];
-
-const EDGE_VOICES: { group: string; voices: { value: string; label: string }[] }[] = [
-  {
-    group: "한국어",
-    voices: [
-      { value: "ko-KR-SunHiNeural", label: "SunHi — 여성 (기본)" },
-      { value: "ko-KR-InJoonNeural", label: "InJoon — 남성" },
-      { value: "ko-KR-HyunsuNeural", label: "Hyunsu — 남성 2" },
-    ],
-  },
-  {
-    group: "영어 한글X",
-    voices: [
-      { value: "en-US-AriaNeural", label: "Aria — US 여성" },
-      { value: "en-US-JennyNeural", label: "Jenny — US 여성 2" },
-      { value: "en-US-GuyNeural", label: "Guy — US 남성" },
-      { value: "en-US-DavisNeural", label: "Davis — US 남성 2" },
-      { value: "en-GB-SoniaNeural", label: "Sonia — UK 여성" },
-      { value: "en-GB-RyanNeural", label: "Ryan — UK 남성" },
-    ],
-  },
-  {
-    group: "일본어 한글X",
-    voices: [
-      { value: "ja-JP-NanamiNeural", label: "Nanami — 여성" },
-      { value: "ja-JP-KeitaNeural", label: "Keita — 남성" },
-    ],
-  },
-  {
-    group: "중국어 한글X",
-    voices: [
-      { value: "zh-CN-XiaoxiaoNeural", label: "Xiaoxiao — 여성 (표준어)" },
-      { value: "zh-CN-YunxiNeural", label: "Yunxi — 남성 (표준어)" },
-      { value: "zh-TW-HsiaoChenNeural", label: "HsiaoChen — 여성 (번체)" },
-    ],
-  },
-];
-
+// TIKTOK_VOICES, EDGE_VOICES는 ../data/ttsVoices 로 추출 (UI + 랜덤 보이스 엔진 공유).
 
 async function playBase64Audio(base64: string, volume: number, rate: number, pitch: number): Promise<void> {
   const binary = atob(base64);
@@ -1745,13 +1584,6 @@ function TikTokLoginPanel({ config, update, inputStyle, webSpeechVoices }: TikTo
           {TIKTOK_VOICES.filter(g => !g.group.includes("한글X")).map((g) => g.voices.map((v) => (
             <option key={v.value} value={v.value} style={{ color: "#4ade80" }}>{v.label}</option>
           )))}
-          {/* ── 빨강: 한글 불가 ── */}
-          {EDGE_VOICES.filter(g => g.group.includes("한글X")).map((g) => g.voices.map((v) => (
-            <option key={v.value} value={v.value} style={{ color: "#f87171" }}>🔵 {v.label}</option>
-          )))}
-          {TIKTOK_VOICES.filter(g => g.group.includes("한글X")).map((g) => g.voices.map((v) => (
-            <option key={v.value} value={v.value} style={{ color: "#f87171" }}>{v.label}</option>
-          )))}
           {webSpeechVoices.length > 0 && (
             <optgroup label="🌐 Web Speech API (브라우저)">
               {webSpeechVoices.map((v) => (
@@ -1798,6 +1630,16 @@ function EngineSection({ config, update, inputStyle, voices, supertoneVoices, ha
           <option value="tikketonic" disabled={!hasLockAccess}>⚡ Tikketonic 🔒 (로컬 온디바이스 · 31개 언어){!hasLockAccess ? " (권한 없음)" : ""}</option>
           <option value="qwen3-tts" disabled={!hasLockAccess}>🧠 Qwen3-TTS 🔒{!hasLockAccess ? " (권한 없음)" : " (로컬 GPU · 9개 스피커)"}</option>
         </select>
+      </div>
+
+      <div>
+        <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12, cursor: "pointer" }}>
+          <input type="checkbox" checked={config.randomVoice} onChange={(e) => void update("randomVoice", e.target.checked)} />
+          <span>🎲 랜덤 음성 — 매 발화마다 음성 무작위 선택</span>
+        </label>
+        <div style={{ fontSize: 11, color: "var(--text-muted)", marginTop: 4 }}>
+          TikTok·브라우저(Web Speech) 음성에서만 동작. 다른 엔진은 고정 음성을 유지함. 켜면 발화마다 즉시 합성(미리 합성 생략)이라 약간 지연될 수 있음.
+        </div>
       </div>
 
       {config.provider === "webspeech" && (

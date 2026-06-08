@@ -1,5 +1,6 @@
 import { useEffect, useRef, useCallback } from "react";
 import { useTTSStore, type TTSConfig, type TTSQueueItem, type MvpUser } from "../stores/ttsStore";
+import { TIKTOK_VOICE_IDS, EDGE_VOICE_IDS } from "../data/ttsVoices";
 import type { TikkeEvent } from "@tikke/shared";
 
 type TikkeWindow = {
@@ -235,6 +236,23 @@ const audioCache = new Map<string, Blob>();
 // (pitch는 안 구워 detune은 그대로 적용.) edge는 별도로 result.rateApplied=true로 처리됨.
 const RATE_BAKED_PROVIDERS = new Set(["tikketonic", "supertone", "supertone-clone", "qwen3-tts"]);
 
+// 랜덤 보이스 — 현재 provider 음성 풀에서 무작위로 하나 골라 해당 voiceId 필드를 덮어쓴 cfg 반환.
+// TikTok/Edge/브라우저(webspeech)만 지원. 동적·기타 provider는 풀이 없어 고정 음성 그대로 유지(폴백).
+// rolled id는 기존 cfg 필드를 그대로 덮으므로 isWebSpeechTiktok 등 후속 분기가 정상 동작.
+function applyRandomVoice(cfg: TTSConfig): TTSConfig {
+  let field: "tiktokVoiceId" | "edgeVoiceName" | "voiceName";
+  let pool: string[];
+  switch (cfg.provider) {
+    case "tiktok": field = "tiktokVoiceId"; pool = TIKTOK_VOICE_IDS; break;
+    case "edge": field = "edgeVoiceName"; pool = EDGE_VOICE_IDS; break;
+    case "webspeech": field = "voiceName"; pool = cachedVoices.map((v) => v.name); break;
+    default: return cfg; // supertone/tikketone/tikketonic/qwen 등 — 고정 음성 폴백
+  }
+  if (pool.length === 0) return cfg;
+  const pick = pool[Math.floor(Math.random() * pool.length)];
+  return { ...cfg, [field]: pick };
+}
+
 function makeAudioCacheKey(text: string, cfg: TTSConfig): string {
   let voiceId: string;
   switch (cfg.provider) {
@@ -394,11 +412,14 @@ export function useTTSEngine(): void {
     state.setSpeaking(true);
     state.setCurrentItem(item);
 
-    const cfg = configRef.current;
+    const baseCfg = configRef.current;
+    // 랜덤 보이스: 이 발화 1회만 음성을 굴려 cfg에 박음. 이후 audioCache 키·합성·재생 분기 모두 동일 cfg를 읽어 일관.
+    const cfg = baseCfg.randomVoice ? applyRandomVoice(baseCfg) : baseCfg;
 
-    // 다음 항목 즉시 prefetch — 현재 재생 중에 미리 합성 완료
+    // 다음 항목 즉시 prefetch — 현재 재생 중에 미리 합성 완료.
+    // 랜덤 모드는 항목마다 음성이 달라 prefetch 캐시가 어긋나므로(voice-blind 키) 스킵하고 차례에 합성.
     const nextItem = useTTSStore.getState().queue[0];
-    if (nextItem) prefetchSynth(nextItem.text, cfg);
+    if (nextItem && !baseCfg.randomVoice) prefetchSynth(nextItem.text, cfg);
 
     let text = item.text;
     if (cfg.filterEmoji) text = stripEmoji(text);
@@ -597,6 +618,7 @@ export function useTTSEngine(): void {
     s.setConfig({
         enabled: Boolean(all["ttsEnabled"] ?? true),
         provider: (String(all["ttsProvider"] ?? "tiktok")) as import("../stores/ttsStore").TTSProvider,
+        randomVoice: Boolean(all["ttsRandomVoice"] ?? false),
         voiceName: String(all["ttsVoiceName"] ?? ""),
         rate: Number(all["ttsRate"] ?? 1.0),
         pitch: Number(all["ttsPitch"] ?? 1.0),
@@ -770,7 +792,9 @@ async function speakExternal(
 
   const voiceIdForKey = cfg.provider === "supertone-clone" ? (cfg.supertoneCloneVoiceId ?? "") : (cfg.supertoneVoiceId ?? "");
   const cacheKey = `${cfg.provider}|${voiceIdForKey}|${text}`;
-  const cached = synthCache.get(cacheKey);
+  // 랜덤 모드: synthCache 키가 voice-blind(316/772)라 같은 text의 옛 고정 음성을 잘못 내줄 수 있어 읽기 스킵.
+  // audioCache(makeAudioCacheKey)는 voiceId를 반영하므로 그대로 사용.
+  const cached = cfg.randomVoice ? undefined : synthCache.get(cacheKey);
   if (cached) synthCache.delete(cacheKey);
   const result = await (cached ?? tikke.tts.synthesize({
     provider: cfg.provider,
