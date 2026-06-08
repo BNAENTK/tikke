@@ -1,6 +1,6 @@
 import { useEffect, useRef, useCallback } from "react";
 import { useTTSStore, type TTSConfig, type TTSQueueItem, type MvpUser } from "../stores/ttsStore";
-import { TIKTOK_VOICE_IDS, EDGE_VOICE_IDS } from "../data/ttsVoices";
+import { TIKTOK_VOICE_IDS, EDGE_VOICE_IDS, REMOVED_VOICE_IDS } from "../data/ttsVoices";
 import type { TikkeEvent } from "@tikke/shared";
 
 type TikkeWindow = {
@@ -615,6 +615,30 @@ export function useTTSEngine(): void {
     if (!tikke?.settings) { useTTSStore.getState().setLoaded(true); return; }
     const all = await tikke.settings.getAll() as Record<string, unknown>;
     const s = useTTSStore.getState();
+
+    // 제거된 한글 불가 음성을 저장해둔 설정 마이그레이션 — 그대로 두면 매 발화 Edge "오디오 없음" 에러.
+    // 멤버십 검증이 아니라 "제거한 ID만" 교체 → ko-KR-JiMinNeural 같은 정상 음성은 건드리지 않음.
+    const rawTiktokVoiceId = String(all["ttsTiktokVoiceId"] ?? "gspeech:ko-KR:female");
+    const tiktokVoiceId = REMOVED_VOICE_IDS.has(rawTiktokVoiceId) ? "gspeech:ko-KR:female" : rawTiktokVoiceId;
+    if (tiktokVoiceId !== rawTiktokVoiceId) void tikke.settings.set("ttsTiktokVoiceId", tiktokVoiceId);
+    const rawEdgeVoiceName = String(all["ttsEdgeVoiceName"] ?? "ko-KR-SunHiNeural");
+    const edgeVoiceName = REMOVED_VOICE_IDS.has(rawEdgeVoiceName) ? "ko-KR-SunHiNeural" : rawEdgeVoiceName;
+    if (edgeVoiceName !== rawEdgeVoiceName) void tikke.settings.set("ttsEdgeVoiceName", edgeVoiceName);
+    const rawMvpUsers: MvpUser[] = (() => {
+      const v = all["ttsMvpUsers"];
+      if (Array.isArray(v)) return v as MvpUser[];
+      try { return JSON.parse(String(v ?? "[]")) as MvpUser[]; }
+      catch { return []; }
+    })();
+    let mvpMigrated = false;
+    const mvpUsers = rawMvpUsers.map((u) => {
+      const nu = { ...u };
+      if (REMOVED_VOICE_IDS.has(u.tiktokVoiceId)) { nu.tiktokVoiceId = "gspeech:ko-KR:female"; mvpMigrated = true; }
+      if (REMOVED_VOICE_IDS.has(u.edgeVoiceName)) { nu.edgeVoiceName = "ko-KR-SunHiNeural"; mvpMigrated = true; }
+      return nu;
+    });
+    if (mvpMigrated) void tikke.settings.set("ttsMvpUsers", JSON.stringify(mvpUsers));
+
     s.setConfig({
         enabled: Boolean(all["ttsEnabled"] ?? true),
         provider: (String(all["ttsProvider"] ?? "tiktok")) as import("../stores/ttsStore").TTSProvider,
@@ -624,7 +648,7 @@ export function useTTSEngine(): void {
         pitch: Number(all["ttsPitch"] ?? 1.0),
         volume: Number(all["ttsVolume"] ?? 1.0),
         tiktokSessionId: String(all["ttsTiktokSessionId"] ?? ""),
-        tiktokVoiceId: String(all["ttsTiktokVoiceId"] ?? "gspeech:ko-KR:female"),
+        tiktokVoiceId,
         readUsername: Boolean(all["ttsReadUsername"] ?? true),
         eventChat: Boolean(all["ttsEventChat"] ?? true),
         eventGift: Boolean(all["ttsEventGift"] ?? true),
@@ -645,7 +669,7 @@ export function useTTSEngine(): void {
         allowTopGifters: Boolean(all["ttsAllowTopGifters"] ?? true),
         topGiftersTopN: Number(all["ttsTopGiftersTopN"] ?? 3),
         allowMvpUsers: Boolean(all["ttsAllowMvpUsers"] ?? false),
-        edgeVoiceName: String(all["ttsEdgeVoiceName"] ?? "ko-KR-SunHiNeural"),
+        edgeVoiceName,
         googleSpeechV2Key: String(all["ttsGoogleSpeechV2Key"] ?? ""),
         googleSpeechV2Lang: String(all["ttsGoogleSpeechV2Lang"] ?? "ko-KR"),
         googleSpeechV2Gender: (String(all["ttsGoogleSpeechV2Gender"] ?? "female")) as "female" | "male",
@@ -662,12 +686,7 @@ export function useTTSEngine(): void {
         tikketonicStyle: String(all["ttsTikketonicStyle"] ?? ""),
         tikketonicLang: String(all["ttsTikketonicLang"] ?? "ko"),
         tikketonicSteps: Number(all["ttsTikketonicSteps"] ?? 8),
-        mvpUsers: (() => {
-          const v = all["ttsMvpUsers"];
-          if (Array.isArray(v)) return v as import("../stores/ttsStore").MvpUser[];
-          try { return JSON.parse(String(v ?? "[]")) as import("../stores/ttsStore").MvpUser[]; }
-          catch { return []; }
-        })(),
+        mvpUsers,
         blockedUsers: (() => {
           const v = all["ttsBlockedUsers"];
           if (Array.isArray(v)) return v as string[];
