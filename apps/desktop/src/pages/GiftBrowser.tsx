@@ -43,10 +43,6 @@ type TikkeWindow = {
       isPolling: () => Promise<boolean>;
       onUpdated: (cb: (gifts: { id: number; name: string; diamondCount: number; imageUrl: string }[]) => void) => () => void;
     };
-    gallery?: {
-      getLast: () => Promise<{ ok: boolean; count: number; gifts: unknown[]; error?: string; fetchedAt: number } | null>;
-      refetch: () => Promise<{ ok: boolean; count: number; gifts: unknown[]; error?: string; fetchedAt: number }>;
-    };
     settings?: {
       get: (key: string) => Promise<unknown>;
       set: (key: string, value: unknown) => Promise<void>;
@@ -123,8 +119,6 @@ function GiftListTab(): React.ReactElement {
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [bulkStatus, setBulkStatus] = useState<"idle" | "loading" | "done">("idle");
   const [bulkProgress, setBulkProgress] = useState(0);
-  const [galleryState, setGalleryState] = useState<{ count: number; fetchedAt: number; error?: string } | null>(null);
-  const [galleryLoading, setGalleryLoading] = useState(false);
 
   // 폴링 상태 복원 + 업데이트 구독
   useEffect(() => {
@@ -136,32 +130,6 @@ function GiftListTab(): React.ReactElement {
     });
     return unsub;
   }, [setTikfinityGifts, setTikfinityWatching]);
-
-  // 라이브 갤러리 상태 조회 (10s 폴링)
-  useEffect(() => {
-    const tikke = (window as unknown as TikkeWindow).tikke;
-    if (!tikke?.gallery) return;
-    const tick = (): void => {
-      tikke.gallery!.getLast().then((r) => {
-        if (r) setGalleryState({ count: r.count, fetchedAt: r.fetchedAt, error: r.error });
-      }).catch(() => {});
-    };
-    tick();
-    const h = setInterval(tick, 10_000);
-    return () => clearInterval(h);
-  }, []);
-
-  async function handleGalleryRefetch(): Promise<void> {
-    const tikke = (window as unknown as TikkeWindow).tikke;
-    if (!tikke?.gallery) return;
-    setGalleryLoading(true);
-    try {
-      const r = await tikke.gallery.refetch();
-      setGalleryState({ count: r.count, fetchedAt: r.fetchedAt, error: r.error });
-    } finally {
-      setGalleryLoading(false);
-    }
-  }
 
   async function handleFetch(): Promise<void> {
     const tikke = (window as unknown as TikkeWindow).tikke;
@@ -247,24 +215,6 @@ function GiftListTab(): React.ReactElement {
   return (
     <div style={{ display: "flex", flexDirection: "column", flex: 1, overflow: "hidden" }}>
       <div style={{ padding: "10px 16px", borderBottom: "1px solid var(--border)", flexShrink: 0, display: "flex", flexDirection: "column", gap: 8 }}>
-        {/* 라이브 갤러리 (AP2) */}
-        <div style={{ display: "flex", alignItems: "center", gap: 6, background: "rgba(0,242,234,0.06)", border: "1px solid rgba(0,242,234,0.2)", borderRadius: 7, padding: "6px 10px" }}>
-          <span style={{ fontSize: 11, color: "#00F2EA", fontWeight: 700, flexShrink: 0 }}>🎁 라이브 갤러리</span>
-          <span style={{ fontSize: 10, color: "var(--text-muted)", flex: 1 }}>
-            {galleryState?.error
-              ? `오류: ${galleryState.error}`
-              : galleryState && galleryState.count > 0
-                ? `${galleryState.count}개 선물 사전 로드됨 (${new Date(galleryState.fetchedAt).toLocaleTimeString("ko-KR")})`
-                : "라이브 연결 시 현재 룸의 전체 선물 카탈로그 자동 로드"}
-          </span>
-          <button onClick={() => void handleGalleryRefetch()} disabled={galleryLoading}
-            style={{ padding: "3px 8px", fontSize: 10, fontWeight: 700, borderRadius: 4, cursor: galleryLoading ? "not-allowed" : "pointer", flexShrink: 0,
-              background: "rgba(0,242,234,0.1)", border: "1px solid rgba(0,242,234,0.3)", color: "#00F2EA",
-              opacity: galleryLoading ? 0.5 : 1 }}>
-            {galleryLoading ? "가져오는 중..." : "다시 가져오기"}
-          </button>
-        </div>
-
         {/* 새로운 선물 가져오기 */}
         <div style={{ display: "flex", alignItems: "center", gap: 6, background: "rgba(251,191,36,0.06)", border: "1px solid rgba(251,191,36,0.2)", borderRadius: 7, padding: "6px 10px" }}>
           <span style={{ fontSize: 11, color: "#FBBF24", fontWeight: 700, flexShrink: 0 }}>새로운 선물 가져오기</span>

@@ -163,12 +163,6 @@ contextBridge.exposeInMainWorld("tikke", {
       return () => ipcRenderer.removeListener("tikke:cohost:speak", handler);
     },
   },
-  gallery: {
-    getLast: (): Promise<{ ok: boolean; count: number; gifts: Array<{ giftId: number; name: string; diamond: number; picUrl?: string }>; error?: string; fetchedAt: number } | null> =>
-      ipcRenderer.invoke("tikke:gallery:getLast"),
-    refetch: (): Promise<{ ok: boolean; count: number; gifts: Array<{ giftId: number; name: string; diamond: number; picUrl?: string }>; error?: string; fetchedAt: number }> =>
-      ipcRenderer.invoke("tikke:gallery:refetch"),
-  },
   crm: {
     list: (opts?: { orderBy?: "total_diamond" | "visit_count" | "last_seen" | "follower_count"; limit?: number; tier?: "new" | "regular" | "vip" | "legend"; search?: string }):
       Promise<{ cards?: CrmCard[]; error?: string }> =>

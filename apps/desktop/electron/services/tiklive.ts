@@ -9,7 +9,6 @@ import { collectUser, resetSession } from "./league-collector";
 import { startSession, endSession, recordGift, recordLike, recordViewers } from "./session-tracker";
 import { collectRankSnapshot } from "./rank-collector";
 import { collectLeagueCutoff } from "./league-cutoff-collector";
-import { fetchGiftGallery, type GalleryFetchResult } from "./gift-gallery-fetcher";
 import { getSetting, setSetting } from "./settings";
 import { addPkOpponent } from "./room-observer";
 import { overlayServer } from "./overlay-server";
@@ -534,7 +533,6 @@ class TikLiveService {
       void startSession(clean);
       if (sessionId && roomId && ownerId) {
         void collectRankSnapshot(sessionId, roomId, ownerId);
-        void this.fetchAndApplyGiftGallery(sessionId ?? "", roomId, ownerId);
         // 리그 컷오프 자체 수집 — 연결 시 1회 + 3분 주기 (점수 변동에 따라 다른 percentile 보고)
         void collectLeagueCutoff(sessionId, roomId, ownerId);
         if (this.leagueCutoffTimer) clearInterval(this.leagueCutoffTimer);
@@ -700,58 +698,6 @@ class TikLiveService {
     this.connectedUsername = null;
     this.setStatus("idle");
     void endSession();
-  }
-
-  // AP2 — /webcast/gift/gallery/ 사전 페치. 라이브 시작 시 1회.
-  // 결과를 giftImageCache + giftAssetCache에 병합 → 99다이아 선물 캡처 기다릴 필요 없음.
-  private lastGalleryResult: GalleryFetchResult | null = null;
-
-  getLastGalleryResult(): GalleryFetchResult | null {
-    return this.lastGalleryResult;
-  }
-
-  async fetchAndApplyGiftGallery(sessionId: string, roomId: string, anchorId: string): Promise<GalleryFetchResult> {
-    try {
-      const result = await fetchGiftGallery(sessionId, roomId, anchorId);
-      this.lastGalleryResult = result;
-      if (!result.ok || result.count === 0) {
-        console.warn(`[gift-gallery] fetch empty (room=${roomId})`);
-        return result;
-      }
-
-      const imgMap: Record<number, string> = {};
-      let added = 0;
-      for (const g of result.gifts) {
-        if (g.picUrl && !this.giftImageCache[g.giftId]) {
-          this.giftImageCache[g.giftId] = g.picUrl;
-          imgMap[g.giftId] = g.picUrl;
-          added++;
-        }
-        // asset cache 메타데이터만 보충 (zipUrl/videoUrl은 실 라이브 캡처에서 옴)
-        if (!this.giftAssetCache[g.giftId] && g.diamond >= 99) {
-          this.giftAssetCache[g.giftId] = {
-            name: g.name,
-            diamond: g.diamond,
-            picUrl: g.picUrl,
-            capturedAt: Date.now(),
-          };
-        }
-      }
-
-      if (Object.keys(imgMap).length > 0) {
-        for (const h of this.giftImagesHandlers) {
-          try { h(imgMap); } catch {}
-        }
-      }
-
-      console.log(`[gift-gallery] applied — total=${result.count} new_imgs=${added}`);
-      return result;
-    } catch (err) {
-      console.error("[gift-gallery] apply error:", err);
-      const fail: GalleryFetchResult = { ok: false, count: 0, gifts: [], error: String(err), fetchedAt: Date.now() };
-      this.lastGalleryResult = fail;
-      return fail;
-    }
   }
 }
 

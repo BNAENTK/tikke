@@ -441,16 +441,6 @@ export function registerIpcHandlers(
 
   ipcMain.handle("tikke:gifts:listCachedAssets", () => tikLiveService.listCachedGiftAssets());
 
-  ipcMain.handle("tikke:gallery:getLast", () => tikLiveService.getLastGalleryResult());
-
-  ipcMain.handle("tikke:gallery:refetch", async () => {
-    const info = tikLiveService.getLastRoomInfo();
-    if (!info?.roomId || !info?.anchorId) return { ok: false, error: "라이브 미연결" };
-    const sessionId = String(getSetting("tiktokSessionId") ?? "");
-    const result = await tikLiveService.fetchAndApplyGiftGallery(sessionId, info.roomId, info.anchorId);
-    return result;
-  });
-
   ipcMain.handle("tikke:gifts:downloadMp4", async (_e: IpcMainInvokeEvent, giftId: unknown, zipUrl: unknown, name: unknown) => {
     if (typeof zipUrl !== "string" || typeof name !== "string") return { error: "invalid args" };
     try {
