@@ -39,16 +39,16 @@ function pickFirst(img: unknown): string | undefined {
 }
 
 function buildGalleryRequest(roomId: string, anchorId: string) {
+  // 엔드포인트는 /webcast/gift/list/ (gift/gallery는 404 — TTLS 경로 변경). 응답은 data.gifts[].
   const body = new URLSearchParams({
-    scene: "1",
-    anchor_id: anchorId,
     room_id: roomId,
-    to_user_id: anchorId,
+    anchor_id: anchorId,
   }).toString();
 
   const ssStub = createHash("md5").update(body).digest("hex");
   const khronos = Math.floor(Date.now() / 1000).toString();
 
+  // rank 요청과 동일한 완전한 위장 파라미터 셋(browser_*/screen_* 포함).
   const urlParams = new URLSearchParams({
     aid: "8311",
     app_name: "tiktok_live_studio",
@@ -58,6 +58,12 @@ function buildGalleryRequest(roomId: string, anchorId: string) {
     version_code: "1.27.0",
     device_platform: "windows",
     timezone_name: "Asia/Seoul",
+    screen_width: "2560",
+    screen_height: "1440",
+    browser_language: "ko",
+    browser_platform: "Win32",
+    browser_name: "Mozilla",
+    browser_version: "5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) TikTokLIVEStudio/1.27.0 Chrome/136.0.7103.59 Electron/36.4.0-alpha.17 TTElectron/36.4.0-alpha.17 Safari/537.36",
     language: "ko-KR",
     app_language: "ko-KR",
     webcast_language: "ko-KR",
@@ -67,7 +73,7 @@ function buildGalleryRequest(roomId: string, anchorId: string) {
   }).toString();
 
   return {
-    url: `https://webcast22-normal-c-alisg.tiktokv.com/webcast/gift/gallery/?${urlParams}`,
+    url: `https://webcast22-normal-c-alisg.tiktokv.com/webcast/gift/list/?${urlParams}`,
     body,
     ssStub,
     khronos,
@@ -77,9 +83,11 @@ function buildGalleryRequest(roomId: string, anchorId: string) {
 function parseGalleryResponse(json: Record<string, unknown>): GalleryGift[] {
   const data = (json?.data ?? json) as Record<string, unknown>;
   const buckets: GalleryGift[] = [];
+  // gift/list 응답은 data.gifts[]. 구버전 gift/gallery의 normal_gifts/ops_gifts도 호환 유지.
+  const gifts = (data?.gifts as Array<Record<string, unknown>>) ?? [];
   const normalGifts = (data?.normal_gifts as Array<Record<string, unknown>>) ?? [];
   const opsGifts = (data?.ops_gifts as Array<Record<string, unknown>>) ?? [];
-  const all = [...normalGifts, ...opsGifts];
+  const all = [...gifts, ...normalGifts, ...opsGifts];
 
   for (const g of all) {
     const id = Number(g.id ?? g.gift_id ?? 0);
@@ -99,47 +107,56 @@ function parseGalleryResponse(json: Record<string, unknown>): GalleryGift[] {
 }
 
 async function fetchViaSession(sessionId: string, roomId: string, anchorId: string): Promise<GalleryGift[]> {
-  const ses = session.fromPartition("persist:tiktok-rank");
-  const cookies = [
-    { name: "sessionid", value: sessionId },
-    { name: "sessionid_ss", value: sessionId },
-    { name: "sid_tt", value: sessionId },
-    { name: "store-idc", value: "alisg" },
-    { name: "store-country-code", value: "kr" },
-    { name: "tt-target-idc", value: "alisg" },
-  ];
-  await Promise.all(cookies.map((c) =>
-    ses.cookies.set({
-      url: "https://webcast22-normal-c-alisg.tiktokv.com",
-      domain: ".tiktokv.com", name: c.name, value: c.value, httpOnly: true, secure: true,
-    }),
-  ));
+  // ses.fetch가 네트워크 레벨(net::ERR_FAILED 등)로 throw하면 잡아서 빈 배열 반환 → fetchViaBrowser 폴백이 동작하게 함.
+  // (try-catch 없으면 throw가 fetchGiftGallery까지 전파돼 폴백 스킵 + raw 에러 노출.)
+  try {
+    const ses = session.fromPartition("persist:tiktok-rank");
+    const cookies = [
+      { name: "sessionid", value: sessionId },
+      { name: "sessionid_ss", value: sessionId },
+      { name: "sid_tt", value: sessionId },
+      { name: "store-idc", value: "alisg" },
+      { name: "store-country-code", value: "kr" },
+      { name: "tt-target-idc", value: "alisg" },
+    ];
+    await Promise.all(cookies.map((c) =>
+      ses.cookies.set({
+        url: "https://webcast22-normal-c-alisg.tiktokv.com",
+        domain: ".tiktokv.com", name: c.name, value: c.value, httpOnly: true, secure: true,
+      }),
+    ));
 
-  const { url, body, ssStub, khronos } = buildGalleryRequest(roomId, anchorId);
-  const res = await ses.fetch(url, {
-    method: "POST",
-    headers: {
-      "User-Agent": USER_AGENT,
-      "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8",
-      Accept: "application/json, text/plain, */*",
-      "Accept-Language": "ko-KR,ko;q=0.9",
-      Origin: "https://www.tiktok.com",
-      Referer: "https://www.tiktok.com/",
-      "x-ss-stub": ssStub,
-      "x-khronos": khronos,
-      "x-tt-store-region": "KR",
-    },
-    body,
-  });
-  if (!res.ok) {
-    console.warn(`[gift-gallery] session HTTP ${res.status}`);
+    const { url, body, ssStub, khronos } = buildGalleryRequest(roomId, anchorId);
+    const res = await ses.fetch(url, {
+      method: "POST",
+      headers: {
+        "User-Agent": USER_AGENT,
+        "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8",
+        Accept: "application/json, text/plain, */*",
+        "Accept-Language": "ko-KR,ko;q=0.9",
+        Origin: "https://www.tiktok.com",
+        Referer: "https://www.tiktok.com/",
+        "x-ss-stub": ssStub,
+        "x-khronos": khronos,
+        "x-tt-store-region": "KR",
+      },
+      body,
+    });
+    if (!res.ok) {
+      console.warn(`[gift-gallery] session HTTP ${res.status}`);
+      return [];
+    }
+    const json = (await res.json()) as Record<string, unknown>;
+    if ((json?.status_code as number) !== 0) {
+      console.warn(`[gift-gallery] status_code=${json?.status_code} msg=${json?.message}`);
+    }
+    return parseGalleryResponse(json);
+  } catch (err) {
+    // net::ERR_FAILED는 generic — 정확한 코드(ERR_CONNECTION_RESET/ERR_CERT_*/ERR_QUIC_* 등)를 남겨 다음 발생 시 근본 진단.
+    const e = err as { message?: string; code?: string; errno?: number };
+    console.warn("[gift-gallery] session fetch failed —", `msg=${e?.message ?? String(err)}`, `code=${e?.code ?? "?"}`, `errno=${e?.errno ?? "?"}`);
     return [];
   }
-  const json = (await res.json()) as Record<string, unknown>;
-  if ((json?.status_code as number) !== 0) {
-    console.warn(`[gift-gallery] status_code=${json?.status_code} msg=${json?.message}`);
-  }
-  return parseGalleryResponse(json);
 }
 
 async function fetchViaBrowser(roomId: string, anchorId: string): Promise<GalleryGift[]> {
@@ -231,23 +248,27 @@ export async function fetchGiftGallery(
   if (inflight) return inflight;
 
   inflight = (async () => {
-    let gifts: GalleryGift[] = [];
-    if (sessionId) {
-      gifts = await fetchViaSession(sessionId, roomId, anchorId);
+    try {
+      let gifts: GalleryGift[] = [];
+      if (sessionId) {
+        gifts = await fetchViaSession(sessionId, roomId, anchorId);
+      }
+      if (gifts.length === 0) {
+        gifts = await fetchViaBrowser(roomId, anchorId);
+      }
+      const result: GalleryFetchResult = {
+        ok: gifts.length > 0,
+        count: gifts.length,
+        gifts,
+        fetchedAt: Date.now(),
+        ...(gifts.length === 0 ? { error: "empty response" } : {}),
+      };
+      lastResult = result;
+      return result;
+    } finally {
+      // throw 여부와 무관하게 항상 해제 — 안 하면 rejected promise가 inflight에 남아 이후 refetch가 전부 같은 실패 반환(poison).
+      inflight = null;
     }
-    if (gifts.length === 0) {
-      gifts = await fetchViaBrowser(roomId, anchorId);
-    }
-    const result: GalleryFetchResult = {
-      ok: gifts.length > 0,
-      count: gifts.length,
-      gifts,
-      fetchedAt: Date.now(),
-      ...(gifts.length === 0 ? { error: "empty response" } : {}),
-    };
-    lastResult = result;
-    inflight = null;
-    return result;
   })();
 
   return inflight;
