@@ -427,11 +427,12 @@
     // 콘텐츠(_userScale 적용)가 브라우저 소스보다 크면 잘리므로, 넘치는 만큼만
     // --topgift-fit(≤1)으로 자동 축소한다. 절대 확대하지 않는다(fit>1 금지).
     const FIT_MARGIN = 0.94; // 발광/여백 고려 안전 여백
+    const GLOW_BLEED = 60;   // drop-shadow 발광이 레이아웃 박스 밖으로 번지는 양(px). offsetWidth/scrollHeight엔 안 잡혀 별도 보정 — TTLS overflow:hidden 박스 끝 잘림 방지
     function fitToSource() {
-      // offsetWidth/Height 는 transform 무시한 자연 레이아웃 크기
-      const natW = inner.offsetWidth;
-      const natH = inner.scrollHeight; // 선물이미지 margin 넘침까지 포함
-      if (!natW || !natH) return;
+      // offsetWidth/Height 는 transform 무시한 자연 레이아웃 크기. glow 번짐을 양쪽에 더해 그만큼 더 축소.
+      const natW = inner.offsetWidth + GLOW_BLEED * 2;
+      const natH = inner.scrollHeight + GLOW_BLEED * 2; // 선물이미지 margin 넘침까지 포함
+      if (!inner.offsetWidth) return;
       const vw = window.innerWidth, vh = window.innerHeight;
       const us = _userScale || 1;
       const scaledW = natW * us, scaledH = natH * us;
