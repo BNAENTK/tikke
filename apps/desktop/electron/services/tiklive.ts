@@ -250,19 +250,21 @@ class TikLiveService {
       fansLevelParam?: { currentGrade?: number };
       userGradeParam?: { currentGrade?: number };
       commonBarrageContent?: { piecesList?: Array<{ userValue?: { user?: { nickname?: string } } }> };
+      content?: { displayType?: string };
       user?: { nickname?: string };
     };
-    // 라이브 필드 경로 검증용 로그 (레벨/팬 관련 barrage만 — 전체 barrage 스팸 방지)
-    if (d.subType && /fan|level|upgrade/i.test(d.subType)) {
-      console.log("[barrage-fields]", JSON.stringify(d).slice(0, 2000));
-    }
     const nickname =
       d.commonBarrageContent?.piecesList?.[0]?.userValue?.user?.nickname ||
       d.user?.nickname || "";
-    // 멤버(팬클럽) 레벨업 — 일반 시청자는 subType='fans_upgrade', 슈퍼팬 가입자는 다른 subType(슈퍼팬 계열)로 와서
-    // subType 화이트리스트로 거르면 슈퍼팬 팀멤버 레벨업이 누락됨 → fansLevelParam.currentGrade 존재로 판별.
+    // 멤버(팬클럽) 레벨업 — 일반은 subType='fans_upgrade', 슈퍼팬 계열은 다른 subType로 와서
+    // subType 화이트리스트로 거르면 슈퍼팬 레벨업이 누락됨 → fansLevelParam.currentGrade 존재로 판별하되,
+    // 입장(subType='fans_entrance', displayType '...Joined'/'fan_live_join')은 등급을 달고 와도 레벨업 아님 → 제외.
+    const subType = d.subType ?? "";
+    const isEntranceOrJoin = /entrance|join/i.test(subType) || /join/i.test(d.content?.displayType ?? "");
     const fansLevel = Number(d.fansLevelParam?.currentGrade ?? 0);
-    if (fansLevel) {
+    // 검증 로그(등급 달린 barrage만 — 저volume). 입장 제외/실제 레벨업 발사 확인용.
+    if (fansLevel) console.log(`[fan-levelup] subType=${subType} level=${fansLevel} ${isEntranceOrJoin ? "→ 입장/join 제외" : "→ 발사"} nick=${nickname}`);
+    if (fansLevel && !isEntranceOrJoin) {
       const msg = { type: "fan_levelup" as const, payload: { nickname, level: fansLevel } };
       overlayServer.broadcast(msg as Parameters<typeof overlayServer.broadcast>[0]);
       void cloudOverlayService.broadcastMessage(msg as Parameters<typeof cloudOverlayService.broadcastMessage>[0]);
