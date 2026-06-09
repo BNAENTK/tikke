@@ -5,7 +5,7 @@ interface LeaderEntry {
   word: string; simPct: number; rank: number | null; by: string; isAnswer: boolean; ts: number;
 }
 interface SemantleState {
-  game: string; gameId: string; gameNumber: number | null;
+  game: string; gameId: string; gameNumber: string | null;
   running: boolean; solved: boolean; answer: string | null;
   uniqueWords: number; totalGuesses: number;
   top: LeaderEntry[]; latest: LeaderEntry | null; closest: LeaderEntry | null;
@@ -13,7 +13,7 @@ interface SemantleState {
 interface SemantleIpc {
   listGames: () => Promise<Array<{ id: string; name: string }>>;
   getState: () => Promise<SemantleState>;
-  start: () => Promise<{ ok: boolean; gameNumber?: number; error?: string }>;
+  start: () => Promise<{ ok: boolean; gameKey?: string; error?: string }>;
   stop: () => Promise<{ ok: boolean }>;
   reset: () => Promise<{ ok: boolean }>;
   setGame: (id: string) => Promise<{ ok: boolean }>;

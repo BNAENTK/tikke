@@ -30,10 +30,12 @@ TikTok LIVE 시청자 채팅으로 꼬맨틀류 단어 유사도 게임을 함�
 - [ ] 오버레이 테스트 링크로 보드 렌더 확인
 - [ ] 채팅 시뮬레이션(harness 또는 호스트 추측)으로 guess→보드 흐름 확인
 
-## Phase 2 — 멀티 게임 (Phase 1 동작 후)
-- [ ] 꼬오맨틀 (koo.bfy.kr, FastAPI) API 리버스 → 어댑터
-- [ ] 뉴맨틀 (newmantle.kr, Next.js) API 리버스 → 어댑터
-- [ ] 호스트 패널 게임 선택 UI 확장
+## Phase 2 — 멀티 게임 (완료)
+- [x] 꼬오맨틀 (koo.bfy.kr) API 리버스 → 어댑터 (세션형 /start + word-sess 헤더)
+- [x] 뉴맨틀 (newmantle.kr) API 리버스 → 어댑터 (일일 날짜형 + x-guest-id/Origin)
+- [x] GameAdapter 인터페이스 일반화 (gameKey 문자열, startGame)
+- [x] 호스트 패널 게임 선택 — listGames가 3종 자동 노출
+- [x] 3개 어댑터 실 API 스모크 검증
 
 ## 리스크
 - 서드파티 서버 의존(API 계약 없음) → 캐시+throttle로 부하 최소화. 플래그십 되면 FastText 자체호스팅 검토.

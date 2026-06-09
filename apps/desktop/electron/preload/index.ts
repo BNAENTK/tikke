@@ -166,7 +166,7 @@ contextBridge.exposeInMainWorld("tikke", {
   semantle: {
     listGames: (): Promise<Array<{ id: string; name: string }>> => ipcRenderer.invoke("tikke:semantle:listGames"),
     getState: (): Promise<Record<string, unknown>> => ipcRenderer.invoke("tikke:semantle:getState"),
-    start: (): Promise<{ ok: boolean; gameNumber?: number; error?: string }> => ipcRenderer.invoke("tikke:semantle:start"),
+    start: (): Promise<{ ok: boolean; gameKey?: string; error?: string }> => ipcRenderer.invoke("tikke:semantle:start"),
     stop: (): Promise<{ ok: boolean }> => ipcRenderer.invoke("tikke:semantle:stop"),
     reset: (): Promise<{ ok: boolean }> => ipcRenderer.invoke("tikke:semantle:reset"),
     setGame: (id: string): Promise<{ ok: boolean }> => ipcRenderer.invoke("tikke:semantle:setGame", id),

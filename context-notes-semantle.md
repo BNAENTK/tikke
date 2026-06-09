@@ -18,11 +18,23 @@ TikTok LIVE 방송 중 시청자 채팅을 인식해 꼬맨틀류 단어 유사�
 - 모델: FastText (한국어 Common Crawl + Wikipedia).
 - `/nearest1k/<n>` — 상위 1000 단어(정답 공개용).
 
-### 꼬오맨틀 (koo.bfy.kr) — Phase 2
-- FastAPI 백엔드 (`{"detail":"Not Found"}` 응답으로 확인). 정확한 경로/번호 미확인.
+### 꼬오맨틀 (koo.bfy.kr) — 리버스 완료(playwright 캡처)
+- **세션형**(랜덤 정답, 무제한 플레이, 오픈소스 jhleekr/semantle-koo).
+- `GET /start` → `{"sess":"83c2231b"}` (세션 생성, 랜덤 정답, 12h 만료).
+- `GET /guess?word=<word>` + **헤더 `word-sess: <sess>`** → `{"guess","sim","rank"}` (꼬맨틀과 동일 형태).
+- `GET /similarity` + word-sess → 임계값.
+- gameKey = 세션ID 문자열. start()마다 새 랜덤 정답 → 스트림 리플레이에 적합.
 
-### 뉴맨틀 (newmantle.kr) — Phase 2
-- Next.js. API 라우트 별도. 네트워크 캡처(playwright)로 리버스 필요. "꼬맨틀 개선 모델".
+### 뉴맨틀 (newmantle.kr) — 리버스 완료(playwright 캡처)
+- **일일단어**(날짜 기반). "개선된 모델" — 유사도 baseline 높음.
+- `GET https://api.newmantle.kr/v2/quizzes/<YYYY-MM-DD>/guess/<word>` + 헤더 `x-guest-id:<uuid>`, `Origin: https://www.newmantle.kr`.
+- 응답: `{"correct":bool,"rank":-1,"score":59.57,"answer":null}`. **score 이미 ×100**, rank -1=미순위, correct=정답.
+- gameKey = 오늘 날짜(KST). startGame은 네트워크 불필요(날짜 계산).
+
+### 인터페이스 일반화 (Phase 2)
+- `fetchGameNumber()` → `startGame(): Promise<string>` (gameKey 문자열). 게임번호/세션ID/날짜 통합.
+- guess(word, gameKey: string). browserFetch는 `extra.headers` 끝에 병합(line 2007)이라 커스텀 헤더(word-sess/x-guest-id/Origin 오버라이드) 그대로 동작 — browserFetch 수정 불필요.
+- 3개 어댑터 실 API 스모크 검증 완료(2026-06): 꼬맨틀 1530, 꼬오맨틀 세션 guess, 뉴맨틀 score 59.57. 전부 정상.
 
 ## 아키텍처 결정
 

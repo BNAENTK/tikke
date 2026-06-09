@@ -5,6 +5,8 @@ import { overlayServer } from "./overlay-server";
 import { cloudOverlayService } from "./cloud-overlay";
 import type { GameAdapter, Fetcher, NormalizedGuess } from "./semantle/types";
 import { komantleAdapter } from "./semantle/komantle-adapter";
+import { koomantleAdapter } from "./semantle/koomantle-adapter";
+import { newmantleAdapter } from "./semantle/newmantle-adapter";
 
 const KOREAN_WORD = /^[가-힣]+$/; // 공백 없는 순수 한글
 const THROTTLE_MS = 250;         // 캐시 미스 네트워크 호출 간격 (≈4 req/s) — 인디 서버 보호
@@ -25,7 +27,7 @@ class SemantleService {
   private active: GameAdapter;
   private fetcher: Fetcher | null = null;
 
-  private gameNumber: number | null = null;
+  private gameKey: string | null = null;
   private running = false;
   private solved = false;
   private answer: string | null = null;
@@ -40,7 +42,7 @@ class SemantleService {
   private broadcastTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor() {
-    this.adapters.set(komantleAdapter.id, komantleAdapter);
+    for (const a of [komantleAdapter, koomantleAdapter, newmantleAdapter]) this.adapters.set(a.id, a);
     this.active = komantleAdapter;
     eventBus.subscribe("chat", (e) => this.handleChat(e as ChatEvent));
     eventBus.subscribe("streamEnd", () => this.stop());
@@ -60,19 +62,19 @@ class SemantleService {
     if (!a) return false;
     this.active = a;
     this.resetBoard();
-    this.gameNumber = null;
+    this.gameKey = null;
     this.broadcast();
     return true;
   }
 
-  async start(): Promise<{ ok: boolean; gameNumber?: number; error?: string }> {
+  async start(): Promise<{ ok: boolean; gameKey?: string; error?: string }> {
     if (!this.fetcher) return { ok: false, error: "fetcher 미초기화" };
     try {
-      this.gameNumber = await this.active.fetchGameNumber(this.fetcher);
+      this.gameKey = await this.active.startGame(this.fetcher);
       this.resetBoard();
       this.running = true;
       this.broadcast();
-      return { ok: true, gameNumber: this.gameNumber };
+      return { ok: true, gameKey: this.gameKey };
     } catch (err) {
       return { ok: false, error: err instanceof Error ? err.message : String(err) };
     }
@@ -111,7 +113,7 @@ class SemantleService {
   }
 
   private submitGuess(word: string, by: string): void {
-    if (!this.running || this.solved || this.gameNumber == null) return;
+    if (!this.running || this.solved || this.gameKey == null) return;
     if (!KOREAN_WORD.test(word)) return; // 순수 한글 단어만
     if (word.length > 20) return;
     this.totalGuesses++;
@@ -130,7 +132,7 @@ class SemantleService {
   }
 
   private cacheKey(word: string): string {
-    return `${this.active.id}:${this.gameNumber}:${word}`;
+    return `${this.active.id}:${this.gameKey}:${word}`;
   }
 
   private async drain(): Promise<void> {
@@ -142,7 +144,7 @@ class SemantleService {
         // 큐 대기 중 이미 처리됐을 수 있음
         if (this.guesses.has(item.word)) continue;
         try {
-          const ng = await this.active.guess(item.word, this.gameNumber!, this.fetcher);
+          const ng = await this.active.guess(item.word, this.gameKey!, this.fetcher);
           this.cache.set(this.cacheKey(item.word), ng);
           this.applyResult(ng, item.by);
         } catch (err) {
@@ -179,7 +181,7 @@ class SemantleService {
     return {
       game: this.active.name,
       gameId: this.active.id,
-      gameNumber: this.gameNumber,
+      gameNumber: this.gameKey,
       running: this.running,
       solved: this.solved,
       answer: this.answer,

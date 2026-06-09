@@ -10,17 +10,19 @@ export interface NormalizedGuess {
   invalid: boolean;    // 사전에 없는 단어 등 처리 불가
 }
 
-// browserFetch(ipc.ts) 주입용 최소 인터페이스. Electron net.fetch Response가 구조적으로 만족한다.
+// browserFetch(ipc.ts) 주입용 최소 인터페이스. extra.headers로 커스텀 헤더 전달 가능(병합됨).
+// Electron net.fetch Response가 구조적으로 만족한다.
 export type Fetcher = (
   url: string,
-  extra?: Record<string, unknown>,
+  extra?: { headers?: Record<string, string> },
 ) => Promise<{ ok: boolean; status: number; json(): Promise<unknown>; text(): Promise<string> }>;
 
 export interface GameAdapter {
   id: string;   // "komantle"
   name: string; // "꼬맨틀"
-  // 오늘의 퍼즐 번호 조회
-  fetchGameNumber(fetcher: Fetcher): Promise<number>;
+  // 게임 키 획득/생성. 일일단어형은 오늘 식별자(번호/날짜), 세션형은 새 세션ID를 반환.
+  // gameKey는 문자열(꼬맨틀=번호, 꼬오맨틀=세션ID, 뉴맨틀=날짜).
+  startGame(fetcher: Fetcher): Promise<string>;
   // 단어 추측 → 정규화 결과
-  guess(word: string, gameNumber: number, fetcher: Fetcher): Promise<NormalizedGuess>;
+  guess(word: string, gameKey: string, fetcher: Fetcher): Promise<NormalizedGuess>;
 }
