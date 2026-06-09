@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<!-- 시맨틀 라이브 게임 오버레이 — 시청자/호스트 추측 실시간 리더보드 + 정답 연출 -->
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tikke Semantle Overlay</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Noto+Sans+KR:wght@500;700;900&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --accent: #00F2EA;
+      --accent2: #8b6cff;
+      --gold: #FFD75E;
+      --bg: rgba(10,12,24,0.82);
+    }
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { width: 100%; height: 100%; background: transparent !important; overflow: hidden; font-family: "Noto Sans KR", sans-serif; }
+    body.debug { background: rgba(6,6,20,0.6) !important; }
+
+    #wrap { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; padding: 16px; }
+    #card {
+      width: 100%; max-width: 520px;
+      background: var(--bg);
+      border: 1px solid rgba(0,242,234,0.25);
+      border-radius: 18px;
+      box-shadow: 0 0 40px rgba(0,242,234,0.12), inset 0 0 30px rgba(0,0,0,0.4);
+      padding: 18px 20px 20px;
+      backdrop-filter: blur(6px);
+    }
+
+    /* 헤더 */
+    .head { display: flex; align-items: baseline; gap: 10px; margin-bottom: 4px; }
+    .title { font-family: "Black Han Sans", sans-serif; font-size: 30px; color: #fff;
+      text-shadow: 0 0 12px var(--accent), 0 0 28px rgba(0,242,234,0.4); letter-spacing: 1px; }
+    .gnum { font-size: 15px; font-weight: 900; color: var(--accent); }
+    .status { margin-left: auto; font-size: 12px; font-weight: 700; padding: 3px 10px; border-radius: 999px;
+      background: rgba(0,242,234,0.12); color: var(--accent); border: 1px solid rgba(0,242,234,0.3); }
+    .status.off { background: rgba(255,255,255,0.06); color: #99a; border-color: rgba(255,255,255,0.12); }
+
+    .sub { font-size: 12px; color: #9aa; margin-bottom: 12px; display: flex; gap: 14px; }
+    .sub b { color: #cde; }
+
+    /* 리더보드 */
+    #list { display: flex; flex-direction: column; gap: 6px; }
+    .row { display: flex; align-items: center; gap: 10px; position: relative;
+      padding: 7px 10px; border-radius: 10px; background: rgba(255,255,255,0.04);
+      overflow: hidden; animation: pop 0.3s ease; }
+    .row .bar { position: absolute; inset: 0; border-radius: 10px; opacity: 0.22;
+      background: linear-gradient(90deg, var(--accent), var(--accent2)); width: 0%; transition: width 0.5s cubic-bezier(0.3,1,0.4,1); z-index: 0; }
+    .row > * { position: relative; z-index: 1; }
+    .rank { font-size: 12px; font-weight: 900; min-width: 30px; text-align: center; color: #8af; }
+    .word { font-size: 18px; font-weight: 900; color: #fff; flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .pct { font-size: 17px; font-weight: 900; color: var(--accent); min-width: 64px; text-align: right; }
+    .by { font-size: 11px; color: #99b; max-width: 90px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+    .row.gold .bar { background: linear-gradient(90deg, var(--gold), #ff9a3c); opacity: 0.3; }
+    .row.gold .pct { color: var(--gold); }
+    .row.gold .rank { color: var(--gold); }
+
+    /* 최신 추측 플래시 */
+    .row.flash { box-shadow: 0 0 0 2px var(--accent); }
+
+    .empty { text-align: center; color: #7788aa; font-size: 14px; padding: 24px 0; }
+
+    /* 정답 배너 */
+    #win { display: none; margin-top: 12px; text-align: center; padding: 14px;
+      border-radius: 14px; background: linear-gradient(135deg, rgba(255,215,94,0.18), rgba(255,154,60,0.12));
+      border: 1px solid var(--gold); animation: pop 0.4s ease; }
+    #win.show { display: block; }
+    #win .label { font-size: 13px; font-weight: 900; color: var(--gold); letter-spacing: 2px; }
+    #win .answer { font-family: "Black Han Sans", sans-serif; font-size: 38px; color: #fff;
+      text-shadow: 0 0 16px var(--gold), 0 0 36px rgba(255,154,60,0.5); margin-top: 2px; }
+    #win .who { font-size: 13px; color: #ffd; margin-top: 4px; }
+
+    @keyframes pop { 0% { transform: scale(0.96); opacity: 0; } 100% { transform: scale(1); opacity: 1; } }
+  </style>
+</head>
+<body>
+<script>/* tikke-reload-patch */(function(){var _W=window.WebSocket;window.WebSocket=function(u){var ws=new _W(u);ws.addEventListener('message',function(e){try{var d=JSON.parse(e.data);var evts=d.type==='events'?d.events:[d];for(var i=0;i<evts.length;i++)if(evts[i]&&evts[i].type==='reload'){location.reload();return;}}catch(x){}});return ws;};window.WebSocket.prototype=_W.prototype;window.WebSocket.CONNECTING=0;window.WebSocket.OPEN=1;window.WebSocket.CLOSING=2;window.WebSocket.CLOSED=3;window.addEventListener('message',function(e){try{var m=typeof e.data==='string'?JSON.parse(e.data):e.data;if(m&&m.type==='reload')location.reload();}catch(x){}});})();</script>
+
+  <div id="wrap">
+    <div id="card">
+      <div class="head">
+        <span class="title" id="gameTitle">꼬맨틀</span>
+        <span class="gnum" id="gameNum">#-</span>
+        <span class="status off" id="status">대기</span>
+      </div>
+      <div class="sub">
+        <span>고유 단어 <b id="uniq">0</b></span>
+        <span>추측 <b id="total">0</b></span>
+        <span>최고 <b id="best">-</b></span>
+      </div>
+      <div id="list"><div class="empty">시청자가 채팅에 단어를 입력하면 여기 표시됩니다.</div></div>
+      <div id="win">
+        <div class="label">정답!</div>
+        <div class="answer" id="winWord">-</div>
+        <div class="who" id="winWho"></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    'use strict';
+    const params = new URLSearchParams(location.search);
+    if (params.get('debug') === '1') document.body.classList.add('debug');
+    const ROOM = params.get('room') || '';
+
+    const el = (id) => document.getElementById(id);
+    let lastWord = null;
+
+    function pctWidth(p) {
+      // simPct는 보통 -10~50, 정답 100. 0~60을 0~100% 폭으로 매핑(클램프).
+      const v = Math.max(0, Math.min(60, p));
+      return Math.round((v / 60) * 100);
+    }
+
+    function render(d) {
+      if (!d) return;
+      el('gameTitle').textContent = d.game || '꼬맨틀';
+      el('gameNum').textContent = d.gameNumber != null ? ('#' + d.gameNumber) : '#-';
+      const st = el('status');
+      if (d.solved) { st.textContent = '정답'; st.className = 'status'; }
+      else if (d.running) { st.textContent = '진행중'; st.className = 'status'; }
+      else { st.textContent = '대기'; st.className = 'status off'; }
+      el('uniq').textContent = d.uniqueWords || 0;
+      el('total').textContent = d.totalGuesses || 0;
+      el('best').textContent = (d.closest && typeof d.closest.simPct === 'number') ? (d.closest.simPct.toFixed(2)) : '-';
+
+      const list = el('list');
+      const top = Array.isArray(d.top) ? d.top : [];
+      if (top.length === 0) {
+        list.innerHTML = '<div class="empty">시청자가 채팅에 단어를 입력하면 여기 표시됩니다.</div>';
+      } else {
+        const latestWord = d.latest && d.latest.word;
+        list.innerHTML = top.map((g, i) => {
+          const gold = (typeof g.rank === 'number' && g.rank <= 10);
+          const flash = (g.word === latestWord && g.word !== lastWord);
+          const rankTxt = g.isAnswer ? '정답' : (typeof g.rank === 'number' ? (g.rank + '위') : '—');
+          return '<div class="row' + (gold ? ' gold' : '') + (flash ? ' flash' : '') + '">' +
+            '<span class="bar" style="width:' + pctWidth(g.simPct) + '%"></span>' +
+            '<span class="rank">' + rankTxt + '</span>' +
+            '<span class="word">' + esc(g.word) + '</span>' +
+            '<span class="by">' + esc(g.by || '') + '</span>' +
+            '<span class="pct">' + (typeof g.simPct === 'number' ? g.simPct.toFixed(2) : '-') + '</span>' +
+            '</div>';
+        }).join('');
+        lastWord = latestWord;
+      }
+
+      const win = el('win');
+      if (d.solved && d.answer) {
+        el('winWord').textContent = d.answer;
+        const who = (d.top || []).find((g) => g.isAnswer);
+        el('winWho').textContent = who ? (who.by + ' 님이 맞혔습니다!') : '';
+        win.classList.add('show');
+      } else {
+        win.classList.remove('show');
+      }
+    }
+
+    function esc(s) {
+      return String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+    }
+
+    function handle(m) {
+      if (!m) return;
+      if (m.type === 'semantle' && (m.action === 'update' || !m.action)) render(m.data || m);
+    }
+
+    // postMessage(미리보기)
+    window.addEventListener('message', (e) => {
+      try { handle(typeof e.data === 'string' ? JSON.parse(e.data) : e.data); } catch {}
+    });
+
+    // WebSocket — 클라우드 DO + 로컬
+    let pingTimer;
+    function connectCloud() {
+      if (!ROOM) return;
+      const ws = new WebSocket('wss://api.tikke.kr/overlay/rooms/' + ROOM + '/ws');
+      ws.onopen = () => { clearInterval(pingTimer); pingTimer = setInterval(() => { if (ws.readyState === 1) ws.send('{"type":"ping"}'); }, 25000); };
+      ws.onmessage = (e) => { try { const d = JSON.parse(e.data); if (d.type === 'events') d.events.forEach(handle); else handle(d); } catch {} };
+      ws.onclose = () => { clearInterval(pingTimer); setTimeout(connectCloud, 3000); };
+      ws.onerror = () => ws.close();
+    }
+    function connectLocal() {
+      if (ROOM) return;
+      const ws = new WebSocket('ws://localhost:18182');
+      ws.onmessage = (e) => { try { const d = JSON.parse(e.data); if (d.type === 'events') d.events.forEach(handle); else handle(d); } catch {} };
+      ws.onclose = () => setTimeout(connectLocal, 2000);
+      ws.onerror = () => ws.close();
+    }
+    connectCloud();
+    connectLocal();
+  </script>
+</body>
+</html>

@@ -35,6 +35,7 @@ import { commandService, type Command } from "../services/command-service";
 import { recognizePCM } from "../services/stt-service";
 import { fetchTikfinityGifts, startPolling, stopPolling, isPolling } from "../services/tikfinity-gift-service";
 import { topDonorService } from "../services/top-donor-service";
+import { semantleService } from "../services/semantle-service";
 import { qwenTTSHealth, qwenTTSVoices, qwenTTSSynthesize, saveVoicePrompt, deleteCloneVoice, switchQwenModel, getQwenConfig } from "../services/qwen-tts-manager";
 import type { AppSettings } from "../services/settings";
 import type { TikkeEvent } from "@tikke/shared";
@@ -118,6 +119,9 @@ export function registerIpcHandlers(
 ): void {
   mockEventCallback = onMockEvent;
   pushSession = onPushSession;
+
+  // 시맨틀 게임 서비스에 외부 fetch 헬퍼 주입
+  semantleService.init(browserFetch as Parameters<typeof semantleService.init>[0]);
 
   // ── Settings ─────────────────────────────────────────────────────────────
   ipcMain.handle("tikke:settings:get", (_e: IpcMainInvokeEvent, key: keyof AppSettings) => {
@@ -440,6 +444,20 @@ export function registerIpcHandlers(
   }));
 
   ipcMain.handle("tikke:gifts:listCachedAssets", () => tikLiveService.listCachedGiftAssets());
+
+  // ── 시맨틀 라이브 게임 ────────────────────────────────────────────────────
+  ipcMain.handle("tikke:semantle:listGames", () => semantleService.listGames());
+  ipcMain.handle("tikke:semantle:getState", () => semantleService.getState());
+  ipcMain.handle("tikke:semantle:start", async () => semantleService.start());
+  ipcMain.handle("tikke:semantle:stop", () => { semantleService.stop(); return { ok: true }; });
+  ipcMain.handle("tikke:semantle:reset", () => { semantleService.reset(); return { ok: true }; });
+  ipcMain.handle("tikke:semantle:setGame", (_e: IpcMainInvokeEvent, id: unknown) => {
+    return { ok: semantleService.setActiveGame(String(id ?? "")) };
+  });
+  ipcMain.handle("tikke:semantle:hostGuess", async (_e: IpcMainInvokeEvent, word: unknown) => {
+    await semantleService.hostGuess(String(word ?? ""));
+    return { ok: true };
+  });
 
   ipcMain.handle("tikke:gifts:downloadMp4", async (_e: IpcMainInvokeEvent, giftId: unknown, zipUrl: unknown, name: unknown) => {
     if (typeof zipUrl !== "string" || typeof name !== "string") return { error: "invalid args" };

@@ -163,6 +163,15 @@ contextBridge.exposeInMainWorld("tikke", {
       return () => ipcRenderer.removeListener("tikke:cohost:speak", handler);
     },
   },
+  semantle: {
+    listGames: (): Promise<Array<{ id: string; name: string }>> => ipcRenderer.invoke("tikke:semantle:listGames"),
+    getState: (): Promise<Record<string, unknown>> => ipcRenderer.invoke("tikke:semantle:getState"),
+    start: (): Promise<{ ok: boolean; gameNumber?: number; error?: string }> => ipcRenderer.invoke("tikke:semantle:start"),
+    stop: (): Promise<{ ok: boolean }> => ipcRenderer.invoke("tikke:semantle:stop"),
+    reset: (): Promise<{ ok: boolean }> => ipcRenderer.invoke("tikke:semantle:reset"),
+    setGame: (id: string): Promise<{ ok: boolean }> => ipcRenderer.invoke("tikke:semantle:setGame", id),
+    hostGuess: (word: string): Promise<{ ok: boolean }> => ipcRenderer.invoke("tikke:semantle:hostGuess", word),
+  },
   crm: {
     list: (opts?: { orderBy?: "total_diamond" | "visit_count" | "last_seen" | "follower_count"; limit?: number; tier?: "new" | "regular" | "vip" | "legend"; search?: string }):
       Promise<{ cards?: CrmCard[]; error?: string }> =>

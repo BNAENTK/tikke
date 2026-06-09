@@ -35,6 +35,7 @@ export type SidebarPage =
   | "cohost"
   | "voicecmd"
   | "roomobserver"
+  | "semantle"
   | "giftfx";
 
 interface NavItem {
@@ -103,6 +104,7 @@ const NAV_SECTIONS: NavSection[] = [
       { id: "voicecmd", label: "음성 명령", icon: "🎙️" },
       { id: "translation", label: "번역 자막", icon: "🌐" },
       { id: "dbmeter",    label: "dB 측정기", icon: "🎚️" },
+      { id: "semantle", label: "시맨틀 게임", icon: "🔤" },
       { id: "commands", label: "명령어", icon: "⌨️" },
     ],
   },

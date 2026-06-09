@@ -1,0 +1,208 @@
+// 시맨틀 라이브 게임 오케스트레이터 — 채팅 단어를 게임 어댑터로 채점, 캐시/throttle, 리더보드, 오버레이 브로드캐스트
+import type { ChatEvent } from "@tikke/shared";
+import { eventBus } from "./event-bus";
+import { overlayServer } from "./overlay-server";
+import { cloudOverlayService } from "./cloud-overlay";
+import type { GameAdapter, Fetcher, NormalizedGuess } from "./semantle/types";
+import { komantleAdapter } from "./semantle/komantle-adapter";
+
+const KOREAN_WORD = /^[가-힣]+$/; // 공백 없는 순수 한글
+const THROTTLE_MS = 250;         // 캐시 미스 네트워크 호출 간격 (≈4 req/s) — 인디 서버 보호
+const BROADCAST_DEBOUNCE_MS = 150;
+const TOP_N = 12;                // 보드에 노출할 상위 단어 수
+
+interface LeaderEntry {
+  word: string;
+  simPct: number;
+  rank: number | null;
+  by: string;       // 추측한 시청자 닉네임 (호스트면 "호스트")
+  isAnswer: boolean;
+  ts: number;
+}
+
+class SemantleService {
+  private adapters = new Map<string, GameAdapter>();
+  private active: GameAdapter;
+  private fetcher: Fetcher | null = null;
+
+  private gameNumber: number | null = null;
+  private running = false;
+  private solved = false;
+  private answer: string | null = null;
+
+  private guesses = new Map<string, LeaderEntry>(); // word → entry (단어별 중복제거)
+  private cache = new Map<string, NormalizedGuess>(); // `${gameId}:${num}:${word}` → 결과
+  private totalGuesses = 0;
+  private latest: LeaderEntry | null = null;
+
+  private queue: Array<{ word: string; by: string }> = [];
+  private draining = false;
+  private broadcastTimer: ReturnType<typeof setTimeout> | null = null;
+
+  constructor() {
+    this.adapters.set(komantleAdapter.id, komantleAdapter);
+    this.active = komantleAdapter;
+    eventBus.subscribe("chat", (e) => this.handleChat(e as ChatEvent));
+    eventBus.subscribe("streamEnd", () => this.stop());
+  }
+
+  // ipc.ts의 browserFetch 주입 (net.fetch 직접 금지 규칙 준수)
+  init(fetcher: Fetcher): void {
+    this.fetcher = fetcher;
+  }
+
+  listGames(): Array<{ id: string; name: string }> {
+    return [...this.adapters.values()].map((a) => ({ id: a.id, name: a.name }));
+  }
+
+  setActiveGame(id: string): boolean {
+    const a = this.adapters.get(id);
+    if (!a) return false;
+    this.active = a;
+    this.resetBoard();
+    this.gameNumber = null;
+    this.broadcast();
+    return true;
+  }
+
+  async start(): Promise<{ ok: boolean; gameNumber?: number; error?: string }> {
+    if (!this.fetcher) return { ok: false, error: "fetcher 미초기화" };
+    try {
+      this.gameNumber = await this.active.fetchGameNumber(this.fetcher);
+      this.resetBoard();
+      this.running = true;
+      this.broadcast();
+      return { ok: true, gameNumber: this.gameNumber };
+    } catch (err) {
+      return { ok: false, error: err instanceof Error ? err.message : String(err) };
+    }
+  }
+
+  stop(): void {
+    this.running = false;
+    this.broadcast();
+  }
+
+  reset(): void {
+    this.resetBoard();
+    this.broadcast();
+  }
+
+  private resetBoard(): void {
+    this.guesses.clear();
+    this.queue = [];
+    this.totalGuesses = 0;
+    this.latest = null;
+    this.solved = false;
+    this.answer = null;
+    // cache는 유지 — 같은 gameNumber면 재추측 시 네트워크 절약. setActiveGame/start에서 무관.
+  }
+
+  // 호스트 직접 추측
+  async hostGuess(word: string): Promise<void> {
+    this.submitGuess(String(word ?? "").trim(), "호스트");
+  }
+
+  private handleChat(e: ChatEvent): void {
+    if (!this.running || this.solved) return;
+    const word = String(e.message ?? "").trim();
+    const by = e.user?.nickname || e.user?.uniqueId || "익명";
+    this.submitGuess(word, by);
+  }
+
+  private submitGuess(word: string, by: string): void {
+    if (!this.running || this.solved || this.gameNumber == null) return;
+    if (!KOREAN_WORD.test(word)) return; // 순수 한글 단어만
+    if (word.length > 20) return;
+    this.totalGuesses++;
+
+    // 이미 보드에 있는 단어면 스킵(중복제거). 단 최초 추측자 유지.
+    if (this.guesses.has(word)) { this.broadcast(); return; }
+
+    const key = this.cacheKey(word);
+    const cached = this.cache.get(key);
+    if (cached) { this.applyResult(cached, by); return; }
+
+    // 중복 큐 방지
+    if (this.queue.some((q) => q.word === word)) return;
+    this.queue.push({ word, by });
+    void this.drain();
+  }
+
+  private cacheKey(word: string): string {
+    return `${this.active.id}:${this.gameNumber}:${word}`;
+  }
+
+  private async drain(): Promise<void> {
+    if (this.draining || !this.fetcher) return;
+    this.draining = true;
+    try {
+      while (this.queue.length > 0 && this.running && !this.solved) {
+        const item = this.queue.shift()!;
+        // 큐 대기 중 이미 처리됐을 수 있음
+        if (this.guesses.has(item.word)) continue;
+        try {
+          const ng = await this.active.guess(item.word, this.gameNumber!, this.fetcher);
+          this.cache.set(this.cacheKey(item.word), ng);
+          this.applyResult(ng, item.by);
+        } catch (err) {
+          console.warn("[semantle] guess 실패:", item.word, String(err).slice(0, 80));
+        }
+        await sleep(THROTTLE_MS);
+      }
+    } finally {
+      this.draining = false;
+    }
+  }
+
+  private applyResult(ng: NormalizedGuess, by: string): void {
+    if (ng.invalid) {
+      // 사전에 없는 단어 — 보드에 안 올림. 최신 표시만 잠깐(선택). 여기선 조용히 무시.
+      return;
+    }
+    const entry: LeaderEntry = {
+      word: ng.word, simPct: ng.simPct, rank: ng.rank, by, isAnswer: ng.isAnswer, ts: Date.now(),
+    };
+    this.guesses.set(ng.word, entry);
+    this.latest = entry;
+    if (ng.isAnswer) {
+      this.solved = true;
+      this.answer = ng.word;
+    }
+    this.broadcast();
+  }
+
+  getState(): Record<string, unknown> {
+    const top = [...this.guesses.values()]
+      .sort((a, b) => b.simPct - a.simPct)
+      .slice(0, TOP_N);
+    return {
+      game: this.active.name,
+      gameId: this.active.id,
+      gameNumber: this.gameNumber,
+      running: this.running,
+      solved: this.solved,
+      answer: this.answer,
+      uniqueWords: this.guesses.size,
+      totalGuesses: this.totalGuesses,
+      top,
+      latest: this.latest,
+      closest: top[0] ?? null,
+    };
+  }
+
+  private broadcast(): void {
+    if (this.broadcastTimer) clearTimeout(this.broadcastTimer);
+    this.broadcastTimer = setTimeout(() => {
+      const msg = { type: "semantle" as const, action: "update" as const, data: this.getState() };
+      try { overlayServer.broadcast(msg); } catch {}
+      void cloudOverlayService.broadcastMessage(msg);
+    }, BROADCAST_DEBOUNCE_MS);
+  }
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((r) => setTimeout(r, ms));
+}
+
+export const semantleService = new SemantleService();

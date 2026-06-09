@@ -23,6 +23,7 @@ import { initTelegram } from "../services/telegram";
 import { initMinecraft } from "../services/minecraft";
 import { initGtaBridge } from "../services/gta-bridge";
 import { topDonorService } from "../services/top-donor-service";
+import { semantleService } from "../services/semantle-service";
 import { recordVisit as crmRecordVisit, recordGift as crmRecordGift, getCard as crmGetCard, resetSession as crmResetSession, updateProfile as crmUpdateProfile } from "../services/crm-collector";
 import { fetchUserProfile } from "../services/user-info-fetcher";
 import { startCohost, greetViewerAuto } from "../services/cohost-ai";
@@ -539,6 +540,10 @@ app.whenReady().then(async () => {
           send({ type: overlayKey, action: "settings" as const, data: JSON.parse(rawSettings) } as Parameters<typeof send>[0]);
         }
       }
+    } catch {}
+    // 시맨틀 게임 현재 보드 재전송 (오버레이 새로고침 시 즉시 복원)
+    try {
+      send({ type: "semantle" as const, action: "update" as const, data: semantleService.getState() } as Parameters<typeof send>[0]);
     } catch {}
   });
 

@@ -15,6 +15,7 @@ import { ChatViewer } from "../pages/ChatViewer";
 import { GiftViewer } from "../pages/GiftViewer";
 import { GiftBrowser, GiftSoundTab, MenuBoard } from "../pages/GiftBrowser";
 import { TopDonor } from "../pages/TopDonor";
+import { Semantle } from "../pages/Semantle";
 import { AppSettings } from "../pages/AppSettings";
 import { TranslationOverlay } from "../pages/TranslationOverlay";
 import { SubtitleSettings } from "../pages/SubtitleSettings";
@@ -347,6 +348,7 @@ export function App(): React.ReactElement {
       case "menuboard": return <MenuBoard />;
       case "giftsound": return <GiftSoundTab />;
       case "topdonor": return <TopDonor />;
+      case "semantle": return <Semantle />;
       case "sounds": return <SoundLibrary />;
       case "soundbrowser": return <SoundBrowser />;
       case "tts": return <TTSSettings />;
