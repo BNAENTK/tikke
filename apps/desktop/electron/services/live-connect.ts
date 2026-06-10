@@ -18,9 +18,16 @@ export async function connectLive(username: string): Promise<{ ok: true } | { er
     const sessionId = getSetting("tiktokSessionId") ?? undefined;
     let lastErr: Error | null = null;
     let connected = false;
-    // sessionId 없으면 ttTargetIdc가 연결 옵션에 안 들어가 IDC 3회가 전부 동일 시도 —
-    // 서명 요청만 3배로 낭비돼 429를 가속함. 이 경우 1회만 시도.
-    const idcList = sessionId ? IDC_LIST : IDC_LIST.slice(0, 1);
+    // 서명(EulerStream) 분당 한도(익명 5/min)를 아끼는 게 핵심 — connectLive 1회가
+    // IDC를 여러 개 순회하면 시도마다 서명을 써서 한도를 금방 태움.
+    // 1) sessionId 없으면 ttTargetIdc가 옵션에 안 들어가 순회가 전부 동일 시도 → 1개만.
+    // 2) 이미 성공한 적 있어 저장된 idc가 있으면 그것 1개만 → 평소 재연결은 서명 1회.
+    //    저장된 idc가 없을 때(최초 연결)만 IDC_LIST 전체 순회로 올바른 지역 탐색.
+    const savedIdc = String(getSetting("tiktokTargetIdc") ?? "").trim();
+    let idcList: string[];
+    if (!sessionId) idcList = IDC_LIST.slice(0, 1);
+    else if (savedIdc) idcList = [savedIdc];
+    else idcList = IDC_LIST;
     for (const idc of idcList) {
       try {
         tikLiveService.setTargetIdc(idc);
