@@ -7,7 +7,7 @@ import type { GameAdapter, Fetcher, NormalizedGuess } from "./semantle/types";
 import { komantleAdapter } from "./semantle/komantle-adapter";
 import { koomantleAdapter } from "./semantle/koomantle-adapter";
 import { newmantleAdapter } from "./semantle/newmantle-adapter";
-import { getSetting } from "./settings";
+import { getSetting, setSetting } from "./settings";
 
 // 참가 자격 판별 — followRole>=1=팔로워(2=맞팔), teamMemberLevel>=1=팀 멤버(tiklive가 chat raw에 주입)
 function chatRoleEligible(e: ChatEvent, minRole: string): boolean {
@@ -23,8 +23,8 @@ function chatRoleEligible(e: ChatEvent, minRole: string): boolean {
 }
 
 const KOREAN_WORD = /^[가-힣]+$/; // 공백 없는 순수 한글
-const THROTTLE_MS = 250;         // 캐시 미스 네트워크 호출 간격 (≈4 req/s) — 인디 서버 보호
-const BROADCAST_DEBOUNCE_MS = 150;
+const THROTTLE_MS = 200;         // 캐시 미스 네트워크 호출 간격 (5 req/s) — 인디 서버 보호와 반응성 균형
+const BROADCAST_DEBOUNCE_MS = 50; // 결과 → 오버레이 갱신 지연 최소화
 const TOP_N = 12;                // 보드에 노출할 상위 단어 수
 
 interface LeaderEntry {
@@ -119,6 +119,14 @@ class SemantleService {
     this.submitGuess(String(word ?? "").trim(), "호스트");
   }
 
+  // 배경 투명도 실시간 변경 — 저장 + 즉시 오버레이로 push
+  setBgOpacity(v: number): void {
+    const clamped = Math.max(0, Math.min(1, Number(v)));
+    if (isNaN(clamped)) return;
+    setSetting("semantleBgOpacity", clamped);
+    this.broadcast();
+  }
+
   private handleChat(e: ChatEvent): void {
     if (!this.running || this.solved) return;
     if (!chatRoleEligible(e, String(getSetting("semantleMinRole") ?? "all"))) return;
@@ -205,6 +213,7 @@ class SemantleService {
       top,
       latest: this.latest,
       closest: top[0] ?? null,
+      bgOpacity: Number(getSetting("semantleBgOpacity") ?? 0.82),
     };
   }
 

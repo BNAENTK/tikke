@@ -171,6 +171,7 @@ contextBridge.exposeInMainWorld("tikke", {
     reset: (): Promise<{ ok: boolean }> => ipcRenderer.invoke("tikke:semantle:reset"),
     setGame: (id: string): Promise<{ ok: boolean }> => ipcRenderer.invoke("tikke:semantle:setGame", id),
     hostGuess: (word: string): Promise<{ ok: boolean }> => ipcRenderer.invoke("tikke:semantle:hostGuess", word),
+    setBgOpacity: (v: number): Promise<{ ok: boolean }> => ipcRenderer.invoke("tikke:semantle:setBgOpacity", v),
   },
   crm: {
     list: (opts?: { orderBy?: "total_diamond" | "visit_count" | "last_seen" | "follower_count"; limit?: number; tier?: "new" | "regular" | "vip" | "legend"; search?: string }):

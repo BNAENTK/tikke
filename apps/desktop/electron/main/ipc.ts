@@ -458,6 +458,10 @@ export function registerIpcHandlers(
     await semantleService.hostGuess(String(word ?? ""));
     return { ok: true };
   });
+  ipcMain.handle("tikke:semantle:setBgOpacity", (_e: IpcMainInvokeEvent, v: unknown) => {
+    semantleService.setBgOpacity(Number(v));
+    return { ok: true };
+  });
 
   ipcMain.handle("tikke:gifts:downloadMp4", async (_e: IpcMainInvokeEvent, giftId: unknown, zipUrl: unknown, name: unknown) => {
     if (typeof zipUrl !== "string" || typeof name !== "string") return { error: "invalid args" };

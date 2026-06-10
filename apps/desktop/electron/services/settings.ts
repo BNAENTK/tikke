@@ -263,6 +263,8 @@ export interface AppSettings {
   tiktokSignApiKey: string;
   // 시맨틀 게임 참가 자격 — all=전체, follower=팔로워 이상, team=팀 멤버만
   semantleMinRole: "all" | "follower" | "team";
+  // 시맨틀 오버레이 배경 투명도 0~1 (1=불투명)
+  semantleBgOpacity: number;
   // CRM 등급(단골/VIP/레전드) 기준 — 다이아/방문 둘 중 하나만 충족해도 승급, 0=조건 미사용
   crmTierRegularDiamonds: number;
   crmTierRegularVisits: number;
@@ -504,6 +506,7 @@ const DEFAULTS: AppSettings = {
   anchorBadgeBgOpacity: 0.82,
   tiktokSignApiKey: "",
   semantleMinRole: "all",
+  semantleBgOpacity: 0.82,
   crmTierRegularDiamonds: 100,
   crmTierRegularVisits: 3,
   crmTierVipDiamonds: 1000,

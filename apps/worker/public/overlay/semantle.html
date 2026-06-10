@@ -110,6 +110,11 @@
     const params = new URLSearchParams(location.search);
     if (params.get('debug') === '1') document.body.classList.add('debug');
     const ROOM = params.get('room') || '';
+    // 배경 투명도 (opacity 0~1, 기본 0.82). 카드 배경 alpha만 조절.
+    if (params.get('opacity') != null) {
+      const op = Math.max(0, Math.min(1, parseFloat(params.get('opacity'))));
+      if (!isNaN(op)) document.documentElement.style.setProperty('--bg', 'rgba(10,12,24,' + op + ')');
+    }
 
     const el = (id) => document.getElementById(id);
     let lastWord = null;
@@ -135,6 +140,10 @@
 
     function render(d) {
       if (!d) return;
+      // 배경 투명도 실시간 반영 (호스트 슬라이더 → WS push). URL opacity는 초기 폴백.
+      if (typeof d.bgOpacity === 'number') {
+        document.documentElement.style.setProperty('--bg', 'rgba(10,12,24,' + Math.max(0, Math.min(1, d.bgOpacity)) + ')');
+      }
       el('gameTitle').textContent = d.game || '꼬맨틀';
       el('gameNum').textContent = d.gameNumber != null ? ('#' + d.gameNumber) : '#-';
       const st = el('status');

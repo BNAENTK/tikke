@@ -18,6 +18,7 @@ interface SemantleIpc {
   reset: () => Promise<{ ok: boolean }>;
   setGame: (id: string) => Promise<{ ok: boolean }>;
   hostGuess: (word: string) => Promise<{ ok: boolean }>;
+  setBgOpacity: (v: number) => Promise<{ ok: boolean }>;
 }
 type Win = {
   tikke?: {
@@ -48,6 +49,7 @@ export function Semantle(): React.ReactElement {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [minRole, setMinRole] = useState<MinRole>("all");
+  const [bgOpacity, setBgOpacity] = useState(0.82);
   const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -57,12 +59,28 @@ export function Semantle(): React.ReactElement {
     tikke?.settings?.get("semantleMinRole").then((v) => {
       if (v === "follower" || v === "team" || v === "all") setMinRole(v);
     }).catch(() => {});
+    tikke?.settings?.get("semantleBgOpacity").then((v) => {
+      if (typeof v === "number" && v >= 0 && v <= 1) setBgOpacity(v);
+    }).catch(() => {});
   }, [ipc]);
 
   const handleSetMinRole = useCallback((v: MinRole) => {
     setMinRole(v);
     void (window as unknown as Win).tikke?.settings?.set("semantleMinRole", v);
   }, []);
+
+  const handleSetBgOpacity = useCallback((v: number) => {
+    setBgOpacity(v);
+    // IPC로 실시간 push — 서비스가 저장 + 즉시 오버레이 브로드캐스트
+    void (window as unknown as Win).tikke?.semantle?.setBgOpacity(v);
+  }, []);
+
+  // 복사 URL에 배경 투명도 파라미터 반영 (기본값이면 생략)
+  const finalUrl = (() => {
+    if (!overlayUrl) return "";
+    if (Math.abs(bgOpacity - 0.82) < 0.001) return overlayUrl;
+    return overlayUrl + (overlayUrl.includes("?") ? "&" : "?") + "opacity=" + bgOpacity;
+  })();
 
   // 상태 폴링 (1s)
   useEffect(() => {
@@ -100,9 +118,9 @@ export function Semantle(): React.ReactElement {
 
   const copyUrl = useCallback(() => {
     const tikke = (window as unknown as Win).tikke;
-    if (!overlayUrl) return;
-    void tikke?.clipboard?.write(overlayUrl).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); });
-  }, [overlayUrl]);
+    if (!finalUrl) return;
+    void tikke?.clipboard?.write(finalUrl).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); });
+  }, [finalUrl]);
 
   const running = state?.running ?? false;
   const solved = state?.solved ?? false;
@@ -224,7 +242,14 @@ export function Semantle(): React.ReactElement {
               {copied ? "✓ 복사됨" : "URL 복사"}
             </button>
           </div>
-          <div style={{ fontSize: 11, color: "var(--text-muted)", wordBreak: "break-all", fontFamily: "monospace" }}>{overlayUrl || "..."}</div>
+          <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 8 }}>
+            <span style={{ fontSize: 11, color: "var(--text-muted)", minWidth: 70 }}>배경 투명도</span>
+            <input type="range" min={0} max={1} step={0.01} value={bgOpacity}
+              onChange={(e) => handleSetBgOpacity(parseFloat(e.target.value))}
+              style={{ flex: 1, accentColor: "var(--primary)" }} />
+            <span style={{ fontSize: 11, fontWeight: 700, color: "var(--text)", minWidth: 38, textAlign: "right" }}>{Math.round(bgOpacity * 100)}%</span>
+          </div>
+          <div style={{ fontSize: 11, color: "var(--text-muted)", wordBreak: "break-all", fontFamily: "monospace" }}>{finalUrl || "..."}</div>
         </div>
       </div>
     </div>
