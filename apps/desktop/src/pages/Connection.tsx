@@ -37,6 +37,8 @@ export function Connection(): React.ReactElement {
   const [sessionReady, setSessionReady] = useState(false);
   const [loginBusy, setLoginBusy] = useState(false);
   const [connectError, setConnectError] = useState<string | null>(null);
+  const [signKey, setSignKey] = useState("");
+  const [signKeySaved, setSignKeySaved] = useState(false);
 
   useEffect(() => {
     const tikke = (window as unknown as TikkeWindow).tikke;
@@ -45,6 +47,9 @@ export function Connection(): React.ReactElement {
     }).catch(() => {});
     tikke?.settings?.get("tiktokSessionId").then((v) => {
       if (v && typeof v === "string" && v.trim()) setSessionReady(true);
+    }).catch(() => {});
+    tikke?.settings?.get("tiktokSignApiKey").then((v) => {
+      if (v && typeof v === "string" && v.trim()) { setSignKey(v); setSignKeySaved(true); }
     }).catch(() => {});
   }, []);
 
@@ -231,6 +236,42 @@ export function Connection(): React.ReactElement {
                 ? "세션이 저장되어 있습니다. 재로그인은 세션 만료 시에만 필요합니다."
                 : "TikTok API 정책 변경으로 로그인 필수. 버튼을 눌러 로그인하세요."}
             </span>
+          </div>
+
+          {/* 서명 API 키 (EulerStream) — 익명 쿼터 429 회피 */}
+          <div style={{ marginTop: 12 }}>
+            <label style={{ fontSize: 12, fontWeight: 600, display: "block", marginBottom: 4, color: "var(--text-muted)" }}>
+              서명 API 키 (선택) — "요청이 너무 많습니다" 오류가 자주 나면 입력
+            </label>
+            <div style={{ display: "flex", gap: 8 }}>
+              <input
+                type="password"
+                placeholder="EulerStream API Key"
+                value={signKey}
+                onChange={(e) => { setSignKey(e.target.value); setSignKeySaved(false); }}
+                style={{
+                  flex: 1, background: "var(--surface-2)", border: "1px solid var(--border)",
+                  borderRadius: 7, padding: "8px 12px", color: "var(--text)", fontSize: 13, outline: "none",
+                }}
+              />
+              <button
+                onClick={() => {
+                  void (window as unknown as TikkeWindow).tikke?.settings?.set("tiktokSignApiKey", signKey.trim());
+                  setSignKeySaved(true);
+                }}
+                style={{
+                  padding: "8px 16px", borderRadius: 7, fontSize: 13, fontWeight: 700,
+                  background: signKeySaved ? "rgba(52,211,153,0.12)" : "var(--surface-2)",
+                  border: `1px solid ${signKeySaved ? "rgba(52,211,153,0.35)" : "var(--border)"}`,
+                  color: signKeySaved ? "#34D399" : "var(--text)", cursor: "pointer", flexShrink: 0,
+                }}
+              >
+                {signKeySaved ? "✓ 저장됨" : "저장"}
+              </button>
+            </div>
+            <div style={{ fontSize: 11, color: "var(--text-muted)", marginTop: 4, lineHeight: 1.5 }}>
+              eulerstream.com에서 무료 발급. 연결 서명 요청 한도를 늘려 429(요청 과다) 오류를 줄입니다. 다음 연결부터 적용.
+            </div>
           </div>
 
           {(connectError ?? (status === "error" && error)) && (

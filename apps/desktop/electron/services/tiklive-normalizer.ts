@@ -3,11 +3,13 @@ import type { TikkeEvent, TikkeUser } from "@tikke/shared";
 
 function makeUser(data: Record<string, unknown>): TikkeUser | undefined {
   if (!data || typeof data !== "object") return undefined;
+  // 일부 이벤트(superFan 등)는 유저 정보가 중첩 user 객체에 들어옴 → 평면 필드 없으면 nested fallback
+  const nested = (data.user ?? {}) as Record<string, unknown>;
   return {
-    userId: data.userId as string | undefined,
-    uniqueId: data.uniqueId as string | undefined,
-    nickname: data.nickname as string | undefined,
-    profilePictureUrl: data.profilePictureUrl as string | undefined,
+    userId: (data.userId ?? nested.userId) as string | undefined,
+    uniqueId: (data.uniqueId ?? nested.uniqueId) as string | undefined,
+    nickname: (data.nickname ?? nested.nickname) as string | undefined,
+    profilePictureUrl: (data.profilePictureUrl ?? nested.profilePictureUrl) as string | undefined,
   };
 }
 
@@ -90,6 +92,8 @@ export function normalizeEvent(type: string, data: unknown): TikkeEvent | null {
       return { ...base, type: "share" };
 
     case "subscribe":
+    // 슈퍼팬 구독이 별도 superFan 이벤트로 오는 케이스 — subscribe로 통일해 fan-alert/알림 경로 동일 처리
+    case "superFan":
       return { ...base, type: "subscribe" };
 
     case "roomUser":

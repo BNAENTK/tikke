@@ -17,6 +17,12 @@ let pollTimer: ReturnType<typeof setInterval> | null = null;
 let ticking = false;
 // 수동 해제 시 true — 자동 재연결 방지. 수동 연결/앱 재시작 시 false. 방송 자연 종료는 영향 없음(재감시 유지).
 let monitorPaused = false;
+// 자동 연결 실패 백오프 — 10초마다 재시도하면 서명 서버 rate limit(429)에 걸려 더 못 붙음.
+// 연속 실패 시 30s→60s→120s→240s→최대 300s 대기. 성공 또는 방송 종료 시 리셋.
+let connectFailCount = 0;
+let nextConnectRetryAt = 0;
+// 감시 대상 아이디 — 바뀌면(새 아이디 연결 시도) 백오프 리셋해 즉시 새 대상으로 시도
+let lastWatchedUsername = "";
 
 export function setMonitorPaused(paused: boolean): void {
   monitorPaused = paused;
@@ -50,15 +56,28 @@ async function tick(): Promise<void> {
 
     const username = String(getSetting("lastConnectedUsername") ?? "").trim();
     if (!username) return;
+    if (username !== lastWatchedUsername) {
+      lastWatchedUsername = username;
+      connectFailCount = 0;
+      nextConnectRetryAt = 0;
+    }
 
     // 게이트: 라이브일 때만 실제 연결. 오프라인이면 connectLive 호출 안 함 → status 안 건드림 → 앱 정상.
     const live = await checkLive(username);
-    if (!live) return;
+    if (!live) { connectFailCount = 0; nextConnectRetryAt = 0; return; }
+
+    if (Date.now() < nextConnectRetryAt) return;
 
     console.log(`[live-monitor] @${username} 라이브 감지 → 자동 연결`);
     const result = await connectLive(username);
     if ("error" in result) {
-      console.warn(`[live-monitor] 자동 연결 실패: ${result.error}`);
+      connectFailCount += 1;
+      const backoffMs = Math.min(300_000, 30_000 * 2 ** (connectFailCount - 1));
+      nextConnectRetryAt = Date.now() + backoffMs;
+      console.warn(`[live-monitor] 자동 연결 실패(${connectFailCount}회): ${result.error} — ${Math.round(backoffMs / 1000)}초 후 재시도`);
+    } else {
+      connectFailCount = 0;
+      nextConnectRetryAt = 0;
     }
   } catch (err) {
     console.warn("[live-monitor] tick error:", err);

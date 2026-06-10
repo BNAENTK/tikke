@@ -8,7 +8,7 @@ import JSZip from "jszip";
 import { checkForUpdates, downloadUpdate, installUpdate } from "../services/updater";
 import * as tikketonic from "../services/tikketonic-service";
 import { sendTelegramMessage } from "../services/telegram";
-import { listCards as crmListCards, getCard as crmGetCard, updateCard as crmUpdateCard, type CrmTier } from "../services/crm-collector";
+import { listCards as crmListCards, getCard as crmGetCard, updateCard as crmUpdateCard, recomputeAllTiers as crmRecomputeAllTiers, type CrmTier } from "../services/crm-collector";
 import { testRespond as cohostTestRespond, getLastResponse as cohostGetLast } from "../services/cohost-ai";
 import { interestScoreService } from "../services/interest-score";
 import { rconSendCommand } from "../services/minecraft";
@@ -1975,6 +1975,15 @@ export function registerIpcHandlers(
     try {
       const card = await crmUpdateCard(uniqueId, clean);
       return { card };
+    } catch (err) {
+      return { error: err instanceof Error ? err.message : String(err) };
+    }
+  });
+
+  // 등급 기준 변경 후 전체 카드 tier 재계산
+  ipcMain.handle("tikke:crm:recomputeTiers", async () => {
+    try {
+      return await crmRecomputeAllTiers();
     } catch (err) {
       return { error: err instanceof Error ? err.message : String(err) };
     }

@@ -1,4 +1,8 @@
 import { WebcastPushConnection } from "tiktok-live-connector";
+import * as TikTokLiveLib from "tiktok-live-connector";
+
+// 패키지에 v1.2.3(root)/v2.1.1-beta1(app) 타입 혼재로 SignConfig export를 TS가 못 봄 — 런타임엔 실재. cast로 접근.
+const SignConfig = (TikTokLiveLib as unknown as { SignConfig: { apiKey?: string } }).SignConfig;
 import * as TikTokLiveConnector from "tiktok-live-connector";
 import { app } from "electron";
 import * as fs from "fs";
@@ -136,6 +140,8 @@ class TikLiveService {
   // 멤버 레벨업 감지 진단 — member 이벤트 raw 1회 로그 (badge에 팬클럽 레벨 있는지 확인용)
   private memberRawLogged = false;
   private giftHeavyLogged = new Set<number>();
+  // 슈퍼팬/구독 계열 이벤트 진단 — 이벤트명별 raw 1회 로그
+  private subEventLogged = new Set<string>();
   // 팀멤버(팬클럽) 레벨 캐시 — rawData의 WebcastChatMessage 원본을 직접 디코딩해 user.fansClub.data.level 보관.
   // legacy simplify가 user.fansClub을 버려서 chat 이벤트엔 없음. 여기서 뽑아 chat 이벤트에 주입 → TTS 팀멤버 필터용.
   private fansClubLevels = new Map<string, { level: number; ts: number }>();
@@ -316,6 +322,12 @@ class TikLiveService {
     this.connectedUsername = clean;
     this.setStatus("connecting");
 
+    // EulerStream 서명 API 키 — 익명은 IP당 쿼터가 작아 연결 몇 번이면 429.
+    // SignConfig는 signer 생성 시 spread되므로 connection 생성 전에 주입해야 함.
+    const signKey = String(getSetting("tiktokSignApiKey") ?? "").trim();
+    if (SignConfig) SignConfig.apiKey = signKey || undefined;
+    if (signKey) process.env.SIGN_API_KEY = signKey;
+
     const buildOptions = (extendedGiftInfo: boolean) => ({
       processInitialData: false,
       enableExtendedGiftInfo: extendedGiftInfo,
@@ -362,6 +374,11 @@ class TikLiveService {
               console.log(`[gift-fields] asset:`, JSON.stringify(d.asset)?.slice(0, 1500));
               console.log(`[gift-fields] gift (raw):`, JSON.stringify(d.gift)?.slice(0, 1000));
             }
+          }
+          // 슈퍼팬/구독 계열 진단 — 실제로 어느 이벤트명으로 오는지 1회 로그(이름 매핑 누락 파악용)
+          if (/sub|fan/i.test(eventType) && !this.subEventLogged.has(eventType)) {
+            this.subEventLogged.add(eventType);
+            console.log(`[sub-diag] event=${eventType} raw=`, JSON.stringify(data)?.slice(0, 1200));
           }
           const event = normalizeEvent(eventType, data);
           if (event) {

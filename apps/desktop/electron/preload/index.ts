@@ -180,6 +180,8 @@ contextBridge.exposeInMainWorld("tikke", {
       ipcRenderer.invoke("tikke:crm:get", uniqueId),
     update: (uniqueId: string, patch: { notes?: string; tags?: string[] }): Promise<{ card?: CrmCard | null; error?: string }> =>
       ipcRenderer.invoke("tikke:crm:update", uniqueId, patch),
+    recomputeTiers: (): Promise<{ updated?: number; total?: number; error?: string }> =>
+      ipcRenderer.invoke("tikke:crm:recomputeTiers"),
   },
   sound: {
     listFiles: (): Promise<SoundFile[]> =>

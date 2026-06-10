@@ -1,245 +1,130 @@
-﻿<!DOCTYPE html>
-<!-- Tikke 레드카펫 — 단골/VIP/레전드 입장 시 영화제 카펫 컨셉 풀스크린 등장 -->
+<!DOCTYPE html>
+<!-- Tikke 레드카펫 — 단골/VIP/레전드 입장 시 미니멀 글래스 카드 등장 -->
 <html lang="ko">
 <head>
 <meta charset="UTF-8">
 <title>Tikke Red Carpet</title>
-<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;900&family=Noto+Sans+KR:wght@700;900&family=Bebas+Neue&display=swap" rel="stylesheet">
-<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js" crossorigin="anonymous"></script>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700&family=Noto+Sans+KR:wght@500;700;800&display=swap" rel="stylesheet">
 <style>
   *{margin:0;padding:0;box-sizing:border-box}
-  html,body{width:100%;height:100%;overflow:hidden;background:transparent;font-family:'Cinzel','Noto Sans KR',serif;color:#fff;-webkit-font-smoothing:antialiased}
+  html,body{width:100%;height:100%;overflow:hidden;background:transparent;font-family:'Inter','Noto Sans KR',sans-serif;color:#fff;-webkit-font-smoothing:antialiased}
 
   /* 풀스크린 스테이지 */
-  .stage{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none;perspective:1400px}
+  .stage{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none}
 
   /* 카드 컨테이너 — 진입 시 .show 추가 */
   .scene{
-    position:relative;width:min(640px,68vw);max-width:680px;
-    transform:translateY(60px) scale(0.85);opacity:0;
-    transition:none;
+    position:relative;width:min(520px,62vw);
+    opacity:0;transform:translateY(14px);
   }
-  .scene.show{animation:scene-in 0.9s cubic-bezier(0.22,1.2,0.36,1) forwards}
-  .scene.leaving{animation:scene-out 0.6s cubic-bezier(0.55,0,0.7,0.2) forwards}
+  .scene.show{animation:scene-in 0.55s cubic-bezier(0.16,1,0.3,1) forwards}
+  .scene.leaving{animation:scene-out 0.35s cubic-bezier(0.55,0,0.7,0.2) forwards}
   @keyframes scene-in{
-    0%{transform:translateY(60px) scale(0.85);opacity:0;filter:blur(8px)}
-    50%{filter:blur(0)}
-    100%{transform:translateY(0) scale(1);opacity:1;filter:blur(0)}
+    0%{opacity:0;transform:translateY(14px)}
+    100%{opacity:1;transform:translateY(0)}
   }
   @keyframes scene-out{
-    0%{transform:translateY(0) scale(1);opacity:1}
-    100%{transform:translateY(-40px) scale(0.92);opacity:0}
+    0%{opacity:1;transform:translateY(0)}
+    100%{opacity:0;transform:translateY(-10px)}
   }
 
-  /* 레드카펫 (바닥) */
-  .carpet{
-    position:absolute;left:50%;bottom:-40px;
-    width:240%;height:140px;
-    background:linear-gradient(180deg,
-      rgba(180,15,30,0) 0%,
-      rgba(180,15,30,0.4) 30%,
-      rgba(220,30,50,0.85) 60%,
-      rgba(140,10,25,1) 100%);
-    transform:translateX(-50%) perspective(800px) rotateX(70deg);
-    transform-origin:center top;
-    box-shadow:0 0 80px rgba(255,30,60,0.4), inset 0 -20px 40px rgba(0,0,0,0.6);
-    border-top:2px solid rgba(255,200,100,0.7);
-    z-index:0;
-  }
-  .carpet::before{
-    content:'';position:absolute;inset:0;
-    background:repeating-linear-gradient(90deg,
-      transparent 0,transparent 80px,
-      rgba(255,215,140,0.12) 80px,rgba(255,215,140,0.12) 82px);
-  }
+  /* tier별 액센트 */
+  .scene.tier-regular{--accent:#AEB6C6;--accent-soft:rgba(174,182,198,0.55)}
+  .scene.tier-vip{--accent:#E5C36B;--accent-soft:rgba(229,195,107,0.55)}
+  .scene.tier-legend{--accent:#FF2D6F;--accent-soft:rgba(255,45,111,0.55)}
 
-  /* 스포트라이트 콘 (좌우) */
-  .spotlight{
-    position:absolute;top:-200px;width:80px;height:600px;
-    background:linear-gradient(180deg,rgba(255,240,180,0.5) 0%,rgba(255,240,180,0) 100%);
-    filter:blur(40px);
-    transform-origin:top center;
-    opacity:0;
-  }
-  .scene.show .spotlight{animation:spot-glow 1.2s ease-out forwards}
-  .spotlight.left{left:-60px;transform:rotate(20deg)}
-  .spotlight.right{right:-60px;transform:rotate(-20deg)}
-  @keyframes spot-glow{
-    0%{opacity:0}
-    40%{opacity:0.9}
-    100%{opacity:0.5}
-  }
-
-  /* 메인 카드 */
+  /* 메인 카드 — 글래스 */
   .card{
-    position:relative;z-index:2;
-    display:grid;grid-template-columns:auto 1fr;gap:24px;align-items:center;
-    padding:28px 36px 28px 28px;
-    border-radius:24px;
-    background:linear-gradient(135deg,rgba(20,8,15,0.95),rgba(8,4,12,0.92));
-    border:2px solid;
-    backdrop-filter:blur(14px);
-  }
-
-  /* tier별 색상 */
-  .scene.tier-regular .card{
-    border-color:rgba(192,192,210,0.5);
-    box-shadow:0 0 0 1px rgba(192,192,210,0.15) inset,
-               0 0 40px rgba(192,192,210,0.3),
-               0 0 80px rgba(192,192,210,0.15);
-  }
-  .scene.tier-vip .card{
-    border-color:rgba(255,200,80,0.6);
-    box-shadow:0 0 0 1px rgba(255,200,80,0.2) inset,
-               0 0 50px rgba(255,200,80,0.4),
-               0 0 100px rgba(255,150,40,0.25);
+    display:flex;gap:18px;align-items:center;
+    padding:20px 26px;
+    border-radius:18px;
+    background:rgba(12,14,20,0.55);
+    border:1px solid rgba(255,255,255,0.14);
+    backdrop-filter:blur(24px) saturate(1.4);
+    -webkit-backdrop-filter:blur(24px) saturate(1.4);
+    box-shadow:0 24px 60px rgba(0,0,0,0.35);
   }
   .scene.tier-legend .card{
-    border-color:rgba(255,255,255,0.7);
-    box-shadow:0 0 0 1px rgba(255,255,255,0.3) inset,
-               0 0 60px rgba(180,220,255,0.5),
-               0 0 120px rgba(255,100,220,0.35),
-               0 0 180px rgba(100,255,200,0.25);
-    background:linear-gradient(135deg,rgba(20,15,30,0.96),rgba(15,8,25,0.94));
+    box-shadow:0 24px 60px rgba(0,0,0,0.35), 0 0 48px rgba(255,45,111,0.12);
   }
 
   /* 아바타 */
-  .avatar-wrap{
-    position:relative;width:108px;height:108px;flex-shrink:0;
-  }
+  .avatar-wrap{position:relative;width:64px;height:64px;flex-shrink:0}
   .avatar-ring{
-    position:absolute;inset:-6px;border-radius:50%;
-    padding:3px;
-    background:conic-gradient(from 0deg,
-      var(--ring1) 0%,var(--ring2) 25%,var(--ring3) 50%,var(--ring1) 75%,var(--ring2) 100%);
-    animation:ring-spin 6s linear infinite;
+    position:absolute;inset:-3px;border-radius:50%;
+    padding:1.5px;
+    background:linear-gradient(135deg,var(--accent-soft),rgba(255,255,255,0.08));
+    -webkit-mask:linear-gradient(#fff 0 0) content-box,linear-gradient(#fff 0 0);
+    -webkit-mask-composite:xor;mask-composite:exclude;
   }
-  .scene.tier-regular{--ring1:#c0c0d2;--ring2:#e0e0f0;--ring3:#a8a8c0}
-  .scene.tier-vip{--ring1:#FFD700;--ring2:#FFA500;--ring3:#FF6B35}
-  .scene.tier-legend{--ring1:#FF0050;--ring2:#A78BFA;--ring3:#00F2EA}
-  @keyframes ring-spin{to{transform:rotate(360deg)}}
+  .scene.tier-legend .avatar-ring{
+    background:linear-gradient(135deg,#FF2D6F,#7C5CFF,#2DE2D5);
+  }
   .avatar{
     width:100%;height:100%;border-radius:50%;
-    background:linear-gradient(135deg,#1a0a1a,#0a0a1a);
+    background:rgba(255,255,255,0.06);
     display:flex;align-items:center;justify-content:center;
-    font-family:'Bebas Neue','Cinzel',sans-serif;
-    font-size:42px;color:#fff;
-    overflow:hidden;position:relative;z-index:1;
+    font-size:24px;font-weight:700;color:rgba(255,255,255,0.85);
+    overflow:hidden;
   }
   .avatar img{width:100%;height:100%;object-fit:cover}
 
-  /* 왕관 (legend 전용) */
-  .crown{
-    position:absolute;top:-32px;left:50%;transform:translateX(-50%);
-    font-size:32px;filter:drop-shadow(0 0 8px rgba(255,200,80,0.9));
-    animation:crown-bob 2.4s ease-in-out infinite;
-    z-index:3;
-    display:none;
-  }
-  .scene.tier-legend .crown,
-  .scene.tier-vip .crown{display:block}
-  .scene.tier-regular .crown{font-size:22px;top:-22px;display:block;opacity:0.9}
-  .scene.tier-regular .crown{filter:drop-shadow(0 0 6px rgba(192,192,210,0.7))}
-  @keyframes crown-bob{
-    0%,100%{transform:translateX(-50%) translateY(0)}
-    50%{transform:translateX(-50%) translateY(-4px)}
-  }
-
   /* 본문 */
-  .body{display:flex;flex-direction:column;gap:6px;min-width:0}
-  .tier-badge{
-    display:inline-flex;align-items:center;gap:6px;
-    font-family:'Cinzel',serif;font-weight:700;font-size:11px;letter-spacing:0.28em;
-    text-transform:uppercase;
-    padding:4px 12px;border-radius:20px;
-    background:rgba(255,255,255,0.08);
-    border:1px solid rgba(255,255,255,0.15);
-    width:fit-content;
-  }
-  .scene.tier-regular .tier-badge{color:#e0e0f0;border-color:rgba(192,192,210,0.4)}
-  .scene.tier-vip .tier-badge{color:#FFD700;border-color:rgba(255,200,80,0.5);background:rgba(255,200,80,0.08)}
-  .scene.tier-legend .tier-badge{
-    background:linear-gradient(135deg,rgba(255,0,80,0.15),rgba(0,242,234,0.15));
-    border-color:rgba(255,255,255,0.4);
-    color:#fff;
-  }
+  .body{display:flex;flex-direction:column;gap:5px;min-width:0;flex:1}
 
+  .tier-row{display:flex;align-items:center;gap:12px}
+  .tier-label{
+    font-size:10px;font-weight:600;letter-spacing:0.3em;
+    color:var(--accent);text-transform:uppercase;white-space:nowrap;
+  }
+  .scene.tier-legend .tier-label{
+    background:linear-gradient(90deg,#FF2D6F,#7C5CFF,#2DE2D5);
+    -webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;
+  }
+  .tier-line{
+    flex:1;height:1px;
+    background:linear-gradient(90deg,var(--accent-soft),transparent);
+    transform-origin:left center;transform:scaleX(0);
+  }
+  .scene.show .tier-line{animation:line-draw 0.6s cubic-bezier(0.16,1,0.3,1) 0.18s forwards}
+  @keyframes line-draw{to{transform:scaleX(1)}}
+
+  .nick-row{display:flex;align-items:center;gap:7px}
   .nick{
-    font-family:'Noto Sans KR','Cinzel',sans-serif;
-    font-size:30px;font-weight:900;line-height:1.1;
-    color:#fff;
+    font-family:'Noto Sans KR','Inter',sans-serif;
+    font-size:24px;font-weight:800;line-height:1.2;color:#fff;
     max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
-    text-shadow:0 2px 8px rgba(0,0,0,0.6);
   }
-  .scene.tier-vip .nick{
-    background:linear-gradient(135deg,#FFD700,#FFA500,#FFD700);
-    -webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;
-  }
-  .scene.tier-legend .nick{
-    background:linear-gradient(135deg,#FF0050,#A78BFA,#00F2EA,#FF0050);
-    background-size:200% 200%;
-    -webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;
-    animation:nick-shimmer 4s linear infinite;
-  }
-  @keyframes nick-shimmer{
-    0%{background-position:0% 50%}
-    100%{background-position:200% 50%}
-  }
-
-  .greet{
-    font-family:'Cinzel',serif;font-size:13px;letter-spacing:0.2em;
-    color:rgba(255,255,255,0.6);font-weight:600;text-transform:uppercase;
-  }
-
-  .stats{
-    display:flex;gap:14px;margin-top:6px;flex-wrap:wrap;
-  }
-  .stat{
-    display:flex;align-items:baseline;gap:5px;
-    padding:5px 10px;
-    border-radius:8px;
-    background:rgba(255,255,255,0.05);
-    border:1px solid rgba(255,255,255,0.08);
-    font-family:'Bebas Neue',sans-serif;
-  }
-  .stat .v{font-size:18px;font-weight:700;color:#fff;letter-spacing:0.04em}
-  .stat .l{font-size:10px;color:rgba(255,255,255,0.55);letter-spacing:0.1em;text-transform:uppercase}
-  .stat.diamond .v{color:#FFD200}
-  .stat.follower .v{color:#A78BFA}
-
   .verified{
     display:inline-flex;align-items:center;justify-content:center;
-    width:20px;height:20px;border-radius:50%;
-    background:linear-gradient(135deg,#00A6FF,#0078D4);
-    color:#fff;font-size:13px;font-weight:700;
-    margin-left:6px;vertical-align:middle;
-    box-shadow:0 0 8px rgba(0,166,255,0.6);
-    flex-shrink:0;
+    width:16px;height:16px;border-radius:50%;flex-shrink:0;
+    background:#20D5EC;color:#04141a;font-size:10px;font-weight:700;
   }
-  .nick-row{display:flex;align-items:center;gap:0}
 
-  .tags{display:flex;gap:6px;flex-wrap:wrap;margin-top:4px}
+  .meta{
+    font-size:13px;font-weight:500;color:rgba(255,255,255,0.62);
+    letter-spacing:0.01em;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  }
+  .meta .sep{margin:0 7px;color:rgba(255,255,255,0.25)}
+  .meta .num{color:rgba(255,255,255,0.88);font-weight:600}
+
+  .tags{display:flex;gap:6px;flex-wrap:wrap;margin-top:3px}
   .tag{
-    font-size:10px;letter-spacing:0.1em;
-    padding:3px 9px;border-radius:12px;
-    background:rgba(255,0,80,0.18);border:1px solid rgba(255,0,80,0.4);
-    color:#FFB0C0;font-weight:600;text-transform:uppercase;
+    font-size:10px;font-weight:500;letter-spacing:0.04em;
+    padding:3px 9px;border-radius:20px;
+    background:rgba(255,255,255,0.06);
+    border:1px solid rgba(255,255,255,0.12);
+    color:rgba(255,255,255,0.7);
   }
 
-  /* 반짝이 별 (sparkle) */
-  .sparkles{position:absolute;inset:-40px;pointer-events:none;z-index:1}
-  .sparkle{
-    position:absolute;width:6px;height:6px;
-    background:radial-gradient(circle,#fff 0%,rgba(255,200,100,0.6) 50%,transparent 100%);
-    border-radius:50%;
-    animation:sparkle 2.5s ease-out infinite;
-    opacity:0;
-  }
-  @keyframes sparkle{
-    0%{transform:scale(0) rotate(0deg);opacity:0}
-    20%{transform:scale(1) rotate(120deg);opacity:1}
-    100%{transform:scale(0.3) rotate(360deg);opacity:0}
-  }
+  /* 본문 요소 스태거 입장 */
+  .tier-row,.nick-row,.meta,.tags{opacity:0;transform:translateY(8px)}
+  .scene.show .tier-row{animation:el-in 0.45s cubic-bezier(0.16,1,0.3,1) 0.12s forwards}
+  .scene.show .nick-row{animation:el-in 0.45s cubic-bezier(0.16,1,0.3,1) 0.20s forwards}
+  .scene.show .meta{animation:el-in 0.45s cubic-bezier(0.16,1,0.3,1) 0.28s forwards}
+  .scene.show .tags{animation:el-in 0.45s cubic-bezier(0.16,1,0.3,1) 0.36s forwards}
+  @keyframes el-in{to{opacity:1;transform:translateY(0)}}
 </style>
 </head>
 <body>
@@ -268,34 +153,15 @@ const queue = [];
 let showing = false;
 
 const TIER_LABEL = {
-  regular: '★ 단골',
-  vip: '✦ V I P',
-  legend: '◆ L E G E N D',
-};
-const TIER_CROWN = {
-  regular: '✨',
-  vip: '👑',
-  legend: '💎',
+  regular: 'Regular',
+  vip: 'VIP',
+  legend: 'Legend',
 };
 
 function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function fmt(n){const x=Number(n)||0;if(x>=1000000)return (x/1000000).toFixed(1)+'M';if(x>=1000)return (x/1000).toFixed(1)+'K';return String(x);}
 
 function tierValue(t){return MIN_TIER_RANK[t] || 0}
-
-function spawnSparkles(scene){
-  const wrap = scene.querySelector('.sparkles');
-  if (!wrap) return;
-  for (let i = 0; i < 14; i++) {
-    const s = document.createElement('div');
-    s.className = 'sparkle';
-    s.style.left = (Math.random() * 100) + '%';
-    s.style.top = (Math.random() * 100) + '%';
-    s.style.animationDelay = (Math.random() * 2) + 's';
-    s.style.animationDuration = (1.8 + Math.random() * 1.5) + 's';
-    wrap.appendChild(s);
-  }
-}
 
 function buildScene(p){
   const tier = (p.tier || 'regular').toLowerCase();
@@ -308,6 +174,14 @@ function buildScene(p){
   const isVerified = !!p.isVerified;
   const followerCount = Number(p.followerCount || 0);
 
+  const metaParts = [];
+  if (SHOW_DIAMOND) metaParts.push(`💎 <span class="num">${fmt(totalDiamond)}</span>`);
+  if (SHOW_VISIT) metaParts.push(`<span class="num">${visitCount}</span>번째 방문`);
+  if (SHOW_PROFILE && followerCount > 0) metaParts.push(`👥 <span class="num">${fmt(followerCount)}</span>`);
+  const metaHtml = metaParts.length
+    ? `<div class="meta">${metaParts.join('<span class="sep">·</span>')}</div>`
+    : '';
+
   const tagHtml = tags.length
     ? `<div class="tags">${tags.map(t => `<span class="tag">${escapeHtml(t)}</span>`).join('')}</div>`
     : '';
@@ -316,25 +190,15 @@ function buildScene(p){
   const scene = document.createElement('div');
   scene.className = `scene tier-${tier}`;
   scene.innerHTML = `
-    <div class="spotlight left"></div>
-    <div class="spotlight right"></div>
-    <div class="carpet"></div>
-    <div class="sparkles"></div>
     <div class="card">
       <div class="avatar-wrap">
-        <div class="crown">${TIER_CROWN[tier] || ''}</div>
         <div class="avatar-ring"></div>
         <div class="avatar">${profile ? `<img src="${escapeHtml(profile)}" alt="">` : escapeHtml(initial)}</div>
       </div>
       <div class="body">
-        <div class="tier-badge">${TIER_LABEL[tier] || '★'}</div>
-        <div class="greet">Welcome to the Stage</div>
+        <div class="tier-row"><span class="tier-label">${TIER_LABEL[tier] || 'Guest'}</span><span class="tier-line"></span></div>
         <div class="nick-row"><div class="nick">${escapeHtml(nick)}</div>${verifiedBadge}</div>
-        ${(SHOW_DIAMOND || SHOW_VISIT || (SHOW_PROFILE && followerCount > 0)) ? `<div class="stats">
-          ${SHOW_DIAMOND ? `<div class="stat diamond"><span class="v">${fmt(totalDiamond)}</span><span class="l">💎 누적</span></div>` : ''}
-          ${SHOW_VISIT ? `<div class="stat"><span class="v">${visitCount}</span><span class="l">번째 방문</span></div>` : ''}
-          ${(SHOW_PROFILE && followerCount > 0) ? `<div class="stat follower"><span class="v">${fmt(followerCount)}</span><span class="l">👥 팔로워</span></div>` : ''}
-        </div>` : ''}
+        ${metaHtml}
         ${tagHtml}
       </div>
     </div>`;
@@ -349,19 +213,6 @@ function showNext(){
   stage.appendChild(scene);
   requestAnimationFrame(() => {
     scene.classList.add('show');
-    spawnSparkles(scene);
-
-    // GSAP — 카드 내 텍스트 순차 입장 (CSS scene-in 0.9s 이후 텍스트 강조)
-    if (window.gsap) {
-      const targets = [
-        scene.querySelector('.tier-badge'),
-        scene.querySelector('.greet'),
-        scene.querySelector('.nick-row'),
-        scene.querySelector('.stats'),
-        scene.querySelector('.tags'),
-      ].filter(Boolean);
-      gsap.from(targets, { opacity: 0, y: 14, duration: 0.45, stagger: 0.1, ease: 'power2.out', delay: 0.38 });
-    }
   });
   setTimeout(() => {
     scene.classList.add('leaving');
@@ -369,7 +220,7 @@ function showNext(){
       scene.remove();
       showing = false;
       showNext();
-    }, 700);
+    }, 400);
   }, DURATION);
 }
 

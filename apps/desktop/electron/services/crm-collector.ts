@@ -1,5 +1,6 @@
 // 시청자 CRM 누적 카드 수집 — member(입장)/gift 이벤트 누적 → Supabase viewer_crm 저장
 import { net } from "electron";
+import { getSetting } from "./settings";
 
 const TIKKE_SB_URL = "https://ihdubmvdpggiecnmhpsu.supabase.co";
 const TIKKE_SB_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImloZHVibXZkcGdnaWVjbm1ocHN1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzcyOTcyNjUsImV4cCI6MjA5Mjg3MzI2NX0._ub-ddK3VMOgDGIfFZxhi4KFwikFWzImvWXNI3J_wcc";
@@ -68,11 +69,52 @@ async function sbFetch(path: string, init: RequestInit & { headers?: Record<stri
   });
 }
 
+// 등급 기준은 사용자 설정 — 다이아/방문 둘 중 하나만 충족해도 승급, 0=조건 미사용
+function tierMet(totalDiamond: number, visitCount: number, minDiamond: number, minVisits: number): boolean {
+  return (minDiamond > 0 && totalDiamond >= minDiamond) || (minVisits > 0 && visitCount >= minVisits);
+}
+
 function computeTier(totalDiamond: number, visitCount: number): CrmTier {
-  if (totalDiamond >= 10000) return "legend";
-  if (totalDiamond >= 1000 || visitCount >= 20) return "vip";
-  if (visitCount >= 3 || totalDiamond >= 100) return "regular";
+  if (tierMet(totalDiamond, visitCount, getSetting("crmTierLegendDiamonds"), getSetting("crmTierLegendVisits"))) return "legend";
+  if (tierMet(totalDiamond, visitCount, getSetting("crmTierVipDiamonds"), getSetting("crmTierVipVisits"))) return "vip";
+  if (tierMet(totalDiamond, visitCount, getSetting("crmTierRegularDiamonds"), getSetting("crmTierRegularVisits"))) return "regular";
   return "new";
+}
+
+// 기준 변경 후 전체 카드 등급 재계산 — 바뀐 행만 PATCH
+export async function recomputeAllTiers(): Promise<{ updated: number; total: number }> {
+  if (!_broadcasterId) return { updated: 0, total: 0 };
+  const bid = encodeURIComponent(_broadcasterId);
+  let updated = 0;
+  let total = 0;
+  let offset = 0;
+  const PAGE = 1000;
+  for (;;) {
+    const res = await sbFetch(
+      `/rest/v1/viewer_crm?broadcaster_id=eq.${bid}&select=unique_id,total_diamond,visit_count,tier&order=unique_id.asc&limit=${PAGE}&offset=${offset}`,
+      { method: "GET" },
+    );
+    if (!res.ok) throw new Error(`tier 재계산 조회 실패: HTTP ${res.status}`);
+    const rows = (await res.json()) as Array<Pick<CrmCard, "unique_id" | "total_diamond" | "visit_count" | "tier">>;
+    total += rows.length;
+    for (const row of rows) {
+      const next = computeTier(row.total_diamond ?? 0, row.visit_count ?? 0);
+      if (next === row.tier) continue;
+      const uid = encodeURIComponent(row.unique_id);
+      const patch = await sbFetch(`/rest/v1/viewer_crm?broadcaster_id=eq.${bid}&unique_id=eq.${uid}`, {
+        method: "PATCH",
+        body: JSON.stringify({ tier: next }),
+      });
+      if (patch.ok) {
+        updated += 1;
+        const cached = cardCache.get(row.unique_id);
+        if (cached) cardCache.set(row.unique_id, { ...cached, tier: next });
+      }
+    }
+    if (rows.length < PAGE) break;
+    offset += PAGE;
+  }
+  return { updated, total };
 }
 
 async function fetchCard(uniqueId: string): Promise<CrmCard | null> {

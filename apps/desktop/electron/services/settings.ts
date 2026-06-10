@@ -259,6 +259,15 @@ export interface AppSettings {
   anchorBadgeUsername: string; // 앵커 리그 배지 오버레이 대상 아이디
   anchorBadgeTrophy: boolean;   // 트로피 이모지 표시 여부
   anchorBadgeBgOpacity: number; // 배경 투명도 0~1
+  // TikTok 서명 API 키 (EulerStream) — 익명 쿼터 429 회피용, 빈 값=익명
+  tiktokSignApiKey: string;
+  // CRM 등급(단골/VIP/레전드) 기준 — 다이아/방문 둘 중 하나만 충족해도 승급, 0=조건 미사용
+  crmTierRegularDiamonds: number;
+  crmTierRegularVisits: number;
+  crmTierVipDiamonds: number;
+  crmTierVipVisits: number;
+  crmTierLegendDiamonds: number;
+  crmTierLegendVisits: number;
 }
 
 const DEFAULTS: AppSettings = {
@@ -491,6 +500,13 @@ const DEFAULTS: AppSettings = {
   anchorBadgeUsername: "",
   anchorBadgeTrophy: true,
   anchorBadgeBgOpacity: 0.82,
+  tiktokSignApiKey: "",
+  crmTierRegularDiamonds: 100,
+  crmTierRegularVisits: 3,
+  crmTierVipDiamonds: 1000,
+  crmTierVipVisits: 20,
+  crmTierLegendDiamonds: 10000,
+  crmTierLegendVisits: 0,
 };
 
 export function getSetting<K extends keyof AppSettings>(key: K): AppSettings[K] {

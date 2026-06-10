@@ -33,9 +33,21 @@ type TikkeWindow = {
         Promise<{ cards?: CrmCard[]; error?: string }>;
       get: (uniqueId: string) => Promise<{ card?: CrmCard | null; error?: string }>;
       update: (uniqueId: string, patch: { notes?: string; tags?: string[] }) => Promise<{ card?: CrmCard | null; error?: string }>;
+      recomputeTiers?: () => Promise<{ updated?: number; total?: number; error?: string }>;
+    };
+    settings?: {
+      get: (key: string) => Promise<unknown>;
+      set: (key: string, value: unknown) => Promise<void>;
     };
   };
 };
+
+// 등급 기준 설정 키 — 다이아/방문 둘 중 하나만 충족해도 승급, 0=조건 미사용
+const TIER_CFG_FIELDS = [
+  { tier: "regular" as const, diamondKey: "crmTierRegularDiamonds", visitKey: "crmTierRegularVisits" },
+  { tier: "vip" as const,     diamondKey: "crmTierVipDiamonds",     visitKey: "crmTierVipVisits" },
+  { tier: "legend" as const,  diamondKey: "crmTierLegendDiamonds",  visitKey: "crmTierLegendVisits" },
+];
 
 const TIER_META: Record<Tier, { label: string; color: string; icon: string }> = {
   new:     { label: "신규",    color: "#94A3B8", icon: "🆕" },
@@ -84,8 +96,13 @@ export function ViewerCRM(): React.ReactElement {
   const [editNotes, setEditNotes] = useState("");
   const [editTagsText, setEditTagsText] = useState("");
   const [saving, setSaving] = useState(false);
+  const [cfgOpen, setCfgOpen] = useState(false);
+  const [cfgValues, setCfgValues] = useState<Record<string, string>>({});
+  const [cfgSaving, setCfgSaving] = useState(false);
+  const [cfgMsg, setCfgMsg] = useState<string | null>(null);
 
   const api = (window as unknown as TikkeWindow).tikke?.crm;
+  const settingsApi = (window as unknown as TikkeWindow).tikke?.settings;
 
   const load = useCallback(async () => {
     if (!api) { setErr("CRM API가 없습니다 — 앱 재시작 필요"); return; }
@@ -125,6 +142,46 @@ export function ViewerCRM(): React.ReactElement {
     setEditTagsText((c.tags ?? []).join(", "));
   }
 
+  async function openTierConfig(): Promise<void> {
+    if (!settingsApi) { setErr("설정 API가 없습니다 — 앱 재시작 필요"); return; }
+    const vals: Record<string, string> = {};
+    for (const f of TIER_CFG_FIELDS) {
+      const d = await settingsApi.get(f.diamondKey).catch(() => null);
+      const v = await settingsApi.get(f.visitKey).catch(() => null);
+      vals[f.diamondKey] = String(typeof d === "number" ? d : 0);
+      vals[f.visitKey] = String(typeof v === "number" ? v : 0);
+    }
+    setCfgValues(vals);
+    setCfgMsg(null);
+    setCfgOpen(true);
+  }
+
+  async function saveTierConfig(): Promise<void> {
+    if (!settingsApi) return;
+    setCfgSaving(true);
+    setCfgMsg(null);
+    try {
+      for (const f of TIER_CFG_FIELDS) {
+        for (const key of [f.diamondKey, f.visitKey]) {
+          const n = Math.max(0, Math.floor(Number(cfgValues[key]) || 0));
+          await settingsApi.set(key, n);
+        }
+      }
+      // 기존 카드 전체 재계산 — 새 기준 즉시 반영
+      const res = await api?.recomputeTiers?.();
+      if (res?.error) {
+        setCfgMsg(`저장됨. 재계산 실패: ${res.error}`);
+      } else {
+        setCfgMsg(`저장 완료 — ${res?.total ?? 0}명 중 ${res?.updated ?? 0}명 등급 변경`);
+        await load();
+      }
+    } catch (e) {
+      setCfgMsg(e instanceof Error ? e.message : String(e));
+    } finally {
+      setCfgSaving(false);
+    }
+  }
+
   async function saveCard(): Promise<void> {
     if (!selected || !api) return;
     setSaving(true);
@@ -146,6 +203,7 @@ export function ViewerCRM(): React.ReactElement {
   }
 
   return (
+    <div style={{ flex: 1, overflowY: "auto" }}>
     <div style={{ padding: 24, color: "var(--text)", maxWidth: 1400, margin: "0 auto" }}>
       <div style={{ display: "flex", alignItems: "baseline", gap: 12, marginBottom: 4 }}>
         <h2 style={{ fontSize: 22, fontWeight: 800 }}>🎬 단골 카드 (CRM)</h2>
@@ -179,6 +237,13 @@ export function ViewerCRM(): React.ReactElement {
           style={{ padding: "6px 14px", fontSize: 12, borderRadius: 6, background: "var(--surface)", border: "1px solid var(--border)", color: "var(--text)", cursor: "pointer" }}
         >
           ↻ 새로고침
+        </button>
+
+        <button
+          onClick={() => void openTierConfig()}
+          style={{ padding: "6px 14px", fontSize: 12, borderRadius: 6, background: "var(--surface)", border: "1px solid var(--border)", color: "var(--text)", cursor: "pointer" }}
+        >
+          ⚙️ 등급 기준
         </button>
 
         <div style={{ flex: 1 }} />
@@ -290,6 +355,88 @@ export function ViewerCRM(): React.ReactElement {
               </button>
             );
           })}
+        </div>
+      )}
+
+      {/* 등급 기준 설정 모달 */}
+      {cfgOpen && (
+        <div
+          onClick={() => setCfgOpen(false)}
+          style={{
+            position: "fixed", inset: 0, background: "rgba(0,0,0,0.7)",
+            display: "flex", alignItems: "center", justifyContent: "center", zIndex: 100,
+            padding: 24,
+          }}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              maxWidth: 460, width: "100%",
+              background: "var(--surface)", border: "1px solid var(--border)",
+              borderRadius: 14, padding: 24, color: "var(--text)",
+            }}
+          >
+            <div style={{ display: "flex", alignItems: "center", marginBottom: 6 }}>
+              <h3 style={{ fontSize: 17, fontWeight: 800, flex: 1 }}>⚙️ 등급 기준 설정</h3>
+              <button
+                onClick={() => setCfgOpen(false)}
+                style={{ background: "none", border: "none", color: "var(--text-muted)", fontSize: 22, cursor: "pointer", padding: 4 }}
+              >×</button>
+            </div>
+            <p style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 16 }}>
+              누적 다이아 또는 방문 횟수 — 둘 중 하나만 충족해도 해당 등급이 됩니다. 0은 그 조건을 사용하지 않습니다.
+              저장하면 기존 시청자 전체의 등급도 새 기준으로 다시 계산됩니다.
+            </p>
+
+            {TIER_CFG_FIELDS.map((f) => {
+              const meta = TIER_META[f.tier];
+              return (
+                <div key={f.tier} style={{ padding: 12, background: "var(--surface-2)", borderRadius: 10, marginBottom: 10, border: `1px solid ${meta.color}44` }}>
+                  <div style={{ fontSize: 12, fontWeight: 700, color: meta.color, marginBottom: 8 }}>
+                    {meta.icon} {meta.label}
+                  </div>
+                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
+                    <label style={{ fontSize: 11, color: "var(--text-muted)" }}>
+                      💎 누적 다이아 이상
+                      <input
+                        type="number" min={0} step={1}
+                        value={cfgValues[f.diamondKey] ?? ""}
+                        onChange={(e) => setCfgValues((p) => ({ ...p, [f.diamondKey]: e.target.value }))}
+                        style={{ width: "100%", marginTop: 4, padding: 7, fontSize: 13, background: "var(--surface)", border: "1px solid var(--border)", borderRadius: 6, color: "var(--text)" }}
+                      />
+                    </label>
+                    <label style={{ fontSize: 11, color: "var(--text-muted)" }}>
+                      👣 방문 횟수 이상
+                      <input
+                        type="number" min={0} step={1}
+                        value={cfgValues[f.visitKey] ?? ""}
+                        onChange={(e) => setCfgValues((p) => ({ ...p, [f.visitKey]: e.target.value }))}
+                        style={{ width: "100%", marginTop: 4, padding: 7, fontSize: 13, background: "var(--surface)", border: "1px solid var(--border)", borderRadius: 6, color: "var(--text)" }}
+                      />
+                    </label>
+                  </div>
+                </div>
+              );
+            })}
+
+            {cfgMsg && (
+              <div style={{ fontSize: 12, color: cfgMsg.startsWith("저장 완료") ? "#4ADE80" : "#FF0050", marginBottom: 10 }}>
+                {cfgMsg}
+              </div>
+            )}
+
+            <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
+              <button
+                onClick={() => setCfgOpen(false)}
+                style={{ padding: "8px 16px", fontSize: 13, borderRadius: 6, background: "var(--surface-2)", border: "1px solid var(--border)", color: "var(--text)", cursor: "pointer" }}
+              >닫기</button>
+              <button
+                onClick={() => void saveTierConfig()}
+                disabled={cfgSaving}
+                style={{ padding: "8px 16px", fontSize: 13, borderRadius: 6, background: "#FF0050", border: "1px solid #FF0050", color: "#fff", cursor: cfgSaving ? "default" : "pointer", fontWeight: 700, opacity: cfgSaving ? 0.6 : 1 }}
+              >{cfgSaving ? "저장 중…" : "💾 저장 + 재계산"}</button>
+            </div>
+          </div>
         </div>
       )}
 
@@ -431,6 +578,7 @@ export function ViewerCRM(): React.ReactElement {
           </div>
         );
       })()}
+    </div>
     </div>
   );
 }
