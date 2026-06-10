@@ -24,8 +24,16 @@ type Win = {
     semantle?: SemantleIpc;
     cloudOverlay?: { getUrls: () => Promise<Record<string, string>> };
     clipboard?: { write: (t: string) => Promise<void> };
+    settings?: { get: (k: string) => Promise<unknown>; set: (k: string, v: unknown) => Promise<void> };
   };
 };
+
+type MinRole = "all" | "follower" | "team";
+const MIN_ROLE_OPTIONS: Array<{ value: MinRole; label: string }> = [
+  { value: "all", label: "👥 전체 참가" },
+  { value: "follower", label: "❤️ 팔로워 이상" },
+  { value: "team", label: "⭐ 팀 멤버만" },
+];
 
 const OVERLAY_NAME = "시맨틀 게임";
 const RECOMMENDED_SIZE = "560 × 520";
@@ -39,13 +47,22 @@ export function Semantle(): React.ReactElement {
   const [copied, setCopied] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [minRole, setMinRole] = useState<MinRole>("all");
   const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     ipc?.listGames().then(setGames).catch(() => {});
     const tikke = (window as unknown as Win).tikke;
     tikke?.cloudOverlay?.getUrls().then((u) => setOverlayUrl(u[OVERLAY_NAME] ?? "")).catch(() => {});
+    tikke?.settings?.get("semantleMinRole").then((v) => {
+      if (v === "follower" || v === "team" || v === "all") setMinRole(v);
+    }).catch(() => {});
   }, [ipc]);
+
+  const handleSetMinRole = useCallback((v: MinRole) => {
+    setMinRole(v);
+    void (window as unknown as Win).tikke?.settings?.set("semantleMinRole", v);
+  }, []);
 
   // 상태 폴링 (1s)
   useEffect(() => {
@@ -102,6 +119,10 @@ export function Semantle(): React.ReactElement {
           <select value={state?.gameId ?? "komantle"} onChange={(e) => void handleSetGame(e.target.value)} disabled={running}
             style={{ background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: 6, padding: "5px 8px", color: "var(--text)", fontSize: 12 }}>
             {games.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
+          </select>
+          <select value={minRole} onChange={(e) => handleSetMinRole(e.target.value as MinRole)} title="참가 자격"
+            style={{ background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: 6, padding: "5px 8px", color: "var(--text)", fontSize: 12 }}>
+            {MIN_ROLE_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
           </select>
           {!running
             ? <button onClick={() => void handleStart()} disabled={busy}

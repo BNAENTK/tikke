@@ -7,6 +7,20 @@ import type { GameAdapter, Fetcher, NormalizedGuess } from "./semantle/types";
 import { komantleAdapter } from "./semantle/komantle-adapter";
 import { koomantleAdapter } from "./semantle/koomantle-adapter";
 import { newmantleAdapter } from "./semantle/newmantle-adapter";
+import { getSetting } from "./settings";
+
+// 참가 자격 판별 — followRole>=1=팔로워(2=맞팔), teamMemberLevel>=1=팀 멤버(tiklive가 chat raw에 주입)
+function chatRoleEligible(e: ChatEvent, minRole: string): boolean {
+  if (minRole === "follower" || minRole === "team") {
+    const raw = (e.raw ?? {}) as Record<string, unknown>;
+    const user = (e.user ?? {}) as unknown as Record<string, unknown>;
+    const isFollower = Number(raw.followRole ?? user.followRole ?? 0) >= 1;
+    const isTeam = Number(raw.teamMemberLevel ?? 0) >= 1;
+    if (minRole === "team") return isTeam;
+    return isFollower || isTeam; // follower: 팔로워 또는 팀 멤버
+  }
+  return true; // all
+}
 
 const KOREAN_WORD = /^[가-힣]+$/; // 공백 없는 순수 한글
 const THROTTLE_MS = 250;         // 캐시 미스 네트워크 호출 간격 (≈4 req/s) — 인디 서버 보호
@@ -107,6 +121,7 @@ class SemantleService {
 
   private handleChat(e: ChatEvent): void {
     if (!this.running || this.solved) return;
+    if (!chatRoleEligible(e, String(getSetting("semantleMinRole") ?? "all"))) return;
     const word = String(e.message ?? "").trim();
     const by = e.user?.nickname || e.user?.uniqueId || "익명";
     this.submitGuess(word, by);

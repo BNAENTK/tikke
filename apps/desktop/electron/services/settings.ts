@@ -261,6 +261,8 @@ export interface AppSettings {
   anchorBadgeBgOpacity: number; // 배경 투명도 0~1
   // TikTok 서명 API 키 (EulerStream) — 익명 쿼터 429 회피용, 빈 값=익명
   tiktokSignApiKey: string;
+  // 시맨틀 게임 참가 자격 — all=전체, follower=팔로워 이상, team=팀 멤버만
+  semantleMinRole: "all" | "follower" | "team";
   // CRM 등급(단골/VIP/레전드) 기준 — 다이아/방문 둘 중 하나만 충족해도 승급, 0=조건 미사용
   crmTierRegularDiamonds: number;
   crmTierRegularVisits: number;
@@ -501,6 +503,7 @@ const DEFAULTS: AppSettings = {
   anchorBadgeTrophy: true,
   anchorBadgeBgOpacity: 0.82,
   tiktokSignApiKey: "",
+  semantleMinRole: "all",
   crmTierRegularDiamonds: 100,
   crmTierRegularVisits: 3,
   crmTierVipDiamonds: 1000,
