@@ -46,13 +46,15 @@
       align-items: center; justify-content: center;
       gap: 6px;
       transform-origin: center center;
-      will-change: transform;
       font-family: var(--topgift-font-family);
       /* 항상 표시 — opacity/visibility 는 절대 JS로 건드리지 않음 */
       opacity: 1;
       visibility: visible;
       transform: scale(calc(var(--topgift-scale) * var(--topgift-fit, 1)));
       transition: transform 0.5s cubic-bezier(0.34, 1.56, 0.64, 1);
+      /* will-change: transform 제거 — 상시 GPU 레이어 승격이 TTLS(Chromium) 반투명
+         합성 시 레이어 박스 가장자리(특히 글로우가 옅어지는 하단)에 어두운 사각
+         경계를 만들던 원인. 다른 오버레이(시맨틀·레드카펫)엔 없는 속성이라 여기만 발생. */
     }
 
     /* ── 왕관 ── */
