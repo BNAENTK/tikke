@@ -180,23 +180,36 @@ export function Semantle(): React.ReactElement {
         <div>
           <div style={{ fontSize: 12, fontWeight: 700, color: "var(--text-muted)", marginBottom: 6 }}>리더보드 (유사도 순)</div>
           <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-            {(state?.top ?? []).length === 0 ? (
-              <div style={{ padding: 24, textAlign: "center", color: "var(--text-muted)", fontSize: 13 }}>아직 추측이 없습니다.</div>
-            ) : state!.top.map((g, i) => {
-              const gold = typeof g.rank === "number" && g.rank <= 10;
+            {(() => {
+              const top = state?.top ?? [];
+              const latest = state?.latest?.word ? state.latest : null;
+              if (top.length === 0 && !latest) {
+                return <div style={{ padding: 24, textAlign: "center", color: "var(--text-muted)", fontSize: 13 }}>아직 추측이 없습니다.</div>;
+              }
+              const rowEl = (g: LeaderEntry, isLatest: boolean): React.ReactElement => {
+                const gold = typeof g.rank === "number" && g.rank <= 10;
+                const accent = isLatest ? "#FF3B3B" : gold ? "#FFD75E" : "var(--primary)";
+                return (
+                  <div key={(isLatest ? "latest-" : "") + g.word} style={{ display: "flex", alignItems: "center", gap: 10, padding: "7px 12px", borderRadius: 8,
+                    background: g.isAnswer ? "rgba(255,215,94,0.1)" : isLatest ? "rgba(255,59,59,0.08)" : "var(--surface-2)",
+                    border: `1px solid ${g.isAnswer ? "#FFD75E" : isLatest ? "rgba(255,59,59,0.4)" : "var(--border)"}` }}>
+                    <span style={{ fontSize: 11, fontWeight: 900, minWidth: 36, color: isLatest ? "#FF3B3B" : gold ? "#FFD75E" : "var(--text-muted)" }}>
+                      {g.isAnswer ? "정답" : typeof g.rank === "number" ? `${g.rank}위` : "—"}
+                    </span>
+                    <span style={{ flex: 1, fontSize: 15, fontWeight: 800, color: isLatest ? "#FF3B3B" : "var(--text)" }}>{g.word}</span>
+                    <span style={{ fontSize: 11, color: "var(--text-muted)", maxWidth: 110, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{g.by}</span>
+                    <span style={{ fontSize: 15, fontWeight: 900, color: accent, minWidth: 60, textAlign: "right" }}>{g.simPct.toFixed(2)}</span>
+                  </div>
+                );
+              };
               return (
-                <div key={g.word} style={{ display: "flex", alignItems: "center", gap: 10, padding: "7px 12px", borderRadius: 8,
-                  background: g.isAnswer ? "rgba(255,215,94,0.1)" : "var(--surface-2)",
-                  border: `1px solid ${g.isAnswer ? "#FFD75E" : "var(--border)"}` }}>
-                  <span style={{ fontSize: 11, fontWeight: 900, minWidth: 36, color: gold ? "#FFD75E" : "var(--text-muted)" }}>
-                    {g.isAnswer ? "정답" : typeof g.rank === "number" ? `${g.rank}위` : "—"}
-                  </span>
-                  <span style={{ flex: 1, fontSize: 15, fontWeight: 800, color: "var(--text)" }}>{g.word}</span>
-                  <span style={{ fontSize: 11, color: "var(--text-muted)", maxWidth: 110, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{g.by}</span>
-                  <span style={{ fontSize: 15, fontWeight: 900, color: gold ? "#FFD75E" : "var(--primary)", minWidth: 60, textAlign: "right" }}>{g.simPct.toFixed(2)}</span>
-                </div>
+                <>
+                  {latest && rowEl(latest, true)}
+                  {latest && <div style={{ height: 1, background: "var(--border)", margin: "2px 0 4px" }} />}
+                  {top.filter((g) => !latest || g.word !== latest.word).map((g) => rowEl(g, false))}
+                </>
               );
-            })}
+            })()}
           </div>
         </div>
 

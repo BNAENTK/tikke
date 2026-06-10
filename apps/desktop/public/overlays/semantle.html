@@ -19,9 +19,10 @@
     html, body { width: 100%; height: 100%; background: transparent !important; overflow: hidden; font-family: "Noto Sans KR", sans-serif; }
     body.debug { background: rgba(6,6,20,0.6) !important; }
 
-    #wrap { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; padding: 16px; }
+    #wrap { position: fixed; inset: 0; display: flex; align-items: flex-start; justify-content: center; padding: 16px; }
     #card {
       width: 100%; max-width: 520px;
+      transform-origin: top center;
       background: var(--bg);
       border: 1px solid rgba(0,242,234,0.25);
       border-radius: 18px;
@@ -59,8 +60,11 @@
     .row.gold .pct { color: var(--gold); }
     .row.gold .rank { color: var(--gold); }
 
-    /* 최신 추측 플래시 */
-    .row.flash { box-shadow: 0 0 0 2px var(--accent); }
+    /* 최신 추측 — 빨간색 강조 + 상단 고정 */
+    .row.latest .word { color: #ff3b3b; }
+    .row.latest .rank { color: #ff3b3b; }
+    .row.latest .bar { background: linear-gradient(90deg, #ff3b3b, #ff7a45); opacity: 0.22; }
+    .latest-div { height: 1px; background: rgba(255,255,255,0.12); margin: 4px 2px 6px; }
 
     .empty { text-align: center; color: #7788aa; font-size: 14px; padding: 24px 0; }
 
@@ -110,6 +114,17 @@
     const el = (id) => document.getElementById(id);
     let lastWord = null;
 
+    // 카드가 화면 높이를 넘으면(행 많을 때) 잘리지 않게 전체를 축소. 상단 기준.
+    function fitCard() {
+      const card = el('card');
+      if (!card) return;
+      card.style.transform = 'none';
+      const avail = window.innerHeight - 32; // padding 16*2
+      const h = card.offsetHeight;
+      if (h > avail) card.style.transform = 'scale(' + (avail / h).toFixed(4) + ')';
+    }
+    window.addEventListener('resize', fitCard);
+
     function pctWidth(p) {
       // simPct는 보통 -10~50, 정답 100. 0~60을 0~100% 폭으로 매핑(클램프).
       const v = Math.max(0, Math.min(60, p));
@@ -130,23 +145,27 @@
 
       const list = el('list');
       const top = Array.isArray(d.top) ? d.top : [];
-      if (top.length === 0) {
+      const latest = d.latest && d.latest.word ? d.latest : null;
+      if (top.length === 0 && !latest) {
         list.innerHTML = '<div class="empty">시청자가 채팅에 단어를 입력하면 여기 표시됩니다.</div>';
       } else {
-        const latestWord = d.latest && d.latest.word;
-        list.innerHTML = top.map((g, i) => {
+        const rowHtml = (g, isLatest) => {
           const gold = (typeof g.rank === 'number' && g.rank <= 10);
-          const flash = (g.word === latestWord && g.word !== lastWord);
           const rankTxt = g.isAnswer ? '정답' : (typeof g.rank === 'number' ? (g.rank + '위') : '—');
-          return '<div class="row' + (gold ? ' gold' : '') + (flash ? ' flash' : '') + '">' +
+          return '<div class="row' + (gold ? ' gold' : '') + (isLatest ? ' latest' : '') + '">' +
             '<span class="bar" style="width:' + pctWidth(g.simPct) + '%"></span>' +
             '<span class="rank">' + rankTxt + '</span>' +
             '<span class="word">' + esc(g.word) + '</span>' +
             '<span class="by">' + esc(g.by || '') + '</span>' +
             '<span class="pct">' + (typeof g.simPct === 'number' ? g.simPct.toFixed(2) : '-') + '</span>' +
             '</div>';
-        }).join('');
-        lastWord = latestWord;
+        };
+        // 최신 추측은 빨간색으로 맨 위 고정, 구분선 아래에 유사도순 나머지(최신 제외)
+        let html = '';
+        if (latest) html += rowHtml(latest, true) + '<div class="latest-div"></div>';
+        html += top.filter((g) => !latest || g.word !== latest.word).map((g) => rowHtml(g, false)).join('');
+        list.innerHTML = html;
+        lastWord = latest ? latest.word : null;
       }
 
       const win = el('win');
@@ -158,6 +177,8 @@
       } else {
         win.classList.remove('show');
       }
+
+      requestAnimationFrame(fitCard);
     }
 
     function esc(s) {
