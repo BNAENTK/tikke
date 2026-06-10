@@ -2857,6 +2857,12 @@ async function pingWorker(token?: string | null, tiktokIdOverride?: string | nul
     if (accessToken) headers["Authorization"] = `Bearer ${accessToken}`;
     const tiktokId = (typeof tiktokIdOverride === "string" ? tiktokIdOverride : null) ?? tikLiveService.getUsername();
     if (tiktokId) headers["X-Tikke-Tiktok-Id"] = tiktokId;
+    // 네트워크 흔들림으로 알림이 조용히 누락되던 것 방지 — 실패 시 1회 재시도.
+    try {
+      const res = await browserFetch(`https://api.tikke.kr/ping`, { headers });
+      if (res.ok) return;
+    } catch { /* fall through to retry */ }
+    await new Promise((r) => setTimeout(r, 3000));
     await browserFetch(`https://api.tikke.kr/ping`, { headers });
   } catch { /* 알림 실패 무시 */ }
 }

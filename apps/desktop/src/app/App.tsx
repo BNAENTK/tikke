@@ -183,6 +183,16 @@ function Placeholder({ title }: { title: string }): React.ReactElement {
   );
 }
 
+// 접속 알림 ping — 시작 시 getSession/onSession 두 경로가 거의 동시에 발화해
+// 서버 KV dedup이 race로 뚫려 이중 알림이 가던 것을 유저당 1회로 제한.
+// 로그아웃 시 리셋해 재로그인은 다시 알림.
+let pingedUserId: string | null = null;
+function pingConnectOnce(tikke: TikkeWindow["tikke"], s: Session): void {
+  if (pingedUserId === s.user.id) return;
+  pingedUserId = s.user.id;
+  tikke?.connect?.ping(s.access_token).catch(() => { pingedUserId = null; });
+}
+
 export function App(): React.ReactElement {
   // ChatPip 모드 — 사이드바 없이 ChatViewer만 단독 렌더
   const isChatPip = typeof window !== "undefined" && (
@@ -229,7 +239,7 @@ export function App(): React.ReactElement {
         setProfile(p);
         const accepted = await tikke.settings?.get("termsAccepted").catch(() => null);
         setTermsAccepted(accepted === true);
-        tikke.connect?.ping(s.access_token).catch(() => {});
+        pingConnectOnce(tikke, s);
       } else {
         setTermsAccepted(false);
       }
@@ -243,9 +253,10 @@ export function App(): React.ReactElement {
         setProfile(p);
         const accepted = await tikke.settings?.get("termsAccepted").catch(() => null);
         setTermsAccepted(accepted === true);
-        tikke.connect?.ping(s.access_token).catch(() => {});
+        pingConnectOnce(tikke, s);
       } else {
         setTermsAccepted(false);
+        pingedUserId = null;
         reset();
       }
     });
