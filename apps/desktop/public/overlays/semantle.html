@@ -124,6 +124,8 @@
       if (h > avail) card.style.transform = 'scale(' + (avail / h).toFixed(4) + ')';
     }
     window.addEventListener('resize', fitCard);
+    // 폰트 로드 후 카드 높이가 변하므로 재측정 (초기 측정이 폰트 미로드로 어긋나는 것 방지)
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(fitCard);
 
     function pctWidth(p) {
       // simPct는 보통 -10~50, 정답 100. 0~60을 0~100% 폭으로 매핑(클램프).
