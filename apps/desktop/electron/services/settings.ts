@@ -511,11 +511,11 @@ const DEFAULTS: AppSettings = {
   tiktokSignApiKey: "",
   semantleMinRole: "all",
   semantleBgOpacity: 0.82,
-  crmTierRegularDiamonds: 100,
+  crmTierRegularDiamonds: 1000,
   crmTierRegularVisits: 3,
-  crmTierVipDiamonds: 1000,
+  crmTierVipDiamonds: 30000,
   crmTierVipVisits: 20,
-  crmTierLegendDiamonds: 10000,
+  crmTierLegendDiamonds: 100000,
   crmTierLegendVisits: 0,
 };
 
