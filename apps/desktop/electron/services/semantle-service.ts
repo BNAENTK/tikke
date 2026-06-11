@@ -6,7 +6,6 @@ import { cloudOverlayService } from "./cloud-overlay";
 import type { GameAdapter, Fetcher, NormalizedGuess } from "./semantle/types";
 import { komantleAdapter } from "./semantle/komantle-adapter";
 import { koomantleAdapter } from "./semantle/koomantle-adapter";
-import { newmantleAdapter } from "./semantle/newmantle-adapter";
 import { getSetting, setSetting } from "./settings";
 
 // 참가 자격 판별 — followRole>=1=팔로워(2=맞팔), teamMemberLevel>=1=팀 멤버(tiklive가 chat raw에 주입)
@@ -56,8 +55,8 @@ class SemantleService {
   private broadcastTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor() {
-    for (const a of [komantleAdapter, koomantleAdapter, newmantleAdapter]) this.adapters.set(a.id, a);
-    this.active = komantleAdapter;
+    for (const a of [komantleAdapter, koomantleAdapter]) this.adapters.set(a.id, a);
+    this.active = koomantleAdapter;
     eventBus.subscribe("chat", (e) => this.handleChat(e as ChatEvent));
     eventBus.subscribe("streamEnd", () => this.stop());
   }
