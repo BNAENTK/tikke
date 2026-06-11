@@ -11,6 +11,7 @@ import { eventQueue } from "../services/event-queue";
 import { ruleEngine } from "../services/rule-engine";
 import { soundService } from "../services/sound-service";
 import { overlayServer } from "../services/overlay-server";
+import { eventApiServer } from "../services/event-api-server";
 import { overlayRulesService } from "../services/overlay-rules-service";
 import { commandService } from "../services/command-service";
 import { initUpdater, checkForUpdates } from "../services/updater";
@@ -515,6 +516,9 @@ app.whenReady().then(async () => {
   const wsPort = Number(process.env.TIKKE_WS_PORT) || 18182;
   overlayServer.start(httpPort, wsPort);
 
+  // 틱피니티 호환 Event API (ws://localhost:21213) — 외부 도구/게임 연동용
+  eventApiServer.start(Number(process.env.TIKKE_EVENT_API_PORT) || 21213);
+
   // 신규 WS 클라이언트 연결 시 저장된 메뉴판 상태 + top-donor 현재 데이터 즉시 전송
   overlayServer.onClientConnect((send) => {
     try {
@@ -590,6 +594,7 @@ app.on("second-instance", () => {
 
 app.on("window-all-closed", () => {
   overlayServer.stop();
+  eventApiServer.stop();
   stopTikketonic();
   stopQwenTTSServer();
   closeDb();

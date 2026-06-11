@@ -17,6 +17,7 @@ import { getSetting, setSetting } from "./settings";
 import { addPkOpponent } from "./room-observer";
 import { overlayServer } from "./overlay-server";
 import { cloudOverlayService } from "./cloud-overlay";
+import { eventApiServer } from "./event-api-server";
 
 // ── 정적 선물 카탈로그 (gifts.json) — 라이브 fetch 실패/누락 보완 ───────────────
 
@@ -347,6 +348,8 @@ class TikLiveService {
 
     const makeEventHandler = (eventType: typeof LIVE_EVENTS[number]) => (data: unknown) => {
       try {
+          // 틱피니티 호환 Event API(ws://localhost:21213)로 원본 페이로드 그대로 릴레이
+          eventApiServer.broadcast(eventType, data);
           // 멤버 레벨업 감지용 — member 이벤트 raw 1회 로그 (badge에 팬클럽 레벨 필드 있는지 확인)
           if (eventType === "member" && !this.memberRawLogged) {
             this.memberRawLogged = true;

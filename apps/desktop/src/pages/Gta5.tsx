@@ -1,5 +1,6 @@
 // GTA5 로컬 브릿지 연동 설정 페이지
 import React, { useState, useEffect, useCallback } from "react";
+import { GiftPicker, type GiftRef } from "../components/GiftPicker";
 import type { AppSettings } from "../../electron/services/settings";
 
 type TikkeWindow = {
@@ -10,9 +11,16 @@ type TikkeWindow = {
     };
     gta?: {
       test: () => Promise<{ ok: boolean; error?: string }>;
+      testWebhook: (rule: { url: string; label: string; giftId: number; giftName: string }) => Promise<{ ok: boolean; error?: string }>;
     };
   };
 };
+
+// 선물별 웹훅 룰 — gtaGiftWebhooks 설정에 JSON 배열로 저장
+interface GiftWebhookRule { giftId: number; giftName: string; label: string; url: string }
+function parseWebhookRules(v: unknown): GiftWebhookRule[] {
+  try { const a = JSON.parse(String(v || "[]")); return Array.isArray(a) ? a : []; } catch { return []; }
+}
 
 function Row({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }): React.ReactElement {
   return (
@@ -98,6 +106,8 @@ export function Gta5(): React.ReactElement {
   const [testing, setTesting] = useState(false);
   const [testResult, setTestResult] = useState<TestState>(null);
   const [showSecret, setShowSecret] = useState(false);
+  // 룰별 웹훅 테스트 결과 (index → 결과)
+  const [webhookTest, setWebhookTest] = useState<Record<number, { ok: boolean; error?: string } | "testing">>({});
 
   const load = useCallback(async () => {
     const tikke = (window as unknown as TikkeWindow).tikke;
@@ -250,6 +260,89 @@ export function Gta5(): React.ReactElement {
             )}
           </div>
 
+          {/* 선물 → 게임 효과 웹훅 */}
+          {(() => {
+            const rules = parseWebhookRules(settings.gtaGiftWebhooks);
+            const saveRules = (next: GiftWebhookRule[]) => void handleSet("gtaGiftWebhooks", JSON.stringify(next));
+            const setRules = (next: GiftWebhookRule[]) =>
+              setSettings((prev) => prev ? { ...prev, gtaGiftWebhooks: JSON.stringify(next) } : prev);
+
+            const addRule = (g?: GiftRef) => {
+              if (!g) return;
+              saveRules([...rules, { giftId: g.giftId, giftName: g.giftName, label: "", url: "" }]);
+            };
+            const patchRule = (idx: number, patch: Partial<GiftWebhookRule>, commit: boolean) => {
+              const next = rules.map((r, i) => i === idx ? { ...r, ...patch } : r);
+              if (commit) saveRules(next); else setRules(next);
+            };
+            const removeRule = (idx: number) => {
+              saveRules(rules.filter((_, i) => i !== idx));
+              setWebhookTest((p) => { const n = { ...p }; delete n[idx]; return n; });
+            };
+            const testRule = async (idx: number) => {
+              const r = rules[idx];
+              setWebhookTest((p) => ({ ...p, [idx]: "testing" }));
+              const tikke = (window as unknown as TikkeWindow).tikke;
+              const res = await tikke?.gta?.testWebhook({ url: r.url, label: r.label, giftId: r.giftId, giftName: r.giftName });
+              setWebhookTest((p) => ({ ...p, [idx]: res ?? { ok: false, error: "API 미연결" } }));
+            };
+
+            const smallInput: React.CSSProperties = { background: "var(--surface)", border: "1px solid var(--border)", borderRadius: 5, padding: "5px 8px", color: "var(--text)", fontSize: 12, boxSizing: "border-box" };
+
+            return (
+              <div style={{
+                background: "var(--surface-2)", border: "1px solid var(--border)",
+                borderRadius: "var(--radius)", padding: "18px 20px", marginBottom: 16,
+              }}>
+                <div style={{ fontSize: 13, fontWeight: 700, color: "var(--text)", marginBottom: 4 }}>🎁 선물 → 게임 효과 (웹훅)</div>
+                <div style={{ fontSize: 12, color: "var(--text-dim)", marginBottom: 12 }}>
+                  특정 선물을 받으면 연결된 웹훅으로 전송해 게임 내 효과를 발동합니다. 위 이벤트 트리거 설정과 무관하게 동작하며, 같은 선물에 여러 웹훅 연결 가능.<br />
+                  URL에 {"{nickname} {username} {giftName} {repeatCount} {diamonds}"} 플레이스홀더 치환 지원 (틱피니티 호환) — 예: <code style={{ fontSize: 11 }}>http://127.0.0.1:6721/spawn_attackers:{"{repeatCount}"}</code>
+                </div>
+
+                <GiftPicker label="추가" value={null} onChange={addRule} placeholder="선물 선택하여 웹훅 연결 추가..." />
+
+                {rules.length > 0 && (
+                  <div style={{ display: "flex", flexDirection: "column", gap: 8, marginTop: 12 }}>
+                    {rules.map((r, idx) => {
+                      const t = webhookTest[idx];
+                      return (
+                        <div key={`${r.giftId}-${idx}`} style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap", padding: "8px 10px", background: "var(--surface)", border: "1px solid var(--border)", borderRadius: 8 }}>
+                          <span style={{ fontSize: 12, fontWeight: 700, color: "var(--text)", width: 110, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", flexShrink: 0 }}>🎁 {r.giftName}</span>
+                          <input
+                            value={r.label}
+                            placeholder="효과 이름 (payload effect)"
+                            onChange={(e) => patchRule(idx, { label: e.target.value }, false)}
+                            onBlur={(e) => patchRule(idx, { label: e.target.value }, true)}
+                            style={{ ...smallInput, width: 150, flexShrink: 0 }}
+                          />
+                          <input
+                            value={r.url}
+                            placeholder="http://localhost:8088/effect"
+                            onChange={(e) => patchRule(idx, { url: e.target.value }, false)}
+                            onBlur={(e) => patchRule(idx, { url: e.target.value }, true)}
+                            style={{ ...smallInput, flex: 1, minWidth: 180 }}
+                          />
+                          <button type="button" onClick={() => void testRule(idx)} disabled={!r.url || t === "testing"}
+                            style={{ padding: "5px 10px", fontSize: 11, fontWeight: 700, borderRadius: 5, cursor: r.url ? "pointer" : "not-allowed", background: "rgba(0,242,234,0.1)", border: "1px solid rgba(0,242,234,0.3)", color: "#00F2EA", flexShrink: 0 }}>
+                            {t === "testing" ? "..." : "▷ 테스트"}
+                          </button>
+                          <button type="button" onClick={() => removeRule(idx)}
+                            style={{ border: "none", background: "var(--border)", color: "var(--text)", borderRadius: "50%", width: 20, height: 20, cursor: "pointer", fontSize: 12, lineHeight: 1, flexShrink: 0 }}>×</button>
+                          {t && t !== "testing" && (
+                            <span style={{ fontSize: 11, color: t.ok ? "#34D399" : "var(--secondary)", flexBasis: "100%" }}>
+                              {t.ok ? "✓ 전송 성공" : `✕ ${t.error ?? "실패"}`}
+                            </span>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            );
+          })()}
+
           {/* 페이로드 가이드 */}
           <div style={{
             background: "var(--surface-2)", border: "1px solid var(--border)",
@@ -270,6 +363,10 @@ export function Gta5(): React.ReactElement {
                 {
                   label: "연결 테스트 (ping)",
                   code: `POST ${settings.gtaUrl || "http://localhost:8088/tikke"}\n\n{ "type": "ping", "message": "Tikke GTA Bridge 연결 테스트" }`,
+                },
+                {
+                  label: "선물 웹훅 (선물 → 게임 효과)",
+                  code: `POST <룰에 설정한 웹훅 URL>\n\n{ "type": "gift", "effect": "효과이름", "nickname": "뷰어닉네임", "userId": "uniqueId",\n  "giftId": 5655, "giftName": "Rose", "repeatCount": 1, "diamonds": 1 }`,
                 },
               ].map((item) => (
                 <div key={item.label}>
@@ -302,6 +399,7 @@ export function Gta5(): React.ReactElement {
               {`// C# (SHVDN / RPH)\nHttpListener listener = new HttpListener();\nlistener.Prefixes.Add("http://localhost:8088/");\nlistener.Start();\n// context.Request.InputStream → JSON 파싱 → 게임 내 이벤트 실행`}
             </div>
             <div style={{ marginTop: 8 }}>타임아웃: 5초. 실패 시 재시도 없음. 모드 서버가 응답하지 않으면 Tikke는 무시하고 계속 진행합니다.</div>
+            <div style={{ marginTop: 8 }}>💡 웹훅 대신 이벤트를 직접 받고 싶으면 <b>연동 탭의 Event API</b>(ws://localhost:21213, 틱피니티 호환)로 모든 라이브 이벤트를 WebSocket으로 수신할 수 있습니다.</div>
           </div>
         </>
       )}

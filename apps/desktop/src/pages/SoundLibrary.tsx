@@ -35,6 +35,19 @@ function getSettings(): SettingsIpc | null {
   return (window as unknown as { tikke?: { settings?: SettingsIpc } }).tikke?.settings ?? null;
 }
 
+type GtaIpc = {
+  testWebhook: (rule: { url: string; label: string; giftId: number; giftName: string }) => Promise<{ ok: boolean; error?: string }>;
+};
+function getGta(): GtaIpc | null {
+  return (window as unknown as { tikke?: { gta?: GtaIpc } }).tikke?.gta ?? null;
+}
+
+// 선물별 웹훅 룰 — gtaGiftWebhooks 설정에 JSON 배열로 저장 (GTA5 브릿지 페이지와 공유)
+interface GiftWebhookRule { giftId: number; giftName: string; label: string; url: string }
+function parseWebhookRules(v: unknown): GiftWebhookRule[] {
+  try { const a = JSON.parse(String(v || "[]")); return Array.isArray(a) ? a : []; } catch { return []; }
+}
+
 // ── 선물 데이터 (아이콘+이름+다이아) ──────────────────────────────────────────────
 
 interface GiftEntry { id: number; name: string; diamondCount: number; imageUrl: string; }
@@ -203,6 +216,10 @@ export function SoundLibrary(): React.ReactElement {
   const [simultaneous, setSimultaneous] = useState(false);
   const [maxQueue, setMaxQueue] = useState(1000);
   const [emoteDedupeMs, setEmoteDedupeMs] = useState(0);
+  // 선물 → 웹훅 (gtaGiftWebhooks 설정 — GTA5 브릿지 페이지와 공유)
+  const [webhookRules, setWebhookRules] = useState<GiftWebhookRule[]>([]);
+  const [whTest, setWhTest] = useState<Record<number, { ok: boolean; error?: string } | "testing">>({});
+  const [gtaEnabled, setGtaEnabled] = useState(true);
 
   const loadData = useCallback(async () => {
     const sound = getSound();
@@ -224,13 +241,31 @@ export function SoundLibrary(): React.ReactElement {
     void (async () => {
       const s = getSettings();
       if (!s) return;
-      const [se, sim, mq, em] = await Promise.all([s.get("soundEnabled"), s.get("soundSimultaneous"), s.get("soundMaxQueue"), s.get("soundEmoteDedupeMs")]);
+      const [se, sim, mq, em, wh, ge] = await Promise.all([s.get("soundEnabled"), s.get("soundSimultaneous"), s.get("soundMaxQueue"), s.get("soundEmoteDedupeMs"), s.get("gtaGiftWebhooks"), s.get("gtaEnabled")]);
       setSoundEnabled(se !== false);
       if (sim !== undefined && sim !== null) setSimultaneous(sim === true);
       if (typeof mq === "number") setMaxQueue(mq);
       if (typeof em === "number") setEmoteDedupeMs(em);
+      setWebhookRules(parseWebhookRules(wh));
+      setGtaEnabled(ge !== false);
     })();
   }, [loadData]);
+
+  // ── 선물 → 웹훅 ──
+  function saveWebhookRules(next: GiftWebhookRule[]): void {
+    setWebhookRules(next);
+    void getSettings()?.set("gtaGiftWebhooks", JSON.stringify(next));
+  }
+  function patchWebhookRule(idx: number, patch: Partial<GiftWebhookRule>, commit: boolean): void {
+    const next = webhookRules.map((r, i) => i === idx ? { ...r, ...patch } : r);
+    if (commit) saveWebhookRules(next); else setWebhookRules(next);
+  }
+  async function testWebhookRule(idx: number): Promise<void> {
+    const r = webhookRules[idx];
+    setWhTest((p) => ({ ...p, [idx]: "testing" }));
+    const res = await getGta()?.testWebhook({ url: r.url, label: r.label, giftId: r.giftId, giftName: r.giftName });
+    setWhTest((p) => ({ ...p, [idx]: res ?? { ok: false, error: "API 미연결" } }));
+  }
 
   const giftById = useCallback((id: number | null | undefined) => id != null ? allGifts.find((g) => g.id === id) ?? null : null, [allGifts]);
   const fileOf = useCallback((rule: SoundRule) => files.find((f) => f.id === rule.soundId) ?? null, [files]);
@@ -533,6 +568,54 @@ export function SoundLibrary(): React.ReactElement {
           </div>
         )}
         </div>
+      </div>
+
+      {/* 선물 → 웹훅 (게임 효과) */}
+      <div style={{ flexShrink: 0, border: "1px solid var(--border)", borderRadius: 10, background: "var(--surface-2)", padding: "12px 14px", display: "flex", flexDirection: "column", gap: 8 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+          <span style={{ fontSize: 12, fontWeight: 700, color: "#FF6B35" }}>🌐 선물 → 웹훅 (게임 효과)</span>
+          <span style={{ fontSize: 11, color: "var(--text-dim)" }}>특정 선물 수신 시 웹훅으로 전송해 게임 내 효과 발동. GTA5 브릿지 페이지와 공유. URL에 {"{nickname} {username} {giftName} {repeatCount} {diamonds}"} 치환 지원 — 예: http://127.0.0.1:6721/spawn_attackers:{"{repeatCount}"}</span>
+          {!gtaEnabled && (
+            <span style={{ fontSize: 11, color: "#FBBF24" }}>⚠ GTA5 브릿지 탭에서 토글을 켜야 발동합니다.</span>
+          )}
+          <button onClick={() => saveWebhookRules([...webhookRules, { giftId: 0, giftName: "", label: "", url: "" }])}
+            style={{ marginLeft: "auto", padding: "6px 12px", fontSize: 12, fontWeight: 700, borderRadius: 6, cursor: "pointer", background: "rgba(255,107,53,0.1)", border: "1px solid rgba(255,107,53,0.3)", color: "#FF6B35" }}>
+            + 웹훅 추가
+          </button>
+        </div>
+
+        {webhookRules.map((r, idx) => {
+          const t = whTest[idx];
+          return (
+            <div key={`wh-${idx}`} style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+              <div style={{ width: 200, flexShrink: 0 }}>
+                <GiftSelect gifts={allGifts} value={r.giftId || null} onChange={(id) => {
+                  const g = id != null ? allGifts.find((x) => x.id === id) : null;
+                  patchWebhookRule(idx, { giftId: id ?? 0, giftName: g?.name ?? "" }, true);
+                }} />
+              </div>
+              <input value={r.label} placeholder="효과 이름 (payload effect)"
+                onChange={(e) => patchWebhookRule(idx, { label: e.target.value }, false)}
+                onBlur={(e) => patchWebhookRule(idx, { label: e.target.value }, true)}
+                style={{ width: 160, flexShrink: 0, background: "var(--surface)", border: "1px solid var(--border)", borderRadius: 5, padding: "6px 10px", color: "var(--text)", fontSize: 12, outline: "none", boxSizing: "border-box" }} />
+              <input value={r.url} placeholder="http://localhost:8088/effect"
+                onChange={(e) => patchWebhookRule(idx, { url: e.target.value }, false)}
+                onBlur={(e) => patchWebhookRule(idx, { url: e.target.value }, true)}
+                style={{ flex: 1, minWidth: 160, background: "var(--surface)", border: "1px solid var(--border)", borderRadius: 5, padding: "6px 10px", color: "var(--text)", fontSize: 12, outline: "none", boxSizing: "border-box" }} />
+              <button onClick={() => void testWebhookRule(idx)} disabled={!r.url || t === "testing"}
+                style={{ padding: "5px 10px", fontSize: 11, fontWeight: 700, borderRadius: 5, cursor: r.url ? "pointer" : "not-allowed", background: "rgba(255,107,53,0.08)", border: "1px solid rgba(255,107,53,0.25)", color: "#FF6B35", flexShrink: 0 }}>
+                {t === "testing" ? "..." : "▷ 테스트"}
+              </button>
+              <button onClick={() => { saveWebhookRules(webhookRules.filter((_, i) => i !== idx)); setWhTest((p) => { const n = { ...p }; delete n[idx]; return n; }); }}
+                style={{ width: 28, height: 26, display: "inline-flex", alignItems: "center", justifyContent: "center", background: "transparent", border: "1px solid var(--border)", borderRadius: 5, color: "var(--secondary)", cursor: "pointer", fontSize: 12, flexShrink: 0 }}>🗑</button>
+              {t && t !== "testing" && (
+                <span style={{ fontSize: 11, color: t.ok ? "#34D399" : "var(--secondary)", flexBasis: "100%" }}>
+                  {t.ok ? "✓ 전송 성공" : `✕ ${t.error ?? "실패"}`}
+                </span>
+              )}
+            </div>
+          );
+        })}
       </div>
 
       {/* 재생 중 */}

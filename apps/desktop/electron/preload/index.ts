@@ -527,9 +527,15 @@ contextBridge.exposeInMainWorld("tikke", {
     test: (): Promise<{ ok: boolean; response?: string; error?: string }> =>
       ipcRenderer.invoke("tikke:minecraft:test"),
   },
+  eventApi: {
+    getStatus: (): Promise<{ running: boolean; port: number; clientCount: number }> =>
+      ipcRenderer.invoke("tikke:eventApi:getStatus"),
+  },
   gta: {
     test: (): Promise<{ ok: boolean; error?: string }> =>
       ipcRenderer.invoke("tikke:gta:test"),
+    testWebhook: (rule: { url: string; label: string; giftId: number; giftName: string }): Promise<{ ok: boolean; error?: string }> =>
+      ipcRenderer.invoke("tikke:gta:testWebhook", rule),
   },
   cloud: {
     push: (): Promise<{ ok: boolean; error?: string }> =>

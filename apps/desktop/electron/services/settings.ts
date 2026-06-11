@@ -184,6 +184,7 @@ export interface AppSettings {
   gtaOnGift: boolean;
   gtaOnSubscribe: boolean;
   gtaGiftMinDiamonds: number;
+  gtaGiftWebhooks: string;
   menuBoardData: string;
   interactionCarouselData: string;
   // 오버레이 폰트
@@ -424,6 +425,7 @@ const DEFAULTS: AppSettings = {
   gtaOnGift: true,
   gtaOnSubscribe: true,
   gtaGiftMinDiamonds: 0,
+  gtaGiftWebhooks: "",
   menuBoardData: "",
   interactionCarouselData: "",
   fontAnimLatin: "",

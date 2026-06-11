@@ -12,7 +12,7 @@ import { listCards as crmListCards, getCard as crmGetCard, updateCard as crmUpda
 import { testRespond as cohostTestRespond, getLastResponse as cohostGetLast } from "../services/cohost-ai";
 import { interestScoreService } from "../services/interest-score";
 import { rconSendCommand } from "../services/minecraft";
-import { gtaPost } from "../services/gta-bridge";
+import { gtaPost, fillWebhookPlaceholders } from "../services/gta-bridge";
 import { pushSettingsToCloud, pullSettingsFromCloud } from "../services/cloud-sync";
 import { cloudOverlayService } from "../services/cloud-overlay";
 import { getSetting, setSetting, getAllSettings } from "../services/settings";
@@ -31,6 +31,7 @@ import { saveSession, clearSession } from "../services/session-store";
 import { tikLiveService } from "../services/tiklive";
 import { soundService } from "../services/sound-service";
 import { overlayServer, type OverlayMessage } from "../services/overlay-server";
+import { eventApiServer } from "../services/event-api-server";
 import { overlayRulesService, type OverlayRule } from "../services/overlay-rules-service";
 import { commandService, type Command } from "../services/command-service";
 import { recognizePCM } from "../services/stt-service";
@@ -1599,6 +1600,32 @@ export function registerIpcHandlers(
     if (!url) return { ok: false, error: "URL이 설정되지 않았습니다." };
     return gtaPost(url, { type: "ping", message: "Tikke GTA Bridge 연결 테스트" }, secret);
   });
+
+  // 선물별 웹훅 테스트 — 실제 선물 페이로드와 동일한 형식으로 전송해 게임 효과 직접 확인
+  ipcMain.handle("tikke:gta:testWebhook", async (_e: IpcMainInvokeEvent, raw: unknown) => {
+    const r = raw as { url?: string; label?: string; giftId?: number; giftName?: string } | null;
+    let url = typeof r?.url === "string" ? r.url.trim() : "";
+    if (!/^https?:\/\//.test(url)) return { ok: false, error: "유효한 http(s) URL이 아닙니다." };
+    url = fillWebhookPlaceholders(url, {
+      nickname: "테스터", username: "tester",
+      giftId: typeof r?.giftId === "number" ? r.giftId : 0,
+      giftName: typeof r?.giftName === "string" ? r.giftName : "",
+      repeatCount: 1, diamonds: 1,
+    });
+    return gtaPost(url, {
+      type:        "gift",
+      effect:      typeof r?.label === "string" ? r.label : "",
+      nickname:    "테스터",
+      userId:      "tester",
+      giftId:      typeof r?.giftId === "number" ? r.giftId : 0,
+      giftName:    typeof r?.giftName === "string" ? r.giftName : "",
+      repeatCount: 1,
+      diamonds:    1,
+    }, getSetting("gtaSecret"));
+  });
+
+  // ── Event API (틱피니티 호환) ─────────────────────────────────────────────
+  ipcMain.handle("tikke:eventApi:getStatus", () => eventApiServer.getStatus());
 
   // ── Telegram ──────────────────────────────────────────────────────────────
   ipcMain.handle("tikke:telegram:test", async (_e: IpcMainInvokeEvent, text: unknown) => {

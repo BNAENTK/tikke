@@ -13,6 +13,10 @@ type TikkeWindow = {
     minecraft?: {
       test: () => Promise<{ ok: boolean; response?: string; error?: string }>;
     };
+    eventApi?: {
+      getStatus: () => Promise<{ running: boolean; port: number; clientCount: number }>;
+    };
+    clipboard?: { write: (text: string) => Promise<void> };
   };
 };
 
@@ -165,6 +169,71 @@ function TestButton({
         </span>
       )}
     </div>
+  );
+}
+
+// ── Event API (틱피니티 호환) ──────────────────────────────────────────────────
+
+function EventApiSection(): React.ReactElement {
+  const [status, setStatus] = useState<{ running: boolean; port: number; clientCount: number } | null>(null);
+  const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    const tikke = (window as unknown as TikkeWindow).tikke;
+    const refresh = () => void tikke?.eventApi?.getStatus().then(setStatus).catch(() => {});
+    refresh();
+    const t = setInterval(refresh, 5000);
+    return () => clearInterval(t);
+  }, []);
+
+  const url = `ws://localhost:${status?.port ?? 21213}/`;
+
+  function copyUrl(): void {
+    void (window as unknown as TikkeWindow).tikke?.clipboard?.write(url).then(() => {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1500);
+    });
+  }
+
+  return (
+    <Card>
+      <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 12 }}>
+        <SectionHeader
+          title="🔌 Event API (틱피니티 호환)"
+          description="라이브 이벤트(채팅·선물·팔로우 등)를 WebSocket으로 실시간 전송합니다. 틱피니티 Event API용 외부 도구·게임·위젯이 그대로 동작합니다."
+        />
+        <span style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12, fontWeight: 700, flexShrink: 0, color: status?.running ? "#34D399" : "var(--secondary)" }}>
+          <span style={{ width: 8, height: 8, borderRadius: "50%", background: status?.running ? "#34D399" : "var(--secondary)" }} />
+          {status === null ? "확인 중..." : status.running ? "실행 중" : "비활성 (포트 사용 중)"}
+        </span>
+      </div>
+
+      <Row label="Endpoint" hint="외부 프로그램에서 이 주소로 WebSocket 연결">
+        <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+          <input className="input" readOnly value={url} style={{ width: 200, fontSize: 12 }} />
+          <button
+            onClick={copyUrl}
+            style={{ background: "none", border: "1px solid var(--border)", borderRadius: "var(--radius-sm)", color: copied ? "#34D399" : "var(--text-muted)", cursor: "pointer", padding: "4px 8px", fontSize: 11, fontFamily: "var(--font)" }}
+          >{copied ? "✓ 복사됨" : "복사"}</button>
+        </div>
+      </Row>
+      <Row label="연결된 클라이언트" hint="현재 이벤트를 수신 중인 외부 프로그램 수">
+        <span style={{ fontSize: 13, fontWeight: 700, color: "var(--text)" }}>{status?.clientCount ?? 0}</span>
+      </Row>
+
+      <div style={{ marginTop: 12 }}>
+        <div style={{ fontSize: 11, color: "var(--text-dim)", marginBottom: 4, fontWeight: 600 }}>메시지 형식 (틱피니티 Event API와 동일)</div>
+        <pre style={{
+          margin: 0, fontSize: 11, fontFamily: "monospace", lineHeight: 1.6,
+          background: "rgba(0,0,0,0.25)", border: "1px solid rgba(255,255,255,0.06)",
+          borderRadius: 6, padding: "10px 12px", color: "var(--text-muted)",
+          whiteSpace: "pre-wrap", wordBreak: "break-all",
+        }}>{`{ "event": "gift", "data": { ...TikTok 이벤트 원본 페이로드... } }`}</pre>
+        <div style={{ fontSize: 11, color: "var(--text-dim)", marginTop: 6 }}>
+          event: chat, gift, like, follow, share, subscribe, member, roomUser, streamEnd 등. 설정 없이 항상 켜져 있으며, 실제 틱피니티가 실행 중이면 포트 충돌로 자동 비활성화됩니다.
+        </div>
+      </div>
+    </Card>
   );
 }
 
@@ -445,6 +514,7 @@ export function Integrations(): React.ReactElement {
 
       <TelegramSection settings={settings} onSet={handleSet} />
       <MinecraftSection settings={settings} onSet={handleSet} />
+      <EventApiSection />
       <SpotifyPlaceholder />
     </div>
   );
