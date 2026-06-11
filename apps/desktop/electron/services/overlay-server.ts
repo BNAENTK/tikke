@@ -23,6 +23,7 @@ export type OverlayMessageType =
   | "share" | "subscribe" | "streamEnd"
   | "marquee" | "video" | "image" | "fireworks" | "clear"
   | "translation" | "menu_board_sync" | "menu_board_grayscale" | "timer_sync"
+  | "interaction_carousel_sync"
   | "slotmachine" | "coinjar_neon_color"
   | "top-donor-a" | "top-donor-b" | "top-donor-c" | "top-donor-d" | "top-donor-e" | "top-donor-f" | "top-donor-g"
   | "top-donor-h" | "top-donor-i" | "top-donor-j"

@@ -185,6 +185,7 @@ export interface AppSettings {
   gtaOnSubscribe: boolean;
   gtaGiftMinDiamonds: number;
   menuBoardData: string;
+  interactionCarouselData: string;
   // 오버레이 폰트
   fontAnimLatin: string;
   fontAnimKorean: string;
@@ -424,6 +425,7 @@ const DEFAULTS: AppSettings = {
   gtaOnSubscribe: true,
   gtaGiftMinDiamonds: 0,
   menuBoardData: "",
+  interactionCarouselData: "",
   fontAnimLatin: "",
   fontAnimKorean: "",
   fontEventLatin: "",

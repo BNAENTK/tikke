@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<!-- 상호작용 슬라이더 — 선택한 선물 이미지 + 커스텀 텍스트 카드가 가로로 흐르는 오버레이. 방향/속도/폰트 설정 가능. -->
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Tikke 상호작용 슬라이더</title>
+<style>
+  html,body{margin:0;padding:0;background:transparent;overflow:hidden;font-family:var(--overlay-font,'Malgun Gothic','Apple SD Gothic Neo',sans-serif)}
+  .carousel-container{width:100vw;overflow:hidden;position:relative}
+  .carousel{display:flex;align-items:stretch;gap:14px;width:max-content;white-space:nowrap;will-change:transform;padding:10px 6px}
+  .carousel.centered{width:100%;justify-content:center}
+  .card{
+    position:relative;flex-shrink:0;
+    width:var(--card-w,170px);height:var(--card-h,210px);
+    display:flex;flex-direction:column;align-items:center;justify-content:flex-start;
+    border-radius:18px;overflow:hidden;
+    background:linear-gradient(160deg,rgba(20,20,28,0.88),rgba(10,10,16,0.92));
+    border:1px solid rgba(0,242,234,0.35);
+    box-shadow:0 0 14px rgba(0,242,234,0.18),inset 0 0 22px rgba(0,242,234,0.05);
+  }
+  .card .img-wrap{flex:1;min-height:0;width:100%;display:flex;align-items:center;justify-content:center;padding:12px 12px 6px;box-sizing:border-box}
+  .card img{max-width:100%;max-height:100%;object-fit:contain;filter:drop-shadow(0 5px 10px rgba(0,0,0,0.45))}
+  .card .text{
+    flex-shrink:0;width:100%;box-sizing:border-box;padding:8px 8px 10px;
+    background:linear-gradient(90deg,rgba(0,242,234,0.16),rgba(255,0,80,0.16));
+    border-top:1px solid rgba(255,255,255,0.12);
+    font-size:var(--text-size,14px);font-weight:800;color:var(--text-color,#fff);text-align:center;line-height:1.25;
+    white-space:normal;word-break:break-all;
+    text-shadow:0 0 6px rgba(0,242,234,0.7),0 1px 2px rgba(0,0,0,0.8);
+  }
+</style>
+</head>
+<body>
+<script>/* tikke-reload-patch */(function(){var _W=window.WebSocket;window.WebSocket=function(u){var ws=new _W(u);ws.addEventListener('message',function(e){try{var d=JSON.parse(e.data);var evts=d.type==='events'?d.events:[d];for(var i=0;i<evts.length;i++)if(evts[i]&&evts[i].type==='reload'){location.reload();return;}}catch(x){}});return ws;};window.WebSocket.prototype=_W.prototype;window.WebSocket.CONNECTING=0;window.WebSocket.OPEN=1;window.WebSocket.CLOSING=2;window.WebSocket.CLOSED=3;window.addEventListener('message',function(e){try{var m=typeof e.data==='string'?JSON.parse(e.data):e.data;if(m&&m.type==='reload')location.reload();}catch(x){}});})();</script>
+
+<div class="carousel-container">
+  <div class="carousel" id="carousel"></div>
+</div>
+
+<script>
+'use strict';
+const P=new URLSearchParams(location.search);
+const room=P.get('room')||'';
+const WORKER='https://api.tikke.kr';
+const sc=parseFloat(P.get('scale')||'1'); if(sc!==1) document.documentElement.style.zoom=String(sc);
+
+const CARD_W = Math.max(80, parseInt(P.get('size')||'170', 10));
+const CARD_H = Math.round(CARD_W * 1.24);
+document.documentElement.style.setProperty('--card-w', CARD_W + 'px');
+document.documentElement.style.setProperty('--card-h', CARD_H + 'px');
+
+const carousel = document.getElementById('carousel');
+// 동기화 데이터: { items:[{imageUrl,name,text}], direction:'left'|'right'|'pingpong', speed, fontLatin, fontKorean, fontSize, textColor }
+let data = { items: [], direction: 'left', speed: 60, fontLatin: '', fontKorean: '', fontSize: 14, textColor: '#ffffff' };
+// demo=1 (앱 미리보기 전용) — 카드가 화면보다 적어도 반복 복제해 스크롤 움직임을 항상 보여줌
+const DEMO = P.get('demo') === '1';
+let animFrame = null;
+
+function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+
+// Google Fonts 동적 로드 (menu-board 패턴) — fontLatin/fontKorean 폰트명으로 link 주입
+function applyFont(){
+  const fl = String(data.fontLatin || '');
+  const fk = String(data.fontKorean || '');
+  if (fl || fk) {
+    const ff = [fl && ('"'+fl+'"'), '"'+(fk || 'Noto Sans KR')+'"', 'sans-serif'].filter(Boolean).join(', ');
+    document.documentElement.style.setProperty('--overlay-font', ff);
+    const fams = [fl, fk || 'Noto Sans KR'].filter(Boolean);
+    const id = 'gf-ic-' + fams.join('-').replace(/\s/g,'').slice(0,40);
+    if (!document.getElementById(id)) {
+      const l = document.createElement('link');
+      l.id = id; l.rel = 'stylesheet';
+      l.href = 'https://fonts.googleapis.com/css2?family=' + fams.map(f=>f.replace(/ /g,'+')).join('&family=') + '&display=swap';
+      document.head.appendChild(l);
+    }
+  } else {
+    document.documentElement.style.removeProperty('--overlay-font');
+  }
+  const fs = Number(data.fontSize) || 14;
+  document.documentElement.style.setProperty('--text-size', fs + 'px');
+  document.documentElement.style.setProperty('--text-color', String(data.textColor || '#ffffff'));
+}
+
+function render(){
+  if (animFrame) { cancelAnimationFrame(animFrame); animFrame = null; }
+  carousel.innerHTML = '';
+  carousel.classList.remove('centered');
+  carousel.style.transform = 'translateX(0)';
+  applyFont();
+
+  const valid = (data.items || []).filter(it => it && it.imageUrl);
+  if (!valid.length) return;
+
+  for (const it of valid) {
+    const card = document.createElement('div');
+    card.className = 'card';
+    card.innerHTML =
+      '<div class="img-wrap"><img src="' + escapeHtml(it.imageUrl) + '" alt="" onerror="this.style.display=\'none\'"></div>' +
+      '<div class="text">' + escapeHtml(it.text || it.name || '') + '</div>';
+    carousel.appendChild(card);
+  }
+
+  // demo 모드: 화면을 넘길 때까지 원본 카드 반복 복제 → 스크롤이 항상 보임
+  if (DEMO) {
+    const originals = Array.from(carousel.children);
+    let guard = 0;
+    while (carousel.scrollWidth <= window.innerWidth && guard < 20) {
+      for (const card of originals) carousel.appendChild(card.cloneNode(true));
+      guard++;
+    }
+  }
+
+  // 화면보다 넓으면 카드 복제 + 스크롤, 아니면 가운데 정렬 고정
+  if (carousel.scrollWidth > window.innerWidth) {
+    for (const card of Array.from(carousel.children)) carousel.appendChild(card.cloneNode(true));
+    startScrolling();
+  } else {
+    carousel.classList.add('centered');
+  }
+}
+
+// 스크롤 — left/right는 절반 지점 고정 리셋으로 무한 루프, pingpong은 왕복. dt 캡으로 탭 비활성 점프 방지.
+function startScrolling(){
+  const speed = Math.max(10, Number(data.speed) || 60);
+  const dirMode = data.direction === 'right' ? 'right' : data.direction === 'pingpong' ? 'pingpong' : 'left';
+  const half = carousel.scrollWidth / 2;
+  let pos = dirMode === 'right' ? half : 0;
+  let dir = dirMode === 'right' ? -1 : 1;
+  let last = 0;
+  function step(ts){
+    const dt = last ? Math.min((ts - last) / 1000, 0.1) : 0;
+    last = ts;
+    pos += dir * speed * dt;
+    if (dirMode === 'pingpong') {
+      if (pos >= half) { pos = half; dir = -1; }
+      else if (pos <= 0) { pos = 0; dir = 1; }
+    } else if (dirMode === 'left') {
+      if (pos >= half) pos -= half;
+    } else { // right
+      if (pos <= 0) pos += half;
+    }
+    carousel.style.transform = 'translateX(-' + pos + 'px)';
+    animFrame = requestAnimationFrame(step);
+  }
+  animFrame = requestAnimationFrame(step);
+}
+
+let resizeTimer = null;
+window.addEventListener('resize', () => {
+  if (resizeTimer) clearTimeout(resizeTimer);
+  resizeTimer = setTimeout(render, 300);
+});
+
+function handleEvent(ev){
+  if (ev.type === 'interaction_carousel_sync' && ev.payload && typeof ev.payload === 'object') {
+    data = Object.assign({ items: [], direction: 'left', speed: 60, fontLatin: '', fontKorean: '', fontSize: 14, textColor: '#ffffff' }, ev.payload);
+    if (!Array.isArray(data.items)) data.items = [];
+    render();
+  }
+}
+
+const isLocal=location.hostname==='localhost'||location.hostname==='127.0.0.1';
+function connect(){let ws;try{ws=isLocal?new WebSocket(`ws://${location.hostname}:18182`):new WebSocket(`${WORKER.replace(/^http/,'ws')}/overlay/rooms/${room}/ws`);}catch{setTimeout(connect,3000);return;}ws.onmessage=e=>{try{const d=JSON.parse(e.data);(d.type==='events'?d.events:[d]).forEach(handleEvent);}catch{}};ws.onclose=()=>setTimeout(connect,3000);ws.onerror=()=>ws.close();}
+// 로컬 localhost iframe(tikke 미리보기)만 WS 스킵 — 클라우드(TTLS 등)는 항상 연결
+if(!isLocal || window.self===window.top) connect();
+window.addEventListener('message',e=>{try{const m=typeof e.data==='string'?JSON.parse(e.data):e.data;if(m?.type)handleEvent(m);}catch{}});
+
+if(P.get('test')==='1'){
+  handleEvent({ type:'interaction_carousel_sync', payload:{ direction:'left', speed:60, fontSize:14, items:[
+    { name:'장미', imageUrl:'https://p16-webcast.tiktokcdn.com/img/maliva/webcast-va/eba3a9bb85c33e017f3648eaf88d7189~tplv-obj.webp', text:'장미 = 감사 인사 💕' },
+  ]}});
+}
+</script>
+</body>
+</html>

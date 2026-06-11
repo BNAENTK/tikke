@@ -81,6 +81,7 @@ const CATEGORY_MAP: Record<string, OverlayCategory> = {
   "cam-frame": "reaction",
   "video": "media",
   "anchor-badge": "info",
+  "interaction-carousel": "gift",
 };
 function getCategory(card: OverlayCard): OverlayCategory | null {
   return card.category ?? CATEGORY_MAP[card.id] ?? null;
@@ -168,6 +169,7 @@ const RECOMMENDED_SIZE: Record<string, string> = {
   "gift-raffle":         "400 × 540",
   "gift-fx":             "1920 × 1080",
   "anchor-badge":        "400 × 160",
+  "interaction-carousel": "1920 × 280",
 };
 
 const OVERLAYS: OverlayCard[] = [
@@ -190,6 +192,19 @@ const OVERLAYS: OverlayCard[] = [
       { label: "+다이아 2000", color: "#FF0050", send: { type: "live-pet", action: "addDiamond", value: 2000 } },
       { label: "◀ 이전 단계", color: "#6B7280", send: { type: "live-pet", action: "devolve" } },
       { label: "다음 단계로 ▶", color: "#00F2EA", send: { type: "live-pet", action: "evolve" } },
+    ],
+  },
+  {
+    id: "interaction-carousel",
+    name: "🎠 상호작용 슬라이더",
+    description: "선택한 선물 이미지 + 직접 쓴 텍스트 카드가 가로로 흐르는 안내 슬라이더. \"이 선물 쏘면 이렇게 해줄게\" 메뉴판.\n설정에서 선물 선택, 카드 텍스트, 스크롤 방향(왼쪽/오른쪽/왕복), 속도, 폰트 변경 가능.",
+    path: "/overlay/interaction-carousel",
+    testQuery: "?scale=0.45&test=1&demo=1",
+    tags: ["선물", "정보"],
+    testActions: [
+      { label: "샘플 카드 표시", color: "#00F2EA", send: { type: "interaction_carousel_sync", payload: { direction: "left", speed: 60, fontSize: 14, items: [
+        { giftId: 5655, name: "장미", imageUrl: "https://p16-webcast.tiktokcdn.com/img/maliva/webcast-va/eba3a9bb85c33e017f3648eaf88d7189~tplv-obj.webp", text: "장미 = 감사 인사 💕" },
+      ] } } },
     ],
   },
   {
@@ -493,6 +508,32 @@ function parseFanGifts(v: unknown): GiftRef[] {
   try { const a = JSON.parse(String(v ?? "[]")); return Array.isArray(a) ? a : []; } catch { return []; }
 }
 
+// 상호작용 슬라이더 데이터 — interactionCarouselData 설정 키에 JSON으로 저장 (= sync payload 그대로)
+interface CarouselItem { giftId: number; name: string; imageUrl: string; text: string }
+interface CarouselData {
+  items: CarouselItem[];
+  direction: "left" | "right" | "pingpong";
+  speed: number;
+  fontLatin: string;
+  fontKorean: string;
+  fontSize: number;
+  textColor: string;
+}
+// 기본 카드 = 장미 1개 (설정 저장 전 초기 상태)
+const DEFAULT_CAROUSEL_DATA: CarouselData = {
+  items: [{ giftId: 5655, name: "장미", imageUrl: "https://p16-webcast.tiktokcdn.com/img/maliva/webcast-va/eba3a9bb85c33e017f3648eaf88d7189~tplv-obj.webp", text: "장미" }],
+  direction: "left", speed: 60, fontLatin: "", fontKorean: "", fontSize: 14, textColor: "#ffffff",
+};
+function parseCarouselData(v: unknown): CarouselData {
+  try {
+    const o = JSON.parse(String(v ?? ""));
+    if (!o || typeof o !== "object") return { ...DEFAULT_CAROUSEL_DATA };
+    // 구버전(사운드 룰 자동 연동) 데이터는 direction 필드가 없음 — 버리고 기본값(장미 1개)으로
+    if (!o.direction) return { ...DEFAULT_CAROUSEL_DATA };
+    return { ...DEFAULT_CAROUSEL_DATA, ...o, items: Array.isArray(o.items) ? o.items : [] };
+  } catch { return { ...DEFAULT_CAROUSEL_DATA }; }
+}
+
 
 export function EventOverlay({ category }: { category?: OverlayCategory } = {}): React.ReactElement {
   const [cloudUrls, setCloudUrls] = useState<Record<string, string>>({});
@@ -618,6 +659,7 @@ export function EventOverlay({ category }: { category?: OverlayCategory } = {}):
     "light-stick-wide":    "응원봉 라이트",
     "gift-raffle":         "선물 추첨",
     "fan-alert":           "판추 배너",
+    "interaction-carousel": "상호작용 슬라이더",
   };
 
   function getBaseCloudUrl(card: OverlayCard): string {
@@ -1646,6 +1688,125 @@ export function EventOverlay({ category }: { category?: OverlayCategory } = {}):
                 </div>
               </div>
               <div style={{ fontSize: 11, color: "var(--text-dim)" }}>다이아 × 반복 ≥ 임계값 시 풀스크린 폭발 연출.</div>
+            </div>
+          );
+        })()}
+
+        {/* 상호작용 슬라이더 편집 */}
+        {card.id === "interaction-carousel" && (() => {
+          const data = parseCarouselData(config.interactionCarouselData);
+          const inputStyle: React.CSSProperties = { background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: 5, padding: "5px 8px", color: "var(--text)", fontSize: 12, width: "100%", boxSizing: "border-box" };
+
+          // commit=true → 설정 저장 + 오버레이(WS/클라우드) 전송 + 미리보기 iframe 즉시 반영
+          const update = (next: CarouselData, commit: boolean) => {
+            const json = JSON.stringify(next);
+            if (commit) {
+              void saveSetting("interactionCarouselData", json);
+              const msg = { type: "interaction_carousel_sync", payload: next };
+              void (window as unknown as TikkeWindow).tikke?.overlay?.send(msg);
+              iframeRefs.current[card.id]?.contentWindow?.postMessage(msg, "*");
+            } else {
+              setConfig((p) => ({ ...p, interactionCarouselData: json }));
+            }
+          };
+
+          const giftImage = (id: number) =>
+            runtimeImages.get(id) ?? bigSpenderGifts.find((g) => g.id === id)?.imageUrl ?? "";
+
+          const addGift = (g?: GiftRef) => {
+            if (!g) return;
+            const item: CarouselItem = { giftId: g.giftId, name: g.giftName, imageUrl: giftImage(g.giftId), text: g.giftName };
+            update({ ...data, items: [...data.items, item] }, true);
+          };
+          const removeItem = (idx: number) => {
+            update({ ...data, items: data.items.filter((_, i) => i !== idx) }, true);
+          };
+          const setItemText = (idx: number, text: string, commit: boolean) => {
+            update({ ...data, items: data.items.map((it, i) => i === idx ? { ...it, text } : it) }, commit);
+          };
+
+          const DIRECTIONS = [
+            { value: "left" as const,     label: "◀ 왼쪽으로" },
+            { value: "right" as const,    label: "▶ 오른쪽으로" },
+            { value: "pingpong" as const, label: "↔ 왕복" },
+          ];
+
+          return (
+            <div style={{ display: "flex", flexDirection: "column", gap: 8, borderTop: "1px solid var(--border)", paddingTop: 12 }}>
+              {/* 카드 목록 */}
+              <div style={{ fontWeight: 700, fontSize: 12, color: "var(--text)" }}>🎁 카드 목록</div>
+              <div style={{ fontSize: 11, color: "var(--text-dim)" }}>선물을 골라 추가하고, 카드에 표시할 텍스트를 직접 수정. 카드가 화면보다 많으면 자동 스크롤.</div>
+              <GiftPicker label="추가" value={null} onChange={addGift} placeholder="선물 선택하여 카드 추가..." />
+              {data.items.length > 0 && (
+                <div style={{ display: "flex", flexDirection: "column", gap: 5 }}>
+                  {data.items.map((it, idx) => (
+                    <div key={`${it.giftId}-${idx}`} style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                      {it.imageUrl
+                        ? <img src={it.imageUrl} alt="" style={{ width: 26, height: 26, objectFit: "contain", flexShrink: 0 }} onError={(e) => { (e.currentTarget as HTMLImageElement).style.visibility = "hidden"; }} />
+                        : <span style={{ width: 26, flexShrink: 0, textAlign: "center" }}>🎁</span>}
+                      <span style={{ fontSize: 11, color: "var(--text-muted)", width: 80, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", flexShrink: 0 }}>{it.name}</span>
+                      <input
+                        value={it.text}
+                        placeholder="카드 텍스트"
+                        onChange={(e) => setItemText(idx, e.target.value, false)}
+                        onBlur={(e) => setItemText(idx, e.target.value, true)}
+                        style={{ ...inputStyle, flex: 1 }}
+                      />
+                      <button type="button" onClick={() => removeItem(idx)}
+                        style={{ border: "none", background: "var(--border)", color: "var(--text)", borderRadius: "50%", width: 20, height: 20, cursor: "pointer", fontSize: 12, lineHeight: 1, flexShrink: 0 }}>×</button>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {/* 스크롤 방향 + 속도 */}
+              <div style={{ fontWeight: 700, fontSize: 12, color: "var(--text)", borderTop: "1px solid var(--border)", paddingTop: 8, marginTop: 2 }}>🔄 스크롤</div>
+              <div style={{ display: "flex", gap: 6 }}>
+                {DIRECTIONS.map((d) => (
+                  <button key={d.value} type="button" onClick={() => update({ ...data, direction: d.value }, true)}
+                    style={{
+                      flex: 1, padding: "6px 4px", fontSize: 11, borderRadius: 6, cursor: "pointer",
+                      border: `1px solid ${data.direction === d.value ? "var(--primary)" : "var(--border)"}`,
+                      background: data.direction === d.value ? "var(--primary-dim, rgba(0,242,234,0.12))" : "var(--surface-2)",
+                      color: data.direction === d.value ? "var(--primary)" : "var(--text-muted)", fontWeight: 700,
+                    }}>{d.label}</button>
+                ))}
+              </div>
+              <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
+                <label style={{ fontSize: 11, color: "var(--text-dim)" }}>속도 (높을수록 빠름): {data.speed}px/s</label>
+                <input type="range" min={10} max={200} step={5} value={data.speed}
+                  onChange={(e) => update({ ...data, speed: Number(e.target.value) }, false)}
+                  onMouseUp={(e) => update({ ...parseCarouselData(config.interactionCarouselData), speed: Number((e.target as HTMLInputElement).value) }, true)}
+                  onTouchEnd={(e) => update({ ...parseCarouselData(config.interactionCarouselData), speed: Number((e.target as HTMLInputElement).value) }, true)} />
+              </div>
+
+              {/* 폰트 */}
+              <div style={{ fontWeight: 700, fontSize: 12, color: "var(--text)", borderTop: "1px solid var(--border)", paddingTop: 8, marginTop: 2 }}>🔤 폰트</div>
+              <div style={{ display: "flex", gap: 8 }}>
+                <div style={{ flex: 1, display: "flex", flexDirection: "column", gap: 3 }}>
+                  <span style={{ fontSize: 10, color: "var(--text-dim)" }}>영어 폰트</span>
+                  <FontSelect value={data.fontLatin} entries={LATIN_FONTS}
+                    onChange={(v) => update({ ...data, fontLatin: v }, true)} />
+                </div>
+                <div style={{ flex: 1, display: "flex", flexDirection: "column", gap: 3 }}>
+                  <span style={{ fontSize: 10, color: "var(--text-dim)" }}>한국어 폰트</span>
+                  <FontSelect value={data.fontKorean} entries={KOREAN_FONTS}
+                    onChange={(v) => update({ ...data, fontKorean: v }, true)} />
+                </div>
+                <div style={{ width: 80, display: "flex", flexDirection: "column", gap: 3 }}>
+                  <span style={{ fontSize: 10, color: "var(--text-dim)" }}>크기(px)</span>
+                  <NumberInput min={8} max={48} step={1} value={data.fontSize}
+                    onChangeNum={(n) => update({ ...data, fontSize: n }, false)}
+                    onBlurNum={(n) => update({ ...parseCarouselData(config.interactionCarouselData), fontSize: n }, true)}
+                    style={inputStyle} />
+                </div>
+                <div style={{ width: 60, display: "flex", flexDirection: "column", gap: 3 }}>
+                  <span style={{ fontSize: 10, color: "var(--text-dim)" }}>색상</span>
+                  <input type="color" value={data.textColor}
+                    onChange={(e) => update({ ...data, textColor: e.target.value }, true)}
+                    style={{ width: "100%", height: 29, padding: 0, border: "1px solid var(--border)", borderRadius: 5, background: "var(--surface-2)", cursor: "pointer" }} />
+                </div>
+              </div>
             </div>
           );
         })()}

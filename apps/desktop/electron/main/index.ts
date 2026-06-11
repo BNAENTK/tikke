@@ -525,6 +525,15 @@ app.whenReady().then(async () => {
         if (active) send({ type: "menu_board_sync" as const, payload: active });
       }
     } catch {}
+    // 상호작용 슬라이더 저장 데이터 재전송 (앱 재시작 후 렌더러 sync 전에도 복원)
+    try {
+      const rawCarousel = getSetting("interactionCarouselData");
+      if (typeof rawCarousel === "string" && rawCarousel) {
+        const parsed = JSON.parse(rawCarousel) as { direction?: string };
+        // 구버전(사운드 룰 자동 연동) 데이터는 direction 없음 — 전송 안 함
+        if (parsed?.direction) send({ type: "interaction_carousel_sync" as const, payload: parsed });
+      }
+    } catch {}
     // top-donor 현재 데이터 재전송 (TikTok LIVE Studio 새로고침 시 즉시 복원)
     try {
       const top = topDonorService.getCurrentTop();
