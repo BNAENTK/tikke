@@ -17,6 +17,7 @@ import { pushSettingsToCloud, pullSettingsFromCloud } from "../services/cloud-sy
 import { cloudOverlayService } from "../services/cloud-overlay";
 import { getSetting, setSetting, getAllSettings } from "../services/settings";
 import { connectLive } from "../services/live-connect";
+import { pingWorker } from "../services/ping";
 import { setMonitorPaused } from "../services/live-monitor";
 import { getDb } from "../services/db";
 import {
@@ -425,10 +426,7 @@ export function registerIpcHandlers(
     // 수동 연결 → 감시 재개 (이전 수동 해제로 일시정지됐을 수 있음)
     setMonitorPaused(false);
     const r = await connectLive(username);
-    // 연결 성공 시 접속 알림 갱신 — 이제 연결된 틱톡 아이디가 헤더에 실림.
-    // tiktokId를 await 전에 캡처해 넘김. pingWorker 내부 await 사이 연결이 흔들려 getUsername()이 null이 되면
-    // 헤더가 비어 서버에서 로그인 알림으로 오분류·dedup되는 race를 차단.
-    if ("ok" in r) { const tid = tikLiveService.getUsername(); void pingWorker(undefined, tid); }
+    // 접속 알림은 connectLive 내부에서 전송 — 수동/자동 연결 경로 공통.
     return r;
   });
 
@@ -2855,29 +2853,6 @@ async function synthesizeSupertone(r: SynthesizeRequest): Promise<{ audioBase64?
   } catch (e) {
     return { error: `TTS 요청 실패: ${(e as Error).message}` };
   }
-}
-
-// 접속 알림(worker /ping) — 로그인 토큰 + 연결된 틱톡 아이디를 헤더로 전송.
-// tiktokIdOverride: 호출자가 await 전에 캡처한 확정 tiktokId(틱톡 연결 직후 경로). 내부 getUsername() race 회피.
-async function pingWorker(token?: string | null, tiktokIdOverride?: string | null): Promise<void> {
-  try {
-    let accessToken = typeof token === "string" && token ? token : null;
-    if (!accessToken && isSupabaseConfigured()) {
-      const { data } = await getSupabaseClient().auth.getSession();
-      accessToken = data.session?.access_token ?? null;
-    }
-    const headers: Record<string, string> = {};
-    if (accessToken) headers["Authorization"] = `Bearer ${accessToken}`;
-    const tiktokId = (typeof tiktokIdOverride === "string" ? tiktokIdOverride : null) ?? tikLiveService.getUsername();
-    if (tiktokId) headers["X-Tikke-Tiktok-Id"] = tiktokId;
-    // 네트워크 흔들림으로 알림이 조용히 누락되던 것 방지 — 실패 시 1회 재시도.
-    try {
-      const res = await browserFetch(`https://api.tikke.kr/ping`, { headers });
-      if (res.ok) return;
-    } catch { /* fall through to retry */ }
-    await new Promise((r) => setTimeout(r, 3000));
-    await browserFetch(`https://api.tikke.kr/ping`, { headers });
-  } catch { /* 알림 실패 무시 */ }
 }
 
 // ── Supertone Login Window ────────────────────────────────────────────────────

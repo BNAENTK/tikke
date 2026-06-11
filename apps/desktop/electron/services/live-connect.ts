@@ -3,6 +3,7 @@ import { net } from "electron";
 import { tikLiveService } from "./tiklive";
 import { getSetting, setSetting } from "./settings";
 import { setBroadcasterId as crmSetBroadcasterId } from "./crm-collector";
+import { pingWorker } from "./ping";
 
 const IDC_LIST = ["alisg", "useast1a", "useast2a"];
 
@@ -44,6 +45,12 @@ export async function connectLive(username: string): Promise<{ ok: true } | { er
     if (!connected) throw lastErr;
 
     crmSetBroadcasterId(clean);
+
+    // 접속 알림(Discord) — 수동(IPC)·자동(live-monitor) 연결 모두 여기서 전송.
+    // 자동 연결 경로가 ping을 안 거쳐 틱톡 연결 알림이 누락되던 문제 방지.
+    // tiktokId를 연결 직후 캡처해 넘김(getUsername() race 회피). 중복은 워커가 30분 dedup.
+    const connectedId = tikLiveService.getUsername();
+    void pingWorker(undefined, connectedId);
 
     // Worker KV에 활성 room 저장 — Cron이 읽어서 전수 수집
     const roomInfo = tikLiveService.getLastRoomInfo();
