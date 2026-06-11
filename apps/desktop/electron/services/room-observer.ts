@@ -32,8 +32,11 @@ export interface RoomSnapshot {
 }
 
 const POLL_INTERVAL_MS = 5 * 60 * 1000; // 5분
+const PK_ROOM_TTL_MS = 24 * 60 * 60 * 1000; // PK 자동 등록 룸 만료 — 무한 누적 → 폴링 폭주/봇차단 방지
 const snapshots = new Map<string, RoomSnapshot>();
 let pollTimer: ReturnType<typeof setInterval> | null = null;
+// 에러 로그 dedupe — 같은 계정 반복 실패는 1회만 출력, 성공하면 리셋
+const loggedErrors = new Set<string>();
 
 function loadList(): WatchedRoom[] {
   try {
@@ -98,6 +101,7 @@ export async function fetchRoomSnapshot(uniqueId: string): Promise<RoomSnapshot 
     // 라이브 여부는 fetchIsLive()만으로 판정. HTML→api-live→Euler 다중 소스 폴백(=TikFinity 방식, live-monitor 검증된 경로).
     // 통계 파싱 실패가 isLive를 절대 뒤집지 못하게 분리 — 기존 "&& viewerCount>0" 오프라인 오판 버그 방지.
     const live = await conn.fetchIsLive();
+    loggedErrors.delete(`fetch:${uniqueId}`); // 성공 — 다음 실패는 다시 로그
     if (!live) {
       snapshots.set(uniqueId, offline);
       return offline;
@@ -121,8 +125,12 @@ export async function fetchRoomSnapshot(uniqueId: string): Promise<RoomSnapshot 
       if (typeof user.nickname === "string") nickname = user.nickname;
       if (typeof user.avatarThumb === "string") avatarUrl = user.avatarThumb;
       else if (typeof user.avatarLarger === "string") avatarUrl = user.avatarLarger;
+      loggedErrors.delete(`info:${uniqueId}`);
     } catch (e) {
-      console.warn("[room-observer] roomInfo 보강 실패 (LIVE 유지):", uniqueId, String(e).slice(0, 80));
+      if (!loggedErrors.has(`info:${uniqueId}`)) {
+        loggedErrors.add(`info:${uniqueId}`);
+        console.warn("[room-observer] roomInfo 보강 실패 (LIVE 유지):", uniqueId, String(e).slice(0, 80));
+      }
     }
 
     const snap: RoomSnapshot = {
@@ -139,14 +147,36 @@ export async function fetchRoomSnapshot(uniqueId: string): Promise<RoomSnapshot 
     return snap;
   } catch (err) {
     // 진짜 에러/네트워크 실패 — 기존 스냅샷 있으면 깜빡임 방지로 유지, 없으면 오프라인 표시.
-    console.warn("[room-observer] fetch error:", uniqueId, String(err).slice(0, 120));
+    if (!loggedErrors.has(`fetch:${uniqueId}`)) {
+      loggedErrors.add(`fetch:${uniqueId}`);
+      console.warn("[room-observer] fetch error:", uniqueId, String(err).slice(0, 120));
+    }
     if (!snapshots.has(uniqueId)) snapshots.set(uniqueId, offline);
     return snapshots.get(uniqueId) ?? null;
   }
 }
 
-async function tickAll(): Promise<void> {
+// PK 자동 등록 룸 만료 정리 — 24시간 지난 것 제거 (수동 등록은 유지)
+function prunePkRooms(): WatchedRoom[] {
   const list = loadList();
+  const now = Date.now();
+  const kept = list.filter((r) => r.source !== "pk" || now - r.addedAt < PK_ROOM_TTL_MS);
+  if (kept.length !== list.length) {
+    for (const r of list) {
+      if (!kept.includes(r)) {
+        snapshots.delete(r.uniqueId);
+        loggedErrors.delete(`fetch:${r.uniqueId}`);
+        loggedErrors.delete(`info:${r.uniqueId}`);
+      }
+    }
+    saveList(kept);
+    console.log(`[room-observer] PK 룸 ${list.length - kept.length}개 만료 정리 (24시간 경과)`);
+  }
+  return kept;
+}
+
+async function tickAll(): Promise<void> {
+  const list = prunePkRooms();
   for (const r of list) {
     await fetchRoomSnapshot(r.uniqueId);
     await new Promise((r) => setTimeout(r, 500)); // rate limit 간격
