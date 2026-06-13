@@ -9,6 +9,8 @@ import { handleDownload } from "./routes/download";
 import { handleLeagueCutoffs } from "./routes/cutoffs";
 import { handleCutoffCoverage } from "./routes/coverage";
 import { handleTTS } from "./routes/tts";
+import { handleClovaTTS, handleTypecastTTS, handleTypecastVoices } from "./routes/tts-premium";
+import { handleGiphySearch } from "./routes/giphy";
 import { handleAnnouncement } from "./routes/announcement";
 import { handleSounds } from "./routes/sounds";
 import { handleVip } from "./routes/vip";
@@ -281,6 +283,10 @@ export default {
 
       if (path === "/events/ingest") return handleEventsIngest(request, env);
       if (path === "/api/tts") return handleTTS(request, env);
+      if (path === "/api/tts/clova") return handleClovaTTS(request, env);
+      if (path === "/api/tts/typecast") return handleTypecastTTS(request, env);
+      if (path === "/api/tts/typecast/voices") return handleTypecastVoices(request, env);
+      if (path === "/api/giphy/search") return handleGiphySearch(request, env);
       if (path === "/announcement") return handleAnnouncement(request, env);
       if (path === "/sounds/index" || path === "/sounds/search" || path === "/sounds/play") {
         return handleSounds(request, ctx);

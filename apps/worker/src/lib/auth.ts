@@ -18,6 +18,10 @@ export interface Env {
   TIKKE_LOGS?: R2Bucket;
   DISCORD_WEBHOOK?: string;
   DISCORD_WEBHOOK_SECURITY?: string;
+  CLOVA_CLIENT_ID?: string;     // wrangler secret put CLOVA_CLIENT_ID
+  CLOVA_CLIENT_SECRET?: string; // wrangler secret put CLOVA_CLIENT_SECRET
+  TYPECAST_API_KEY?: string;    // wrangler secret put TYPECAST_API_KEY
+  GIPHY_API_KEY?: string;       // wrangler secret put GIPHY_API_KEY
 }
 
 // Verify Supabase JWT by calling the Supabase Auth API.

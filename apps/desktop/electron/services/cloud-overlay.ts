@@ -109,6 +109,7 @@ class CloudOverlayService {
       "선물 추첨":         `${base}/gift-raffle?room=${key}`,
       "판추 배너":         `${base}/fan-alert?room=${key}`,
       "상호작용 슬라이더": `${base}/interaction-carousel?room=${key}`,
+      "GIF":               `${base}/giphy?room=${key}`,
     };
   }
 

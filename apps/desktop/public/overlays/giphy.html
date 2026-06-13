@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<!-- Giphy GIF 오버레이 — 검색해서 고른 GIF를 화면에 고정 표시(지울 때까지) -->
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<title>Tikke Giphy Overlay</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+html, body {
+  width: 100%; height: 100%;
+  background: transparent !important;
+  overflow: hidden;
+}
+#giphy-wrap {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+#giphy-wrap.hidden { display: none; }
+img {
+  max-width: 80%;
+  max-height: 80%;
+  border-radius: 12px;
+  box-shadow: 0 0 40px rgba(0,0,0,0.6);
+  animation: popIn 0.3s ease;
+}
+.fade-out { animation: fadeOut 0.4s ease forwards !important; }
+@keyframes popIn { from { opacity: 0; transform: scale(0.8); } to { opacity: 1; transform: scale(1); } }
+@keyframes fadeOut { to { opacity: 0; transform: scale(0.8); } }
+</style>
+</head>
+<body>
+<script>/* tikke-reload-patch */(function(){var _W=window.WebSocket;window.WebSocket=function(u){var ws=new _W(u);ws.addEventListener('message',function(e){try{var d=JSON.parse(e.data);var evts=d.type==='events'?d.events:[d];for(var i=0;i<evts.length;i++)if(evts[i]&&evts[i].type==='reload'){location.reload();return;}}catch(x){}});return ws;};window.WebSocket.prototype=_W.prototype;window.WebSocket.CONNECTING=0;window.WebSocket.OPEN=1;window.WebSocket.CLOSING=2;window.WebSocket.CLOSED=3;window.addEventListener('message',function(e){try{var m=typeof e.data==='string'?JSON.parse(e.data):e.data;if(m&&m.type==='reload')location.reload();}catch(x){}});})();</script>
+<div id="giphy-wrap" class="hidden"></div>
+<script>
+const _sc = parseFloat(new URLSearchParams(location.search).get('scale') || '1'); if (_sc !== 1) document.documentElement.style.zoom = String(_sc);
+const params = new URLSearchParams(location.search);
+const room = params.get('room') || '';
+const isLocal = location.hostname === 'localhost' || location.hostname === '127.0.0.1';
+const WORKER = 'wss://api.tikke.kr';
+
+const wrap = document.getElementById('giphy-wrap');
+
+// 지울 때까지 고정 — fade-out 후 제거
+function clear() {
+  const el = wrap.querySelector('img');
+  if (el) {
+    el.classList.add('fade-out');
+    setTimeout(() => { wrap.innerHTML = ''; wrap.classList.add('hidden'); }, 400);
+  } else {
+    wrap.innerHTML = '';
+    wrap.classList.add('hidden');
+  }
+}
+
+function show(gif) {
+  if (!gif || !gif.url) return;
+  wrap.innerHTML = '';
+  const img = document.createElement('img');
+  img.src = gif.url;
+  img.alt = '';
+  wrap.appendChild(img);
+  wrap.classList.remove('hidden');
+}
+
+function handleEvent(ev) {
+  if (ev.type === 'giphy-show' && ev.gif) show(ev.gif);
+  else if (ev.type === 'giphy-clear') clear();
+}
+
+function connect() {
+  let ws;
+  if (isLocal) {
+    try { ws = new WebSocket(`ws://${location.hostname}:18182`); } catch { setTimeout(connect, 3000); return; }
+  } else {
+    if (!room) { setTimeout(connect, 3000); return; }
+    try { ws = new WebSocket(`${WORKER}/overlay/rooms/${room}/ws`); } catch { setTimeout(connect, 3000); return; }
+  }
+  ws.onmessage = e => {
+    try {
+      const d = JSON.parse(e.data);
+      if (d.type === 'events') d.events.forEach(handleEvent);
+      else handleEvent(d);
+    } catch {}
+  };
+  ws.onclose = () => setTimeout(connect, 3000);
+  ws.onerror = () => ws.close();
+}
+connect();
+
+// 로컬 iframe 미리보기 / 테스트 버튼 — postMessage 수신
+window.addEventListener('message', function (e) {
+  try {
+    const m = typeof e.data === 'string' ? JSON.parse(e.data) : e.data;
+    if (m && m.type) handleEvent(m);
+  } catch {}
+});
+
+// ?test=1 — 샘플 GIF 표시
+if (params.get('test') === '1') {
+  show({ url: 'https://media.giphy.com/media/3oEjI6SIIHBdRxXI40/giphy.gif' });
+}
+</script>
+</body>
+</html>

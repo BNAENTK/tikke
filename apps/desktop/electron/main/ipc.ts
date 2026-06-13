@@ -792,6 +792,26 @@ export function registerIpcHandlers(
     } catch (err) { return { error: err instanceof Error ? err.message : String(err) }; }
   });
 
+  // ── Giphy GIF 검색 (Worker 프록시, 키는 Worker secret) ──────────────────────
+  ipcMain.handle("tikke:giphy:search", async (_e: IpcMainInvokeEvent, q: unknown) => {
+    const query = typeof q === "string" ? q.trim() : "";
+    if (!query) return { error: "검색어가 필요합니다." };
+    try {
+      const { data } = await getSupabaseClient().auth.getSession();
+      const token = data.session?.access_token;
+      if (!token) return { error: "로그인이 필요합니다." };
+      const res = await browserFetch(
+        `${WORKER_BASE}/api/giphy/search?q=${encodeURIComponent(query)}&limit=24`,
+        { headers: { Authorization: `Bearer ${token}` } },
+      );
+      const d = await res.json() as Record<string, unknown>;
+      if (!res.ok) return { error: (d.error as string) ?? `HTTP ${res.status}` };
+      return d;
+    } catch (err) {
+      return { error: err instanceof Error ? err.message : String(err) };
+    }
+  });
+
   // ── TikFinity 선물 스크래핑 ──────────────────────────────────────────────
   ipcMain.handle("tikke:gifts:fetch", async () => {
     try {
@@ -830,7 +850,10 @@ export function registerIpcHandlers(
   ipcMain.handle("tikke:overlay:send", (_e: IpcMainInvokeEvent, msg: unknown) => {
     if (!isValidOverlayMessage(msg)) return { error: "잘못된 메시지 형식입니다." };
     const overlayMsg = msg as OverlayMessage;
-    if (SYNC_TYPES.has(overlayMsg.type)) lastSyncCache.set(overlayMsg.type, overlayMsg);
+    // giphy: show는 고정 상태로 캐시(재연결 복원), clear는 캐시 삭제
+    if (overlayMsg.type === "giphy-show") lastSyncCache.set("giphy-show", overlayMsg);
+    else if (overlayMsg.type === "giphy-clear") lastSyncCache.delete("giphy-show");
+    else if (SYNC_TYPES.has(overlayMsg.type)) lastSyncCache.set(overlayMsg.type, overlayMsg);
     overlayServer.broadcast(overlayMsg);
     void cloudOverlayService.broadcastMessage(overlayMsg);
   });
@@ -1033,6 +1056,23 @@ export function registerIpcHandlers(
       if (!res.ok) return { error: `HTTP ${res.status}` };
       const data = await res.json() as { items?: unknown[] };
       return { items: data.items ?? [] };
+    } catch (e) {
+      return { error: (e as Error).message };
+    }
+  });
+
+  // Typecast 한국어 보이스 목록 — Worker 프록시(한국어 필터 + 캐시)
+  ipcMain.handle("tikke:tts:typecastVoices", async () => {
+    try {
+      const { data } = await getSupabaseClient().auth.getSession();
+      const token = data.session?.access_token;
+      if (!token) return { error: "로그인이 필요합니다." };
+      const res = await fetch(`${WORKER_BASE}/api/tts/typecast/voices`, {
+        headers: { Authorization: `Bearer ${token}` },
+        signal: AbortSignal.timeout(10000),
+      });
+      if (!res.ok) return { error: `HTTP ${res.status}` };
+      return await res.json();
     } catch (e) {
       return { error: (e as Error).message };
     }
@@ -2138,6 +2178,7 @@ interface SynthesizeRequest {
   tikketonicLang?: string;
   tikketonicSteps?: number;
   qwenVoiceId?: string;
+  typecastVoiceId?: string;
 }
 
 // Tikketone 로컬 엔진 연동 (localhost:18183)
@@ -2170,6 +2211,27 @@ async function synthesizeTikketone(text: string, voiceId?: string): Promise<{ au
       return { error: "Tikketone 합성 타임아웃. 텍스트가 너무 길거나 엔진이 응답하지 않습니다." };
     }
     return { error: `Tikketone 오류: ${msg}` };
+  }
+}
+
+// Typecast 무료 체험 — Worker 프록시(/api/tts/typecast) 호출. 키는 Worker secret, 일일 쿼터는 Worker가 관리.
+async function synthesizeTypecast(text: string, voiceId?: string): Promise<{ audioBase64?: string; error?: string }> {
+  const vid = voiceId?.trim() || String(getSetting("ttsTypecastVoiceId") ?? "");
+  if (!vid) return { error: "Typecast 음성을 선택하세요." };
+  try {
+    const { data } = await getSupabaseClient().auth.getSession();
+    const token = data.session?.access_token;
+    if (!token) return { error: "로그인이 필요합니다. 먼저 로그인하세요." };
+    const url = `https://api.tikke.kr/api/tts/typecast?${new URLSearchParams({ voice: vid, text })}`;
+    const res = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
+    if (!res.ok) {
+      const j = (await res.json().catch(() => ({}))) as { error?: string };
+      return { error: j.error ?? `Typecast 오류 (${res.status})` };
+    }
+    const buf = await res.arrayBuffer();
+    return { audioBase64: Buffer.from(buf).toString("base64") };
+  } catch (e) {
+    return { error: `Typecast 오류: ${String(e)}` };
   }
 }
 
@@ -2212,6 +2274,7 @@ async function synthesizeExternalTTS(req: unknown): Promise<{ audioBase64?: stri
     if (r.provider === "edge") return await synthesizeEdge(r);
     if (r.provider === "google-speech-v2") return await synthesizeGoogleSpeechV2(r);
     if (r.provider === "tikketone") return await synthesizeTikketone(r.text, r.tikketoneVoiceId);
+    if (r.provider === "typecast") return await synthesizeTypecast(r.text, r.typecastVoiceId);
     if (r.provider === "qwen3-tts") return await qwenTTSSynthesize(
       r.text,
       String(getSetting("ttsQwenVoiceId") ?? r.qwenVoiceId ?? "default"),

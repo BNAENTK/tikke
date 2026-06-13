@@ -14,6 +14,7 @@ import { Connection } from "../pages/Connection";
 import { ChatViewer } from "../pages/ChatViewer";
 import { GiftViewer } from "../pages/GiftViewer";
 import { GiftBrowser, GiftSoundTab, MenuBoard } from "../pages/GiftBrowser";
+import { GiphyBrowser } from "../pages/GiphyBrowser";
 import { TopDonor } from "../pages/TopDonor";
 import { Semantle } from "../pages/Semantle";
 import { AppSettings } from "../pages/AppSettings";
@@ -356,6 +357,7 @@ export function App(): React.ReactElement {
       case "chat": return <ChatViewer />;
       case "gifts": return <GiftViewer />;
       case "giftbrowser": return <GiftBrowser />;
+      case "giphybrowser": return <GiphyBrowser />;
       case "menuboard": return <MenuBoard />;
       case "giftsound": return <GiftSoundTab />;
       case "topdonor": return <TopDonor />;

@@ -306,6 +306,10 @@ contextBridge.exposeInMainWorld("tikke", {
       return () => ipcRenderer.off("tikke:overlay:clientChange", handler);
     },
   },
+  giphy: {
+    search: (q: string): Promise<{ gifs?: { id: string; title: string; preview: string; full: string; width: number; height: number }[]; error?: string }> =>
+      ipcRenderer.invoke("tikke:giphy:search", q),
+  },
   overlayRules: {
     list: (): Promise<OverlayRule[]> =>
       ipcRenderer.invoke("tikke:overlayRules:list"),
@@ -375,6 +379,8 @@ contextBridge.exposeInMainWorld("tikke", {
       ipcRenderer.invoke("tikke:tts:supertoneVoices"),
     supertoneCustomVoices: (token: string): Promise<{ items?: unknown[]; error?: string }> =>
       ipcRenderer.invoke("tikke:tts:supertoneCustomVoices", token),
+    typecastVoices: (): Promise<{ voices?: { voice_id: string; name: string; emotions: string[] }[]; error?: string }> =>
+      ipcRenderer.invoke("tikke:tts:typecastVoices"),
     supertoneDebug: (): Promise<Record<string, unknown>> =>
       ipcRenderer.invoke("tikke:tts:supertoneDebug"),
     tikketoneVoices: (): Promise<{ voices?: { id: string; name: string; createdAt: number; size: number }[]; error?: string }> =>
@@ -433,6 +439,7 @@ contextBridge.exposeInMainWorld("tikke", {
       tikketonicVoice?: string;
       tikketonicLang?: string;
       tikketonicSteps?: number;
+      typecastVoiceId?: string;
     }): Promise<{ audioBase64?: string; audioBytes?: Uint8Array<ArrayBuffer>; audioMimeType?: string; audioUrl?: string; useWebSpeech?: boolean; wsVoiceName?: string; rateApplied?: boolean; error?: string }> =>
       ipcRenderer.invoke("tikke:tts:synthesize", req),
   },

@@ -36,6 +36,7 @@ export type OverlayMessageType =
   | "fan_levelup" | "sub_levelup"
   | "emoji_rain" | "welcome" | "tornado"
   | "semantle"
+  | "giphy-show" | "giphy-clear"
   | "reload";
 
 export interface OverlayMessage {
@@ -53,6 +54,7 @@ export interface OverlayMessage {
   action?: "update" | "settings" | "reset";
   data?: unknown;
   value?: number;
+  gif?: { url: string };
 }
 
 const MIME: Record<string, string> = {

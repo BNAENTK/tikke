@@ -82,6 +82,7 @@ const CATEGORY_MAP: Record<string, OverlayCategory> = {
   "video": "media",
   "anchor-badge": "info",
   "interaction-carousel": "gift",
+  "giphy": "media",
 };
 function getCategory(card: OverlayCard): OverlayCategory | null {
   return card.category ?? CATEGORY_MAP[card.id] ?? null;
@@ -170,6 +171,7 @@ const RECOMMENDED_SIZE: Record<string, string> = {
   "gift-fx":             "1920 × 1080",
   "anchor-badge":        "400 × 160",
   "interaction-carousel": "1920 × 280",
+  "giphy":               "1920 × 1080",
 };
 
 const OVERLAYS: OverlayCard[] = [
@@ -219,6 +221,19 @@ const OVERLAYS: OverlayCard[] = [
       { label: "슈퍼팬", color: "#A855F7", send: { type: "subscribe", user: { nickname: "슈퍼팬님" } } },
       { label: "레벨업", color: "#EC4899", send: { type: "fan_levelup", nickname: "테스터", level: 48 } },
       { label: "후원레벨업", color: "#F472B6", send: { type: "sub_levelup", nickname: "테스터", level: 12 } },
+    ],
+  },
+  {
+    id: "giphy",
+    name: "🎞 GIF 표시",
+    description: "GIF 브라우저에서 검색해 고른 GIF를 화면 중앙에 고정 표시. 지울 때까지 유지된다.\n검색·트리거는 좌측 \"GIF 브라우저\" 메뉴에서.",
+    path: "/overlay/giphy",
+    testQuery: "?scale=0.4&test=1",
+    tags: ["미디어", "반응"],
+    category: "media",
+    testActions: [
+      { label: "샘플 GIF 표시", color: "#00F2EA", send: { type: "giphy-show", gif: { url: "https://media.giphy.com/media/3oEjI6SIIHBdRxXI40/giphy.gif" } } },
+      { label: "지우기", color: "#FF0050", send: { type: "giphy-clear" } },
     ],
   },
   {
@@ -660,6 +675,7 @@ export function EventOverlay({ category }: { category?: OverlayCategory } = {}):
     "gift-raffle":         "선물 추첨",
     "fan-alert":           "판추 배너",
     "interaction-carousel": "상호작용 슬라이더",
+    "giphy":               "GIF",
   };
 
   function getBaseCloudUrl(card: OverlayCard): string {

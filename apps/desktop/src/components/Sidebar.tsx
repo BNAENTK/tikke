@@ -10,6 +10,7 @@ export type SidebarPage =
   | "chat"
   | "gifts"
   | "giftbrowser"
+  | "giphybrowser"
   | "menuboard"
   | "giftsound"
   | "topdonor"
@@ -78,6 +79,7 @@ const NAV_SECTIONS: NavSection[] = [
     title: "미디어",
     items: [
       { id: "giftbrowser", label: "선물 브라우저", icon: "🎁" },
+      { id: "giphybrowser", label: "GIF 브라우저", icon: "🎞" },
       { id: "menuboard", label: "메뉴판 설정", icon: "🎛" },
       {
         id: "sounds", label: "사운드 관리", icon: "🎵",
