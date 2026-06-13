@@ -1,5 +1,5 @@
 import { jsonResponse, errorResponse } from "../lib/cors";
-import { requireAuth, type Env } from "../lib/auth";
+import { requireAuth, stripBom, type Env } from "../lib/auth";
 import { sendDiscordAlert } from "../lib/discord";
 
 export async function handleMe(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
@@ -8,9 +8,9 @@ export async function handleMe(request: Request, env: Env, ctx: ExecutionContext
 
   // Fetch profile from Supabase
   try {
-    const res = await fetch(`${env.SUPABASE_URL}/rest/v1/profiles?id=eq.${auth.id}&select=*`, {
+    const res = await fetch(`${stripBom(env.SUPABASE_URL ?? "")}/rest/v1/profiles?id=eq.${auth.id}&select=*`, {
       headers: {
-        apikey: env.SUPABASE_ANON_KEY,
+        apikey: stripBom(env.SUPABASE_ANON_KEY ?? ""),
         Authorization: request.headers.get("Authorization") ?? "",
       },
     });

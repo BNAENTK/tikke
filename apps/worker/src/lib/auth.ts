@@ -24,16 +24,22 @@ export interface Env {
   GIPHY_API_KEY?: string;       // wrangler secret put GIPHY_API_KEY
 }
 
+// secret 값 앞에 섞여 들어온 UTF-8 BOM 제거 — supabase apikey/url 헤더 오염 방지
+export function stripBom(s: string): string {
+  return s.replace(/^﻿/, "");
+}
+
 // Verify Supabase JWT by calling the Supabase Auth API.
 // Returns the user if valid, null otherwise.
 export async function verifyToken(token: string, env: Env): Promise<AuthUser | null> {
-  if (!env.SUPABASE_URL || !token) return null;
+  const supabaseUrl = stripBom(env.SUPABASE_URL ?? "");
+  if (!supabaseUrl || !token) return null;
 
   try {
-    const res = await fetch(`${env.SUPABASE_URL}/auth/v1/user`, {
+    const res = await fetch(`${supabaseUrl}/auth/v1/user`, {
       headers: {
         Authorization: `Bearer ${token}`,
-        apikey: env.SUPABASE_ANON_KEY,
+        apikey: stripBom(env.SUPABASE_ANON_KEY ?? ""),
       },
     });
     if (!res.ok) return null;
