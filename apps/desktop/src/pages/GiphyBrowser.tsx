@@ -1,5 +1,5 @@
 // Giphy GIF 검색 브라우저 — 검색해서 고른 GIF를 방송 오버레이에 고정 표시(지울 때까지)
-import React, { useCallback, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 
 interface GiphyResult {
   id: string;
@@ -18,6 +18,10 @@ type TikkeOverlayIpc = {
   send: (msg: { type: string; gif?: { url: string } }) => Promise<{ error?: string } | void>;
 };
 
+type TikkeCloudOverlayIpc = {
+  getUrls: () => Promise<Record<string, string>>;
+};
+
 function getGiphyIpc(): TikkeGiphyIpc | null {
   return (window as unknown as { tikke?: { giphy?: TikkeGiphyIpc } }).tikke?.giphy ?? null;
 }
@@ -26,12 +30,39 @@ function getOverlayIpc(): TikkeOverlayIpc | null {
   return (window as unknown as { tikke?: { overlay?: TikkeOverlayIpc } }).tikke?.overlay ?? null;
 }
 
+function getCloudOverlayIpc(): TikkeCloudOverlayIpc | null {
+  return (window as unknown as { tikke?: { cloudOverlay?: TikkeCloudOverlayIpc } }).tikke?.cloudOverlay ?? null;
+}
+
 export function GiphyBrowser(): React.ReactElement {
   const [query, setQuery] = useState("");
   const [items, setItems] = useState<GiphyResult[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [shownId, setShownId] = useState<string | null>(null);
+  const [overlayUrl, setOverlayUrl] = useState("");
+  const [copied, setCopied] = useState(false);
+
+  // 클라우드 오버레이 URL — TTLS 브라우저 소스로 1회 추가용
+  useEffect(() => {
+    const ipc = getCloudOverlayIpc();
+    if (!ipc) return;
+    ipc.getUrls().then((urls) => {
+      if (urls["GIF"]) { setOverlayUrl(urls["GIF"]); return; }
+      // 라벨 누락 시 room 추출해 직접 구성
+      const any = Object.values(urls)[0] ?? "";
+      const m = any.match(/[?&]room=([^&]+)/);
+      if (m) setOverlayUrl(`https://api.tikke.kr/overlay/giphy?room=${m[1]}`);
+    }).catch(() => {});
+  }, []);
+
+  function copyUrl(): void {
+    if (!overlayUrl) return;
+    void navigator.clipboard.writeText(overlayUrl).then(() => {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1500);
+    });
+  }
 
   const load = useCallback(async (q: string) => {
     if (!q.trim()) return;
@@ -81,6 +112,41 @@ export function GiphyBrowser(): React.ReactElement {
           Giphy GIF 검색 · 클릭하면 방송 오버레이에 표시 · 지울 때까지 고정
         </p>
       </div>
+
+      <div style={{
+        display: "flex", alignItems: "center", gap: 8,
+        background: "var(--surface)", border: "1px solid var(--border)",
+        borderRadius: 8, padding: "8px 12px",
+      }}>
+        <span style={{ fontSize: 12, color: "var(--text-muted)", fontWeight: 600, flexShrink: 0 }}>
+          오버레이 URL
+        </span>
+        <input
+          type="text"
+          readOnly
+          value={overlayUrl || "로딩 중..."}
+          onFocus={(e) => e.target.select()}
+          style={{
+            flex: 1, padding: "6px 10px", borderRadius: 6,
+            background: "var(--bg, #111)", border: "1px solid var(--border)",
+            color: "var(--text)", fontSize: 12, fontFamily: "monospace",
+          }}
+        />
+        <button
+          onClick={copyUrl}
+          disabled={!overlayUrl}
+          style={{
+            padding: "6px 14px", borderRadius: 6, border: "none",
+            background: copied ? "#22C55E" : "var(--primary)", color: "#000",
+            cursor: overlayUrl ? "pointer" : "default", fontSize: 12, fontWeight: 700, flexShrink: 0,
+          }}
+        >
+          {copied ? "복사됨 ✓" : "복사"}
+        </button>
+      </div>
+      <p style={{ color: "var(--text-dim)", fontSize: 11, marginTop: -8 }}>
+        이 URL을 TTLS 브라우저 소스로 1회 추가하면, 아래에서 GIF 클릭 시 방송에 표시됩니다.
+      </p>
 
       <form onSubmit={handleSearch} style={{ display: "flex", gap: 8 }}>
         <input
