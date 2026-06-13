@@ -82,6 +82,7 @@ export interface AppSettings {
   ttsTikketonicStyle: string;
   ttsTikketonicLang: string;
   ttsTikketonicSteps: number;
+  ttsTypecastVoiceId: string;
 
   // Translation overlay
   translationProvider: "google" | "libre" | "papago";
@@ -351,6 +352,7 @@ const DEFAULTS: AppSettings = {
   ttsTikketonicStyle: "",
   ttsTikketonicLang: "ko",
   ttsTikketonicSteps: 8,
+  ttsTypecastVoiceId: "",
 
   translationProvider: "google",
   translationShowOriginal: true,

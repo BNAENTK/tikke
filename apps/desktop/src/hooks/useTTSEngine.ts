@@ -37,6 +37,7 @@ type TikkeWindow = {
         tikketonicStyle?: string;
         tikketonicLang?: string;
         tikketonicSteps?: number;
+        typecastVoiceId?: string;
       }) => Promise<{ audioBase64?: string; audioBytes?: Uint8Array<ArrayBuffer>; audioMimeType?: string; audioUrl?: string; useWebSpeech?: boolean; wsVoiceName?: string; rateApplied?: boolean; error?: string }>;
     };
   };
@@ -348,6 +349,7 @@ function prefetchSynth(text: string, cfg: TTSConfig): void {
     supertoneStyle: cfg.supertoneStyle, supertoneModel: cfg.supertoneModel,
     supertoneLanguage: cfg.supertoneLanguage,
     tikketoneVoiceId: cfg.tikketoneVoiceId,
+    typecastVoiceId: cfg.typecastVoiceId,
   });
   synthCache.set(cacheKey, promise);
   if (synthCache.size > 20) {
@@ -839,6 +841,7 @@ async function speakExternal(
     tikketonicStyle: cfg.tikketonicStyle,
     tikketonicLang: cfg.tikketonicLang,
     tikketonicSteps: cfg.tikketonicSteps,
+    typecastVoiceId: cfg.typecastVoiceId,
   }));
 
 

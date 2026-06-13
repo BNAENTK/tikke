@@ -74,6 +74,7 @@ const CONFIG_KEY_MAP: Record<keyof TTSConfig, string> = {
   tikketonicStyle: "ttsTikketonicStyle",
   tikketonicLang: "ttsTikketonicLang",
   tikketonicSteps: "ttsTikketonicSteps",
+  typecastVoiceId: "ttsTypecastVoiceId",
 };
 
 // TIKTOK_VOICES, EDGE_VOICES는 ../data/ttsVoices 로 추출 (UI + 랜덤 보이스 엔진 공유).
@@ -290,6 +291,7 @@ type TikkeWindowFull = {
       qwenDeleteVoice?: (voiceId: string) => Promise<{ ok: boolean; error?: string }>;
       qwenGetConfig?: () => Promise<{ model: string; device: string } | null>;
       qwenSwitchModel?: (modelPath: string) => Promise<{ ok: boolean; error?: string }>;
+      typecastVoices?: () => Promise<{ voices?: { voice_id: string; name: string; emotions: string[] }[]; error?: string }>;
     };
     tikketonic?: {
       status: () => Promise<"stopped" | "starting" | "running" | "error">;
@@ -1599,6 +1601,46 @@ function TikTokLoginPanel({ config, update, inputStyle, webSpeechVoices }: TikTo
   );
 }
 
+// ── Typecast Panel (무료 체험 — Worker 프록시) ────────────────────────────────
+interface TypecastPanelProps {
+  config: TTSConfig;
+  update: <K extends keyof TTSConfig>(key: K, value: TTSConfig[K]) => Promise<void>;
+  inputStyle: React.CSSProperties;
+}
+
+function TypecastPanel({ config, update, inputStyle }: TypecastPanelProps): React.ReactElement {
+  const tikke = (window as unknown as TikkeWindowFull).tikke;
+  const [voices, setVoices] = useState<{ voice_id: string; name: string; emotions: string[] }[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [err, setErr] = useState("");
+
+  useEffect(() => {
+    setLoading(true);
+    setErr("");
+    void tikke?.tts?.typecastVoices?.()
+      .then((r) => {
+        if (r?.error) setErr(r.error);
+        else if (r?.voices) setVoices(r.voices);
+      })
+      .catch((e: unknown) => setErr(String(e)))
+      .finally(() => setLoading(false));
+  }, [tikke]);
+
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+      <div style={{ fontSize: 11, color: "var(--text-muted)" }}>음성 선택 (한국어)</div>
+      <select value={config.typecastVoiceId} onChange={(e) => void update("typecastVoiceId", e.target.value)} style={{ ...inputStyle, width: "100%" }}>
+        <option value="">{loading ? "목록 로딩 중..." : voices.length ? "— 음성 선택 —" : "— 목록 없음 —"}</option>
+        {voices.map((v) => <option key={v.voice_id} value={v.voice_id}>{v.name}</option>)}
+      </select>
+      {err && <div style={{ fontSize: 11, color: "#f87171" }}>{err}</div>}
+      <div style={{ fontSize: 11, color: "var(--text-muted)" }}>
+        🔒 무료 체험 — 하루 500자까지. 전체 월 한도 소진 시 일시 중단됩니다.
+      </div>
+    </div>
+  );
+}
+
 // ── 엔진 선택 + 엔진별 설정 패널 (메인/MVP 공용) ───────────────────────────────
 function EngineSection({ config, update, inputStyle, voices, supertoneVoices, hasLockAccess }: {
   config: TTSConfig;
@@ -1616,7 +1658,7 @@ function EngineSection({ config, update, inputStyle, voices, supertoneVoices, ha
           value={config.provider}
           onChange={(e) => {
             const v = e.target.value as TTSProvider;
-            const locked: TTSProvider[] = ["supertone", "supertone-clone", "tikketone", "tikketonic", "qwen3-tts"];
+            const locked: TTSProvider[] = ["supertone", "supertone-clone", "tikketone", "tikketonic", "qwen3-tts", "typecast"];
             if (locked.includes(v) && !hasLockAccess) { alert("🔒 권한 없음"); return; }
             void update("provider", v);
           }}
@@ -1624,6 +1666,7 @@ function EngineSection({ config, update, inputStyle, voices, supertoneVoices, ha
         >
           <option value="webspeech">🌐 웹 브라우저 (Web Speech API)</option>
           <option value="tiktok">🎵 TikTok TTS (틱톡 + Edge Neural 음성)</option>
+          <option value="typecast" disabled={!hasLockAccess}>🔒 Typecast (한국어 AI 음성){!hasLockAccess ? " (권한 없음)" : " (무료 체험)"}</option>
           <option value="supertone" disabled={!hasLockAccess}>🎙 감정 표현 AI 음성 🔒{!hasLockAccess ? " (권한 없음)" : ""}</option>
           <option value="supertone-clone" disabled={!hasLockAccess}>🎭 감정 표현 AI 음성 (클로닝) 🔒{!hasLockAccess ? " (권한 없음)" : ""}</option>
           <option value="tikketone" disabled={!hasLockAccess}>🔮 Tikketone 🔒{!hasLockAccess ? " (권한 없음)" : " (로컬 보이스 클로닝)"}</option>
@@ -1676,6 +1719,9 @@ function EngineSection({ config, update, inputStyle, voices, supertoneVoices, ha
       )}
       {config.provider === "qwen3-tts" && (
         <Qwen3TTSPanel config={config} update={update} inputStyle={inputStyle} />
+      )}
+      {config.provider === "typecast" && (
+        <TypecastPanel config={config} update={update} inputStyle={inputStyle} />
       )}
     </div>
   );

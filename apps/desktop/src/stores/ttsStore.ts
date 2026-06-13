@@ -1,6 +1,6 @@
 import { create } from "zustand";
 
-export type TTSProvider = "webspeech" | "tiktok" | "edge" | "supertone" | "supertone-clone" | "tikketone" | "tikketonic" | "qwen3-tts";
+export type TTSProvider = "webspeech" | "tiktok" | "edge" | "supertone" | "supertone-clone" | "tikketone" | "tikketonic" | "qwen3-tts" | "typecast";
 
 // MVP 사용자별 개별 TTS 설정
 export interface MvpUser {
@@ -91,6 +91,8 @@ export interface TTSConfig {
   qwenVoiceId: string;
   qwenModelCustomPath: string;
   qwenModelBasePath: string;
+  // Typecast (무료 체험 — Worker 프록시)
+  typecastVoiceId: string;
   // Tikketonic 로컬 TTS
   tikketonicVoice: string;
   tikketonicStyle: string;
@@ -165,6 +167,7 @@ export const TTS_CONFIG_DEFAULTS: TTSConfig = {
   tikketonicStyle: "",
   tikketonicLang: "ko",
   tikketonicSteps: 8,
+  typecastVoiceId: "",
   googleSpeechV2Key: "",
   googleSpeechV2Lang: "ko-KR",
   googleSpeechV2Gender: "female",
