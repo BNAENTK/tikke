@@ -20,7 +20,7 @@ html, body {
   pointer-events: none;
 }
 #giphy-wrap.hidden { display: none; }
-img {
+img, video {
   max-width: 80%;
   max-height: 80%;
   border-radius: 12px;
@@ -46,7 +46,7 @@ const wrap = document.getElementById('giphy-wrap');
 
 // 지울 때까지 고정 — fade-out 후 제거
 function clear() {
-  const el = wrap.querySelector('img');
+  const el = wrap.querySelector('img,video');
   if (el) {
     el.classList.add('fade-out');
     setTimeout(() => { wrap.innerHTML = ''; wrap.classList.add('hidden'); }, 400);
@@ -59,10 +59,21 @@ function clear() {
 function show(gif) {
   if (!gif || !gif.url) return;
   wrap.innerHTML = '';
-  const img = document.createElement('img');
-  img.src = gif.url;
-  img.alt = '';
-  wrap.appendChild(img);
+  var el;
+  // clips(영상)는 video, gif/sticker는 img
+  if (gif.video || /\.mp4($|\?)/i.test(gif.url)) {
+    el = document.createElement('video');
+    el.src = gif.url;
+    el.autoplay = true;
+    el.loop = true;
+    el.muted = true;
+    el.playsInline = true;
+  } else {
+    el = document.createElement('img');
+    el.src = gif.url;
+    el.alt = '';
+  }
+  wrap.appendChild(el);
   wrap.classList.remove('hidden');
 }
 

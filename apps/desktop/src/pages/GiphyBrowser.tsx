@@ -1,21 +1,29 @@
-// Giphy GIF 검색 브라우저 — 검색해서 고른 GIF를 방송 오버레이에 고정 표시(지울 때까지)
+// Giphy 검색 브라우저 — GIFs/Stickers/Clips 탭, 고른 항목을 방송 오버레이에 고정 표시(지울 때까지)
 import React, { useCallback, useEffect, useState } from "react";
+
+type TabKind = "gifs" | "stickers" | "clips";
+const TABS: { key: TabKind; label: string }[] = [
+  { key: "gifs", label: "GIFs" },
+  { key: "stickers", label: "Stickers" },
+  { key: "clips", label: "Clips" },
+];
 
 interface GiphyResult {
   id: string;
   title: string;
   preview: string;
   full: string;
+  video: boolean;
   width: number;
   height: number;
 }
 
 type TikkeGiphyIpc = {
-  search: (q: string) => Promise<{ gifs?: GiphyResult[]; error?: string }>;
+  search: (q: string, type?: TabKind) => Promise<{ gifs?: GiphyResult[]; error?: string }>;
 };
 
 type TikkeOverlayIpc = {
-  send: (msg: { type: string; gif?: { url: string } }) => Promise<{ error?: string } | void>;
+  send: (msg: { type: string; gif?: { url: string; video?: boolean } }) => Promise<{ error?: string } | void>;
 };
 
 type TikkeCloudOverlayIpc = {
@@ -41,6 +49,7 @@ export function GiphyBrowser(): React.ReactElement {
   const [error, setError] = useState<string | null>(null);
   const [shownId, setShownId] = useState<string | null>(null);
   const [trending, setTrending] = useState(true);
+  const [tab, setTab] = useState<TabKind>("gifs");
   const [overlayUrl, setOverlayUrl] = useState("");
   const [copied, setCopied] = useState(false);
 
@@ -65,13 +74,13 @@ export function GiphyBrowser(): React.ReactElement {
     });
   }
 
-  const load = useCallback(async (q: string) => {
+  const load = useCallback(async (q: string, kind: TabKind) => {
     setLoading(true);
     setError(null);
     try {
       const ipc = getGiphyIpc();
       if (!ipc) throw new Error("Giphy IPC 사용 불가 (앱 재시작 필요)");
-      const data = await ipc.search(q.trim()); // 빈 문자열 → 트렌딩
+      const data = await ipc.search(q.trim(), kind); // 빈 문자열 → 트렌딩
       if (data.error) throw new Error(data.error);
       setItems(data.gifs ?? []);
       setTrending(!q.trim());
@@ -83,12 +92,12 @@ export function GiphyBrowser(): React.ReactElement {
     }
   }, []);
 
-  // 마운트 시 트렌딩 GIF 표시 (giphy.com 기본 화면)
-  useEffect(() => { void load(""); }, [load]);
+  // 탭/마운트 시 로드 — 검색어 유지하며 탭 전환 (giphy.com 기본 트렌딩)
+  useEffect(() => { void load(query, tab); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [tab, load]);
 
   function handleSearch(e: React.FormEvent): void {
     e.preventDefault();
-    void load(query);
+    void load(query, tab);
   }
 
   function show(item: GiphyResult): void {
@@ -97,7 +106,7 @@ export function GiphyBrowser(): React.ReactElement {
       setError("오버레이 IPC 사용 불가");
       return;
     }
-    void overlay.send({ type: "giphy-show", gif: { url: item.full } });
+    void overlay.send({ type: "giphy-show", gif: { url: item.full, video: item.video } });
     setShownId(item.id);
   }
 
@@ -192,6 +201,26 @@ export function GiphyBrowser(): React.ReactElement {
           {error}
         </div>
       )}
+
+      <div style={{ display: "flex", gap: 6 }}>
+        {TABS.map((t) => {
+          const active = tab === t.key;
+          return (
+            <button
+              key={t.key}
+              onClick={() => setTab(t.key)}
+              style={{
+                padding: "7px 18px", borderRadius: 999, border: "none",
+                background: active ? "var(--primary)" : "var(--surface)",
+                color: active ? "#000" : "var(--text-muted)",
+                cursor: "pointer", fontSize: 13, fontWeight: 700,
+              }}
+            >
+              {t.label}
+            </button>
+          );
+        })}
+      </div>
 
       <div style={{ fontSize: 14, fontWeight: 700, color: "var(--text)" }}>
         {trending ? "🔥 Trending Now" : `검색 결과: ${query}`}

@@ -307,8 +307,8 @@ contextBridge.exposeInMainWorld("tikke", {
     },
   },
   giphy: {
-    search: (q: string): Promise<{ gifs?: { id: string; title: string; preview: string; full: string; width: number; height: number }[]; error?: string }> =>
-      ipcRenderer.invoke("tikke:giphy:search", q),
+    search: (q: string, type?: "gifs" | "stickers" | "clips"): Promise<{ gifs?: { id: string; title: string; preview: string; full: string; video: boolean; width: number; height: number }[]; error?: string }> =>
+      ipcRenderer.invoke("tikke:giphy:search", q, type ?? "gifs"),
   },
   overlayRules: {
     list: (): Promise<OverlayRule[]> =>
