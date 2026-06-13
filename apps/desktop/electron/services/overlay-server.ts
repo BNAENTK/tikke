@@ -54,7 +54,7 @@ export interface OverlayMessage {
   action?: "update" | "settings" | "reset";
   data?: unknown;
   value?: number;
-  gif?: { url: string; video?: boolean };
+  gif?: { url: string; video?: boolean; sticker?: boolean };
   slot?: number;
 }
 

@@ -27,6 +27,11 @@ img, video {
   box-shadow: 0 0 40px rgba(0,0,0,0.6);
   animation: popIn 0.3s ease;
 }
+/* 스티커는 완전 투명 — 사각 그림자/라운드 제거 */
+img.sticker, video.sticker {
+  border-radius: 0;
+  box-shadow: none;
+}
 .fade-out { animation: fadeOut 0.4s ease forwards !important; }
 @keyframes popIn { from { opacity: 0; transform: scale(0.8); } to { opacity: 1; transform: scale(1); } }
 @keyframes fadeOut { to { opacity: 0; transform: scale(0.8); } }
@@ -74,6 +79,7 @@ function show(gif) {
     el.src = gif.url;
     el.alt = '';
   }
+  if (gif.sticker) el.classList.add('sticker');
   wrap.appendChild(el);
   wrap.classList.remove('hidden');
 }

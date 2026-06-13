@@ -14,6 +14,7 @@ interface GiphyResult {
   preview: string;
   full: string;
   video: boolean;
+  sticker: boolean;
   width: number;
   height: number;
 }
@@ -25,7 +26,7 @@ type TikkeGiphyIpc = {
 const PAGE = 24;
 
 type TikkeOverlayIpc = {
-  send: (msg: { type: string; slot?: number; gif?: { url: string; video?: boolean } }) => Promise<{ error?: string } | void>;
+  send: (msg: { type: string; slot?: number; gif?: { url: string; video?: boolean; sticker?: boolean } }) => Promise<{ error?: string } | void>;
 };
 
 type TikkeCloudOverlayIpc = {
@@ -146,7 +147,7 @@ export function GiphyBrowser(): React.ReactElement {
       setError("오버레이 IPC 사용 불가");
       return;
     }
-    void overlay.send({ type: "giphy-show", slot, gif: { url: item.full, video: item.video } });
+    void overlay.send({ type: "giphy-show", slot, gif: { url: item.full, video: item.video, sticker: item.sticker } });
     setShownBySlot((prev) => ({ ...prev, [slot]: item.id }));
   }
 
@@ -349,7 +350,7 @@ export function GiphyBrowser(): React.ReactElement {
               <img
                 src={item.preview}
                 alt={item.title}
-                style={{ width: "100%", height: "100%", objectFit: "cover" }}
+                style={{ width: "100%", height: "100%", objectFit: item.sticker ? "contain" : "cover" }}
               />
             </button>
           );

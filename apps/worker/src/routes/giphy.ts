@@ -7,6 +7,7 @@ const JSON_CORS = { "Content-Type": "application/json", ...CORS };
 
 interface GiphyImage {
   url?: string;
+  webp?: string;
   width?: string;
   height?: string;
 }
@@ -66,16 +67,26 @@ export async function handleGiphySearch(request: Request, env: Env): Promise<Res
   }
 
   const isClip = type === "clips";
+  const isSticker = type === "stickers";
   const data = await res.json<{ data?: GiphyItem[] }>();
-  const gifs = (data.data ?? []).map((g) => ({
-    id: g.id,
-    title: g.title ?? "",
-    preview: g.images?.fixed_width_small?.url ?? g.images?.fixed_width?.url ?? g.images?.original?.url ?? "",
-    full: isClip ? pickClipMp4(g) : (g.images?.original?.url ?? ""),
-    video: isClip,
-    width: Number(g.images?.original?.width ?? 0),
-    height: Number(g.images?.original?.height ?? 0),
-  })).filter((g) => g.full);
+  const gifs = (data.data ?? []).map((g) => {
+    // 스티커는 webp(풀 알파) 우선 — gif는 1비트 알파라 가장자리 거침
+    const full = isClip
+      ? pickClipMp4(g)
+      : isSticker
+        ? (g.images?.original?.webp ?? g.images?.original?.url ?? "")
+        : (g.images?.original?.url ?? "");
+    return {
+      id: g.id,
+      title: g.title ?? "",
+      preview: g.images?.fixed_width_small?.url ?? g.images?.fixed_width?.url ?? g.images?.original?.url ?? "",
+      full,
+      video: isClip,
+      sticker: isSticker,
+      width: Number(g.images?.original?.width ?? 0),
+      height: Number(g.images?.original?.height ?? 0),
+    };
+  }).filter((g) => g.full);
 
   return new Response(JSON.stringify({ gifs }), { headers: JSON_CORS });
 }
