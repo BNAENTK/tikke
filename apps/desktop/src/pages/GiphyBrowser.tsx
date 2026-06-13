@@ -30,6 +30,10 @@ type TikkeCloudOverlayIpc = {
   getUrls: () => Promise<Record<string, string>>;
 };
 
+function getClipboardIpc(): { write: (text: string) => Promise<void> } | null {
+  return (window as unknown as { tikke?: { clipboard?: { write: (text: string) => Promise<void> } } }).tikke?.clipboard ?? null;
+}
+
 function getGiphyIpc(): TikkeGiphyIpc | null {
   return (window as unknown as { tikke?: { giphy?: TikkeGiphyIpc } }).tikke?.giphy ?? null;
 }
@@ -68,10 +72,10 @@ export function GiphyBrowser(): React.ReactElement {
 
   function copyUrl(): void {
     if (!overlayUrl) return;
-    void navigator.clipboard.writeText(overlayUrl).then(() => {
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1500);
-    });
+    const done = (): void => { setCopied(true); setTimeout(() => setCopied(false), 1500); };
+    const clip = getClipboardIpc();
+    if (clip) { void clip.write(overlayUrl).then(done).catch(() => {}); return; }
+    void navigator.clipboard.writeText(overlayUrl).then(done).catch(() => {});
   }
 
   const load = useCallback(async (q: string, kind: TabKind) => {
