@@ -65,6 +65,10 @@ export function useSoundPlayer(): void {
       if (!audioCtxRef.current || audioCtxRef.current.state === "closed") {
         audioCtxRef.current = new AudioContext();
       }
+      // 정지(suspended) 상태면 재개 — 백그라운드/오토플레이 정책으로 멈춘 컨텍스트 복구
+      if (audioCtxRef.current.state === "suspended") {
+        void audioCtxRef.current.resume().catch(() => {});
+      }
       return audioCtxRef.current;
     }
 
