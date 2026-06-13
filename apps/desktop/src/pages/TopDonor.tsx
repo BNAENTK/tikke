@@ -1417,9 +1417,37 @@ function TopGiftPreview({ slug, scale, settings, previewGiftUrl, resetTick }: { 
       0%, 100% { transform: translateY(0); }
       50%      { transform: translateY(-6px); }
     }
+    @keyframes tdFx { to { background-position: 200% center; } }
   `;
   document.head.appendChild(style);
 })();
+
+// 미리보기용 텍스트 효과 그라데이션 — 오버레이 HTML과 동일 색상
+function fxImagePreview(effect?: TextEffect, c1?: string, c2?: string): string {
+  switch (effect) {
+    case "rainbow":  return "linear-gradient(90deg,#ff004c,#ff8a00,#ffe600,#27d300,#00b3ff,#a200ff,#ff004c)";
+    case "aurora":   return "linear-gradient(90deg,#00ffc6,#37a3ff,#b14bff,#00ffc6)";
+    case "neon":     return "linear-gradient(90deg,#00fff0,#ff00e6,#00fff0)";
+    case "gold":     return "linear-gradient(90deg,#fff3b0,#ffd700,#a9791c,#ffd700,#fff3b0)";
+    case "fire":     return "linear-gradient(90deg,#ffee00,#ff8a00,#ff1e00,#ff8a00,#ffee00)";
+    case "gradient": return `linear-gradient(90deg,${c1 || "#fff"},${c2 || "#fff"})`;
+    default:         return "";
+  }
+}
+const WAVE_DUR_PREVIEW: Record<string, string> = { slow: "2.2s", normal: "1.4s", fast: "0.8s" };
+function fxStylePreview(effect?: TextEffect, c1?: string, c2?: string): React.CSSProperties {
+  const img = fxImagePreview(effect, c1, c2);
+  if (!img) return {};
+  const spd = effect === "aurora" ? "6s" : effect === "fire" ? "2s" : "3s";
+  return {
+    backgroundImage: img,
+    backgroundSize: "200% auto",
+    WebkitBackgroundClip: "text",
+    backgroundClip: "text",
+    WebkitTextFillColor: "transparent",
+    animation: `tdFx ${spd} linear infinite`,
+  };
+}
 
 const MOCK = {
   nickname: "테스트유저",
@@ -1588,6 +1616,7 @@ function PreviewA({ settings: s, giftImageUrl }: { settings: DonorSettings; gift
         filter: titleFilter,
         animation: s.titleGlow ? "tdGlowBreathe 2.2s ease-in-out infinite" : undefined,
         ["--td-glow-color" as string]: s.titleColor,
+        ...fxStylePreview(s.titleEffect, s.titleColor, s.titleGrad2),
       } as React.CSSProperties}>
         {s.titleWave === "wave"
           ? s.titleText.split("").map((ch, i) => (
@@ -1609,6 +1638,7 @@ function PreviewA({ settings: s, giftImageUrl }: { settings: DonorSettings; gift
           animation: s.usernameGlow ? "tdGlowBreathe 2.2s ease-in-out infinite" : undefined,
           ["--td-glow-color" as string]: s.usernameColor,
           maxWidth: 360, overflow: "hidden", textOverflow: "ellipsis",
+          ...fxStylePreview(s.usernameEffect, s.usernameColor, s.usernameGrad2),
         } as React.CSSProperties}>
           {MOCK.nickname}
         </div>
@@ -1621,6 +1651,7 @@ function PreviewA({ settings: s, giftImageUrl }: { settings: DonorSettings; gift
         color: s.counterColor,
         WebkitTextStroke: `${s.counterStrokeWidth}px ${s.counterStrokeColor}`,
         textShadow: "0 2px 6px rgba(0,0,0,0.4)",
+        display: s.showCoins === false ? "none" : undefined,
       }}>
         {coinsText}
       </div>
@@ -1687,6 +1718,7 @@ function PreviewB({ settings: s, giftImageUrl }: { settings: DonorSettings; gift
           animation: s.titleGlow ? "tdGlowBreathe 2.2s ease-in-out infinite" : undefined,
           ["--td-glow-color" as string]: s.titleColor,
           transform: `translate(${s.titleXOffset ?? 0}px, ${s.titleYOffset ?? 0}px)`,
+          ...fxStylePreview(s.titleEffect, s.titleColor, s.titleGrad2),
         } as React.CSSProperties}>
           <span style={{ fontSize: s.titleSize * 1.1 }}>👑</span>
           {s.titleWave === "wave"
@@ -1705,11 +1737,12 @@ function PreviewB({ settings: s, giftImageUrl }: { settings: DonorSettings; gift
             animation: s.usernameGlow ? "tdGlowBreathe 2.2s ease-in-out infinite" : undefined,
             ["--td-glow-color" as string]: s.usernameColor,
             transform: `translate(${s.usernameXOffset ?? 0}px, ${s.usernameYOffset ?? 0}px)`,
+            ...fxStylePreview(s.usernameEffect, s.usernameColor, s.usernameGrad2),
           } as React.CSSProperties}>
             {MOCK.nickname}
           </div>
         )}
-        {s.showGiftValue !== false && (
+        {s.showGiftValue !== false && s.showCoins !== false && (
           <div style={{
             fontSize: s.counterSize, color: s.counterColor, fontWeight: 900,
             display: "flex", alignItems: "baseline", gap: 6,
