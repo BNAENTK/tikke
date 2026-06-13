@@ -132,6 +132,7 @@ export function useDbMeter(): void {
       analyserRef.current = analyser;
 
       const data = new Float32Array(analyser.fftSize);
+      let lastOverlaySent = 0; // 오버레이 전송 스로틀 — 매 프레임(60fps) 대신 ~20fps
 
       const loop = () => {
         if (!alive || !analyserRef.current) return;
@@ -178,12 +179,15 @@ export function useDbMeter(): void {
           }
         }
 
-        // 오버레이 전송
-        const tikke = (window as unknown as TikkeWindow).tikke;
-        void tikke?.overlay?.send({
-          type: "dbmeter",
-          payload: { db, peak: st.peakDb, threshold: st.threshold },
-        });
+        // 오버레이 전송 — ~20fps로 스로틀 (매 프레임 IPC+WS 전송은 과함)
+        if (now - lastOverlaySent >= 50) {
+          lastOverlaySent = now;
+          const tikke = (window as unknown as TikkeWindow).tikke;
+          void tikke?.overlay?.send({
+            type: "dbmeter",
+            payload: { db, peak: st.peakDb, threshold: st.threshold },
+          });
+        }
 
         rafRef.current = requestAnimationFrame(loop);
       };

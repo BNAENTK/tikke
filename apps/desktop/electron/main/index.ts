@@ -83,6 +83,7 @@ function createWindow(): void {
       nodeIntegration: false,
       contextIsolation: true,
       webSecurity: true,
+      // 백그라운드 CPU 절감 위해 기본 throttling 유지. 사운드 누락은 useSoundPlayer의 AudioContext resume()로 해결.
     },
   });
 

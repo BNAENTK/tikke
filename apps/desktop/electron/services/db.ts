@@ -145,6 +145,7 @@ class SqlJsDbService implements DbService {
   private dbPath: string;
   private dirty = false;
   private flushTimer: ReturnType<typeof setInterval> | null = null;
+  private logCount = 0;
 
   constructor(db: Database, dbPath: string) {
     this.db = db;
@@ -181,9 +182,13 @@ class SqlJsDbService implements DbService {
       "INSERT OR IGNORE INTO event_logs (id, type, payload, created_at) VALUES (?, ?, ?, ?)",
       [id, type, payload, Date.now()]
     );
-    this.db.run(
-      "DELETE FROM event_logs WHERE id NOT IN (SELECT id FROM event_logs ORDER BY created_at DESC LIMIT 5000)"
-    );
+    // 매 insert마다 정렬+서브쿼리 DELETE는 비쌈(sql.js=순수JS, 메인스레드). 200건마다만 정리 → 상한 ~5200 허용.
+    if (++this.logCount >= 200) {
+      this.logCount = 0;
+      this.db.run(
+        "DELETE FROM event_logs WHERE id NOT IN (SELECT id FROM event_logs ORDER BY created_at DESC LIMIT 5000)"
+      );
+    }
     this.dirty = true;
   }
 
