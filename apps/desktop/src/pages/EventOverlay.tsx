@@ -755,10 +755,12 @@ export function EventOverlay({ category }: { category?: OverlayCategory } = {}):
       const metric = String(config.goalBarMetric ?? "diamonds");
       const title = String(config.goalBarTitle ?? "");
       const isCircular = activeVariant(card)?.id === "goal-bar-circular";
+      const titleScale = Number(config.goalBarTitleScale ?? 1);
       p.set("target", String(target));
       p.set("metric", metric);
       if (title.trim()) p.set("title", encodeURIComponent(title.trim()));
       if (isCircular) p.set("mode", "circular");
+      if (titleScale !== 1) p.set("titleScale", String(titleScale));
       const sep = base.includes("?") ? "&" : "?";
       return `${base}${sep}${p.toString()}`;
     }
@@ -1587,6 +1589,18 @@ export function EventOverlay({ category }: { category?: OverlayCategory } = {}):
                     <option value="likes">❤️ 좋아요</option>
                   </select>
                 </div>
+              </div>
+              <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                <label style={{ fontSize: 10, color: "var(--text-dim)", flexShrink: 0 }}>제목 크기</label>
+                <input type="range" min={0.5} max={2} step={0.1}
+                  value={Number(config.goalBarTitleScale ?? 1)}
+                  onChange={(e) => {
+                    const v = Number(e.target.value);
+                    setConfig(prev => ({ ...prev, goalBarTitleScale: v }));
+                    void saveSetting("goalBarTitleScale", v);
+                  }}
+                  style={{ flex: 1 }} />
+                <span style={{ fontSize: 11, color: "var(--text-muted)", width: 36, textAlign: "right" }}>{Number(config.goalBarTitleScale ?? 1).toFixed(1)}×</span>
               </div>
               <div style={{ fontSize: 11, color: "var(--text-dim)" }}>
                 선택한 종류 이벤트 자동 누적 → 진행률 게이지 갱신. URL 복사 후 TikTok LIVE Studio 추가.
