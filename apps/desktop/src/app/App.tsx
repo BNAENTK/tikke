@@ -238,25 +238,18 @@ export function App(): React.ReactElement {
         setSession(s);
         const p = await tikke.auth!.getProfile(s.user.id);
         setProfile(p);
-        const accepted = await tikke.settings?.get("termsAccepted").catch(() => null);
-        setTermsAccepted(accepted === true);
         pingConnectOnce(tikke, s);
-      } else {
-        setTermsAccepted(false);
       }
       setLoading(false);
-    }).catch(() => { setTermsAccepted(false); setLoading(false); });
+    }).catch(() => { setLoading(false); });
 
     const unsub = tikke.auth.onSession(async (s) => {
       if (s) {
         setSession(s);
         const p = await tikke.auth!.getProfile(s.user.id);
         setProfile(p);
-        const accepted = await tikke.settings?.get("termsAccepted").catch(() => null);
-        setTermsAccepted(accepted === true);
         pingConnectOnce(tikke, s);
       } else {
-        setTermsAccepted(false);
         pingedUserId = null;
         reset();
       }
@@ -264,6 +257,14 @@ export function App(): React.ReactElement {
 
     return unsub;
   }, [setSession, setProfile, setLoading, setError, reset]);
+
+  // 이용약관 동의 여부 — 마운트 시 1회만 확인 (auth와 분리해 세션 복원 레이스로 모달이 깜빡 사라지는 버그 방지)
+  useEffect(() => {
+    const tikke = (window as unknown as TikkeWindow).tikke;
+    tikke?.settings?.get("termsAccepted")
+      .then((v) => setTermsAccepted(v === true))
+      .catch(() => setTermsAccepted(true)); // 읽기 실패 시 모달 강제 노출 안 함 (오작동 방지)
+  }, []);
 
   // 공지사항 폴링 — 세션 있을 때 즉시 + 3분마다 체크
   useEffect(() => {
@@ -427,6 +428,11 @@ export function App(): React.ReactElement {
     return <Login />;
   }
 
+  // 약관 확인 중(null)엔 본앱 깜빡임 방지
+  if (termsAccepted === null) {
+    return <></>;
+  }
+
   if (termsAccepted === false) {
     return (
       <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.85)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 99999 }}>
@@ -446,6 +452,9 @@ export function App(): React.ReactElement {
                 <li>서비스 이용 중 발생하는 계정 제한, 데이터 손실 등에 대해 개발자는 책임을 지지 않습니다.</li>
                 <li>본 소프트웨어를 악의적인 목적(스팸, 사기, 타인 피해 등)으로 사용할 수 없습니다.</li>
                 <li>서비스는 사전 고지 없이 변경되거나 중단될 수 있습니다.</li>
+                <li>TikTok 이용약관 및 관련 법규 준수는 사용자의 책임이며, 시청자 정보 처리에 대한 책임도 사용자에게 있습니다.</li>
+                <li>본 서비스는 만 14세 이상만 이용할 수 있습니다.</li>
+                <li>사용자가 추가한 사운드·GIF·이미지 등의 저작권 및 사용 권리에 대한 책임은 사용자에게 있습니다.</li>
               </ul>
             </div>
 
