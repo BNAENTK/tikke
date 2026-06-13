@@ -21,6 +21,9 @@ const PREVIEW_FIT: Record<TabKind, number> = { a: 0.55, b: 0.55, anim: 0.22, car
 type AnimationKind =
   | "none" | "bounce" | "spin" | "glitch" | "flip3d" | "pulse" | "shake" | "zoom";
 
+type TextEffect = "none" | "rainbow" | "aurora" | "neon" | "gold" | "fire" | "gradient";
+type WaveSpeed = "slow" | "normal" | "fast";
+
 interface DonorSettings {
   scale?: number;
   titleText: string;
@@ -62,6 +65,15 @@ interface DonorSettings {
   fontFamily: string;
   motionAnimation: AnimationKind;
   motionSpeed: number;
+  // Text Effects (optional — a/b/anim 변형에서 사용)
+  titleEffect?: TextEffect;
+  titleGrad2?: string;
+  titleWaveSpeed?: WaveSpeed;
+  usernameEffect?: TextEffect;
+  usernameWave?: "none" | "wave";
+  usernameGrad2?: string;
+  usernameWaveSpeed?: WaveSpeed;
+  showCoins?: boolean;
 }
 
 interface ThemePreset {
@@ -485,6 +497,19 @@ function Toggle({ value, onChange }: { value: boolean; onChange: (v: boolean) =>
   );
 }
 
+// ── Text Effects 옵션 ────────────────────────────────────────────────────────
+const EFFECT_OPTS: { v: TextEffect; l: string }[] = [
+  { v: "none", l: "없음" }, { v: "rainbow", l: "무지개" }, { v: "aurora", l: "오로라" },
+  { v: "neon", l: "네온" }, { v: "gold", l: "골드" }, { v: "fire", l: "불꽃" }, { v: "gradient", l: "그라데이션" },
+];
+const WAVE_OPTS: { v: WaveSpeed; l: string }[] = [
+  { v: "slow", l: "느림" }, { v: "normal", l: "보통" }, { v: "fast", l: "빠름" },
+];
+const FX_SELECT_STYLE: React.CSSProperties = {
+  flex: 1, background: "var(--surface-2)", border: "1px solid var(--border)",
+  borderRadius: 5, padding: "5px 8px", color: "var(--text)", fontSize: 12,
+};
+
 // ── Settings Tab Panel ───────────────────────────────────────────────────────
 
 function SettingsPanel({ settings, update, type, tabKind, gifts, previewGiftId, setPreviewGiftId }: {
@@ -506,6 +531,7 @@ function SettingsPanel({ settings, update, type, tabKind, gifts, previewGiftId, 
   const showBg = tabKind === "card" || type === "b";
   const showTitleGlow = tabKind !== "card"; // card는 글로우 미연결
   const showUsernameGlow = !isTopGift;
+  const showTextFx = tabKind === "a" || tabKind === "b" || tabKind === "anim"; // Text Effects 지원 변형
   function applyTheme(t: ThemePreset): void {
     update({
       titleColor: t.titleColor,
@@ -664,10 +690,27 @@ function SettingsPanel({ settings, update, type, tabKind, gifts, previewGiftId, 
           {showTitleGlow && (
             <Row label="발광"><Toggle value={settings.titleGlow} onChange={(v) => update({ titleGlow: v })} /></Row>
           )}
-          {type === "a" && showWave && (
-            <Row label="웨이브">
-              <Toggle value={settings.titleWave === "wave"} onChange={(v) => update({ titleWave: v ? "wave" : "none" })} />
-            </Row>
+          {showTextFx && (
+            <>
+              <Row label="텍스트 효과">
+                <select value={settings.titleEffect ?? "none"} onChange={(e) => update({ titleEffect: e.target.value as TextEffect })} style={FX_SELECT_STYLE}>
+                  {EFFECT_OPTS.map((o) => <option key={o.v} value={o.v}>{o.l}</option>)}
+                </select>
+              </Row>
+              {settings.titleEffect === "gradient" && (
+                <Row label="효과 색2"><ColorInput value={settings.titleGrad2 ?? settings.titleColor} onChange={(v) => update({ titleGrad2: v })} /></Row>
+              )}
+              <Row label="웨이브">
+                <Toggle value={settings.titleWave === "wave"} onChange={(v) => update({ titleWave: v ? "wave" : "none" })} />
+              </Row>
+              {settings.titleWave === "wave" && (
+                <Row label="웨이브 속도">
+                  <select value={settings.titleWaveSpeed ?? "normal"} onChange={(e) => update({ titleWaveSpeed: e.target.value as WaveSpeed })} style={FX_SELECT_STYLE}>
+                    {WAVE_OPTS.map((o) => <option key={o.v} value={o.v}>{o.l}</option>)}
+                  </select>
+                </Row>
+              )}
+            </>
           )}
         </Section>
 
@@ -689,6 +732,28 @@ function SettingsPanel({ settings, update, type, tabKind, gifts, previewGiftId, 
           )}
           {showUsernameGlow && (
             <Row label="발광"><Toggle value={settings.usernameGlow} onChange={(v) => update({ usernameGlow: v })} /></Row>
+          )}
+          {showTextFx && (
+            <>
+              <Row label="텍스트 효과">
+                <select value={settings.usernameEffect ?? "none"} onChange={(e) => update({ usernameEffect: e.target.value as TextEffect })} style={FX_SELECT_STYLE}>
+                  {EFFECT_OPTS.map((o) => <option key={o.v} value={o.v}>{o.l}</option>)}
+                </select>
+              </Row>
+              {settings.usernameEffect === "gradient" && (
+                <Row label="효과 색2"><ColorInput value={settings.usernameGrad2 ?? settings.usernameColor} onChange={(v) => update({ usernameGrad2: v })} /></Row>
+              )}
+              <Row label="웨이브">
+                <Toggle value={settings.usernameWave === "wave"} onChange={(v) => update({ usernameWave: v ? "wave" : "none" })} />
+              </Row>
+              {settings.usernameWave === "wave" && (
+                <Row label="웨이브 속도">
+                  <select value={settings.usernameWaveSpeed ?? "normal"} onChange={(e) => update({ usernameWaveSpeed: e.target.value as WaveSpeed })} style={FX_SELECT_STYLE}>
+                    {WAVE_OPTS.map((o) => <option key={o.v} value={o.v}>{o.l}</option>)}
+                  </select>
+                </Row>
+              )}
+            </>
           )}
         </Section>
 
@@ -713,6 +778,9 @@ function SettingsPanel({ settings, update, type, tabKind, gifts, previewGiftId, 
               style={{ width: 80, background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: 5, padding: "5px 8px", color: "var(--text)", fontSize: 12 }} />
           </Row>
           <Row label="값 표시"><Toggle value={settings.showGiftValue} onChange={(v) => update({ showGiftValue: v })} /></Row>
+          {showTextFx && (
+            <Row label="코인 표시"><Toggle value={settings.showCoins !== false} onChange={(v) => update({ showCoins: v })} /></Row>
+          )}
         </Section>
       </div>
     </div>
