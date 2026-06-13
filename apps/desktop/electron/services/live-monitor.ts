@@ -72,9 +72,14 @@ async function tick(): Promise<void> {
     const result = await connectLive(username);
     if ("error" in result) {
       connectFailCount += 1;
-      const backoffMs = Math.min(300_000, 30_000 * 2 ** (connectFailCount - 1));
+      // 에러 분류: rate limit(429)만 긴 지수 백오프. WS200 등 일시적 실패는 짧게 재시도.
+      // WS200("Unexpected server response: 200") = 감지 직후 방송 WS가 아직 준비 안 됨 → 곧 붙음.
+      const isRateLimit = /rate limit|429|too many/i.test(result.error);
+      const backoffMs = isRateLimit
+        ? Math.min(300_000, 30_000 * 2 ** (connectFailCount - 1))
+        : POLL_INTERVAL_MS; // 일시적 실패 → 다음 폴링(10초)에 바로 재시도
       nextConnectRetryAt = Date.now() + backoffMs;
-      console.warn(`[live-monitor] 자동 연결 실패(${connectFailCount}회): ${result.error} — ${Math.round(backoffMs / 1000)}초 후 재시도`);
+      console.warn(`[live-monitor] 자동 연결 실패(${connectFailCount}회, ${isRateLimit ? "rate-limit" : "일시적"}): ${result.error} — ${Math.round(backoffMs / 1000)}초 후 재시도`);
     } else {
       connectFailCount = 0;
       nextConnectRetryAt = 0;
