@@ -53,12 +53,13 @@ export async function handleGiphySearch(request: Request, env: Env): Promise<Res
   const q = (url.searchParams.get("q") ?? "").trim();
   const type = TYPE_PATH[url.searchParams.get("type") ?? "gifs"] ?? "gifs";
   const limit = Math.min(50, Math.max(1, parseInt(url.searchParams.get("limit") ?? "24", 10) || 24));
+  const offset = Math.min(4999, Math.max(0, parseInt(url.searchParams.get("offset") ?? "0", 10) || 0));
 
   // q 없으면 트렌딩(인기) — giphy.com 기본 화면과 동일
   const base = `https://api.giphy.com/v1/${type}`;
   const api = q
-    ? `${base}/search?api_key=${env.GIPHY_API_KEY}&q=${encodeURIComponent(q)}&limit=${limit}&rating=pg-13&lang=ko`
-    : `${base}/trending?api_key=${env.GIPHY_API_KEY}&limit=${limit}&rating=pg-13`;
+    ? `${base}/search?api_key=${env.GIPHY_API_KEY}&q=${encodeURIComponent(q)}&limit=${limit}&offset=${offset}&rating=pg-13&lang=ko`
+    : `${base}/trending?api_key=${env.GIPHY_API_KEY}&limit=${limit}&offset=${offset}&rating=pg-13`;
   const res = await fetch(api);
   if (!res.ok) {
     return new Response(JSON.stringify({ error: "Giphy fetch failed", status: res.status }), { status: 502, headers: JSON_CORS });

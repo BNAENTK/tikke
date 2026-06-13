@@ -19,8 +19,10 @@ interface GiphyResult {
 }
 
 type TikkeGiphyIpc = {
-  search: (q: string, type?: TabKind) => Promise<{ gifs?: GiphyResult[]; error?: string }>;
+  search: (q: string, type?: TabKind, offset?: number) => Promise<{ gifs?: GiphyResult[]; error?: string }>;
 };
+
+const PAGE = 24;
 
 type TikkeOverlayIpc = {
   send: (msg: { type: string; gif?: { url: string; video?: boolean } }) => Promise<{ error?: string } | void>;
@@ -54,6 +56,8 @@ export function GiphyBrowser(): React.ReactElement {
   const [shownId, setShownId] = useState<string | null>(null);
   const [trending, setTrending] = useState(true);
   const [tab, setTab] = useState<TabKind>("gifs");
+  const [hasMore, setHasMore] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [overlayUrl, setOverlayUrl] = useState("");
   const [copied, setCopied] = useState(false);
 
@@ -78,26 +82,57 @@ export function GiphyBrowser(): React.ReactElement {
     void navigator.clipboard.writeText(overlayUrl).then(done).catch(() => {});
   }
 
+  // 첫 페이지 로드 (교체)
   const load = useCallback(async (q: string, kind: TabKind) => {
     setLoading(true);
     setError(null);
     try {
       const ipc = getGiphyIpc();
       if (!ipc) throw new Error("Giphy IPC 사용 불가 (앱 재시작 필요)");
-      const data = await ipc.search(q.trim(), kind); // 빈 문자열 → 트렌딩
+      const data = await ipc.search(q.trim(), kind, 0); // 빈 문자열 → 트렌딩
       if (data.error) throw new Error(data.error);
-      setItems(data.gifs ?? []);
+      const list = data.gifs ?? [];
+      setItems(list);
+      setHasMore(list.length >= PAGE);
       setTrending(!q.trim());
     } catch (err) {
       setError((err as Error).message);
       setItems([]);
+      setHasMore(false);
     } finally {
       setLoading(false);
     }
   }, []);
 
+  // 다음 페이지 로드 (무한 스크롤, 누적)
+  const loadMore = useCallback(async (q: string, kind: TabKind, offset: number) => {
+    setLoadingMore(true);
+    try {
+      const ipc = getGiphyIpc();
+      if (!ipc) return;
+      const data = await ipc.search(q.trim(), kind, offset);
+      if (data.error) { setHasMore(false); return; }
+      const list = data.gifs ?? [];
+      setItems((prev) => {
+        const seen = new Set(prev.map((p) => p.id));
+        return [...prev, ...list.filter((g) => !seen.has(g.id))];
+      });
+      setHasMore(list.length >= PAGE);
+    } finally {
+      setLoadingMore(false);
+    }
+  }, []);
+
   // 탭/마운트 시 로드 — 검색어 유지하며 탭 전환 (giphy.com 기본 트렌딩)
   useEffect(() => { void load(query, tab); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [tab, load]);
+
+  function handleScroll(e: React.UIEvent<HTMLDivElement>): void {
+    const el = e.currentTarget;
+    if (loading || loadingMore || !hasMore) return;
+    if (el.scrollHeight - el.scrollTop - el.clientHeight < 400) {
+      void loadMore(query, tab, items.length);
+    }
+  }
 
   function handleSearch(e: React.FormEvent): void {
     e.preventDefault();
@@ -122,7 +157,7 @@ export function GiphyBrowser(): React.ReactElement {
   }
 
   return (
-    <div style={{ padding: 24, flex: 1, overflowY: "auto", display: "flex", flexDirection: "column", gap: 16 }}>
+    <div onScroll={handleScroll} style={{ padding: 24, flex: 1, overflowY: "auto", display: "flex", flexDirection: "column", gap: 16 }}>
       <div>
         <h1 style={{ fontSize: 22, fontWeight: 700, marginBottom: 4 }}>GIF 브라우저</h1>
         <p style={{ color: "var(--text-muted)", fontSize: 12 }}>
@@ -274,6 +309,17 @@ export function GiphyBrowser(): React.ReactElement {
           );
         })}
       </div>
+
+      {loadingMore && (
+        <div style={{ color: "var(--text-muted)", fontSize: 12, padding: 12, textAlign: "center" }}>
+          더 불러오는 중...
+        </div>
+      )}
+      {!hasMore && items.length > 0 && (
+        <div style={{ color: "var(--text-dim)", fontSize: 11, padding: 12, textAlign: "center" }}>
+          끝
+        </div>
+      )}
     </div>
   );
 }
