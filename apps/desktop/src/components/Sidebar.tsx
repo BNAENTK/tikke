@@ -79,7 +79,6 @@ const NAV_SECTIONS: NavSection[] = [
     title: "미디어",
     items: [
       { id: "giftbrowser", label: "선물 브라우저", icon: "🎁" },
-      { id: "giphybrowser", label: "GIF 브라우저", icon: "🎞" },
       { id: "menuboard", label: "메뉴판 설정", icon: "🎛" },
       {
         id: "sounds", label: "사운드 관리", icon: "🎵",
@@ -100,6 +99,7 @@ const NAV_SECTIONS: NavSection[] = [
           { id: "subtitle",    label: "텍스트 자막",    icon: "📜" },
         ],
       },
+      { id: "giphybrowser", label: "GIF 브라우저", icon: "🎞" },
       { id: "timer", label: "타이머", icon: "⏱️" },
       { id: "tts", label: "TTS", icon: "🗣️" },
       { id: "cohost", label: "코호스트 AI", icon: "🤖" },
