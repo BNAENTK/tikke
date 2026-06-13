@@ -852,9 +852,9 @@ export function registerIpcHandlers(
   ipcMain.handle("tikke:overlay:send", (_e: IpcMainInvokeEvent, msg: unknown) => {
     if (!isValidOverlayMessage(msg)) return { error: "잘못된 메시지 형식입니다." };
     const overlayMsg = msg as OverlayMessage;
-    // giphy: show는 고정 상태로 캐시(재연결 복원), clear는 캐시 삭제
-    if (overlayMsg.type === "giphy-show") lastSyncCache.set("giphy-show", overlayMsg);
-    else if (overlayMsg.type === "giphy-clear") lastSyncCache.delete("giphy-show");
+    // giphy: 슬롯별 고정 상태 캐시(재연결 복원), clear는 해당 슬롯 캐시 삭제
+    if (overlayMsg.type === "giphy-show") lastSyncCache.set(`giphy-show-${overlayMsg.slot ?? 1}`, overlayMsg);
+    else if (overlayMsg.type === "giphy-clear") lastSyncCache.delete(`giphy-show-${overlayMsg.slot ?? 1}`);
     else if (SYNC_TYPES.has(overlayMsg.type)) lastSyncCache.set(overlayMsg.type, overlayMsg);
     overlayServer.broadcast(overlayMsg);
     void cloudOverlayService.broadcastMessage(overlayMsg);

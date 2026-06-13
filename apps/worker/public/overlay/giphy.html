@@ -39,6 +39,7 @@ img, video {
 const _sc = parseFloat(new URLSearchParams(location.search).get('scale') || '1'); if (_sc !== 1) document.documentElement.style.zoom = String(_sc);
 const params = new URLSearchParams(location.search);
 const room = params.get('room') || '';
+const mySlot = parseInt(params.get('slot') || '1', 10) || 1; // 이 오버레이가 담당할 슬롯
 const isLocal = location.hostname === 'localhost' || location.hostname === '127.0.0.1';
 const WORKER = 'wss://api.tikke.kr';
 
@@ -78,6 +79,9 @@ function show(gif) {
 }
 
 function handleEvent(ev) {
+  if (ev.type !== 'giphy-show' && ev.type !== 'giphy-clear') return;
+  // 슬롯 일치하는 메시지만 처리 (slot 없으면 슬롯1 호환)
+  if ((ev.slot || 1) !== mySlot) return;
   if (ev.type === 'giphy-show' && ev.gif) show(ev.gif);
   else if (ev.type === 'giphy-clear') clear();
 }

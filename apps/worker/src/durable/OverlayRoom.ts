@@ -84,14 +84,16 @@ export class OverlayRoom implements DurableObject {
           this.lastSyncStates[e.type] = ev;
           stateChanged = true;
         } else if (e.type === "giphy-show") {
-          // 고정 GIF — TTL 버킷에 저장(다음 라이브 오염 방지)
-          this.lastSyncStates["giphy-show"] = ev;
-          this.lastSyncTimestamps["giphy-show"] = Date.now();
+          // 슬롯별 고정 GIF — TTL 버킷에 저장(다음 라이브 오염 방지)
+          const slotKey = `giphy-show-${(ev as { slot?: number }).slot ?? 1}`;
+          this.lastSyncStates[slotKey] = ev;
+          this.lastSyncTimestamps[slotKey] = Date.now();
           stateChanged = true;
         } else if (e.type === "giphy-clear") {
-          if (this.lastSyncStates["giphy-show"] !== undefined) {
-            delete this.lastSyncStates["giphy-show"];
-            delete this.lastSyncTimestamps["giphy-show"];
+          const slotKey = `giphy-show-${(ev as { slot?: number }).slot ?? 1}`;
+          if (this.lastSyncStates[slotKey] !== undefined) {
+            delete this.lastSyncStates[slotKey];
+            delete this.lastSyncTimestamps[slotKey];
             stateChanged = true;
           }
         } else if (e.type && TOP_DONOR_TYPES.has(e.type)) {

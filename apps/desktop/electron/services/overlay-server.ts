@@ -55,6 +55,7 @@ export interface OverlayMessage {
   data?: unknown;
   value?: number;
   gif?: { url: string; video?: boolean };
+  slot?: number;
 }
 
 const MIME: Record<string, string> = {

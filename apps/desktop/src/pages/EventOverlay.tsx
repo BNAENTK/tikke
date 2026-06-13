@@ -675,7 +675,7 @@ export function EventOverlay({ category }: { category?: OverlayCategory } = {}):
     "gift-raffle":         "선물 추첨",
     "fan-alert":           "판추 배너",
     "interaction-carousel": "상호작용 슬라이더",
-    "giphy":               "GIF",
+    "giphy":               "GIF 1",
   };
 
   function getBaseCloudUrl(card: OverlayCard): string {

@@ -25,7 +25,7 @@ type TikkeGiphyIpc = {
 const PAGE = 24;
 
 type TikkeOverlayIpc = {
-  send: (msg: { type: string; gif?: { url: string; video?: boolean } }) => Promise<{ error?: string } | void>;
+  send: (msg: { type: string; slot?: number; gif?: { url: string; video?: boolean } }) => Promise<{ error?: string } | void>;
 };
 
 type TikkeCloudOverlayIpc = {
@@ -53,26 +53,27 @@ export function GiphyBrowser(): React.ReactElement {
   const [items, setItems] = useState<GiphyResult[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [shownId, setShownId] = useState<string | null>(null);
   const [trending, setTrending] = useState(true);
   const [tab, setTab] = useState<TabKind>("gifs");
   const [hasMore, setHasMore] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
-  const [overlayUrl, setOverlayUrl] = useState("");
+  const [roomKey, setRoomKey] = useState("");
+  const [slot, setSlot] = useState(1); // 보낼 슬롯 (1~5)
+  const [shownBySlot, setShownBySlot] = useState<Record<number, string>>({}); // 슬롯별 표시중 gif id
   const [copied, setCopied] = useState(false);
 
-  // 클라우드 오버레이 URL — TTLS 브라우저 소스로 1회 추가용
+  // 클라우드 오버레이 room key — 슬롯별 URL 구성용
   useEffect(() => {
     const ipc = getCloudOverlayIpc();
     if (!ipc) return;
     ipc.getUrls().then((urls) => {
-      if (urls["GIF"]) { setOverlayUrl(urls["GIF"]); return; }
-      // 라벨 누락 시 room 추출해 직접 구성
-      const any = Object.values(urls)[0] ?? "";
+      const any = urls["GIF 1"] ?? Object.values(urls)[0] ?? "";
       const m = any.match(/[?&]room=([^&]+)/);
-      if (m) setOverlayUrl(`https://api.tikke.kr/overlay/giphy?room=${m[1]}`);
+      if (m) setRoomKey(m[1]);
     }).catch(() => {});
   }, []);
+
+  const overlayUrl = roomKey ? `https://api.tikke.kr/overlay/giphy?room=${roomKey}&slot=${slot}` : "";
 
   function copyUrl(): void {
     if (!overlayUrl) return;
@@ -145,15 +146,22 @@ export function GiphyBrowser(): React.ReactElement {
       setError("오버레이 IPC 사용 불가");
       return;
     }
-    void overlay.send({ type: "giphy-show", gif: { url: item.full, video: item.video } });
-    setShownId(item.id);
+    void overlay.send({ type: "giphy-show", slot, gif: { url: item.full, video: item.video } });
+    setShownBySlot((prev) => ({ ...prev, [slot]: item.id }));
   }
 
-  function clear(): void {
+  function clearSlot(): void {
     const overlay = getOverlayIpc();
     if (!overlay) return;
-    void overlay.send({ type: "giphy-clear" });
-    setShownId(null);
+    void overlay.send({ type: "giphy-clear", slot });
+    setShownBySlot((prev) => { const n = { ...prev }; delete n[slot]; return n; });
+  }
+
+  function clearAll(): void {
+    const overlay = getOverlayIpc();
+    if (!overlay) return;
+    for (let s = 1; s <= 5; s++) void overlay.send({ type: "giphy-clear", slot: s });
+    setShownBySlot({});
   }
 
   return (
@@ -166,38 +174,65 @@ export function GiphyBrowser(): React.ReactElement {
       </div>
 
       <div style={{
-        display: "flex", alignItems: "center", gap: 8,
+        display: "flex", flexDirection: "column", gap: 8,
         background: "var(--surface)", border: "1px solid var(--border)",
-        borderRadius: 8, padding: "8px 12px",
+        borderRadius: 8, padding: "10px 12px",
       }}>
-        <span style={{ fontSize: 12, color: "var(--text-muted)", fontWeight: 600, flexShrink: 0 }}>
-          오버레이 URL
-        </span>
-        <input
-          type="text"
-          readOnly
-          value={overlayUrl || "로딩 중..."}
-          onFocus={(e) => e.target.select()}
-          style={{
-            flex: 1, padding: "6px 10px", borderRadius: 6,
-            background: "var(--bg, #111)", border: "1px solid var(--border)",
-            color: "var(--text)", fontSize: 12, fontFamily: "monospace",
-          }}
-        />
-        <button
-          onClick={copyUrl}
-          disabled={!overlayUrl}
-          style={{
-            padding: "6px 14px", borderRadius: 6, border: "none",
-            background: copied ? "#22C55E" : "var(--primary)", color: "#000",
-            cursor: overlayUrl ? "pointer" : "default", fontSize: 12, fontWeight: 700, flexShrink: 0,
-          }}
-        >
-          {copied ? "복사됨 ✓" : "복사"}
-        </button>
+        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+          <span style={{ fontSize: 12, color: "var(--text-muted)", fontWeight: 600, flexShrink: 0 }}>
+            슬롯
+          </span>
+          {[1, 2, 3, 4, 5].map((s) => {
+            const active = slot === s;
+            const occupied = !!shownBySlot[s];
+            return (
+              <button
+                key={s}
+                onClick={() => setSlot(s)}
+                title={occupied ? "표시중" : "비어있음"}
+                style={{
+                  width: 34, height: 30, borderRadius: 6, border: "none",
+                  background: active ? "var(--primary)" : "var(--bg, #111)",
+                  color: active ? "#000" : "var(--text-muted)",
+                  cursor: "pointer", fontSize: 13, fontWeight: 700, position: "relative",
+                }}
+              >
+                {s}
+                {occupied && <span style={{ position: "absolute", top: 3, right: 4, width: 6, height: 6, borderRadius: "50%", background: active ? "#000" : "#22C55E" }} />}
+              </button>
+            );
+          })}
+        </div>
+        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+          <span style={{ fontSize: 12, color: "var(--text-muted)", fontWeight: 600, flexShrink: 0 }}>
+            슬롯 {slot} URL
+          </span>
+          <input
+            type="text"
+            readOnly
+            value={overlayUrl || "로딩 중..."}
+            onFocus={(e) => e.target.select()}
+            style={{
+              flex: 1, padding: "6px 10px", borderRadius: 6,
+              background: "var(--bg, #111)", border: "1px solid var(--border)",
+              color: "var(--text)", fontSize: 12, fontFamily: "monospace",
+            }}
+          />
+          <button
+            onClick={copyUrl}
+            disabled={!overlayUrl}
+            style={{
+              padding: "6px 14px", borderRadius: 6, border: "none",
+              background: copied ? "#22C55E" : "var(--primary)", color: "#000",
+              cursor: overlayUrl ? "pointer" : "default", fontSize: 12, fontWeight: 700, flexShrink: 0,
+            }}
+          >
+            {copied ? "복사됨 ✓" : "복사"}
+          </button>
+        </div>
       </div>
       <p style={{ color: "var(--text-dim)", fontSize: 11, marginTop: -8 }}>
-        이 URL을 TTLS 브라우저 소스로 1회 추가하면, 아래에서 GIF 클릭 시 방송에 표시됩니다.
+        슬롯 1~5 각각의 URL을 TTLS 브라우저 소스로 추가하고 원하는 위치·크기로 배치하세요. 아래 GIF를 클릭하면 선택한 슬롯({slot})에 표시됩니다. 슬롯끼리 독립이라 여러 개 동시 표시 가능합니다.
       </p>
 
       <form onSubmit={handleSearch} style={{ display: "flex", gap: 8 }}>
@@ -224,14 +259,25 @@ export function GiphyBrowser(): React.ReactElement {
         </button>
         <button
           type="button"
-          onClick={clear}
+          onClick={clearSlot}
           style={{
             padding: "9px 14px", borderRadius: 8,
             background: "transparent", border: "1px solid var(--border)",
             color: "var(--text-muted)", cursor: "pointer", fontSize: 13,
           }}
         >
-          오버레이 지우기
+          슬롯 {slot} 지우기
+        </button>
+        <button
+          type="button"
+          onClick={clearAll}
+          style={{
+            padding: "9px 14px", borderRadius: 8,
+            background: "transparent", border: "1px solid var(--border)",
+            color: "var(--text-muted)", cursor: "pointer", fontSize: 13,
+          }}
+        >
+          전체 지우기
         </button>
       </form>
 
@@ -281,7 +327,7 @@ export function GiphyBrowser(): React.ReactElement {
           </div>
         )}
         {items.map((item) => {
-          const active = shownId === item.id;
+          const active = shownBySlot[slot] === item.id;
           return (
             <button
               key={item.id}

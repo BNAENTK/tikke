@@ -109,7 +109,11 @@ class CloudOverlayService {
       "선물 추첨":         `${base}/gift-raffle?room=${key}`,
       "판추 배너":         `${base}/fan-alert?room=${key}`,
       "상호작용 슬라이더": `${base}/interaction-carousel?room=${key}`,
-      "GIF":               `${base}/giphy?room=${key}`,
+      "GIF 1":             `${base}/giphy?room=${key}&slot=1`,
+      "GIF 2":             `${base}/giphy?room=${key}&slot=2`,
+      "GIF 3":             `${base}/giphy?room=${key}&slot=3`,
+      "GIF 4":             `${base}/giphy?room=${key}&slot=4`,
+      "GIF 5":             `${base}/giphy?room=${key}&slot=5`,
     };
   }
 
