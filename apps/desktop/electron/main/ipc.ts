@@ -795,11 +795,11 @@ export function registerIpcHandlers(
   // ── Giphy GIF 검색 (Worker 프록시, 키는 Worker secret) ──────────────────────
   ipcMain.handle("tikke:giphy:search", async (_e: IpcMainInvokeEvent, q: unknown) => {
     const query = typeof q === "string" ? q.trim() : "";
-    if (!query) return { error: "검색어가 필요합니다." };
     try {
       const { data } = await getSupabaseClient().auth.getSession();
       const token = data.session?.access_token;
       if (!token) return { error: "로그인이 필요합니다." };
+      // query 없으면 worker가 트렌딩 반환
       const res = await browserFetch(
         `${WORKER_BASE}/api/giphy/search?q=${encodeURIComponent(query)}&limit=24`,
         { headers: { Authorization: `Bearer ${token}` } },

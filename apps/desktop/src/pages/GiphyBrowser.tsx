@@ -40,6 +40,7 @@ export function GiphyBrowser(): React.ReactElement {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [shownId, setShownId] = useState<string | null>(null);
+  const [trending, setTrending] = useState(true);
   const [overlayUrl, setOverlayUrl] = useState("");
   const [copied, setCopied] = useState(false);
 
@@ -65,15 +66,15 @@ export function GiphyBrowser(): React.ReactElement {
   }
 
   const load = useCallback(async (q: string) => {
-    if (!q.trim()) return;
     setLoading(true);
     setError(null);
     try {
       const ipc = getGiphyIpc();
       if (!ipc) throw new Error("Giphy IPC 사용 불가 (앱 재시작 필요)");
-      const data = await ipc.search(q.trim());
+      const data = await ipc.search(q.trim()); // 빈 문자열 → 트렌딩
       if (data.error) throw new Error(data.error);
       setItems(data.gifs ?? []);
+      setTrending(!q.trim());
     } catch (err) {
       setError((err as Error).message);
       setItems([]);
@@ -81,6 +82,9 @@ export function GiphyBrowser(): React.ReactElement {
       setLoading(false);
     }
   }, []);
+
+  // 마운트 시 트렌딩 GIF 표시 (giphy.com 기본 화면)
+  useEffect(() => { void load(""); }, [load]);
 
   function handleSearch(e: React.FormEvent): void {
     e.preventDefault();
@@ -189,6 +193,10 @@ export function GiphyBrowser(): React.ReactElement {
         </div>
       )}
 
+      <div style={{ fontSize: 14, fontWeight: 700, color: "var(--text)" }}>
+        {trending ? "🔥 Trending Now" : `검색 결과: ${query}`}
+      </div>
+
       <div style={{
         display: "grid",
         gridTemplateColumns: "repeat(auto-fill, minmax(160px, 1fr))",
@@ -201,7 +209,7 @@ export function GiphyBrowser(): React.ReactElement {
         )}
         {!loading && items.length === 0 && (
           <div style={{ gridColumn: "1 / -1", color: "var(--text-muted)", fontSize: 13, padding: 20, textAlign: "center" }}>
-            검색어를 입력하세요.
+            결과 없음.
           </div>
         )}
         {items.map((item) => {

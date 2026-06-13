@@ -30,14 +30,14 @@ export async function handleGiphySearch(request: Request, env: Env): Promise<Res
   const url = new URL(request.url);
   const q = (url.searchParams.get("q") ?? "").trim();
   const limit = Math.min(50, Math.max(1, parseInt(url.searchParams.get("limit") ?? "24", 10) || 24));
-  if (!q) {
-    return new Response(JSON.stringify({ error: "q is required" }), { status: 400, headers: JSON_CORS });
-  }
 
-  const api = `https://api.giphy.com/v1/gifs/search?api_key=${env.GIPHY_API_KEY}&q=${encodeURIComponent(q)}&limit=${limit}&rating=pg-13&lang=ko`;
+  // q 없으면 트렌딩(인기) GIF — giphy.com 기본 화면과 동일
+  const api = q
+    ? `https://api.giphy.com/v1/gifs/search?api_key=${env.GIPHY_API_KEY}&q=${encodeURIComponent(q)}&limit=${limit}&rating=pg-13&lang=ko`
+    : `https://api.giphy.com/v1/gifs/trending?api_key=${env.GIPHY_API_KEY}&limit=${limit}&rating=pg-13`;
   const res = await fetch(api);
   if (!res.ok) {
-    return new Response(JSON.stringify({ error: "Giphy search failed", status: res.status }), { status: 502, headers: JSON_CORS });
+    return new Response(JSON.stringify({ error: "Giphy fetch failed", status: res.status }), { status: 502, headers: JSON_CORS });
   }
 
   const data = await res.json<{ data?: GiphyItem[] }>();
