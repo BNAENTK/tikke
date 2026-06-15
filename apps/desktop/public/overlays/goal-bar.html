@@ -128,8 +128,8 @@ let target = Math.max(1, parseInt(P.get('target')||'1000', 10));
 let current = 0;
 let metric = P.get('metric')||'diamonds'; // diamonds | follows | likes
 
-// 제목(다이아 목표) 텍스트 크기 배율 — ?titleScale=
-const titleScale = parseFloat(P.get('titleScale')||'1');
+// 제목(다이아 목표) 텍스트 크기 배율 — ?titleScale= (잘못된 값/극단값 방어)
+const titleScale = Math.max(0.5, Math.min(3, parseFloat(P.get('titleScale')||'1') || 1));
 if (titleScale !== 1) {
   document.getElementById('title').style.fontSize = (22 * titleScale) + 'px';
   document.getElementById('circTitle').style.fontSize = (13 * titleScale) + 'px';
