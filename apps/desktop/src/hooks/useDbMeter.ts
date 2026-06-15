@@ -72,6 +72,7 @@ export function useDbMeter(): void {
   const audioCtxRef   = useRef<AudioContext | null>(null);
   const lastAlarmRef  = useRef<number>(0);
   const peakTimerRef  = useRef<ReturnType<typeof setTimeout>>();
+  const alarmOffRef   = useRef<ReturnType<typeof setTimeout>>();
   const smoothDbRef   = useRef<number>(-Infinity);
 
   // 설정 로드 (마운트 1회)
@@ -170,7 +171,9 @@ export function useDbMeter(): void {
             now - lastAlarmRef.current > st.alarmCooldownMs) {
           lastAlarmRef.current = now;
           useDbMeterStore.setState({ alarming: true });
-          setTimeout(() => useDbMeterStore.setState({ alarming: false }), 800);
+          // 직전 알람-off 타이머 정리 — 연속 알람 시 이전 타이머가 새 알람을 조기 종료하지 않게
+          clearTimeout(alarmOffRef.current);
+          alarmOffRef.current = setTimeout(() => useDbMeterStore.setState({ alarming: false }), 800);
 
           if (st.alarmSoundId === "default") {
             if (audioCtxRef.current) playDefaultAlarm(audioCtxRef.current, st.alarmVolume ?? 1);

@@ -2977,6 +2977,9 @@ async function silentRefreshSupertoneToken(): Promise<string | null> {
         win.webContents.setUserAgent(
           "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
         );
+        // 창 닫히면 webRequest 리스너 해제 — 전용 세션(persist:supertone-tts)이라 안전. 미해제 시 닫힌 창 콜백 잔존.
+        const ses = win.webContents.session;
+        win.on("closed", () => { try { ses.webRequest.onBeforeSendHeaders(null); } catch { /* noop */ } });
         const finish = (token: string | null) => {
           if (done) return;
           done = true;
@@ -3062,6 +3065,10 @@ function openSupertoneLoginWindow(
     win.webContents.setUserAgent(
       "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
     );
+
+    // 창 닫히면 webRequest 리스너 해제 — 전용 세션(persist:supertone-tts)이라 안전. 미해제 시 닫힌 창 콜백 잔존.
+    const ses = win.webContents.session;
+    win.on("closed", () => { try { ses.webRequest.onBeforeSendHeaders(null); } catch { /* noop */ } });
 
     let resolved = false;
 
