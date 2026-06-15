@@ -199,7 +199,7 @@ const OVERLAYS: OverlayCard[] = [
   {
     id: "interaction-carousel",
     name: "🎠 상호작용 슬라이더",
-    description: "선택한 선물 이미지 + 직접 쓴 텍스트 카드가 가로로 흐르는 안내 슬라이더. \"이 선물 쏘면 이렇게 해줄게\" 메뉴판.\n설정에서 선물 선택, 카드 텍스트, 스크롤 방향(왼쪽/오른쪽/왕복), 속도, 폰트 변경 가능.",
+    description: "선택한 선물 이미지 + 직접 쓴 텍스트 카드가 흐르는 안내 슬라이더. \"이 선물 쏘면 이렇게 해줄게\" 메뉴판.\n설정에서 선물 선택, 카드 텍스트, 스크롤 방향(가로 왼쪽/오른쪽/왕복, 세로 위/아래), 속도, 폰트 변경 가능.",
     path: "/overlay/interaction-carousel",
     testQuery: "?scale=0.45&test=1&demo=1",
     tags: ["선물", "정보"],
@@ -527,7 +527,7 @@ function parseFanGifts(v: unknown): GiftRef[] {
 interface CarouselItem { giftId: number; name: string; imageUrl: string; text: string }
 interface CarouselData {
   items: CarouselItem[];
-  direction: "left" | "right" | "pingpong";
+  direction: "left" | "right" | "pingpong" | "up" | "down";
   speed: number;
   fontLatin: string;
   fontKorean: string;
@@ -1756,9 +1756,11 @@ export function EventOverlay({ category }: { category?: OverlayCategory } = {}):
           };
 
           const DIRECTIONS = [
-            { value: "left" as const,     label: "◀ 왼쪽으로" },
-            { value: "right" as const,    label: "▶ 오른쪽으로" },
+            { value: "left" as const,     label: "◀ 왼쪽" },
+            { value: "right" as const,    label: "▶ 오른쪽" },
             { value: "pingpong" as const, label: "↔ 왕복" },
+            { value: "up" as const,       label: "▲ 위로" },
+            { value: "down" as const,     label: "▼ 아래로" },
           ];
 
           return (
@@ -1791,11 +1793,11 @@ export function EventOverlay({ category }: { category?: OverlayCategory } = {}):
 
               {/* 스크롤 방향 + 속도 */}
               <div style={{ fontWeight: 700, fontSize: 12, color: "var(--text)", borderTop: "1px solid var(--border)", paddingTop: 8, marginTop: 2 }}>🔄 스크롤</div>
-              <div style={{ display: "flex", gap: 6 }}>
+              <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
                 {DIRECTIONS.map((d) => (
                   <button key={d.value} type="button" onClick={() => update({ ...data, direction: d.value }, true)}
                     style={{
-                      flex: 1, padding: "6px 4px", fontSize: 11, borderRadius: 6, cursor: "pointer",
+                      flex: "1 1 28%", minWidth: 78, padding: "6px 4px", fontSize: 11, borderRadius: 6, cursor: "pointer",
                       border: `1px solid ${data.direction === d.value ? "var(--primary)" : "var(--border)"}`,
                       background: data.direction === d.value ? "var(--primary-dim, rgba(0,242,234,0.12))" : "var(--surface-2)",
                       color: data.direction === d.value ? "var(--primary)" : "var(--text-muted)", fontWeight: 700,
