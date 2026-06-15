@@ -269,7 +269,8 @@ export async function runCutoffCron(env: Env): Promise<void> {
   // room pool + active room 합산
   const pool = (await env.TIKKE_SETTINGS.get("cutoff:rooms", "json") as RoomPool | null) ?? {};
   const stored = await env.TIKKE_SETTINGS.get("rank:active_room");
-  const activeRoom = stored ? (JSON.parse(stored) as { roomId?: string; anchorId?: string }) : null;
+  let activeRoom: { roomId?: string; anchorId?: string } | null = null;
+  try { if (stored) activeRoom = JSON.parse(stored); } catch { activeRoom = null; } // KV 손상 시 cron 죽지 않게
   const activeRoomId = activeRoom?.roomId || env.TIKTOK_ROOM_ID;
   const activeAnchorId = activeRoom?.anchorId || env.TIKTOK_ANCHOR_ID;
 
@@ -314,7 +315,8 @@ export async function runRankCron(env: Env): Promise<void> {
 
   // KV에서 최근 활성 room 읽기 (데스크탑 연결 시 저장됨)
   const stored = await env.TIKKE_SETTINGS.get("rank:active_room");
-  const activeRoom = stored ? (JSON.parse(stored) as { roomId?: string; anchorId?: string }) : null;
+  let activeRoom: { roomId?: string; anchorId?: string } | null = null;
+  try { if (stored) activeRoom = JSON.parse(stored); } catch { activeRoom = null; } // KV 손상 시 cron 죽지 않게
   const roomId = activeRoom?.roomId || env.TIKTOK_ROOM_ID;
   const anchorId = activeRoom?.anchorId || env.TIKTOK_ANCHOR_ID;
 

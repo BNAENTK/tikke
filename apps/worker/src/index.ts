@@ -222,7 +222,8 @@ export default {
         const stripBom = (s: string) => s.replace(/^﻿/, "");
         const sessionId = stripBom(env.TIKTOK_SESSION_ID ?? "");
         const stored = await env.TIKKE_SETTINGS.get("rank:active_room");
-        const activeRoom = stored ? (JSON.parse(stored) as { roomId?: string; anchorId?: string }) : null;
+        let activeRoom: { roomId?: string; anchorId?: string } | null = null;
+        try { if (stored) activeRoom = JSON.parse(stored); } catch { activeRoom = null; } // KV 손상 방어
         const roomId = activeRoom?.roomId || env.TIKTOK_ROOM_ID;
         const anchorId = activeRoom?.anchorId || env.TIKTOK_ANCHOR_ID;
         // raw TikTok 응답 전체 반환 (파싱 없이)

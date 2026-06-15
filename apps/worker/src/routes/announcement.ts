@@ -23,7 +23,9 @@ export async function handleAnnouncement(request: Request, env: AdminEnv): Promi
   if (request.method === "GET") {
     const raw = await env.TIKKE_SETTINGS.get(KV_KEY);
     if (!raw) return jsonResponse({ announcement: null });
-    return jsonResponse({ announcement: JSON.parse(raw) });
+    let announcement: unknown = null;
+    try { announcement = JSON.parse(raw); } catch { announcement = null; } // KV 손상 시 500 대신 null
+    return jsonResponse({ announcement });
   }
 
   if (request.method === "DELETE") {
