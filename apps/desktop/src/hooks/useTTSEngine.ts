@@ -1,5 +1,5 @@
 import { useEffect, useRef, useCallback } from "react";
-import { useTTSStore, type TTSConfig, type TTSQueueItem, type MvpUser } from "../stores/ttsStore";
+import { useTTSStore, type TTSConfig, type TTSQueueItem, type MvpUser, DEFAULT_MVP_USER } from "../stores/ttsStore";
 import { TIKTOK_VOICE_IDS, EDGE_VOICE_IDS, REMOVED_VOICE_IDS } from "../data/ttsVoices";
 import type { TikkeEvent } from "@tikke/shared";
 
@@ -634,7 +634,8 @@ export function useTTSEngine(): void {
     })();
     let mvpMigrated = false;
     const mvpUsers = rawMvpUsers.map((u) => {
-      const nu = { ...u };
+      // 구버전 저장 user는 새로 추가된 필드가 없음 → 기본값 머지로 undefined 방지(슬라이더/패널/합성 크래시 차단)
+      const nu = { ...DEFAULT_MVP_USER, ...u };
       if (REMOVED_VOICE_IDS.has(u.tiktokVoiceId)) { nu.tiktokVoiceId = "gspeech:ko-KR:female"; mvpMigrated = true; }
       if (REMOVED_VOICE_IDS.has(u.edgeVoiceName)) { nu.edgeVoiceName = "ko-KR-SunHiNeural"; mvpMigrated = true; }
       return nu;

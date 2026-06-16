@@ -2201,15 +2201,19 @@ export function TTSSettings(): React.ReactElement {
                           { label: "속도", key: "rate" as const, min: 0.5, max: 2.0, step: 0.05, fmt: (v: number) => v.toFixed(2) },
                           { label: "음높이", key: "pitch" as const, min: 0, max: 2.0, step: 0.05, fmt: (v: number) => v.toFixed(2) },
                           { label: "볼륨", key: "volume" as const, min: 0, max: 1.0, step: 0.05, fmt: (v: number) => `${Math.round(v * 100)}%` },
-                        ]).map(({ label, key, min, max, step, fmt }) => (
+                        ]).map(({ label, key, min, max, step, fmt }) => {
+                          // 구버전 user에 필드 없을 때 toFixed 크래시 방지 — 기본 1 폴백
+                          const val = typeof mvpUser[key] === "number" ? mvpUser[key] : 1;
+                          return (
                           <div key={key} style={{ display: "flex", alignItems: "center", gap: 6, flex: 1, minWidth: 140 }}>
                             <span style={{ fontSize: 11, color: "var(--text-muted)", minWidth: 36 }}>{label}</span>
-                            <input type="range" min={min} max={max} step={step} value={mvpUser[key]}
+                            <input type="range" min={min} max={max} step={step} value={val}
                               onChange={(e) => updateMvpUser(mvpUser.uniqueId, { [key]: Number(e.target.value) })}
                               style={{ flex: 1, accentColor: "var(--primary)" }} />
-                            <span style={{ fontSize: 11, color: "var(--text-dim)", minWidth: 32 }}>{fmt(mvpUser[key])}</span>
+                            <span style={{ fontSize: 11, color: "var(--text-dim)", minWidth: 32 }}>{fmt(val)}</span>
                           </div>
-                        ))}
+                          );
+                        })}
                       </div>
 
                       {/* 테스트 버튼 */}
