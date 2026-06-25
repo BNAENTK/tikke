@@ -493,46 +493,56 @@ export function Dashboard(): React.ReactElement {
         const pct = anchorBadge.percentile;
         const rank = anchorBadge.currentRank;
         const score = anchorBadge.currentScore;
+        const hasMetric = (rank != null && rank > 0) || pct != null || (score != null && score > 0);
+        const Metric = ({ value, label, color }: { value: string; label: string; color?: string }): JSX.Element => (
+          <div style={{ display: "flex", flexDirection: "column", lineHeight: 1.15 }}>
+            <span style={{ fontSize: 19, fontWeight: 800, color: color ?? "var(--text)", fontFamily: "'Bebas Neue', sans-serif", letterSpacing: "0.02em" }}>{value}</span>
+            <span style={{ fontSize: 10, color: "var(--text-dim)", letterSpacing: "0.04em" }}>{label}</span>
+          </div>
+        );
         return (
           <div style={{
-            display: "flex", alignItems: "center", gap: 12,
-            background: "var(--surface)", border: `1px solid ${tierColor}55`,
-            borderRadius: 10, padding: "12px 18px", marginBottom: 16,
-            boxShadow: `0 0 16px ${tierColor}22`,
+            display: "flex", alignItems: "center", gap: 16,
+            background: `linear-gradient(135deg, ${tierColor}14, var(--surface) 55%)`,
+            border: `1px solid ${tierColor}40`,
+            borderRadius: 14, padding: "14px 18px", marginBottom: 16,
+            boxShadow: `0 4px 22px ${tierColor}1f, inset 0 1px 0 ${tierColor}22`,
           }}>
-            <div style={{ fontSize: 24 }}>🏆</div>
-            <div style={{ flex: 1, display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
-              {tier && (
-                <div style={{
-                  padding: "5px 14px", borderRadius: 14, fontWeight: 800, fontSize: 14,
-                  background: `${tierColor}22`, color: tierColor, border: `1px solid ${tierColor}55`,
-                  fontFamily: "'Bebas Neue', sans-serif", letterSpacing: "0.05em",
-                }}>{tier}</div>
-              )}
-              {anchorBadge.classType != null && (
-                <div style={{ fontSize: 11, color: "var(--text-muted)" }}>
-                  Class <strong style={{ color: "var(--text)" }}>{anchorBadge.classType}</strong>
+            {/* tier 엠블럼 — 그라데이션 링 */}
+            <div style={{
+              width: 52, height: 52, borderRadius: "50%", flexShrink: 0,
+              display: "grid", placeItems: "center",
+              background: `conic-gradient(from 140deg, ${tierColor}, ${tierColor}44, ${tierColor})`,
+              boxShadow: `0 0 14px ${tierColor}55`,
+            }}>
+              <div style={{
+                width: 44, height: 44, borderRadius: "50%", background: "var(--surface)",
+                display: "grid", placeItems: "center",
+                fontFamily: "'Bebas Neue', sans-serif", fontSize: 19, fontWeight: 800,
+                color: tierColor, letterSpacing: "0.02em",
+              }}>{tier || "—"}</div>
+            </div>
+            {/* 정보 */}
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 6 }}>
+                <span style={{ fontSize: 11, fontWeight: 700, color: tierColor, letterSpacing: "0.1em", textTransform: "uppercase" }}>League</span>
+                {anchorBadge.classType != null && (
+                  <span style={{ fontSize: 10, color: "var(--text-muted)" }}>Class {anchorBadge.classType}</span>
+                )}
+                {anchorBadge.fetchedAt && (
+                  <span style={{ fontSize: 10, color: "var(--text-dim)", marginLeft: "auto" }}>
+                    {new Date(anchorBadge.fetchedAt).toLocaleTimeString("ko-KR")} 기준
+                  </span>
+                )}
+              </div>
+              {hasMetric ? (
+                <div style={{ display: "flex", gap: 22, alignItems: "baseline", flexWrap: "wrap" }}>
+                  {rank != null && rank > 0 && <Metric value={`#${rank}`} label="오늘 순위" color="#FFD200" />}
+                  {pct != null && <Metric value={`상위 ${pct}%`} label="백분위" color={tierColor} />}
+                  {score != null && score > 0 && <Metric value={score.toLocaleString()} label="점수" />}
                 </div>
-              )}
-              {rank != null && rank > 0 && (
-                <div style={{ fontSize: 12, color: "var(--text)" }}>
-                  <strong style={{ color: "#FFD200" }}>#{rank}</strong> <span style={{ color: "var(--text-muted)" }}>오늘 순위</span>
-                </div>
-              )}
-              {pct != null && (
-                <div style={{ fontSize: 12, color: "var(--text)" }}>
-                  상위 <strong style={{ color: tierColor }}>{pct}%</strong>
-                </div>
-              )}
-              {score != null && score > 0 && (
-                <div style={{ fontSize: 11, color: "var(--text-muted)" }}>
-                  점수 <strong style={{ color: "var(--text)" }}>{score.toLocaleString()}</strong>
-                </div>
-              )}
-              {anchorBadge.fetchedAt && (
-                <div style={{ fontSize: 10, color: "var(--text-dim)", marginLeft: "auto" }}>
-                  {new Date(anchorBadge.fetchedAt).toLocaleTimeString("ko-KR")} 기준
-                </div>
+              ) : (
+                <div style={{ fontSize: 11, color: "var(--text-dim)" }}>리그 데이터 수집 중…</div>
               )}
             </div>
           </div>

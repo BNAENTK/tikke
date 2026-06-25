@@ -836,6 +836,20 @@ export function EventOverlay({ category }: { category?: OverlayCategory } = {}):
       if (!trophy) p.set("trophy", "0");
       const bgOpacity = Number(config.anchorBadgeBgOpacity ?? 0.82);
       if (bgOpacity !== 0.82) p.set("bgOpacity", String(bgOpacity));
+      const theme = String(config.anchorBadgeTheme ?? "default");
+      if (theme !== "default") p.set("theme", theme);
+      const font = String(config.anchorBadgeFont ?? "noto");
+      if (font !== "noto") p.set("font", font);
+      const scale = Number(config.anchorBadgeScale ?? 1);
+      if (scale !== 1) p.set("scale", String(scale));
+      const itemGap = Number(config.anchorBadgeItemGap ?? 12);
+      if (itemGap !== 12) p.set("itemGap", String(itemGap));
+      if (config.anchorBadgeShowTier === false) p.set("showTier", "0");
+      if (config.anchorBadgeShowClass === false) p.set("showClass", "0");
+      if (config.anchorBadgeShowRank === false) p.set("showRank", "0");
+      if (config.anchorBadgeShowPct === false) p.set("showPct", "0");
+      if (config.anchorBadgeShowScore === false) p.set("showScore", "0");
+      if (config.anchorBadgeShowTime === false) p.set("showTime", "0");
       const qs = p.toString();
       const sep = base.includes("?") ? "&" : "?";
       return qs ? `${base}${sep}${qs}` : base;
@@ -1962,7 +1976,19 @@ export function EventOverlay({ category }: { category?: OverlayCategory } = {}):
           const username = String(config.anchorBadgeUsername ?? "");
           const trophy = config.anchorBadgeTrophy !== false && config.anchorBadgeTrophy !== "false";
           const bgOpacity = Number(config.anchorBadgeBgOpacity ?? 0.82);
+          const theme = String(config.anchorBadgeTheme ?? "default");
+          const font = String(config.anchorBadgeFont ?? "noto");
+          const scale = Number(config.anchorBadgeScale ?? 1);
+          const itemGap = Number(config.anchorBadgeItemGap ?? 12);
           const inp: React.CSSProperties = { background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: 5, padding: "5px 8px", color: "var(--text)", fontSize: 12, width: "100%" };
+          const showItems: Array<{ key: string; label: string }> = [
+            { key: "anchorBadgeShowTier", label: "등급(Tier)" },
+            { key: "anchorBadgeShowClass", label: "클래스" },
+            { key: "anchorBadgeShowRank", label: "순위" },
+            { key: "anchorBadgeShowPct", label: "백분위" },
+            { key: "anchorBadgeShowScore", label: "점수" },
+            { key: "anchorBadgeShowTime", label: "갱신 시각" },
+          ];
           return (
             <div style={{ display: "flex", flexDirection: "column", gap: 10, borderTop: "1px solid var(--border)", paddingTop: 12 }}>
               <div style={{ fontWeight: 700, fontSize: 12, color: "var(--text)" }}>🏅 앵커 배지 설정</div>
@@ -1998,6 +2024,62 @@ export function EventOverlay({ category }: { category?: OverlayCategory } = {}):
                 />
                 <div style={{ display: "flex", justifyContent: "space-between", fontSize: 10, color: "var(--text-dim)" }}>
                   <span>투명</span><span>불투명</span>
+                </div>
+              </div>
+              {/* 테마 스타일 */}
+              <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
+                <label style={{ fontSize: 11, color: "var(--text-dim)" }}>테마 스타일</label>
+                <select value={theme} style={inp}
+                  onChange={(e) => { const v = e.target.value; setConfig(prev => ({ ...prev, anchorBadgeTheme: v })); void saveSetting("anchorBadgeTheme", v); }}>
+                  <option value="default">기본 (다크 글래스)</option>
+                  <option value="neon">네온</option>
+                  <option value="minimal">미니멀</option>
+                  <option value="luxury">럭셔리</option>
+                </select>
+              </div>
+              {/* 글꼴 */}
+              <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
+                <label style={{ fontSize: 11, color: "var(--text-dim)" }}>글꼴</label>
+                <select value={font} style={inp}
+                  onChange={(e) => { const v = e.target.value; setConfig(prev => ({ ...prev, anchorBadgeFont: v })); void saveSetting("anchorBadgeFont", v); }}>
+                  <option value="noto">Noto Sans KR</option>
+                  <option value="pretendard">Pretendard</option>
+                  <option value="blackhan">Black Han Sans</option>
+                  <option value="orbitron">Orbitron</option>
+                  <option value="playfair">Playfair Display</option>
+                </select>
+              </div>
+              {/* 크기 비율 + 항목 간격 */}
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+                <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
+                  <label style={{ fontSize: 10, color: "var(--text-dim)" }}>크기 비율</label>
+                  <NumberInput min={0.5} max={2} step={0.1} value={scale}
+                    onChangeNum={(n) => setConfig(prev => ({ ...prev, anchorBadgeScale: n }))}
+                    onBlurNum={(n) => void saveSetting("anchorBadgeScale", n)}
+                    style={inp} />
+                </div>
+                <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
+                  <label style={{ fontSize: 10, color: "var(--text-dim)" }}>항목 간격 (px)</label>
+                  <NumberInput min={0} max={40} value={itemGap}
+                    onChangeNum={(n) => setConfig(prev => ({ ...prev, anchorBadgeItemGap: n }))}
+                    onBlurNum={(n) => void saveSetting("anchorBadgeItemGap", n)}
+                    style={inp} />
+                </div>
+              </div>
+              {/* 표시 항목 */}
+              <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+                <label style={{ fontSize: 11, color: "var(--text-dim)" }}>표시 항목</label>
+                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6 }}>
+                  {showItems.map(({ key, label }) => {
+                    const on = config[key] !== false;
+                    return (
+                      <label key={key} style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12, color: "var(--text)", cursor: "pointer" }}>
+                        <input type="checkbox" checked={on}
+                          onChange={(e) => { const v = e.target.checked; setConfig(prev => ({ ...prev, [key]: v })); void saveSetting(key, v); }} />
+                        {label}
+                      </label>
+                    );
+                  })}
                 </div>
               </div>
             </div>

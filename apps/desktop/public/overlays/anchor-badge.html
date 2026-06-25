@@ -1,18 +1,19 @@
-﻿<!DOCTYPE html>
-<!-- 앵커 리그 배지 오버레이 — Supabase 직접 polling, URL ?username=xxx -->
+<!DOCTYPE html>
+<!-- 앵커 리그 배지 오버레이 — Supabase 직접 polling, 테마 4종 + 표시항목/스타일 설정, URL ?username=xxx&theme=neon -->
 <html lang="ko">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Tikke 앵커 리그 배지</title>
-  <link href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Noto+Sans+KR:wght@400;700;900&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Noto+Sans+KR:wght@400;700;900&family=Orbitron:wght@600;800&family=Playfair+Display:wght@700;900&display=swap" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@latest/dist/web/static/pretendard.min.css" rel="stylesheet">
   <style>
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
     html, body {
       width: 100%; height: 100%;
       background: transparent !important;
       overflow: hidden;
-      font-family: "Noto Sans KR", sans-serif;
+      font-family: var(--font, "Noto Sans KR", sans-serif);
     }
     body.debug { background: rgba(8,8,18,0.7) !important; }
 
@@ -21,12 +22,13 @@
       display: flex; align-items: center; justify-content: center;
       pointer-events: none;
     }
+    #scaler { transform: scale(var(--scale, 1)); transform-origin: center; }
 
     #badge {
       display: flex;
       align-items: center;
       gap: 14px;
-      background: rgba(10, 10, 20, 0.82);
+      background: rgba(10, 10, 20, var(--bg-opacity, 0.82));
       border: 1px solid var(--tier-color, #94A3B8);
       border-radius: 14px;
       padding: 14px 20px;
@@ -38,10 +40,7 @@
       transform: translateY(6px);
       transition: opacity 0.4s ease, transform 0.4s ease;
     }
-    #badge.visible {
-      opacity: 1;
-      transform: translateY(0);
-    }
+    #badge.visible { opacity: 1; transform: translateY(0); }
 
     #trophy {
       font-size: 28px;
@@ -49,22 +48,12 @@
       filter: drop-shadow(0 0 8px var(--tier-color, #94A3B8));
     }
 
-    #info {
-      display: flex;
-      flex-direction: column;
-      gap: 5px;
-      flex: 1;
-    }
+    #info { display: flex; flex-direction: column; gap: 5px; flex: 1; }
 
-    #tier-row {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      flex-wrap: wrap;
-    }
+    #tier-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 
     #tier-tag {
-      font-family: "Black Han Sans", sans-serif;
+      font-family: var(--tier-font, "Black Han Sans", sans-serif);
       font-size: 16px;
       letter-spacing: 0.08em;
       color: var(--tier-color, #94A3B8);
@@ -75,36 +64,20 @@
       text-shadow: 0 0 10px var(--tier-color, #94A3B8);
     }
 
-    #class-tag {
-      font-size: 12px;
-      color: rgba(255,255,255,0.6);
-      font-weight: 700;
-    }
+    #class-tag { font-size: 12px; color: rgba(255,255,255,0.6); font-weight: 700; }
 
     #stats-row {
       display: flex;
       align-items: center;
-      gap: 12px;
+      gap: var(--item-gap, 12px);
       flex-wrap: wrap;
     }
 
-    .stat {
-      font-size: 12px;
-      color: rgba(255,255,255,0.75);
-    }
-    .stat strong {
-      color: #FFD200;
-      font-weight: 800;
-    }
-    .stat.pct strong {
-      color: var(--tier-color, #94A3B8);
-    }
+    .stat { font-size: 12px; color: rgba(255,255,255,0.75); }
+    .stat strong { color: #FFD200; font-weight: 800; }
+    .stat.pct strong { color: var(--tier-color, #94A3B8); }
 
-    #updated {
-      font-size: 10px;
-      color: rgba(255,255,255,0.3);
-      margin-top: 2px;
-    }
+    #updated { font-size: 10px; color: rgba(255,255,255,0.3); margin-top: 2px; }
 
     /* 펄스 애니메이션 (S/A 등급) */
     @keyframes tier-pulse {
@@ -112,11 +85,66 @@
       50%       { box-shadow: 0 0 40px var(--tier-glow, rgba(148,163,184,0.35)), inset 0 1px 0 rgba(255,255,255,0.05); }
     }
     #badge.premium { animation: tier-pulse 3s ease-in-out infinite; }
+
+    /* ───────── 테마: neon ───────── */
+    body[data-theme="neon"] #badge {
+      border-width: 2px;
+      border-radius: 6px;
+      background: rgba(4, 4, 10, var(--bg-opacity, 0.88));
+      box-shadow: 0 0 28px var(--tier-glow, rgba(148,163,184,0.4)),
+                  inset 0 0 12px var(--tier-glow, rgba(148,163,184,0.2));
+    }
+    body[data-theme="neon"] { --tier-font: "Orbitron", sans-serif; }
+    body[data-theme="neon"] #tier-tag {
+      border-width: 2px;
+      text-shadow: 0 0 16px var(--tier-color), 0 0 6px var(--tier-color);
+      letter-spacing: 0.12em;
+    }
+    body[data-theme="neon"] #trophy { filter: drop-shadow(0 0 14px var(--tier-color)); }
+    body[data-theme="neon"] #badge.premium { animation: tier-pulse 1.6s ease-in-out infinite; }
+
+    /* ───────── 테마: minimal ───────── */
+    body[data-theme="minimal"] #badge {
+      background: rgba(20, 20, 28, calc(var(--bg-opacity, 0.82) * 0.55));
+      border: 0.5px solid rgba(255,255,255,0.18);
+      border-radius: 10px;
+      box-shadow: 0 4px 16px rgba(0,0,0,0.25);
+      padding: 11px 16px;
+      min-width: 240px;
+    }
+    body[data-theme="minimal"] { --tier-font: "Pretendard", sans-serif; }
+    body[data-theme="minimal"] #tier-tag {
+      background: transparent;
+      border: none;
+      text-shadow: none;
+      padding: 0;
+      font-size: 15px;
+    }
+    body[data-theme="minimal"] #trophy { filter: none; font-size: 22px; }
+    body[data-theme="minimal"] #badge.premium { animation: none; }
+
+    /* ───────── 테마: luxury ───────── */
+    body[data-theme="luxury"] #badge {
+      background: linear-gradient(135deg, rgba(40,30,8,var(--bg-opacity,0.9)), rgba(8,8,12,var(--bg-opacity,0.9)) 70%);
+      border: 1.5px solid #E8C667;
+      border-radius: 16px;
+      box-shadow: 0 0 30px rgba(232,198,103,0.3), inset 0 1px 0 rgba(255,235,170,0.25);
+    }
+    body[data-theme="luxury"] { --tier-font: "Playfair Display", serif; }
+    body[data-theme="luxury"] #tier-tag {
+      color: #F4D87A;
+      border-color: #E8C667;
+      background: rgba(232,198,103,0.12);
+      text-shadow: 0 0 12px rgba(232,198,103,0.6);
+    }
+    body[data-theme="luxury"] #trophy { filter: drop-shadow(0 0 10px #E8C667); }
+    body[data-theme="luxury"] .stat.pct strong { color: #F4D87A; }
   </style>
 </head>
 <body>
 <script>/* tikke-reload-patch */(function(){var _W=window.WebSocket;window.WebSocket=function(u){var ws=new _W(u);ws.addEventListener('message',function(e){try{var d=JSON.parse(e.data);var evts=d.type==='events'?d.events:[d];for(var i=0;i<evts.length;i++)if(evts[i]&&evts[i].type==='reload'){location.reload();return;}}catch(x){}});return ws;};window.WebSocket.prototype=_W.prototype;window.WebSocket.CONNECTING=0;window.WebSocket.OPEN=1;window.WebSocket.CLOSING=2;window.WebSocket.CLOSED=3;window.addEventListener('message',function(e){try{var m=typeof e.data==='string'?JSON.parse(e.data):e.data;if(m&&m.type==='reload')location.reload();}catch(x){}});})();</script>
 <div id="stage">
+  <div id="scaler">
   <div id="badge">
     <div id="trophy">🏆</div>
     <div id="info">
@@ -131,6 +159,7 @@
       </div>
       <div id="updated"></div>
     </div>
+  </div>
   </div>
 </div>
 
@@ -147,18 +176,51 @@ const SHOW_TROPHY = params.get("trophy") !== "0";
 const BG_OPACITY  = params.get("bgOpacity") != null ? parseFloat(params.get("bgOpacity")) : 0.82;
 if (params.get("debug") === "1") document.body.classList.add("debug");
 
-// trophy 토글 적용
+// ── 테마 ──
+const THEME = params.get("theme") || "default";
+document.body.dataset.theme = THEME;
+
+// ── 글꼴 ──
+const FONT_MAP = {
+  noto: '"Noto Sans KR", sans-serif',
+  pretendard: '"Pretendard", sans-serif',
+  blackhan: '"Black Han Sans", sans-serif',
+  orbitron: '"Orbitron", sans-serif',
+  playfair: '"Playfair Display", serif',
+};
+const fontKey = params.get("font");
+if (fontKey && FONT_MAP[fontKey]) document.body.style.setProperty("--font", FONT_MAP[fontKey]);
+
+// ── 크기 비율 / 항목 간격 ──
+const SCALE = params.get("scale") != null ? parseFloat(params.get("scale")) : 1;
+document.body.style.setProperty("--scale", String(Number.isFinite(SCALE) && SCALE > 0 ? SCALE : 1));
+const ITEM_GAP = params.get("itemGap");
+if (ITEM_GAP != null) document.body.style.setProperty("--item-gap", `${parseInt(ITEM_GAP, 10) || 12}px`);
+
+// ── 표시 항목 토글 (기본 전부 ON) ──
+const SHOW = {
+  tier:  params.get("showTier")  !== "0",
+  class: params.get("showClass") !== "0",
+  rank:  params.get("showRank")  !== "0",
+  pct:   params.get("showPct")   !== "0",
+  score: params.get("showScore") !== "0",
+  time:  params.get("showTime")  !== "0",
+};
+
+// trophy 토글
 document.getElementById("trophy").style.display = SHOW_TROPHY ? "" : "none";
-// 배경 투명도 적용
-document.getElementById("badge").style.background = `rgba(10,10,20,${BG_OPACITY})`;
+// 배경 투명도 (CSS 변수 — 테마별 배경식에 반영)
+document.body.style.setProperty("--bg-opacity", String(BG_OPACITY));
+document.getElementById("badge").style.background = THEME === "default"
+  ? `rgba(10,10,20,${BG_OPACITY})` : "";
 
 // ── 티어 색상 ──
 function tierColor(tier) {
   if (!tier) return "#94A3B8";
-  if (tier.startsWith("S"))                            return "#FFD700";
-  if (tier.startsWith("A"))                            return "#FFD700";
-  if (tier.startsWith("B"))                            return "#A78BFA";
-  if (tier.startsWith("C"))                            return "#00F2EA";
+  if (tier.startsWith("S")) return "#FFD700";
+  if (tier.startsWith("A")) return "#FFD700";
+  if (tier.startsWith("B")) return "#A78BFA";
+  if (tier.startsWith("C")) return "#00F2EA";
   return "#94A3B8";
 }
 
@@ -172,30 +234,29 @@ function applyData(data) {
   badge.style.setProperty("--tier-glow",  glow);
   badge.style.setProperty("--tier-bg",    color + "18");
 
-  document.getElementById("tier-tag").textContent = tier || "—";
+  const tierEl = document.getElementById("tier-tag");
+  tierEl.textContent = tier || "—";
+  tierEl.style.display = SHOW.tier ? "" : "none";
 
   const classEl = document.getElementById("class-tag");
   classEl.textContent = data.classType != null ? `Class ${data.classType}` : "";
+  classEl.style.display = SHOW.class ? "" : "none";
 
   const rankEl = document.getElementById("stat-rank");
-  rankEl.innerHTML = data.currentRank > 0
-    ? `<strong>#${data.currentRank}</strong> 오늘 순위`
-    : "";
+  rankEl.innerHTML = (SHOW.rank && data.currentRank > 0)
+    ? `<strong>#${data.currentRank}</strong> 오늘 순위` : "";
 
   const pctEl = document.getElementById("stat-pct");
-  pctEl.innerHTML = data.percentile != null
-    ? `상위 <strong>${data.percentile}%</strong>`
-    : "";
+  pctEl.innerHTML = (SHOW.pct && data.percentile != null)
+    ? `상위 <strong>${data.percentile}%</strong>` : "";
 
   const scoreEl = document.getElementById("stat-score");
-  scoreEl.innerHTML = data.currentScore > 0
-    ? `점수 <strong>${Number(data.currentScore).toLocaleString()}</strong>`
-    : "";
+  scoreEl.innerHTML = (SHOW.score && data.currentScore > 0)
+    ? `점수 <strong>${Number(data.currentScore).toLocaleString()}</strong>` : "";
 
   const updEl = document.getElementById("updated");
-  updEl.textContent = data.fetchedAt
-    ? new Date(data.fetchedAt).toLocaleTimeString("ko-KR") + " 기준"
-    : "";
+  updEl.textContent = (SHOW.time && data.fetchedAt)
+    ? new Date(data.fetchedAt).toLocaleTimeString("ko-KR") + " 기준" : "";
 
   // 프리미엄 펄스 — S/A 등급만
   badge.classList.toggle("premium", tier.startsWith("S") || tier.startsWith("A"));
@@ -215,24 +276,29 @@ async function fetchBadge() {
     const uid = encodeURIComponent(USERNAME);
     const isNum = /^\d+$/.test(USERNAME);
 
-    // 1) user_league_data
+    // 1) user_league_data (앵커 본인 상태 — class_type/tier/score)
     const lRes = await fetch(`${SB_URL}/rest/v1/user_league_data?unique_id=eq.${uid}&order=updated_at.desc&limit=1`, { headers: HEADERS });
     const lRows = lRes.ok ? await lRes.json() : [];
     const lr = lRows[0] || null;
 
-    // 2) broadcaster_rank_snapshots (오늘 순위)
+    // 2) broadcaster_rank_snapshots (오늘 순위 → 없으면 최근 fallback)
     const rankFilter = isNum
       ? `broadcaster_unique_id=eq.${uid}`
       : `display_id=eq.${uid}`;
+    let rr = null;
     const rRes = await fetch(`${SB_URL}/rest/v1/broadcaster_rank_snapshots?${rankFilter}&snapshot_date=eq.${today}&order=created_at.desc&limit=1`, { headers: HEADERS });
-    const rRows = rRes.ok ? await rRes.json() : [];
-    const rr = rRows[0] || null;
+    if (rRes.ok) rr = (await rRes.json())[0] || null;
+    if (!rr) {
+      const rf = await fetch(`${SB_URL}/rest/v1/broadcaster_rank_snapshots?${rankFilter}&order=snapshot_date.desc,created_at.desc&limit=1`, { headers: HEADERS });
+      if (rf.ok) rr = (await rf.json())[0] || null;
+    }
 
-    // 3) 백분위
+    // 3) 백분위 — 본인 점수(snapshot 없으면 저장된 lr.score) 기준 컷오프 비교
     let percentile = null;
     let leagueTier = lr?.league_tier_id || null;
     const classType = lr?.class_type ?? null;
-    if (classType != null && rr?.score != null) {
+    const effScore = rr?.score ?? lr?.score ?? null;
+    if (classType != null && effScore != null) {
       const cRes = await fetch(`${SB_URL}/rest/v1/league_cutoffs?class_type=eq.${classType}&league_date=eq.${today}&order=created_at.desc&limit=200`, { headers: HEADERS });
       if (cRes.ok) {
         const cutoffs = await cRes.json();
@@ -244,7 +310,7 @@ async function fetchBadge() {
           seen.add(k);
           latest.push(c);
         }
-        const score = Number(rr.score);
+        const score = Number(effScore);
         for (const c of latest.sort((a,b) => a.percentile - b.percentile)) {
           if (score >= c.cutoff_score) {
             percentile = c.percentile;
