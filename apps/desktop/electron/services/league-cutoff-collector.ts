@@ -73,6 +73,45 @@ async function upsert(rec: CutoffRecord): Promise<void> {
   });
 }
 
+// 앵커 본인 현재 리그 상태 (배지용). gap 없어도 class_type+score는 추출 → parseCutoff null과 독립.
+interface AnchorState {
+  class_type: number;
+  score: number;
+  league_tier_id: string;
+}
+
+export function parseAnchorState(rankView: Record<string, unknown>): AnchorState | null {
+  const classType = (((rankView?.rank_extra_info as Record<string, unknown>)?.class_extra) as { class_type?: number })?.class_type;
+  if (typeof classType !== "number") return null;
+
+  const ownerRank = rankView?.owner_rank as Record<string, unknown> | undefined;
+  const score = Number(ownerRank?.score ?? 0) || 0;
+
+  // tier: gap 있으면 gap_extra 경로에서 직접. 없으면 빈 문자열.
+  const gap = ownerRank?.gap as Record<string, unknown> | undefined;
+  const tier = (((((gap?.gap_extra as Record<string, unknown>)?.class_rank_extra as Record<string, unknown>)?.class_title as Record<string, unknown>)?.class_label as Record<string, unknown>)?.tip_text) as string | undefined;
+
+  return { class_type: classType, score, league_tier_id: tier ?? "" };
+}
+
+// user_league_data에 앵커 본인 행(unique_id=displayId) merge upsert. 배지가 이 행을 읽음.
+async function upsertAnchorState(displayId: string, state: AnchorState): Promise<void> {
+  // tier 빈값이면 제외 — 컷오프 미수집 시 기존에 저장된 tier를 ""로 덮어쓰지 않도록.
+  const { league_tier_id, ...rest } = state;
+  const row: Record<string, unknown> = { unique_id: displayId, ...rest, updated_at: new Date().toISOString() };
+  if (league_tier_id) row.league_tier_id = league_tier_id;
+  await net.fetch(`${TIKKE_SB_URL}/rest/v1/user_league_data`, {
+    method: "POST",
+    headers: {
+      apikey: TIKKE_SB_KEY,
+      Authorization: `Bearer ${TIKKE_SB_KEY}`,
+      "Content-Type": "application/json",
+      Prefer: "resolution=merge-duplicates",
+    },
+    body: JSON.stringify([row]),
+  });
+}
+
 async function reportRoomToWorker(classType: number, roomId: string, anchorId: string): Promise<void> {
   try {
     await net.fetch(`${WORKER_BASE}/league/report-room`, {
@@ -83,11 +122,21 @@ async function reportRoomToWorker(classType: number, roomId: string, anchorId: s
   } catch { /* 실패해도 무시 */ }
 }
 
-export async function collectLeagueCutoff(sessionId: string, roomId: string, anchorId: string): Promise<void> {
+export async function collectLeagueCutoff(sessionId: string, roomId: string, anchorId: string, displayId?: string): Promise<void> {
   try {
     const res = await captureRankRaw(sessionId, roomId, anchorId, 16);
     const rankView = (((res?.raw as { data?: { data?: { rank_view?: Record<string, unknown> } } })?.data)?.data)?.rank_view;
     if (!rankView) return;
+
+    // 앵커 본인 상태 저장(배지용) — cutoff 파싱 성공 여부와 독립.
+    if (displayId) {
+      const state = parseAnchorState(rankView);
+      if (state) {
+        await upsertAnchorState(displayId, state);
+        console.log(`[league-cutoff] anchor state id=${displayId} ct=${state.class_type} score=${state.score} tier=${state.league_tier_id}`);
+      }
+    }
+
     const rec = parseCutoff(rankView);
     if (!rec) return;
     await upsert(rec);

@@ -556,10 +556,10 @@ class TikLiveService {
       if (sessionId && roomId && ownerId) {
         void collectRankSnapshot(sessionId, roomId, ownerId);
         // 리그 컷오프 자체 수집 — 연결 시 1회 + 3분 주기 (점수 변동에 따라 다른 percentile 보고)
-        void collectLeagueCutoff(sessionId, roomId, ownerId);
+        void collectLeagueCutoff(sessionId, roomId, ownerId, clean);
         if (this.leagueCutoffTimer) clearInterval(this.leagueCutoffTimer);
         this.leagueCutoffTimer = setInterval(() => {
-          void collectLeagueCutoff(sessionId, roomId, ownerId);
+          void collectLeagueCutoff(sessionId, roomId, ownerId, clean);
         }, 180_000);
       }
     };

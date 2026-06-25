@@ -1528,12 +1528,21 @@ export function registerIpcHandlers(
           const arr = (await r.json()) as Array<{ rank?: number; score?: number; nickname?: string; display_id?: string }>;
           rankRow = arr[0] ?? null;
         }
+        // 오늘 스냅샷 없으면 최근 스냅샷으로 fallback (라이브 미연결/수집 누락 대비)
+        if (!rankRow) {
+          const rf = await browserFetch(`${sbUrl}/rest/v1/broadcaster_rank_snapshots?${rankFilter}&order=snapshot_date.desc,created_at.desc&limit=1`, { headers });
+          if (rf.ok) {
+            const arr = (await rf.json()) as Array<{ rank?: number; score?: number; nickname?: string; display_id?: string }>;
+            rankRow = arr[0] ?? null;
+          }
+        }
       }
 
       // 3) league_cutoffs — class_type 매치되는 오늘 cutoff 가져와서 백분위 계산
       let percentile: number | null = null;
       let leagueTier: string | null = lr?.league_tier_id ?? null;
-      if (classType != null && rankRow?.score != null) {
+      const effScore = rankRow?.score ?? lr?.score ?? null;
+      if (classType != null && effScore != null) {
         const cr = await browserFetch(`${sbUrl}/rest/v1/league_cutoffs?class_type=eq.${classType}&league_date=eq.${today}&order=created_at.desc&limit=200`, { headers });
         if (cr.ok) {
           type CRow = { percentile: number; cutoff_score: number; league_tier_id: string; created_at: string };
@@ -1548,7 +1557,7 @@ export function registerIpcHandlers(
             latest.push(r);
           }
           // 점수가 어떤 percentile 컷오프 이상인지 가장 좋은(작은 percentile) 컷 찾기
-          const score = Number(rankRow.score);
+          const score = Number(effScore);
           const ranked = latest.sort((a, b) => a.percentile - b.percentile);
           for (const c of ranked) {
             if (score >= c.cutoff_score) {
