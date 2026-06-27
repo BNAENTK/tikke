@@ -24,12 +24,32 @@ async function fetchFromSupabase(): Promise<string> {
   const yestRows = (await yestRes.json()) as Row[];
   const samRows = (await samRes.json()) as Row[];
 
-  const latestByKey = new Map<string, Row>();
-  for (const r of allToday) {
-    const k = `${r.class_type}_${r.percentile}`;
-    if (!latestByKey.has(k)) latestByKey.set(k, r);
-  }
-  const todayRows = Array.from(latestByKey.values());
+  // 같은 (class_type, percentile)에 tier 라벨 변종·재수집으로 여러 행이 쌓이고, 가끔 비정상 저점
+  // (stale 방이 돌려준 옛 값)·고점이 섞인다. created_at 최신을 고르면 늦게 온 쓰레기값이 좋은 값을
+  // 덮어버린다(예: 2678을 11이 이김). → 퍼센타일별 MAX 채택(컷오프는 하루 중 상승만 하므로 최댓값이
+  // 진실에 가장 근접, 단발 저점 무시) 후, 퍼센타일 단조성(낮은 % = 높은 컷)을 강제해 비정상 고점도 제거.
+  const clean = (rows: Row[]): Row[] => {
+    const byClass = new Map<number, Map<number, Row>>();
+    for (const r of rows) {
+      let pm = byClass.get(r.class_type);
+      if (!pm) { pm = new Map(); byClass.set(r.class_type, pm); }
+      const cur = pm.get(r.percentile);
+      if (!cur || r.cutoff_score > cur.cutoff_score) pm.set(r.percentile, r);
+    }
+    const out: Row[] = [];
+    for (const pm of byClass.values()) {
+      const sorted = [...pm.values()].sort((a, b) => a.percentile - b.percentile);
+      let ceil = Infinity; // 낮은 퍼센타일(=높은 컷)부터. 이후 값은 이보다 클 수 없음.
+      for (const r of sorted) {
+        if (r.cutoff_score <= ceil) { out.push(r); ceil = r.cutoff_score; }
+        // else: 단조성 위반(높은 %인데 더 큰 컷) → 비정상치로 버림
+      }
+    }
+    return out;
+  };
+
+  const todayRows = clean(allToday);
+  const yestClean = clean(yestRows);
 
   const nowSec = new Date().getUTCHours() * 3600 + new Date().getUTCMinutes() * 60;
   const groups = [...new Set(samRows.map((r) => r.created_at))];
@@ -42,11 +62,11 @@ async function fetchFromSupabase(): Promise<string> {
 
   const toEntry = (r: Row) => ({ class_type: r.class_type, percentile: r.percentile, cutoff_score: r.cutoff_score, league_tier_id: r.league_tier_id });
   const result: Record<string, unknown> = {};
-  const classTypes = [...new Set([...todayRows, ...yestRows].map((r) => r.class_type))];
+  const classTypes = [...new Set([...todayRows, ...yestClean].map((r) => r.class_type))];
   for (const ct of classTypes) {
     result[String(ct)] = {
       today: todayRows.filter((r) => r.class_type === ct).map(toEntry),
-      yesterday: yestRows.filter((r) => r.class_type === ct).map(toEntry),
+      yesterday: yestClean.filter((r) => r.class_type === ct).map(toEntry),
       yesterdaySameTime: samFiltered.filter((r) => r.class_type === ct).map(toEntry),
     };
   }
