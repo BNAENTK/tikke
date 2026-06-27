@@ -19,10 +19,11 @@ const NODE_OBFUSCATE_OPTS = {
   rotateStringArray: true,
   selfDefending: false,
   shuffleStringArray: true,
-  splitStrings: false,
+  splitStrings: true,            // 문자열을 조각내 base64 배열화 — URL/호스트명 정적 grep 차단
+  splitStringsChunkLength: 5,
   stringArray: true,
   stringArrayEncoding: ["base64"] as const,
-  stringArrayThreshold: 0.75,
+  stringArrayThreshold: 1,       // 전체 문자열 인코딩(외부 호스트/경로 평문 노출 방지)
   unicodeEscapeSequence: false,
 };
 
@@ -76,6 +77,13 @@ export default defineConfig(({ mode }) => {
       },
     },
     renderer: {
+      // @tikke/shared를 빌드된 dist(CommonJS) 대신 소스(.ts)로 해석 — vite ESM이 CJS의 named 값 export를
+      // 정적 분석 못 해 검은 화면(TOP_DONOR_A_DEFAULTS export 못 찾음)이 나던 문제 해결. 단일 출처 유지.
+      resolve: {
+        alias: {
+          "@tikke/shared": resolve(monorepoRoot, "packages/shared/src/index.ts"),
+        },
+      },
       plugins: [
         react(),
         ...(mode === "production" ? [viteObfuscateFile(RENDERER_OBFUSCATE_OPTS)] : []),

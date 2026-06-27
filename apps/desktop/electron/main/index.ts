@@ -24,6 +24,7 @@ import { initTelegram } from "../services/telegram";
 import { initMinecraft } from "../services/minecraft";
 import { initGtaBridge } from "../services/gta-bridge";
 import { topDonorService } from "../services/top-donor-service";
+import { startCutoffHarvester } from "../services/league-cutoff-harvester";
 import { semantleService } from "../services/semantle-service";
 import { recordVisit as crmRecordVisit, recordGift as crmRecordGift, getCard as crmGetCard, resetSession as crmResetSession, updateProfile as crmUpdateProfile } from "../services/crm-collector";
 import { fetchUserProfile } from "../services/user-info-fetcher";
@@ -516,6 +517,8 @@ app.whenReady().then(async () => {
   initMinecraft();
   initGtaBridge();
   topDonorService.start();
+  // 리그 조각컷 능동 수집 — 리그별 라이브 앵커를 찾아 18리그 전부 주기 수집(연결 방 1개 의존 해소)
+  startCutoffHarvester();
 
   // Qwen3-TTS 로컬 서버 시작 (ttsProvider가 qwen3-tts일 때만)
   const ttsProvider = String(getSetting("ttsProvider") ?? "");

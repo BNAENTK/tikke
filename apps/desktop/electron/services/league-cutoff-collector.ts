@@ -17,7 +17,7 @@ interface CutoffRecord {
   history_yn: null;
 }
 
-// 리그 날짜 = KST(UTC+9) 기준 날짜. tikdo 데이터와 동일 규칙.
+// 리그 날짜 = KST(UTC+9) 기준 날짜. 외부 미러 데이터와 동일 규칙.
 function leagueDateKST(): string {
   return new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10);
 }
@@ -112,6 +112,32 @@ async function upsertAnchorState(displayId: string, state: AnchorState): Promise
   });
 }
 
+// 2b 시드 자가치유 — rank_view.ranks(같은 리그 상위 방송인)를 user_league_data 시드로 수확.
+// 라이브 앵커 1명 수집이 그 리그 top-N 시드를 채워 thin 고리그를 점진 보강(harvester 발견 후보 확대).
+// ignore-duplicates로 신규만 추가 — 기존 앵커 상태(배지용)는 절대 덮지 않음.
+async function harvestSeeds(rankView: Record<string, unknown>, classType: number): Promise<void> {
+  const ranks = rankView?.ranks as Array<Record<string, unknown>> | undefined;
+  if (!Array.isArray(ranks) || ranks.length === 0) return;
+  const now = new Date().toISOString();
+  const rows: Record<string, unknown>[] = [];
+  for (const r of ranks) {
+    const u = r.user as Record<string, unknown> | undefined;
+    const uniqueId = String(u?.display_id ?? "");
+    const userId = String(u?.id_str ?? "");
+    if (!uniqueId || !userId) continue;
+    rows.push({ unique_id: uniqueId, user_id: userId, nickname: String(u?.nickname ?? ""), class_type: classType, score: Number(r.score ?? 0) || 0, updated_at: now });
+  }
+  if (rows.length === 0) return;
+  try {
+    await net.fetch(`${TIKKE_SB_URL}/rest/v1/user_league_data`, {
+      method: "POST",
+      headers: { apikey: TIKKE_SB_KEY, Authorization: `Bearer ${TIKKE_SB_KEY}`, "Content-Type": "application/json", Prefer: "resolution=ignore-duplicates" },
+      body: JSON.stringify(rows),
+    });
+    console.log(`[league-cutoff] harvested ${rows.length} seeds ct=${classType}`);
+  } catch { /* 시드 수확 실패는 무시 */ }
+}
+
 async function reportRoomToWorker(classType: number, roomId: string, anchorId: string): Promise<void> {
   try {
     await net.fetch(`${WORKER_BASE}/league/report-room`, {
@@ -122,11 +148,13 @@ async function reportRoomToWorker(classType: number, roomId: string, anchorId: s
   } catch { /* 실패해도 무시 */ }
 }
 
-export async function collectLeagueCutoff(sessionId: string, roomId: string, anchorId: string, displayId?: string): Promise<void> {
+// 반환: cutoff를 실제로 수집·보고했으면 true. harvester가 방 죽음(false)을 감지해 재발견하는 데 사용.
+// 기존 `void collectLeagueCutoff(...)` 호출처는 반환값을 무시하므로 영향 없음.
+export async function collectLeagueCutoff(sessionId: string, roomId: string, anchorId: string, displayId?: string): Promise<boolean> {
   try {
     const res = await captureRankRaw(sessionId, roomId, anchorId, 16);
     const rankView = (((res?.raw as { data?: { data?: { rank_view?: Record<string, unknown> } } })?.data)?.data)?.rank_view;
-    if (!rankView) return;
+    if (!rankView) return false;
 
     // 앵커 본인 상태 저장(배지용) — cutoff 파싱 성공 여부와 독립.
     if (displayId) {
@@ -138,12 +166,16 @@ export async function collectLeagueCutoff(sessionId: string, roomId: string, anc
     }
 
     const rec = parseCutoff(rankView);
-    if (!rec) return;
+    if (!rec) return false;
     await upsert(rec);
     console.log(`[league-cutoff] reported ct=${rec.class_type} p=${rec.percentile} cut=${rec.cutoff_score} tier=${rec.league_tier_id}`);
     // Worker room pool에 등록 (30분 cron이 이 room으로 전체 클래스 수집)
     void reportRoomToWorker(rec.class_type, roomId, anchorId);
+    // 2b — 같은 리그 상위 방송인을 시드로 수확 (harvester 발견 후보 확대, thin 고리그 자가치유)
+    void harvestSeeds(rankView, rec.class_type);
+    return true;
   } catch (e) {
     console.error("[league-cutoff] collect error:", e);
+    return false;
   }
 }
