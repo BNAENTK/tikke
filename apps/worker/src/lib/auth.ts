@@ -22,6 +22,7 @@ export interface Env {
   CLOVA_CLIENT_SECRET?: string; // wrangler secret put CLOVA_CLIENT_SECRET
   TYPECAST_API_KEY?: string;    // wrangler secret put TYPECAST_API_KEY
   GIPHY_API_KEY?: string;       // wrangler secret put GIPHY_API_KEY
+  MYBROWSER?: Fetcher;          // Browser Rendering 바인딩 (wrangler.toml [browser]) — 외부 미러 스크랩용
 }
 
 // secret 값 앞에 섞여 들어온 UTF-8 BOM 제거 — supabase apikey/url 헤더 오염 방지

@@ -15,6 +15,7 @@ import { handleAnnouncement } from "./routes/announcement";
 import { handleSounds } from "./routes/sounds";
 import { handleVip } from "./routes/vip";
 import { runRankCron, runCutoffCron, fetchClassRankRaw, registerRoom, updateActiveRoom } from "./lib/rank-cron";
+import { runLeagueMirror } from "./lib/league-mirror-sync";
 import { handleVoices } from "./routes/voices";
 import { sendDiscordAlert } from "./lib/discord";
 import type { Env } from "./lib/auth";
@@ -25,6 +26,8 @@ export default {
   async scheduled(event: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
     if (event.cron === "*/30 * * * *") {
       ctx.waitUntil(runCutoffCron(env));
+      // 외부 미러는 시간당 1회만(Browser Rendering 비용 절약) — :00 fire에서만 실행
+      if (new Date().getUTCMinutes() < 15) ctx.waitUntil(runLeagueMirror(env));
     } else {
       ctx.waitUntil(runRankCron(env));
     }

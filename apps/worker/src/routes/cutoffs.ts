@@ -19,7 +19,7 @@ async function fetchFromSupabase(): Promise<string> {
     fetch(`${SB_URL}/rest/v1/league_cutoffs?league_date=eq.${yesterday}&history_yn=is.null&order=created_at.desc&limit=1000`, { headers: SB_HEADERS }),
   ]);
 
-  type Row = { class_type: number; percentile: number; cutoff_score: number; league_tier_id: string; created_at: string };
+  type Row = { class_type: number; percentile: number; cutoff_score: number; league_tier_id: string; created_at: string; source: string };
   const allToday = (await todayRes.json()) as Row[];
   const yestRows = (await yestRes.json()) as Row[];
   const samRows = (await samRes.json()) as Row[];
@@ -34,7 +34,11 @@ async function fetchFromSupabase(): Promise<string> {
       let pm = byClass.get(r.class_type);
       if (!pm) { pm = new Map(); byClass.set(r.class_type, pm); }
       const cur = pm.get(r.percentile);
-      if (!cur || r.cutoff_score > cur.cutoff_score) pm.set(r.percentile, r);
+      if (!cur) { pm.set(r.percentile, r); continue; }
+      // 외부 미러(ext) 소스 우선(있으면 그 값으로 표시). 같은 소스 등급끼리는 MAX 채택.
+      const curTd = cur.source === "ext", rTd = r.source === "ext";
+      if (rTd && !curTd) pm.set(r.percentile, r);
+      else if (rTd === curTd && r.cutoff_score > cur.cutoff_score) pm.set(r.percentile, r);
     }
     const out: Row[] = [];
     for (const pm of byClass.values()) {

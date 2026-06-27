@@ -29,6 +29,10 @@ class_name = "OverlayRoom"
 tag = "v1"
 new_sqlite_classes = ["OverlayRoom"]
 
+# Browser Rendering — 외부 리그 컷오프 미러 스크랩용 (서버측, 클라이언트 네트워크에 외부 호스트 미노출)
+[browser]
+binding = "MYBROWSER"
+
 # 일간 랭킹 전수 수집 Cron (매일 00:05 UTC = 09:05 KST)
 [triggers]
 crons = ["5 0 * * *", "*/30 * * * *"]

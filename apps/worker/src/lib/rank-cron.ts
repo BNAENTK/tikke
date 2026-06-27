@@ -252,7 +252,7 @@ export async function registerRoom(env: Env, classType: number, roomId: string, 
   const rooms = pool[ct] ?? [];
   if (!rooms.find(r => r.room_id === roomId)) {
     rooms.unshift({ room_id: roomId, anchor_id: anchorId });
-    if (rooms.length > 5) rooms.pop();
+    if (rooms.length > 8) rooms.pop();
     pool[ct] = rooms;
     await env.TIKKE_SETTINGS.put(key, JSON.stringify(pool));
   }
@@ -277,7 +277,8 @@ export async function runCutoffCron(env: Env): Promise<void> {
   // 조회할 room 목록 (class_type당 최대 3개)
   const toQuery: RoomEntry[] = [];
   for (const rooms of Object.values(pool)) {
-    for (const r of rooms.slice(0, 3)) toQuery.push(r);
+    // 클래스당 후보 다수 조회 — harvester가 보고한 라이브 방 중 아직 살아있는 것을 최대한 잡아 24/7 폴링
+    for (const r of rooms.slice(0, 8)) toQuery.push(r);
   }
   if (activeRoomId && activeAnchorId && !toQuery.find(r => r.room_id === activeRoomId)) {
     toQuery.push({ room_id: activeRoomId, anchor_id: activeAnchorId });
