@@ -7,6 +7,7 @@ import { NumberInput } from "../components/NumberInput";
 import { useTikfinityGiftStore } from "../stores/tikfinityGiftStore";
 import { useGiftImageStore } from "../stores/giftImageStore";
 import { TIKTOK_GIFTS } from "../data/tiktokGifts";
+import { TOP_DONOR_A_DEFAULTS } from "@tikke/shared";
 
 const WORKER_BASE = "https://api.tikke.kr";
 const LOCAL_BASE = "http://localhost:18181";
@@ -191,6 +192,12 @@ function defaultsA(): DonorSettings {
     motionAnimation: "none",
     motionSpeed: 1,
   };
+}
+
+// Type A 전용 기본값 — 공유 단일 출처(@tikke/shared)에서 가져옴. main 1회 마이그레이션과 동일 값 보장.
+// 베이스 defaultsA()는 B~J가 공유하므로 건드리지 않고, 누락 필드 방지로 그 위에 스냅샷을 덮어씀.
+function defaultsTypeA(): DonorSettings {
+  return { ...defaultsA(), ...(TOP_DONOR_A_DEFAULTS as Partial<DonorSettings>) };
 }
 
 function defaultsB(): DonorSettings {
@@ -793,7 +800,7 @@ export function TopDonor(): React.ReactElement {
   const [tab, setTab] = useState<TabKind>("a");
   const type: DonorType = tab === "a" || tab === "b" ? tab : "a";
   const isDonorTab = tab === "a" || tab === "b";
-  const [settingsA, setSettingsA] = useState<DonorSettings>(defaultsA());
+  const [settingsA, setSettingsA] = useState<DonorSettings>(defaultsTypeA());
   const [settingsB, setSettingsB] = useState<DonorSettings>(defaultsB());
   const [settingsAnim, setSettingsAnim] = useState<DonorSettings>(defaultsAnim());
   const [settingsCard, setSettingsCard] = useState<DonorSettings>(defaultsB());
@@ -909,7 +916,7 @@ export function TopDonor(): React.ReactElement {
         tikke?.cloudOverlay?.getRoomKey() ?? Promise.resolve(""),
         ipc.getTop(),
       ]);
-      if (a.settings) setSettingsA({ ...defaultsA(), ...a.settings });
+      if (a.settings) setSettingsA({ ...defaultsTypeA(), ...a.settings });
       if (b.settings) setSettingsB({ ...defaultsB(), ...b.settings });
       if (an.settings) setSettingsAnim({ ...defaultsAnim(), ...an.settings });
       if (card.settings) setSettingsCard({ ...defaultsB(), ...card.settings });
@@ -1062,7 +1069,7 @@ export function TopDonor(): React.ReactElement {
 
   function handleResetSettings(t: TabKind): void {
     if (!confirm(`[${TAB_LABEL[t]}] 설정을 기본값으로 초기화하시겠습니까?`)) return;
-    if (t === "a") { setSettingsA(defaultsA()); }
+    if (t === "a") { setSettingsA(defaultsTypeA()); }
     else if (t === "b") { setSettingsB(defaultsB()); }
     else if (t === "anim") { setSettingsAnim(defaultsAnim()); }
     else if (t === "c") { setSettingsC(defaultsC()); }

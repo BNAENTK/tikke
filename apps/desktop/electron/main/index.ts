@@ -32,6 +32,7 @@ import { interestScoreService, startInterestScore } from "../services/interest-s
 import { startRoomObserver } from "../services/room-observer";
 import { startLiveMonitor } from "../services/live-monitor";
 import type { TikkeEvent } from "@tikke/shared";
+import { TOP_DONOR_A_DEFAULTS } from "@tikke/shared";
 import type { Session } from "../services/supabase";
 
 // Register custom schemes before app is ready
@@ -460,6 +461,19 @@ app.whenReady().then(async () => {
   });
 
   await initDb();
+
+  // 최고 후원자 Type A 기본값 1회 마이그레이션 — 업데이트하는 모든 사용자에게 새 기본값을 1회만 강제 적용.
+  // 플래그가 없을 때만 실행하고 즉시 세워 재실행 방지(이후 사용자가 다시 바꾸면 그대로 유지).
+  try {
+    const MIG_KEY = "migration:topDonorA_default_v1";
+    if (!getDb().getSettings(MIG_KEY)) {
+      getDb().setSettings("topDonor:a:settings", JSON.stringify(TOP_DONOR_A_DEFAULTS));
+      getDb().setSettings(MIG_KEY, "1");
+      console.log("[migration] topDonorA_default_v1 applied");
+    }
+  } catch (err) {
+    console.warn("[migration] topDonorA_default_v1 failed:", err);
+  }
 
   // Restore persisted cloud overlay room key
   cloudOverlayService.init();
