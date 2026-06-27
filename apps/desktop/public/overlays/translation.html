@@ -332,7 +332,8 @@ const _sc=parseFloat(new URLSearchParams(location.search).get('scale')||'1');if(
     let interimTrans = {};         // 현재 interim의 lang→번역 (도착분만)
     let interimThrottleTimer = null; // throttle 틱 타이머
     let interimPending = null;     // 다음 틱에 번역할 최신 원문
-    let interimSeq = 0;            // 최신 요청 식별 (stale 응답 버림)
+    let interimSeq = 0;            // 요청 배치 번호 (launch 순서)
+    let interimShownSeq = 0;       // 이미 화면에 반영된 최신 배치 번호 (이보다 오래된 응답만 버림)
 
     function clearInterim() {
       if (interimCard && interimCard.parentNode) interimCard.parentNode.removeChild(interimCard);
@@ -342,6 +343,7 @@ const _sc=parseFloat(new URLSearchParams(location.search).get('scale')||'1');if(
     // DOM 노드는 남기고 interim 추적만 끊음 (확정 카드로 승격할 때 사용)
     function releaseInterim() {
       interimSeq++;
+      interimShownSeq = interimSeq;   // 이전 발화의 in-flight 응답 전부 무효화
       clearTimeout(interimThrottleTimer);
       interimThrottleTimer = null;
       interimPending = null;
@@ -352,8 +354,8 @@ const _sc=parseFloat(new URLSearchParams(location.search).get('scale')||'1');if(
 
     function renderInterim(text) {
       if (!text || !text.trim()) { clearInterim(); return; }
-      // 원문 바뀌면 이전 번역 폐기
-      if (text !== interimCurrentText) { interimCurrentText = text; interimTrans = {}; }
+      // 원문이 자라도 기존 번역은 유지 — 새 번역 도착 시 갱신(매 interim 빈칸 깜빡임 방지)
+      if (text !== interimCurrentText) interimCurrentText = text;
       const s = currentStyle;
       const alpha = (s.bgOpacity ?? 50) / 100;
       const ta = s.textAlign || 'left';
@@ -393,8 +395,12 @@ const _sc=parseFloat(new URLSearchParams(location.search).get('scale')||'1');if(
       const seq = ++interimSeq;
       targets.forEach(async lang => {
         const t = await gtrans(text, lang);
-        if (seq !== interimSeq || interimCurrentText !== text) return;  // stale
-        if (t) { interimTrans[lang] = t; renderInterim(text); }
+        // 더 새 배치가 이미 반영됐을 때만 버림(monotonic). 기존엔 text 일치를 요구해, 말하는 중
+        // 원문이 계속 자라 응답 도착 시 항상 불일치→전부 버려진 게 "번역 안 뜸"의 원인.
+        // 약간 뒤처진 번역이라도 즉시 표시 → 다음 틱이 따라잡음.
+        if (seq < interimShownSeq) return;
+        interimShownSeq = seq;
+        if (t) { interimTrans[lang] = t; renderInterim(interimCurrentText || text); }
       });
     }
 
