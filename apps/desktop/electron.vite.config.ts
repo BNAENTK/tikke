@@ -50,8 +50,15 @@ export default defineConfig(({ mode }) => {
 
   return {
     main: {
+      // @tikke/shared를 external(require) 대신 소스(.ts)로 번들 — 런타임에 node_modules/@tikke/shared/dist를
+      // 찾지 못해 패키지 앱이 크래시하던 문제 해결(TOP_DONOR_A_DEFAULTS 값 import). 렌더러와 동일 패턴.
+      resolve: {
+        alias: {
+          "@tikke/shared": resolve(monorepoRoot, "packages/shared/src/index.ts"),
+        },
+      },
       plugins: [
-        externalizeDepsPlugin(),
+        externalizeDepsPlugin({ exclude: ["@tikke/shared"] }),
         ...(mode === "production" ? [viteObfuscateFile(NODE_OBFUSCATE_OPTS)] : []),
       ],
       define: mainEnvDefines,
