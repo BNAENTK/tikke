@@ -377,6 +377,7 @@ export function App(): React.ReactElement {
       case "ev-chat":     return <EventOverlay category="chat" />;
       case "ev-info":     return <EventOverlay category="info" />;
       case "ev-reaction": return <EventOverlay category="reaction" />;
+      case "ev-like":     return <EventOverlay category="like" />;
       case "ev-redcarpet": return <EventOverlay category="redcarpet" />;
       case "whatsnew":    return <WhatsNew />;
       case "commands": return <CommandSettings />;

@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<!-- Tikke 좋아요 마일스톤 — 시청자별 누적 좋아요가 step(기본 3000) 배수 도달 시 닉네임+누적개수 화려 알림. 중앙 카드 + 하트 폭발 + 충격파 (TTLS 브라우저 소스) -->
+<html lang="ko">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>Tikke Like Milestone</title>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@700;900&display=swap" rel="stylesheet">
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{background:transparent;overflow:hidden;width:100%;height:100%;font-family:'Noto Sans KR',sans-serif}
+#stage{position:fixed;inset:0;display:flex;align-items:center;justify-content:center}
+/* 알림 카드 — 중앙 등장. pop scale-in + 글로우 펄스, 퇴장 시 위로 떠오르며 fade */
+.card{position:relative;display:flex;flex-direction:column;align-items:center;gap:10px;
+  padding:34px 56px;border-radius:32px;
+  background:linear-gradient(150deg, rgba(40,14,52,0.94) 0%, rgba(120,18,80,0.9) 55%, rgba(196,24,90,0.86) 100%);
+  box-shadow:0 8px 40px rgba(0,0,0,.5), inset 0 0 0 2px rgba(255,255,255,.12);
+  will-change:transform,opacity;contain:layout style}
+.card.in{animation:cardIn .55s cubic-bezier(.18,.9,.28,1.3), glowPulse 1.4s ease-out}
+.card.out{animation:cardOut .5s ease forwards}
+@keyframes cardIn{0%{opacity:0;transform:scale(.7) translateY(20px)}60%{opacity:1;transform:scale(1.06) translateY(0)}100%{opacity:1;transform:scale(1) translateY(0)}}
+@keyframes cardOut{to{opacity:0;transform:scale(.92) translateY(-40px)}}
+@keyframes glowPulse{0%{box-shadow:0 8px 40px rgba(0,0,0,.5),inset 0 0 0 2px rgba(255,255,255,.12),0 0 0 0 rgba(255,0,90,.7)}30%{box-shadow:0 8px 40px rgba(0,0,0,.5),inset 0 0 0 2px rgba(255,255,255,.18),0 0 60px 12px rgba(255,0,90,.55)}100%{box-shadow:0 8px 40px rgba(0,0,0,.5),inset 0 0 0 2px rgba(255,255,255,.12),0 0 0 0 rgba(255,0,90,0)}}
+
+.head{display:flex;align-items:center;gap:14px}
+.avatar{width:58px;height:58px;border-radius:50%;object-fit:cover;flex-shrink:0;
+  background:linear-gradient(135deg,#ff0050,#7c28c8);display:flex;align-items:center;justify-content:center;
+  font-size:26px;font-weight:900;color:#fff;box-shadow:0 0 0 3px rgba(255,255,255,.25)}
+.nick{font-weight:900;font-size:30px;color:#fff;max-width:420px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+  paint-order:stroke fill;-webkit-text-stroke:.8px rgba(0,0,0,.5);text-shadow:0 2px 4px #000,0 0 8px rgba(0,0,0,.7)}
+/* 누적 개수 — 큰 숫자 + 하트. 가독성 위해 강한 외곽선/그림자 */
+.count{display:flex;align-items:center;gap:12px;font-weight:900;line-height:1;
+  paint-order:stroke fill;-webkit-text-stroke:1px rgba(0,0,0,.45)}
+.count .num{font-size:66px;color:#FFE14D;text-shadow:0 3px 6px #000,0 0 18px rgba(255,180,40,.7);font-variant-numeric:tabular-nums}
+.count .heart{font-size:48px;filter:drop-shadow(0 2px 4px rgba(0,0,0,.5));animation:beat 1s ease-in-out infinite}
+@keyframes beat{0%,100%{transform:scale(1)}25%{transform:scale(1.18)}40%{transform:scale(1)}}
+.label{font-size:20px;font-weight:700;color:#fff;opacity:.92;letter-spacing:.5px;text-shadow:0 1px 3px #000}
+
+/* 충격파 링 */
+.shock{position:absolute;left:50%;top:50%;border-radius:50%;border:3px solid rgba(255,80,140,.9);
+  transform:translate(-50%,-50%);pointer-events:none;animation:shock .9s ease-out forwards}
+@keyframes shock{0%{width:40px;height:40px;opacity:.9}100%{width:520px;height:520px;opacity:0;border-width:1px}}
+
+/* 방사 하트 파티클 */
+.heartp{position:absolute;left:50%;top:50%;font-size:30px;pointer-events:none;will-change:transform,opacity;
+  animation:fly var(--dur) cubic-bezier(.15,.6,.4,1) forwards}
+@keyframes fly{0%{opacity:0;transform:translate(-50%,-50%) scale(.3)}
+  15%{opacity:1}
+  100%{opacity:0;transform:translate(calc(-50% + var(--dx)),calc(-50% + var(--dy))) scale(var(--sc)) rotate(var(--rot))}}
+</style>
+</head>
+<body>
+<script>/* tikke-reload-patch */(function(){var _W=window.WebSocket;window.WebSocket=function(u){var ws=new _W(u);ws.addEventListener('message',function(e){try{var d=JSON.parse(e.data);var evts=d.type==='events'?d.events:[d];for(var i=0;i<evts.length;i++)if(evts[i]&&evts[i].type==='reload'){location.reload();return;}}catch(x){}});return ws;};window.WebSocket.prototype=_W.prototype;window.WebSocket.CONNECTING=0;window.WebSocket.OPEN=1;window.WebSocket.CLOSING=2;window.WebSocket.CLOSED=3;window.addEventListener('message',function(e){try{var m=typeof e.data==='string'?JSON.parse(e.data):e.data;if(m&&m.type==='reload')location.reload();}catch(x){}});})();</script>
+<div id="stage"></div>
+<script>
+'use strict';
+const P=new URLSearchParams(location.search);
+const room=P.get('room')||'';
+const WORKER='wss://api.tikke.kr';
+const sc=parseFloat(P.get('scale')||'1'); if(sc!==1) document.documentElement.style.zoom=String(sc);
+
+// step = 마일스톤 간격(기본 3000). 누적이 step 배수 넘을 때마다 발사
+const STEP=Math.max(1, parseInt(P.get('step')||'3000',10));
+const DURATION=Math.max(1000, parseInt(P.get('duration')||'5000',10)); // 카드 표시 시간(ms)
+const SHOW_AVATAR=P.get('avatar')!=='0';
+
+const stage=document.getElementById('stage');
+// uniqueId별 누적 좋아요 + 마지막으로 발사한 마일스톤 인덱스
+const totals=new Map();   // uid → 누적 likeCount
+const fired=new Map();    // uid → 마지막 발사한 floor(누적/STEP)
+
+function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}
+function fmt(n){return n.toLocaleString('en-US')}
+
+// 동시 다발 마일스톤 큐 — 순차 표시(겹침 방지)
+const queue=[];
+let busy=false;
+function enqueue(item){queue.push(item);if(!busy)next();}
+function next(){
+  if(queue.length===0){busy=false;return;}
+  busy=true;
+  show(queue.shift());
+}
+
+function show({nick,profileUrl,total,milestone}){
+  // 강도: 마일스톤 인덱스 로그 스케일(1배=기본, 높을수록 파티클↑·충격파↑). 1~약 30배 가정
+  const intensity=Math.min(1, Math.log10(milestone+1)/Math.log10(31));
+  const card=document.createElement('div');
+  card.className='card in';
+  const av=SHOW_AVATAR
+    ? (profileUrl?`<img class="avatar" src="${esc(profileUrl)}" alt=""/>`:`<div class="avatar">${esc((nick[0]||'?').toUpperCase())}</div>`)
+    : '';
+  card.innerHTML=
+    `<div class="head">${av}<span class="nick">${esc(nick)}</span></div>`+
+    `<div class="count"><span class="heart">❤️</span><span class="num">${fmt(total)}</span></div>`+
+    `<div class="label">누적 좋아요 돌파! 🎉</div>`;
+  stage.appendChild(card);
+
+  // 충격파 링 2~3겹
+  const rings=2+Math.round(intensity);
+  for(let i=0;i<rings;i++){
+    const r=document.createElement('div');
+    r.className='shock';
+    r.style.animationDelay=(i*0.13)+'s';
+    card.appendChild(r);
+  }
+  // 방사 하트 파티클 — 강도로 개수/반경 스케일
+  const N=18+Math.round(intensity*30);
+  const HEARTS=['❤️','💖','💗','🧡','💛'];
+  for(let i=0;i<N;i++){
+    const h=document.createElement('div');
+    h.className='heartp';
+    h.textContent=HEARTS[i%HEARTS.length];
+    const ang=(Math.PI*2*i)/N + (i*0.6);
+    const dist=160+intensity*220+(i%5)*22;
+    h.style.setProperty('--dx',(Math.cos(ang)*dist).toFixed(0)+'px');
+    h.style.setProperty('--dy',(Math.sin(ang)*dist-40).toFixed(0)+'px'); // 살짝 위로 떠오름
+    h.style.setProperty('--sc',(0.6+Math.random()*0.9).toFixed(2));
+    h.style.setProperty('--rot',((i%2?1:-1)*(20+Math.random()*60)).toFixed(0)+'deg');
+    h.style.setProperty('--dur',(1.1+Math.random()*0.8).toFixed(2)+'s');
+    h.style.fontSize=(22+intensity*22+(i%3)*4).toFixed(0)+'px';
+    card.appendChild(h);
+  }
+
+  setTimeout(()=>{
+    card.classList.remove('in');
+    card.classList.add('out');
+    setTimeout(()=>{card.remove();next();},500);
+  },DURATION);
+}
+
+// like 이벤트 처리 — uid별 누적 후 새 마일스톤 도달 시 발사
+function handleEvent(ev){
+  if(!ev||ev.type!=='like')return;
+  const src=ev.payload??ev;
+  const uid=src.user?.uniqueId||src.user?.userId||src.uniqueId;
+  if(!uid)return;
+  const inc=Number(src.likeCount)||0;
+  if(inc<=0)return;
+  const prev=totals.get(uid)||0;
+  const cur=prev+inc;
+  totals.set(uid,cur);
+  const ms=Math.floor(cur/STEP);          // 현재 도달한 마일스톤 인덱스
+  if(ms<=0)return;
+  const last=fired.get(uid)||0;
+  if(ms<=last)return;                       // 이미 발사한 구간
+  fired.set(uid,ms);
+  enqueue({
+    nick:src.user?.nickname||src.user?.uniqueId||uid,
+    profileUrl:src.user?.profilePictureUrl||'',
+    total:cur,
+    milestone:ms,
+  });
+}
+
+const isLocal=location.hostname==='localhost'||location.hostname==='127.0.0.1';
+function connect(){let ws;try{ws=isLocal?new WebSocket(`ws://${location.hostname}:18182`):new WebSocket(`${WORKER}/overlay/rooms/${room}/ws`);}catch{setTimeout(connect,3000);return;}ws.onmessage=e=>{try{const d=JSON.parse(e.data);(d.type==='events'?d.events:[d]).forEach(handleEvent);}catch{}};ws.onclose=()=>setTimeout(connect,3000);ws.onerror=()=>ws.close();}
+// 로컬 localhost iframe(tikke 미리보기)만 WS 스킵 — 클라우드(TTLS 등)는 항상 연결
+if(!isLocal || window.self===window.top) connect();
+
+// 미리보기/테스트 버튼 postMessage 핸들러 — 없으면 미리보기 먹통
+window.addEventListener('message',e=>{try{const m=typeof e.data==='string'?JSON.parse(e.data):e.data;handleEvent(m);}catch{}});
+
+// 테스트 모드 — 누적이 STEP 넘도록 like 이벤트 모의 주입
+if(P.get('preview')==='1'||P.get('test')==='1'){
+  const fakeUser={uniqueId:'tester',nickname:'테스터',profilePictureUrl:P.get('previewAvatarUrl')||''};
+  // 한 번에 STEP 넘는 like → 즉시 발사
+  setTimeout(()=>handleEvent({type:'like',payload:{user:fakeUser,likeCount:STEP}}),400);
+  // 두 번째 마일스톤(누적 2*STEP) — 반복 발사 확인
+  setTimeout(()=>handleEvent({type:'like',payload:{user:fakeUser,likeCount:STEP}}),DURATION+800);
+  // 다른 시청자
+  setTimeout(()=>handleEvent({type:'like',payload:{user:{uniqueId:'fan2',nickname:'열혈팬',profilePictureUrl:''},likeCount:STEP+500}}),DURATION*2+1200);
+}
+</script>
+</body>
+</html>

@@ -40,7 +40,7 @@ interface OverlayVariant {
   aspectRatio?: '9:16' | '16:9'; // 미리보기 박스 비율
 }
 
-export type OverlayCategory = "gift" | "roulette" | "chat" | "info" | "reaction" | "media" | "redcarpet";
+export type OverlayCategory = "gift" | "roulette" | "chat" | "info" | "reaction" | "media" | "redcarpet" | "like";
 
 interface OverlayCard {
   id: string;
@@ -63,6 +63,7 @@ const CATEGORY_MAP: Record<string, OverlayCategory> = {
   "big-spender": "gift",
   "gift-fx": "gift",
   "fan-alert": "gift",
+  "like-milestone": "like",
   "roulette": "roulette",
   "roulette-circular": "roulette",
   "gift-raffle": "roulette",
@@ -156,6 +157,7 @@ const RECOMMENDED_SIZE: Record<string, string> = {
   "big-spender":         "1080 × 1920",
   "big-spender-wide":    "1920 × 1080",
   "fan-alert":           "800 × 600",
+  "like-milestone":      "1920 × 1080",
   "welcome-banner":      "440 × 480",
   "red-carpet":          "1280 × 720",
   "memory-echo":         "440 × 320",
@@ -221,6 +223,18 @@ const OVERLAYS: OverlayCard[] = [
       { label: "슈퍼팬", color: "#A855F7", send: { type: "subscribe", user: { nickname: "슈퍼팬님" } } },
       { label: "레벨업", color: "#EC4899", send: { type: "fan_levelup", nickname: "테스터", level: 48 } },
       { label: "후원레벨업", color: "#F472B6", send: { type: "sub_levelup", nickname: "테스터", level: 12 } },
+    ],
+  },
+  {
+    id: "like-milestone",
+    name: "❤️ 좋아요 마일스톤",
+    description: "한 시청자의 누적 좋아요가 3,000개(기본)를 넘을 때마다 닉네임 + 누적 개수가 화면 중앙에 화려하게 등장. 하트 폭발 + 충격파. 3K마다 반복(3,000 / 6,000 / 9,000…).\nURL에 ?step=숫자로 간격 조정, ?duration=ms로 표시 시간 조정.",
+    path: "/overlay/like-milestone",
+    testQuery: "?scale=0.4&test=1",
+    tags: ["좋아요", "이벤트"],
+    testActions: [
+      { label: "테스터 +3K (반복)", color: "#FF0050", send: { type: "like", user: { uniqueId: "tester", nickname: "테스터" }, likeCount: 3000 } },
+      { label: "열혈팬 +3.5K", color: "#EC4899", send: { type: "like", user: { uniqueId: "fan2", nickname: "열혈팬" }, likeCount: 3500 } },
     ],
   },
   {
@@ -674,6 +688,7 @@ export function EventOverlay({ category }: { category?: OverlayCategory } = {}):
     "light-stick-wide":    "응원봉 라이트",
     "gift-raffle":         "선물 추첨",
     "fan-alert":           "판추 배너",
+    "like-milestone":      "좋아요 마일스톤",
     "interaction-carousel": "상호작용 슬라이더",
     "giphy":               "GIF 1",
   };

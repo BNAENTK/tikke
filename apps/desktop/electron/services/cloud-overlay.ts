@@ -108,6 +108,7 @@ class CloudOverlayService {
       "응원봉 라이트":     `${base}/light-stick?room=${key}`,
       "선물 추첨":         `${base}/gift-raffle?room=${key}`,
       "판추 배너":         `${base}/fan-alert?room=${key}`,
+      "좋아요 마일스톤":   `${base}/like-milestone?room=${key}`,
       "상호작용 슬라이더": `${base}/interaction-carousel?room=${key}`,
       "GIF 1":             `${base}/giphy?room=${key}&slot=1`,
       "GIF 2":             `${base}/giphy?room=${key}&slot=2`,
