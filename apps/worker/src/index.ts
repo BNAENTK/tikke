@@ -15,7 +15,6 @@ import { handleAnnouncement } from "./routes/announcement";
 import { handleSounds } from "./routes/sounds";
 import { handleVip } from "./routes/vip";
 import { runRankCron, runCutoffCron, fetchClassRankRaw, registerRoom, updateActiveRoom } from "./lib/rank-cron";
-import { runLeagueMirror } from "./lib/league-mirror-sync";
 import { handleVoices } from "./routes/voices";
 import { sendDiscordAlert } from "./lib/discord";
 import type { Env } from "./lib/auth";
@@ -26,8 +25,8 @@ export default {
   async scheduled(event: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
     if (event.cron === "*/30 * * * *") {
       ctx.waitUntil(runCutoffCron(env));
-      // 외부 미러는 시간당 1회만(Browser Rendering 비용 절약) — :00 fire에서만 실행
-      if (new Date().getUTCMinutes() < 15) ctx.waitUntil(runLeagueMirror(env));
+      // 외부 미러(league-mirror-sync) 비활성: tikdo가 compare API를 로그인 전용으로 막아(401) 무인증
+      // fetch 불가. 자체 수집(source=tikke)이 컷오프를 커버. 복구하려면 tikdo 로그인 자동화 필요.
     } else {
       ctx.waitUntil(runRankCron(env));
     }
