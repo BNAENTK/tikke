@@ -130,9 +130,9 @@ export class OverlayRoom implements DurableObject {
         const allowed = new Set([
           "chat", "gift", "like", "follow", "member", "share", "subscribe",
           "marquee", "fireworks", "clear", "video", "image",
-          // 번역 자막: STT 결과 + 설정
+          // 번역 자막: STT 결과 + 설정 + 실시간 중간 결과
           "translation", "translation_config", "translation_result",
-          "translation_stop", "translation_start",
+          "translation_stop", "translation_start", "translation_interim",
           // 메뉴판, 타이머
           "menu_board_sync", "timer_sync",
           // TOP GIFT
