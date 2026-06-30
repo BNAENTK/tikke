@@ -69,6 +69,20 @@
     50%{filter:drop-shadow(0 0 24px rgba(255,255,0,1)) drop-shadow(0 0 40px rgba(255,165,0,0.7))}
   }
 
+  /* ───────── LIGHT THEME — 밝은/흰 배경 위 가시성 (요소를 어두운 색으로, 배경은 투명 유지) ───────── */
+  body.theme-light .circ-bg{stroke:rgba(0,0,0,0.14)}
+  body.theme-light .circ-title{color:rgba(0,0,0,0.55)}
+  body.theme-light .circ-numbers{color:rgba(0,0,0,0.68)}
+  body.theme-light .circ-numbers .sep{color:rgba(0,0,0,0.28)}
+  body.theme-light .circ-glow{opacity:0.3}                                  /* 흰 배경엔 글로우 과함 → 완화 */
+  body.theme-light .circ-pct{filter:drop-shadow(0 1px 1px rgba(0,0,0,0.35))} /* 그라데이션 텍스트 외곽 대비(시안 약함 보완) */
+  body.theme-light .circ-fill{filter:drop-shadow(0 0 4px rgba(0,0,0,0.18))}
+  body.theme-light .linear-title{color:rgba(0,0,0,0.7);text-shadow:0 1px 2px rgba(255,255,255,0.6)}
+  body.theme-light .linear-progress .sep{color:rgba(0,0,0,0.4)}
+  body.theme-light .linear-progress .target{color:rgba(0,0,0,0.6)}
+  body.theme-light .linear-bar-bg{background:linear-gradient(180deg,rgba(0,0,0,0.07),rgba(0,0,0,0.04));border:1px solid rgba(0,0,0,0.12);box-shadow:0 0 0 1px rgba(0,0,0,0.06) inset}
+  body.theme-light .linear-pct{color:rgba(0,0,0,0.72);text-shadow:0 1px 2px rgba(255,255,255,0.7)}
+
   .hidden{display:none !important}
 </style>
 </head>
@@ -123,6 +137,9 @@ const WORKER='https://api.tikke.kr';
 const sc=parseFloat(P.get('scale')||'1'); if(sc!==1) document.documentElement.style.zoom=String(sc);
 
 const MODE = P.get('mode')==='circular' ? 'circular' : 'linear'; // ?mode=circular
+// ?theme=light → 밝은/흰 배경용 라이트 색 테마 (기본 dark)
+function applyTheme(t){ document.body.classList.toggle('theme-light', t==='light'); }
+applyTheme(P.get('theme'));
 const TITLE = decodeURIComponent(P.get('title')||(MODE==='circular'?'오늘의 목표':'🎯 오늘의 목표'));
 let target = Math.max(1, parseInt(P.get('target')||'1000', 10));
 let current = 0;
@@ -176,6 +193,7 @@ function handleEvent(ev) {
       document.getElementById('linear').classList.toggle('hidden', ev.mode !== 'linear');
       document.getElementById('circular').classList.toggle('hidden', ev.mode !== 'circular');
     }
+    if (ev.theme === 'light' || ev.theme === 'dark') applyTheme(ev.theme);
     document.getElementById('target').textContent = target.toLocaleString();
     document.getElementById('circTarget').textContent = target.toLocaleString();
     render();

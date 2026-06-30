@@ -775,6 +775,7 @@ export function EventOverlay({ category }: { category?: OverlayCategory } = {}):
       p.set("metric", metric);
       if (title.trim()) p.set("title", encodeURIComponent(title.trim()));
       if (isCircular) p.set("mode", "circular");
+      if (String(config.goalBarTheme ?? "dark") === "light") p.set("theme", "light");
       if (titleScale !== 1) p.set("titleScale", String(titleScale));
       const sep = base.includes("?") ? "&" : "?";
       return `${base}${sep}${p.toString()}`;
@@ -1630,6 +1631,20 @@ export function EventOverlay({ category }: { category?: OverlayCategory } = {}):
                   }}
                   style={{ flex: 1 }} />
                 <span style={{ fontSize: 11, color: "var(--text-muted)", width: 36, textAlign: "right" }}>{Number(config.goalBarTitleScale ?? 1).toFixed(1)}×</span>
+              </div>
+              <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                <label style={{ fontSize: 10, color: "var(--text-dim)", flexShrink: 0 }}>색 테마</label>
+                <select value={String(config.goalBarTheme ?? "dark")}
+                  onChange={(e) => {
+                    setConfig(prev => ({ ...prev, goalBarTheme: e.target.value }));
+                    void saveSetting("goalBarTheme", e.target.value);
+                    const tikke = (window as unknown as TikkeWindow).tikke;
+                    void tikke?.overlay?.send({ type: "goal_set", target: Math.max(1, Number(config.goalBarTarget ?? 1000)), title: String(config.goalBarTitle ?? ""), theme: e.target.value });
+                  }}
+                  style={baseInput}>
+                  <option value="dark">🌙 다크 (어두운 배경용)</option>
+                  <option value="light">☀️ 라이트 (밝은·흰 배경용)</option>
+                </select>
               </div>
               <div style={{ fontSize: 11, color: "var(--text-dim)" }}>
                 선택한 종류 이벤트 자동 누적 → 진행률 게이지 갱신. URL 복사 후 TikTok LIVE Studio 추가.
