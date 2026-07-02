@@ -24,7 +24,7 @@ html,body{background:transparent;overflow:hidden;width:100%;height:100%}
 </style>
 </head>
 <body>
-<script>/* tikke-reload-patch */(function(){var _W=window.WebSocket;window.WebSocket=function(u){var ws=new _W(u);ws.addEventListener('message',function(e){try{var d=JSON.parse(e.data);var evts=d.type==='events'?d.events:[d];for(var i=0;i<evts.length;i++)if(evts[i]&&evts[i].type==='reload'){location.reload();return;}}catch(x){}});return ws;};window.WebSocket.prototype=_W.prototype;window.WebSocket.CONNECTING=0;window.WebSocket.OPEN=1;window.WebSocket.CLOSING=2;window.WebSocket.CLOSED=3;window.addEventListener('message',function(e){try{var m=typeof e.data==='string'?JSON.parse(e.data):e.data;if(m&&m.type==='reload')location.reload();}catch(x){}});})();</script>
+<script>/* tikke-reload-patch */(function(){var _W=window.WebSocket;window.WebSocket=function(u){var ws=new _W(u);ws.addEventListener('message',function(e){try{var d=JSON.parse(e.data);var evts=d.type==='events'?d.events:[d];for(var i=0;i<evts.length;i++)if(evts[i]&&evts[i].type==='reload'){var _t=evts[i].target;if(!_t||(location.pathname.split('/').pop()||'').replace(/\.html$/,'')===_t){location.reload();return;}}}catch(x){}});return ws;};window.WebSocket.prototype=_W.prototype;window.WebSocket.CONNECTING=0;window.WebSocket.OPEN=1;window.WebSocket.CLOSING=2;window.WebSocket.CLOSED=3;window.addEventListener('message',function(e){try{var m=typeof e.data==='string'?JSON.parse(e.data):e.data;if(m&&m.type==='reload'&&(!m.target||(location.pathname.split('/').pop()||'').replace(/\.html$/,'')===m.target))location.reload();}catch(x){}});})();</script>
 <div id="layer-bg">
   <div id="bg-wrap">
     <img id="jar-top-bg" src="https://assets.tikfinity.com/widget/coin-jar/images/jar-top-bg-2.png" alt="">
@@ -64,9 +64,8 @@ function resizeParticleCanvas(){pCanvas.width=window.innerWidth;pCanvas.height=w
 resizeParticleCanvas();
 window.addEventListener('resize',resizeParticleCanvas);
 function spawnParticles(x,y,count=14){for(let i=0;i<count;i++){const angle=(Math.PI*2/count)*i+Math.random()*0.5,speed=4+Math.random()*9;particles.push({x,y,vx:Math.cos(angle)*speed,vy:Math.sin(angle)*speed-4,life:1,color:COLORS[Math.floor(Math.random()*COLORS.length)],size:6+Math.random()*10,rot:Math.random()*Math.PI*2,rotV:(Math.random()-0.5)*0.4})}}
-let _dpLast=0;
-function drawParticles(now){const dt=_dpLast?Math.min((now-_dpLast)/16.667,3):1;_dpLast=now;pCtx.clearRect(0,0,pCanvas.width,pCanvas.height);particles=particles.filter(p=>p.life>0.02);for(const p of particles){pCtx.save();pCtx.globalAlpha=Math.pow(p.life,0.7);pCtx.fillStyle=p.color;pCtx.shadowColor=p.color;pCtx.shadowBlur=6;pCtx.translate(p.x,p.y);pCtx.rotate(p.rot);pCtx.beginPath();pCtx.arc(0,0,p.size,0,Math.PI*2);pCtx.fill();pCtx.restore();p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=0.18*dt;p.vx*=Math.pow(0.97,dt);p.life-=0.025*dt;p.size*=Math.pow(0.975,dt);p.rot+=p.rotV*dt}requestAnimationFrame(drawParticles)}
-requestAnimationFrame(drawParticles);
+function drawParticles(){pCtx.clearRect(0,0,pCanvas.width,pCanvas.height);particles=particles.filter(p=>p.life>0.02);for(const p of particles){pCtx.save();pCtx.globalAlpha=Math.pow(p.life,0.7);pCtx.fillStyle=p.color;pCtx.shadowColor=p.color;pCtx.shadowBlur=6;pCtx.translate(p.x,p.y);pCtx.rotate(p.rot);pCtx.beginPath();pCtx.arc(0,0,p.size,0,Math.PI*2);pCtx.fill();pCtx.restore();p.x+=p.vx;p.y+=p.vy;p.vy+=0.18;p.vx*=0.97;p.life-=0.025;p.size*=0.975;p.rot+=p.rotV}requestAnimationFrame(drawParticles)}
+drawParticles();
 
 let engine,render,runner,outerWalls=[],jarWalls=[],totalCoins=0;
 function cx(){return window.innerWidth/2}
@@ -100,13 +99,12 @@ function enqueueGift(ev){const eid=ev.id||ev.timestamp;if(eid&&_seenIds.has(eid)
 function processQueue(){if(!giftQueue.length){processing=false;return}processing=true;const ev=giftQueue.shift();const diamonds=(ev.diamondCount||ev.value||1)*(ev.repeatCount||1),texture=ev.giftPictureUrl||'https://assets.tikfinity.com/widget/coin-match/images/coin.png',count=Math.min(ev.repeatCount||1,30);
   for(let i=0;i<count;i++)setTimeout(()=>spawnCoin(texture,diamonds),i*80);
   totalCoins+=diamonds;document.getElementById('coin-count').textContent=totalCoins.toLocaleString();setTimeout(processQueue,count*80+200)}
-function handleEvent(ev){if(!ev||!ev.type)return;if(ev.type==='reset'){resetJar();return}const d=ev.payload||ev;if((ev.type==='gift'||d.type==='gift')&&d.isStreakEnd!==false)enqueueGift(d)}
+function handleEvent(ev){if(!ev||!ev.type)return;if(ev.type==='reset'){if(!ev.target||ev.target==='coinjar-explode')resetJar();return}const d=ev.payload||ev;if((ev.type==='gift'||d.type==='gift')&&d.isStreakEnd!==false)enqueueGift(d)}
 const WORKER='wss://api.tikke.kr';let ws,pingTimer;
 function connect(){if(!room)return;ws=new WebSocket(`${WORKER}/overlay/rooms/${room}/ws`);ws.onopen=()=>{clearInterval(pingTimer);pingTimer=setInterval(()=>{if(ws.readyState===1)ws.send('{"type":"ping"}')},25000)};ws.onmessage=e=>{try{const d=JSON.parse(e.data);if(d.type==='events')d.events.forEach(handleEvent);else handleEvent(d)}catch{}};ws.onclose=()=>{clearInterval(pingTimer);setTimeout(connect,3000)};ws.onerror=()=>ws.close()}
 window.addEventListener('message',e=>{try{const m=typeof e.data==='string'?JSON.parse(e.data):e.data;handleEvent(m)}catch{}});
 if(isTest){const D=[{giftPictureUrl:'https://p19-webcast.tiktokcdn.com/img/maliva/webcast-va/eba3a9bb85c33e017f3648eaf88d7189~tplv-obj.png',diamondCount:1,repeatCount:8,giftName:'Rose'},{giftPictureUrl:'https://p19-webcast.tiktokcdn.com/img/maliva/webcast-va/6cd022271dc4669d182cad856384870f~tplv-obj.png',diamondCount:100,repeatCount:3,giftName:'Hand Hearts'}];[1500,6000].forEach((t,i)=>setTimeout(()=>handleEvent({type:'gift',...D[i],user:{nickname:'Demo'}}),t))}
 window.addEventListener('resize',handleResize);initPhysics();connect();
 </script>
-<script>/* tikke-perf-patch */(function(){function applyWC(el){try{if(getComputedStyle(el).animationName!=="none"){el.style.willChange="transform";}}catch(e){}}function scanAll(){document.querySelectorAll("*").forEach(applyWC);}if(document.readyState==="loading"){document.addEventListener("DOMContentLoaded",scanAll);}else{scanAll();}var obs=new MutationObserver(function(ms){ms.forEach(function(m){m.addedNodes.forEach(function(n){if(n.nodeType===1){applyWC(n);if(n.querySelectorAll)n.querySelectorAll("*").forEach(applyWC);}});});});if(document.body)obs.observe(document.body,{childList:true,subtree:true});else document.addEventListener("DOMContentLoaded",function(){obs.observe(document.body,{childList:true,subtree:true});});})();</script>
 </body>
 </html>

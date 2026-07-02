@@ -50,7 +50,7 @@ html,body{background:transparent;overflow:hidden;width:100%;height:100%;font-fam
 </style>
 </head>
 <body>
-<script>/* tikke-reload-patch */(function(){var _W=window.WebSocket;window.WebSocket=function(u){var ws=new _W(u);ws.addEventListener('message',function(e){try{var d=JSON.parse(e.data);var evts=d.type==='events'?d.events:[d];for(var i=0;i<evts.length;i++)if(evts[i]&&evts[i].type==='reload'){location.reload();return;}}catch(x){}});return ws;};window.WebSocket.prototype=_W.prototype;window.WebSocket.CONNECTING=0;window.WebSocket.OPEN=1;window.WebSocket.CLOSING=2;window.WebSocket.CLOSED=3;window.addEventListener('message',function(e){try{var m=typeof e.data==='string'?JSON.parse(e.data):e.data;if(m&&m.type==='reload')location.reload();}catch(x){}});})();</script>
+<script>/* tikke-reload-patch */(function(){var _W=window.WebSocket;window.WebSocket=function(u){var ws=new _W(u);ws.addEventListener('message',function(e){try{var d=JSON.parse(e.data);var evts=d.type==='events'?d.events:[d];for(var i=0;i<evts.length;i++)if(evts[i]&&evts[i].type==='reload'){var _t=evts[i].target;if(!_t||(location.pathname.split('/').pop()||'').replace(/\.html$/,'')===_t){location.reload();return;}}}catch(x){}});return ws;};window.WebSocket.prototype=_W.prototype;window.WebSocket.CONNECTING=0;window.WebSocket.OPEN=1;window.WebSocket.CLOSING=2;window.WebSocket.CLOSED=3;window.addEventListener('message',function(e){try{var m=typeof e.data==='string'?JSON.parse(e.data):e.data;if(m&&m.type==='reload'&&(!m.target||(location.pathname.split('/').pop()||'').replace(/\.html$/,'')===m.target))location.reload();}catch(x){}});})();</script>
 <div id="stage"></div>
 <script>
 'use strict';
@@ -131,7 +131,10 @@ function show({nick,profileUrl,total,milestone}){
 
 // like 이벤트 처리 — uid별 누적 후 새 마일스톤 도달 시 발사
 function handleEvent(ev){
-  if(!ev||ev.type!=='like')return;
+  if(!ev)return;
+  // 전용 리셋 — 누적/발사 기록/큐/표시 중 카드 전부 초기화 (이 오버레이만)
+  if(ev.type==='like_milestone_reset'){totals.clear();fired.clear();queue.length=0;busy=false;stage.innerHTML='';return;}
+  if(ev.type!=='like')return;
   const src=ev.payload??ev;
   const uid=src.user?.uniqueId||src.user?.userId||src.uniqueId;
   if(!uid)return;

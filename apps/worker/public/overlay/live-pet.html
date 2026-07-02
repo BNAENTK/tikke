@@ -122,7 +122,7 @@
 </style>
 </head>
 <body>
-<script>/* tikke-reload-patch */(function(){var _W=window.WebSocket;window.WebSocket=function(u){var ws=new _W(u);ws.addEventListener('message',function(e){try{var d=JSON.parse(e.data);var evts=d.type==='events'?d.events:[d];for(var i=0;i<evts.length;i++)if(evts[i]&&evts[i].type==='reload'){location.reload();return;}}catch(x){}});return ws;};window.WebSocket.prototype=_W.prototype;window.WebSocket.CONNECTING=0;window.WebSocket.OPEN=1;window.WebSocket.CLOSING=2;window.WebSocket.CLOSED=3;window.addEventListener('message',function(e){try{var m=typeof e.data==='string'?JSON.parse(e.data):e.data;if(m&&m.type==='reload')location.reload();}catch(x){}});})();</script>
+<script>/* tikke-reload-patch */(function(){var _W=window.WebSocket;window.WebSocket=function(u){var ws=new _W(u);ws.addEventListener('message',function(e){try{var d=JSON.parse(e.data);var evts=d.type==='events'?d.events:[d];for(var i=0;i<evts.length;i++)if(evts[i]&&evts[i].type==='reload'){var _t=evts[i].target;if(!_t||(location.pathname.split('/').pop()||'').replace(/\.html$/,'')===_t){location.reload();return;}}}catch(x){}});return ws;};window.WebSocket.prototype=_W.prototype;window.WebSocket.CONNECTING=0;window.WebSocket.OPEN=1;window.WebSocket.CLOSING=2;window.WebSocket.CLOSED=3;window.addEventListener('message',function(e){try{var m=typeof e.data==='string'?JSON.parse(e.data):e.data;if(m&&m.type==='reload'&&(!m.target||(location.pathname.split('/').pop()||'').replace(/\.html$/,'')===m.target))location.reload();}catch(x){}});})();</script>
 <div class="stage">
   <div class="pet-wrap">
     <div class="banner" id="banner"></div>
@@ -300,9 +300,7 @@ function startMythicFX(){
   if(mythicRunning)return; mythicRunning=true; mythicParts=[];
   let ltTimer=0;
   const cols=[genome.palette.accent,genome.palette.body[0],'#ffffff'];
-  let _mfxLast=0;
-  function loop(now){
-    const dt=_mfxLast?Math.min((now-_mfxLast)/16.667,3):1;_mfxLast=now;
+  function loop(){
     if(!mythicRunning){fxCtx.clearRect(0,0,280,280);return}
     // spawn
     for(let i=0;i<3;i++){
@@ -316,11 +314,11 @@ function startMythicFX(){
     mythicParts=mythicParts.filter(p=>p.life>0);
     fxCtx.clearRect(0,0,280,280);
     mythicParts.forEach(p=>{
-      p.x+=p.vx*dt;p.y+=p.vy*dt;p.life-=p.decay*dt;
+      p.x+=p.vx;p.y+=p.vy;p.life-=p.decay;
       fxCtx.save();fxCtx.globalAlpha=p.life*.9;fxCtx.shadowColor=p.col;fxCtx.shadowBlur=10;
       fxCtx.fillStyle=p.col;fxCtx.beginPath();fxCtx.arc(p.x,p.y,p.r,0,Math.PI*2);fxCtx.fill();fxCtx.restore();
     });
-    ltTimer+=dt;
+    ltTimer++;
     if(ltTimer>80+Math.random()*100){
       ltTimer=0;
       fxCtx.save();fxCtx.strokeStyle='#ffffff';fxCtx.lineWidth=1;
@@ -637,6 +635,5 @@ if(P.get('test')==='1'){
   setInterval(()=>{td+=200;totalDiamond=td;startedAt=Date.now()-td/10*60_000;update()},2000);
 }
 </script>
-<script>/* tikke-perf-patch */(function(){function applyWC(el){try{if(getComputedStyle(el).animationName!=="none"){el.style.willChange="transform";}}catch(e){}}function scanAll(){document.querySelectorAll("*").forEach(applyWC);}if(document.readyState==="loading"){document.addEventListener("DOMContentLoaded",scanAll);}else{scanAll();}var obs=new MutationObserver(function(ms){ms.forEach(function(m){m.addedNodes.forEach(function(n){if(n.nodeType===1){applyWC(n);if(n.querySelectorAll)n.querySelectorAll("*").forEach(applyWC);}});});});if(document.body)obs.observe(document.body,{childList:true,subtree:true});else document.addEventListener("DOMContentLoaded",function(){obs.observe(document.body,{childList:true,subtree:true});});})();</script>
 </body>
 </html>

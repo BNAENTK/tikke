@@ -236,55 +236,54 @@ body{width:calc(100% + 200px);height:calc(100% + 200px)}
 </div>
 
 <script>
-const $ = id => document.getElementById(id);
-
 const P=new URLSearchParams(location.search);
 const room=P.get('room')||'';
 const WORKER='https://api.tikke.kr';
 var _fit=parseFloat(P.get('scale')||'1'),_user=1;function applyOverlayScale(){var de=document.documentElement.style,s=_fit*_user;de.transform=s!==1?'scale('+s+')':'';de.transformOrigin='center center';}applyOverlayScale();if(P.get('test')==='1'){document.documentElement.style.setProperty('--sp','20px');var _sh=function(){try{var mb=0,mt=1e9;document.querySelectorAll('body *').forEach(function(el){if(getComputedStyle(el).position==='fixed')return;var r=el.getBoundingClientRect();if(r.height>2&&r.width>2&&r.height<4000){mb=Math.max(mb,r.bottom);mt=Math.min(mt,r.top);}});if(mb>0&&mt<1e9)parent.postMessage({__tdPreviewH:Math.ceil(mb-mt)},'*');}catch(e){}};setTimeout(_sh,400);setTimeout(_sh,950);}
 const isLocal=location.hostname==='localhost'||location.hostname==='127.0.0.1';
+const $=id=>document.getElementById(id);
 
 // 테두리 SVG를 ribbon 실제 폭에 맞춤 (가로 폭 바꿔도 테두리 자동 정렬)
 (function(){var rw=document.querySelector('.ribbon-wrap');if(!rw)return;var w=rw.clientWidth||600;var svg=document.querySelector('.border-svg');if(svg)svg.setAttribute('viewBox','0 0 '+w+' 170');var d='M48,1 L'+(w-48)+',1 L'+(w-1)+',85 L'+(w-48)+',169 L48,169 L1,85 Z';var bs=document.querySelector('.border-static'),ba=document.querySelector('.border-anim');if(bs)bs.setAttribute('d',d);if(ba)ba.setAttribute('d',d);})();
 
-const setVar = (k, v, u='') => { if (v != null) document.documentElement.style.setProperty(k, String(v) + u); };
+const setVar=(k,v,u='')=>{if(v!=null)document.documentElement.style.setProperty(k,String(v)+u);};
 
-function applySettings(s) {
-  if (!s) return;
-  if (typeof s.scale === 'number') { _user = s.scale; applyOverlayScale(); }
-  setVar('--col1', s.borderColor || s.color1 || '#FF6B9D');
-  setVar('--col2', s.usernameColor || s.color2 || '#C850C0');
-  setVar('--title-col', s.titleColor);
-  setVar('--title-size', s.titleSize, 'px');
-  setVar('--un-size', s.usernameSize, 'px');
-  setVar('--counter-col', s.counterColor);
-  setVar('--counter-size', s.counterSize, 'px');
-  setVar('--title-x', s.titleXOffset||0, 'px'); setVar('--title-y', s.titleYOffset||0, 'px');
-  setVar('--username-x', s.usernameXOffset||0, 'px'); setVar('--username-y', s.usernameYOffset||0, 'px');
-  setVar('--counter-x', s.counterXOffset||0, 'px'); setVar('--counter-y', s.counterYOffset||0, 'px');
-  setVar('--gift-x', s.giftXOffset||0, 'px'); setVar('--gift-y', s.giftYOffset||0, 'px');
-  if (s.titleText) $('titleText').textContent = s.titleText;
-  if (s.coinsAlias) $('coinIcon').textContent = s.coinsAlias;
-  if (s.fontFamily) document.documentElement.style.fontFamily = s.fontFamily;
-  if (s.hideUsername != null) $('username').style.display = s.hideUsername ? 'none' : '';
+function applySettings(s){
+  if(!s)return;
+  if(typeof s.scale==='number'){_user=s.scale;applyOverlayScale();}
+  setVar('--col1',s.borderColor||s.color1||'#FF6B9D');
+  setVar('--col2',s.usernameColor||s.color2||'#C850C0');
+  setVar('--title-col',s.titleColor);
+  setVar('--title-size',s.titleSize,'px');
+  setVar('--un-size',s.usernameSize,'px');
+  setVar('--counter-col',s.counterColor);
+  setVar('--counter-size',s.counterSize,'px');
+  setVar('--title-x',s.titleXOffset||0,'px');setVar('--title-y',s.titleYOffset||0,'px');
+  setVar('--username-x',s.usernameXOffset||0,'px');setVar('--username-y',s.usernameYOffset||0,'px');
+  setVar('--counter-x',s.counterXOffset||0,'px');setVar('--counter-y',s.counterYOffset||0,'px');
+  setVar('--gift-x',s.giftXOffset||0,'px');setVar('--gift-y',s.giftYOffset||0,'px');
+  if(s.titleText)$('titleText').textContent=s.titleText;
+  if(s.coinsAlias)$('coinIcon').textContent=s.coinsAlias;
+  if(s.fontFamily)document.documentElement.style.fontFamily=s.fontFamily;
+  if(s.hideUsername!=null)$('username').style.display=s.hideUsername?'none':'';
 }
 
-function formatNum(n) {
-  if (n >= 1e6) return (n/1e6).toFixed(1).replace(/\.0$/,'') + 'M';
-  if (n >= 1e3) return (n/1e3).toFixed(1).replace(/\.0$/,'') + 'k';
+function formatNum(n){
+  if(n>=1e6)return(n/1e6).toFixed(1).replace(/\.0$/,'')+'M';
+  if(n>=1e3)return(n/1e3).toFixed(1).replace(/\.0$/,'')+'k';
   return String(n);
 }
 
-function renderDonor(p) {
-  if (!p) return;
-  $('username').textContent = p.nickname || p.uniqueId || '—';
-  $('coinVal').textContent = formatNum(p.maxGiftCoins ?? 0);
-  if (p.giftName) $('giftName').textContent = p.giftName;
-  const img = $('giftImg');
-  if (p.giftImg || p.lastGiftPictureUrl || p.maxGiftPictureUrl) {
-    img.src = p.giftImg || p.lastGiftPictureUrl || p.maxGiftPictureUrl;
-    img.style.display = 'block';
-  } else img.style.display = 'none';
+function renderDonor(p){
+  if(!p)return;
+  $('username').textContent=p.nickname||p.uniqueId||'—';
+  $('coinVal').textContent=formatNum(p.maxGiftCoins??0);
+  if(p.giftName)$('giftName').textContent=p.giftName;
+  const img=$('giftImg');
+  if(p.giftImg||p.lastGiftPictureUrl||p.maxGiftPictureUrl){
+    img.src=p.giftImg||p.lastGiftPictureUrl||p.maxGiftPictureUrl;
+    img.style.display='block';
+  }else img.style.display='none';
 }
 
 function handleEvent(ev){
@@ -298,18 +297,20 @@ function handleEvent(ev){
     if(ev.payload)renderDonor(ev.payload);
   }
 }
+
 function connect(){
   let ws;
-  try{ws=isLocal?new WebSocket(`ws://${location.hostname}:18182`):new WebSocket(`${WORKER.replace(/^http/,'ws')}/overlay/rooms/${room}/ws`)}
-  catch{setTimeout(connect,3000);return}
+  try{ws=isLocal?new WebSocket(`ws://${location.hostname}:18182`):new WebSocket(`${WORKER.replace(/^http/,'ws')}/overlay/rooms/${room}/ws`);}
+  catch{setTimeout(connect,3000);return;}
   let ping=null;
-  if(!isLocal)ping=setInterval(()=>{if(ws.readyState===1)ws.send(JSON.stringify({type:'ping'}))},25000);
-  ws.onmessage=e=>{try{const d=JSON.parse(e.data);(d.type==='events'?d.events:[d]).forEach(handleEvent)}catch{}};
-  ws.onclose=()=>{if(ping)clearInterval(ping);setTimeout(connect,3000)};ws.onerror=()=>ws.close();
+  if(!isLocal)ping=setInterval(()=>{if(ws.readyState===1)ws.send(JSON.stringify({type:'ping'}));},25000);
+  ws.onmessage=e=>{try{const d=JSON.parse(e.data);(d.type==='events'?d.events:[d]).forEach(handleEvent);}catch{}};
+  ws.onclose=()=>{if(ping)clearInterval(ping);setTimeout(connect,3000);};
+  ws.onerror=()=>ws.close();
 }
 connect();
-window.addEventListener('message',e=>{try{const m=typeof e.data==='string'?JSON.parse(e.data):e.data;if(m?.type)handleEvent(m)}catch{}});
-if(P.get('test')==='1')setTimeout(()=>renderDonor({nickname:'테스트유저',totalCoins:9999}),500);
+window.addEventListener('message',e=>{try{const m=typeof e.data==='string'?JSON.parse(e.data):e.data;if(m?.type)handleEvent(m);}catch{}});
+if(P.get('test')==='1')setTimeout(()=>renderDonor({nickname:'테스트유저',totalCoins:9999,lastGiftPictureUrl:'https://p16-webcast.tiktokcdn.com/img/maliva/webcast-va/eba3a9bb85c33e017f3648eaf88d7189~tplv-obj.webp'}),500);
 </script>
 </body>
 </html>

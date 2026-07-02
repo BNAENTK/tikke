@@ -17,7 +17,7 @@
 </style>
 </head>
 <body>
-<script>/* tikke-reload-patch */(function(){var _W=window.WebSocket;window.WebSocket=function(u){var ws=new _W(u);ws.addEventListener('message',function(e){try{var d=JSON.parse(e.data);var evts=d.type==='events'?d.events:[d];for(var i=0;i<evts.length;i++)if(evts[i]&&evts[i].type==='reload'){location.reload();return;}}catch(x){}});return ws;};window.WebSocket.prototype=_W.prototype;window.WebSocket.CONNECTING=0;window.WebSocket.OPEN=1;window.WebSocket.CLOSING=2;window.WebSocket.CLOSED=3;window.addEventListener('message',function(e){try{var m=typeof e.data==='string'?JSON.parse(e.data):e.data;if(m&&m.type==='reload')location.reload();}catch(x){}});})();</script>
+<script>/* tikke-reload-patch */(function(){var _W=window.WebSocket;window.WebSocket=function(u){var ws=new _W(u);ws.addEventListener('message',function(e){try{var d=JSON.parse(e.data);var evts=d.type==='events'?d.events:[d];for(var i=0;i<evts.length;i++)if(evts[i]&&evts[i].type==='reload'){var _t=evts[i].target;if(!_t||(location.pathname.split('/').pop()||'').replace(/\.html$/,'')===_t){location.reload();return;}}}catch(x){}});return ws;};window.WebSocket.prototype=_W.prototype;window.WebSocket.CONNECTING=0;window.WebSocket.OPEN=1;window.WebSocket.CLOSING=2;window.WebSocket.CLOSED=3;window.addEventListener('message',function(e){try{var m=typeof e.data==='string'?JSON.parse(e.data):e.data;if(m&&m.type==='reload'&&(!m.target||(location.pathname.split('/').pop()||'').replace(/\.html$/,'')===m.target))location.reload();}catch(x){}});})();</script>
 <canvas id="space"></canvas>
 <div class="info" id="info">CHAT UNIVERSE · 0 msgs</div>
 
@@ -120,7 +120,7 @@ function drawStars(t) {
   }
 }
 
-function drawPlanet(p, now, dt=1) {
+function drawPlanet(p, now) {
   const age = now - p.born;
   if (age > PLANET_TTL_MS) return false;
 
@@ -132,9 +132,9 @@ function drawPlanet(p, now, dt=1) {
   const alpha = fadeIn * fadeOut;
 
   // 위치 업데이트
-  p.x += p.vx * dt;
-  p.y += p.vy * dt;
-  p.rotation += p.rotSpeed * dt;
+  p.x += p.vx;
+  p.y += p.vy;
+  p.rotation += p.rotSpeed;
 
   // 화면 밖이면 제거
   if (p.x < -p.radius * 2 || p.x > W + p.radius * 2 || p.y < -p.radius * 2 || p.y > H + p.radius * 2) {
@@ -239,14 +239,12 @@ function drawPlanet(p, now, dt=1) {
   return true;
 }
 
-let _renderLast=0;
 function render(now) {
-  const dt=_renderLast?Math.min((now-_renderLast)/16.667,3):1;_renderLast=now;
   ctx.clearRect(0, 0, W, H);
   drawStars(now);
 
   for (let i = planets.length - 1; i >= 0; i--) {
-    const alive = drawPlanet(planets[i], now, dt);
+    const alive = drawPlanet(planets[i], now);
     if (!alive) planets.splice(i, 1);
   }
 
@@ -310,6 +308,5 @@ if (P.get('test') === '1') {
   }, 1500);
 }
 </script>
-<script>/* tikke-perf-patch */(function(){function applyWC(el){try{if(getComputedStyle(el).animationName!=="none"){el.style.willChange="transform";}}catch(e){}}function scanAll(){document.querySelectorAll("*").forEach(applyWC);}if(document.readyState==="loading"){document.addEventListener("DOMContentLoaded",scanAll);}else{scanAll();}var obs=new MutationObserver(function(ms){ms.forEach(function(m){m.addedNodes.forEach(function(n){if(n.nodeType===1){applyWC(n);if(n.querySelectorAll)n.querySelectorAll("*").forEach(applyWC);}});});});if(document.body)obs.observe(document.body,{childList:true,subtree:true});else document.addEventListener("DOMContentLoaded",function(){obs.observe(document.body,{childList:true,subtree:true});});})();</script>
 </body>
 </html>

@@ -244,7 +244,6 @@ body{width:calc(100% + 200px);height:calc(100% + 200px)}
 
 <script>
 const $ = id => document.getElementById(id);
-
 const P=new URLSearchParams(location.search);
 const room=P.get('room')||'';
 const WORKER='https://api.tikke.kr';
@@ -312,7 +311,7 @@ function connect(){
 }
 connect();
 window.addEventListener('message',e=>{try{const m=typeof e.data==='string'?JSON.parse(e.data):e.data;if(m?.type)handleEvent(m)}catch{}});
-if(P.get('test')==='1')setTimeout(()=>renderDonor({nickname:'테스트유저',totalCoins:9999}),500);
+if(P.get('test')==='1')setTimeout(()=>renderDonor({nickname:'테스트유저',totalCoins:9999,lastGiftPictureUrl:'https://p16-webcast.tiktokcdn.com/img/maliva/webcast-va/eba3a9bb85c33e017f3648eaf88d7189~tplv-obj.webp'}),500);
 </script>
 </body>
 </html>

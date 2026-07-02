@@ -223,6 +223,7 @@ const OVERLAYS: OverlayCard[] = [
       { label: "슈퍼팬", color: "#A855F7", send: { type: "subscribe", user: { nickname: "슈퍼팬님" } } },
       { label: "레벨업", color: "#EC4899", send: { type: "fan_levelup", nickname: "테스터", level: 48 } },
       { label: "후원레벨업", color: "#F472B6", send: { type: "sub_levelup", nickname: "테스터", level: 12 } },
+      { label: "모두 지우기", color: "#94A3B8", send: { type: "fan_alert_clear" } },
     ],
   },
   {
@@ -235,6 +236,7 @@ const OVERLAYS: OverlayCard[] = [
     testActions: [
       { label: "테스터 +3K (반복)", color: "#FF0050", send: { type: "like", user: { uniqueId: "tester", nickname: "테스터" }, likeCount: 3000 } },
       { label: "열혈팬 +3.5K", color: "#EC4899", send: { type: "like", user: { uniqueId: "fan2", nickname: "열혈팬" }, likeCount: 3500 } },
+      { label: "누적 리셋", color: "#94A3B8", send: { type: "like_milestone_reset" } },
     ],
   },
   {
@@ -1001,6 +1003,10 @@ export function EventOverlay({ category }: { category?: OverlayCategory } = {}):
 
   // 카드별 저장된 설정을 send 페이로드에 반영
   function buildSend(card: OverlayCard, action: TestAction): unknown {
+    // 코인 항아리 초기화: target에 현재 variant id 주입 — 없으면 broadcast라 열려있는 항아리 전부 리셋됨
+    if (card.id === "coinjar" && (action.send as { type?: string })?.type === "reset") {
+      return { ...(action.send as object), target: activeVariant(card)?.id ?? "coinjar" };
+    }
     if (card.id === "roulette" || card.id === "roulette-circular") {
       const isCircular = card.id === "roulette-circular";
       const itemsKey = isCircular ? "rouletteCircularItems" : "rouletteItems";
@@ -2299,6 +2305,15 @@ export function EventOverlay({ category }: { category?: OverlayCategory } = {}):
     setTimeout(() => setReloading(false), 1500);
   }
 
+  // 이 카드(현재 variant)만 새로고침 — target 포함 필수 (target 없는 reload는 전체 오버레이가 리로드됨)
+  function reloadOne(card: OverlayCard): void {
+    const target = activeVariant(card)?.id ?? card.id;
+    const tikke = (window as unknown as TikkeWindow).tikke;
+    void tikke?.overlay?.send({ type: "reload", target });
+    // 앱 내 미리보기 iframe — reload-patch postMessage 경로가 pathname으로 target 판별
+    try { iframeRefs.current[card.id]?.contentWindow?.postMessage({ type: "reload", target }, "*"); } catch {}
+  }
+
   return (
     <div style={{ padding: 24, overflowY: "auto", flex: 1, display: "flex", flexDirection: "column", gap: 20 }}>
       <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
@@ -2374,6 +2389,14 @@ export function EventOverlay({ category }: { category?: OverlayCategory } = {}):
                     >
                       {copied === card.id ? "✓ 복사됨" : "URL 복사"}
                     </button>
+                    <button
+                      onClick={() => reloadOne(card)}
+                      title="이 오버레이만 새로고침 (다른 오버레이는 유지)"
+                      style={{
+                        padding: "5px 8px", fontSize: 11, borderRadius: 5, cursor: "pointer", flexShrink: 0,
+                        background: "var(--surface-2)", border: "1px solid var(--border)", color: "var(--text-muted)",
+                      }}
+                    >🔄</button>
                   </div>
                   {RECOMMENDED_SIZE[card.id] && (
                     <div style={{ display: "flex", alignItems: "center", gap: 6 }}>

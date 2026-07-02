@@ -15,8 +15,8 @@
       font-family: "Malgun Gothic", "Apple SD Gothic Neo", sans-serif;
       overflow: hidden;
     }
-    #_tb{position:fixed;bottom:6px;right:6px;display:flex;align-items:center;gap:4px;background:rgba(0,0,0,0.55);border:1px solid rgba(255,255,255,0.1);border-radius:99px;padding:3px 8px 3px 6px;font-family:sans-serif;font-size:9px;font-weight:700;color:rgba(255,255,255,0.55);pointer-events:none;transition:opacity 0.5s}
-    #_tb._h{opacity:0}#_td{width:6px;height:6px;border-radius:50%;background:#FF0050;flex-shrink:0;transition:background 0.3s}#_td._on{background:#34D399}
+    
+    #_td._on{background:#34D399}
 
     /* ── 컨테이너 ── */
     .slot-wrap {
@@ -214,8 +214,7 @@
   </style>
 </head>
 <body>
-<script>/* tikke-reload-patch */(function(){var _W=window.WebSocket;window.WebSocket=function(u){var ws=new _W(u);ws.addEventListener('message',function(e){try{var d=JSON.parse(e.data);var evts=d.type==='events'?d.events:[d];for(var i=0;i<evts.length;i++)if(evts[i]&&evts[i].type==='reload'){location.reload();return;}}catch(x){}});return ws;};window.WebSocket.prototype=_W.prototype;window.WebSocket.CONNECTING=0;window.WebSocket.OPEN=1;window.WebSocket.CLOSING=2;window.WebSocket.CLOSED=3;window.addEventListener('message',function(e){try{var m=typeof e.data==='string'?JSON.parse(e.data):e.data;if(m&&m.type==='reload')location.reload();}catch(x){}});})();</script>
-  <div id="_tb"><div id="_td"></div>TIKKE</div>
+<script>/* tikke-reload-patch */(function(){var _W=window.WebSocket;window.WebSocket=function(u){var ws=new _W(u);ws.addEventListener('message',function(e){try{var d=JSON.parse(e.data);var evts=d.type==='events'?d.events:[d];for(var i=0;i<evts.length;i++)if(evts[i]&&evts[i].type==='reload'){var _t=evts[i].target;if(!_t||(location.pathname.split('/').pop()||'').replace(/\.html$/,'')===_t){location.reload();return;}}}catch(x){}});return ws;};window.WebSocket.prototype=_W.prototype;window.WebSocket.CONNECTING=0;window.WebSocket.OPEN=1;window.WebSocket.CLOSING=2;window.WebSocket.CLOSED=3;window.addEventListener('message',function(e){try{var m=typeof e.data==='string'?JSON.parse(e.data):e.data;if(m&&m.type==='reload'&&(!m.target||(location.pathname.split('/').pop()||'').replace(/\.html$/,'')===m.target))location.reload();}catch(x){}});})();</script>
   <div class="slot-wrap" id="slotWrap">
     <div class="slot-title" id="slotTitle">🎰 벌칙머신</div>
 
@@ -530,15 +529,20 @@ const _sc=parseFloat(new URLSearchParams(location.search).get('scale')||'1');if(
     // ?room=KEY → 클라우드 Durable Object WS, 없으면 로컬 WS
     const ROOM_KEY = params.get("room");
     const WS_URL = ROOM_KEY
-      ? `wss://tikke-worker.tikke.workers.dev/overlay/rooms/${ROOM_KEY}/ws`
+      ? `wss://api.tikke.kr/overlay/rooms/${ROOM_KEY}/ws`
       : "ws://localhost:18182";
 
     // 연결 상태 배지
-    const _tb = document.getElementById('_tb'), _td = document.getElementById('_td');
     let _ht;
-    function _setConn(ok) { _td.classList.toggle('_on', ok); _tb.classList.remove('_h'); clearTimeout(_ht); if (ok) _ht = setTimeout(() => _tb.classList.add('_h'), 5000); }
+    
 
     function handleSlotMsg(msg) {
+      // 설정만 업데이트 (스핀 없음)
+      if (msg.type === "slotmachine-config") {
+        if (Array.isArray(msg.slotItems) && msg.slotItems.length > 0) { ITEMS = msg.slotItems; buildReel(); }
+        if (msg.title) document.getElementById("slotTitle").textContent = "🎰 " + msg.title;
+        return;
+      }
       if (msg.type !== "slotmachine") return;
       if (Array.isArray(msg.slotItems) && msg.slotItems.length > 0) {
         ITEMS = msg.slotItems;
@@ -555,7 +559,7 @@ const _sc=parseFloat(new URLSearchParams(location.search).get('scale')||'1');if(
       (function connect() {
         let ws;
         try { ws = new WebSocket(WS_URL); } catch { return; }
-        ws.onopen = function () { _setConn(true); };
+        ws.onopen = function () {  };
         ws.onmessage = function (e) {
           try {
             const d = JSON.parse(e.data);
@@ -563,12 +567,19 @@ const _sc=parseFloat(new URLSearchParams(location.search).get('scale')||'1');if(
             (d.type === 'events' ? d.events : [d]).forEach(handleSlotMsg);
           } catch {}
         };
-        ws.onclose = function () { _setConn(false); setTimeout(connect, 3000); };
+        ws.onclose = function () {  setTimeout(connect, 3000); };
         ws.onerror = function () {};
       })();
     }
   })();
+
+  // 로컬 iframe 미리보기 지원
+  window.addEventListener('message', function(e) {
+    try {
+      const m = typeof e.data === 'string' ? JSON.parse(e.data) : e.data;
+      if (m && m.type) handleSlotMsg(m);
+    } catch {}
+  });
   </script>
-<script>/* tikke-perf-patch */(function(){function applyWC(el){try{if(getComputedStyle(el).animationName!=="none"){el.style.willChange="transform";}}catch(e){}}function scanAll(){document.querySelectorAll("*").forEach(applyWC);}if(document.readyState==="loading"){document.addEventListener("DOMContentLoaded",scanAll);}else{scanAll();}var obs=new MutationObserver(function(ms){ms.forEach(function(m){m.addedNodes.forEach(function(n){if(n.nodeType===1){applyWC(n);if(n.querySelectorAll)n.querySelectorAll("*").forEach(applyWC);}});});});if(document.body)obs.observe(document.body,{childList:true,subtree:true});else document.addEventListener("DOMContentLoaded",function(){obs.observe(document.body,{childList:true,subtree:true});});})();</script>
 </body>
 </html>
