@@ -129,13 +129,15 @@ class ChoseongQuizService {
     this.scheduleNext();
   }
 
-  // 호스트 직접 정답 입력 — 자격 체크 없음. 맞으면 "호스트"로 발표, 리더보드 점수는 미누적(시청자 경쟁용)
+  // 호스트 직접 정답 입력 — 자격 체크 없음. 맞으면 "호스트"로 발표 + 리더보드 누적
   hostGuess(word: string): void {
     if (!this.running || this.solved || !this.word) return;
     const w = String(word ?? "").replace(/\s+/g, "");
     if (!w || w !== this.word) return;
     this.solved = true;
     this.solvedBy = "호스트";
+    const prev = this.scores.get("__host__") ?? { nickname: "호스트", count: 0 };
+    this.scores.set("__host__", { nickname: "호스트", count: prev.count + 1 });
     this.broadcast();
     this.scheduleNext();
   }
