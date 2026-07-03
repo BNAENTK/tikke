@@ -91,6 +91,7 @@ class CloudOverlayService {
       "타이머 카운트업":    `${base}/timer?room=${key}&mode=countup`,
       "TOP GIFT":  `${base}/top-gift-ani?room=${key}`,
       "시맨틀 게임": `${base}/semantle?room=${key}`,
+      "초성퀴즈":    `${base}/choseong-quiz?room=${key}`,
       "벌칙 머신": `${base}/roulette?room=${key}`,
       "코인 항아리":  `${base}/coinjar?room=${key}`,
       "탄성 항아리":  `${base}/coinjar-bounce?room=${key}`,

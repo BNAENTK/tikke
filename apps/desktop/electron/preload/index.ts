@@ -173,6 +173,17 @@ contextBridge.exposeInMainWorld("tikke", {
     hostGuess: (word: string): Promise<{ ok: boolean }> => ipcRenderer.invoke("tikke:semantle:hostGuess", word),
     setBgOpacity: (v: number): Promise<{ ok: boolean }> => ipcRenderer.invoke("tikke:semantle:setBgOpacity", v),
   },
+  choseong: {
+    listCategories: (): Promise<string[]> => ipcRenderer.invoke("tikke:choseong:listCategories"),
+    getState: (): Promise<Record<string, unknown>> => ipcRenderer.invoke("tikke:choseong:getState"),
+    start: (): Promise<{ ok: boolean }> => ipcRenderer.invoke("tikke:choseong:start"),
+    stop: (): Promise<{ ok: boolean }> => ipcRenderer.invoke("tikke:choseong:stop"),
+    skip: (): Promise<{ ok: boolean }> => ipcRenderer.invoke("tikke:choseong:skip"),
+    hint: (): Promise<{ ok: boolean }> => ipcRenderer.invoke("tikke:choseong:hint"),
+    hostGuess: (word: string): Promise<{ ok: boolean }> => ipcRenderer.invoke("tikke:choseong:hostGuess", word),
+    setCategory: (cat: string): Promise<{ ok: boolean }> => ipcRenderer.invoke("tikke:choseong:setCategory", cat),
+    setBgOpacity: (v: number): Promise<{ ok: boolean }> => ipcRenderer.invoke("tikke:choseong:setBgOpacity", v),
+  },
   crm: {
     list: (opts?: { orderBy?: "total_diamond" | "visit_count" | "last_seen" | "follower_count"; limit?: number; tier?: "new" | "regular" | "vip" | "legend"; search?: string }):
       Promise<{ cards?: CrmCard[]; error?: string }> =>

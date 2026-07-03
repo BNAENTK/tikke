@@ -38,6 +38,7 @@ import { recognizePCM } from "../services/stt-service";
 import { fetchTikfinityGifts, startPolling, stopPolling, isPolling } from "../services/tikfinity-gift-service";
 import { topDonorService } from "../services/top-donor-service";
 import { semantleService } from "../services/semantle-service";
+import { choseongQuizService } from "../services/choseong-quiz-service";
 import { qwenTTSHealth, qwenTTSVoices, qwenTTSSynthesize, saveVoicePrompt, deleteCloneVoice, switchQwenModel, getQwenConfig } from "../services/qwen-tts-manager";
 import type { AppSettings } from "../services/settings";
 import type { TikkeEvent } from "@tikke/shared";
@@ -459,6 +460,25 @@ export function registerIpcHandlers(
   });
   ipcMain.handle("tikke:semantle:setBgOpacity", (_e: IpcMainInvokeEvent, v: unknown) => {
     semantleService.setBgOpacity(Number(v));
+    return { ok: true };
+  });
+
+  // ── 초성퀴즈 라이브 게임 ─────────────────────────────────────────────────
+  ipcMain.handle("tikke:choseong:listCategories", () => choseongQuizService.listCategories());
+  ipcMain.handle("tikke:choseong:getState", () => choseongQuizService.getState());
+  ipcMain.handle("tikke:choseong:start", () => { choseongQuizService.start(); return { ok: true }; });
+  ipcMain.handle("tikke:choseong:stop", () => { choseongQuizService.stop(); return { ok: true }; });
+  ipcMain.handle("tikke:choseong:skip", () => { choseongQuizService.skip(); return { ok: true }; });
+  ipcMain.handle("tikke:choseong:hint", () => { choseongQuizService.hint(); return { ok: true }; });
+  ipcMain.handle("tikke:choseong:hostGuess", (_e: IpcMainInvokeEvent, word: unknown) => {
+    choseongQuizService.hostGuess(String(word ?? ""));
+    return { ok: true };
+  });
+  ipcMain.handle("tikke:choseong:setCategory", (_e: IpcMainInvokeEvent, cat: unknown) => {
+    return { ok: choseongQuizService.setCategory(String(cat ?? "")) };
+  });
+  ipcMain.handle("tikke:choseong:setBgOpacity", (_e: IpcMainInvokeEvent, v: unknown) => {
+    choseongQuizService.setBgOpacity(Number(v));
     return { ok: true };
   });
 

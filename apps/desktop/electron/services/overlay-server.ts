@@ -35,7 +35,7 @@ export type OverlayMessageType =
   | "roulette" | "roulette-circular" | "roulette-config" | "roulette-circular-config"
   | "fan_levelup" | "sub_levelup"
   | "emoji_rain" | "welcome" | "tornado"
-  | "semantle"
+  | "semantle" | "choseong_quiz"
   | "giphy-show" | "giphy-clear"
   | "reload";
 

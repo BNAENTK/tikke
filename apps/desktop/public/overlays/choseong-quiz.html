@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<!-- Tikke 초성퀴즈 — 카테고리별 초성 출제, 시청자 채팅 정답, 정답자 발표 + 리더보드 top3 (TTLS 브라우저 소스) -->
+<html lang="ko">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>Tikke Choseong Quiz</title>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@700;900&display=swap" rel="stylesheet">
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{background:transparent;overflow:hidden;width:100%;height:100%;font-family:'Noto Sans KR',sans-serif}
+/* 권장 브라우저 소스 560×520 (시맨틀 동일) — 중앙 정렬 */
+:root{--bgop:0.9}
+#wrap{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px}
+.hidden{display:none !important}
+
+/* 게임 보드 카드 — 배경만 ::before 레이어로 분리해 투명도 조절(콘텐츠는 불투명 유지) */
+#board{position:relative;display:flex;flex-direction:column;align-items:center;gap:12px;padding:24px 36px;border-radius:26px;
+  animation:boardIn .5s cubic-bezier(.2,.9,.3,1.2)}
+#board::before{content:'';position:absolute;inset:0;border-radius:26px;z-index:-1;opacity:var(--bgop);
+  background:linear-gradient(160deg, rgba(12,16,38,1) 0%, rgba(30,18,66,1) 60%, rgba(56,16,72,1) 100%);
+  box-shadow:0 8px 34px rgba(0,0,0,.5), inset 0 0 0 2px rgba(0,242,234,.18)}
+@keyframes boardIn{from{opacity:0;transform:translateY(-16px) scale(.94)}to{opacity:1;transform:translateY(0) scale(1)}}
+
+.meta{display:flex;align-items:center;gap:10px}
+.cat{font-size:15px;font-weight:900;color:#0b0b14;background:linear-gradient(90deg,#00F2EA,#7cf5ef);padding:4px 14px;border-radius:999px}
+.round{font-size:13px;font-weight:700;color:rgba(255,255,255,.65)}
+
+/* 초성 글자 타일 */
+#tiles{display:flex;gap:10px}
+.tile{min-width:64px;height:76px;padding:0 10px;border-radius:14px;display:flex;align-items:center;justify-content:center;
+  font-size:44px;font-weight:900;color:#fff;
+  background:linear-gradient(180deg, rgba(255,255,255,.13), rgba(255,255,255,.05));
+  box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.22), 0 3px 10px rgba(0,0,0,.35);
+  text-shadow:0 2px 5px rgba(0,0,0,.6);
+  animation:tileIn .35s cubic-bezier(.2,.9,.3,1.3) backwards}
+.tile:nth-child(2){animation-delay:.06s}.tile:nth-child(3){animation-delay:.12s}.tile:nth-child(4){animation-delay:.18s}
+.tile:nth-child(5){animation-delay:.24s}.tile:nth-child(6){animation-delay:.3s}.tile:nth-child(7){animation-delay:.36s}
+@keyframes tileIn{from{opacity:0;transform:translateY(14px) scale(.7)}to{opacity:1;transform:translateY(0) scale(1)}}
+/* 정답 공개 시 타일이 실제 글자로 뒤집힘 */
+.tile.reveal{background:linear-gradient(180deg, rgba(0,242,234,.35), rgba(0,180,175,.18));box-shadow:inset 0 0 0 2px rgba(0,242,234,.65), 0 0 18px rgba(0,242,234,.4);animation:flip .5s ease backwards}
+@keyframes flip{0%{transform:rotateX(90deg)}100%{transform:rotateX(0)}}
+
+.hint-line{font-size:15px;font-weight:700;color:#FFE14D;text-shadow:0 1px 3px #000;min-height:20px}
+
+/* 정답자 발표 배너 */
+#result{display:flex;align-items:center;gap:10px;font-weight:900;padding:10px 26px;border-radius:999px;
+  animation:popIn .45s cubic-bezier(.2,.9,.3,1.3)}
+#result.win{background:linear-gradient(90deg, rgba(0,242,234,.92), rgba(0,180,120,.88));color:#062;color:#04302a}
+#result.skip{background:linear-gradient(90deg, rgba(255,255,255,.85), rgba(200,200,210,.8));color:#333}
+#result .nick{max-width:280px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@keyframes popIn{0%{opacity:0;transform:scale(.7)}60%{opacity:1;transform:scale(1.08)}100%{transform:scale(1)}}
+
+/* 리더보드 */
+#lb{display:flex;gap:10px}
+.lb-item{position:relative;display:flex;align-items:center;gap:7px;padding:6px 16px;border-radius:999px;font-weight:700;font-size:15px;color:#fff;text-shadow:0 1px 3px #000}
+.lb-item::before{content:'';position:absolute;inset:0;border-radius:999px;z-index:-1;opacity:var(--bgop);
+  background:rgba(10,12,28,1);box-shadow:inset 0 0 0 1px rgba(255,255,255,.16)}
+.lb-item .medal{font-size:17px}
+.lb-item .cnt{color:#FFE14D;font-weight:900}
+.lb-item .name{max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* 대기 화면 */
+#idle{position:relative;font-size:17px;font-weight:700;color:rgba(255,255,255,.85);padding:14px 30px;border-radius:16px;text-shadow:0 1px 3px #000}
+#idle::before{content:'';position:absolute;inset:0;border-radius:16px;z-index:-1;opacity:var(--bgop);
+  background:rgba(10,12,28,1);box-shadow:inset 0 0 0 1px rgba(255,255,255,.14)}
+</style>
+</head>
+<body>
+<script>/* tikke-reload-patch */(function(){var _W=window.WebSocket;window.WebSocket=function(u){var ws=new _W(u);ws.addEventListener('message',function(e){try{var d=JSON.parse(e.data);var evts=d.type==='events'?d.events:[d];for(var i=0;i<evts.length;i++)if(evts[i]&&evts[i].type==='reload'){var _t=evts[i].target;if(!_t||(location.pathname.split('/').pop()||'').replace(/\.html$/,'')===_t){location.reload();return;}}}catch(x){}});return ws;};window.WebSocket.prototype=_W.prototype;window.WebSocket.CONNECTING=0;window.WebSocket.OPEN=1;window.WebSocket.CLOSING=2;window.WebSocket.CLOSED=3;window.addEventListener('message',function(e){try{var m=typeof e.data==='string'?JSON.parse(e.data):e.data;if(m&&m.type==='reload'&&(!m.target||(location.pathname.split('/').pop()||'').replace(/\.html$/,'')===m.target))location.reload();}catch(x){}});})();</script>
+<div id="wrap">
+  <div id="idle">🔤 초성퀴즈 대기 중…</div>
+  <div id="board" class="hidden">
+    <div class="meta"><span class="cat" id="cat">동물</span><span class="round" id="round">ROUND 1</span></div>
+    <div id="tiles"></div>
+    <div class="hint-line" id="hintLine"></div>
+    <div id="result" class="hidden"></div>
+  </div>
+  <div id="lb" class="hidden"></div>
+</div>
+<script>
+'use strict';
+const P=new URLSearchParams(location.search);
+const room=P.get('room')||'';
+const WORKER='wss://api.tikke.kr';
+const sc=parseFloat(P.get('scale')||'1'); if(sc!==1) document.documentElement.style.zoom=String(sc);
+
+const $=id=>document.getElementById(id);
+function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}
+
+let lastRound=0;
+function render(st){
+  if(!st){return;}
+  if(typeof st.bgOpacity==='number') document.documentElement.style.setProperty('--bgop', String(Math.max(0,Math.min(1,st.bgOpacity))));
+  $('idle').classList.toggle('hidden', st.running);
+  $('board').classList.toggle('hidden', !st.running || !st.choseong);
+  if(st.running && st.choseong){
+    $('cat').textContent=st.category||'';
+    $('round').textContent='ROUND '+(st.round||1);
+    // 타일 — 정답 공개 시 글자 뒤집기, 아니면 초성
+    const tiles=$('tiles');
+    const src=(st.solved && st.answer)? st.answer : st.choseong;
+    if(st.round!==lastRound || tiles.children.length!==src.length || st.solved){
+      tiles.innerHTML='';
+      for(const ch of src){
+        const t=document.createElement('div');
+        t.className='tile'+(st.solved?' reveal':'');
+        t.textContent=ch;
+        tiles.appendChild(t);
+      }
+      lastRound=st.round;
+    }
+    // 힌트
+    $('hintLine').textContent = st.hint && !st.solved ? `💡 첫 글자: ${st.hint}` : (st.solved?'':' ');
+    // 정답자 발표
+    const r=$('result');
+    if(st.solved){
+      r.classList.remove('hidden');
+      if(st.solvedBy){
+        r.className='win';
+        r.innerHTML=`🎉 <span class="nick">${esc(st.solvedBy)}</span> 님 정답! <b>${esc(st.answer||'')}</b>`;
+      } else {
+        r.className='skip';
+        r.innerHTML=`⏭ 정답은 <b>${esc(st.answer||'')}</b>`;
+      }
+    } else {
+      r.classList.add('hidden');
+    }
+  }
+  // 리더보드
+  const lb=$('lb');
+  const rows=st.leaderboard||[];
+  lb.classList.toggle('hidden', rows.length===0);
+  const MEDALS=['🥇','🥈','🥉'];
+  lb.innerHTML=rows.map((e,i)=>`<div class="lb-item"><span class="medal">${MEDALS[i]||''}</span><span class="name">${esc(e.nickname)}</span><span class="cnt">${e.count}</span></div>`).join('');
+}
+
+function handleEvent(ev){
+  if(!ev||ev.type!=='choseong_quiz')return;
+  if(ev.action==='update' && ev.data) render(ev.data);
+}
+
+const isLocal=location.hostname==='localhost'||location.hostname==='127.0.0.1';
+function connect(){let ws;try{ws=isLocal?new WebSocket(`ws://${location.hostname}:18182`):new WebSocket(`${WORKER}/overlay/rooms/${room}/ws`);}catch{setTimeout(connect,3000);return;}ws.onmessage=e=>{try{const d=JSON.parse(e.data);(d.type==='events'?d.events:[d]).forEach(handleEvent);}catch{}};ws.onclose=()=>setTimeout(connect,3000);ws.onerror=()=>ws.close();}
+// 로컬 localhost iframe(tikke 미리보기)만 WS 스킵 — 클라우드(TTLS 등)는 항상 연결
+if(!isLocal || window.self===window.top) connect();
+
+// 미리보기/테스트 버튼 postMessage 핸들러
+window.addEventListener('message',e=>{try{const m=typeof e.data==='string'?JSON.parse(e.data):e.data;handleEvent(m);}catch{}});
+
+// 테스트 모드 — 출제 → 힌트 → 정답 → 리더보드 시퀀스 시연
+if(P.get('preview')==='1'||P.get('test')==='1'){
+  const mk=(o)=>({type:'choseong_quiz',action:'update',data:o});
+  const base={running:true,category:'동물',round:1,choseong:'ㅋㄲㄹ',wordLength:3,hint:null,solved:false,answer:null,solvedBy:null,leaderboard:[]};
+  setTimeout(()=>handleEvent(mk(base)),300);
+  setTimeout(()=>handleEvent(mk({...base,hint:'코'})),1800);
+  setTimeout(()=>handleEvent(mk({...base,hint:'코',solved:true,answer:'코알라',solvedBy:'테스터',leaderboard:[{nickname:'테스터',count:3},{nickname:'열혈팬',count:2},{nickname:'구경꾼',count:1}]})),3200);
+  setTimeout(()=>handleEvent(mk({...base,round:2,choseong:'ㅍㄷ',leaderboard:[{nickname:'테스터',count:3},{nickname:'열혈팬',count:2},{nickname:'구경꾼',count:1}]})),7000);
+}
+</script>
+</body>
+</html>

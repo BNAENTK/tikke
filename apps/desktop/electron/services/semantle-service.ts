@@ -9,7 +9,8 @@ import { koomantleAdapter } from "./semantle/koomantle-adapter";
 import { getSetting, setSetting } from "./settings";
 
 // 참가 자격 판별 — followRole>=1=팔로워(2=맞팔), teamMemberLevel>=1=팀 멤버(tiklive가 chat raw에 주입)
-function chatRoleEligible(e: ChatEvent, minRole: string): boolean {
+// export: 초성퀴즈 등 다른 채팅 참여 게임도 동일 기준 사용
+export function chatRoleEligible(e: ChatEvent, minRole: string): boolean {
   if (minRole === "follower" || minRole === "team") {
     const raw = (e.raw ?? {}) as Record<string, unknown>;
     const user = (e.user ?? {}) as unknown as Record<string, unknown>;
