@@ -81,7 +81,7 @@ function connect(){
     try{ws=new WebSocket(`ws://${location.hostname}:18182`);}catch{setTimeout(connect,3000);return;}
   }else{
     if(!room){setTimeout(connect,3000);return;}
-    try{const ws=new WebSocket(`${WORKER}/overlay/rooms/${room}/ws`);}catch{setTimeout(connect,3000);return;}
+    try{ws=new WebSocket(`${WORKER}/overlay/rooms/${room}/ws`);}catch{setTimeout(connect,3000);return;}
   }
   ws.onopen=()=>{clearInterval(pingTimer);pingTimer=setInterval(()=>{if(ws.readyState===1)ws.send('{"type":"ping"}')},25000);};
   ws.onmessage=e=>{try{const d=JSON.parse(e.data);if(d.type==='events'){d.events.forEach(handleEvent);}else{handleEvent(d);}}catch{}};

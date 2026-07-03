@@ -96,7 +96,7 @@ function connect() {
     try{ws=new WebSocket(`ws://${location.hostname}:18182`);}catch{setTimeout(connect,3000);return;}
   }else{
     if(!room){setTimeout(connect,3000);return;}
-    try{const ws = new WebSocket(`${WORKER}/overlay/rooms/${room}/ws`);}catch{setTimeout(connect,3000);return;}
+    try{ws = new WebSocket(`${WORKER}/overlay/rooms/${room}/ws`);}catch{setTimeout(connect,3000);return;}
   }
   ws.onmessage = e => {
     try {
