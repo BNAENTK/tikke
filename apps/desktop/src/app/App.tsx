@@ -18,6 +18,7 @@ import { GiphyBrowser } from "../pages/GiphyBrowser";
 import { TopDonor } from "../pages/TopDonor";
 import { Semantle } from "../pages/Semantle";
 import { ChoseongQuiz } from "../pages/ChoseongQuiz";
+import { DrawQuiz } from "../pages/DrawQuiz";
 import { AppSettings } from "../pages/AppSettings";
 import { TranslationOverlay } from "../pages/TranslationOverlay";
 import { SubtitleSettings } from "../pages/SubtitleSettings";
@@ -365,6 +366,7 @@ export function App(): React.ReactElement {
       case "topdonor": return <TopDonor />;
       case "semantle": return <Semantle />;
       case "choseong": return <ChoseongQuiz />;
+      case "drawquiz": return <DrawQuiz />;
       case "sounds": return <SoundLibrary />;
       case "soundbrowser": return <SoundBrowser />;
       case "tts": return <TTSSettings />;

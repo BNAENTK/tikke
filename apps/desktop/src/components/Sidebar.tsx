@@ -38,6 +38,7 @@ export type SidebarPage =
   | "roomobserver"
   | "semantle"
   | "choseong"
+  | "drawquiz"
   | "giftfx";
 
 interface NavItem {
@@ -110,6 +111,7 @@ const NAV_SECTIONS: NavSection[] = [
       { id: "dbmeter",    label: "dB 측정기", icon: "🎚️" },
       { id: "semantle", label: "시맨틀 게임", icon: "🔤" },
       { id: "choseong", label: "초성퀴즈", icon: "🅲" },
+      { id: "drawquiz", label: "그림 퀴즈", icon: "🎨" },
       { id: "commands", label: "명령어", icon: "⌨️" },
     ],
   },

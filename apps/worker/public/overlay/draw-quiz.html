@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<!-- Tikke 그림 퀴즈(캐치마인드) — 호스트 실시간 드로잉 재현 + 글자수/힌트 + 시청자 채팅 정답 발표 + 리더보드 (TTLS 브라우저 소스) -->
+<html lang="ko">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>Tikke Draw Quiz</title>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@700;900&display=swap" rel="stylesheet">
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{background:transparent;overflow:hidden;width:100%;height:100%;font-family:'Noto Sans KR',sans-serif}
+:root{--bgop:0.9}
+#wrap{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:2vh}
+.hidden{display:none !important}
+
+#idle{position:relative;font-size:17px;font-weight:700;color:rgba(255,255,255,.85);padding:14px 30px;border-radius:16px;text-shadow:0 1px 3px #000}
+#idle::before{content:'';position:absolute;inset:0;border-radius:16px;z-index:-1;opacity:var(--bgop);background:rgba(10,12,28,1);box-shadow:inset 0 0 0 1px rgba(255,255,255,.14)}
+
+/* 게임 보드 */
+#board{position:relative;display:flex;flex-direction:column;align-items:center;gap:10px;padding:16px;border-radius:22px}
+#board::before{content:'';position:absolute;inset:0;border-radius:22px;z-index:-1;opacity:var(--bgop);
+  background:linear-gradient(160deg, rgba(14,16,34,1) 0%, rgba(28,20,54,1) 100%);box-shadow:0 8px 30px rgba(0,0,0,.5), inset 0 0 0 2px rgba(0,242,234,.18)}
+
+.top{display:flex;align-items:center;gap:10px;width:100%;padding:0 4px}
+.cat{font-size:14px;font-weight:900;color:#0b0b14;background:linear-gradient(90deg,#00F2EA,#7cf5ef);padding:3px 12px;border-radius:999px}
+.round{font-size:12px;font-weight:700;color:rgba(255,255,255,.6)}
+.title{margin-left:auto;font-size:13px;font-weight:800;color:rgba(255,255,255,.85)}
+
+/* 캔버스 — 흰 도화지 */
+#canvasBox{position:relative;border-radius:14px;overflow:hidden;background:#fff;box-shadow:inset 0 0 0 1px rgba(0,0,0,.1)}
+#pad{display:block}
+
+/* 글자수 슬롯 */
+#slots{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;min-height:30px}
+.slot{width:30px;height:38px;border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:24px;font-weight:900;color:#fff;
+  background:rgba(255,255,255,.1);box-shadow:inset 0 -3px 0 rgba(0,242,234,.5)}
+.slot.filled{background:linear-gradient(180deg,rgba(0,242,234,.35),rgba(0,180,175,.18));box-shadow:inset 0 0 0 1.5px rgba(0,242,234,.6)}
+.hint-first{color:#FFE14D !important}
+
+/* 정답 발표 */
+#result{display:flex;align-items:center;gap:8px;font-weight:900;padding:9px 22px;border-radius:999px;animation:pop .45s cubic-bezier(.2,.9,.3,1.3)}
+#result.win{background:linear-gradient(90deg,rgba(0,242,234,.92),rgba(0,180,120,.88));color:#04302a}
+#result.skip{background:linear-gradient(90deg,rgba(255,255,255,.85),rgba(200,200,210,.8));color:#333}
+#result .nick{max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@keyframes pop{0%{opacity:0;transform:scale(.7)}60%{opacity:1;transform:scale(1.08)}100%{transform:scale(1)}}
+
+/* 리더보드 */
+#lb{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+.lb-item{position:relative;display:flex;align-items:center;gap:6px;padding:5px 14px;border-radius:999px;font-weight:700;font-size:14px;color:#fff;text-shadow:0 1px 3px #000}
+.lb-item::before{content:'';position:absolute;inset:0;border-radius:999px;z-index:-1;opacity:var(--bgop);background:rgba(10,12,28,1);box-shadow:inset 0 0 0 1px rgba(255,255,255,.16)}
+.lb-item .cnt{color:#FFE14D;font-weight:900}
+.lb-item .name{max-width:140px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+</style>
+</head>
+<body>
+<script>/* tikke-reload-patch */(function(){var _W=window.WebSocket;window.WebSocket=function(u){var ws=new _W(u);ws.addEventListener('message',function(e){try{var d=JSON.parse(e.data);var evts=d.type==='events'?d.events:[d];for(var i=0;i<evts.length;i++)if(evts[i]&&evts[i].type==='reload'){var _t=evts[i].target;if(!_t||(location.pathname.split('/').pop()||'').replace(/\.html$/,'')===_t){location.reload();return;}}}catch(x){}});return ws;};window.WebSocket.prototype=_W.prototype;window.WebSocket.CONNECTING=0;window.WebSocket.OPEN=1;window.WebSocket.CLOSING=2;window.WebSocket.CLOSED=3;window.addEventListener('message',function(e){try{var m=typeof e.data==='string'?JSON.parse(e.data):e.data;if(m&&m.type==='reload'&&(!m.target||(location.pathname.split('/').pop()||'').replace(/\.html$/,'')===m.target))location.reload();}catch(x){}});})();</script>
+<div id="wrap">
+  <div id="idle">🎨 그림 퀴즈 대기 중…</div>
+  <div id="board" class="hidden">
+    <div class="top"><span class="cat" id="cat">동물</span><span class="round" id="round">ROUND 1</span><span class="title">🎨 이게 뭐게요?</span></div>
+    <div id="canvasBox"><canvas id="pad" width="480" height="360"></canvas></div>
+    <div id="slots"></div>
+    <div id="result" class="hidden"></div>
+  </div>
+  <div id="lb" class="hidden"></div>
+</div>
+<script>
+'use strict';
+const P=new URLSearchParams(location.search);
+const room=P.get('room')||'';
+const WORKER='wss://api.tikke.kr';
+const sc=parseFloat(P.get('scale')||'1'); if(sc!==1) document.documentElement.style.zoom=String(sc);
+
+const $=id=>document.getElementById(id);
+function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}
+
+const pad=$('pad');
+const ctx=pad.getContext('2d');
+const CW=pad.width, CH=pad.height;
+
+function clearCanvas(){ ctx.clearRect(0,0,CW,CH); }
+
+function hexToRgb(h){h=String(h||'#000').replace('#','');if(h.length===3)h=h[0]+h[0]+h[1]+h[1]+h[2]+h[2];return [parseInt(h.slice(0,2),16),parseInt(h.slice(2,4),16),parseInt(h.slice(4,6),16)];}
+
+// 도형 그리기 — 좌표 0~1 정규화 (직선/사각형/타원 외곽선)
+function drawShape(s){
+  const x0=s.x0*CW,y0=s.y0*CH,x1=s.x1*CW,y1=s.y1*CH;
+  ctx.strokeStyle=s.color||'#111'; ctx.lineWidth=(s.width||4); ctx.lineCap='round'; ctx.lineJoin='round';
+  ctx.beginPath();
+  if(s.shapeType==='line'){ ctx.moveTo(x0,y0); ctx.lineTo(x1,y1); }
+  else if(s.shapeType==='rect'){ ctx.rect(Math.min(x0,x1),Math.min(y0,y1),Math.abs(x1-x0),Math.abs(y1-y0)); }
+  else if(s.shapeType==='ellipse'){ ctx.ellipse((x0+x1)/2,(y0+y1)/2,Math.abs(x1-x0)/2,Math.abs(y1-y0)/2,0,0,6.2832); }
+  ctx.stroke();
+}
+
+// 색 채우기(flood fill) — 클릭 지점(0~1)에서 같은 색 영역을 목표색으로. 호스트와 동일 캔버스 상태 가정.
+function floodFill(nx,ny,hex){
+  const x=Math.round(nx*CW), y=Math.round(ny*CH);
+  if(x<0||y<0||x>=CW||y>=CH) return;
+  const img=ctx.getImageData(0,0,CW,CH); const d=img.data;
+  const at=(px,py)=>(py*CW+px)*4;
+  const s=at(x,y); const tr=d[s],tg=d[s+1],tb=d[s+2],ta=d[s+3];
+  const [fr,fg,fb]=hexToRgb(hex);
+  if(tr===fr&&tg===fg&&tb===fb&&ta===255) return;
+  const tol=32;
+  const match=(i)=>Math.abs(d[i]-tr)<=tol&&Math.abs(d[i+1]-tg)<=tol&&Math.abs(d[i+2]-tb)<=tol&&Math.abs(d[i+3]-ta)<=tol;
+  const stack=[[x,y]];
+  while(stack.length){
+    const c=stack.pop(); const cx=c[0],cy=c[1];
+    if(cx<0||cy<0||cx>=CW||cy>=CH) continue;
+    const i=at(cx,cy);
+    if(!match(i)) continue;
+    d[i]=fr;d[i+1]=fg;d[i+2]=fb;d[i+3]=255;
+    stack.push([cx+1,cy],[cx-1,cy],[cx,cy+1],[cx,cy-1]);
+  }
+  ctx.putImageData(img,0,0);
+}
+
+// 스트로크 그리기 — points는 0~1 정규화 좌표 배열
+function drawStroke(s){
+  const pts=s.points||[];
+  if(pts.length===0) return;
+  ctx.strokeStyle=s.color||'#111';
+  ctx.lineWidth=(s.width||4);
+  ctx.lineCap='round';
+  ctx.lineJoin='round';
+  ctx.beginPath();
+  ctx.moveTo(pts[0].x*CW, pts[0].y*CH);
+  for(let i=1;i<pts.length;i++) ctx.lineTo(pts[i].x*CW, pts[i].y*CH);
+  if(pts.length===1) ctx.lineTo(pts[0].x*CW+0.1, pts[0].y*CH+0.1); // 점 찍기
+  ctx.stroke();
+}
+
+let lastRound=-1;
+function renderState(st){
+  if(!st) return;
+  if(typeof st.bgOpacity==='number') document.documentElement.style.setProperty('--bgop', String(Math.max(0,Math.min(1,st.bgOpacity))));
+  $('idle').classList.toggle('hidden', st.running);
+  $('board').classList.toggle('hidden', !st.running);
+  if(st.round!==lastRound){ clearCanvas(); lastRound=st.round; } // 새 라운드 → 캔버스 리셋(상태 기준 보정)
+  if(!st.running) return;
+  $('cat').textContent=st.category||'';
+  $('round').textContent='ROUND '+(st.round||1);
+
+  // 글자수 슬롯 — solved면 정답 글자, 아니면 빈칸(+힌트 첫글자)
+  const slots=$('slots');
+  const n=st.wordLength||0;
+  const ans=st.solved?(st.answer||''):'';
+  let html='';
+  for(let i=0;i<n;i++){
+    if(st.solved){ html+=`<div class="slot filled">${esc(ans[i]||'')}</div>`; }
+    else if(i===0 && st.hint){ html+=`<div class="slot"><span class="hint-first">${esc(st.hint)}</span></div>`; }
+    else { html+=`<div class="slot"></div>`; }
+  }
+  slots.innerHTML=html;
+
+  // 정답 발표
+  const r=$('result');
+  if(st.solved){
+    r.classList.remove('hidden');
+    if(st.solvedBy){ r.className='win'; r.innerHTML=`🎉 <span class="nick">${esc(st.solvedBy)}</span> 님 정답! <b>${esc(st.answer||'')}</b>`; }
+    else { r.className='skip'; r.innerHTML=`⏭ 정답은 <b>${esc(st.answer||'')}</b>`; }
+  } else { r.classList.add('hidden'); }
+
+  // 리더보드
+  const lb=$('lb');
+  const rows=st.leaderboard||[];
+  lb.classList.toggle('hidden', rows.length===0);
+  const M=['🥇','🥈','🥉'];
+  lb.innerHTML=rows.map((e,i)=>`<div class="lb-item"><span>${M[i]||''}</span><span class="name">${esc(e.nickname)}</span><span class="cnt">${e.count}</span></div>`).join('');
+}
+
+function handleEvent(ev){
+  if(!ev) return;
+  if(ev.type==='draw_quiz' && ev.action==='update' && ev.data){ renderState(ev.data); return; }
+  if(ev.type==='draw_quiz_canvas'){
+    if(ev.action==='clear'){ clearCanvas(); }
+    else if(ev.action==='stroke' && ev.stroke){ drawStroke(ev.stroke); }
+    else if(ev.action==='shape' && ev.shape){ drawShape(ev.shape); }
+    else if(ev.action==='fill'){ floodFill(ev.x, ev.y, ev.color); }
+  }
+}
+
+const isLocal=location.hostname==='localhost'||location.hostname==='127.0.0.1';
+function connect(){let ws;try{ws=isLocal?new WebSocket(`ws://${location.hostname}:18182`):new WebSocket(`${WORKER}/overlay/rooms/${room}/ws`);}catch{setTimeout(connect,3000);return;}ws.onmessage=e=>{try{const d=JSON.parse(e.data);(d.type==='events'?d.events:[d]).forEach(handleEvent);}catch{}};ws.onclose=()=>setTimeout(connect,3000);ws.onerror=()=>ws.close();}
+if(!isLocal || window.self===window.top) connect();
+
+window.addEventListener('message',e=>{try{const m=typeof e.data==='string'?JSON.parse(e.data):e.data;handleEvent(m);}catch{}});
+
+// 테스트 모드 — 출제 → 그림 스트로크 → 정답 시퀀스 시연
+if(P.get('preview')==='1'||P.get('test')==='1'){
+  const S=(o)=>({type:'draw_quiz',action:'update',data:o});
+  const C=(o)=>({type:'draw_quiz_canvas',...o});
+  const base={running:true,category:'동물',round:1,wordLength:3,hint:null,solved:false,answer:null,solvedBy:null,leaderboard:[]};
+  setTimeout(()=>handleEvent(S(base)),300);
+  // 원 그리기(하트 흉내) 스트로크
+  setTimeout(()=>{
+    const pts=[]; for(let a=0;a<=1;a+=0.05){ pts.push({x:0.5+0.2*Math.cos(a*6.28), y:0.5+0.2*Math.sin(a*6.28)}); }
+    handleEvent(C({action:'stroke',stroke:{points:pts,color:'#e23',width:6}}));
+  },900);
+  setTimeout(()=>handleEvent(C({action:'stroke',stroke:{points:[{x:0.4,y:0.4},{x:0.42,y:0.42}],color:'#111',width:8}})),1300);
+  setTimeout(()=>handleEvent(C({action:'stroke',stroke:{points:[{x:0.58,y:0.4},{x:0.6,y:0.42}],color:'#111',width:8}})),1500);
+  setTimeout(()=>handleEvent(S({...base,hint:'코'})),2200);
+  setTimeout(()=>handleEvent(S({...base,hint:'코',solved:true,answer:'코알라',solvedBy:'테스터',leaderboard:[{nickname:'테스터',count:2},{nickname:'열혈팬',count:1}]})),3400);
+}
+</script>
+</body>
+</html>

@@ -184,6 +184,20 @@ contextBridge.exposeInMainWorld("tikke", {
     setCategory: (cat: string): Promise<{ ok: boolean }> => ipcRenderer.invoke("tikke:choseong:setCategory", cat),
     setBgOpacity: (v: number): Promise<{ ok: boolean }> => ipcRenderer.invoke("tikke:choseong:setBgOpacity", v),
   },
+  drawquiz: {
+    listCategories: (): Promise<string[]> => ipcRenderer.invoke("tikke:drawquiz:listCategories"),
+    getState: (): Promise<Record<string, unknown>> => ipcRenderer.invoke("tikke:drawquiz:getState"),
+    start: (): Promise<{ ok: boolean }> => ipcRenderer.invoke("tikke:drawquiz:start"),
+    stop: (): Promise<{ ok: boolean }> => ipcRenderer.invoke("tikke:drawquiz:stop"),
+    skip: (): Promise<{ ok: boolean }> => ipcRenderer.invoke("tikke:drawquiz:skip"),
+    hint: (): Promise<{ ok: boolean }> => ipcRenderer.invoke("tikke:drawquiz:hint"),
+    hostGuess: (word: string): Promise<{ ok: boolean }> => ipcRenderer.invoke("tikke:drawquiz:hostGuess", word),
+    setCategory: (cat: string): Promise<{ ok: boolean }> => ipcRenderer.invoke("tikke:drawquiz:setCategory", cat),
+    setBgOpacity: (v: number): Promise<{ ok: boolean }> => ipcRenderer.invoke("tikke:drawquiz:setBgOpacity", v),
+    stroke: (s: unknown): Promise<{ ok: boolean }> => ipcRenderer.invoke("tikke:drawquiz:stroke", s),
+    canvas: (p: unknown): Promise<{ ok: boolean }> => ipcRenderer.invoke("tikke:drawquiz:canvas", p),
+    clearCanvas: (): Promise<{ ok: boolean }> => ipcRenderer.invoke("tikke:drawquiz:clearCanvas"),
+  },
   crm: {
     list: (opts?: { orderBy?: "total_diamond" | "visit_count" | "last_seen" | "follower_count"; limit?: number; tier?: "new" | "regular" | "vip" | "legend"; search?: string }):
       Promise<{ cards?: CrmCard[]; error?: string }> =>
@@ -264,6 +278,10 @@ contextBridge.exposeInMainWorld("tikke", {
       ipcRenderer.invoke("tikke:topDonor:getTop"),
     getLeaderboard: (limit?: number): Promise<{ leaderboard: unknown[] }> =>
       ipcRenderer.invoke("tikke:topDonor:getLeaderboard", limit),
+    rolloverInfo: (): Promise<{ savedDay: string; today: string; rolledOver: boolean; hasData: boolean }> =>
+      ipcRenderer.invoke("tikke:topDonor:rolloverInfo"),
+    keepDay: (): Promise<{ ok: boolean }> =>
+      ipcRenderer.invoke("tikke:topDonor:keepDay"),
   },
   vip: {
     check: (email: string): Promise<{ vip: boolean }> =>

@@ -39,6 +39,7 @@ import { fetchTikfinityGifts, startPolling, stopPolling, isPolling } from "../se
 import { topDonorService } from "../services/top-donor-service";
 import { semantleService } from "../services/semantle-service";
 import { choseongQuizService } from "../services/choseong-quiz-service";
+import { drawQuizService } from "../services/draw-quiz-service";
 import { qwenTTSHealth, qwenTTSVoices, qwenTTSSynthesize, saveVoicePrompt, deleteCloneVoice, switchQwenModel, getQwenConfig } from "../services/qwen-tts-manager";
 import type { AppSettings } from "../services/settings";
 import type { TikkeEvent } from "@tikke/shared";
@@ -479,6 +480,34 @@ export function registerIpcHandlers(
   });
   ipcMain.handle("tikke:choseong:setBgOpacity", (_e: IpcMainInvokeEvent, v: unknown) => {
     choseongQuizService.setBgOpacity(Number(v));
+    return { ok: true };
+  });
+
+  // ── 그림 퀴즈(캐치마인드) 라이브 게임 ─────────────────────────────────────
+  ipcMain.handle("tikke:drawquiz:listCategories", () => drawQuizService.listCategories());
+  ipcMain.handle("tikke:drawquiz:getState", () => drawQuizService.getState());
+  ipcMain.handle("tikke:drawquiz:start", () => { drawQuizService.start(); return { ok: true }; });
+  ipcMain.handle("tikke:drawquiz:stop", () => { drawQuizService.stop(); return { ok: true }; });
+  ipcMain.handle("tikke:drawquiz:skip", () => { drawQuizService.skip(); return { ok: true }; });
+  ipcMain.handle("tikke:drawquiz:hint", () => { drawQuizService.hint(); return { ok: true }; });
+  ipcMain.handle("tikke:drawquiz:hostGuess", (_e: IpcMainInvokeEvent, word: unknown) => {
+    drawQuizService.hostGuess(String(word ?? "")); return { ok: true };
+  });
+  ipcMain.handle("tikke:drawquiz:setCategory", (_e: IpcMainInvokeEvent, cat: unknown) => {
+    return { ok: drawQuizService.setCategory(String(cat ?? "")) };
+  });
+  ipcMain.handle("tikke:drawquiz:setBgOpacity", (_e: IpcMainInvokeEvent, v: unknown) => {
+    drawQuizService.setBgOpacity(Number(v)); return { ok: true };
+  });
+  // 캔버스 스트로크/지우기 relay — 호스트 페이지 → 오버레이
+  ipcMain.handle("tikke:drawquiz:stroke", (_e: IpcMainInvokeEvent, stroke: unknown) => {
+    if (stroke && typeof stroke === "object") drawQuizService.sendCanvas({ action: "stroke", stroke });
+    return { ok: true };
+  });
+  ipcMain.handle("tikke:drawquiz:clearCanvas", () => { drawQuizService.sendCanvas({ action: "clear" }); return { ok: true }; });
+  // 범용 캔버스 페이로드 relay — 도형(shape)/색채우기(fill) 등 {action, ...} 그대로 전달
+  ipcMain.handle("tikke:drawquiz:canvas", (_e: IpcMainInvokeEvent, payload: unknown) => {
+    if (payload && typeof payload === "object") drawQuizService.sendCanvas(payload as Record<string, unknown>);
     return { ok: true };
   });
 
@@ -1905,6 +1934,9 @@ export function registerIpcHandlers(
     topDonorService.reset();
     return { ok: true };
   });
+
+  ipcMain.handle("tikke:topDonor:rolloverInfo", () => topDonorService.getRolloverInfo());
+  ipcMain.handle("tikke:topDonor:keepDay", () => { topDonorService.keepAndAcknowledge(); return { ok: true }; });
 
   ipcMain.handle("tikke:topDonor:getTop", () => {
     return { top: topDonorService.getCurrentTop() };

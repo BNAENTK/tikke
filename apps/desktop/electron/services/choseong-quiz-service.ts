@@ -7,7 +7,8 @@ import { getSetting, setSetting } from "./settings";
 import { chatRoleEligible } from "./semantle-service";
 
 // 자체 제작 단어 DB — 카테고리별. 외부 사이트 데이터 미사용. 순수 한글 단어(공백 없음) 위주.
-const WORD_DB: Record<string, string[]> = {
+// export: 그림 퀴즈 등 다른 단어 기반 게임과 공유
+export const WORD_DB: Record<string, string[]> = {
   "동물": [
     "사자", "호랑이", "코끼리", "기린", "얼룩말", "하마", "악어", "고릴라", "침팬지", "판다",
     "코알라", "캥거루", "펭귄", "돌고래", "고래", "상어", "문어", "오징어", "해파리", "거북이",

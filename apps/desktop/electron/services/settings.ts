@@ -272,6 +272,9 @@ export interface AppSettings {
   choseongBgOpacity: number;
   // 초성퀴즈 참가 자격 — all=전체, follower=팔로워 이상, team=팀 멤버만
   choseongMinRole: "all" | "follower" | "team";
+  // 그림 퀴즈 오버레이 배경 투명도 0~1 + 참가 자격
+  drawQuizBgOpacity: number;
+  drawQuizMinRole: "all" | "follower" | "team";
   // CRM 등급(단골/VIP/레전드) 기준 — 다이아/방문 둘 중 하나만 충족해도 승급, 0=조건 미사용
   crmTierRegularDiamonds: number;
   crmTierRegularVisits: number;
@@ -519,6 +522,8 @@ const DEFAULTS: AppSettings = {
   semantleBgOpacity: 0.82,
   choseongBgOpacity: 0.9,
   choseongMinRole: "all",
+  drawQuizBgOpacity: 0.9,
+  drawQuizMinRole: "all",
   crmTierRegularDiamonds: 1000,
   crmTierRegularVisits: 3,
   crmTierVipDiamonds: 30000,

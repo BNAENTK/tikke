@@ -391,6 +391,8 @@ type TopDonorIpc = {
   reset: () => Promise<{ ok?: boolean; error?: string }>;
   getTop: () => Promise<{ top: unknown }>;
   getLeaderboard: (limit?: number) => Promise<{ leaderboard: unknown[] }>;
+  rolloverInfo: () => Promise<{ savedDay: string; today: string; rolledOver: boolean; hasData: boolean }>;
+  keepDay: () => Promise<{ ok: boolean }>;
 };
 
 function getIpc(): TopDonorIpc | null {
@@ -866,6 +868,39 @@ export function TopDonor(): React.ReactElement {
   const [roomKey, setRoomKey] = useState<string>("");
   const [previewResetTick, setPreviewResetTick] = useState(0);
   const [currentTop, setCurrentTop] = useState<unknown>(null);
+  // KST 자정 넘김 → 초기화 여부 팝업
+  const [rolloverAsk, setRolloverAsk] = useState<{ savedDay: string; today: string } | null>(null);
+
+  // 페이지 열려있는 동안 KST 자정 경계 감지 (마운트 + 60초 폴링) → 데이터 있으면 팝업 1회
+  useEffect(() => {
+    let asked = false;
+    const check = (): void => {
+      const ipc = getIpc(); if (!ipc || asked) return;
+      void ipc.rolloverInfo().then((r) => {
+        if (r.rolledOver && r.hasData && !asked) { asked = true; setRolloverAsk({ savedDay: r.savedDay, today: r.today }); }
+      }).catch(() => {});
+    };
+    check();
+    const h = setInterval(check, 60000);
+    return () => clearInterval(h);
+  }, []);
+
+  const handleRolloverReset = useCallback(async (): Promise<void> => {
+    const ipc = getIpc(); setRolloverAsk(null);
+    if (!ipc) return;
+    const r = await ipc.reset();
+    if (r.error) { setStatus(`오류: ${r.error}`); return; }
+    setCurrentTop(null); setPreviewResetTick((n) => n + 1);
+    setStatus("새 날짜로 초기화 완료");
+    setTimeout(() => setStatus(null), 2500);
+  }, []);
+
+  const handleRolloverKeep = useCallback(async (): Promise<void> => {
+    const ipc = getIpc(); setRolloverAsk(null);
+    await ipc?.keepDay();
+    setStatus("이전 누적 유지");
+    setTimeout(() => setStatus(null), 2000);
+  }, []);
   const [previewGiftId, setPreviewGiftId] = useState<number | null>(null);
   const tikfinityGifts = useTikfinityGiftStore((s) => s.gifts);
   const runtimeImages = useGiftImageStore((s) => s.images);
@@ -1182,6 +1217,29 @@ export function TopDonor(): React.ReactElement {
 
   return (
     <div style={{ display: "flex", flexDirection: "column", flex: 1, minHeight: 0, overflow: "hidden" }}>
+      {/* KST 자정 넘김 초기화 확인 팝업 */}
+      {rolloverAsk && (
+        <div style={{ position: "fixed", inset: 0, zIndex: 1000, display: "flex", alignItems: "center", justifyContent: "center", background: "rgba(0,0,0,0.6)" }}>
+          <div style={{ width: 380, maxWidth: "90vw", background: "var(--surface)", border: "1px solid var(--border)", borderRadius: 14, padding: 24, boxShadow: "0 12px 40px rgba(0,0,0,0.5)" }}>
+            <div style={{ fontSize: 16, fontWeight: 800, color: "var(--text)", marginBottom: 8 }}>📅 날짜가 바뀌었습니다</div>
+            <div style={{ fontSize: 13, color: "var(--text-muted)", lineHeight: 1.6, marginBottom: 20 }}>
+              한국 시간(KST) 자정이 지났습니다.<br/>
+              최고 후원자 누적을 <b style={{ color: "var(--text)" }}>초기화</b>하시겠습니까?<br/>
+              <span style={{ fontSize: 11 }}>(집계 시작 {rolloverAsk.savedDay} → 오늘 {rolloverAsk.today})</span>
+            </div>
+            <div style={{ display: "flex", gap: 10, justifyContent: "flex-end" }}>
+              <button onClick={() => void handleRolloverKeep()}
+                style={{ padding: "8px 18px", fontSize: 13, fontWeight: 700, borderRadius: 8, cursor: "pointer", background: "var(--surface-2)", border: "1px solid var(--border)", color: "var(--text-muted)" }}>
+                아니오 (유지)
+              </button>
+              <button onClick={() => void handleRolloverReset()}
+                style={{ padding: "8px 18px", fontSize: 13, fontWeight: 800, borderRadius: 8, cursor: "pointer", background: "#FF0050", border: "none", color: "#fff" }}>
+                초기화
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
       {/* 헤더 */}
       <div style={{ padding: "10px 16px", borderBottom: "1px solid var(--border)", flexShrink: 0, display: "flex", alignItems: "center", gap: 10 }}>
         <h1 style={{ fontSize: 15, fontWeight: 700, marginRight: 8 }}>👑 최고 후원자</h1>

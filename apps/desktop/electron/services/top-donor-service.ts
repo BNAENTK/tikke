@@ -44,11 +44,9 @@ interface TopDonorPayload {
 const STORE_KEY = "topDonorAggregator";
 
 function todayKey(): string {
-  const d = new Date();
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, "0");
-  const day = String(d.getDate()).padStart(2, "0");
-  return `${y}-${m}-${day}`;
+  // 한국 시간(KST, UTC+9) 기준 날짜 — 방송인 PC 로컬 시간과 무관하게 KST 자정 경계
+  const kst = new Date(Date.now() + 9 * 3600 * 1000);
+  return kst.toISOString().slice(0, 10);
 }
 
 function emptyState(): TopDonorState {
@@ -86,11 +84,8 @@ class TopDonorService {
       const raw = getDb().getSettings(STORE_KEY);
       if (!raw) return;
       const parsed = JSON.parse(raw) as TopDonorState;
-      if (parsed.day !== todayKey()) {
-        this.state = emptyState();
-        this.persist();
-        return;
-      }
+      // 날짜 바뀌어도 자동 초기화 안 함 — 방송 재시작(앱 재시작 포함) 시 최고 후원자 누적 유지.
+      // 초기화는 사용자가 리셋 버튼을 눌러야만(reset()). day 필드는 마지막 집계일 정보로만 유지.
       // ID 정규화 + 중복 entry 마이그레이션 + alias 맵 빌드
       const merged: Record<string, DonorEntry> = {};
       const aliases: Record<string, string> = { ...(parsed.aliases ?? {}) };
@@ -318,6 +313,19 @@ class TopDonorService {
     this.currentTopId = null;
     this.persist();
     this.broadcastReset();
+  }
+
+  // KST 자정 경계 조회 — 저장된 집계일이 오늘(KST)과 다르고 데이터가 있으면 초기화 여부를 물을 시점
+  getRolloverInfo(): { savedDay: string; today: string; rolledOver: boolean; hasData: boolean } {
+    const today = todayKey();
+    const hasData = Object.keys(this.state.entries).length > 0;
+    return { savedDay: this.state.day, today, rolledOver: this.state.day !== today, hasData };
+  }
+
+  // "아니오"(유지) 선택 — 데이터 보존 + 집계일을 오늘로 갱신해 같은 날 재프롬프트 방지
+  keepAndAcknowledge(): void {
+    this.state.day = todayKey();
+    this.persist();
   }
 
   getCurrentTop(): TopDonorPayload | null {
