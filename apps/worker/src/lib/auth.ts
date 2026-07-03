@@ -30,6 +30,14 @@ export function stripBom(s: string): string {
   return s.replace(/^﻿/, "");
 }
 
+// 수동 차단 계정 — 인증 필요한 모든 엔드포인트 접근 거부(403). 소문자 비교.
+const BLOCKED_EMAILS = new Set<string>([
+  "kimgwangsu910@gmail.com",
+]);
+export function isBlockedEmail(email?: string): boolean {
+  return !!email && BLOCKED_EMAILS.has(email.toLowerCase());
+}
+
 // Verify Supabase JWT by calling the Supabase Auth API.
 // Returns the user if valid, null otherwise.
 export async function verifyToken(token: string, env: Env): Promise<AuthUser | null> {
@@ -69,6 +77,12 @@ export async function requireAuth(request: Request, env: Env): Promise<AuthUser 
   if (!user) {
     return new Response(JSON.stringify({ error: "Invalid or expired token" }), {
       status: 401,
+      headers: { "Content-Type": "application/json" },
+    });
+  }
+  if (isBlockedEmail(user.email)) {
+    return new Response(JSON.stringify({ error: "차단된 계정입니다. 문의 사항은 choikyuwon 이 쪽으로 카톡 보내주세요." }), {
+      status: 403,
       headers: { "Content-Type": "application/json" },
     });
   }
