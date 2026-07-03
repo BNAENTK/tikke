@@ -779,6 +779,10 @@ export function EventOverlay({ category }: { category?: OverlayCategory } = {}):
       if (isCircular) p.set("mode", "circular");
       if (String(config.goalBarTheme ?? "dark") === "light") p.set("theme", "light");
       if (titleScale !== 1) p.set("titleScale", String(titleScale));
+      const pctScale = Number(config.goalBarPctScale ?? 1);
+      const numScale = Number(config.goalBarNumScale ?? 1);
+      if (pctScale !== 1) p.set("pctScale", String(pctScale));
+      if (numScale !== 1) p.set("numScale", String(numScale));
       const sep = base.includes("?") ? "&" : "?";
       return `${base}${sep}${p.toString()}`;
     }
@@ -1637,6 +1641,30 @@ export function EventOverlay({ category }: { category?: OverlayCategory } = {}):
                   }}
                   style={{ flex: 1 }} />
                 <span style={{ fontSize: 11, color: "var(--text-muted)", width: 36, textAlign: "right" }}>{Number(config.goalBarTitleScale ?? 1).toFixed(1)}×</span>
+              </div>
+              <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                <label style={{ fontSize: 10, color: "var(--text-dim)", flexShrink: 0 }}>퍼센트 크기</label>
+                <input type="range" min={0.5} max={2} step={0.1}
+                  value={Number(config.goalBarPctScale ?? 1)}
+                  onChange={(e) => {
+                    const v = Number(e.target.value);
+                    setConfig(prev => ({ ...prev, goalBarPctScale: v }));
+                    void saveSetting("goalBarPctScale", v);
+                  }}
+                  style={{ flex: 1 }} />
+                <span style={{ fontSize: 11, color: "var(--text-muted)", width: 36, textAlign: "right" }}>{Number(config.goalBarPctScale ?? 1).toFixed(1)}×</span>
+              </div>
+              <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                <label style={{ fontSize: 10, color: "var(--text-dim)", flexShrink: 0 }}>숫자 크기</label>
+                <input type="range" min={0.5} max={2} step={0.1}
+                  value={Number(config.goalBarNumScale ?? 1)}
+                  onChange={(e) => {
+                    const v = Number(e.target.value);
+                    setConfig(prev => ({ ...prev, goalBarNumScale: v }));
+                    void saveSetting("goalBarNumScale", v);
+                  }}
+                  style={{ flex: 1 }} />
+                <span style={{ fontSize: 11, color: "var(--text-muted)", width: 36, textAlign: "right" }}>{Number(config.goalBarNumScale ?? 1).toFixed(1)}×</span>
               </div>
               <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
                 <label style={{ fontSize: 10, color: "var(--text-dim)", flexShrink: 0 }}>색 테마</label>

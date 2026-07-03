@@ -151,6 +151,21 @@ if (titleScale !== 1) {
   document.getElementById('title').style.fontSize = (22 * titleScale) + 'px';
   document.getElementById('circTitle').style.fontSize = (13 * titleScale) + 'px';
 }
+// 퍼센트(0%) 텍스트 크기 배율 — ?pctScale=
+const pctScale = Math.max(0.5, Math.min(3, parseFloat(P.get('pctScale')||'1') || 1));
+if (pctScale !== 1) {
+  document.getElementById('pct').style.fontSize = (14 * pctScale) + 'px';
+  document.getElementById('circPct').style.fontSize = (54 * pctScale) + 'px';
+}
+// 진행 숫자(0/1,000) 텍스트 크기 배율 — ?numScale=
+const numScale = Math.max(0.5, Math.min(3, parseFloat(P.get('numScale')||'1') || 1));
+if (numScale !== 1) {
+  const lp = document.querySelector('.linear-progress');
+  if (lp) lp.style.fontSize = (18 * numScale) + 'px';
+  document.getElementById('current').style.fontSize = (24 * numScale) + 'px';
+  const cn = document.querySelector('.circ-numbers');
+  if (cn) cn.style.fontSize = (14 * numScale) + 'px';
+}
 
 // UI 셋업
 document.getElementById('title').textContent = TITLE;
