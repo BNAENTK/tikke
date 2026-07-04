@@ -290,6 +290,13 @@ export default {
       if (path === "/api/tts/typecast") return handleTypecastTTS(request, env);
       if (path === "/api/tts/typecast/voices") return handleTypecastVoices(request, env);
       if (path === "/api/giphy/search") return handleGiphySearch(request, env);
+      if (path === "/api/giphy/_diag") {
+        // 임시 진단 — tikke 키로 Giphy trending 1건 호출해 실제 status만 반환 (키값 노출 안 함)
+        if (!env.GIPHY_API_KEY) return new Response(JSON.stringify({ configured: false }), { headers: { "Content-Type": "application/json" } });
+        const r = await fetch(`https://api.giphy.com/v1/gifs/trending?api_key=${env.GIPHY_API_KEY}&limit=1`);
+        const body = await r.text().catch(() => "");
+        return new Response(JSON.stringify({ configured: true, status: r.status, ok: r.ok, keyLen: env.GIPHY_API_KEY.length, body: body.slice(0, 300) }), { headers: { "Content-Type": "application/json" } });
+      }
       if (path === "/announcement") return handleAnnouncement(request, env);
       if (path === "/sounds/index" || path === "/sounds/search" || path === "/sounds/play") {
         return handleSounds(request, ctx);
