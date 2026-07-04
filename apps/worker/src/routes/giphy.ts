@@ -63,7 +63,13 @@ export async function handleGiphySearch(request: Request, env: Env): Promise<Res
     : `${base}/trending?api_key=${env.GIPHY_API_KEY}&limit=${limit}&offset=${offset}&rating=pg-13`;
   const res = await fetch(api);
   if (!res.ok) {
-    return new Response(JSON.stringify({ error: "Giphy fetch failed", status: res.status }), { status: 502, headers: JSON_CORS });
+    // 실패 원인 진단 로그 (wrangler tail) — 403=키 무효/폐기, 429=쿼터 초과
+    const body = await res.text().catch(() => "");
+    console.warn(`[giphy] upstream ${res.status} ${res.statusText} type=${type} q="${q}" body=${body.slice(0, 200)}`);
+    const detail = res.status === 429 ? "Giphy 사용량 한도 초과 (잠시 후 재시도)"
+      : res.status === 401 || res.status === 403 ? "Giphy API 키 오류 (키 갱신 필요)"
+      : `Giphy 오류 (${res.status})`;
+    return new Response(JSON.stringify({ error: detail, status: res.status }), { status: 502, headers: JSON_CORS });
   }
 
   const isClip = type === "clips";
