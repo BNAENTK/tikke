@@ -19,7 +19,7 @@ export type SidebarPage =
   | "tts"
   | "translation"
   | "subtitle"
-  | "ev-gift" | "ev-roulette" | "ev-chat" | "ev-info" | "ev-reaction" | "ev-like"
+  | "ev-gift" | "ev-roulette" | "ev-chat" | "ev-info" | "ev-reaction" | "ev-like" | "ev-levelup"
   | "whatsnew"
   | "overlays"
   | "eventoverlay"
@@ -98,6 +98,7 @@ const NAV_SECTIONS: NavSection[] = [
           { id: "ev-info",     label: "목표·정보",   icon: "🎯" },
           { id: "ev-reaction", label: "시청자 반응", icon: "✨" },
           { id: "ev-like",     label: "좋아요",      icon: "❤️" },
+          { id: "ev-levelup",  label: "레벨업 오버레이", icon: "🏅" },
           { id: "topdonor",    label: "최고 후원자",    icon: "👑" },
           { id: "subtitle",    label: "텍스트 자막",    icon: "📜" },
         ],

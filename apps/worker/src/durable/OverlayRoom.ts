@@ -35,7 +35,8 @@ export class OverlayRoom implements DurableObject {
       const now = Date.now();
       const syncEvents: unknown[] = [];
       for (const [type, ev] of Object.entries(this.lastSyncStates)) {
-        if (SYNC_ALWAYS.has(type)) {
+        // 레벨업 상패 슬롯 설정(card-config-N/plaque-config-N)은 UI 설정값 — TTL 없이 항상 재전송
+        if (SYNC_ALWAYS.has(type) || /^(card|plaque|bar)-config-.+$/.test(type)) {
           syncEvents.push(ev);
         } else {
           const ts = this.lastSyncTimestamps[type];
@@ -96,6 +97,12 @@ export class OverlayRoom implements DurableObject {
             delete this.lastSyncTimestamps[slotKey];
             stateChanged = true;
           }
+        } else if (e.type === "card-config" || e.type === "plaque-config" || e.type === "bar-config") {
+          // 레벨업 상패/표시: 인스턴스별 설정 저장 (상패 하나당 개별 URL, 동적 추가). nickname 비면 삭제.
+          const instKey = `${e.type}-${(ev as { inst?: string }).inst ?? 1}`;
+          if (String((ev as { nickname?: string }).nickname ?? "").trim()) this.lastSyncStates[instKey] = ev;
+          else delete this.lastSyncStates[instKey];
+          stateChanged = true;
         } else if (e.type && TOP_DONOR_TYPES.has(e.type)) {
           if (e.action === "update") {
             // 최신 top-donor update 저장 — key = type (e.g. "top-donor-i")

@@ -40,7 +40,7 @@ interface OverlayVariant {
   aspectRatio?: '9:16' | '16:9'; // 미리보기 박스 비율
 }
 
-export type OverlayCategory = "gift" | "roulette" | "chat" | "info" | "reaction" | "media" | "redcarpet" | "like";
+export type OverlayCategory = "gift" | "roulette" | "chat" | "info" | "reaction" | "media" | "redcarpet" | "like" | "levelup";
 
 interface OverlayCard {
   id: string;
@@ -63,6 +63,9 @@ const CATEGORY_MAP: Record<string, OverlayCategory> = {
   "big-spender": "gift",
   "gift-fx": "gift",
   "fan-alert": "gift",
+  "level-plaque": "levelup",
+  "level-card": "levelup",
+  "level-up-bar": "levelup",
   "like-milestone": "like",
   "roulette": "roulette",
   "roulette-circular": "roulette",
@@ -157,6 +160,9 @@ const RECOMMENDED_SIZE: Record<string, string> = {
   "big-spender":         "1080 × 1920",
   "big-spender-wide":    "1920 × 1080",
   "fan-alert":           "800 × 600",
+  "level-plaque":        "800 × 600",
+  "level-card":          "600 × 600",
+  "level-up-bar":        "900 × 300",
   "like-milestone":      "1920 × 1080",
   "welcome-banner":      "440 × 480",
   "red-carpet":          "1280 × 720",
@@ -225,6 +231,33 @@ const OVERLAYS: OverlayCard[] = [
       { label: "후원레벨업", color: "#F472B6", send: { type: "sub_levelup", nickname: "테스터", level: 12 } },
       { label: "모두 지우기", color: "#94A3B8", send: { type: "fan_alert_clear" } },
     ],
+  },
+  {
+    id: "level-plaque",
+    name: "🏅 레벨업 상패",
+    description: "등록한 시청자의 크리스탈 트로피 상패를 상시 전시. 골드 월계관 + 대형 레벨 숫자 + TikTok LIVE 로고 + 닉네임 + 감사 명판. 시간 제한 없이 계속 표시.\n슬롯 5개 — 상패 하나당 개별 URL(TTLS에 각각 배치). 아래에서 슬롯별 닉네임·레벨·테마 등록, 변경 즉시 반영.",
+    path: "/overlay/level-plaque",
+    testQuery: "?scale=0.4&test=1",
+    tags: ["레벨업", "이벤트"],
+    testActions: [],
+  },
+  {
+    id: "level-card",
+    name: "🎴 레벨업 상패 (카드)",
+    description: "등록한 시청자의 상패 카드를 상시 전시. TikTok LIVE 헤더 + 멤버십 하트 + 레벨 + 닉네임. 시간 제한 없이 계속 표시.\n슬롯 5개 — 상패 하나당 개별 URL(TTLS에 각각 배치). 아래에서 슬롯별 닉네임·레벨·테마 등록, 변경 즉시 반영. 레벨 40↑ 자동 레드젬.",
+    path: "/overlay/level-card",
+    testQuery: "?scale=0.5&test=1",
+    tags: ["레벨업", "이벤트"],
+    testActions: [],
+  },
+  {
+    id: "level-up-bar",
+    name: "⬆️ 레벨업 표시",
+    description: "등록한 시청자의 레벨업 표시 바를 상시 전시. 가로 오렌지 알약 「{닉네임}님이 멤버 레벨 N에 도달함」 + 멤버십 하트. TikDo 레벨업 표시 디자인.\n슬롯 5개 — 표시 하나당 개별 URL(TTLS에 각각 배치). 아래에서 슬롯별 닉네임·레벨 등록, 변경 즉시 반영.",
+    path: "/overlay/level-up-bar",
+    testQuery: "?scale=0.6&test=1",
+    tags: ["레벨업", "이벤트"],
+    testActions: [],
   },
   {
     id: "like-milestone",
@@ -539,6 +572,19 @@ function parseFanGifts(v: unknown): GiftRef[] {
   try { const a = JSON.parse(String(v ?? "[]")); return Array.isArray(a) ? a : []; } catch { return []; }
 }
 
+// 레벨업 상패 인스턴스 — {kind}Insts 설정 키에 JSON 배열 저장. 인스턴스당 상패 1개, 각자 URL(?inst=id). 동적 추가.
+interface PlaqueInst { id: string; nickname: string; level: number; theme?: string; heart?: string; levelColor?: string }
+function parsePlaqueInsts(v: unknown): PlaqueInst[] {
+  try { const a = Array.isArray(v) ? v : JSON.parse(String(v ?? "[]"));
+    return Array.isArray(a) ? a.filter((x) => x && typeof x.id === "string").map((x) => ({
+      id: String(x.id), nickname: String(x.nickname ?? "").slice(0, 40), level: Math.max(0, Math.floor(Number(x.level) || 0)),
+      theme: typeof x.theme === "string" ? x.theme : undefined, heart: typeof x.heart === "string" ? x.heart : undefined,
+      levelColor: typeof x.levelColor === "string" ? x.levelColor : undefined,
+    })) : [];
+  } catch { return []; }
+}
+function newPlaqueId(): string { return "i" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
+
 // 상호작용 슬라이더 데이터 — interactionCarouselData 설정 키에 JSON으로 저장 (= sync payload 그대로)
 interface CarouselItem { giftId: number; name: string; imageUrl: string; text: string }
 interface CarouselData {
@@ -690,6 +736,9 @@ export function EventOverlay({ category }: { category?: OverlayCategory } = {}):
     "light-stick-wide":    "응원봉 라이트",
     "gift-raffle":         "선물 추첨",
     "fan-alert":           "판추 배너",
+    "level-plaque":        "레벨업 상패",
+    "level-card":          "레벨업 상패 카드",
+    "level-up-bar":        "레벨업 표시",
     "like-milestone":      "좋아요 마일스톤",
     "interaction-carousel": "상호작용 슬라이더",
     "giphy":               "GIF 1",
@@ -817,6 +866,22 @@ export function EventOverlay({ category }: { category?: OverlayCategory } = {}):
       const qs = p.toString();
       const sep = base.includes("?") ? "&" : "?";
       return qs ? `${base}${sep}${qs}` : base;
+    }
+    if (card.id === "level-plaque" || card.id === "level-card" || card.id === "level-up-bar") {
+      // 인스턴스 모드 — 선택 인스턴스의 URL 반환 (base는 inst=1, 선택 id로 치환).
+      // 상패 내용은 config 메시지(SYNC 복원)로 전달되므로 URL엔 inst만 있으면 됨. 폴백으로 현재 값 포함.
+      const kind = card.id === "level-card" ? "card" : card.id === "level-up-bar" ? "bar" : "plaque";
+      const insts = parsePlaqueInsts(config[`${kind}Insts`]);
+      const activeId = String(config[`${kind}ActiveInst`] ?? insts[0]?.id ?? "1");
+      const s = insts.find((x) => x.id === activeId);
+      const p = new URLSearchParams();
+      if (s?.nickname) { p.set("nickname", s.nickname); p.set("level", String(s.level)); }
+      if (kind !== "bar" && s?.theme && s.theme !== "classic") p.set("theme", s.theme);
+      if (kind !== "bar" && s?.heart && s.heart !== "heart6") p.set("heart", s.heart);
+      if (kind === "plaque" && s?.levelColor) p.set("levelColor", s.levelColor);
+      const instBase = base.replace("inst=1", `inst=${activeId}`);
+      const qs = p.toString();
+      return qs ? `${instBase}&${qs}` : instBase;
     }
     if (card.id === "welcome-banner") {
       const p = new URLSearchParams();
@@ -2009,6 +2074,145 @@ export function EventOverlay({ category }: { category?: OverlayCategory } = {}):
                 알림은 화면 <b>좌측 하단</b>에 시간·개수 제한 없이 계속 쌓이며, 가득 차면 열 수·크기가 자동 조절돼 항상 화면 안에 다 보임. TTLS 브라우저 소스 기본 크기(800 × 600) 그대로 사용 권장.
               </div>
               <div style={{ fontSize: 11, color: "var(--text-dim)" }}>멤버 레벨업은 라이브 연결 후 실제 감지 여부 확인이 필요함. 선물·슈퍼팬은 바로 동작.</div>
+            </div>
+          );
+        })()}
+
+        {/* 레벨업 상패/표시 (크리스탈/카드/바 공용) — 동적 인스턴스, 하나당 개별 URL(추가 버튼) */}
+        {(card.id === "level-plaque" || card.id === "level-card" || card.id === "level-up-bar") && (() => {
+          const kind = card.id === "level-card" ? "card" : card.id === "level-up-bar" ? "bar" : "plaque";
+          const isBar = kind === "bar";
+          const instsKey = `${kind}Insts`;
+          const activeKey = `${kind}ActiveInst`;
+          const cfgType = `${kind}-config`;
+          const baseInput: React.CSSProperties = { background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: 5, padding: "5px 8px", color: "var(--text)", fontSize: 12 };
+          const insts = parsePlaqueInsts(config[instsKey]);
+          const activeId = String(config[activeKey] ?? insts[0]?.id ?? "");
+          const cur = insts.find((x) => x.id === activeId) ?? null;
+          const THEMES = [
+            { v: "classic", label: "클래식" }, { v: "royal", label: "로얄" }, { v: "neon", label: "네온" },
+            { v: "cosmic", label: "코스믹" }, { v: "minimal", label: "미니멀" },
+            { v: "bare", label: "무프레임" }, { v: "bare-royal", label: "로얄 무프레임" },
+          ];
+          const HEARTS = [
+            { v: "heart6", label: "❤️ 레드젬" }, { v: "heart5", label: "👑 핑크크라운" }, { v: "red", label: "🔴 레드" },
+            { v: "pink", label: "💗 핑크" }, { v: "orange", label: "🧡 오렌지" }, { v: "off", label: "🚫 없음" },
+          ];
+
+          // 인스턴스 변경 즉시 해당 인스턴스 오버레이로 라이브 전송(inst 매칭). SYNC 캐시로 재연결/새로고침에도 복원.
+          const sendInstConfig = (inst: string, s: PlaqueInst | null) => {
+            const msg: Record<string, unknown> = { type: cfgType, inst, nickname: s?.nickname ?? "", level: s?.level ?? 0 };
+            if (!isBar) { msg.theme = s?.theme ?? "classic"; msg.heart = s?.heart ?? "heart6"; }
+            if (kind === "plaque") msg.levelColor = s?.levelColor ?? "";
+            iframeRefs.current[card.id]?.contentWindow?.postMessage(msg, "*");
+            const tikke = (window as unknown as TikkeWindow).tikke;
+            void tikke?.overlay?.send(msg as Parameters<NonNullable<NonNullable<TikkeWindow["tikke"]>["overlay"]>["send"]>[0]);
+          };
+          const saveInsts = (next: PlaqueInst[]) => {
+            const json = JSON.stringify(next);
+            setConfig((p) => ({ ...p, [instsKey]: json })); void saveSetting(instsKey, json);
+          };
+          const addInst = () => {
+            const id = newPlaqueId();
+            const next = [...insts, { id, nickname: "", level: 0 }];
+            saveInsts(next);
+            setConfig((p) => ({ ...p, [activeKey]: id })); void saveSetting(activeKey, id);
+          };
+          const removeInst = (id: string) => {
+            const next = insts.filter((x) => x.id !== id);
+            saveInsts(next);
+            sendInstConfig(id, null); // 오버레이 비우기
+            if (activeId === id) { const na = next[0]?.id ?? ""; setConfig((p) => ({ ...p, [activeKey]: na })); void saveSetting(activeKey, na); }
+          };
+          const patch = (part: Partial<PlaqueInst>) => {
+            if (!cur) return;
+            const upd = { ...cur, ...part };
+            saveInsts(insts.map((x) => (x.id === cur.id ? upd : x)));
+            sendInstConfig(cur.id, upd);
+          };
+
+          return (
+            <div style={{ display: "flex", flexDirection: "column", gap: 8, borderTop: "1px solid var(--border)", paddingTop: 12 }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                <div style={{ fontWeight: 700, fontSize: 12, color: "var(--text)", flex: 1 }}>🎖 상패 목록 — 하나당 개별 URL</div>
+                <button type="button" onClick={addInst}
+                  style={{ padding: "5px 12px", borderRadius: 6, border: "none", background: "var(--primary)", color: "#fff", fontSize: 12, fontWeight: 700, cursor: "pointer" }}>+ 추가</button>
+              </div>
+              <div style={{ fontSize: 11, color: "var(--text-dim)" }}>[+ 추가]로 상패를 하나씩 만들고 닉네임·레벨 등록. 각 상패는 개별 URL(선택 후 위 <b>URL 복사</b>) → TTLS에 각각 배치. 시간 제한 없이 상시 표시.</div>
+
+              {insts.length === 0 && (
+                <div style={{ fontSize: 12, color: "var(--text-dim)", padding: "12px 0", textAlign: "center" }}>등록된 상패가 없습니다. [+ 추가]를 눌러 시작하세요.</div>
+              )}
+              {insts.length > 0 && (
+                <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+                  {insts.map((en, i) => {
+                    const sel = en.id === activeId;
+                    return (
+                      <div key={en.id} onClick={() => { setConfig((p) => ({ ...p, [activeKey]: en.id })); void saveSetting(activeKey, en.id); }}
+                        style={{ display: "flex", alignItems: "center", gap: 8, padding: "6px 10px", borderRadius: 6, cursor: "pointer",
+                          border: sel ? "1px solid var(--primary)" : "1px solid var(--border)", background: sel ? "rgba(0,242,234,0.08)" : "var(--surface-2)" }}>
+                        <span style={{ fontSize: 11, color: "var(--text-dim)", flexShrink: 0 }}>{i + 1}</span>
+                        <span style={{ flex: 1, fontSize: 12, color: "var(--text)", fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{en.nickname || "(닉네임 없음)"}</span>
+                        <span style={{ fontSize: 12, color: "#FFD200", fontWeight: 700, flexShrink: 0 }}>Lv {en.level}</span>
+                        <button type="button" onClick={(e) => { e.stopPropagation(); removeInst(en.id); }}
+                          style={{ border: "none", background: "var(--border)", color: "var(--text)", borderRadius: "50%", width: 18, height: 18, cursor: "pointer", fontSize: 11, lineHeight: 1, flexShrink: 0 }}>×</button>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+
+              {cur && (<>
+                <div style={{ display: "flex", gap: 6, borderTop: "1px solid var(--border)", paddingTop: 8, marginTop: 2 }}>
+                  <input type="text" placeholder="닉네임" value={cur.nickname}
+                    onChange={(e) => patch({ nickname: e.target.value.slice(0, 40) })}
+                    style={{ ...baseInput, flex: 1 }} />
+                  <input type="text" placeholder="Lv" inputMode="numeric" value={cur.level || ""}
+                    onChange={(e) => patch({ level: Math.max(0, Math.floor(Number(e.target.value.replace(/[^\d]/g, "")) || 0)) })}
+                    style={{ ...baseInput, width: 64 }} />
+                </div>
+
+                {!isBar && (<>
+                <div style={{ fontWeight: 700, fontSize: 12, color: "var(--text)", borderTop: "1px solid var(--border)", paddingTop: 8, marginTop: 2 }}>🎨 테마</div>
+                <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+                  {THEMES.map((t) => (
+                    <button key={t.v} type="button" onClick={() => patch({ theme: t.v })}
+                      style={{ flex: "1 1 30%", padding: "6px 4px", borderRadius: 6, fontSize: 11, cursor: "pointer",
+                        border: (cur.theme ?? "classic") === t.v ? "1px solid var(--primary)" : "1px solid var(--border)",
+                        background: (cur.theme ?? "classic") === t.v ? "var(--primary)" : "var(--surface-2)",
+                        color: (cur.theme ?? "classic") === t.v ? "#fff" : "var(--text-dim)" }}>{t.label}</button>
+                  ))}
+                </div>
+
+                <div style={{ fontWeight: 700, fontSize: 12, color: "var(--text)", borderTop: "1px solid var(--border)", paddingTop: 8, marginTop: 2 }}>💗 하트 배지</div>
+                <div style={{ fontSize: 11, color: "var(--text-dim)" }}>레벨 40 이상은 자동 레드젬. 아래는 40 미만일 때.</div>
+                <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+                  {HEARTS.map((h) => (
+                    <button key={h.v} type="button" onClick={() => patch({ heart: h.v })}
+                      style={{ flex: "1 1 30%", padding: "6px 4px", borderRadius: 6, fontSize: 11, cursor: "pointer",
+                        border: (cur.heart ?? "heart6") === h.v ? "1px solid var(--primary)" : "1px solid var(--border)",
+                        background: (cur.heart ?? "heart6") === h.v ? "var(--primary)" : "var(--surface-2)",
+                        color: (cur.heart ?? "heart6") === h.v ? "#fff" : "var(--text-dim)" }}>{h.label}</button>
+                  ))}
+                </div>
+                </>)}
+
+                {kind === "plaque" && (<>
+                  <div style={{ fontWeight: 700, fontSize: 12, color: "var(--text)", borderTop: "1px solid var(--border)", paddingTop: 8, marginTop: 2 }}>🔢 레벨 숫자 색</div>
+                  <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                    <input type="color" value={cur.levelColor || "#f5c040"}
+                      onChange={(e) => patch({ levelColor: e.target.value })}
+                      style={{ width: 40, height: 29, padding: 0, border: "1px solid var(--border)", borderRadius: 5, background: "var(--surface-2)", cursor: "pointer" }} />
+                    <span style={{ fontSize: 11, color: "var(--text-dim)", flex: 1 }}>{cur.levelColor || "테마 골드 (기본)"}</span>
+                    {cur.levelColor && <button type="button" onClick={() => patch({ levelColor: "" })}
+                      style={{ fontSize: 11, padding: "4px 8px", borderRadius: 5, border: "1px solid var(--border)", background: "var(--surface-2)", color: "var(--text-dim)", cursor: "pointer" }}>기본값</button>}
+                  </div>
+                </>)}
+              </>)}
+
+              <div style={{ fontSize: 11, color: "var(--text-dim)", borderTop: "1px solid var(--border)", paddingTop: 8, marginTop: 2 }}>
+                상패마다 URL이 다름(목록서 선택 후 URL 복사 → TTLS에 각각 배치). 편집은 <b>즉시 오버레이 반영</b>, 새로고침해도 유지.
+              </div>
             </div>
           );
         })()}

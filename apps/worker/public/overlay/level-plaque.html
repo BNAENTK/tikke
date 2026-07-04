@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<!-- Tikke 레벨업 상패 — 멤버/후원 레벨업 시 크리스탈 트로피 상패가 중앙에 등장. 골드 월계관 + 대형 레벨 숫자 + TikTok LIVE. (TTLS 브라우저 소스) -->
+<html lang="ko">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>Tikke Level Plaque</title>
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;900&family=Noto+Sans+KR:wght@500;700;900&display=swap" rel="stylesheet">
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{background:transparent;overflow:hidden;width:100%;height:100%;font-family:'Noto Sans KR',sans-serif}
+#stage{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;transform-origin:center center}
+
+/* ── 상패 컨테이너 ── */
+.plaque{position:relative;width:560px;height:720px;display:flex;align-items:center;justify-content:center;
+  will-change:transform,opacity;filter:drop-shadow(0 20px 45px rgba(0,0,0,.6))}
+.plaque.in{animation:plaqueIn 1s cubic-bezier(.16,1,.3,1) both}
+.plaque.out{animation:plaqueOut .6s ease forwards}
+@keyframes plaqueIn{0%{opacity:0;transform:translateY(40px) scale(.7)}55%{opacity:1;transform:translateY(0) scale(1.04)}100%{opacity:1;transform:scale(1)}}
+@keyframes plaqueOut{to{opacity:0;transform:translateY(-20px) scale(.92)}}
+
+/* 스포트라이트 후광 */
+.halo{position:absolute;top:-4%;left:50%;transform:translateX(-50%);width:80%;height:60%;
+  background:radial-gradient(ellipse at center, var(--halo,rgba(245,192,74,.35)) 0%, transparent 70%);
+  filter:blur(8px);pointer-events:none;animation:haloPulse 2.6s ease-in-out infinite}
+@keyframes haloPulse{0%,100%{opacity:.55}50%{opacity:1}}
+
+/* 월계관 (뒤) */
+.laurel{position:absolute;top:52%;left:50%;transform:translate(-50%,-50%);width:600px;height:600px;z-index:1}
+
+/* 크리스탈 프레임 */
+.crystal{position:absolute;top:0;left:50%;transform:translateX(-50%);width:400px;height:600px;z-index:2}
+
+/* 콘텐츠 */
+.content{position:absolute;top:0;left:50%;transform:translateX(-50%);width:400px;height:600px;z-index:3;
+  display:flex;flex-direction:column;align-items:center;justify-content:flex-start;padding:72px 50px 0;text-align:center}
+.tiktok{display:flex;align-items:center;gap:7px;margin-bottom:4px}
+.tiktok svg{width:26px;height:26px;filter:drop-shadow(0 0 6px rgba(255,255,255,.4))}
+.tiktok .tt-txt{font-family:'Cinzel',serif;font-weight:700;font-size:17px;letter-spacing:.5px;
+  background:var(--gold);-webkit-background-clip:text;background-clip:text;color:transparent}
+.tiktok .live{font-family:'Noto Sans KR';font-weight:900;font-size:10px;color:#111;background:var(--goldSolid);
+  padding:2px 6px;border-radius:4px;letter-spacing:1px}
+.divider{width:150px;height:14px;margin:6px 0 2px;opacity:.9}
+
+/* 대형 레벨 숫자 */
+.level-num{font-family:'Cinzel',serif;font-weight:900;font-size:112px;line-height:.9;letter-spacing:-2px;
+  background:var(--gold);-webkit-background-clip:text;background-clip:text;color:transparent;
+  filter:drop-shadow(0 3px 2px rgba(0,0,0,.55)) drop-shadow(0 0 14px var(--goldGlow));
+  -webkit-text-stroke:1px var(--goldEdge)}
+.level-word{font-family:'Cinzel',serif;font-weight:700;font-size:26px;letter-spacing:11px;margin:-4px 0 2px 11px;
+  background:var(--gold);-webkit-background-clip:text;background-clip:text;color:transparent}
+.congrats{font-family:'Cinzel',serif;font-weight:700;font-size:23px;margin-top:8px;white-space:nowrap;
+  background:var(--gold);-webkit-background-clip:text;background-clip:text;color:transparent;
+  filter:drop-shadow(0 1px 1px rgba(0,0,0,.5))}
+.nick{font-family:'Noto Sans KR';font-weight:900;font-size:22px;margin-top:12px;color:#fff;
+  max-width:300px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+  text-shadow:0 1px 3px #000,0 0 8px var(--goldGlow);
+  display:flex;align-items:center;gap:8px;justify-content:center}
+.thanks{font-family:'Noto Sans KR';font-weight:500;font-size:12px;line-height:1.5;margin-top:9px;
+  color:var(--thanksClr,#e9c66a);max-width:246px;text-shadow:0 1px 2px rgba(0,0,0,.6)}
+.star{margin-top:7px;font-size:24px;line-height:1;color:var(--goldSolid);filter:drop-shadow(0 0 7px var(--goldGlow))}
+
+/* 하단 명판 — svg rect(x70 y60 w200 h42, svg 340×120 bottom:0 기준)와 좌표 정확히 일치 */
+.base{position:absolute;bottom:18px;left:50%;transform:translateX(-50%);z-index:3;width:200px;height:42px;
+  display:flex;align-items:center;justify-content:center;text-align:center;padding:0 8px}
+.base .plate{font-family:'Cinzel',serif;font-weight:600;font-size:10.5px;line-height:1.45;white-space:nowrap;
+  background:var(--gold);-webkit-background-clip:text;background-clip:text;color:transparent}
+.base-frame{position:absolute;bottom:0;left:50%;transform:translateX(-50%);z-index:2;width:340px;height:120px}
+
+/* 테마 팔레트 (TikDo 7종) */
+:root, .plaque[data-theme="classic"]{
+  --gold:linear-gradient(180deg,#fff6cf 0%,#ffe27a 30%,#f5c040 55%,#c8901c 100%);
+  --goldSolid:#f5c040;--goldEdge:#8a5e15;--goldGlow:rgba(245,192,74,.55);--halo:rgba(245,192,74,.35);
+  --crystalA:#2a2620;--crystalB:#0d0b08;--edge:#f2c657;--thanksClr:#e9c66a}
+.plaque[data-theme="royal"]{
+  --gold:linear-gradient(180deg,#ffd9dc 0%,#ff9aa6 28%,#e23b53 55%,#8a1020 100%);
+  --goldSolid:#e23b53;--goldEdge:#5e0b16;--goldGlow:rgba(226,59,83,.55);--halo:rgba(226,59,83,.35);
+  --crystalA:#2a1417;--crystalB:#0d0405;--edge:#ff6f80;--thanksClr:#f0a6b0}
+.plaque[data-theme="neon"]{
+  --gold:linear-gradient(180deg,#d6fffb 0%,#7ff5ee 28%,#00e0d4 55%,#0a8f88 100%);
+  --goldSolid:#00e0d4;--goldEdge:#065c57;--goldGlow:rgba(0,224,212,.55);--halo:rgba(0,224,212,.32);
+  --crystalA:#122624;--crystalB:#040c0b;--edge:#5df6ee;--thanksClr:#8fe8e2}
+.plaque[data-theme="cosmic"]{
+  --gold:linear-gradient(180deg,#eadcff 0%,#b98cff 30%,#7c5cff 58%,#3a1e9e 100%);
+  --goldSolid:#a074ff;--goldEdge:#2c1470;--goldGlow:rgba(160,116,255,.55);--halo:rgba(120,92,255,.4);
+  --crystalA:#1a1436;--crystalB:#070312;--edge:#b79bff;--thanksClr:#c9b6ff}
+.plaque[data-theme="minimal"]{
+  --gold:linear-gradient(180deg,#fff6cf 0%,#ffe27a 30%,#f5c040 55%,#c8901c 100%);
+  --goldSolid:#f5c040;--goldEdge:#8a5e15;--goldGlow:rgba(245,192,74,.4);--halo:rgba(245,192,74,.2);
+  --crystalA:rgba(20,18,14,.55);--crystalB:rgba(6,5,3,.35);--edge:#f2c657;--thanksClr:#e9c66a}
+.plaque[data-theme="bare"]{
+  --gold:linear-gradient(180deg,#fff6cf 0%,#ffe27a 30%,#f5c040 55%,#c8901c 100%);
+  --goldSolid:#f5c040;--goldEdge:#8a5e15;--goldGlow:rgba(245,192,74,.6);--halo:rgba(245,192,74,.28);
+  --crystalA:#2a2620;--crystalB:#0d0b08;--edge:#f2c657;--thanksClr:#e9c66a}
+.plaque[data-theme="bare-royal"]{
+  --gold:linear-gradient(180deg,#fff2c0 0%,#ffd76a 28%,#e8a11e 55%,#9a5a08 100%);
+  --goldSolid:#e8a11e;--goldEdge:#5e3606;--goldGlow:rgba(232,161,30,.6);--halo:rgba(232,161,30,.3);
+  --crystalA:#2a2214;--crystalB:#0d0a05;--edge:#ffcf5e;--thanksClr:#f0cd82}
+/* bare/bare-royal = 무프레임: 크리스탈·월계관·명판 숨기고 하트+레벨만 */
+.plaque[data-bare="1"] .crystal,.plaque[data-bare="1"] .laurel,.plaque[data-bare="1"] .base,.plaque[data-bare="1"] .base-frame{display:none}
+.plaque[data-bare="1"] .content{justify-content:center;padding-top:0;height:600px}
+.plaque[data-bare="1"] .thanks,.plaque[data-bare="1"] .tiktok,.plaque[data-bare="1"] .divider{display:none}
+
+/* 멤버십 하트 배지 (TikDo PNG) */
+.heart{width:74px;height:70px;object-fit:contain;margin:2px 0 0;filter:drop-shadow(0 3px 7px rgba(0,0,0,.5))}
+.plaque[data-bare="1"] .heart{width:170px;height:160px;margin-bottom:8px}
+</style>
+</head>
+<body>
+<script>/* tikke-reload-patch */(function(){var _W=window.WebSocket;window.WebSocket=function(u){var ws=new _W(u);ws.addEventListener('message',function(e){try{var d=JSON.parse(e.data);var evts=d.type==='events'?d.events:[d];for(var i=0;i<evts.length;i++)if(evts[i]&&evts[i].type==='reload'){var _t=evts[i].target;if(!_t||(location.pathname.split('/').pop()||'').replace(/\.html$/,'')===_t){location.reload();return;}}}catch(x){}});return ws;};window.WebSocket.prototype=_W.prototype;window.WebSocket.CONNECTING=0;window.WebSocket.OPEN=1;window.WebSocket.CLOSING=2;window.WebSocket.CLOSED=3;window.addEventListener('message',function(e){try{var m=typeof e.data==='string'?JSON.parse(e.data):e.data;if(m&&m.type==='reload'&&(!m.target||(location.pathname.split('/').pop()||'').replace(/\.html$/,'')===m.target))location.reload();}catch(x){}});})();</script>
+<div id="stage"></div>
+<script>
+'use strict';
+const P=new URLSearchParams(location.search);
+const room=P.get('room')||'';
+const WORKER='wss://api.tikke.kr';
+// 슬롯 모드 — 상패 하나당 개별 URL(?slot=N). 레벨업 자동 인식 없음, 등록된 상패 1개를 상시 표시(무제한 유지).
+// 설정은 plaque-config WS 메시지(slot 매칭)로 라이브 수신, 재연결 시 SYNC 캐시 복원. URL 파라미터는 초기 폴백.
+const MY_INST=String(P.get('inst')||P.get('slot')||'1');  // 인스턴스 id (동적 추가, 상패당 개별 URL)
+const THEMES=['classic','royal','neon','cosmic','minimal','bare','bare-royal'];
+let THEME=(()=>{const t=(P.get('theme')||'classic').toLowerCase();return THEMES.includes(t)?t:'classic';})();
+let HEART_STYLE=(P.get('heart')||'heart6').toLowerCase();  // 지정 하트(레벨<40일 때). 40↑는 자동 레드젬
+let SHOW_HEART=P.get('heart')!=='off';
+let LEVEL_COLOR=P.get('levelColor')||'';   // 레벨 숫자 색 커스텀 (비우면 테마 골드)
+// URL 폴백: ?nickname=&level=
+let ENTRY=(()=>{const n=(P.get('nickname')||'').trim();if(!n)return null;
+  return {nickname:decodeURIComponent(n).slice(0,40),level:Math.max(0,Math.floor(Number(P.get('level'))||0))};})();
+const sc=parseFloat(P.get('scale')||'1'); if(sc!==1) document.getElementById('stage').style.zoom=String(sc);
+
+const stage=document.getElementById('stage');
+
+// TikTok note 로고
+const TT_NOTE=`<svg viewBox="0 0 48 48" fill="none"><path d="M33 10c1.2 3 3.8 5.2 7 5.6v5.3c-2.7.1-5.3-.7-7.5-2.2v10.9c0 5.6-4.6 10.1-10.2 10.1S12 41.2 12 35.6c0-5.3 4.1-9.7 9.4-10.1v5.5c-2.3.4-4 2.4-4 4.7 0 2.6 2.2 4.7 4.8 4.7s4.8-2.1 4.8-4.7V7h6z" fill="url(#ttg)"/><defs><linearGradient id="ttg" x1="12" y1="7" x2="40" y2="45"><stop stop-color="#fff6cf"/><stop offset=".5" stop-color="#f5c040"/><stop offset="1" stop-color="#c8901c"/></linearGradient></defs></svg>`;
+const ORNAMENT=`<svg class="divider" viewBox="0 0 150 14"><g fill="none" stroke="var(--goldSolid)" stroke-width="1.4"><path d="M8 7h48M94 7h48"/><path d="M56 7l7-4v8z" fill="var(--goldSolid)"/><path d="M94 7l-7-4v8z" fill="var(--goldSolid)"/></g><circle cx="75" cy="7" r="3.2" fill="none" stroke="var(--goldSolid)" stroke-width="1.4"/><circle cx="66" cy="7" r="1.6" fill="var(--goldSolid)"/><circle cx="84" cy="7" r="1.6" fill="var(--goldSolid)"/></svg>`;
+
+// 월계관 SVG — 좌우 대칭 골드 잎사귀 (베지어 줄기 + 법선 방향 잎)
+function branch(side){ // side: -1 왼쪽, +1 오른쪽
+  const x0=300,y0=556, x2=300+side*118,y2=110, cx=300+side*292,cy=356;
+  let s=`<path d="M${x0} ${y0} Q${cx} ${cy} ${x2} ${y2}" fill="none" stroke="url(#lg)" stroke-width="5" stroke-linecap="round"/>`;
+  const N=13;
+  for(let i=1;i<=N;i++){const t=i/(N+1),mt=1-t;
+    const px=mt*mt*x0+2*mt*t*cx+t*t*x2, py=mt*mt*y0+2*mt*t*cy+t*t*y2;
+    let tx=2*mt*(cx-x0)+2*t*(x2-cx), ty=2*mt*(cy-y0)+2*t*(y2-cy);
+    const len=Math.hypot(tx,ty)||1; tx/=len; ty/=len;
+    const nx=ty*side, ny=-tx*side;                 // 바깥쪽 법선
+    const size=20+10*Math.sin(t*Math.PI);           // 중간이 큰 잎
+    const bx=px+nx*7, by=py+ny*7;                   // 줄기에서 띄움
+    const ang=Math.atan2(ny-tx*0.5, nx+ty*0.5*side)*180/Math.PI;  // 줄기 위쪽으로 기운 잎
+    s+=`<g transform="translate(${bx.toFixed(1)} ${by.toFixed(1)}) rotate(${ang.toFixed(1)})"><ellipse cx="${size*0.9}" cy="0" rx="${size}" ry="${size*0.33}" fill="url(#lg)" stroke="#7a520f" stroke-width="0.6"/></g>`;
+  }
+  return s;
+}
+const LAUREL=`<svg class="laurel" viewBox="0 0 600 600"><defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#fff2c0"/><stop offset=".5" stop-color="#f0bd3f"/><stop offset="1" stop-color="#a9791f"/></linearGradient></defs>
+  <g>${branch(-1)}${branch(1)}</g>
+  <path d="M300 120 l16 30 -16 -9 -16 9z" fill="url(#lg)"/></svg>`;
+
+// 크리스탈 각진 프레임 (다크 유리 + 골드 엣지 + 파셋 하이라이트)
+const CRYSTAL=`<svg class="crystal" viewBox="0 0 400 600"><defs>
+  <linearGradient id="cg" x1="0" y1="0" x2="0.4" y2="1"><stop stop-color="var(--crystalA)"/><stop offset="1" stop-color="var(--crystalB)"/></linearGradient>
+  <linearGradient id="eg" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#fff6cf"/><stop offset=".5" stop-color="var(--edge)"/><stop offset="1" stop-color="var(--goldEdge, #8a5e15)"/></linearGradient></defs>
+  <polygon points="200,12 330,70 372,210 372,410 200,588 28,410 28,210 70,70" fill="url(#cg)" stroke="url(#eg)" stroke-width="6" stroke-linejoin="round"/>
+  <polygon points="200,30 312,82 350,212 350,404 200,560 50,404 50,212 88,82" fill="none" stroke="url(#eg)" stroke-width="1.4" opacity=".6"/>
+  <g stroke="#ffffff" stroke-width="1" opacity=".18" fill="none"><path d="M70 70 L200 30 L330 70"/><path d="M28 210 L70 70M372 210 L330 70"/><path d="M200 588 L28 410M200 588 L372 410"/></g>
+  <polygon points="70,70 200,30 200,120 120,150" fill="#ffffff" opacity=".05"/>
+  <polygon points="330,70 200,30 200,120 280,150" fill="#000000" opacity=".12"/></svg>`;
+
+const BASEFRAME=`<svg class="base-frame" viewBox="0 0 340 120"><defs><linearGradient id="bg1" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#1a1712"/><stop offset="1" stop-color="#0a0806"/></linearGradient></defs>
+  <path d="M30 40 L310 40 L330 118 L10 118Z" fill="url(#bg1)" stroke="url(#eg)" stroke-width="2"/>
+  <rect x="70" y="60" width="200" height="42" rx="4" fill="#0d0b08" stroke="var(--goldSolid)" stroke-width="1.2"/></svg>`;
+
+// 멤버십 하트 배지 — TikDo 원본 PNG 에셋. 레벨 40↑는 자동 레드젬(heart6).
+const HEART_FILES={
+  heart5:'heart5.png',   // 핑크 필리그리(주얼 크라운)
+  heart6:'heart6.png',   // 레드 젬
+  red:'heart_red.png',   // 레드
+  pink:'heart_pink.png', // 핑크
+  orange:'heart_icon.png', // 오렌지
+};
+function heartImg(style){const f=HEART_FILES[style]||HEART_FILES.heart6;return `<img class="heart" src="plaque-hearts/${f}" alt="">`;}
+function pickHeart(level){return level>=40?'heart6':HEART_STYLE;}
+
+// 이 슬롯의 상패 1개 상시 렌더 (시간 제한 없음)
+function renderAll(){
+  if(!ENTRY){stage.innerHTML='';return;}
+  const {nickname,level}=ENTRY;
+  const p=document.createElement('div');
+  p.className='plaque in';
+  p.setAttribute('data-theme',THEME);
+  if(THEME==='bare'||THEME==='bare-royal') p.setAttribute('data-bare','1');
+  const heartHtml=SHOW_HEART?heartImg(pickHeart(level)):'';
+  // background 쇼트핸드는 background-clip:text까지 리셋함 → 클립 재지정 필수 (아니면 흰 박스로 노출)
+  const lvStyle=LEVEL_COLOR?` style="background:${LEVEL_COLOR};-webkit-background-clip:text;background-clip:text"`:'';
+  p.innerHTML=`
+    <div class="halo"></div>
+    ${LAUREL}
+    ${CRYSTAL}
+    <div class="content">
+      <div class="tiktok">${TT_NOTE}<span class="tt-txt">TikTok</span><span class="live">LIVE</span></div>
+      ${ORNAMENT}
+      ${heartHtml}
+      <div class="level-num"${lvStyle}>${level}</div>
+      <div class="level-word">LEVEL</div>
+      <div class="congrats">Congratulations!</div>
+      <div class="nick">${escapeHtml(nickname)}</div>
+      <div class="thanks">Thank you for your amazing dedication and support. Here's to more memorable moments together!</div>
+      <div class="star">★</div>
+    </div>
+    ${BASEFRAME}
+    <div class="base"><div class="plate">Thank you for being<br>an incredible part of TikTok LIVE.</div></div>`;
+  stage.innerHTML='';
+  stage.appendChild(p);
+}
+
+function escapeHtml(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}
+
+function handleEvent(ev){
+  if(!ev||!ev.type)return;
+  // 설정 라이브 갱신 — 내 슬롯의 plaque-config만 반영
+  if(ev.type==='plaque-config'){
+    if(String(ev.inst??ev.slot??'1')!==MY_INST)return;
+    if('nickname' in ev){const n=String(ev.nickname??'').trim();
+      ENTRY=n?{nickname:n.slice(0,40),level:Math.max(0,Math.floor(Number(ev.level)||0))}:null;}
+    if(typeof ev.theme==='string'&&THEMES.includes(ev.theme)) THEME=ev.theme;
+    if(typeof ev.heart==='string'){SHOW_HEART=ev.heart!=='off';if(ev.heart!=='off')HEART_STYLE=ev.heart;}
+    if(typeof ev.levelColor==='string') LEVEL_COLOR=ev.levelColor;
+    renderAll();
+  }
+}
+
+const isLocal=location.hostname==='localhost'||location.hostname==='127.0.0.1';
+function connect(){let ws;try{ws=isLocal?new WebSocket(`ws://${location.hostname}:18182`):new WebSocket(`${WORKER}/overlay/rooms/${room}/ws`);}catch{setTimeout(connect,3000);return;}ws.onmessage=e=>{try{const d=JSON.parse(e.data);(d.type==='events'?d.events:[d]).forEach(handleEvent);}catch{}};ws.onclose=()=>setTimeout(connect,3000);ws.onerror=()=>ws.close();}
+if(!isLocal || window.self===window.top) connect();
+
+// 미리보기/테스트 버튼 postMessage
+window.addEventListener('message',e=>{try{const m=typeof e.data==='string'?JSON.parse(e.data):e.data;handleEvent(m);}catch{}});
+
+// ?test=1 — 샘플 상패 즉시 표시
+if(P.get('test')==='1'&&!ENTRY){ ENTRY={nickname:'후원자',level:50}; }
+renderAll();
+</script>
+</body>
+</html>

@@ -904,6 +904,12 @@ export function registerIpcHandlers(
     // giphy: 슬롯별 고정 상태 캐시(재연결 복원), clear는 해당 슬롯 캐시 삭제
     if (overlayMsg.type === "giphy-show") lastSyncCache.set(`giphy-show-${overlayMsg.slot ?? 1}`, overlayMsg);
     else if (overlayMsg.type === "giphy-clear") lastSyncCache.delete(`giphy-show-${overlayMsg.slot ?? 1}`);
+    // 레벨업 상패: 인스턴스별 설정 캐시 (상패 하나당 개별 URL, 동적 추가). nickname 비면(=삭제) 캐시 제거.
+    else if (overlayMsg.type === "card-config" || overlayMsg.type === "plaque-config" || overlayMsg.type === "bar-config") {
+      const k = `${overlayMsg.type}-${(overlayMsg as { inst?: string }).inst ?? 1}`;
+      if (String((overlayMsg as { nickname?: string }).nickname ?? "").trim()) lastSyncCache.set(k, overlayMsg);
+      else lastSyncCache.delete(k);
+    }
     else if (SYNC_TYPES.has(overlayMsg.type)) lastSyncCache.set(overlayMsg.type, overlayMsg);
     overlayServer.broadcast(overlayMsg);
     void cloudOverlayService.broadcastMessage(overlayMsg);
