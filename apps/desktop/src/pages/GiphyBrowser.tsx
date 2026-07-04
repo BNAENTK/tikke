@@ -1,11 +1,11 @@
-// Giphy 검색 브라우저 — GIFs/Stickers/Clips 탭, 고른 항목을 방송 오버레이에 고정 표시(지울 때까지)
+// Giphy 검색 브라우저 — Stickers(기본)/GIFs 탭, 고른 항목을 방송 오버레이에 고정 표시(지울 때까지)
 import React, { useCallback, useEffect, useState } from "react";
 
 // clips(동영상)는 Giphy Clips API 특별 권한 필요 — 현재 키로 403 → 탭 제거. gifs/stickers만 지원.
 type TabKind = "gifs" | "stickers" | "clips";
 const TABS: { key: TabKind; label: string }[] = [
-  { key: "gifs", label: "GIFs" },
   { key: "stickers", label: "Stickers" },
+  { key: "gifs", label: "GIFs" },
 ];
 
 interface GiphyResult {
@@ -55,7 +55,7 @@ export function GiphyBrowser(): React.ReactElement {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [trending, setTrending] = useState(true);
-  const [tab, setTab] = useState<TabKind>("gifs");
+  const [tab, setTab] = useState<TabKind>("stickers");
   const [hasMore, setHasMore] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
   const [roomKey, setRoomKey] = useState("");
