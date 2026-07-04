@@ -33,6 +33,7 @@ export type OverlayMessageType =
   | "live-pet"
   | "goal_set" | "goal_add" | "goal_reset"
   | "roulette" | "roulette-circular" | "roulette-config" | "roulette-circular-config"
+  | "fan-config"
   | "fan_levelup" | "sub_levelup"
   | "emoji_rain" | "welcome" | "tornado"
   | "semantle" | "choseong_quiz" | "draw_quiz" | "draw_quiz_canvas"

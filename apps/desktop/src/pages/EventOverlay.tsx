@@ -1927,14 +1927,35 @@ export function EventOverlay({ category }: { category?: OverlayCategory } = {}):
           const threshold = Number(config.fanAlertThreshold ?? 1000);
           const baseInput: React.CSSProperties = { background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: 5, padding: "5px 8px", color: "var(--text)", fontSize: 12, width: "100%" };
 
+          // 설정 변경 시 연결된 fan-alert 오버레이로 라이브 전송 (URL 재복사 불필요). SYNC 캐시로 재연결 시에도 복원.
+          const sendFanConfig = (over?: { giftIds?: number[]; threshold?: number; gift?: boolean; sub?: boolean; lvl?: boolean; avatar?: boolean }) => {
+            const boolOf = (ck: string) => config[ck] !== false && config[ck] !== "false";
+            const msg: Record<string, unknown> = {
+              type: "fan-config",
+              giftIds: over?.giftIds ?? fanGifts.map((g) => g.giftId),
+              threshold: over?.threshold ?? threshold,
+              gift:   over?.gift   ?? boolOf("fanAlertGift"),
+              sub:    over?.sub    ?? boolOf("fanAlertSub"),
+              lvl:    over?.lvl    ?? boolOf("fanAlertLvl"),
+              avatar: over?.avatar ?? boolOf("fanAlertAvatar"),
+            };
+            iframeRefs.current[card.id]?.contentWindow?.postMessage(msg, "*");
+            const tikke = (window as unknown as TikkeWindow).tikke;
+            void tikke?.overlay?.send(msg as Parameters<NonNullable<NonNullable<TikkeWindow["tikke"]>["overlay"]>["send"]>[0]);
+          };
+
           const addGift = (g?: GiftRef) => {
             if (!g || fanGifts.some((x) => x.giftId === g.giftId)) return;
-            const next = JSON.stringify([...fanGifts, g]);
+            const nextGifts = [...fanGifts, g];
+            const next = JSON.stringify(nextGifts);
             setConfig((p) => ({ ...p, fanAlertGiftIds: next })); void saveSetting("fanAlertGiftIds", next);
+            sendFanConfig({ giftIds: nextGifts.map((x) => x.giftId) });
           };
           const removeGift = (id: number) => {
-            const next = JSON.stringify(fanGifts.filter((x) => x.giftId !== id));
+            const nextGifts = fanGifts.filter((x) => x.giftId !== id);
+            const next = JSON.stringify(nextGifts);
             setConfig((p) => ({ ...p, fanAlertGiftIds: next })); void saveSetting("fanAlertGiftIds", next);
+            sendFanConfig({ giftIds: nextGifts.map((x) => x.giftId) });
           };
 
           const FanToggle = ({ label, ck, hint }: { label: string; ck: string; hint?: string }) => {
@@ -1942,7 +1963,7 @@ export function EventOverlay({ category }: { category?: OverlayCategory } = {}):
             return (
               <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
                 <label style={{ fontSize: 11, color: "var(--text-dim)" }}>{label}{hint && <span style={{ color: "var(--text-muted)", marginLeft: 4 }}>{hint}</span>}</label>
-                <button type="button" onClick={() => { const n = !val; setConfig((p) => ({ ...p, [ck]: n })); void saveSetting(ck, n); }}
+                <button type="button" onClick={() => { const n = !val; setConfig((p) => ({ ...p, [ck]: n })); void saveSetting(ck, n); sendFanConfig({ [ck.replace("fanAlert", "").toLowerCase()]: n } as { gift?: boolean; sub?: boolean; lvl?: boolean; avatar?: boolean }); }}
                   style={{ width: 42, height: 22, borderRadius: 11, background: val ? "var(--primary)" : "var(--border)", border: "none", cursor: "pointer", position: "relative", transition: "background 0.2s" }}>
                   <span style={{ position: "absolute", top: 2, left: val ? 22 : 2, width: 18, height: 18, borderRadius: "50%", background: "#fff", transition: "left 0.2s" }} />
                 </button>
@@ -1958,7 +1979,7 @@ export function EventOverlay({ category }: { category?: OverlayCategory } = {}):
                 <label style={{ fontSize: 11, color: "var(--text-dim)" }}>이 값(다이아 × 반복) 이상 선물에 알림. 0 = 모든 선물.</label>
                 <NumberInput min={0} step={100} value={threshold}
                   onChangeNum={(n) => setConfig((p) => ({ ...p, fanAlertThreshold: n }))}
-                  onBlurNum={(n) => void saveSetting("fanAlertThreshold", n)} style={baseInput} />
+                  onBlurNum={(n) => { void saveSetting("fanAlertThreshold", n); sendFanConfig({ threshold: n }); }} style={baseInput} />
               </div>
 
               {/* 트리거 선물 다중선택 */}

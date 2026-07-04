@@ -51,7 +51,7 @@ let mockEventCallback: ((event: TikkeEvent) => void) | null = null;
 let pushSession: ((session: Session | null) => void) | null = null;
 
 // 신규 WS 연결 시 재전송할 sync 상태 캐시
-const SYNC_TYPES = new Set(["menu_board_sync", "timer_sync", "interaction_carousel_sync", "roulette-config", "roulette-circular-config"]);
+const SYNC_TYPES = new Set(["menu_board_sync", "timer_sync", "interaction_carousel_sync", "roulette-config", "roulette-circular-config", "fan-config"]);
 const lastSyncCache = new Map<string, OverlayMessage>();
 
 // TOP GIFT 추적 — 세션 내 최고 다이아 선물
@@ -2417,7 +2417,8 @@ async function fetchTikTokTTSChunk(
 
   for (const base of TIKTOK_TTS_ENDPOINTS) {
     try {
-      const res = await fetch(base + path, { method: "POST", headers });
+      // 무응답 stall 방어 — 8초 내 응답 없으면 abort 후 다음 엔드포인트로. 없으면 TTS 큐 전체가 무기한 동결됨.
+      const res = await fetch(base + path, { method: "POST", headers, signal: AbortSignal.timeout(8000) });
       if (!res.ok) continue;
       const json = await res.json() as TikTokTTSResponse;
       if (json.status_code === 4) return { data: json };

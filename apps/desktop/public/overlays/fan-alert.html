@@ -61,13 +61,14 @@ const DURATION=parseInt(P.get('duration')||'0',10);
 const MAX=parseInt(P.get('max')||'0',10);
 const PREVIEW=P.get('preview')==='1';
 // 선물 트리거 = 다이아 임계값 OR 선택 선물. threshold 0이면 임계값 무시(모든 선물), 선택 선물은 임계값 미만이어도 통과
-const THRESHOLD=Math.max(0, parseInt(P.get('threshold')||'1000',10));
-const GIFT_IDS=(P.get('giftIds')||'').split(',').map(s=>parseInt(s,10)).filter(n=>!isNaN(n));
+// let: fan-config WS 메시지로 라이브 갱신 (URL 재복사 불필요, roulette-config 패턴)
+let THRESHOLD=Math.max(0, parseInt(P.get('threshold')||'1000',10));
+let GIFT_IDS=(P.get('giftIds')||'').split(',').map(s=>parseInt(s,10)).filter(n=>!isNaN(n));
 // 표시 토글
-const SHOW_GIFT_TRIG=P.get('gift')!=='0';
-const SHOW_SUB=P.get('sub')!=='0';
-const SHOW_LVL=P.get('lvl')!=='0';
-const SHOW_AVATAR=P.get('avatar')!=='0';
+let SHOW_GIFT_TRIG=P.get('gift')!=='0';
+let SHOW_SUB=P.get('sub')!=='0';
+let SHOW_LVL=P.get('lvl')!=='0';
+let SHOW_AVATAR=P.get('avatar')!=='0';
 
 const feed=document.getElementById('feed');
 const rows=[];
@@ -206,6 +207,16 @@ function handleEvent(ev){
   if(!ev||!ev.type)return;
   // 전용 지우기 — 쌓인 알림 피드 전부 제거 (이 오버레이만)
   if(ev.type==='fan_alert_clear'){rows.length=0;feed.innerHTML='';scheduleFit();return;}
+  // 설정 라이브 갱신 — 데스크탑에서 지정 선물/임계값/토글 변경 시 URL 재복사 없이 즉시 반영
+  if(ev.type==='fan-config'){
+    if(Array.isArray(ev.giftIds)) GIFT_IDS=ev.giftIds.map(Number).filter(n=>!isNaN(n));
+    if(typeof ev.threshold==='number') THRESHOLD=Math.max(0,ev.threshold);
+    if(typeof ev.gift==='boolean') SHOW_GIFT_TRIG=ev.gift;
+    if(typeof ev.sub==='boolean') SHOW_SUB=ev.sub;
+    if(typeof ev.lvl==='boolean') SHOW_LVL=ev.lvl;
+    if(typeof ev.avatar==='boolean') SHOW_AVATAR=ev.avatar;
+    return;
+  }
   if(ev.type==='gift'){
     if(!SHOW_GIFT_TRIG)return;
     const src=ev.payload??ev;
