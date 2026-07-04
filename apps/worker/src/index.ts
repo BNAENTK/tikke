@@ -291,11 +291,22 @@ export default {
       if (path === "/api/tts/typecast/voices") return handleTypecastVoices(request, env);
       if (path === "/api/giphy/search") return handleGiphySearch(request, env);
       if (path === "/api/giphy/_diag") {
-        // 임시 진단 — tikke 키로 Giphy trending 1건 호출해 실제 status만 반환 (키값 노출 안 함)
+        // 임시 진단 — 여러 타입/엔드포인트 조합 실제 status 반환 (키값 노출 X)
         if (!env.GIPHY_API_KEY) return new Response(JSON.stringify({ configured: false }), { headers: { "Content-Type": "application/json" } });
-        const r = await fetch(`https://api.giphy.com/v1/gifs/trending?api_key=${env.GIPHY_API_KEY}&limit=1`);
-        const body = await r.text().catch(() => "");
-        return new Response(JSON.stringify({ configured: true, status: r.status, ok: r.ok, keyLen: env.GIPHY_API_KEY.length, body: body.slice(0, 300) }), { headers: { "Content-Type": "application/json" } });
+        const k = env.GIPHY_API_KEY;
+        const combos: Record<string, string> = {
+          gifs_trending: `https://api.giphy.com/v1/gifs/trending?api_key=${k}&limit=1&rating=pg-13`,
+          gifs_search_ko: `https://api.giphy.com/v1/gifs/search?api_key=${k}&q=cat&limit=1&offset=0&rating=pg-13&lang=ko`,
+          stickers_trending: `https://api.giphy.com/v1/stickers/trending?api_key=${k}&limit=1&rating=pg-13`,
+          clips_trending: `https://api.giphy.com/v1/clips/trending?api_key=${k}&limit=1&rating=pg-13`,
+          clips_search: `https://api.giphy.com/v1/clips/search?api_key=${k}&q=cat&limit=1&rating=pg-13&lang=ko`,
+        };
+        const out: Record<string, unknown> = { keyLen: k.length };
+        for (const [name, u] of Object.entries(combos)) {
+          try { const r = await fetch(u); const b = r.ok ? "" : (await r.text().catch(() => "")).slice(0, 150); out[name] = { status: r.status, ok: r.ok, err: b }; }
+          catch (e) { out[name] = { fetchErr: e instanceof Error ? e.message : String(e) }; }
+        }
+        return new Response(JSON.stringify(out), { headers: { "Content-Type": "application/json" } });
       }
       if (path === "/announcement") return handleAnnouncement(request, env);
       if (path === "/sounds/index" || path === "/sounds/search" || path === "/sounds/play") {
