@@ -1174,7 +1174,8 @@ export function EventOverlay({ category }: { category?: OverlayCategory } = {}):
             {/* 텍스트 */}
             <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
               <label style={{ fontSize: 11, color: "var(--text-muted)" }}>자막 텍스트</label>
-              <input type="text" defaultValue={String(config.marqueeText ?? "테스트 자막입니다! 🎉")}
+              <input type="text" value={String(config.marqueeText ?? "테스트 자막입니다! 🎉")}
+                onChange={(e) => setConfig(prev => ({ ...prev, marqueeText: e.target.value }))}
                 onBlur={(e) => void saveSetting("marqueeText", e.target.value)}
                 style={baseInput} placeholder="테스트 자막입니다! 🎉" />
               {savedKey === "marqueeText" && <span style={{ fontSize: 11, color: "#34D399" }}>✓ 저장됨</span>}
@@ -1312,6 +1313,13 @@ export function EventOverlay({ category }: { category?: OverlayCategory } = {}):
           const removeItem = (id: string) => saveItems(rItems.filter(it => it.id !== id));
           const updateItem = (id: string, field: keyof RouletteItem, value: unknown) =>
             saveItems(rItems.map(it => it.id === id ? { ...it, [field]: value } : it));
+          // 텍스트 입력용: 타이핑 중엔 config만 즉시 갱신(controlled → 되돌아감 없음). prev 기반이라 race-safe. 저장/프리뷰는 onBlur에서.
+          const updateItemLocal = (id: string, field: keyof RouletteItem, value: unknown) =>
+            setConfig(prev => {
+              let arr: RouletteItem[] = DEFAULT_ROULETTE_ITEMS;
+              try { arr = JSON.parse(String(prev[itemsKey] ?? "null")) || DEFAULT_ROULETTE_ITEMS; } catch {}
+              return { ...prev, [itemsKey]: JSON.stringify(arr.map(it => it.id === id ? { ...it, [field]: value } : it)) };
+            });
 
 
           const rowGrid: React.CSSProperties = {
@@ -1336,7 +1344,8 @@ export function EventOverlay({ category }: { category?: OverlayCategory } = {}):
               {/* 룰렛 이름 */}
               <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
                 <label style={{ fontSize: 11, color: "var(--text-muted)" }}>룰렛 이름</label>
-                <input type="text" defaultValue={String(config[nameKey] ?? "")}
+                <input type="text" value={String(config[nameKey] ?? "")}
+                  onChange={(e) => setConfig(prev => ({ ...prev, [nameKey]: e.target.value }))}
                   onBlur={(e) => void saveSetting(nameKey, e.target.value)}
                   style={baseInput} placeholder="룰렛 이름" />
               </div>
@@ -1421,11 +1430,9 @@ export function EventOverlay({ category }: { category?: OverlayCategory } = {}):
                   return (
                     <div key={item.id} style={{ ...rowGrid, marginBottom: 4 }}>
                       <button onClick={() => removeItem(item.id)} style={btnDelete}>🗑</button>
-                      <input type="text" defaultValue={item.name}
-                        onBlur={(e) => {
-                          const finalItems = rItems.map(it => it.id === item.id ? { ...it, name: e.currentTarget.value } : it);
-                          saveItems(finalItems);
-                        }}
+                      <input type="text" value={item.name}
+                        onChange={(e) => updateItemLocal(item.id, "name", e.target.value)}
+                        onBlur={() => saveItems(rItems)}
                         style={{ ...baseInput, fontSize: 12 }} />
                       <input type="color" value={item.textColor}
                         onChange={(e) => updateItem(item.id, "textColor", e.target.value)}
@@ -1436,11 +1443,9 @@ export function EventOverlay({ category }: { category?: OverlayCategory } = {}):
                           style={{ ...baseInput, width: 52, fontSize: 12 }} />
                         <span style={{ fontSize: 10, color: "var(--text-dim)", whiteSpace: "nowrap" }}>({pct}%)</span>
                       </div>
-                      <input type="text" defaultValue={item.trigger ?? ""}
-                        onBlur={(e) => {
-                          const finalItems = rItems.map(it => it.id === item.id ? { ...it, trigger: e.currentTarget.value } : it);
-                          saveItems(finalItems);
-                        }}
+                      <input type="text" value={item.trigger ?? ""}
+                        onChange={(e) => updateItemLocal(item.id, "trigger", e.target.value)}
+                        onBlur={() => saveItems(rItems)}
                         style={{ ...baseInput, fontSize: 12 }}
                         placeholder="트리거" />
                     </div>
@@ -1659,7 +1664,8 @@ export function EventOverlay({ category }: { category?: OverlayCategory } = {}):
               <div style={{ display: "grid", gridTemplateColumns: "2fr 1fr 1fr", gap: 8 }}>
                 <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
                   <label style={{ fontSize: 10, color: "var(--text-dim)" }}>제목</label>
-                  <input type="text" defaultValue={title}
+                  <input type="text" value={title}
+                    onChange={(e) => setConfig(prev => ({ ...prev, goalBarTitle: e.target.value }))}
                     onBlur={(e) => {
                       void saveSetting("goalBarTitle", e.target.value);
                       const tikke = (window as unknown as TikkeWindow).tikke;
