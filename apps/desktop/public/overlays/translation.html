@@ -145,6 +145,7 @@ const _sc=parseFloat(new URLSearchParams(location.search).get('scale')||'1');if(
     }
 
     function removeCard(card) {
+      card.style.transition = 'opacity 1.2s ease';  // 승격 카드의 빠른 interim transition 잔재 덮기 (fade-out은 느리게)
       card.classList.add('fading');
       setTimeout(() => { if (card.parentNode) card.parentNode.removeChild(card); }, FADE_MS);
     }
@@ -162,7 +163,7 @@ const _sc=parseFloat(new URLSearchParams(location.search).get('scale')||'1');if(
       const reused = !!(reuseEl && reuseEl.parentNode === stack);
       const card = reused ? reuseEl : document.createElement('div');
       if (!reused) card.className = 'card';
-      card.style.opacity = '1';            // interim 0.6 → 확정 1 (CSS transition으로 부드럽게)
+      card.style.opacity = '1';            // interim 0.55 → 확정 1 (승격 시 .22s로 sharpen)
       card.style.background = `rgba(0,0,0,${alpha})`;
       card.style.textAlign = ta;
       card.innerHTML = '';                 // 재사용 시 interim 내용 비우고 확정 내용으로
@@ -427,7 +428,9 @@ const _sc=parseFloat(new URLSearchParams(location.search).get('scale')||'1');if(
       if (!interimCard) {
         interimCard = document.createElement('div');
         interimCard.className = 'card';
-        interimCard.style.opacity = '1';   // 확정 자막과 동일 (진행/확정 시각 차이 없앰)
+        // voxo식: 진행 중(interim)은 흐리게, 확정(final 승격) 시 선명해짐. 빠른 transition으로 sharpen.
+        interimCard.style.transition = 'opacity .22s ease';
+        interimCard.style.opacity = '0.55';
         stack.appendChild(interimCard);
         while (stack.children.length > MAX_CARDS) removeCard(stack.firstChild);
       }
