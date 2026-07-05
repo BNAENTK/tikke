@@ -24,6 +24,7 @@ export const DEFAULT_APP_SETTINGS: Readonly<Record<string, string>> = Object.fre
   "translationStrokeWidth": "0",
   "overlayTranslationDurationMs": "10000",
   "translationBgOpacity": "0",
+  "translationInterimOpacity": "55",
   "translationLangZhTW": "false",
   "translationLangFr": "false",
   "translationLangAr": "false",

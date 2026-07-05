@@ -56,6 +56,7 @@ export interface TranslationConfig {
   shadowBlur: number;
   shadowColor: string;
   bgOpacity: number;
+  interimOpacity: number;
   displayTimeoutMs: number;
   textAlign: "left" | "center" | "right";
   libreUrl: string;
@@ -110,6 +111,7 @@ export const DEFAULT_CONFIG: TranslationConfig = {
   shadowBlur: 6,
   shadowColor: "#000000",
   bgOpacity: 50,
+  interimOpacity: 55,
   displayTimeoutMs: 10000,
   textAlign: "left",
   libreUrl: "https://libretranslate.com",

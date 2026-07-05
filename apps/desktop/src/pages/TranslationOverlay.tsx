@@ -81,6 +81,7 @@ function sendStyleConfig(config: ReturnType<typeof useTranslationStore.getState>
     shadowBlur: config.shadowBlur,
     shadowColor: config.shadowColor,
     bgOpacity: config.bgOpacity,
+    interimOpacity: config.interimOpacity,
     displayTimeoutMs: config.displayTimeoutMs,
     textAlign: config.textAlign,
   };
@@ -399,6 +400,7 @@ export function TranslationOverlay(): React.ReactElement {
                 { key: "strokeWidth" as const, label: "외곽선",  min: 0, max: 6,   suffix: "px" },
                 { key: "shadowBlur"  as const, label: "그림자",  min: 0, max: 24,  suffix: "px" },
                 { key: "bgOpacity"   as const, label: "배경 투명도", min: 0, max: 100, suffix: "%" },
+                { key: "interimOpacity" as const, label: "진행중 강도", min: 0, max: 100, suffix: "%" },
               ].map(({ key, label: lbl, min, max, suffix }) => (
                 <div key={key} style={{ display: "flex", alignItems: "center", gap: 8 }}>
                   <span style={{ fontSize: 11, color: "var(--text-muted)", width: 50 }}>{lbl}</span>

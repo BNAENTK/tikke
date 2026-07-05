@@ -112,6 +112,7 @@ function buildTranslationStyle(s: AppSettings) {
     shadowBlur:       Number(s.translationShadowBlur       ?? 6),
     shadowColor:      String(s.translationShadowColor      ?? "#000000"),
     bgOpacity:        Number(s.translationBgOpacity        ?? 50),
+    interimOpacity:   Number(s.translationInterimOpacity   ?? 55),
     displayTimeoutMs: Number(s.translationDisplayTimeoutMs ?? 10000),
     textAlign:        String(s.translationTextAlign         ?? "center"),
   };

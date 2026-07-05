@@ -118,7 +118,7 @@ const _sc=parseFloat(new URLSearchParams(location.search).get('scale')||'1');if(
       fontSizes: { ko:28, en:24, ja:22, 'zh-CN':22, 'zh-TW':22, fr:24, ar:24, th:22, de:24, es:24, pt:24, ru:24, vi:22, id:22 },
       colors: { ko:'#FFFFFF', en:'#A7F3D0', ja:'#BAE6FD', 'zh-CN':'#FDE68A', 'zh-TW':'#FCD34D', fr:'#C4B5FD', ar:'#FCA5A5', th:'#86EFAC', de:'#FDE68A', es:'#FCA5A5', pt:'#86EFAC', ru:'#C4B5FD', vi:'#BAE6FD', id:'#A7F3D0' },
       strokeWidth:2, shadowBlur:6, shadowColor:'#000',
-      bgOpacity:50, displayTimeoutMs:defaultDuration, textAlign:'left',
+      bgOpacity:50, interimOpacity:55, displayTimeoutMs:defaultDuration, textAlign:'left',
     };
     let currentStyle = JSON.parse(JSON.stringify(DEFAULT_STYLE));
 
@@ -237,10 +237,13 @@ const _sc=parseFloat(new URLSearchParams(location.search).get('scale')||'1');if(
         if (s.shadowBlur !== undefined) currentStyle.shadowBlur = s.shadowBlur;
         if (s.shadowColor !== undefined) currentStyle.shadowColor = s.shadowColor;
         if (s.bgOpacity !== undefined) currentStyle.bgOpacity = s.bgOpacity;
+        if (s.interimOpacity !== undefined) currentStyle.interimOpacity = s.interimOpacity;
         if (s.displayTimeoutMs !== undefined) currentStyle.displayTimeoutMs = s.displayTimeoutMs;
         if (s.textAlign !== undefined) currentStyle.textAlign = s.textAlign;
         const alpha = (currentStyle.bgOpacity ?? 50) / 100;
         stack.querySelectorAll('.card').forEach(c => { c.style.background = `rgba(0,0,0,${alpha})`; });
+        // 진행중(interim) 카드는 진행중 강도로 실시간 반영
+        if (interimCard) interimCard.style.opacity = String((currentStyle.interimOpacity ?? 55) / 100);
         applyAlign();
       } else if (ev.type === 'clear') {
         releaseInterim();   // 추적 리셋 (stale throttle이 카드 되살리는 것 방지)
@@ -429,8 +432,9 @@ const _sc=parseFloat(new URLSearchParams(location.search).get('scale')||'1');if(
         interimCard = document.createElement('div');
         interimCard.className = 'card';
         // voxo식: 진행 중(interim)은 흐리게, 확정(final 승격) 시 선명해짐. 빠른 transition으로 sharpen.
+        // 진행중 강도는 설정(interimOpacity %)으로 조절.
         interimCard.style.transition = 'opacity .22s ease';
-        interimCard.style.opacity = '0.55';
+        interimCard.style.opacity = String((currentStyle.interimOpacity ?? 55) / 100);
         stack.appendChild(interimCard);
         while (stack.children.length > MAX_CARDS) removeCard(stack.firstChild);
       }

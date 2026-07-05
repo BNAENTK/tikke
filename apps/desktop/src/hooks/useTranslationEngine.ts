@@ -87,6 +87,7 @@ export function useTranslationEngine(): {
         shadowBlur: Number(all.translationShadowBlur ?? 6),
         shadowColor: String(all.translationShadowColor ?? "#000000"),
         bgOpacity: Number(all.translationBgOpacity ?? 50),
+        interimOpacity: Number(all.translationInterimOpacity ?? 55),
         displayTimeoutMs: Number(all.translationDisplayTimeoutMs ?? 10000),
         textAlign: (all.translationTextAlign as "left" | "center" | "right") ?? "center",
         libreUrl: String(all.translationLibreUrl ?? "https://libretranslate.com"),
