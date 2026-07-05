@@ -283,7 +283,51 @@ const _sc=parseFloat(new URLSearchParams(location.search).get('scale')||'1');if(
 
     // ── STT + 번역 ────────────────────────────────────────────────────────
 
+    // ── 한국어 반응어 하이브리드 (voxo 방식) ─────────────────────────────
+    // "와 오늘 좋아" → gtx가 "와"를 "and"로 오역하는 것 방지. 반응어=사전, 나머지=gtx.
+    const KOREAN_REACTIONS = {
+      '와': { en: 'Wow', ja: 'わあ', 'zh-CN': '哇', 'zh-TW': '哇', es: 'Wow', fr: 'Wow', de: 'Wow', pt: 'Uau', ru: 'Вау', vi: 'Wow', id: 'Wow', th: 'ว้าว', tr: 'Vay', hu: 'Hűha', ar: 'واو', it: 'Wow', pl: 'Wow', he: 'וואו', el: 'Πω πω', fa: 'واو' },
+      '와우': { en: 'Wow', ja: 'うわー', 'zh-CN': '哇噢', 'zh-TW': '哇噢', es: 'Vaya', fr: 'Ouah', de: 'Wow', pt: 'Uau', ru: 'Вау', vi: 'Wow', id: 'Wow', th: 'ว้าว', tr: 'Vay canına', hu: 'Hűha', ar: 'واو', it: 'Wow', pl: 'Łał', he: 'וואו', el: 'Πω πω', fa: 'واو' },
+      '우와': { en: 'Wow', ja: 'うわー', 'zh-CN': '哇噢', 'zh-TW': '哇噢', es: 'Vaya', fr: 'Ouah', de: 'Wow', pt: 'Uau', ru: 'Вау', vi: 'Wow', id: 'Wow', th: 'ว้าว', tr: 'Vay canına', hu: 'Hűha', ar: 'واو', it: 'Wow', pl: 'Łał', he: 'וואו', el: 'Πω πω', fa: 'واو' },
+      '헐': { en: 'OMG', ja: 'うそ', 'zh-CN': '我的天', 'zh-TW': '我的天', es: 'Dios mío', fr: 'Mon dieu', de: 'Oh Gott', pt: 'Meu Deus', ru: 'Боже мой', vi: 'Trời ơi', id: 'Astaga', th: 'พระเจ้า', tr: 'Aman tanrım', hu: 'Istenem', ar: 'يا إلهي', it: 'Mamma mia', pl: 'O boże', he: 'אלוהים', el: 'Θεέ μου', fa: 'خدای من' },
+      '대박': { en: 'Amazing', ja: 'すごい', 'zh-CN': '太厉害了', 'zh-TW': '太厲害了', es: 'Increíble', fr: 'Incroyable', de: 'Unglaublich', pt: 'Incrível', ru: 'Потрясающе', vi: 'Tuyệt vời', id: 'Luar biasa', th: 'สุดยอด', tr: 'Harika', hu: 'Elképesztő', ar: 'مذهل', it: 'Incredibile', pl: 'Niesamowite', he: 'מדהים', el: 'Καταπληκτικό', fa: 'شگفت‌انگیز' },
+      '어머': { en: 'Oh my', ja: 'あら', 'zh-CN': '天哪', 'zh-TW': '天哪', es: 'Madre mía', fr: 'Oh là là', de: 'Oh je', pt: 'Nossa', ru: 'Боже', vi: 'Ôi trời', id: 'Astaga', th: 'โอ้ย', tr: 'Aman', hu: 'Jajj', ar: 'يا إلهي', it: 'Oh mio dio', pl: 'O matko', he: 'אוי', el: 'Θεέ μου', fa: 'وای' },
+      '어머나': { en: 'Oh my', ja: 'あらまあ', 'zh-CN': '哎呀', 'zh-TW': '哎呀', es: 'Madre mía', fr: 'Oh là là', de: 'Ach du meine Güte', pt: 'Nossa', ru: 'Боже мой', vi: 'Ôi trời', id: 'Astaga', th: 'โอ้ย', tr: 'Aman', hu: 'Jajj', ar: 'يا إلهي', it: 'Oh mamma mia', pl: 'O matko', he: 'אוי ואבוי', el: 'Θεέ μου', fa: 'وای' },
+      '아': { en: 'Ah', ja: 'ああ', 'zh-CN': '啊', 'zh-TW': '啊', es: 'Ah', fr: 'Ah', de: 'Ah', pt: 'Ah', ru: 'А', vi: 'À', id: 'Ah', th: 'อา', tr: 'Ah', hu: 'Á', ar: 'آه', it: 'Ah', pl: 'Ach', he: 'אה', el: 'Α', fa: 'آه' },
+      '아하': { en: 'Aha', ja: 'なるほど', 'zh-CN': '原来如此', 'zh-TW': '原來如此', es: 'Ajá', fr: 'Aha', de: 'Aha', pt: 'Aha', ru: 'Ага', vi: 'À há', id: 'Aha', th: 'อ๋อ', tr: 'Aha', hu: 'Aha', ar: 'آها', it: 'Aha', pl: 'Aha', he: 'אהה', el: 'Α χα', fa: 'آها' },
+      '오': { en: 'Oh', ja: 'おお', 'zh-CN': '哦', 'zh-TW': '哦', es: 'Oh', fr: 'Oh', de: 'Oh', pt: 'Oh', ru: 'О', vi: 'Ôi', id: 'Oh', th: 'โอ', tr: 'Oh', hu: 'Ó', ar: 'أوه', it: 'Oh', pl: 'O', he: 'או', el: 'Ω', fa: 'اوه' },
+      '오마이갓': { en: 'Oh my god', ja: 'なんてこった', 'zh-CN': '我的天哪', 'zh-TW': '我的天哪', es: 'Dios mío', fr: 'Mon dieu', de: 'Mein Gott', pt: 'Meu Deus', ru: 'О боже', vi: 'Trời ơi', id: 'Ya Tuhan', th: 'โอ้พระเจ้า', tr: 'Aman tanrım', hu: 'Te jó ég', ar: 'يا إلهي', it: 'Oh mio dio', pl: 'O mój Boże', he: 'אלוהים אדירים', el: 'Θεέ μου', fa: 'وای خدای من' },
+      '미쳤다': { en: 'Insane', ja: 'やばい', 'zh-CN': '疯了', 'zh-TW': '瘋了', es: 'Increíble', fr: 'Fou', de: 'Wahnsinn', pt: 'Insano', ru: 'Безумие', vi: 'Điên rồ', id: 'Gila', th: 'บ้าไปแล้ว', tr: 'Çılgın', hu: 'Őrület', ar: 'جنون', it: 'Pazzesco', pl: 'Szaleństwo', he: 'מטורף', el: 'Τρελό', fa: 'دیوانه‌کننده' },
+      '짱': { en: 'Awesome', ja: '最高', 'zh-CN': '最棒', 'zh-TW': '最棒', es: 'Lo mejor', fr: 'Génial', de: 'Super', pt: 'Demais', ru: 'Супер', vi: 'Tuyệt nhất', id: 'Keren', th: 'เจ๋งที่สุด', tr: 'Harika', hu: 'Szuper', ar: 'الأفضل', it: 'Fantastico', pl: 'Super', he: 'הכי טוב', el: 'Φοβερό', fa: 'عالی' },
+      '인정': { en: 'Agreed', ja: '認める', 'zh-CN': '同意', 'zh-TW': '同意', es: 'De acuerdo', fr: "D'accord", de: 'Einverstanden', pt: 'Concordo', ru: 'Согласен', vi: 'Đồng ý', id: 'Setuju', th: 'เห็นด้วย', tr: 'Kabul', hu: 'Egyetértek', ar: 'موافق', it: "D'accordo", pl: 'Zgadzam się', he: 'מסכים', el: 'Συμφωνώ', fa: 'موافقم' },
+      '진짜': { en: 'Really', ja: '本当', 'zh-CN': '真的', 'zh-TW': '真的', es: 'En serio', fr: 'Vraiment', de: 'Wirklich', pt: 'Sério', ru: 'Правда', vi: 'Thật à', id: 'Sungguh', th: 'จริงๆ', tr: 'Gerçekten', hu: 'Tényleg', ar: 'حقا', it: 'Davvero', pl: 'Naprawdę', he: 'באמת', el: 'Πραγματικά', fa: 'واقعا' }
+    };
+    const _SAFE_NO_SPACE = ['오마이갓','와우','우와','미쳤다','어머나','대박','헐','짱'];
+    const _COMPOUND_DENYLIST = ['헐레','헐리','헐어','헐다','헐벗','대박나','짱구','짱돌'];
+    const _reactionPatternWithSpace = new RegExp('^(' + Object.keys(KOREAN_REACTIONS).sort((a,b)=>b.length-a.length).join('|') + ')\\s+(.+)$');
+    const _reactionPatternNoSpace = new RegExp('^(' + _SAFE_NO_SPACE.slice().sort((a,b)=>b.length-a.length).join('|') + ')([\\s\\S]+)$');
+    function _reactionConnector(tl){ return (tl==='ja'||tl==='zh-CN'||tl==='zh-TW') ? '、' : ', '; }
+    function _reactionSplit(text){
+      const w = text.match(_reactionPatternWithSpace);
+      if (w) return w;
+      const n = text.match(_reactionPatternNoSpace);
+      if (n){ const f2=n[1]+n[2].slice(0,1), f3=n[1]+n[2].slice(0,2);
+        if (!_COMPOUND_DENYLIST.some(x=>f2.startsWith(x)||f3.startsWith(x))) return n; }
+      return null;
+    }
+
     async function gtrans(text, tl) {
+      // 반응어 하이브리드: 매칭되면 사전 반응어 + 나머지(gtx). 실패 시 기존 flow.
+      const sp = _reactionSplit(text);
+      if (sp && KOREAN_REACTIONS[sp[1]] && KOREAN_REACTIONS[sp[1]][tl]) {
+        const rest = (sp[2] || '').trim();
+        const restTr = rest ? await _gtxRaw(rest, tl) : '';
+        return restTr ? (KOREAN_REACTIONS[sp[1]][tl] + _reactionConnector(tl) + restTr) : KOREAN_REACTIONS[sp[1]][tl];
+      }
+      return _gtxRaw(text, tl);
+    }
+
+    async function _gtxRaw(text, tl) {
       // Google Translate 비공식 API (5초 타임아웃)
       try {
         const ctrl = new AbortController();
