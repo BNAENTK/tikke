@@ -3,7 +3,7 @@
 // @ts-ignore — nodejs_compat 활성화 시 사용 가능
 import { createHash } from "node:crypto";
 import type { Env } from "./auth";
-import { fetchLeagueSeeds, resolveRoomId } from "./league-discovery";
+import { fetchLeagueSeeds, resolveRoomId, upsertAnchorState, harvestRanksAsSeeds, resolveDisplayId } from "./league-discovery";
 
 const STUDIO_DEVICE_ID = "7554000689589044756";
 const STUDIO_INSTALL_ID = "7554001404097169173";
@@ -297,13 +297,24 @@ export async function runCutoffCron(env: Env): Promise<void> {
       liveByClass.set(ct, (liveByClass.get(ct) ?? 0) + 1);
       const rec = parseCutoffFromRankView(rankView);
       if (rec) { await upsertCutoff(rec, supabaseUrl, supabaseKey); ok++; }
+      // 틱두처럼 앵커 상태(배지)도 서버사이드 상시 갱신 + 시드 자가치유 (같은 rankView, 추가 호출 없음)
+      const did = resolveDisplayId(rankView, r.anchor_id);
+      if (did) await upsertAnchorState(supabaseUrl, supabaseKey, did, rankView);
+      await harvestRanksAsSeeds(supabaseUrl, supabaseKey, rankView, ct);
     }
     if (survivors.length) pool[ctStr] = survivors; else delete pool[ctStr];
   }
   // active room(데스크탑 연결) 단발 처리
   if (activeRoomId && activeAnchorId) {
     const rv = await fetchClassRankRaw(sessionId, activeRoomId, activeAnchorId);
-    if (rv) { const rec = parseCutoffFromRankView(rv); if (rec) { await upsertCutoff(rec, supabaseUrl, supabaseKey); ok++; liveByClass.set(rec.class_type, (liveByClass.get(rec.class_type) ?? 0) + 1); } }
+    if (rv) {
+      const rec = parseCutoffFromRankView(rv);
+      if (rec) { await upsertCutoff(rec, supabaseUrl, supabaseKey); ok++; liveByClass.set(rec.class_type, (liveByClass.get(rec.class_type) ?? 0) + 1); }
+      const did = resolveDisplayId(rv, activeAnchorId);
+      if (did) await upsertAnchorState(supabaseUrl, supabaseKey, did, rv);
+      const ctInfo = ((rv?.rank_extra_info as Record<string, unknown>)?.class_extra as { class_type?: number } | undefined)?.class_type;
+      if (typeof ctInfo === "number") await harvestRanksAsSeeds(supabaseUrl, supabaseKey, rv, ctInfo);
+    }
   }
 
   // ── 2) 자체 발견 — 라이브 앵커 부족한 리그를 시드로 채움(데스크탑 무관 24/7) ──
@@ -328,6 +339,9 @@ export async function runCutoffCron(env: Env): Promise<void> {
       if (!rankView) continue;
       const rec = parseCutoffFromRankView(rankView);
       if (rec) { await upsertCutoff(rec, supabaseUrl, supabaseKey); ok++; }
+      // 발견 앵커: unique_id 이미 있음 → 앵커 상태 merge + 시드 수확 (틱두식 서버사이드 상시)
+      await upsertAnchorState(supabaseUrl, supabaseKey, s.unique_id, rankView);
+      await harvestRanksAsSeeds(supabaseUrl, supabaseKey, rankView, ct);
       // 풀에 등록(다음 run 폴링 대상)
       const arr = pool[ctStr] ?? [];
       if (!arr.find((r) => r.anchor_id === anchorId)) { arr.unshift({ room_id: resolved.roomId, anchor_id: anchorId }); if (arr.length > 8) arr.pop(); pool[ctStr] = arr; }
