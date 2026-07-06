@@ -23,10 +23,9 @@ export { OverlayRoom } from "./durable/OverlayRoom";
 
 export default {
   async scheduled(event: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
-    if (event.cron === "*/30 * * * *") {
+    if (event.cron === "*/5 * * * *") {
       ctx.waitUntil(runCutoffCron(env));
-      // 외부 미러(league-mirror-sync) 비활성: tikdo가 compare API를 로그인 전용으로 막아(401) 무인증
-      // fetch 불가. 자체 수집(source=tikke)이 컷오프를 커버. 복구하려면 tikdo 로그인 자동화 필요.
+      // 5분마다 컷오프 수집(풀 폴링 + 라이브 앵커 부족 리그 자체 발견). 외부 미러는 tikdo 로그인 게이트로 폐기.
     } else {
       ctx.waitUntil(runRankCron(env));
     }

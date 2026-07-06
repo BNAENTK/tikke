@@ -262,7 +262,7 @@ export async function registerRoom(env: Env, classType: number, roomId: string, 
 // 리그당 유지 목표 라이브 앵커 수 (다른 순위 = 다른 퍼센타일). 자체 발견/폴링 공용.
 const TARGET_ANCHORS_PER_CLASS = 4;
 const SEEDS_PER_CLASS = 12;          // 시드 후보(분산 샘플)
-const DISCOVERY_BUDGET = 90;         // run당 resolveRoomId 호출 상한 (TikTok 부하/429 방지)
+const DISCOVERY_BUDGET = 45;         // run당 resolveRoomId 호출 상한 (5분 주기 — 오프피크 과호출/IP플래그 방지, 발견은 run 분산)
 const CALL_SPACING_MS = 350;         // 발견 호출 간격
 const sleepMs = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
