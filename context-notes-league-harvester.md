@@ -48,3 +48,12 @@
 
 ## 검증 기준 (헤드리스 테스트 불가 — 라이브 TikTok)
 "내가 안 보는 리그에 fresh 값" = 원 불만 직결 성공 기준. typecheck로는 불충분.
+
+## 진행 메모 (2026-07-06) — 퍼센타일 커버리지 개선
+- **틱두 수집 재검토 결론**: 틱두 컷오프는 로그인 게이트(웹 compare API 401 + 자체 Supabase RLS 인증전용, anon key 미노출). 무인증 수집 불가 → tikdo 미러 폐기, 자체수집 강화로 방향. 원천은 어차피 동일 TikTok rank_type=16.
+- **근본 병목 발견**: 앵커 1명 = 퍼센타일 1개(owner_rank.gap의 targetPercentile, 앵커 위치가 결정). 기존 harvester는 리그당 **점수 top-6**만 시드+**첫 라이브 1명서 중단** → 전부 최상위 → **1%만 수집, 20/60/70/80 영영 못 잡음.**
+- **수정(harvester 단일 파일)**: ①`stratifiedSample` — class별 점수 분포 전체서 균등 추출(상위~하위) → 다양한 순위. ②`SEEDS_PER_LEAGUE` 6→12. ③리그당 라이브 앵커 1→`LIVE_ANCHORS_PER_LEAGUE`=4 유지(`live[ct]`=배열). ④`discoverLeague` 최대 4명 수집, `runPoll` 전부 폴링·생존만 유지.
+- **워커 자동 혜택**: `reportRoomToWorker`가 다양한 방 등록 → 워커 30분 cron(항상 켜짐, 풀 8/class)도 다양한 퍼센타일 수집. 워커 코드 무변경.
+- 부하: 18리그×4=72콜/4분, 700ms 간격 = ~50초/사이클. typecheck 통과, stratifiedSample 단위검증(100명→0,9,…,99 균등).
+- **K 검증 대기(라이브 필요)**: 한 리그에서 여러 퍼센타일 행(1/10/20/60 등)이 수 분 내 생기는지 Supabase에서 확인.
+파라미터 갱신: 시드 6→12, 리그당 라이브앵커 1→4.

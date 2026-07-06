@@ -12,12 +12,15 @@ const SB_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJ
 const DISCOVERY_TTL_MS = 25 * 60 * 1000; // 리그별 라이브 앵커 재확인 주기
 const POLL_INTERVAL_MS = 4 * 60 * 1000;  // known-live 방 컷오프 폴링 주기
 const CALL_SPACING_MS = 700;             // TikTok 호출 간격 (room-observer 위생 — 봇/429 방지)
-const SEEDS_PER_LEAGUE = 6;              // 리그당 시도할 시드 상한 (전수 탐색 금지)
+const SEEDS_PER_LEAGUE = 12;             // 리그당 시도할 시드 후보 상한 (점수 분포 전체서 분산 샘플)
+const LIVE_ANCHORS_PER_LEAGUE = 4;       // 리그당 유지할 라이브 앵커 수 — 다른 순위 앵커 = 다른 퍼센타일 커버
 
 interface Seed { unique_id: string; user_id: string; class_type: number; score: number }
 interface LiveRoom { roomId: string; anchorId: string; uniqueId: string }
 
-const live = new Map<number, { room: LiveRoom; checkedAt: number }>();
+// 앵커 1명 = 퍼센타일 1개(owner_rank.gap의 targetPercentile). 리그당 여러 앵커를 다른 순위 위치에서
+// 잡아야 1/10/20/60(/70/80) 퍼센타일을 두루 커버 → live[ct]는 앵커 배열.
+const live = new Map<number, Array<{ room: LiveRoom; checkedAt: number }>>();
 let sessionId = "";
 let running = false;
 let discoveryTimer: ReturnType<typeof setInterval> | null = null;
@@ -25,42 +28,61 @@ let pollTimer: ReturnType<typeof setInterval> | null = null;
 
 const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 
-// user_league_data에서 리그별 상위 시드(점수순)를 가져옴. 작은 테이블이라 한 번에 읽고 클라이언트 그룹.
+// 정렬된 리스트에서 균등 위치로 n개 뽑음(상위~하위 분산). 중복 위치는 user_id로 제거.
+// 점수 top만 뽑으면 앵커가 전부 최상위 → 1% 퍼센타일만 수집됨. 분산해야 하위 퍼센타일도 커버.
+function stratifiedSample(sorted: Seed[], n: number): Seed[] {
+  if (sorted.length <= n) return sorted;
+  const picked = new Map<string, Seed>();
+  for (let i = 0; i < n; i++) {
+    const idx = Math.round((i / (n - 1)) * (sorted.length - 1));
+    const s = sorted[idx];
+    if (s && !picked.has(s.user_id)) picked.set(s.user_id, s);
+  }
+  return [...picked.values()];
+}
+
+// user_league_data에서 리그별 시드를 가져옴. class별 점수 분포 전체에서 분산 샘플(top 편중 방지).
 async function fetchSeeds(): Promise<Map<number, Seed[]>> {
   const byClass = new Map<number, Seed[]>();
   try {
     const res = await net.fetch(
-      `${SB_URL}/rest/v1/user_league_data?select=unique_id,user_id,class_type,score&class_type=not.is.null&order=score.desc&limit=2000`,
+      `${SB_URL}/rest/v1/user_league_data?select=unique_id,user_id,class_type,score&class_type=not.is.null&order=score.desc&limit=4000`,
       { headers: { apikey: SB_KEY, Authorization: `Bearer ${SB_KEY}` } },
     );
     if (!res.ok) return byClass;
     const rows = (await res.json()) as Seed[];
+    // class별 전체 수집(점수 desc 정렬 유지)
+    const full = new Map<number, Seed[]>();
     for (const r of rows) {
       if (typeof r.class_type !== "number" || !r.unique_id || !r.user_id) continue;
-      const arr = byClass.get(r.class_type) ?? [];
-      if (arr.length < SEEDS_PER_LEAGUE) { arr.push(r); byClass.set(r.class_type, arr); }
+      const arr = full.get(r.class_type) ?? [];
+      arr.push(r); full.set(r.class_type, arr);
     }
+    // class별 분산 샘플링 → 다양한 순위(=퍼센타일) 후보
+    for (const [ct, list] of full) byClass.set(ct, stratifiedSample(list, SEEDS_PER_LEAGUE));
   } catch (e) {
     console.warn("[harvester] seed fetch 실패:", String(e).slice(0, 120));
   }
   return byClass;
 }
 
-// 한 리그의 시드를 순회하며 첫 라이브 앵커를 찾아 등록(찾으면 중단).
+// 한 리그의 시드를 순회하며 라이브 앵커를 최대 LIVE_ANCHORS_PER_LEAGUE개 찾아 등록(다른 순위 = 다른 퍼센타일).
 async function discoverLeague(ct: number, seeds: Seed[]): Promise<void> {
+  const found: Array<{ room: LiveRoom; checkedAt: number }> = [];
   for (const s of seeds) {
-    if (!running) return;
+    if (!running) break;
+    if (found.length >= LIVE_ANCHORS_PER_LEAGUE) break;
     const snap = await fetchRoomSnapshot(s.unique_id);
     await sleep(CALL_SPACING_MS);
     if (snap?.isLive && snap.roomId) {
-      live.set(ct, { room: { roomId: snap.roomId, anchorId: s.user_id, uniqueId: s.unique_id }, checkedAt: Date.now() });
-      console.log(`[harvester] ct=${ct} live anchor=@${s.unique_id} room=${snap.roomId}`);
-      return;
+      found.push({ room: { roomId: snap.roomId, anchorId: s.user_id, uniqueId: s.unique_id }, checkedAt: Date.now() });
+      console.log(`[harvester] ct=${ct} live anchor=@${s.unique_id} room=${snap.roomId} (${found.length}/${LIVE_ANCHORS_PER_LEAGUE})`);
     }
   }
+  if (found.length) live.set(ct, found); else live.delete(ct);
 }
 
-// 발견 루프 — known-live 방 없거나 TTL 만료된 리그만 재탐색.
+// 발견 루프 — 라이브 앵커가 목표 수 미만이거나 TTL 만료된 리그만 재탐색.
 async function runDiscovery(): Promise<void> {
   if (!running) return;
   const seeds = await fetchSeeds();
@@ -68,19 +90,25 @@ async function runDiscovery(): Promise<void> {
   for (const [ct, list] of seeds) {
     if (!running) return;
     const cur = live.get(ct);
-    if (cur && now - cur.checkedAt < DISCOVERY_TTL_MS) continue;
+    const freshest = cur && cur.length ? Math.max(...cur.map((a) => a.checkedAt)) : 0;
+    if (cur && cur.length >= LIVE_ANCHORS_PER_LEAGUE && now - freshest < DISCOVERY_TTL_MS) continue;
     await discoverLeague(ct, list);
   }
 }
 
-// 폴링 루프 — known-live 방마다 컷오프 수집. 실패(방 죽음) → 제거해 다음 발견에서 재탐색.
+// 폴링 루프 — 리그별 known-live 앵커 전부 컷오프 수집. 죽은 앵커만 제거(생존 앵커 유지).
 async function runPoll(): Promise<void> {
   if (!running || !sessionId) return;
-  for (const [ct, entry] of [...live.entries()]) {
-    if (!running) return;
-    const ok = await collectLeagueCutoff(sessionId, entry.room.roomId, entry.room.anchorId, entry.room.uniqueId);
-    if (!ok) { live.delete(ct); console.log(`[harvester] ct=${ct} 방 종료 추정 → 재발견 대상`); }
-    await sleep(CALL_SPACING_MS);
+  for (const [ct, anchors] of [...live.entries()]) {
+    const survivors: Array<{ room: LiveRoom; checkedAt: number }> = [];
+    for (const entry of anchors) {
+      if (!running) return;
+      const ok = await collectLeagueCutoff(sessionId, entry.room.roomId, entry.room.anchorId, entry.room.uniqueId);
+      if (ok) survivors.push(entry);
+      await sleep(CALL_SPACING_MS);
+    }
+    if (survivors.length) live.set(ct, survivors);
+    else { live.delete(ct); console.log(`[harvester] ct=${ct} 모든 앵커 종료 추정 → 재발견 대상`); }
   }
 }
 
