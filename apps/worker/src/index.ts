@@ -206,6 +206,15 @@ export default {
         return new Response("ok");
       }
       if (path === "/download") return handleDownload();
+      if (path === "/league/_harvest-run") {
+        // [관리자] 강화된 컷오프 cron(자체 발견 포함)을 1회 트리거 — 검증용. 비블로킹(발견 최대 ~90s).
+        const secret = request.headers.get("Authorization");
+        if (!env.ADMIN_SECRET || secret !== `Bearer ${env.ADMIN_SECRET}`) return new Response("403", { status: 403 });
+        const before = (await env.TIKKE_SETTINGS.get("cutoff:rooms", "json")) ?? {};
+        const beforeSummary = Object.fromEntries(Object.entries(before as Record<string, unknown[]>).map(([k, v]) => [k, v.length]));
+        ctx.waitUntil(runCutoffCron(env));
+        return new Response(JSON.stringify({ triggered: true, poolBefore: beforeSummary, note: "실행 중. ~2분 후 /league/coverage 또는 Supabase 확인" }, null, 2), { headers: { "Content-Type": "application/json", ...CORS_HEADERS } });
+      }
       if (path === "/league/cutoffs") return handleLeagueCutoffs();
       if (path === "/league/coverage") return handleCutoffCoverage(url);
       if (path === "/league/report-room" && request.method === "POST") {

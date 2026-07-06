@@ -3,6 +3,7 @@
 // @ts-ignore — nodejs_compat 활성화 시 사용 가능
 import { createHash } from "node:crypto";
 import type { Env } from "./auth";
+import { fetchLeagueSeeds, resolveRoomId } from "./league-discovery";
 
 const STUDIO_DEVICE_ID = "7554000689589044756";
 const STUDIO_INSTALL_ID = "7554001404097169173";
@@ -258,6 +259,13 @@ export async function registerRoom(env: Env, classType: number, roomId: string, 
   }
 }
 
+// 리그당 유지 목표 라이브 앵커 수 (다른 순위 = 다른 퍼센타일). 자체 발견/폴링 공용.
+const TARGET_ANCHORS_PER_CLASS = 4;
+const SEEDS_PER_CLASS = 12;          // 시드 후보(분산 샘플)
+const DISCOVERY_BUDGET = 90;         // run당 resolveRoomId 호출 상한 (TikTok 부하/429 방지)
+const CALL_SPACING_MS = 350;         // 발견 호출 간격
+const sleepMs = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+
 export async function runCutoffCron(env: Env): Promise<void> {
   const stripBom = (s: string) => s.replace(/^﻿/, "");
   const sessionId = stripBom(env.TIKTOK_SESSION_ID ?? "");
@@ -270,37 +278,66 @@ export async function runCutoffCron(env: Env): Promise<void> {
   const pool = (await env.TIKKE_SETTINGS.get("cutoff:rooms", "json") as RoomPool | null) ?? {};
   const stored = await env.TIKKE_SETTINGS.get("rank:active_room");
   let activeRoom: { roomId?: string; anchorId?: string } | null = null;
-  try { if (stored) activeRoom = JSON.parse(stored); } catch { activeRoom = null; } // KV 손상 시 cron 죽지 않게
+  try { if (stored) activeRoom = JSON.parse(stored); } catch { activeRoom = null; }
   const activeRoomId = activeRoom?.roomId || env.TIKTOK_ROOM_ID;
   const activeAnchorId = activeRoom?.anchorId || env.TIKTOK_ANCHOR_ID;
 
-  // 조회할 room 목록 (class_type당 최대 3개)
-  const toQuery: RoomEntry[] = [];
-  for (const rooms of Object.values(pool)) {
-    // 클래스당 후보 다수 조회 — harvester가 보고한 라이브 방 중 아직 살아있는 것을 최대한 잡아 24/7 폴링
-    for (const r of rooms.slice(0, 8)) toQuery.push(r);
-  }
-  if (activeRoomId && activeAnchorId && !toQuery.find(r => r.room_id === activeRoomId)) {
-    toQuery.push({ room_id: activeRoomId, anchor_id: activeAnchorId });
-  }
-  if (toQuery.length === 0) { console.error("[cutoff-cron] no rooms in pool"); return; }
-
-  console.log(`[cutoff-cron] querying ${toQuery.length} rooms (${Object.keys(pool).length} classes in pool)`);
-
-  // 병렬 조회 (max 10 동시)
-  const CONCURRENCY = 10;
-  let ok = 0;
-  for (let i = 0; i < toQuery.length; i += CONCURRENCY) {
-    const batch = toQuery.slice(i, i + CONCURRENCY);
-    await Promise.all(batch.map(async ({ room_id, anchor_id }) => {
-      const rankView = await fetchClassRankRaw(sessionId, room_id, anchor_id);
-      if (!rankView) return;
+  // ── 1) 기존 풀 폴링 + 죽은 방 퇴출 ──────────────────────────
+  // class별 살아있는 방 수를 세어 자체 발견 필요 여부 판단. fetchClassRankRaw==null = 방 사망 → 풀에서 제거.
+  const liveByClass = new Map<number, number>();
+  let ok = 0, polled = 0;
+  for (const [ctStr, rooms] of Object.entries(pool)) {
+    const ct = Number(ctStr);
+    const survivors: RoomEntry[] = [];
+    for (const r of rooms.slice(0, 8)) {
+      polled++;
+      const rankView = await fetchClassRankRaw(sessionId, r.room_id, r.anchor_id);
+      if (!rankView) continue; // 방 사망 → 퇴출(survivors에 미포함)
+      survivors.push(r);       // 살아있음 → 유지
+      liveByClass.set(ct, (liveByClass.get(ct) ?? 0) + 1);
       const rec = parseCutoffFromRankView(rankView);
-      await upsertCutoff(rec, supabaseUrl, supabaseKey);
-      if (rec) ok++;
-    }));
+      if (rec) { await upsertCutoff(rec, supabaseUrl, supabaseKey); ok++; }
+    }
+    if (survivors.length) pool[ctStr] = survivors; else delete pool[ctStr];
   }
-  console.log(`[cutoff-cron] done — ${ok}/${toQuery.length} upserted`);
+  // active room(데스크탑 연결) 단발 처리
+  if (activeRoomId && activeAnchorId) {
+    const rv = await fetchClassRankRaw(sessionId, activeRoomId, activeAnchorId);
+    if (rv) { const rec = parseCutoffFromRankView(rv); if (rec) { await upsertCutoff(rec, supabaseUrl, supabaseKey); ok++; liveByClass.set(rec.class_type, (liveByClass.get(rec.class_type) ?? 0) + 1); } }
+  }
+
+  // ── 2) 자체 발견 — 라이브 앵커 부족한 리그를 시드로 채움(데스크탑 무관 24/7) ──
+  let budget = DISCOVERY_BUDGET, discovered = 0;
+  const seeds = await fetchLeagueSeeds(supabaseUrl, supabaseKey, SEEDS_PER_CLASS);
+  for (const [ct, list] of seeds) {
+    if (budget <= 0) break;
+    let liveCount = liveByClass.get(ct) ?? 0;
+    if (liveCount >= TARGET_ANCHORS_PER_CLASS) continue;
+    const ctStr = String(ct);
+    const existing = new Set((pool[ctStr] ?? []).map((r) => r.anchor_id));
+    for (const s of list) {
+      if (budget <= 0 || liveCount >= TARGET_ANCHORS_PER_CLASS) break;
+      if (existing.has(s.user_id)) continue; // 이미 풀에 있음
+      budget--;
+      const resolved = await resolveRoomId(s.unique_id);
+      await sleepMs(CALL_SPACING_MS);
+      if (!resolved.isLive || !resolved.roomId) continue;
+      const anchorId = resolved.anchorId || s.user_id;
+      // 즉시 수집
+      const rankView = await fetchClassRankRaw(sessionId, resolved.roomId, anchorId);
+      if (!rankView) continue;
+      const rec = parseCutoffFromRankView(rankView);
+      if (rec) { await upsertCutoff(rec, supabaseUrl, supabaseKey); ok++; }
+      // 풀에 등록(다음 run 폴링 대상)
+      const arr = pool[ctStr] ?? [];
+      if (!arr.find((r) => r.anchor_id === anchorId)) { arr.unshift({ room_id: resolved.roomId, anchor_id: anchorId }); if (arr.length > 8) arr.pop(); pool[ctStr] = arr; }
+      existing.add(anchorId);
+      liveCount++; discovered++;
+    }
+  }
+
+  await env.TIKKE_SETTINGS.put("cutoff:rooms", JSON.stringify(pool));
+  console.log(`[cutoff-cron] polled=${polled} discovered=${discovered} upserted=${ok} classes=${Object.keys(pool).length}`);
 }
 
 export async function runRankCron(env: Env): Promise<void> {
