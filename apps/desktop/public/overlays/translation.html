@@ -481,9 +481,10 @@ const _sc=parseFloat(new URLSearchParams(location.search).get('scale')||'1');if(
       if (interimThrottleTimer) return;      // 이미 틱 예약됨 → 그 틱이 최신 집어감
       interimThrottleTimer = setTimeout(() => {
         interimThrottleTimer = null;
-        const cur = interimPending;
         interimPending = null;
-        if (cur && interimCurrentText === cur) doInterimTranslate(cur);
+        // 예약 시점 원문이 아니라 "지금 화면에 뜬 최신 interim"을 번역. 원문이 자라도(=cur 불일치)
+        // 스킵하지 않음 → 발화 꼬리에서 마지막 interim이 안 뜨던 "씹힘" 제거. final 후엔 ''라 자동 skip.
+        if (interimCurrentText && interimCurrentText.trim()) doInterimTranslate(interimCurrentText);
       }, 250);
     }
 
@@ -524,7 +525,9 @@ const _sc=parseFloat(new URLSearchParams(location.search).get('scale')||'1');if(
         // no-speech, aborted → 무시 (onend에서 재시작)
       };
       recog.onend = () => {
-        if (sttActive) setTimeout(startSTT, 400);
+        // 발화 중 Chrome이 세션 끊으면 재시작 갭만큼 오디오 유실 → "씹힘". 갭 최소화(400→120ms).
+        // startSTT가 old recog stop + start를 try/catch로 감싸므로 빠른 재시작도 안전.
+        if (sttActive) setTimeout(startSTT, 120);
       };
       try { recog.start(); sttActive = true; } catch {}
     }
