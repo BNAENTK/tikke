@@ -494,7 +494,7 @@ const _sc=parseFloat(new URLSearchParams(location.search).get('scale')||'1');if(
     function startSTT() {
       const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
       if (!SR) return;
-      if (recog) { try { recog.stop(); } catch {} }
+      if (recog) { recog.onend = null; try { recog.stop(); } catch {} } // old onend 분리 — stop()이 재시작 루프 유발 방지
       recog = new SR();
       recog.lang = 'ko-KR';
       recog.continuous = true;
