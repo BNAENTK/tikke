@@ -61,7 +61,8 @@ export function parseCutoff(rankView: Record<string, unknown>): CutoffRecord | n
 }
 
 async function upsert(rec: CutoffRecord): Promise<void> {
-  await net.fetch(`${TIKKE_SB_URL}/rest/v1/league_cutoffs`, {
+  // on_conflict 필수 — merge-duplicates는 기본 PK(id, 대리키)만 봐서 UNIQUE 키 충돌 시 409
+  await net.fetch(`${TIKKE_SB_URL}/rest/v1/league_cutoffs?on_conflict=class_type,percentile,league_tier_id,league_date,source`, {
     method: "POST",
     headers: {
       apikey: TIKKE_SB_KEY,

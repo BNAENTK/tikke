@@ -46,7 +46,8 @@ export async function collectRankSnapshot(
       return;
     }
     const today = new Date().toISOString().slice(0, 10);
-    await sbFetch("/rest/v1/broadcaster_rank_snapshots", {
+    // on_conflict 필수 — merge-duplicates는 기본 PK(id, 대리키)만 봐서 UNIQUE 키 충돌 시 409
+    await sbFetch("/rest/v1/broadcaster_rank_snapshots?on_conflict=broadcaster_unique_id,snapshot_date", {
       method: "POST",
       headers: { "Prefer": "resolution=merge-duplicates" },
       body: JSON.stringify(entries),

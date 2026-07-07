@@ -136,7 +136,7 @@ async function upsertToSupabase(
   const BATCH = 500;
   for (let i = 0; i < entries.length; i += BATCH) {
     const batch = entries.slice(i, i + BATCH);
-    const res = await fetch(`${supabaseUrl}/rest/v1/broadcaster_rank_snapshots`, {
+    const res = await fetch(`${supabaseUrl}/rest/v1/broadcaster_rank_snapshots?on_conflict=broadcaster_unique_id,snapshot_date`, {
       method: "POST",
       headers: {
         apikey: supabaseKey,
@@ -229,7 +229,8 @@ function parseCutoffFromRankView(rankView: Record<string, unknown>): { class_typ
 
 async function upsertCutoff(rec: ReturnType<typeof parseCutoffFromRankView>, supabaseUrl: string, supabaseKey: string): Promise<void> {
   if (!rec) return;
-  const res = await fetch(`${supabaseUrl}/rest/v1/league_cutoffs`, {
+  // on_conflict 필수 — merge-duplicates는 기본 PK(id, 대리키)만 봐서 UNIQUE 키 충돌 시 409 → 하루 첫 수집 후 갱신 전부 실패했음
+  const res = await fetch(`${supabaseUrl}/rest/v1/league_cutoffs?on_conflict=class_type,percentile,league_tier_id,league_date,source`, {
     method: "POST",
     headers: {
       apikey: supabaseKey,
