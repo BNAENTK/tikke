@@ -877,7 +877,7 @@ export function EventOverlay({ category }: { category?: OverlayCategory } = {}):
       const p = new URLSearchParams();
       if (s?.nickname) { p.set("nickname", s.nickname); p.set("level", String(s.level)); }
       if (kind !== "bar" && s?.theme && s.theme !== "classic") p.set("theme", s.theme);
-      if (kind !== "bar" && s?.heart && s.heart !== "heart6") p.set("heart", s.heart);
+      if (s?.heart && s.heart !== (kind === "bar" ? "orange" : "heart6")) p.set("heart", s.heart);
       if (kind === "plaque" && s?.levelColor) p.set("levelColor", s.levelColor);
       const instBase = base.replace("inst=1", `inst=${activeId}`);
       const qs = p.toString();
@@ -2108,7 +2108,8 @@ export function EventOverlay({ category }: { category?: OverlayCategory } = {}):
           // 인스턴스 변경 즉시 해당 인스턴스 오버레이로 라이브 전송(inst 매칭). SYNC 캐시로 재연결/새로고침에도 복원.
           const sendInstConfig = (inst: string, s: PlaqueInst | null) => {
             const msg: Record<string, unknown> = { type: cfgType, inst, nickname: s?.nickname ?? "", level: s?.level ?? 0 };
-            if (!isBar) { msg.theme = s?.theme ?? "classic"; msg.heart = s?.heart ?? "heart6"; }
+            if (!isBar) msg.theme = s?.theme ?? "classic";
+            msg.heart = s?.heart ?? (isBar ? "orange" : "heart6");
             if (kind === "plaque") msg.levelColor = s?.levelColor ?? "";
             iframeRefs.current[card.id]?.contentWindow?.postMessage(msg, "*");
             const tikke = (window as unknown as TikkeWindow).tikke;
@@ -2189,19 +2190,21 @@ export function EventOverlay({ category }: { category?: OverlayCategory } = {}):
                         color: (cur.theme ?? "classic") === t.v ? "#fff" : "var(--text-dim)" }}>{t.label}</button>
                   ))}
                 </div>
+                </>)}
 
+                {(() => { const defaultHeart = isBar ? "orange" : "heart6"; return (<>
                 <div style={{ fontWeight: 700, fontSize: 12, color: "var(--text)", borderTop: "1px solid var(--border)", paddingTop: 8, marginTop: 2 }}>💗 하트 배지</div>
-                <div style={{ fontSize: 11, color: "var(--text-dim)" }}>레벨 40 이상은 자동 레드젬. 아래는 40 미만일 때.</div>
+                {!isBar && <div style={{ fontSize: 11, color: "var(--text-dim)" }}>레벨 40 이상은 자동 레드젬. 아래는 40 미만일 때.</div>}
                 <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
                   {HEARTS.map((h) => (
                     <button key={h.v} type="button" onClick={() => patch({ heart: h.v })}
                       style={{ flex: "1 1 30%", padding: "6px 4px", borderRadius: 6, fontSize: 11, cursor: "pointer",
-                        border: (cur.heart ?? "heart6") === h.v ? "1px solid var(--primary)" : "1px solid var(--border)",
-                        background: (cur.heart ?? "heart6") === h.v ? "var(--primary)" : "var(--surface-2)",
-                        color: (cur.heart ?? "heart6") === h.v ? "#fff" : "var(--text-dim)" }}>{h.label}</button>
+                        border: (cur.heart ?? defaultHeart) === h.v ? "1px solid var(--primary)" : "1px solid var(--border)",
+                        background: (cur.heart ?? defaultHeart) === h.v ? "var(--primary)" : "var(--surface-2)",
+                        color: (cur.heart ?? defaultHeart) === h.v ? "#fff" : "var(--text-dim)" }}>{h.label}</button>
                   ))}
                 </div>
-                </>)}
+                </>); })()}
 
                 {kind === "plaque" && (<>
                   <div style={{ fontWeight: 700, fontSize: 12, color: "var(--text)", borderTop: "1px solid var(--border)", paddingTop: 8, marginTop: 2 }}>🔢 레벨 숫자 색</div>

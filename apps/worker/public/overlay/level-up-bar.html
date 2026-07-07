@@ -22,8 +22,9 @@ html,body{background:transparent;overflow:hidden;width:100%;height:100%}
   max-width:280px;overflow:hidden;text-overflow:ellipsis}
 .lub-msg{font-size:19px;font-weight:500;text-shadow:1px 1px 2px rgba(0,0,0,.3)}
 .lub-heart{position:absolute;right:-55px;top:50%;transform:translateY(-50%);width:150px;height:150px;
-  background-image:url(plaque-hearts/heart_icon.png);background-size:contain;background-repeat:no-repeat;background-position:center;
+  background-size:contain;background-repeat:no-repeat;background-position:center;
   filter:drop-shadow(0 5px 5px rgba(0,0,0,.5));pointer-events:none}
+.lub.no-heart{padding-right:30px}
 </style>
 </head>
 <body>
@@ -40,12 +41,25 @@ let ENTRY=(()=>{const n=(P.get('nickname')||'').trim();if(!n)return null;
 const sc=parseFloat(P.get('scale')||'1'); if(sc!==1) document.getElementById('stage').style.zoom=String(sc);
 const stage=document.getElementById('stage');
 
+// 하트 배지 — 상패(level-plaque)와 동일 에셋/선택 체계. 기본 orange(기존 디자인 유지).
+const HEART_FILES={
+  heart5:'heart5.png',   // 핑크 필리그리(주얼 크라운)
+  heart6:'heart6.png',   // 레드 젬
+  red:'heart_red.png',   // 레드
+  pink:'heart_pink.png', // 핑크
+  orange:'heart_icon.png', // 오렌지
+};
+let HEART_STYLE=(P.get('heart')||'orange').toLowerCase();
+let SHOW_HEART=P.get('heart')!=='off';
+
 const ARROW=`<svg class="lub-arrow" viewBox="0 0 24 24"><path d="M12 4l8 9h-5v7H9v-7H4z"/></svg>`;
 function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}
 
 function renderAll(){
   if(!ENTRY){stage.innerHTML='';return;}
-  stage.innerHTML=`<div class="lub in">${ARROW}<span class="lub-nick">${esc(ENTRY.nickname)}</span><span class="lub-msg">님이 멤버 레벨 ${ENTRY.level}에 도달함</span><div class="lub-heart"></div></div>`;
+  const hf=HEART_FILES[HEART_STYLE]||HEART_FILES.orange;
+  const heartHtml=SHOW_HEART?`<div class="lub-heart" style="background-image:url(plaque-hearts/${hf})"></div>`:'';
+  stage.innerHTML=`<div class="lub in${SHOW_HEART?'':' no-heart'}">${ARROW}<span class="lub-nick">${esc(ENTRY.nickname)}</span><span class="lub-msg">님이 멤버 레벨 ${ENTRY.level}에 도달함</span>${heartHtml}</div>`;
 }
 
 function handleEvent(ev){
@@ -54,6 +68,7 @@ function handleEvent(ev){
     if(String(ev.inst??ev.slot??'1')!==MY_INST)return;
     if('nickname' in ev){const n=String(ev.nickname??'').trim();
       ENTRY=n?{nickname:n.slice(0,40),level:Math.max(0,Math.floor(Number(ev.level)||0))}:null;}
+    if(typeof ev.heart==='string'){SHOW_HEART=ev.heart!=='off';if(ev.heart!=='off')HEART_STYLE=ev.heart;}
     renderAll();
   }
 }
