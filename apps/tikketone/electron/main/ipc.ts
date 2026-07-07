@@ -46,14 +46,14 @@ export function registerIpcHandlers(engineManager: EngineManager, ttsServer: Tts
 
   // ── 모델/Python ──────────────────────────────────────────────────────────────
   ipcMain.handle("tt:model:pythonStatus", () => checkPython());
-  ipcMain.handle("tt:model:info", (_e, engine: "tikketone" | "fish") => getModelInfo(engine));
-  ipcMain.handle("tt:model:installPackages", (e, engine: "tikketone" | "fish") => {
+  ipcMain.handle("tt:model:info", (_e, engine: "tikketone") => getModelInfo(engine));
+  ipcMain.handle("tt:model:installPackages", (e, engine: "tikketone") => {
     const sender = e.sender;
     return installPythonPackages(engine, (line) => {
       sender.send("tt:model:installLog", line);
     });
   });
-  ipcMain.handle("tt:model:download", (e, engine: "tikketone" | "fish") => {
+  ipcMain.handle("tt:model:download", (e, engine: "tikketone") => {
     const sender = e.sender;
     return downloadModel(engine, (pct, msg) => {
       sender.send("tt:model:downloadProgress", { pct, msg });
@@ -62,7 +62,7 @@ export function registerIpcHandlers(engineManager: EngineManager, ttsServer: Tts
 
   // ── 엔진 ────────────────────────────────────────────────────────────────────
   ipcMain.handle("tt:engine:status", () => engineManager.getStatus());
-  ipcMain.handle("tt:engine:initialize", async (_e, engineType: "tikketone" | "fish") => {
+  ipcMain.handle("tt:engine:initialize", async (_e, engineType: "tikketone") => {
     const result = await engineManager.initialize(engineType);
     // 엔진 준비 완료 후 마지막 보이스 자동 로드
     if (result.ok) {

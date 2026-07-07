@@ -23,7 +23,7 @@ contextBridge.exposeInMainWorld("tikketone", {
   },
   engine: {
     status: () => ipcRenderer.invoke("tt:engine:status"),
-    initialize: (type: "tikketone" | "fish") => ipcRenderer.invoke("tt:engine:initialize", type),
+    initialize: (type: "tikketone") => ipcRenderer.invoke("tt:engine:initialize", type),
     stop: () => ipcRenderer.invoke("tt:engine:stop"),
     getGpuInfo: () => ipcRenderer.invoke("tt:engine:getGpuInfo"),
   },
@@ -45,9 +45,9 @@ contextBridge.exposeInMainWorld("tikketone", {
   },
   model: {
     pythonStatus: () => ipcRenderer.invoke("tt:model:pythonStatus"),
-    info: (engine: "tikketone" | "fish") => ipcRenderer.invoke("tt:model:info", engine),
-    installPackages: (engine: "tikketone" | "fish") => ipcRenderer.invoke("tt:model:installPackages", engine),
-    download: (engine: "tikketone" | "fish") => ipcRenderer.invoke("tt:model:download", engine),
+    info: (engine: "tikketone") => ipcRenderer.invoke("tt:model:info", engine),
+    installPackages: (engine: "tikketone") => ipcRenderer.invoke("tt:model:installPackages", engine),
+    download: (engine: "tikketone") => ipcRenderer.invoke("tt:model:download", engine),
     onInstallLog: (handler: (line: string) => void) => on("tt:model:installLog", handler as Handler),
     onDownloadProgress: (handler: (data: { pct: number; msg: string }) => void) => on("tt:model:downloadProgress", handler as Handler),
   },
