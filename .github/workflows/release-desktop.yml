@@ -155,3 +155,14 @@ jobs:
             --notes "" \
             --latest \
             $FILES
+
+      # 스토리지 쿼터 보호 — 배포 성공 후 잡 간 전달용 artifact 즉시 삭제.
+      # retention-days: 1이어도 하루 여러 릴리즈면 0.5GB 무료 한도 초과 → 전체 Actions startup_failure.
+      - name: Delete win-release artifact
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          ids=$(gh api "repos/${{ github.repository }}/actions/runs/${{ github.run_id }}/artifacts" --jq '.artifacts[] | select(.name=="win-release") | .id')
+          for id in $ids; do
+            gh api -X DELETE "repos/${{ github.repository }}/actions/artifacts/$id" || true
+          done
