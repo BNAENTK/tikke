@@ -29,7 +29,7 @@ class DrawQuizService {
 
   constructor() {
     eventBus.subscribe("chat", (e) => this.handleChat(e as ChatEvent));
-    eventBus.subscribe("streamEnd", () => this.stop());
+    // streamEnd 자동 stop 제거 — 방송 "일시중지"도 action=3으로 streamEnd 오탐(semantle-service 참고). 종료는 수동으로.
   }
 
   listCategories(): string[] {

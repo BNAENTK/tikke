@@ -59,7 +59,9 @@ class SemantleService {
     for (const a of [komantleAdapter, koomantleAdapter]) this.adapters.set(a.id, a);
     this.active = koomantleAdapter;
     eventBus.subscribe("chat", (e) => this.handleChat(e as ChatEvent));
-    eventBus.subscribe("streamEnd", () => this.stop());
+    // streamEnd 자동 stop 제거 — TikTok "방송 일시중지"도 WebcastControlMessage action=3이라
+    // connector가 streamEnd를 쏨(오탐). 일시중지 한 번에 게임이 영구 정지하던 버그.
+    // 진짜 종료면 채팅이 안 와서 추측이 자연히 멈춤. 종료는 수동(UI stop/reset)으로.
   }
 
   // ipc.ts의 browserFetch 주입 (net.fetch 직접 금지 규칙 준수)

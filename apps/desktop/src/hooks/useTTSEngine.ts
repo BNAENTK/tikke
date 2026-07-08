@@ -797,7 +797,38 @@ function speakWebSpeech(
   speechSynthesis.speak(utterance);
 }
 
+// suspended AudioContext(앱 백그라운드 중 생성) 방어 — resume + 재생시간 기반 타임아웃.
+// onended가 영원히 안 오면 isSpeakingRef가 true로 고착돼 TTS 큐 전체가 영구 정지하던 버그 방지.
+function playBufferSafe(audioCtx: AudioContext, source: AudioBufferSourceNode): Promise<void> {
+  if (audioCtx.state === "suspended") void audioCtx.resume();
+  const durMs = ((source.buffer?.duration ?? 0) / (source.playbackRate.value || 1)) * 1000 + 5000;
+  return new Promise<void>((resolve) => {
+    let done = false;
+    const finish = (): void => { if (done) return; done = true; clearTimeout(t); void audioCtx.close(); resolve(); };
+    const t = setTimeout(() => { console.warn("[tts] playback watchdog fired"); try { source.stop(); } catch { /* already stopped */ } finish(); }, durMs);
+    source.onended = finish;
+    source.start(0);
+  });
+}
+
 async function speakExternal(
+  text: string,
+  cfg: TTSConfig,
+  stopAudioRef: { current: (() => void) | null },
+  isSpeakingRef: { current: boolean },
+  onDone: () => void,
+): Promise<void> {
+  try {
+    await speakExternalInner(text, cfg, stopAudioRef, isSpeakingRef, onDone);
+  } catch (e) {
+    // 미포착 예외(IPC 거부 등)로 isSpeakingRef가 true 고착 → 큐 영구 정지 방지
+    console.error("[tts] speakExternal uncaught:", e);
+    isSpeakingRef.current = false;
+    onDone();
+  }
+}
+
+async function speakExternalInner(
   text: string,
   cfg: TTSConfig,
   stopAudioRef: { current: (() => void) | null },
@@ -901,10 +932,8 @@ async function speakExternal(
       source.connect(gain);
       gain.connect(audioCtx.destination);
       stopAudioRef.current = () => { try { source.stop(); } catch { /* already stopped */ } void audioCtx.close(); };
-      await new Promise<void>((resolve) => {
-        source.onended = () => { void audioCtx.close(); stopAudioRef.current = null; resolve(); };
-        source.start(0);
-      });
+      await playBufferSafe(audioCtx, source);
+      stopAudioRef.current = null;
     } catch (e) {
       console.error("[tts] audioBytes web-audio error:", e);
     }
@@ -974,10 +1003,8 @@ async function speakExternal(
       void audioCtx.close();
     };
 
-    await new Promise<void>((resolve) => {
-      source.onended = () => { void audioCtx.close(); stopAudioRef.current = null; resolve(); };
-      source.start(0);
-    });
+    await playBufferSafe(audioCtx, source);
+    stopAudioRef.current = null;
   } catch (err) {
     console.error("[tts] audio playback error:", err);
   }
