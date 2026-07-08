@@ -396,10 +396,15 @@ const _sc=parseFloat(new URLSearchParams(location.search).get('scale')||'1');if(
     // STT 송신 경로(onresult/doInterimTranslate)에서만 호출 — 수신측 renderInterim은 호출 금지(에코 루프 방지).
     // OverlayRoom은 broadcastExcept(sender 제외)라 송신창 자신은 안 받음 → 송신창 로컬 렌더와 충돌 없음.
     let _lastInterimSent = 0;
+    let _interimSendTimer = null;   // trailing 전송 — 스로틀 창에 걸린 마지막 상태 유실 방지
     function broadcastInterim() {
       if (!mainWs || mainWs.readyState !== 1) return;
       const now = Date.now();
-      if (now - _lastInterimSent < 200) return;   // throttle (WS 부하 + gtx rate limit 회피)
+      const wait = 100 - (now - _lastInterimSent);   // 100ms 스로틀 (WS 부하 억제, 수신측 부드러움 확보)
+      if (wait > 0) {
+        if (!_interimSendTimer) _interimSendTimer = setTimeout(() => { _interimSendTimer = null; broadcastInterim(); }, wait);
+        return;
+      }
       _lastInterimSent = now;
       try { mainWs.send(JSON.stringify({ type:'translation_interim', payload:{ subtitle:{ original: interimCurrentText, translations: { ...interimTrans } } } })); } catch {}
     }
@@ -415,10 +420,39 @@ const _sc=parseFloat(new URLSearchParams(location.search).get('scale')||'1');if(
       interimShownSeq = interimSeq;   // 이전 발화의 in-flight 응답 전부 무효화
       clearTimeout(interimThrottleTimer);
       interimThrottleTimer = null;
+      clearTimeout(_interimSendTimer);
+      _interimSendTimer = null;
+      clearTimeout(interimTypeTimer);
+      interimTypeTimer = null;
+      interimKoShown = '';
+      interimKoEl = null;
       interimPending = null;
       interimCurrentText = '';
       interimTrans = {};
       interimCard = null;
+    }
+
+    // ── 원문 타자기 효과 — STT interim이 구절 덩어리로 와도 한 글자씩 또박또박 표시 ──
+    let interimKoShown = '';       // 현재까지 화면에 찍힌 원문
+    let interimKoEl = null;        // 원문 텍스트 span (renderInterim이 재생성 시 갱신)
+    let interimTypeTimer = null;
+    const TYPE_MS = 24;            // 글자당 간격 (~40자/초)
+
+    function stepTypewriter() {
+      interimTypeTimer = null;
+      const target = interimCurrentText;
+      if (!interimKoEl || !target) return;
+      if (!target.startsWith(interimKoShown)) {
+        // 원문이 중간에서 수정됨 — 공통 프리픽스까지 스냅 후 이어서 타자
+        let i = 0;
+        while (i < Math.min(interimKoShown.length, target.length) && interimKoShown[i] === target[i]) i++;
+        interimKoShown = target.slice(0, i);
+      }
+      if (interimKoShown.length < target.length) {
+        interimKoShown = target.slice(0, interimKoShown.length + 1);
+        interimKoEl.textContent = interimKoShown;
+        interimTypeTimer = setTimeout(stepTypewriter, TYPE_MS);
+      }
     }
 
     function renderInterim(text) {
@@ -450,7 +484,16 @@ const _sc=parseFloat(new URLSearchParams(location.search).get('scale')||'1');if(
         el.innerHTML = `<span style="font-size:0.65em;opacity:0.7;margin-right:4px">${FLAGS[lang] || ''}</span>${content}`;
         interimCard.appendChild(el);
       };
-      buildLine('ko', esc(text), false);
+      // 원문: 타자기 효과 — 이미 찍힌 프리픽스는 유지, 새로 온 글자만 이어서 한 글자씩
+      if (!text.startsWith(interimKoShown)) {
+        let i = 0;
+        while (i < Math.min(interimKoShown.length, text.length) && interimKoShown[i] === text[i]) i++;
+        interimKoShown = text.slice(0, i);
+      }
+      buildLine('ko', '<span class="ko-type"></span>', false);
+      interimKoEl = interimCard.querySelector('.ko-type');
+      interimKoEl.textContent = interimKoShown;
+      if (!interimTypeTimer && interimKoShown.length < text.length) interimTypeTimer = setTimeout(stepTypewriter, TYPE_MS);
       for (const lang of LANG_ORDER) {
         if (!currentStyle.enabledLangs[lang]) continue;
         const tr = interimTrans[lang];
