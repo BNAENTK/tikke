@@ -17,18 +17,19 @@ interface OverlayMessage {
   durationMs?: number;
 }
 
-type OverlayRuleType = "marquee" | "fireworks" | "slotmachine" | "sound" | "tts";
+type OverlayRuleType = "marquee" | "fireworks" | "slotmachine" | "sound" | "tts" | "video";
 
 interface OverlayRule {
   id: string;
   triggerType: string;
   overlayType: OverlayRuleType;
-  condition: { giftName?: string; giftId?: number; minDiamonds?: number };
+  condition: { giftName?: string; giftId?: number; minDiamonds?: number; senderId?: string };
   config: {
     textTemplate?: string; durationMs?: number; intensity?: number;
     prizes?: string[]; slotItems?: { label: string; weight?: number }[];
     spinDurationMs?: number; showMs?: number; title?: string;
     soundId?: string;
+    videoFile?: string; videoDurationMs?: number; streakMode?: "final" | "every";
     maxTriggersPerStream?: number;
   };
   maxTriggersPerStream: number;
@@ -59,8 +60,15 @@ type TikkeWindow = {
       newId: () => Promise<string>;
       setGlobalEnabled: (enabled: boolean) => Promise<void>;
     };
+    videoFx?: {
+      list: () => Promise<VideoFxEntry[]>;
+      add: () => Promise<{ canceled?: boolean; error?: string; entry?: VideoFxEntry }>;
+      delete: (id: string) => Promise<void>;
+    };
   };
 };
+
+interface VideoFxEntry { id: string; name: string; file: string }
 
 function getOverlay(): NonNullable<NonNullable<TikkeWindow["tikke"]>["overlay"]> | null {
   return (window as unknown as TikkeWindow).tikke?.overlay ?? null;
@@ -179,12 +187,28 @@ function RulesList(): React.ReactElement {
   const [slotTitle, setSlotTitle] = useState(SLOT_MACHINE_CONFIG.title);
   const [slotSpinMs, setSlotSpinMs] = useState(String(SLOT_MACHINE_CONFIG.animation.spinDurationMs));
   const [soundId, setSoundId] = useState("");
+  const [senderId, setSenderId] = useState("");
+  const [videos, setVideos] = useState<VideoFxEntry[]>([]);
+  const [videoId, setVideoId] = useState("");
+  const [videoDurationMs, setVideoDurationMs] = useState("");
+  const [streakMode, setStreakMode] = useState<"final" | "every">("every");
   const [maxTriggers, setMaxTriggers] = useState("0");
   const [saving, setSaving] = useState(false);
 
+  const getVideoFx = () => (window as unknown as TikkeWindow).tikke?.videoFx ?? null;
+
   useEffect(() => {
     getOverlayRules()?.list().then(setRules).catch(() => {});
+    getVideoFx()?.list().then(setVideos).catch(() => {});
   }, []);
+
+  async function handleUploadVideo(): Promise<void> {
+    const api = getVideoFx();
+    if (!api) return;
+    const r = await api.add();
+    if (r.error) { alert(r.error); return; }
+    if (r.entry) { setVideos((prev) => [...prev, r.entry as VideoFxEntry]); setVideoId(r.entry.id); }
+  }
 
   async function handleAdd(): Promise<void> {
     const api = getOverlayRules();
@@ -194,6 +218,7 @@ function RulesList(): React.ReactElement {
     const condition = {
       ...(giftName.trim() ? { giftName: giftName.trim() } : {}),
       ...(minDiamonds ? { minDiamonds: parseInt(minDiamonds) } : {}),
+      ...(senderId.trim() ? { senderId: senderId.trim().replace(/^@/, "") } : {}),
     };
     const maxTriggersNum = parseInt(maxTriggers) || 0;
     let config: OverlayRule["config"] = { maxTriggersPerStream: maxTriggersNum };
@@ -218,6 +243,10 @@ function RulesList(): React.ReactElement {
       };
     } else if (overlayType === "sound") {
       config = { ...config, soundId: soundId.trim() || undefined };
+    } else if (overlayType === "video") {
+      const v = videos.find((x) => x.id === videoId);
+      if (!v) { alert("재생할 영상을 선택하세요."); setSaving(false); return; }
+      config = { ...config, videoFile: v.file, videoDurationMs: videoDurationMs ? parseInt(videoDurationMs) : undefined, streakMode };
     } else if (overlayType === "tts") {
       config = { ...config, textTemplate: textTemplate || undefined };
     }
@@ -272,13 +301,17 @@ function RulesList(): React.ReactElement {
         <div style={{ background: "var(--surface)", border: "1px solid rgba(0,242,234,0.2)", borderRadius: 8, padding: 14, display: "flex", flexDirection: "column", gap: 10 }}>
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
             <div><div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>트리거</div><select value={triggerType} onChange={(e) => setTriggerType(e.target.value)} style={inputStyle}>{EVENT_TYPE_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}</select></div>
-            <div><div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>액션 타입</div><select value={overlayType} onChange={(e) => setOverlayType(e.target.value as OverlayRuleType)} style={inputStyle}><option value="marquee">마퀴 텍스트</option><option value="fireworks">불꽃 효과</option><option value="slotmachine">🎰 벌칙머신</option><option value="sound">🔊 사운드 재생</option><option value="tts">🗣 TTS 읽기</option></select></div>
+            <div><div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>액션 타입</div><select value={overlayType} onChange={(e) => setOverlayType(e.target.value as OverlayRuleType)} style={inputStyle}><option value="marquee">마퀴 텍스트</option><option value="fireworks">불꽃 효과</option><option value="slotmachine">🎰 벌칙머신</option><option value="sound">🔊 사운드 재생</option><option value="video">🎬 영상 재생</option><option value="tts">🗣 TTS 읽기</option></select></div>
           </div>
 
           {/* 공통 조건 */}
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
             <div><div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>선물 이름 (비워두면 전체)</div><input type="text" value={giftName} onChange={(e) => setGiftName(e.target.value)} style={inputStyle} placeholder="장미, 왕관 등" /></div>
             <div><div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>최소 다이아</div><input type="number" min={0} value={minDiamonds} onChange={(e) => setMinDiamonds(e.target.value)} style={inputStyle} placeholder="없음" /></div>
+          </div>
+          <div>
+            <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>보낸 시청자 아이디 (비워두면 전체 시청자)</div>
+            <input type="text" value={senderId} onChange={(e) => setSenderId(e.target.value)} style={inputStyle} placeholder="@tiktok_id — 이 시청자가 보낼 때만 발동" />
           </div>
 
           {/* 마퀴 설정 */}
@@ -314,6 +347,28 @@ function RulesList(): React.ReactElement {
             <div><div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>사운드 ID (사운드 라이브러리에서 복사)</div><input type="text" value={soundId} onChange={(e) => setSoundId(e.target.value)} style={inputStyle} placeholder="sound-id" /></div>
           )}
 
+          {/* 영상 설정 */}
+          {overlayType === "video" && (
+            <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+              <div>
+                <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>재생할 영상</div>
+                <div style={{ display: "flex", gap: 6 }}>
+                  <select value={videoId} onChange={(e) => setVideoId(e.target.value)} style={{ ...inputStyle, flex: 1 }}>
+                    <option value="">영상 선택...</option>
+                    {videos.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
+                  </select>
+                  <button onClick={() => void handleUploadVideo()} style={{ padding: "5px 12px", background: "var(--primary)", color: "#000", border: "none", borderRadius: 5, cursor: "pointer", fontSize: 12, fontWeight: 700, flexShrink: 0 }}>+ 업로드</button>
+                  {videoId && <button onClick={() => { void getVideoFx()?.delete(videoId); setVideos((prev) => prev.filter((v) => v.id !== videoId)); setVideoId(""); }} style={{ padding: "5px 10px", background: "rgba(255,0,80,0.08)", border: "1px solid rgba(255,0,80,0.2)", borderRadius: 5, color: "var(--secondary)", cursor: "pointer", fontSize: 12, flexShrink: 0 }}>삭제</button>}
+                </div>
+              </div>
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+                <div><div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>재생 시간(ms) — 비워두면 영상 끝까지</div><input type="number" min={0} value={videoDurationMs} onChange={(e) => setVideoDurationMs(e.target.value)} style={inputStyle} placeholder="영상 길이만큼" /></div>
+                <div><div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>연타 선물 처리</div><select value={streakMode} onChange={(e) => setStreakMode(e.target.value as "final" | "every")} style={inputStyle}><option value="every">연타 중에도 매번 재생</option><option value="final">연타 끝나면 1회 재생</option></select></div>
+              </div>
+              <div style={{ fontSize: 11, color: "var(--text-muted)" }}>영상은 <b>영상 오버레이</b>(오버레이 목록의 "영상") 브라우저 소스에서 재생됩니다. mp4/webm, 200MB 이하. Tikke와 방송 프로그램이 같은 PC여야 합니다.</div>
+            </div>
+          )}
+
           {/* TTS 설정 */}
           {overlayType === "tts" && (
             <div>
@@ -342,16 +397,19 @@ function RulesList(): React.ReactElement {
         <div key={rule.id} style={{ display: "flex", alignItems: "center", gap: 10, padding: "9px 14px", background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: 8, opacity: rule.enabled ? 1 : 0.5 }}>
           <span style={{ fontSize: 11, padding: "2px 7px", borderRadius: 99, background: "rgba(0,242,234,0.1)", color: "var(--primary)", fontWeight: 700 }}>{rule.triggerType.toUpperCase()}</span>
           {(() => {
-            const typeColors: Record<string, string> = { fireworks: "#FB923C", slotmachine: "#FFD700", sound: "#34D399", tts: "#A78BFA" };
-            const typeLabels: Record<string, string> = { marquee: "마퀴", fireworks: "불꽃", slotmachine: "🎰 벌칙", sound: "🔊 사운드", tts: "🗣 TTS" };
+            const typeColors: Record<string, string> = { fireworks: "#FB923C", slotmachine: "#FFD700", sound: "#34D399", tts: "#A78BFA", video: "#F472B6" };
+            const typeLabels: Record<string, string> = { marquee: "마퀴", fireworks: "불꽃", slotmachine: "🎰 벌칙", sound: "🔊 사운드", tts: "🗣 TTS", video: "🎬 영상" };
             const c = typeColors[rule.overlayType] ?? "var(--primary)";
             return <span style={{ fontSize: 11, padding: "2px 7px", borderRadius: 99, background: `${c}18`, color: c, fontWeight: 600 }}>→ {typeLabels[rule.overlayType] ?? rule.overlayType}</span>;
           })()}
           <span style={{ flex: 1, fontSize: 11, color: "var(--text-muted)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
             {rule.overlayType === "slotmachine" ? (rule.config.title ?? "벌칙머신") :
              rule.overlayType === "sound" ? (rule.config.soundId ?? "사운드 미설정") :
+             rule.overlayType === "video" ? (videos.find((v) => v.file === rule.config.videoFile)?.name ?? rule.config.videoFile ?? "영상 미설정") :
              rule.config.textTemplate ?? (rule.overlayType === "fireworks" ? `강도 ${rule.config.intensity ?? 3}` : "")}
           </span>
+          {rule.condition.giftName && <span style={{ fontSize: 10, color: "#FB923C" }}>🎁 {rule.condition.giftName}</span>}
+          {rule.condition.senderId && <span style={{ fontSize: 10, color: "#F472B6" }}>@{rule.condition.senderId}</span>}
           {rule.condition.minDiamonds !== undefined && <span style={{ fontSize: 10, color: "#A78BFA" }}>≥{rule.condition.minDiamonds}💎</span>}
           {(rule.maxTriggersPerStream ?? 0) > 0 && <span style={{ fontSize: 10, color: "var(--text-muted)" }}>max {rule.maxTriggersPerStream}</span>}
           <button onClick={() => void handleToggle(rule.id, !rule.enabled)} style={{ padding: "3px 8px", background: rule.enabled ? "rgba(52,211,153,0.1)" : "transparent", border: `1px solid ${rule.enabled ? "rgba(52,211,153,0.3)" : "var(--border)"}`, borderRadius: 4, color: rule.enabled ? "#34D399" : "var(--text-muted)", cursor: "pointer", fontSize: 10, fontWeight: 700 }}>{rule.enabled ? "ON" : "OFF"}</button>

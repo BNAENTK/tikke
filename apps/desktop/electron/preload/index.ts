@@ -353,6 +353,14 @@ contextBridge.exposeInMainWorld("tikke", {
     setGlobalEnabled: (enabled: boolean): Promise<void> =>
       ipcRenderer.invoke("tikke:overlayRules:setGlobalEnabled", enabled),
   },
+  videoFx: {
+    list: (): Promise<Array<{ id: string; name: string; file: string }>> =>
+      ipcRenderer.invoke("tikke:videoFx:list"),
+    add: (): Promise<{ canceled?: boolean; error?: string; entry?: { id: string; name: string; file: string } }> =>
+      ipcRenderer.invoke("tikke:videoFx:add"),
+    delete: (id: string): Promise<void> =>
+      ipcRenderer.invoke("tikke:videoFx:delete", id),
+  },
   commands: {
     list: (): Promise<Command[]> =>
       ipcRenderer.invoke("tikke:commands:list"),

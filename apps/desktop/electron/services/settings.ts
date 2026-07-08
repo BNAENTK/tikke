@@ -187,6 +187,7 @@ export interface AppSettings {
   gtaOnSubscribe: boolean;
   gtaGiftMinDiamonds: number;
   gtaGiftWebhooks: string;
+  giftVideoFiles: string; // JSON — 선물 영상 규칙용 업로드 영상 목록 [{id,name,file}]
   menuBoardData: string;
   interactionCarouselData: string;
   // 오버레이 폰트
@@ -437,6 +438,7 @@ const DEFAULTS: AppSettings = {
   gtaOnSubscribe: true,
   gtaGiftMinDiamonds: 0,
   gtaGiftWebhooks: "",
+  giftVideoFiles: "",
   menuBoardData: "",
   interactionCarouselData: "",
   fontAnimLatin: "",

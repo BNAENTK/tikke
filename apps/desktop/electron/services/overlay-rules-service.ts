@@ -11,6 +11,7 @@ export interface OverlayCondition {
   giftName?: string;
   minDiamonds?: number;
   contains?: string;
+  senderId?: string; // 보낸 시청자 uniqueId — 설정 시 그 시청자 이벤트만 매칭 (@ 무시, 대소문자 무시)
 }
 
 export interface SlotItemConfig {
@@ -32,6 +33,10 @@ export interface OverlayRuleConfig {
   title?: string;
   // sound
   soundId?: string;
+  // video — userData/gift-videos 내 파일명. 재생 시간 미설정이면 영상 끝까지
+  videoFile?: string;
+  videoDurationMs?: number;
+  streakMode?: "final" | "every"; // 선물 연타 처리 — every(기본): 연타 중간에도 매번, final: 연타 끝나면 1회
   // meta
   maxTriggersPerStream?: number;
 }
@@ -39,7 +44,7 @@ export interface OverlayRuleConfig {
 export interface OverlayRule {
   id: string;
   triggerType: string;
-  overlayType: "marquee" | "fireworks" | "slotmachine" | "sound" | "tts";
+  overlayType: "marquee" | "fireworks" | "slotmachine" | "sound" | "tts" | "video";
   condition: OverlayCondition;
   config: OverlayRuleConfig;
   maxTriggersPerStream: number;
@@ -71,6 +76,12 @@ function matchCondition(event: TikkeEvent, cond: OverlayCondition): boolean {
     const msg = typeof e["message"] === "string" ? e["message"] : "";
     if (!msg.includes(cond.contains)) return false;
   }
+  if (cond.senderId !== undefined && cond.senderId !== "") {
+    const user = e["user"] as Record<string, unknown> | undefined;
+    const evId = String(user?.["uniqueId"] ?? "").toLowerCase();
+    const want = cond.senderId.replace(/^@/, "").toLowerCase();
+    if (evId !== want) return false;
+  }
   return true;
 }
 
@@ -79,7 +90,7 @@ function rowToRule(row: OverlayRuleRow): OverlayRule {
   let config: OverlayRuleConfig = {};
   try {
     const parsed = JSON.parse(row.config_json) as OverlayCondition & OverlayRuleConfig;
-    condition = { giftId: parsed.giftId, giftName: parsed.giftName, minDiamonds: parsed.minDiamonds, contains: parsed.contains };
+    condition = { giftId: parsed.giftId, giftName: parsed.giftName, minDiamonds: parsed.minDiamonds, contains: parsed.contains, senderId: parsed.senderId };
     config = {
       textTemplate: parsed.textTemplate,
       durationMs: parsed.durationMs,
@@ -90,6 +101,9 @@ function rowToRule(row: OverlayRuleRow): OverlayRule {
       showMs: parsed.showMs,
       title: parsed.title,
       soundId: parsed.soundId,
+      videoFile: parsed.videoFile,
+      videoDurationMs: parsed.videoDurationMs,
+      streakMode: parsed.streakMode,
       maxTriggersPerStream: parsed.maxTriggersPerStream,
     };
   } catch {}
@@ -136,6 +150,11 @@ class OverlayRulesService {
       if (rule.triggerType !== "*" && rule.triggerType !== event.type) continue;
       if (!matchCondition(event, rule.condition)) continue;
 
+      // video 규칙: 연타 처리 — every(기본)는 매번 재생, final은 연타 중간 이벤트 스킵하고 최종/단독에서 1회
+      if (rule.overlayType === "video" && event.type === "gift" &&
+          rule.config.streakMode === "final" &&
+          (event as unknown as { isStreakEnd?: boolean }).isStreakEnd === false) continue;
+
       // 스트림당 상한 체크
       if (rule.maxTriggersPerStream > 0) {
         const count = this.triggerCounts.get(rule.id) ?? 0;
@@ -174,6 +193,18 @@ class OverlayRulesService {
       } else if (rule.overlayType === "sound") {
         if (rule.config.soundId) {
           soundService.playFile(rule.config.soundId);
+        }
+      } else if (rule.overlayType === "video") {
+        if (rule.config.videoFile) {
+          // localhost URL — TTLS(같은 PC) 브라우저 소스는 https 클라우드 오버레이여도 localhost 미디어 로드 허용
+          const httpPort = overlayServer.getStatus().httpPort || 18181;
+          const msg = {
+            type: "video" as const,
+            url: `http://localhost:${httpPort}/media/gift-videos/${rule.config.videoFile}`,
+            durationMs: rule.config.videoDurationMs ?? 0,
+          };
+          overlayServer.broadcast(msg);
+          void cloudOverlayService.broadcastMessage(msg);
         }
       } else if (rule.overlayType === "tts") {
         if (rule.config.textTemplate) {

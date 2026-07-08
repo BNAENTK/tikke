@@ -1002,6 +1002,54 @@ export function registerIpcHandlers(
 
   ipcMain.handle("tikke:overlayRules:newId", () => randomUUID());
 
+  // ── 선물 영상 파일 (video 규칙용, userData/gift-videos) ─────────────────────
+  const giftVideoDir = (): string => {
+    const dir = require("path").join(app.getPath("userData"), "gift-videos") as string;
+    const fs = require("fs") as typeof import("fs");
+    if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+    return dir;
+  };
+  const readGiftVideos = (): Array<{ id: string; name: string; file: string }> => {
+    try {
+      const list = JSON.parse(String(getSetting("giftVideoFiles") || "[]")) as unknown;
+      return Array.isArray(list) ? list as Array<{ id: string; name: string; file: string }> : [];
+    } catch { return []; }
+  };
+
+  ipcMain.handle("tikke:videoFx:list", () => readGiftVideos());
+
+  ipcMain.handle("tikke:videoFx:add", async (e: IpcMainInvokeEvent) => {
+    const win = BrowserWindow.fromWebContents(e.sender);
+    const result = await dialog.showOpenDialog(win ?? BrowserWindow.getAllWindows()[0], {
+      title: "영상 파일 선택",
+      filters: [{ name: "영상 파일", extensions: ["mp4", "webm"] }],
+      properties: ["openFile"],
+    });
+    if (result.canceled || !result.filePaths[0]) return { canceled: true };
+    const src = result.filePaths[0];
+    const fs = require("fs") as typeof import("fs");
+    const path = require("path") as typeof import("path");
+    const stat = fs.statSync(src);
+    if (stat.size > 200 * 1024 * 1024) return { error: "200MB 이하 영상만 등록 가능합니다." };
+    const id = randomUUID();
+    const file = `${id}${path.extname(src).toLowerCase()}`;
+    fs.copyFileSync(src, path.join(giftVideoDir(), file));
+    const entry = { id, name: path.basename(src), file };
+    const next = [...readGiftVideos(), entry];
+    setSetting("giftVideoFiles", JSON.stringify(next));
+    return { entry };
+  });
+
+  ipcMain.handle("tikke:videoFx:delete", (_e: IpcMainInvokeEvent, id: unknown) => {
+    if (typeof id !== "string") return;
+    const fs = require("fs") as typeof import("fs");
+    const path = require("path") as typeof import("path");
+    const list = readGiftVideos();
+    const target = list.find((v) => v.id === id);
+    if (target) { try { fs.unlinkSync(path.join(giftVideoDir(), target.file)); } catch {} }
+    setSetting("giftVideoFiles", JSON.stringify(list.filter((v) => v.id !== id)));
+  });
+
   // ── Commands ──────────────────────────────────────────────────────────────
   ipcMain.handle("tikke:commands:list", () => commandService.getCommands());
   ipcMain.handle("tikke:commands:logs", () => commandService.getRecentLogs());

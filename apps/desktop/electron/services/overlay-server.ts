@@ -1,5 +1,5 @@
 import { createServer, type IncomingMessage, type ServerResponse } from "http";
-import { readFileSync, existsSync } from "fs";
+import { readFileSync, existsSync, statSync, createReadStream } from "fs";
 import { join, extname } from "path";
 import { networkInterfaces } from "os";
 import { app } from "electron";
@@ -124,9 +124,38 @@ class OverlayServer {
     console.log(`[overlay] WS   → ws://localhost:${wsPort}`);
   }
 
+  // 사용자 업로드 영상(선물 영상 규칙) 서빙 — mp4/webm, 시킹용 Range 지원
+  private serveMedia(req: IncomingMessage, res: ServerResponse, pathname: string): void {
+    const file = pathname.replace(/^\/media\/gift-videos\//, "");
+    if (!/^[a-zA-Z0-9_-]+\.(mp4|webm)$/i.test(file)) {
+      res.writeHead(404); res.end("not found"); return;
+    }
+    const filePath = join(app.getPath("userData"), "gift-videos", file);
+    if (!existsSync(filePath)) { res.writeHead(404); res.end("not found"); return; }
+    const size = statSync(filePath).size;
+    const mime = file.toLowerCase().endsWith(".mp4") ? "video/mp4" : "video/webm";
+    const range = req.headers.range;
+    if (range) {
+      const m = /bytes=(\d*)-(\d*)/.exec(range);
+      const start = m && m[1] ? parseInt(m[1]) : 0;
+      const end = m && m[2] ? Math.min(parseInt(m[2]), size - 1) : size - 1;
+      if (start >= size || start > end) { res.writeHead(416, { "Content-Range": `bytes */${size}` }); res.end(); return; }
+      res.writeHead(206, {
+        "Content-Type": mime, "Content-Length": end - start + 1,
+        "Content-Range": `bytes ${start}-${end}/${size}`, "Accept-Ranges": "bytes",
+        "Access-Control-Allow-Origin": "*",
+      });
+      createReadStream(filePath, { start, end }).pipe(res);
+    } else {
+      res.writeHead(200, { "Content-Type": mime, "Content-Length": size, "Accept-Ranges": "bytes", "Access-Control-Allow-Origin": "*" });
+      createReadStream(filePath).pipe(res);
+    }
+  }
+
   private startHttp(): void {
     this.httpServer = createServer((req: IncomingMessage, res: ServerResponse) => {
       const url = new URL(req.url ?? "/", `http://localhost:${this.httpPort}`);
+      if (url.pathname.startsWith("/media/gift-videos/")) { this.serveMedia(req, res, url.pathname); return; }
       const path = url.pathname.replace(/^\/overlay\/?/, "") || "index";
 
       let filePath: string;
