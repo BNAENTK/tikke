@@ -39,7 +39,8 @@ export type SidebarPage =
   | "semantle"
   | "choseong"
   | "drawquiz"
-  | "giftfx";
+  | "giftfx"
+  | "videorules";
 
 interface NavItem {
   id: SidebarPage;
@@ -89,6 +90,7 @@ const NAV_SECTIONS: NavSection[] = [
           { id: "giftsound", label: "선물 사운드", icon: "🔊" },
         ],
       },
+      { id: "videorules", label: "영상 재생", icon: "🎬" },
       {
         id: "eventoverlay", label: "이벤트 오버레이", icon: "🎬",
         children: [

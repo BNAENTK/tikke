@@ -8,6 +8,7 @@ import { SoundLibrary } from "../pages/SoundLibrary";
 import { SoundBrowser } from "../pages/SoundBrowser";
 import { TTSSettings } from "../pages/TTSSettings";
 import { OverlaySettings } from "../pages/OverlaySettings";
+import { VideoRules } from "../pages/VideoRules";
 import { CommandSettings } from "../pages/CommandSettings";
 import { BuildInfo } from "../pages/BuildInfo";
 import { Connection } from "../pages/Connection";
@@ -375,6 +376,7 @@ export function App(): React.ReactElement {
       case "timer":       return <TimerSettings />;
       case "dbmeter":     return <DbMeter />;
       case "overlays": return <OverlaySettings />;
+      case "videorules": return <VideoRules />;
       case "eventoverlay": return <EventOverlay />;
       case "ev-gift":     return <EventOverlay category="gift" />;
       case "ev-roulette": return <EventOverlay category="roulette" />;
