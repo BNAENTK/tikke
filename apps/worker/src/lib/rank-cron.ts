@@ -4,6 +4,7 @@
 import { createHash } from "node:crypto";
 import type { Env } from "./auth";
 import { fetchLeagueSeeds, resolveRoomId, upsertAnchorState, harvestRanksAsSeeds, resolveDisplayId } from "./league-discovery";
+import { sendDiscordAlert } from "./discord";
 
 const STUDIO_DEVICE_ID = "7554000689589044756";
 const STUDIO_INSTALL_ID = "7554001404097169173";
@@ -227,8 +228,8 @@ function parseCutoffFromRankView(rankView: Record<string, unknown>): { class_typ
   return { class_type: classType, percentile: targetPercentile, cutoff_score: cutoffScore, league_tier_id: tierTip ?? "", league_date: leagueDate, created_at: now, source: "tikke" };
 }
 
-async function upsertCutoff(rec: ReturnType<typeof parseCutoffFromRankView>, supabaseUrl: string, supabaseKey: string): Promise<void> {
-  if (!rec) return;
+async function upsertCutoff(rec: ReturnType<typeof parseCutoffFromRankView>, supabaseUrl: string, supabaseKey: string): Promise<boolean> {
+  if (!rec) return false;
   // on_conflict 필수 — merge-duplicates는 기본 PK(id, 대리키)만 봐서 UNIQUE 키 충돌 시 409 → 하루 첫 수집 후 갱신 전부 실패했음
   const res = await fetch(`${supabaseUrl}/rest/v1/league_cutoffs?on_conflict=class_type,percentile,league_tier_id,league_date,source`, {
     method: "POST",
@@ -242,6 +243,7 @@ async function upsertCutoff(rec: ReturnType<typeof parseCutoffFromRankView>, sup
   });
   if (!res.ok) console.error(`[cutoff-cron] upsert failed ${res.status}: ${(await res.text()).slice(0, 200)}`);
   else console.log(`[cutoff-cron] upserted ct=${rec.class_type} p=${rec.percentile} cut=${rec.cutoff_score} tier=${rec.league_tier_id}`);
+  return res.ok;
 }
 
 type RoomEntry = { room_id: string; anchor_id: string };
@@ -297,7 +299,7 @@ export async function runCutoffCron(env: Env): Promise<void> {
       survivors.push(r);       // 살아있음 → 유지
       liveByClass.set(ct, (liveByClass.get(ct) ?? 0) + 1);
       const rec = parseCutoffFromRankView(rankView);
-      if (rec) { await upsertCutoff(rec, supabaseUrl, supabaseKey); ok++; }
+      if (rec && await upsertCutoff(rec, supabaseUrl, supabaseKey)) ok++;
       // 틱두처럼 앵커 상태(배지)도 서버사이드 상시 갱신 + 시드 자가치유 (같은 rankView, 추가 호출 없음)
       const did = resolveDisplayId(rankView, r.anchor_id);
       if (did) await upsertAnchorState(supabaseUrl, supabaseKey, did, rankView);
@@ -310,7 +312,7 @@ export async function runCutoffCron(env: Env): Promise<void> {
     const rv = await fetchClassRankRaw(sessionId, activeRoomId, activeAnchorId);
     if (rv) {
       const rec = parseCutoffFromRankView(rv);
-      if (rec) { await upsertCutoff(rec, supabaseUrl, supabaseKey); ok++; liveByClass.set(rec.class_type, (liveByClass.get(rec.class_type) ?? 0) + 1); }
+      if (rec) { if (await upsertCutoff(rec, supabaseUrl, supabaseKey)) ok++; liveByClass.set(rec.class_type, (liveByClass.get(rec.class_type) ?? 0) + 1); }
       const did = resolveDisplayId(rv, activeAnchorId);
       if (did) await upsertAnchorState(supabaseUrl, supabaseKey, did, rv);
       const ctInfo = ((rv?.rank_extra_info as Record<string, unknown>)?.class_extra as { class_type?: number } | undefined)?.class_type;
@@ -339,7 +341,7 @@ export async function runCutoffCron(env: Env): Promise<void> {
       const rankView = await fetchClassRankRaw(sessionId, resolved.roomId, anchorId);
       if (!rankView) continue;
       const rec = parseCutoffFromRankView(rankView);
-      if (rec) { await upsertCutoff(rec, supabaseUrl, supabaseKey); ok++; }
+      if (rec && await upsertCutoff(rec, supabaseUrl, supabaseKey)) ok++;
       // 발견 앵커: unique_id 이미 있음 → 앵커 상태 merge + 시드 수확 (틱두식 서버사이드 상시)
       await upsertAnchorState(supabaseUrl, supabaseKey, s.unique_id, rankView);
       await harvestRanksAsSeeds(supabaseUrl, supabaseKey, rankView, ct);
@@ -353,6 +355,25 @@ export async function runCutoffCron(env: Env): Promise<void> {
 
   await env.TIKKE_SETTINGS.put("cutoff:rooms", JSON.stringify(pool));
   console.log(`[cutoff-cron] polled=${polled} discovered=${discovered} upserted=${ok} classes=${Object.keys(pool).length}`);
+
+  // ── 3) 수집 지속 감시 — 성공 시각 KV 기록, 30분+ 정지 시 Discord 알림(재발 알림은 해소 후부터) ──
+  // 과거 409 사태처럼 "cron은 돌지만 upsert가 조용히 전멸"하는 정지를 사람 개입 없이 잡는다.
+  try {
+    if (ok > 0) {
+      await env.TIKKE_SETTINGS.put("cutoff:last_success", new Date().toISOString());
+      await env.TIKKE_SETTINGS.delete("cutoff:stale_alerted"); // 해소 → 다음 정지 때 다시 알림
+    } else {
+      const last = await env.TIKKE_SETTINGS.get("cutoff:last_success");
+      const stalledMin = last ? Math.round((Date.now() - new Date(last).getTime()) / 60000) : 9999;
+      if (stalledMin >= 30 && env.DISCORD_WEBHOOK) {
+        const alerted = await env.TIKKE_SETTINGS.get("cutoff:stale_alerted");
+        if (!alerted) {
+          await sendDiscordAlert(env.DISCORD_WEBHOOK, { type: "CUTOFF_STALE", lastSuccessAt: last ?? "(기록 없음)", stalledMinutes: stalledMin });
+          await env.TIKKE_SETTINGS.put("cutoff:stale_alerted", "1", { expirationTtl: 21600 }); // 6시간 dedupe(미해소 시 재알림)
+        }
+      }
+    }
+  } catch (e) { console.error("[cutoff-cron] stale-watch error", e); }
 }
 
 export async function runRankCron(env: Env): Promise<void> {

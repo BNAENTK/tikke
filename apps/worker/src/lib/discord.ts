@@ -41,13 +41,31 @@ type TiktokConnectedAlert = {
   country: string;
 };
 
+// 리그 컷오프 수집 정지 — cron은 돌지만 upsert가 30분+ 전멸한 상태 (과거 409 사태형 조용한 고장)
+type CutoffStaleAlert = {
+  type: "CUTOFF_STALE";
+  lastSuccessAt: string;
+  stalledMinutes: number;
+};
+
 export async function sendDiscordAlert(
   webhookUrl: string,
-  data: SecurityAlert | UserConnectedAlert | LoginAlert | TiktokConnectedAlert
+  data: SecurityAlert | UserConnectedAlert | LoginAlert | TiktokConnectedAlert | CutoffStaleAlert
 ): Promise<void> {
   let embed: Record<string, unknown>;
 
-  if (data.type === "LOGIN") {
+  if (data.type === "CUTOFF_STALE") {
+    embed = {
+      title: "🔴 리그 컷오프 수집 정지",
+      color: 0xff0000,
+      fields: [
+        { name: "마지막 성공", value: data.lastSuccessAt, inline: true },
+        { name: "정지 시간", value: `${data.stalledMinutes}분`, inline: true },
+        { name: "확인", value: "wrangler tail에서 [cutoff-cron] 로그 확인 (409/세션만료/파싱 실패)", inline: false },
+      ],
+      timestamp: new Date().toISOString(),
+    };
+  } else if (data.type === "LOGIN") {
     embed = {
       title: "🔵 구글 로그인",
       color: 0x3b82f6,

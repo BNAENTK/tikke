@@ -28,9 +28,27 @@ export async function handleCutoffCoverage(url: URL): Promise<Response> {
   const tikdo = rows.find((r) => r.source === "tikdo-migration") ?? { keys: 0, classes: 0 };
   const pct = tikdo.keys ? Math.round((1000 * tikke.keys) / tikdo.keys) / 10 : 0;
 
+  // 신선도 — 마지막 수집 시각. 커버리지만으론 "오늘 한 번이라도" vs "지금도 수집 중" 구분 불가 (409 사태 교훈)
+  let lastCollectedAt: string | null = null, minutesAgo: number | null = null;
+  try {
+    const fres = await fetch(`${SB_URL}/rest/v1/league_cutoffs?select=created_at&order=created_at.desc&limit=1`, {
+      headers: { apikey: SB_KEY, Authorization: `Bearer ${SB_KEY}` },
+    });
+    if (fres.ok) {
+      const [row] = (await fres.json()) as { created_at: string }[];
+      if (row?.created_at) {
+        lastCollectedAt = row.created_at;
+        minutesAgo = Math.round((Date.now() - new Date(row.created_at).getTime()) / 60000);
+      }
+    }
+  } catch { /* 신선도 조회 실패해도 커버리지는 응답 */ }
+
   return J({
     date,
     coverage_pct: pct,
+    last_collected_at: lastCollectedAt,
+    minutes_ago: minutesAgo,
+    stale: minutesAgo === null || minutesAgo > 30,
     tikke_keys: tikke.keys,
     tikdo_keys: tikdo.keys,
     tikke_classes: tikke.classes,
