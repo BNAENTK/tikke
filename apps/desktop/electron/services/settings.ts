@@ -187,6 +187,7 @@ export interface AppSettings {
   gtaOnSubscribe: boolean;
   gtaGiftMinDiamonds: number;
   gtaGiftWebhooks: string;
+  autoLaunch: boolean; // PC 시작 시 자동 실행 (OS 로그인 항목과 동기)
   giftVideoFiles: string; // JSON — 선물 영상 규칙용 업로드 영상 목록 [{id,name,file}]
   menuBoardData: string;
   interactionCarouselData: string;
@@ -438,6 +439,7 @@ const DEFAULTS: AppSettings = {
   gtaOnSubscribe: true,
   gtaGiftMinDiamonds: 0,
   gtaGiftWebhooks: "",
+  autoLaunch: false,
   giftVideoFiles: "",
   menuBoardData: "",
   interactionCarouselData: "",

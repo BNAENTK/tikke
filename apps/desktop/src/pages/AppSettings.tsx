@@ -24,6 +24,10 @@ type TikkeWindow = {
       post: (title: string, message: string) => Promise<{ ok?: boolean; announcement?: unknown; error?: string }>;
       delete: () => Promise<{ ok?: boolean; error?: string }>;
     };
+    app?: {
+      getAutoLaunch: () => Promise<boolean>;
+      setAutoLaunch: (enabled: boolean) => Promise<void>;
+    };
   };
 };
 
@@ -150,11 +154,13 @@ export function AppSettings(): React.ReactElement {
   const [saved, setSaved] = useState(false);
   const [cloudStatus, setCloudStatus] = useState<{ ok?: boolean; error?: string; count?: number; action?: string } | null>(null);
   const [localStatus, setLocalStatus] = useState<{ ok?: boolean; error?: string; count?: number; action?: string } | null>(null);
+  const [autoLaunch, setAutoLaunch] = useState(false);
 
   const tikke = (window as unknown as TikkeWindow).tikke;
 
   useEffect(() => {
     tikke?.settings?.getAll().then(setSettings).catch(() => {});
+    tikke?.app?.getAutoLaunch?.().then(setAutoLaunch).catch(() => {});
   }, [tikke]);
 
   async function update<K extends keyof AppSettings>(key: K, value: AppSettings[K]): Promise<void> {
@@ -238,6 +244,23 @@ export function AppSettings(): React.ReactElement {
           설정 저장
         </button>
       </div>
+
+      {/* 일반 */}
+      <section style={{ marginBottom: 28 }}>
+        <h2 style={{ fontSize: 13, fontWeight: 700, color: "var(--text-muted)", marginBottom: 4, textTransform: "uppercase", letterSpacing: 0.5 }}>
+          일반
+        </h2>
+        <div style={{ background: "var(--surface)", border: "1px solid var(--border)", borderRadius: 10, padding: "4px 20px" }}>
+          <Row label="PC 시작 시 자동 실행">
+            <Toggle value={autoLaunch} onChange={(v) => {
+              setAutoLaunch(v);
+              void tikke?.app?.setAutoLaunch?.(v);
+              setSaved(true);
+              setTimeout(() => setSaved(false), 1500);
+            }} />
+          </Row>
+        </div>
+      </section>
 
       {/* Local Settings Export/Import */}
       <section style={{ marginBottom: 28 }}>

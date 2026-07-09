@@ -431,6 +431,13 @@ function enqueueEvent(event: TikkeEvent): void {
 registerIpcHandlers(enqueueEvent, pushSessionToRenderer);
 
 app.whenReady().then(async () => {
+  // PC 시작 자동 실행 — 설정 켜져 있으면 로그인 항목 경로 갱신(설치 경로 변경/업데이트 대비)
+  try {
+    if (app.isPackaged && getSetting("autoLaunch") === true) {
+      app.setLoginItemSettings({ openAtLogin: true });
+    }
+  } catch { /* 로그인 항목 접근 실패해도 부팅 계속 */ }
+
   // Edge TTS iframe worker served under chrome-extension:// origin
   protocol.handle("chrome-extension", (request) => {
     const url = new URL(request.url);
