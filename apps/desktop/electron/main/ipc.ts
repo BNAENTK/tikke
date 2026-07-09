@@ -453,6 +453,7 @@ export function registerIpcHandlers(
   ipcMain.handle("tikke:semantle:start", async () => semantleService.start());
   ipcMain.handle("tikke:semantle:stop", () => { semantleService.stop(); return { ok: true }; });
   ipcMain.handle("tikke:semantle:reset", () => { semantleService.reset(); return { ok: true }; });
+  ipcMain.handle("tikke:semantle:reveal", async () => semantleService.reveal());
   ipcMain.handle("tikke:semantle:setGame", (_e: IpcMainInvokeEvent, id: unknown) => {
     return { ok: semantleService.setActiveGame(String(id ?? "")) };
   });
@@ -1795,6 +1796,17 @@ export function registerIpcHandlers(
 
   // ── App / Updater ─────────────────────────────────────────────────────────
   ipcMain.handle("tikke:app:getVersion", () => app.getVersion());
+
+  // PC 시작 시 자동 실행 — OS 로그인 항목(레지스트리 Run)이 진실의 원천, 설정은 부팅 시 경로 갱신용
+  ipcMain.handle("tikke:app:getAutoLaunch", () => {
+    if (!app.isPackaged) return Boolean(getSetting("autoLaunch"));
+    return app.getLoginItemSettings().openAtLogin;
+  });
+  ipcMain.handle("tikke:app:setAutoLaunch", (_e: IpcMainInvokeEvent, enabled: unknown) => {
+    if (typeof enabled !== "boolean") return;
+    if (app.isPackaged) app.setLoginItemSettings({ openAtLogin: enabled });
+    setSetting("autoLaunch", enabled);
+  });
 
   ipcMain.handle("tikke:updater:checkForUpdates", () => {
     checkForUpdates();

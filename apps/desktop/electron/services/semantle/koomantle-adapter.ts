@@ -29,4 +29,13 @@ export const koomantleAdapter: GameAdapter = {
     const isAnswer = (typeof data.rank === "string" && data.rank.includes("정답")) || simRaw >= 0.9999;
     return { word, simRaw, simPct: Math.round(simRaw * 10000) / 100, rank: rankNum, isAnswer, invalid: false };
   },
+
+  async giveUp(gameKey: string, fetcher: Fetcher): Promise<string | null> {
+    // GET /giveup + word-sess → { word: 정답 } (실측 확인)
+    try {
+      const res = await fetcher(`${BASE}/giveup`, { headers: { "word-sess": gameKey, Referer: `${BASE}/static/single.html` } });
+      const data = (await res.json()) as { word?: string };
+      return typeof data?.word === "string" && data.word ? data.word : null;
+    } catch { return null; }
+  },
 };

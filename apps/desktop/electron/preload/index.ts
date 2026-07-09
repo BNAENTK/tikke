@@ -169,6 +169,7 @@ contextBridge.exposeInMainWorld("tikke", {
     start: (): Promise<{ ok: boolean; gameKey?: string; error?: string }> => ipcRenderer.invoke("tikke:semantle:start"),
     stop: (): Promise<{ ok: boolean }> => ipcRenderer.invoke("tikke:semantle:stop"),
     reset: (): Promise<{ ok: boolean }> => ipcRenderer.invoke("tikke:semantle:reset"),
+    reveal: (): Promise<{ ok: boolean; answer?: string; error?: string }> => ipcRenderer.invoke("tikke:semantle:reveal"),
     setGame: (id: string): Promise<{ ok: boolean }> => ipcRenderer.invoke("tikke:semantle:setGame", id),
     hostGuess: (word: string): Promise<{ ok: boolean }> => ipcRenderer.invoke("tikke:semantle:hostGuess", word),
     setBgOpacity: (v: number): Promise<{ ok: boolean }> => ipcRenderer.invoke("tikke:semantle:setBgOpacity", v),
@@ -594,6 +595,10 @@ contextBridge.exposeInMainWorld("tikke", {
   app: {
     getVersion: (): Promise<string> =>
       ipcRenderer.invoke("tikke:app:getVersion"),
+    getAutoLaunch: (): Promise<boolean> =>
+      ipcRenderer.invoke("tikke:app:getAutoLaunch"),
+    setAutoLaunch: (enabled: boolean): Promise<void> =>
+      ipcRenderer.invoke("tikke:app:setAutoLaunch", enabled),
     getSystemInfo: () => ({
       platform: process.platform,
       arch: process.arch,

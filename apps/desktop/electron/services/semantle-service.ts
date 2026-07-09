@@ -45,6 +45,7 @@ class SemantleService {
   private running = false;
   private solved = false;
   private answer: string | null = null;
+  private revealed = false;   // 정답을 못 맞추고 공개(포기)한 경우
 
   private guesses = new Map<string, LeaderEntry>(); // word → entry (단어별 중복제거)
   private cache = new Map<string, NormalizedGuess>(); // `${gameId}:${num}:${word}` → 결과
@@ -113,7 +114,23 @@ class SemantleService {
     this.latest = null;
     this.solved = false;
     this.answer = null;
+    this.revealed = false;
     // cache는 유지 — 같은 gameNumber면 재추측 시 네트워크 절약. setActiveGame/start에서 무관.
+  }
+
+  // 포기하고 정답 공개 — 아무도 못 맞췄을 때 호스트가 정답 확인용 (꼬오맨틀 /giveup)
+  async reveal(): Promise<{ ok: boolean; answer?: string; error?: string }> {
+    if (this.solved) return { ok: true, answer: this.answer ?? undefined };
+    if (!this.fetcher) return { ok: false, error: "fetcher 미초기화" };
+    if (!this.gameKey) return { ok: false, error: "진행 중인 게임 없음" };
+    if (!this.active.giveUp) return { ok: false, error: `${this.active.name}는 정답 공개 미지원` };
+    const answer = await this.active.giveUp(this.gameKey, this.fetcher);
+    if (!answer) return { ok: false, error: "정답 조회 실패" };
+    this.solved = true;       // 추측 접수 중단 (giveup 후 세션 종료됨)
+    this.revealed = true;     // 오버레이 라벨 "정답 공개"용
+    this.answer = answer;
+    this.broadcast();
+    return { ok: true, answer };
   }
 
   // 호스트 직접 추측
@@ -209,6 +226,7 @@ class SemantleService {
       gameNumber: this.gameKey,
       running: this.running,
       solved: this.solved,
+      revealed: this.revealed,
       answer: this.answer,
       uniqueWords: this.guesses.size,
       totalGuesses: this.totalGuesses,

@@ -25,4 +25,6 @@ export interface GameAdapter {
   startGame(fetcher: Fetcher): Promise<string>;
   // 단어 추측 → 정규화 결과
   guess(word: string, gameKey: string, fetcher: Fetcher): Promise<NormalizedGuess>;
+  // 포기하고 정답 공개 (지원하는 게임만). 반환: 정답 단어 또는 null(실패/미지원)
+  giveUp?(gameKey: string, fetcher: Fetcher): Promise<string | null>;
 }

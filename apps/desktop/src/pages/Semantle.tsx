@@ -16,6 +16,7 @@ interface SemantleIpc {
   start: () => Promise<{ ok: boolean; gameKey?: string; error?: string }>;
   stop: () => Promise<{ ok: boolean }>;
   reset: () => Promise<{ ok: boolean }>;
+  reveal: () => Promise<{ ok: boolean; answer?: string; error?: string }>;
   setGame: (id: string) => Promise<{ ok: boolean }>;
   hostGuess: (word: string) => Promise<{ ok: boolean }>;
   setBgOpacity: (v: number) => Promise<{ ok: boolean }>;
@@ -101,6 +102,12 @@ export function Semantle(): React.ReactElement {
 
   const handleStop = useCallback(async () => { await ipc?.stop(); }, [ipc]);
   const handleReset = useCallback(async () => { await ipc?.reset(); }, [ipc]);
+  const handleReveal = useCallback(async () => {
+    if (!ipc) return;
+    if (!confirm("정답을 공개할까요? 공개하면 이 판은 종료됩니다.")) return;
+    const r = await ipc.reveal();
+    if (!r.ok) setError(r.error ?? "정답 공개 실패");
+  }, [ipc]);
 
   const handleSetGame = useCallback(async (id: string) => {
     await ipc?.setGame(id);
@@ -151,6 +158,12 @@ export function Semantle(): React.ReactElement {
                 style={{ padding: "5px 14px", fontSize: 12, fontWeight: 800, borderRadius: 6, cursor: "pointer", background: "rgba(255,0,80,0.12)", border: "1px solid rgba(255,0,80,0.3)", color: "#FF0050" }}>
                 ■ 중지
               </button>}
+          {running && !solved && (
+            <button onClick={() => void handleReveal()}
+              style={{ padding: "5px 12px", fontSize: 12, fontWeight: 700, borderRadius: 6, cursor: "pointer", background: "rgba(255,215,94,0.1)", border: "1px solid rgba(255,215,94,0.35)", color: "#FFD75E" }}>
+              💡 정답 공개
+            </button>
+          )}
           <button onClick={() => void handleReset()}
             style={{ padding: "5px 12px", fontSize: 12, fontWeight: 700, borderRadius: 6, cursor: "pointer", background: "var(--surface-2)", border: "1px solid var(--border)", color: "var(--text-muted)" }}>
             ↺ 리셋
