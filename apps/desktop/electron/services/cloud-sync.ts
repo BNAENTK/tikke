@@ -49,6 +49,19 @@ export async function pushSettingsToCloud(): Promise<{ ok: boolean; error?: stri
   }
 }
 
+// 설정 변경 후 디바운스 자동 push — 클라우드에 항상 최신 사본 유지(초기화 시 복구 소스).
+// 미로그인/미설정이면 pushSettingsToCloud가 조용히 실패 반환하므로 무해.
+const PUSH_DEBOUNCE_MS = 30_000;
+let pushTimer: ReturnType<typeof setTimeout> | null = null;
+
+export function schedulePushToCloud(): void {
+  if (pushTimer) clearTimeout(pushTimer);
+  pushTimer = setTimeout(() => {
+    pushTimer = null;
+    pushSettingsToCloud().catch(() => {});
+  }, PUSH_DEBOUNCE_MS);
+}
+
 export async function pullSettingsFromCloud(directToken?: string): Promise<{ ok: boolean; error?: string; count?: number }> {
   if (!WORKER_URL) return { ok: false, error: "CLOUDFLARE_API_BASE_URL이 설정되지 않았습니다." };
   const token = directToken ?? getToken();

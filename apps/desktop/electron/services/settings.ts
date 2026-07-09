@@ -549,9 +549,16 @@ export function getSetting<K extends keyof AppSettings>(key: K): AppSettings[K] 
   }
 }
 
+// 설정 변경 알림 — index.ts에서 클라우드 자동 push 연결(직접 import 시 순환 의존 발생)
+let onSettingChanged: (() => void) | null = null;
+export function setOnSettingChanged(cb: (() => void) | null): void {
+  onSettingChanged = cb;
+}
+
 export function setSetting<K extends keyof AppSettings>(key: K, value: AppSettings[K]): void {
   const db = getDb();
   db.setSettings(key, JSON.stringify(value));
+  onSettingChanged?.();
 }
 
 export function getAllSettings(): AppSettings {

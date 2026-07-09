@@ -1,5 +1,6 @@
 import { autoUpdater } from "electron-updater";
 import type { BrowserWindow } from "electron";
+import { getDb } from "./db";
 
 export type UpdaterStatus =
   | "idle"
@@ -63,5 +64,13 @@ export function downloadUpdate(): void {
 }
 
 export function installUpdate(): void {
+  // 설치 직전 설정 DB를 디스크에 확정 + 백업 — 강제 종료로 인한 유실/손상 방지
+  try {
+    const db = getDb();
+    db.persistNow();
+    db.backupNow();
+  } catch (err) {
+    console.warn("[updater] pre-install persist failed:", err);
+  }
   autoUpdater.quitAndInstall(false, true);
 }

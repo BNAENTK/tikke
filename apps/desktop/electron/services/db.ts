@@ -1,6 +1,6 @@
 import { app } from "electron";
 import { join } from "path";
-import { readFileSync, writeFileSync, existsSync } from "fs";
+import { readFileSync, writeFileSync, existsSync, renameSync, copyFileSync, mkdirSync, statSync } from "fs";
 import initSqlJs, { type Database } from "sql.js";
 import { DEFAULT_APP_SETTINGS } from "./default-settings";
 
@@ -76,6 +76,7 @@ export interface DbService {
   toggleCommand(id: string, enabled: boolean): void;
 
   persistNow(): void;
+  backupNow(): void;
   close(): void;
 }
 
@@ -362,13 +363,31 @@ class SqlJsDbService implements DbService {
 
   persistNow(): void { this.persist(); }
 
+  // 원자적 쓰기 — tmp에 완성 후 rename. 업데이트 설치 등으로 쓰기 도중 프로세스가
+  // 강제 종료돼도 기존 tikke.db는 온전하게 남는다(잘린/0바이트 파일 방지).
   persist(): void {
     try {
       const data = this.db.export();
-      writeFileSync(this.dbPath, Buffer.from(data));
+      const tmpPath = `${this.dbPath}.tmp`;
+      writeFileSync(tmpPath, Buffer.from(data));
+      renameSync(tmpPath, this.dbPath);
       this.dirty = false;
     } catch (err) {
       console.error("[db] Failed to persist:", err);
+    }
+  }
+
+  // 백업 2곳 — userData 안(.bak) + userData 밖(설치/삭제로 userData가 날아가도 생존).
+  backupNow(): void {
+    try {
+      const data = this.db.export();
+      const buf = Buffer.from(data);
+      writeFileSync(`${this.dbPath}.bak`, buf);
+      const extDir = getExternalBackupDir();
+      mkdirSync(extDir, { recursive: true });
+      writeFileSync(join(extDir, "tikke.db.bak"), buf);
+    } catch (err) {
+      console.warn("[db] backupNow failed:", err);
     }
   }
 
@@ -378,11 +397,41 @@ class SqlJsDbService implements DbService {
       this.flushTimer = null;
     }
     if (this.dirty) this.persist();
+    this.backupNow();
     this.db.close();
   }
 }
 
 let instance: DbService | null = null;
+// 이번 실행에서 DB를 새로 만들었는지(기존 데이터 없음) — 클라우드 자동 복원 게이트용
+let freshlyCreated = false;
+
+function getExternalBackupDir(): string {
+  // userData(%APPDATA%/Tikke) 밖 — 설치/제거로 userData가 삭제돼도 백업은 생존
+  return join(app.getPath("appData"), "Tikke-backup");
+}
+
+export function dbWasFreshlyCreated(): boolean {
+  return freshlyCreated;
+}
+
+// 유효한(테이블 조회 가능한) DB 파일만 통과. 0바이트/잘린 파일은 sql.js가
+// 조용히 빈 DB로 열어버리므로 반드시 내용 검증까지 한다.
+function tryLoadDbFile(SQL: Awaited<ReturnType<typeof initSqlJs>>, path: string): Database | null {
+  try {
+    if (!existsSync(path)) return null;
+    if (statSync(path).size === 0) return null;
+    const db = new SQL.Database(readFileSync(path));
+    const stmt = db.prepare("SELECT count(*) AS c FROM app_settings");
+    stmt.step();
+    const { c } = stmt.getAsObject() as { c: number };
+    stmt.free();
+    if (c === 0) { db.close(); return null; } // 빈 스키마 — 실데이터 없음
+    return db;
+  } catch {
+    return null;
+  }
+}
 
 export async function initDb(): Promise<void> {
   if (instance) return;
@@ -396,17 +445,34 @@ export async function initDb(): Promise<void> {
       : require.resolve("sql.js/dist/sql-wasm.wasm");
 
     const SQL = await initSqlJs({ locateFile: () => wasmPath });
-    let db: Database;
 
-    if (existsSync(dbPath)) {
-      const fileBuffer = readFileSync(dbPath);
-      db = new SQL.Database(fileBuffer);
-    } else {
+    // 1) 본 파일 → 2) userData 백업 → 3) 외부 백업 순서로 복구 시도
+    let db = tryLoadDbFile(SQL, dbPath);
+    let source = "primary";
+
+    if (!db && existsSync(dbPath) && statSync(dbPath).size > 0) {
+      // 파일은 있는데 손상 — 진단용으로 보존(덮어쓰지 않음)
+      try {
+        copyFileSync(dbPath, `${dbPath}.corrupt-${Date.now()}`);
+        console.warn(`[db] corrupt db file preserved: ${dbPath}.corrupt-*`);
+      } catch { /* 보존 실패해도 복구는 계속 */ }
+    }
+
+    if (!db) { db = tryLoadDbFile(SQL, `${dbPath}.bak`); source = "userData backup"; }
+    if (!db) { db = tryLoadDbFile(SQL, join(getExternalBackupDir(), "tikke.db.bak")); source = "external backup"; }
+
+    if (!db) {
       db = new SQL.Database();
+      source = "new";
+      freshlyCreated = true;
     }
 
     instance = new SqlJsDbService(db, dbPath);
-    console.log(`[db] SQLite ready at ${dbPath}`);
+    if (source !== "primary") {
+      // 복구/신규 생성 즉시 본 파일로 영속화
+      instance.persistNow();
+    }
+    console.log(`[db] SQLite ready at ${dbPath} (source: ${source})`);
   } catch (err) {
     console.error("[db] Failed to initialize SQLite, falling back to in-memory:", err);
     instance = new InMemoryFallback();
@@ -437,6 +503,7 @@ class InMemoryFallback implements DbService {
   getSettings(key: string): string | undefined { return this.settings.get(key); }
   setSettings(key: string, value: string): void { this.settings.set(key, value); }
   persistNow(): void { /* in-memory: no-op */ }
+  backupNow(): void { /* in-memory: no-op */ }
 
   logEvent(id: string, type: string, payload: string): void {
     this.events.push({ id, type, payload, created_at: Date.now() });

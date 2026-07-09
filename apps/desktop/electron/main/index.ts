@@ -4,7 +4,7 @@ import { readFileSync } from "fs";
 import { registerIpcHandlers } from "./ipc";
 import { restoreSession, isSupabaseConfigured, setupSessionPersistence } from "../services/supabase";
 import { saveSession, loadStoredTokens, clearSession } from "../services/session-store";
-import { initDb, closeDb, getDb } from "../services/db";
+import { initDb, closeDb, getDb, dbWasFreshlyCreated } from "../services/db";
 import { tikLiveService } from "../services/tiklive";
 import { eventBus } from "../services/event-bus";
 import { eventQueue } from "../services/event-queue";
@@ -18,8 +18,8 @@ import { initUpdater, checkForUpdates } from "../services/updater";
 import { stopServer as stopTikketonic } from "../services/tikketonic-service";
 import { startQwenTTSServer, stopQwenTTSServer } from "../services/qwen-tts-manager";
 import { cloudOverlayService } from "../services/cloud-overlay";
-import { getSetting } from "../services/settings";
-import { pullSettingsFromCloud } from "../services/cloud-sync";
+import { getSetting, setOnSettingChanged } from "../services/settings";
+import { pullSettingsFromCloud, schedulePushToCloud } from "../services/cloud-sync";
 import { initTelegram } from "../services/telegram";
 import { initMinecraft } from "../services/minecraft";
 import { initGtaBridge } from "../services/gta-bridge";
@@ -470,6 +470,9 @@ app.whenReady().then(async () => {
 
   await initDb();
 
+  // 설정 변경 시 클라우드 자동 push(30초 디바운스) — 클라우드에 항상 최신 사본 유지
+  setOnSettingChanged(() => schedulePushToCloud());
+
   // 최고 후원자 Type A 기본값 1회 마이그레이션 — 업데이트하는 모든 사용자에게 새 기본값을 1회만 강제 적용.
   // 플래그가 없을 때만 실행하고 즉시 세워 재실행 방지(이후 사용자가 다시 바꾸면 그대로 유지).
   try {
@@ -501,7 +504,13 @@ app.whenReady().then(async () => {
       restoredSession = await restoreSession(stored.accessToken, stored.refreshToken);
       if (restoredSession) {
         saveSession(restoredSession);
-        pullSettingsFromCloud(restoredSession.access_token).catch(() => {});
+        // 자동 pull은 로컬 DB가 새로 생성됐을 때만(초기화/신규 기기 → 클라우드에서 복원).
+        // 기존 로컬 데이터가 있으면 시작 시 pull로 덮어쓰지 않는다(수동 pull IPC는 그대로).
+        if (dbWasFreshlyCreated()) {
+          pullSettingsFromCloud(restoredSession.access_token)
+            .then((r) => { if (r.ok) console.log(`[cloud-sync] restored ${r.count ?? 0} settings from cloud`); })
+            .catch(() => {});
+        }
       }
       // 네트워크 오류 등 일시적 실패 시 저장된 토큰 유지 (clearSession 호출 안 함)
     }
