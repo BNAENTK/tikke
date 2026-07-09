@@ -131,24 +131,31 @@ class OverlayServer {
       res.writeHead(404); res.end("not found"); return;
     }
     const filePath = join(app.getPath("userData"), "gift-videos", file);
-    if (!existsSync(filePath)) { res.writeHead(404); res.end("not found"); return; }
-    const size = statSync(filePath).size;
-    const mime = file.toLowerCase().endsWith(".mp4") ? "video/mp4" : "video/webm";
-    const range = req.headers.range;
-    if (range) {
-      const m = /bytes=(\d*)-(\d*)/.exec(range);
-      const start = m && m[1] ? parseInt(m[1]) : 0;
-      const end = m && m[2] ? Math.min(parseInt(m[2]), size - 1) : size - 1;
-      if (start >= size || start > end) { res.writeHead(416, { "Content-Range": `bytes */${size}` }); res.end(); return; }
-      res.writeHead(206, {
-        "Content-Type": mime, "Content-Length": end - start + 1,
-        "Content-Range": `bytes ${start}-${end}/${size}`, "Accept-Ranges": "bytes",
-        "Access-Control-Allow-Origin": "*",
-      });
-      createReadStream(filePath, { start, end }).pipe(res);
-    } else {
-      res.writeHead(200, { "Content-Type": mime, "Content-Length": size, "Accept-Ranges": "bytes", "Access-Control-Allow-Origin": "*" });
-      createReadStream(filePath).pipe(res);
+    // try/catch — 삭제 직후 요청(existsSync↔statSync 사이 TOCTOU) 등에서 예외로 main 죽지 않게
+    try {
+      const size = statSync(filePath).size;
+      const mime = file.toLowerCase().endsWith(".mp4") ? "video/mp4" : "video/webm";
+      const range = req.headers.range;
+      let stream;
+      if (range) {
+        const m = /bytes=(\d*)-(\d*)/.exec(range);
+        const start = m && m[1] ? parseInt(m[1]) : 0;
+        const end = m && m[2] ? Math.min(parseInt(m[2]), size - 1) : size - 1;
+        if (start >= size || start > end) { res.writeHead(416, { "Content-Range": `bytes */${size}` }); res.end(); return; }
+        res.writeHead(206, {
+          "Content-Type": mime, "Content-Length": end - start + 1,
+          "Content-Range": `bytes ${start}-${end}/${size}`, "Accept-Ranges": "bytes",
+          "Access-Control-Allow-Origin": "*",
+        });
+        stream = createReadStream(filePath, { start, end });
+      } else {
+        res.writeHead(200, { "Content-Type": mime, "Content-Length": size, "Accept-Ranges": "bytes", "Access-Control-Allow-Origin": "*" });
+        stream = createReadStream(filePath);
+      }
+      stream.on("error", () => { try { res.destroy(); } catch { /* already closed */ } });
+      stream.pipe(res);
+    } catch {
+      res.writeHead(404); res.end("not found");
     }
   }
 
