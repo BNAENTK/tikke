@@ -23,9 +23,9 @@
   .linear-progress .target{color:rgba(255,255,255,0.7)}
   .linear-bar-bg{
     position:relative; height:32px;
-    background:linear-gradient(180deg,rgba(10,10,20,0.85),rgba(10,10,20,0.65));
+    background:linear-gradient(180deg,rgba(8,8,16,0.96),rgba(8,8,16,0.88));
     border-radius:18px;
-    border:1px solid rgba(255,255,255,0.08);
+    border:1px solid rgba(255,255,255,0.14);
     box-shadow:0 0 0 1px rgba(0,242,234,0.15) inset, 0 0 24px rgba(0,242,234,0.18), 0 0 40px rgba(255,0,80,0.12);
     overflow:hidden;
   }
@@ -53,7 +53,7 @@
   .circ-glow{position:absolute;inset:-20px;border-radius:50%;background:radial-gradient(circle at 30% 30%, rgba(0,242,234,0.4), transparent 60%), radial-gradient(circle at 70% 70%, rgba(255,0,80,0.4), transparent 60%);filter:blur(28px);opacity:0.7;animation:circ-aura 6s ease-in-out infinite}
   @keyframes circ-aura{0%,100%{opacity:0.5}50%{opacity:0.85}}
   .circ-svg{position:absolute;inset:0;transform:rotate(-90deg);overflow:visible}
-  .circ-bg{fill:none;stroke:rgba(255,255,255,0.08);stroke-width:18}
+  .circ-bg{fill:none;stroke:rgba(255,255,255,0.22);stroke-width:18}
   .circ-fill{fill:none;stroke:url(#circ-gradient);stroke-width:18;stroke-linecap:round;transition:stroke-dashoffset 0.8s cubic-bezier(0.22,1,0.36,1);filter:drop-shadow(0 0 8px rgba(0,242,234,0.6)) drop-shadow(0 0 14px rgba(255,0,80,0.35))}
   .circ-center{position:relative;z-index:2;text-align:center;display:flex;flex-direction:column;gap:6px}
   .circ-title{font-size:13px;letter-spacing:0.16em;text-transform:uppercase;color:rgba(255,255,255,0.6);font-weight:600}
@@ -167,6 +167,42 @@ if (numScale !== 1) {
   if (cn) cn.style.fontSize = (14 * numScale) + 'px';
 }
 
+// 제목/숫자 색상 커스텀 — ?titleColor= / ?numColor= (hex, # 유무 모두 허용). 빈 값 = 기본 스타일 복원
+function normColor(c){ if(!c) return ''; c=String(c).trim(); if(!c) return ''; return c.startsWith('#')?c:('#'+c); }
+function applyColors(titleColor, numColor, barColor, trackColor){
+  const tc = normColor(titleColor), nc = normColor(numColor), bc = normColor(barColor), kc = normColor(trackColor);
+  const t1=document.getElementById('title'), t2=document.getElementById('circTitle');
+  t1.style.color = tc; t2.style.color = tc;
+  // 숫자류: current/circPct는 그라데이션 텍스트라 배경 제거 + fill 색 지정 필요
+  const grads=[document.getElementById('current'), document.getElementById('circPct')];
+  for(const el of grads){
+    if(nc){ el.style.background='none'; el.style.webkitTextFillColor=nc; el.style.color=nc; }
+    else { el.style.background=''; el.style.webkitTextFillColor=''; el.style.color=''; }
+  }
+  const plains=[document.getElementById('target'), document.getElementById('pct'),
+    document.getElementById('circCurrent'), document.getElementById('circTarget')];
+  for(const el of plains) el.style.color = nc;
+  document.querySelectorAll('.linear-progress .sep, .circ-numbers .sep').forEach(el=>{ el.style.color = nc; el.style.opacity = nc ? '0.5' : ''; });
+  // 게이지(채움) 색 — 단색 지정 시 그라데이션 대체 + 글로우도 같은 색으로
+  const lf = document.getElementById('fill');
+  const cf = document.getElementById('circFill');
+  if (bc) {
+    lf.style.background = bc;
+    lf.style.boxShadow = `0 0 16px ${bc}99, 0 0 24px ${bc}66`;
+    cf.style.stroke = bc;
+    cf.style.filter = `drop-shadow(0 0 8px ${bc}99) drop-shadow(0 0 14px ${bc}59)`;
+  } else {
+    lf.style.background = ''; lf.style.boxShadow = '';
+    cf.style.stroke = ''; cf.style.filter = '';
+  }
+  // 빈 게이지(트랙) 색 — 일자 배경 + 원형 빈 링
+  const lbg = document.querySelector('.linear-bar-bg');
+  const cbg = document.querySelector('.circ-bg');
+  if (kc) { lbg.style.background = kc; cbg.style.stroke = kc; }
+  else { lbg.style.background = ''; cbg.style.stroke = ''; }
+}
+applyColors(P.get('titleColor'), P.get('numColor'), P.get('barColor'), P.get('trackColor'));
+
 // UI 셋업
 document.getElementById('title').textContent = TITLE;
 document.getElementById('circTitle').textContent = TITLE.replace(/^[^\w가-힯]+\s*/, '');
@@ -209,6 +245,7 @@ function handleEvent(ev) {
       document.getElementById('circular').classList.toggle('hidden', ev.mode !== 'circular');
     }
     if (ev.theme === 'light' || ev.theme === 'dark') applyTheme(ev.theme);
+    if ('titleColor' in ev || 'numColor' in ev || 'barColor' in ev || 'trackColor' in ev) applyColors(ev.titleColor, ev.numColor, ev.barColor, ev.trackColor);
     document.getElementById('target').textContent = target.toLocaleString();
     document.getElementById('circTarget').textContent = target.toLocaleString();
     render();

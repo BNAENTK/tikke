@@ -832,6 +832,14 @@ export function EventOverlay({ category }: { category?: OverlayCategory } = {}):
       const numScale = Number(config.goalBarNumScale ?? 1);
       if (pctScale !== 1) p.set("pctScale", String(pctScale));
       if (numScale !== 1) p.set("numScale", String(numScale));
+      const titleColor = String(config.goalBarTitleColor ?? "");
+      const numColor = String(config.goalBarNumColor ?? "");
+      const barColor = String(config.goalBarBarColor ?? "");
+      const trackColor = String(config.goalBarTrackColor ?? "");
+      if (titleColor) p.set("titleColor", titleColor.replace(/^#/, ""));
+      if (numColor) p.set("numColor", numColor.replace(/^#/, ""));
+      if (barColor) p.set("barColor", barColor.replace(/^#/, ""));
+      if (trackColor) p.set("trackColor", trackColor.replace(/^#/, ""));
       const sep = base.includes("?") ? "&" : "?";
       return `${base}${sep}${p.toString()}`;
     }
@@ -1751,6 +1759,41 @@ export function EventOverlay({ category }: { category?: OverlayCategory } = {}):
                   <option value="light">☀️ 라이트 (밝은·흰 배경용)</option>
                 </select>
               </div>
+              {(() => {
+                type ColorKey = "goalBarTitleColor" | "goalBarNumColor" | "goalBarBarColor" | "goalBarTrackColor";
+                const colors: Record<ColorKey, string> = {
+                  goalBarTitleColor: String(config.goalBarTitleColor ?? ""),
+                  goalBarNumColor: String(config.goalBarNumColor ?? ""),
+                  goalBarBarColor: String(config.goalBarBarColor ?? ""),
+                  goalBarTrackColor: String(config.goalBarTrackColor ?? ""),
+                };
+                const pushColors = (next: Record<ColorKey, string>): void => {
+                  const tikke = (window as unknown as TikkeWindow).tikke;
+                  void tikke?.overlay?.send({ type: "goal_set", target: Math.max(1, Number(config.goalBarTarget ?? 1000)), title: String(config.goalBarTitle ?? ""), titleColor: next.goalBarTitleColor, numColor: next.goalBarNumColor, barColor: next.goalBarBarColor, trackColor: next.goalBarTrackColor } as Parameters<NonNullable<NonNullable<TikkeWindow["tikke"]>["overlay"]>["send"]>[0]);
+                };
+                const setColor = (key: ColorKey, v: string): void => {
+                  setConfig(prev => ({ ...prev, [key]: v }));
+                  void saveSetting(key, v);
+                  pushColors({ ...colors, [key]: v });
+                };
+                const colorRow = (label: string, key: ColorKey): React.ReactElement => (
+                  <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                    <label style={{ fontSize: 10, color: "var(--text-dim)", flexShrink: 0, width: 64 }}>{label}</label>
+                    <input type="color" value={colors[key] || "#ffffff"}
+                      onChange={(e) => setColor(key, e.target.value)}
+                      style={{ width: 40, height: 26, padding: 0, border: "1px solid var(--border)", borderRadius: 5, background: "var(--surface-2)", cursor: "pointer" }} />
+                    <span style={{ fontSize: 11, color: "var(--text-muted)", flex: 1 }}>{colors[key] || "기본 (네온 그라데이션)"}</span>
+                    {colors[key] && <button type="button" onClick={() => setColor(key, "")}
+                      style={{ fontSize: 11, padding: "3px 8px", borderRadius: 5, border: "1px solid var(--border)", background: "var(--surface-2)", color: "var(--text-dim)", cursor: "pointer" }}>기본값</button>}
+                  </div>
+                );
+                return (<>
+                  {colorRow("제목 색", "goalBarTitleColor")}
+                  {colorRow("숫자 색", "goalBarNumColor")}
+                  {colorRow("채움 게이지 색", "goalBarBarColor")}
+                  {colorRow("빈 게이지 색", "goalBarTrackColor")}
+                </>);
+              })()}
               <div style={{ fontSize: 11, color: "var(--text-dim)" }}>
                 선택한 종류 이벤트 자동 누적 → 진행률 게이지 갱신. URL 복사 후 TikTok LIVE Studio 추가.
               </div>
