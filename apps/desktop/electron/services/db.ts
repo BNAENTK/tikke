@@ -405,6 +405,8 @@ class SqlJsDbService implements DbService {
 let instance: DbService | null = null;
 // 이번 실행에서 DB를 새로 만들었는지(기존 데이터 없음) — 클라우드 자동 복원 게이트용
 let freshlyCreated = false;
+// initDb 전에 fallback으로 들어온 setSettings — 실제 DB 로드 후 이관
+let pendingEarlyWrites: Map<string, string> | null = null;
 
 function getExternalBackupDir(): string {
   // userData(%APPDATA%/Tikke) 밖 — 설치/제거로 userData가 삭제돼도 백업은 생존
@@ -434,6 +436,15 @@ function tryLoadDbFile(SQL: Awaited<ReturnType<typeof initSqlJs>>, path: string)
 }
 
 export async function initDb(): Promise<void> {
+  // getDb()가 initDb 전에 호출되면 InMemoryFallback이 instance를 선점한다.
+  // 조기 반환하면 실제 DB를 영영 안 읽어 설정이 매번 기본값이 되므로(1.8.150~152 버그),
+  // fallback은 실제 SQLite로 반드시 교체한다. fallback에 쌓인 초기 쓰기는 실제 DB로 이관.
+  if (instance instanceof InMemoryFallback) {
+    const early = instance.exportSettings();
+    if (early.size > 0) console.warn(`[db] replacing pre-init fallback (${early.size} early writes will be merged)`);
+    instance = null;
+    pendingEarlyWrites = early;
+  }
   if (instance) return;
 
   const userData = app.getPath("userData");
@@ -468,6 +479,10 @@ export async function initDb(): Promise<void> {
     }
 
     instance = new SqlJsDbService(db, dbPath);
+    if (pendingEarlyWrites) {
+      for (const [k, v] of pendingEarlyWrites) instance.setSettings(k, v);
+      pendingEarlyWrites = null;
+    }
     if (source !== "primary") {
       // 복구/신규 생성 즉시 본 파일로 영속화
       instance.persistNow();
@@ -504,6 +519,8 @@ class InMemoryFallback implements DbService {
   setSettings(key: string, value: string): void { this.settings.set(key, value); }
   persistNow(): void { /* in-memory: no-op */ }
   backupNow(): void { /* in-memory: no-op */ }
+  // initDb가 실제 DB로 교체할 때 pre-init 쓰기를 이관하기 위한 스냅샷
+  exportSettings(): Map<string, string> { return new Map(this.settings); }
 
   logEvent(id: string, type: string, payload: string): void {
     this.events.push({ id, type, payload, created_at: Date.now() });

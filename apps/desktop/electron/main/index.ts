@@ -431,13 +431,6 @@ function enqueueEvent(event: TikkeEvent): void {
 registerIpcHandlers(enqueueEvent, pushSessionToRenderer);
 
 app.whenReady().then(async () => {
-  // PC 시작 자동 실행 — 설정 켜져 있으면 로그인 항목 경로 갱신(설치 경로 변경/업데이트 대비)
-  try {
-    if (app.isPackaged && getSetting("autoLaunch") === true) {
-      app.setLoginItemSettings({ openAtLogin: true });
-    }
-  } catch { /* 로그인 항목 접근 실패해도 부팅 계속 */ }
-
   // Edge TTS iframe worker served under chrome-extension:// origin
   protocol.handle("chrome-extension", (request) => {
     const url = new URL(request.url);
@@ -469,6 +462,15 @@ app.whenReady().then(async () => {
   });
 
   await initDb();
+
+  // PC 시작 자동 실행 — 설정 켜져 있으면 로그인 항목 경로 갱신(설치 경로 변경/업데이트 대비).
+  // 반드시 initDb() 이후에 호출 — 이전에 getSetting을 부르면 getDb()가 InMemoryFallback을
+  // 만들어 initDb가 조기 반환 → 실제 DB를 영영 안 읽는 설정 초기화 버그(1.8.150~152).
+  try {
+    if (app.isPackaged && getSetting("autoLaunch") === true) {
+      app.setLoginItemSettings({ openAtLogin: true });
+    }
+  } catch { /* 로그인 항목 접근 실패해도 부팅 계속 */ }
 
   // 설정 변경 시 클라우드 자동 push(30초 디바운스) — 클라우드에 항상 최신 사본 유지
   setOnSettingChanged(() => schedulePushToCloud());

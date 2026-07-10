@@ -34,6 +34,31 @@ sql.js는 **0바이트 버퍼를 빈 DB로 조용히 열고** → `CREATE TABLE 
 5. `services/settings.ts` — `setSetting()` 변경 훅 `setOnSettingChanged` 추가
    (cloud-sync 직접 import 시 순환 의존이라 콜백 주입).
 
+## 2026-07-10 추가 — 진짜 주범은 getSetting-before-initDb (1.8.150 자동실행 커밋)
+
+위 파일 잘림은 실존 리스크였지만, 사용자 보고("자동실행 배포 이후부터 초기화")로 재조사한
+결과 **주범은 53f1d5c(v1.8.150) 자동실행 커밋**. 체인 —
+
+1. `index.ts` whenReady 맨 위에서 `getSetting("autoLaunch")` 호출 (initDb보다 먼저).
+2. `getDb()`가 instance 없음 → `InMemoryFallback` 생성해 instance 선점.
+3. `initDb()`는 `if (instance) return` 조기 반환 → **디스크 tikke.db를 영영 안 읽음**.
+4. 매 실행 전부 기본값 + 세션 중 변경 디스크 미반영. 1.8.150~152 패키지 빌드 전부 해당.
+5. dev 모드는 `app.isPackaged && getSetting(...)` 단락평가로 getSetting 미실행 → 미재현.
+
+InMemoryFallback은 디스크를 안 쓰므로 tikke.db는 1.8.150 이전 상태로 온전 → 이 수정
+배포 시 사용자 설정 자동 복귀. 단 1.8.150~152 세션에서 바꾼 설정은 메모리에만 있었으므로 소실.
+
+수정(2026-07-10) —
+- `main/index.ts`: autoLaunch 체크를 `await initDb()` 뒤로 이동.
+- `services/db.ts`: `initDb()`가 InMemoryFallback을 감지하면 실제 SQLite로 교체
+  (재발 방지 — 어떤 코드가 initDb 전에 getDb를 불러도 이제 실제 DB가 이김).
+  fallback에 쌓인 pre-init 쓰기는 `exportSettings()`로 실제 DB에 이관.
+- 검증: `pnpm --filter @tikke/desktop typecheck` 통과.
+
+리스크 노트: 1.8.152의 `schedulePushToCloud` 자동 push가 fallback 상태(=기본값)에서
+동작했으므로, 1.8.152에서 설정을 만진 로그인 유저는 클라우드 사본이 기본값으로
+덮였을 수 있음. pull은 freshlyCreated일 때만이라 로컬 복귀에는 영향 없음.
+
 ## 남은 사실 / 한계
 
 - 이미 초기화당한 유저: 구버전이 빈 DB를 원본 위에 영속화했으므로 로컬 복구 불가.
