@@ -166,6 +166,18 @@ export default {
             // 앱에서 연결한 틱톡 아이디(헤더). 미연결이면 빈 문자열.
             const tiktokId = request.headers.get("X-Tikke-Tiktok-Id") ?? "";
             const country = String(cfMeta?.country ?? "?");
+            // 온라인 사용자 presence — 틱톡 연결 중인 앱이 5분 하트비트로 갱신.
+            // TTL 12분 = 하트비트 2회 놓치면 자동 소멸(오프라인 처리). /admin/online이 조회.
+            if (tiktokId) {
+              await env.TIKKE_SETTINGS.put(
+                `presence:${userId}`,
+                JSON.stringify({ email, name, tiktokId, ip: clientIp, country, lastSeen: Date.now() }),
+                { expirationTtl: 720 },
+              );
+            }
+            // 하트비트는 presence 갱신만 — Discord 알림 로직 태우면 dedup 키(30분) 만료마다
+            // 같은 연결에 알림이 반복 발사되므로 스킵.
+            if (request.headers.get("X-Tikke-Heartbeat") === "1") return;
             // 구글 로그인(틱톡 미연결)과 틱톡 연결을 type·dedup 키 모두 분리.
             // 같은 prefix를 쓰면 로그인 알림이 먼저 키를 점유해 틱톡 알림을 묻어버림(누락 원인).
             if (tiktokId) {
@@ -308,6 +320,27 @@ export default {
 
       if (path.startsWith("/voices")) {
         return handleVoices(request, env);
+      }
+
+      // 현재 틱톡에 연결해 앱 사용 중인 사용자 목록 (presence KV, 최근 12분)
+      if (path === "/admin/online" && request.method === "GET") {
+        const secret = request.headers.get("x-admin-secret");
+        if (!secret || secret !== env.ADMIN_SECRET) {
+          return errorResponse("Forbidden", 403);
+        }
+        const list = await env.TIKKE_SETTINGS.list({ prefix: "presence:" });
+        type PresenceRow = Record<string, unknown> & { userId: string };
+        const users = (await Promise.all(
+          list.keys.map(async (k): Promise<PresenceRow | null> => {
+            const raw = await env.TIKKE_SETTINGS.get(k.name);
+            if (!raw) return null;
+            try {
+              return { ...JSON.parse(raw) as Record<string, unknown>, userId: k.name.slice("presence:".length) };
+            } catch { return null; }
+          }),
+        )).filter((u): u is PresenceRow => u !== null);
+        users.sort((a, b) => Number(b.lastSeen ?? 0) - Number(a.lastSeen ?? 0));
+        return jsonResponse({ count: users.length, users });
       }
 
       // 관리자 수동 랭킹 수집 트리거

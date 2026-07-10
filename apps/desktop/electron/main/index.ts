@@ -32,6 +32,7 @@ import { startCohost, greetViewerAuto } from "../services/cohost-ai";
 import { interestScoreService, startInterestScore } from "../services/interest-score";
 import { startRoomObserver } from "../services/room-observer";
 import { startLiveMonitor } from "../services/live-monitor";
+import { startPingHeartbeat } from "../services/ping";
 import type { TikkeEvent } from "@tikke/shared";
 import { TOP_DONOR_A_DEFAULTS } from "@tikke/shared";
 import type { Session } from "../services/supabase";
@@ -474,6 +475,9 @@ app.whenReady().then(async () => {
 
   // 설정 변경 시 클라우드 자동 push(30초 디바운스) — 클라우드에 항상 최신 사본 유지
   setOnSettingChanged(() => schedulePushToCloud());
+
+  // 온라인 사용자 presence 하트비트 시작 (틱톡 연결 중일 때만 실제 전송)
+  startPingHeartbeat();
 
   // 최고 후원자 Type A 기본값 1회 마이그레이션 — 업데이트하는 모든 사용자에게 새 기본값을 1회만 강제 적용.
   // 플래그가 없을 때만 실행하고 즉시 세워 재실행 방지(이후 사용자가 다시 바꾸면 그대로 유지).

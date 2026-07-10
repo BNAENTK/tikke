@@ -4,7 +4,8 @@ import { isSupabaseConfigured, getSupabaseClient } from "./supabase";
 import { tikLiveService } from "./tiklive";
 
 // tiktokIdOverride: 호출자가 await 전에 캡처한 확정 tiktokId(틱톡 연결 직후 경로). 내부 getUsername() race 회피.
-export async function pingWorker(token?: string | null, tiktokIdOverride?: string | null): Promise<void> {
+// heartbeat: true면 worker가 presence만 갱신하고 Discord 알림은 스킵.
+export async function pingWorker(token?: string | null, tiktokIdOverride?: string | null, heartbeat?: boolean): Promise<void> {
   try {
     let accessToken = typeof token === "string" && token ? token : null;
     if (!accessToken && isSupabaseConfigured()) {
@@ -15,6 +16,7 @@ export async function pingWorker(token?: string | null, tiktokIdOverride?: strin
     if (accessToken) headers["Authorization"] = `Bearer ${accessToken}`;
     const tiktokId = (typeof tiktokIdOverride === "string" ? tiktokIdOverride : null) ?? tikLiveService.getUsername();
     if (tiktokId) headers["X-Tikke-Tiktok-Id"] = tiktokId;
+    if (heartbeat) headers["X-Tikke-Heartbeat"] = "1";
     // 네트워크 흔들림으로 알림이 조용히 누락되던 것 방지 — 실패 시 1회 재시도.
     try {
       const res = await net.fetch("https://api.tikke.kr/ping", { headers });
@@ -23,4 +25,15 @@ export async function pingWorker(token?: string | null, tiktokIdOverride?: strin
     await new Promise((r) => setTimeout(r, 3000));
     await net.fetch("https://api.tikke.kr/ping", { headers });
   } catch { /* 알림 실패 무시 */ }
+}
+
+// 온라인 사용자 presence 하트비트 — 틱톡 연결 중일 때만 5분마다 /ping 재전송.
+// worker가 presence:{userId} KV(TTL 12분)를 갱신해 /admin/online 목록에 유지.
+let heartbeatTimer: NodeJS.Timeout | null = null;
+export function startPingHeartbeat(): void {
+  if (heartbeatTimer) return;
+  heartbeatTimer = setInterval(() => {
+    const tiktokId = tikLiveService.getUsername();
+    if (tiktokId) void pingWorker(undefined, tiktokId, true);
+  }, 5 * 60_000);
 }
