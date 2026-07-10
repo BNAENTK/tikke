@@ -129,6 +129,12 @@ const sc=parseFloat(P.get('scale')||'1'); if(sc!==1) document.getElementById('st
 
 const stage=document.getElementById('stage');
 
+// 뷰포트 자동 맞춤 — 상패 실제 렌더 높이(720px + 등장 애니 1.04배 + 후광)가 권장 소스
+// 높이(600px)보다 커서 위(크리스탈 꼭짓점)/아래(명판)가 잘리던 문제. ?scale 지정 시엔 수동 우선.
+const FIT_W=640,FIT_H=760; // 콘텐츠 폭 600·높이 720 × 애니 1.04 + 여유
+function fitStage(){if(sc!==1)return;const f=Math.min(1,window.innerWidth/FIT_W,window.innerHeight/FIT_H);stage.style.zoom=String(f);}
+window.addEventListener('resize',fitStage);fitStage();
+
 // TikTok note 로고
 const TT_NOTE=`<svg viewBox="0 0 48 48" fill="none"><path d="M33 10c1.2 3 3.8 5.2 7 5.6v5.3c-2.7.1-5.3-.7-7.5-2.2v10.9c0 5.6-4.6 10.1-10.2 10.1S12 41.2 12 35.6c0-5.3 4.1-9.7 9.4-10.1v5.5c-2.3.4-4 2.4-4 4.7 0 2.6 2.2 4.7 4.8 4.7s4.8-2.1 4.8-4.7V7h6z" fill="url(#ttg)"/><defs><linearGradient id="ttg" x1="12" y1="7" x2="40" y2="45"><stop stop-color="#fff6cf"/><stop offset=".5" stop-color="#f5c040"/><stop offset="1" stop-color="#c8901c"/></linearGradient></defs></svg>`;
 const ORNAMENT=`<svg class="divider" viewBox="0 0 150 14"><g fill="none" stroke="var(--goldSolid)" stroke-width="1.4"><path d="M8 7h48M94 7h48"/><path d="M56 7l7-4v8z" fill="var(--goldSolid)"/><path d="M94 7l-7-4v8z" fill="var(--goldSolid)"/></g><circle cx="75" cy="7" r="3.2" fill="none" stroke="var(--goldSolid)" stroke-width="1.4"/><circle cx="66" cy="7" r="1.6" fill="var(--goldSolid)"/><circle cx="84" cy="7" r="1.6" fill="var(--goldSolid)"/></svg>`;
