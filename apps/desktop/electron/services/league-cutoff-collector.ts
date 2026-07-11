@@ -1,5 +1,7 @@
 // rank_type=16(ClassRank) 응답의 owner_rank.gap을 파싱해 리그 컷오프를 Tikke Supabase에 보고 (크라우드소싱 자체 수집)
-import { net } from "electron";
+import { app, net } from "electron";
+import { join } from "path";
+import { mkdirSync, writeFileSync } from "fs";
 import { captureRankRaw } from "./rank-browser";
 
 const WORKER_BASE = "https://api.tikke.kr";
@@ -103,6 +105,24 @@ function findCountdownSec(o: unknown, path = "", depth = 0): { sec: number; path
   return null;
 }
 
+// rank_view 원본 1회 덤프(앱 실행당) — 조각 획득 상태(class_rank_extra 추정)와 라운드
+// 카운트다운 필드의 실제 위치/이름 확인용. userData/logs/rank-view-dump-*.json.
+// ranks 배열은 2개로 잘라 저장(용량 절약 — 필드 shape 확인엔 충분).
+let rankViewDumped = false;
+function dumpRankViewOnce(rankView: Record<string, unknown>): void {
+  if (rankViewDumped) return;
+  rankViewDumped = true;
+  try {
+    const clone = JSON.parse(JSON.stringify(rankView)) as Record<string, unknown>;
+    if (Array.isArray(clone.ranks)) clone.ranks = (clone.ranks as unknown[]).slice(0, 2);
+    const dir = join(app.getPath("userData"), "logs");
+    mkdirSync(dir, { recursive: true });
+    const file = join(dir, `rank-view-dump-${Date.now()}.json`);
+    writeFileSync(file, JSON.stringify(clone, null, 2));
+    console.log(`[league-cutoff] rank_view raw dumped: ${file}`);
+  } catch { /* 덤프 실패해도 수집 계속 */ }
+}
+
 export function parseAnchorState(rankView: Record<string, unknown>): AnchorState | null {
   const classType = (((rankView?.rank_extra_info as Record<string, unknown>)?.class_extra) as { class_type?: number })?.class_type;
   if (typeof classType !== "number") return null;
@@ -190,6 +210,8 @@ export async function collectLeagueCutoff(sessionId: string, roomId: string, anc
     const res = await captureRankRaw(sessionId, roomId, anchorId, 16);
     const rankView = (((res?.raw as { data?: { data?: { rank_view?: Record<string, unknown> } } })?.data)?.data)?.rank_view;
     if (!rankView) return false;
+
+    dumpRankViewOnce(rankView);
 
     // 앵커 본인 상태 저장(배지용) — cutoff 파싱 성공 여부와 독립.
     if (displayId) {
