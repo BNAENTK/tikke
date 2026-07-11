@@ -167,6 +167,35 @@ async function upsertAnchorState(displayId: string, state: AnchorState): Promise
   });
 }
 
+// !리그 채팅 명령용 — 앵커 현재 리그 상태를 한국어 한 문장으로. 데이터 없으면 null.
+export async function getAnchorLeagueSummary(displayId: string): Promise<string | null> {
+  try {
+    const res = await net.fetch(
+      `${TIKKE_SB_URL}/rest/v1/user_league_data?unique_id=eq.${encodeURIComponent(displayId)}&order=updated_at.desc&limit=1`,
+      { headers: { apikey: TIKKE_SB_KEY, Authorization: `Bearer ${TIKKE_SB_KEY}` } },
+    );
+    if (!res.ok) return null;
+    const rows = await res.json() as Array<Record<string, unknown>>;
+    const lr = rows[0];
+    if (!lr) return null;
+    const tier = String(lr.league_tier_id ?? "");
+    if (!tier) return null;
+    let text = `현재 ${tier} 리그입니다.`;
+    // 공식 gap이 15분 이내 fresh일 때만 부족분 문장 추가 (오버레이와 동일 규칙)
+    const updatedAt = lr.updated_at ? new Date(String(lr.updated_at)).getTime() : 0;
+    const gapAmount = lr.gap_amount != null ? Number(lr.gap_amount) : null;
+    if (gapAmount != null && gapAmount > 0 && Date.now() - updatedAt < 15 * 60_000) {
+      const KEEP_PCT: Record<string, number> = { A: 60, B: 70, C: 80, D: 20 };
+      const keepPct = KEEP_PCT[tier.charAt(0).toUpperCase()];
+      const label = Number(lr.gap_percentile) === keepPct ? "유지" : "다음 조각";
+      text += ` ${label}까지 ${gapAmount.toLocaleString()} 다이아 남았습니다.`;
+    }
+    return text;
+  } catch {
+    return null;
+  }
+}
+
 // 2b 시드 자가치유 — rank_view.ranks(같은 리그 상위 방송인)를 user_league_data 시드로 수확.
 // 라이브 앵커 1명 수집이 그 리그 top-N 시드를 채워 thin 고리그를 점진 보강(harvester 발견 후보 확대).
 // ignore-duplicates로 신규만 추가 — 기존 앵커 상태(배지용)는 절대 덮지 않음.

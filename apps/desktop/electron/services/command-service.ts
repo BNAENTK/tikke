@@ -5,6 +5,8 @@ import { overlayServer } from "./overlay-server";
 import { soundService } from "./sound-service";
 import { cloudOverlayService } from "./cloud-overlay";
 import { topDonorService } from "./top-donor-service";
+import { getSetting } from "./settings";
+import { getAnchorLeagueSummary } from "./league-cutoff-collector";
 import type { BrowserWindow } from "electron";
 
 export type CommandActionType =
@@ -175,6 +177,21 @@ class CommandService {
     const raw = event.raw as Record<string, unknown> | undefined;
     const user = e["user"] as Record<string, unknown> | undefined;
     const nick = String(user?.["nickname"] ?? user?.["uniqueId"] ?? "");
+
+    // 내장 명령 !리그 — 앵커 리그 현황 TTS 응답 (30초 쿨다운, 사용자 명령보다 먼저)
+    if (trigger === "!리그") {
+      const last = this.cooldowns.get("builtin:league") ?? 0;
+      if (Date.now() - last >= 30_000) {
+        this.cooldowns.set("builtin:league", Date.now());
+        const displayId = String(getSetting("lastConnectedUsername") ?? "").trim();
+        if (displayId) {
+          void getAnchorLeagueSummary(displayId).then((text) => {
+            if (text) this.win?.webContents.send("tikke:tts:speak", { text });
+          });
+        }
+      }
+      return;
+    }
 
     for (const cmd of this.commands) {
       if (!cmd.enabled) continue;

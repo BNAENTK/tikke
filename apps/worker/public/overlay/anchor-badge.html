@@ -157,6 +157,39 @@
     .lg-gem { filter: drop-shadow(0 2px 3px rgba(40,50,140,0.6)); }
     #lg-time .lg-gem, #lg-gap .lg-gem { flex-shrink: 0; }
 
+    /* 진행률 게이지 — 다음 목표까지 */
+    #lg-gauge {
+      width: 260px; height: 10px; border-radius: 7px; margin-top: 4px;
+      background: rgba(255,255,255,0.28); border: 2.5px solid var(--lg-line);
+      overflow: hidden; display: none;
+    }
+    #lg-gauge > i { display: block; height: 100%; width: 0%; border-radius: 5px;
+      background: var(--lg-fill, #a9c6f7); transition: width 0.5s ease; }
+
+    /* 조각 획득 젬 팝 */
+    @keyframes gemPop { 0%{transform:scale(1)} 35%{transform:scale(1.8) rotate(-8deg)} 70%{transform:scale(.92)} 100%{transform:scale(1)} }
+    .lg-gem.pop { animation: gemPop 0.9s cubic-bezier(.2,1.6,.4,1) both; }
+
+    /* 마일스톤 배너 (유지 확정! / 조각 획득!) */
+    #lg-banner {
+      display: none; align-items: center; gap: 8px;
+      font-size: 30px; color: #fff; line-height: 1.1; white-space: nowrap;
+      text-shadow: -3px -3px 0 var(--lg-line), 3px -3px 0 var(--lg-line),
+        -3px 3px 0 var(--lg-line), 3px 3px 0 var(--lg-line),
+        -3px 0 0 var(--lg-line), 3px 0 0 var(--lg-line),
+        0 -3px 0 var(--lg-line), 0 3px 0 var(--lg-line), 0 7px 14px var(--lg-glow);
+    }
+    @keyframes bannerIn { 0%{opacity:0;transform:translateY(14px) scale(.6)} 45%{opacity:1;transform:translateY(0) scale(1.12)} 65%{transform:scale(.97)} 100%{opacity:1;transform:scale(1)} }
+    @keyframes bannerOut { to{opacity:0;transform:translateY(-10px) scale(.9)} }
+    #lg-banner.show { display: flex; animation: bannerIn 0.7s cubic-bezier(.2,1.4,.4,1) both; }
+    #lg-banner.hide { animation: bannerOut 0.4s ease forwards; }
+
+    /* 획득 순간 화면 플래시 */
+    #lg-flash { position: fixed; inset: 0; pointer-events: none; opacity: 0;
+      background: radial-gradient(ellipse at center, var(--lg-glow) 0%, transparent 65%); }
+    @keyframes flashFx { 0%{opacity:0} 25%{opacity:.9} 100%{opacity:0} }
+    #lg-flash.fx { animation: flashFx 0.8s ease-out both; }
+
     /* ───────── 테마: luxury ───────── */
     body[data-theme="luxury"] #badge {
       background: linear-gradient(135deg, rgba(40,30,8,var(--bg-opacity,0.9)), rgba(8,8,12,var(--bg-opacity,0.9)) 70%);
@@ -195,10 +228,13 @@
     </div>
   </div>
   <div id="league">
+    <div id="lg-banner"></div>
     <div class="lg-row" id="lg-time"></div>
     <div class="lg-row" id="lg-tier-row"></div>
     <div class="lg-row" id="lg-gap"></div>
+    <div id="lg-gauge"><i></i></div>
   </div>
+  <div id="lg-flash"></div>
   </div>
 </div>
 
@@ -277,10 +313,10 @@ function diamondSvg(s, pal) {
   const id = "dg" + (_gid++);
   return `<svg class="lg-gem" width="${s}" height="${s}" viewBox="0 0 24 24"><defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${pal.g1}"/><stop offset=".45" stop-color="${pal.g2}"/><stop offset="1" stop-color="${pal.g3}"/></linearGradient></defs><path d="M6 3h12l4 6-10 12L2 9z" fill="url(#${id})" stroke="${pal.edge}" stroke-width="1.4" stroke-linejoin="round"/><path d="M2 9h20M6 3l3 6 3-6 3 6 3-6M9 9l3 12 3-12" fill="none" stroke="#fff" stroke-opacity=".55" stroke-width="1"/></svg>`;
 }
-function hexSvg(s, dim, pal) {
+function hexSvg(s, dim, pal, pop) {
   const id = "hg" + (_gid++);
   const style = dim ? ' style="filter:brightness(.5) saturate(.85);opacity:.9"' : "";
-  return `<svg class="lg-gem" width="${s}" height="${s}" viewBox="0 0 24 24"${style}><defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${pal.g1}"/><stop offset=".5" stop-color="${pal.g2}"/><stop offset="1" stop-color="${pal.g3}"/></linearGradient></defs><polygon points="12,1.5 21.5,7 21.5,17 12,22.5 2.5,17 2.5,7" fill="url(#${id})" stroke="${pal.edge}" stroke-width="1.4" stroke-linejoin="round"/><polygon points="12,5 18.5,8.7 18.5,15.3 12,19 5.5,15.3 5.5,8.7" fill="none" stroke="#fff" stroke-opacity=".5" stroke-width="1"/></svg>`;
+  return `<svg class="lg-gem${pop ? " pop" : ""}" width="${s}" height="${s}" viewBox="0 0 24 24"${style}><defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${pal.g1}"/><stop offset=".5" stop-color="${pal.g2}"/><stop offset="1" stop-color="${pal.g3}"/></linearGradient></defs><polygon points="12,1.5 21.5,7 21.5,17 12,22.5 2.5,17 2.5,7" fill="url(#${id})" stroke="${pal.edge}" stroke-width="1.4" stroke-linejoin="round"/><polygon points="12,5 18.5,8.7 18.5,15.3 12,19 5.5,15.3 5.5,8.7" fill="none" stroke="#fff" stroke-opacity=".5" stroke-width="1"/></svg>`;
 }
 function fmtK(n) { return n >= 1000 ? (n / 1000).toFixed(1).replace(/\.0$/, "") + "k" : String(n); }
 function fmtCd(ms) {
@@ -295,31 +331,181 @@ function updateCd() {
   t.style.display = "";
   t.innerHTML = `${diamondSvg(30, LG_PAL)}<span>${fmtCd(LEAGUE_END - Date.now())}</span>`;
 }
+
+// 갭 숫자 롤링 — 이전 값에서 새 값으로 600ms 트윈
+let _gapRaf = null;
+function tweenGap(to) {
+  const el = document.getElementById("lg-gap-num");
+  if (!el) return;
+  const from = el._val != null ? el._val : to;
+  if (from === to) { el.textContent = fmtK(to); el._val = to; return; }
+  if (_gapRaf) cancelAnimationFrame(_gapRaf);
+  const t0 = performance.now(), dur = 600;
+  const step = t => {
+    const k = Math.min(1, (t - t0) / dur);
+    const v = Math.round(from + (to - from) * (1 - Math.pow(1 - k, 3)));
+    el.textContent = fmtK(v); el._val = v;
+    if (k < 1) _gapRaf = requestAnimationFrame(step); else _gapRaf = null;
+  };
+  _gapRaf = requestAnimationFrame(step);
+}
+
+// 마일스톤 연출 — 배너 + 화면 플래시 + 차임 (?fx=0으로 끔)
+const FX_ON = params.get("fx") !== "0";
+let _bannerT = null;
+function milestoneFx(text) {
+  if (!FX_ON) return;
+  const b = document.getElementById("lg-banner");
+  b.textContent = `🎉 ${text}`;
+  b.classList.remove("show", "hide"); void b.offsetWidth; b.classList.add("show");
+  const f = document.getElementById("lg-flash");
+  f.classList.remove("fx"); void f.offsetWidth; f.classList.add("fx");
+  chime();
+  if (_bannerT) clearTimeout(_bannerT);
+  _bannerT = setTimeout(() => { b.classList.add("hide"); setTimeout(() => b.classList.remove("show", "hide"), 400); }, 3000);
+}
+function chime() {
+  try {
+    const ctx = chime._c || (chime._c = new (window.AudioContext || window.webkitAudioContext)());
+    if (ctx.state === "suspended") void ctx.resume();
+    const t = ctx.currentTime;
+    [523.25, 659.25, 783.99].forEach((f, i) => { // C5-E5-G5 아르페지오
+      const o = ctx.createOscillator(), gn = ctx.createGain();
+      o.type = "triangle"; o.frequency.value = f;
+      gn.gain.setValueAtTime(0, t + i * 0.09);
+      gn.gain.linearRampToValueAtTime(0.18, t + i * 0.09 + 0.02);
+      gn.gain.exponentialRampToValueAtTime(0.001, t + i * 0.09 + 0.5);
+      o.connect(gn).connect(ctx.destination); o.start(t + i * 0.09); o.stop(t + i * 0.09 + 0.6);
+    });
+  } catch { /* 오디오 차단 환경 무시 */ }
+}
+
+let _lgPrev = { tier: null, piecesKey: null, label: null, structKey: null };
 function renderLeague(data) {
   const tier = data.leagueTier || "";
   LG_PAL = lgPalette(tier);
   const root = document.getElementById("league");
   root.style.setProperty("--lg-line", LG_PAL.line);
   root.style.setProperty("--lg-glow", LG_PAL.glow);
+  root.style.setProperty("--lg-fill", LG_PAL.g2);
 
   LEAGUE_END = data.roundEndAt ? new Date(data.roundEndAt).getTime() : null;
   updateCd();
   if (SHOW.time && cdTimer == null) cdTimer = setInterval(updateCd, 30_000);
   if (!SHOW.time) document.getElementById("lg-time").style.display = "none";
 
-  const tierEl = document.getElementById("lg-tier-row");
   // 젬 = 조각 획득 상태(밝음=획득). 컷오프 데이터 없으면 3개 미획득으로 표시.
   const pieces = Array.isArray(data.pieces) && data.pieces.length > 0 ? data.pieces : [false, false, false];
-  const gems = pieces.map(got => hexSvg(got ? 32 : 28, !got, LG_PAL)).join("");
+  const piecesKey = pieces.join(",");
+  const g = data.gapInfo;
+  const label = g ? g.label : "";
+
+  // FX 감지 — 같은 티어에서 조각이 늘었거나, "유지" 라벨이 사라짐(=유지 확보)
+  let popIdx = -1;
+  if (_lgPrev.tier === tier && _lgPrev.piecesKey != null) {
+    const prev = _lgPrev.piecesKey.split(",");
+    for (let i = 0; i < pieces.length; i++) { if (pieces[i] && prev[i] === "false") { popIdx = i; break; } }
+    if (popIdx >= 0) milestoneFx("조각 획득!");
+    else if (_lgPrev.label === "유지" && label !== "유지") milestoneFx("유지 확정!");
+  }
+
+  const tierEl = document.getElementById("lg-tier-row");
+  const gems = pieces.map((got, i) => hexSvg(got ? 32 : 28, !got, LG_PAL, i === popIdx)).join("");
   tierEl.innerHTML = (SHOW.tier && tier)
     ? `<span>${tier}</span><span class="lg-gems">${gems}</span><span>리그</span>` : "";
 
-  const g = data.gapInfo;
-  document.getElementById("lg-gap").innerHTML = g
-    ? `<span>${fmtK(g.amount)} 더 있으면</span>${hexSvg(26, false, LG_PAL)}<span>${g.label}</span>` : "";
+  // 갭 줄 — 라벨/티어 구조가 같으면 숫자만 트윈, 바뀌면 재구성
+  const gapEl = document.getElementById("lg-gap");
+  if (g) {
+    const structKey = label + "|" + tier;
+    if (_lgPrev.structKey !== structKey || !document.getElementById("lg-gap-num")) {
+      gapEl.innerHTML = `<span><span id="lg-gap-num">${fmtK(g.amount)}</span> 더 있으면</span>${hexSvg(26, false, LG_PAL)}<span>${label}</span>`;
+      const el = document.getElementById("lg-gap-num"); el._val = g.amount;
+      _lgPrev.structKey = structKey;
+    } else {
+      tweenGap(g.amount);
+    }
+  } else { gapEl.innerHTML = ""; _lgPrev.structKey = null; }
 
+  // 진행률 게이지 — 다음 목표 대비 현재 점수
+  const gauge = document.getElementById("lg-gauge");
+  if (data.progress != null) {
+    gauge.style.display = "block";
+    gauge.firstElementChild.style.width = (data.progress * 100).toFixed(1) + "%";
+  } else gauge.style.display = "none";
+
+  _lgPrev.tier = tier; _lgPrev.piecesKey = piecesKey; _lgPrev.label = label;
   root.classList.add("visible");
 }
+
+// ── 실시간 다이아 가산 — 마지막 수집 점수 + 이후 선물 다이아 = 라이브 점수 ──
+// base는 fetchBadge(60초)마다 갱신되고, 그때 base 시점 이전 선물 로그는 버림(이중계산 방지).
+// 수집(3분)과 선물 스트림 사이 수 초의 오차는 다음 수집에서 자동 보정.
+let _lgBase = null;
+const _giftLog = [];
+function setLeagueBase(b) {
+  _lgBase = b;
+  for (let i = _giftLog.length - 1; i >= 0; i--) { if (_giftLog[i].ts <= b.updatedAtMs) _giftLog.splice(i, 1); }
+  recomputeLive();
+}
+function onGiftDiamonds(d) {
+  if (THEME !== "league" || !_lgBase) return;
+  _giftLog.push({ ts: Date.now(), d });
+  recomputeLive();
+}
+function recomputeLive() {
+  const b = _lgBase;
+  if (!b) return;
+  const extra = _giftLog.reduce((s, g) => s + g.d, 0);
+  const score = b.score != null ? b.score + extra : null;
+  let pieces = null;
+  if (b.pieceCuts && b.pieceCuts.length && score != null) pieces = b.pieceCuts.map(c => score >= c);
+  let gapInfo = null, target = null;
+  if (score != null) {
+    if (b.officialGap) {
+      // 틱톡 공식 gap을 라이브 차감. 0 이하로 내려가면(목표 돌파) 컷 계산으로 폴백.
+      const amt = b.officialGap.amount - extra;
+      if (amt > 0) { gapInfo = { amount: amt, label: b.officialGap.label }; target = score + amt; }
+    }
+    if (!gapInfo && b.keepCut != null) {
+      if (score < b.keepCut) { gapInfo = { amount: b.keepCut - score, label: "유지" }; target = b.keepCut; }
+      else {
+        const next = (b.pieceCuts || []).find(c => score < c);
+        if (next != null) { gapInfo = { amount: next - score, label: "조각" }; target = next; }
+      }
+    }
+  }
+  const progress = (target != null && score != null && target > 0) ? Math.max(0, Math.min(1, score / target)) : null;
+  renderLeague({ leagueTier: b.tier, roundEndAt: b.roundEndAt, pieces, gapInfo, progress });
+}
+
+// 선물 이벤트 구독 — 로컬 앱(ws:18182) 또는 클라우드 room WS
+const ROOM = params.get("room") || "";
+const isLocalHost = location.hostname === "localhost" || location.hostname === "127.0.0.1";
+function connectGiftWs() {
+  if (THEME !== "league") return;
+  if (!isLocalHost && !ROOM) return;
+  let ws;
+  try {
+    ws = isLocalHost
+      ? new WebSocket(`ws://${location.hostname}:18182`)
+      : new WebSocket(`wss://api.tikke.kr/overlay/rooms/${ROOM}/ws`);
+  } catch { setTimeout(connectGiftWs, 3000); return; }
+  ws.onmessage = e => {
+    try {
+      const d = JSON.parse(e.data);
+      (d.type === "events" ? d.events : [d]).forEach(ev => {
+        if (!ev || ev.type !== "gift") return;
+        const gift = ev.payload && ev.payload.type === "gift" ? ev.payload : ev; // 로컬 {type,payload} / 클라우드 raw
+        const dm = (Number(gift.diamondCount) || 0) * (Number(gift.repeatCount) || 1);
+        if (dm > 0) onGiftDiamonds(dm);
+      });
+    } catch {}
+  };
+  ws.onclose = () => setTimeout(connectGiftWs, 3000);
+  ws.onerror = () => ws.close();
+}
+connectGiftWs();
 
 function applyData(data) {
   if (THEME === "league") { renderLeague(data); return; }
@@ -363,13 +549,18 @@ function applyData(data) {
 
 // ── 데모 모드 ──
 if (DEMO) {
-  applyData({
-    leagueTier: THEME === "league" ? (params.get("tier") || "B4") : "A1", classType: 2, currentRank: 47, percentile: 5,
-    currentScore: 123400, fetchedAt: Date.now(),
-    roundEndAt: Date.now() + (3 * 60 + 51) * 60_000,
-    pieces: [true, false, false],
-    gapInfo: { amount: 2300, label: "유지" },
-  });
+  if (THEME === "league") {
+    setLeagueBase({
+      tier: params.get("tier") || "B4", score: 121100, updatedAtMs: Date.now(),
+      keepCut: 123400, pieceCuts: [125000, 140000, 160000], officialGap: null,
+      roundEndAt: Date.now() + (3 * 60 + 51) * 60_000,
+    });
+    // 4초마다 가상 선물 600다이아 — 실시간 감소 → 유지 확정 → 조각 획득 연출 확인용
+    let simN = 0;
+    const sim = setInterval(() => { onGiftDiamonds(600); if (++simN >= 12) clearInterval(sim); }, 4000);
+  } else {
+    applyData({ leagueTier: "A1", classType: 2, currentRank: 47, percentile: 5, currentScore: 123400, fetchedAt: Date.now() });
+  }
 }
 
 // ── Supabase fetch ──
@@ -425,47 +616,45 @@ async function fetchBadge() {
       }
     }
 
-    // 조각 시스템 — 리그 퍼센타일 컷 중 최하위(최대 %)가 "유지"컷, 나머지가 조각컷.
-    // 조각은 쉬운 컷(높은 %)부터 순서대로, 점수가 컷 이상이면 획득(밝은 젬).
-    // 갭: 유지컷 미달이면 "유지" 부족분, 유지 확보면 다음 미획득 조각컷까지 "조각".
-    let pieces = null;
-    let gapInfo = null;
-    if (effScore != null && latest.length >= 2) {
-      const score = Number(effScore);
-      const rows = [...latest].sort((a,b) => b.percentile - a.percentile); // 쉬운 컷(큰 %) 먼저
-      const keep = rows[0];
-      const pieceRows = rows.slice(1); // 예: B리그 70(유지) / 20,10,1(조각 1~3)
-      pieces = pieceRows.map(c => score >= Number(c.cutoff_score));
-      if (score < Number(keep.cutoff_score)) {
-        gapInfo = { amount: Number(keep.cutoff_score) - score, label: "유지" };
-      } else {
-        const next = pieceRows.find(c => score < Number(c.cutoff_score));
-        if (next) gapInfo = { amount: Number(next.cutoff_score) - score, label: "조각" };
-      }
-    }
-
-    // 틱톡 공식 gap 우선 — 라이브 중 3분 주기로 저장됨. 15분 이내 fresh일 때만 계산값 대체.
-    // 목표 %가 리그 최하위 컷(유지컷)이면 "유지", 아니면 "조각".
-    if (lr?.gap_amount != null && lr?.updated_at && Date.now() - new Date(lr.updated_at).getTime() < 15 * 60_000) {
-      const KEEP_PCT = { A: 60, B: 70, C: 80, D: 20 }; // 리그 그룹별 유지컷 %
-      const maxPct = latest.length >= 2 ? Math.max(...latest.map(c => c.percentile))
-        : (KEEP_PCT[String(leagueTier || "").charAt(0).toUpperCase()] ?? null);
-      const label = (maxPct != null && Number(lr.gap_percentile) === maxPct) ? "유지" : "조각";
-      gapInfo = { amount: Number(lr.gap_amount), label };
-    }
-
     if (lr || rr) {
-      applyData({
-        leagueTier,
-        classType,
-        currentRank: rr?.rank || null,
-        currentScore: rr?.score || lr?.score || null,
-        percentile,
-        roundEndAt: lr?.round_end_at || null,
-        pieces,
-        gapInfo,
-        fetchedAt: Date.now(),
-      });
+      if (THEME === "league") {
+        // 조각 시스템 — 최하위(최대 %) 컷 = 유지컷, 나머지 = 조각컷(쉬운 % 순).
+        // 여기서는 base만 구성하고 조각/갭/게이지는 recomputeLive()가 선물 실시간 가산과 함께 계산.
+        let keepCut = null, pieceCuts = [];
+        if (latest.length >= 2) {
+          const rows = [...latest].sort((a,b) => b.percentile - a.percentile);
+          keepCut = Number(rows[0].cutoff_score);
+          pieceCuts = rows.slice(1).map(c => Number(c.cutoff_score));
+        }
+        // 틱톡 공식 gap — updated_at 15분 이내 fresh면 컷 계산 대신 우선 사용
+        let officialGap = null;
+        if (lr?.gap_amount != null && Number(lr.gap_amount) > 0 && lr?.updated_at
+            && Date.now() - new Date(lr.updated_at).getTime() < 15 * 60_000) {
+          const KEEP_PCT = { A: 60, B: 70, C: 80, D: 20 };
+          const maxPct = latest.length >= 2 ? Math.max(...latest.map(c => c.percentile))
+            : (KEEP_PCT[String(leagueTier || "").charAt(0).toUpperCase()] ?? null);
+          officialGap = {
+            amount: Number(lr.gap_amount),
+            label: (maxPct != null && Number(lr.gap_percentile) === maxPct) ? "유지" : "조각",
+          };
+        }
+        setLeagueBase({
+          tier: leagueTier || "",
+          score: effScore != null ? Number(effScore) : null,
+          updatedAtMs: lr?.updated_at ? new Date(lr.updated_at).getTime() : Date.now(),
+          keepCut, pieceCuts, officialGap,
+          roundEndAt: lr?.round_end_at || null,
+        });
+      } else {
+        applyData({
+          leagueTier,
+          classType,
+          currentRank: rr?.rank || null,
+          currentScore: rr?.score || lr?.score || null,
+          percentile,
+          fetchedAt: Date.now(),
+        });
+      }
     }
   } catch(e) {
     console.warn("anchor-badge fetch error:", e);
