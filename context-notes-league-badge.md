@@ -1,0 +1,49 @@
+# 앵커 리그 배지 — 컨텍스트 노트
+
+## 진단 근거 (DB 실측, 2026-06-26)
+- `league_cutoffs`: 오늘(2026-06-26) 365 rows 정상.
+- `user_league_data`: 7434 rows. `class_type` 일부만 non-null(legacy). `score` not null = **0 rows** → 본인 상태 저장 코드 한 번도 없었음.
+- `broadcaster_rank_snapshots`: 최신 = 2026-06-25, created_at 단일 `00:05:11`(라이브 1회 수집). 2026-06-26 = 빈 배열.
+
+## 데이터 흐름 (확정)
+getLeagueBadge(ipc.ts:1497) 3소스 조합:
+1. user_league_data.class_type/tier/score — `collectUser`는 unique_id/nickname만 씀. 본인 상태 안 채움.
+2. broadcaster_rank_snapshots rank/score — `collectRankSnapshot`(rank-collector.ts) 라이브 연결 시 1회(tiklive.ts:557, interval 없음).
+3. league_cutoffs — worker cron + desktop collectLeagueCutoff. percentile 계산용(score 必).
+
+owner_rank(rank_type=16) 응답에 본인 score/percentile(gap pieces)/class_type/tier 전부 있음. parseCutoff가 이미 파싱하지만 cutoff_score만 저장.
+
+## 키 매칭 (중요)
+- getLeagueBadge 조회: uid가 숫자면 그대로, 아니면 did → 둘 다 `user_league_data.unique_id` 컬럼 대상.
+- Dashboard.tsx:282 getLeagueBadge 호출 시 uniqueId/displayId 둘 다 `connectedUsername`(보통 displayId 문자) 전달.
+- collectUser(clean) tiklive.ts:554 → user_league_data.unique_id = displayId 행 생성.
+- 따라서 앵커 본인 상태도 unique_id=displayId 행에 merge upsert해야 조회와 매칭됨.
+- collectLeagueCutoff는 anchorId(숫자 owner id)만 받음 → displayId 별도 전달 필요.
+
+## 결정
+- percentile은 기존 cutoff 비교 계산(ipc.ts 1536-1559) 유지. gap pieces[1]은 "다음 목표%"라 현재 위치 아님 → 저장 안 함. tier는 owner_rank에서 직접 저장.
+- 앵커 상태 저장은 parseCutoff null과 독립(미참가/top랭크여도 score/class 저장).
+- snapshot 읽기 fallback 추가(오늘 없으면 최근) — cutoff 쪽 1384에만 있고 snapshot 1526엔 없던 누락 보완.
+
+## 검증 한계
+captureRankRaw는 라이브 세션(sessionId/roomId) 필요 → typecheck가 floor. 최종 동작은 K님 라이브 중 확인.
+
+## 미확정
+owner_rank.rank 필드 존재 여부 — 라이브 캡처 필요.
+
+## 2026-07-11 추가 — league 테마 (TikDo 위젯 스타일)
+
+K 요청: TikDo 리그 위젯 스샷(💎 03h 51m / B4 ◆◆◆ 리그 / 2.3k 더 있으면 ◆ 유지)처럼.
+
+- anchor-badge.html에 `theme=league` 추가 — 투명 배경, Cafe24Ssurround, 흰 글자 +
+  블루 8방향 아웃라인 + 하단 글로우, skewX(-4deg), SVG 젬(다이아/헥사).
+- 3줄: ① 라운드 남은시간(round_end_at 기반, 30초 갱신, 데이터 없으면 숨김)
+  ② {tier} ◆◆◆ 리그 ③ 유지/승급 갭.
+- 갭 계산: league_cutoffs floors(티어→최저 컷오프). score < 내 티어 floor → "유지"(부족분),
+  넘었으면 다음 상위 floor까지 "승급". floors에 내 티어 없으면 갭 줄 숨김.
+- round_end_at: user_league_data에 컬럼 추가(migration add_round_end_at_to_user_league_data).
+  수집기 parseAnchorState가 rank_view에서 count_down 계열 키 딥스캔(정확한 필드명 미확정,
+  0<초<8일). 발견 시 경로 console.log — **K 라이브 때 로그로 필드 확인 필요**.
+  발견 전까지 오버레이 시간줄은 자동 숨김.
+- EventOverlay.tsx 테마 셀렉트에 "리그 팝" 옵션. 기본 테마는 변경 안 함(기존 사용자 보호).
+- 검증: typecheck 통과, ?theme=league&demo=1 스크린샷으로 3줄 렌더 확인.

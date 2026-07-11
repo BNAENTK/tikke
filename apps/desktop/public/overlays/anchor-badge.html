@@ -123,6 +123,40 @@
     body[data-theme="minimal"] #trophy { filter: none; font-size: 22px; }
     body[data-theme="minimal"] #badge.premium { animation: none; }
 
+    /* ───────── 테마: league (팝 스타일 — 투명 배경 + 흰 글자/블루 아웃라인) ───────── */
+    @font-face {
+      font-family: "Cafe24Ssurround";
+      src: url("https://cdn.jsdelivr.net/gh/projectnoonnu/noonfonts_2004@1.1/Cafe24Ssurround.woff") format("woff");
+      font-weight: normal; font-display: swap;
+    }
+    #league { display: none; }
+    body[data-theme="league"] #badge { display: none; }
+    body[data-theme="league"] #league {
+      display: flex; flex-direction: column; align-items: flex-start; gap: 6px;
+      font-family: "Cafe24Ssurround", "Black Han Sans", "Noto Sans KR", sans-serif;
+      transform: skewX(-4deg);
+      opacity: 0; transition: opacity 0.4s ease;
+    }
+    body[data-theme="league"] #league.visible { opacity: 1; }
+    .lg-row {
+      display: flex; align-items: center; gap: 10px;
+      color: #fff; line-height: 1.1; white-space: nowrap;
+      /* 8방향 아웃라인 + 아래쪽 블루 글로우 */
+      text-shadow:
+        -3px -3px 0 var(--lg-line), 3px -3px 0 var(--lg-line),
+        -3px  3px 0 var(--lg-line), 3px  3px 0 var(--lg-line),
+        -3px  0   0 var(--lg-line), 3px  0   0 var(--lg-line),
+         0   -3px 0 var(--lg-line), 0    3px 0 var(--lg-line),
+         0    7px 14px var(--lg-glow);
+    }
+    #league { --lg-line: #4b5bd6; --lg-glow: rgba(75,91,214,0.85); }
+    #lg-time { font-size: 34px; }
+    #lg-tier-row { font-size: 56px; gap: 12px; }
+    #lg-tier-row .lg-gems { display: flex; gap: 4px; align-items: center; }
+    #lg-gap { font-size: 27px; gap: 8px; }
+    .lg-gem { filter: drop-shadow(0 2px 3px rgba(40,50,140,0.6)); }
+    #lg-time .lg-gem, #lg-gap .lg-gem { flex-shrink: 0; }
+
     /* ───────── 테마: luxury ───────── */
     body[data-theme="luxury"] #badge {
       background: linear-gradient(135deg, rgba(40,30,8,var(--bg-opacity,0.9)), rgba(8,8,12,var(--bg-opacity,0.9)) 70%);
@@ -159,6 +193,11 @@
       </div>
       <div id="updated"></div>
     </div>
+  </div>
+  <div id="league">
+    <div class="lg-row" id="lg-time"></div>
+    <div class="lg-row" id="lg-tier-row"></div>
+    <div class="lg-row" id="lg-gap"></div>
   </div>
   </div>
 </div>
@@ -224,7 +263,52 @@ function tierColor(tier) {
   return "#94A3B8";
 }
 
+// ── league 테마 렌더 (팝 스타일 3줄: 라운드 남은시간 / 티어 리그 / 유지·승급 갭) ──
+let _gid = 0;
+function diamondSvg(s) {
+  const id = "dg" + (_gid++);
+  return `<svg class="lg-gem" width="${s}" height="${s}" viewBox="0 0 24 24"><defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#eaf3ff"/><stop offset=".45" stop-color="#a9c6f7"/><stop offset="1" stop-color="#5f7fe8"/></linearGradient></defs><path d="M6 3h12l4 6-10 12L2 9z" fill="url(#${id})" stroke="#3d4fc4" stroke-width="1.4" stroke-linejoin="round"/><path d="M2 9h20M6 3l3 6 3-6 3 6 3-6M9 9l3 12 3-12" fill="none" stroke="#fff" stroke-opacity=".55" stroke-width="1"/></svg>`;
+}
+function hexSvg(s, dim) {
+  const id = "hg" + (_gid++);
+  const stops = dim
+    ? '<stop offset="0" stop-color="#8fa4e8"/><stop offset=".5" stop-color="#5a74d8"/><stop offset="1" stop-color="#2f47a8"/>'
+    : '<stop offset="0" stop-color="#eaf3ff"/><stop offset=".5" stop-color="#9fc0f5"/><stop offset="1" stop-color="#4f6fdd"/>';
+  return `<svg class="lg-gem" width="${s}" height="${s}" viewBox="0 0 24 24"><defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1">${stops}</linearGradient></defs><polygon points="12,1.5 21.5,7 21.5,17 12,22.5 2.5,17 2.5,7" fill="url(#${id})" stroke="#3d4fc4" stroke-width="1.4" stroke-linejoin="round"/><polygon points="12,5 18.5,8.7 18.5,15.3 12,19 5.5,15.3 5.5,8.7" fill="none" stroke="#fff" stroke-opacity=".5" stroke-width="1"/></svg>`;
+}
+function fmtK(n) { return n >= 1000 ? (n / 1000).toFixed(1).replace(/\.0$/, "") + "k" : String(n); }
+function fmtCd(ms) {
+  const t = Math.max(0, ms);
+  const h = Math.floor(t / 3600000), m = Math.floor((t % 3600000) / 60000);
+  return String(h).padStart(2, "0") + "h " + String(m).padStart(2, "0") + "m";
+}
+let LEAGUE_END = null, cdTimer = null;
+function updateCd() {
+  const t = document.getElementById("lg-time");
+  if (!LEAGUE_END || LEAGUE_END <= Date.now()) { t.style.display = "none"; return; }
+  t.style.display = "";
+  t.innerHTML = `${diamondSvg(30)}<span>${fmtCd(LEAGUE_END - Date.now())}</span>`;
+}
+function renderLeague(data) {
+  LEAGUE_END = data.roundEndAt ? new Date(data.roundEndAt).getTime() : null;
+  updateCd();
+  if (SHOW.time && cdTimer == null) cdTimer = setInterval(updateCd, 30_000);
+  if (!SHOW.time) document.getElementById("lg-time").style.display = "none";
+
+  const tier = data.leagueTier || "";
+  const tierEl = document.getElementById("lg-tier-row");
+  tierEl.innerHTML = (SHOW.tier && tier)
+    ? `<span>${tier}</span><span class="lg-gems">${hexSvg(32, false)}${hexSvg(28, true)}${hexSvg(28, true)}</span><span>리그</span>` : "";
+
+  const g = data.gapInfo;
+  document.getElementById("lg-gap").innerHTML = g
+    ? `<span>${fmtK(g.amount)} 더 있으면</span>${hexSvg(26, false)}<span>${g.label}</span>` : "";
+
+  document.getElementById("league").classList.add("visible");
+}
+
 function applyData(data) {
+  if (THEME === "league") { renderLeague(data); return; }
   const badge = document.getElementById("badge");
   const tier  = data.leagueTier || "";
   const color = tierColor(tier);
@@ -265,7 +349,12 @@ function applyData(data) {
 
 // ── 데모 모드 ──
 if (DEMO) {
-  applyData({ leagueTier: "A1", classType: 2, currentRank: 47, percentile: 5, currentScore: 123400, fetchedAt: Date.now() });
+  applyData({
+    leagueTier: THEME === "league" ? "B4" : "A1", classType: 2, currentRank: 47, percentile: 5,
+    currentScore: 123400, fetchedAt: Date.now(),
+    roundEndAt: Date.now() + (3 * 60 + 51) * 60_000,
+    gapInfo: { amount: 2300, label: "유지" },
+  });
 }
 
 // ── Supabase fetch ──
@@ -298,6 +387,7 @@ async function fetchBadge() {
     let leagueTier = lr?.league_tier_id || null;
     const classType = lr?.class_type ?? null;
     const effScore = rr?.score ?? lr?.score ?? null;
+    const floors = {}; // tier → 해당 티어 최저 컷오프(진입선). league 테마 유지/승급 갭 계산용
     if (classType != null && effScore != null) {
       const cRes = await fetch(`${SB_URL}/rest/v1/league_cutoffs?class_type=eq.${classType}&league_date=eq.${today}&order=created_at.desc&limit=200`, { headers: HEADERS });
       if (cRes.ok) {
@@ -310,6 +400,12 @@ async function fetchBadge() {
           seen.add(k);
           latest.push(c);
         }
+        for (const c of latest) {
+          const t = c.league_tier_id;
+          if (!t) continue;
+          const s = Number(c.cutoff_score);
+          if (!(t in floors) || s < floors[t]) floors[t] = s;
+        }
         const score = Number(effScore);
         for (const c of latest.sort((a,b) => a.percentile - b.percentile)) {
           if (score >= c.cutoff_score) {
@@ -321,6 +417,23 @@ async function fetchBadge() {
       }
     }
 
+    // 유지/승급 갭 — 내 티어 진입선 미달이면 "유지", 넘었으면 다음 티어 진입선까지 "승급"
+    let gapInfo = null;
+    if (leagueTier && effScore != null) {
+      const score = Number(effScore);
+      const myFloor = floors[leagueTier];
+      if (myFloor != null && score < myFloor) {
+        gapInfo = { amount: myFloor - score, label: "유지" };
+      } else {
+        const base = myFloor != null ? myFloor : score;
+        let best = null;
+        for (const s of Object.values(floors)) {
+          if (s > base && s > score && (best == null || s < best)) best = s;
+        }
+        if (best != null) gapInfo = { amount: best - score, label: "승급" };
+      }
+    }
+
     if (lr || rr) {
       applyData({
         leagueTier,
@@ -328,6 +441,8 @@ async function fetchBadge() {
         currentRank: rr?.rank || null,
         currentScore: rr?.score || lr?.score || null,
         percentile,
+        roundEndAt: lr?.round_end_at || null,
+        gapInfo,
         fetchedAt: Date.now(),
       });
     }

@@ -2373,6 +2373,7 @@ export function EventOverlay({ category }: { category?: OverlayCategory } = {}):
                 <select value={theme} style={inp}
                   onChange={(e) => { const v = e.target.value; setConfig(prev => ({ ...prev, anchorBadgeTheme: v })); void saveSetting("anchorBadgeTheme", v); }}>
                   <option value="default">기본 (다크 글래스)</option>
+                  <option value="league">리그 팝 (투명 배경 + 남은시간/유지 갭)</option>
                   <option value="neon">네온</option>
                   <option value="minimal">미니멀</option>
                   <option value="luxury">럭셔리</option>

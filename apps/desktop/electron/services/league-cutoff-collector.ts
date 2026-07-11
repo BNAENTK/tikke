@@ -79,6 +79,24 @@ interface AnchorState {
   class_type: number;
   score: number;
   league_tier_id: string;
+  round_end_at?: string; // 리그 라운드 종료 시각 (count_down 필드 발견 시에만)
+}
+
+// rank_view에서 라운드 남은 초를 딥스캔 — 정확한 필드명 미확정(라이브 캡처 전)이라
+// count_down 계열 키를 탐색. 0 < 값 < 8일(초)만 유효로 간주. 발견 경로는 로그로 확인.
+function findCountdownSec(o: unknown, path = "", depth = 0): { sec: number; path: string } | null {
+  if (!o || typeof o !== "object" || depth > 6) return null;
+  for (const [k, v] of Object.entries(o as Record<string, unknown>)) {
+    if (/count_?down/i.test(k)) {
+      const n = Number(v);
+      if (Number.isFinite(n) && n > 0 && n < 8 * 86400) return { sec: n, path: `${path}/${k}` };
+    }
+    if (v && typeof v === "object") {
+      const r = findCountdownSec(v, `${path}/${k}`, depth + 1);
+      if (r) return r;
+    }
+  }
+  return null;
 }
 
 export function parseAnchorState(rankView: Record<string, unknown>): AnchorState | null {
@@ -92,7 +110,13 @@ export function parseAnchorState(rankView: Record<string, unknown>): AnchorState
   const gap = ownerRank?.gap as Record<string, unknown> | undefined;
   const tier = (((((gap?.gap_extra as Record<string, unknown>)?.class_rank_extra as Record<string, unknown>)?.class_title as Record<string, unknown>)?.class_label as Record<string, unknown>)?.tip_text) as string | undefined;
 
-  return { class_type: classType, score, league_tier_id: tier ?? "" };
+  const state: AnchorState = { class_type: classType, score, league_tier_id: tier ?? "" };
+  const cd = findCountdownSec(rankView);
+  if (cd) {
+    state.round_end_at = new Date(Date.now() + cd.sec * 1000).toISOString();
+    console.log(`[league-cutoff] round countdown found at ${cd.path} = ${cd.sec}s`);
+  }
+  return state;
 }
 
 // user_league_data에 앵커 본인 행(unique_id=displayId) merge upsert. 배지가 이 행을 읽음.
