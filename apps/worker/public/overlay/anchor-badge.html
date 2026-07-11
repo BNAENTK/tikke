@@ -297,8 +297,11 @@ function renderLeague(data) {
 
   const tier = data.leagueTier || "";
   const tierEl = document.getElementById("lg-tier-row");
+  // 젬 = 조각 획득 상태(밝음=획득). 컷오프 데이터 없으면 3개 미획득으로 표시.
+  const pieces = Array.isArray(data.pieces) && data.pieces.length > 0 ? data.pieces : [false, false, false];
+  const gems = pieces.map(got => hexSvg(got ? 32 : 28, !got)).join("");
   tierEl.innerHTML = (SHOW.tier && tier)
-    ? `<span>${tier}</span><span class="lg-gems">${hexSvg(32, false)}${hexSvg(28, true)}${hexSvg(28, true)}</span><span>리그</span>` : "";
+    ? `<span>${tier}</span><span class="lg-gems">${gems}</span><span>리그</span>` : "";
 
   const g = data.gapInfo;
   document.getElementById("lg-gap").innerHTML = g
@@ -353,6 +356,7 @@ if (DEMO) {
     leagueTier: THEME === "league" ? "B4" : "A1", classType: 2, currentRank: 47, percentile: 5,
     currentScore: 123400, fetchedAt: Date.now(),
     roundEndAt: Date.now() + (3 * 60 + 51) * 60_000,
+    pieces: [true, false, false],
     gapInfo: { amount: 2300, label: "유지" },
   });
 }
@@ -387,27 +391,20 @@ async function fetchBadge() {
     let leagueTier = lr?.league_tier_id || null;
     const classType = lr?.class_type ?? null;
     const effScore = rr?.score ?? lr?.score ?? null;
-    const floors = {}; // tier → 해당 티어 최저 컷오프(진입선). league 테마 유지/승급 갭 계산용
+    let latest = []; // 퍼센타일별 최신 컷오프 행 (조각/유지 계산 공용)
     if (classType != null && effScore != null) {
       const cRes = await fetch(`${SB_URL}/rest/v1/league_cutoffs?class_type=eq.${classType}&league_date=eq.${today}&order=created_at.desc&limit=200`, { headers: HEADERS });
       if (cRes.ok) {
         const cutoffs = await cRes.json();
         const seen = new Set();
-        const latest = [];
         for (const c of cutoffs) {
           const k = String(c.percentile);
           if (seen.has(k)) continue;
           seen.add(k);
           latest.push(c);
         }
-        for (const c of latest) {
-          const t = c.league_tier_id;
-          if (!t) continue;
-          const s = Number(c.cutoff_score);
-          if (!(t in floors) || s < floors[t]) floors[t] = s;
-        }
         const score = Number(effScore);
-        for (const c of latest.sort((a,b) => a.percentile - b.percentile)) {
+        for (const c of [...latest].sort((a,b) => a.percentile - b.percentile)) {
           if (score >= c.cutoff_score) {
             percentile = c.percentile;
             if (!leagueTier && c.league_tier_id) leagueTier = c.league_tier_id;
@@ -417,20 +414,22 @@ async function fetchBadge() {
       }
     }
 
-    // 유지/승급 갭 — 내 티어 진입선 미달이면 "유지", 넘었으면 다음 티어 진입선까지 "승급"
+    // 조각 시스템 — 리그 퍼센타일 컷 중 최하위(최대 %)가 "유지"컷, 나머지가 조각컷.
+    // 조각은 쉬운 컷(높은 %)부터 순서대로, 점수가 컷 이상이면 획득(밝은 젬).
+    // 갭: 유지컷 미달이면 "유지" 부족분, 유지 확보면 다음 미획득 조각컷까지 "조각".
+    let pieces = null;
     let gapInfo = null;
-    if (leagueTier && effScore != null) {
+    if (effScore != null && latest.length >= 2) {
       const score = Number(effScore);
-      const myFloor = floors[leagueTier];
-      if (myFloor != null && score < myFloor) {
-        gapInfo = { amount: myFloor - score, label: "유지" };
+      const rows = [...latest].sort((a,b) => b.percentile - a.percentile); // 쉬운 컷(큰 %) 먼저
+      const keep = rows[0];
+      const pieceRows = rows.slice(1); // 예: B리그 70(유지) / 20,10,1(조각 1~3)
+      pieces = pieceRows.map(c => score >= Number(c.cutoff_score));
+      if (score < Number(keep.cutoff_score)) {
+        gapInfo = { amount: Number(keep.cutoff_score) - score, label: "유지" };
       } else {
-        const base = myFloor != null ? myFloor : score;
-        let best = null;
-        for (const s of Object.values(floors)) {
-          if (s > base && s > score && (best == null || s < best)) best = s;
-        }
-        if (best != null) gapInfo = { amount: best - score, label: "승급" };
+        const next = pieceRows.find(c => score < Number(c.cutoff_score));
+        if (next) gapInfo = { amount: Number(next.cutoff_score) - score, label: "조각" };
       }
     }
 
@@ -442,6 +441,7 @@ async function fetchBadge() {
         currentScore: rr?.score || lr?.score || null,
         percentile,
         roundEndAt: lr?.round_end_at || null,
+        pieces,
         gapInfo,
         fetchedAt: Date.now(),
       });
