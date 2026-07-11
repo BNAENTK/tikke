@@ -1,4 +1,4 @@
-// 리그 컷오프 자체수집(tikke) vs tikdo 커버리지 % — tikdo sync cron 종료 판단용
+// 리그 컷오프 자체수집(tikke) vs 외부 기준 커버리지 % — 자체수집 성숙도 판단용
 import { CORS_HEADERS } from "../lib/cors";
 
 const SB_URL = "https://ihdubmvdpggiecnmhpsu.supabase.co";
@@ -25,8 +25,8 @@ export async function handleCutoffCoverage(url: URL): Promise<Response> {
 
   const rows = (await res.json()) as { source: string; keys: number; classes: number }[];
   const tikke = rows.find((r) => r.source === "tikke") ?? { keys: 0, classes: 0 };
-  const tikdo = rows.find((r) => r.source === "tikdo-migration") ?? { keys: 0, classes: 0 };
-  const pct = tikdo.keys ? Math.round((1000 * tikke.keys) / tikdo.keys) / 10 : 0;
+  const ext = rows.find((r) => r.source === "ext-migration") ?? { keys: 0, classes: 0 };
+  const pct = ext.keys ? Math.round((1000 * tikke.keys) / ext.keys) / 10 : 0;
 
   // 신선도 — 마지막 수집 시각. 커버리지만으론 "오늘 한 번이라도" vs "지금도 수집 중" 구분 불가 (409 사태 교훈)
   let lastCollectedAt: string | null = null, minutesAgo: number | null = null;
@@ -50,10 +50,10 @@ export async function handleCutoffCoverage(url: URL): Promise<Response> {
     minutes_ago: minutesAgo,
     stale: minutesAgo === null || minutesAgo > 30,
     tikke_keys: tikke.keys,
-    tikdo_keys: tikdo.keys,
+    ext_keys: ext.keys,
     tikke_classes: tikke.classes,
-    tikdo_classes: tikdo.classes,
-    hint: "tikke_keys가 tikdo_keys의 90%+ 며칠 유지되면 tikdo cron 종료 가능",
+    ext_classes: ext.classes,
+    hint: "tikke_keys가 ext_keys의 90%+ 며칠 유지되면 자체수집 성숙",
     rows,
   });
 }

@@ -253,7 +253,7 @@ const OVERLAYS: OverlayCard[] = [
   {
     id: "level-up-bar",
     name: "⬆️ 레벨업 표시",
-    description: "등록한 시청자의 레벨업 표시 바를 상시 전시. 가로 오렌지 알약 「{닉네임}님이 멤버 레벨 N에 도달함」 + 멤버십 하트. TikDo 레벨업 표시 디자인.\n슬롯 5개 — 표시 하나당 개별 URL(TTLS에 각각 배치). 아래에서 슬롯별 닉네임·레벨 등록, 변경 즉시 반영.",
+    description: "등록한 시청자의 레벨업 표시 바를 상시 전시. 가로 오렌지 알약 「{닉네임}님이 멤버 레벨 N에 도달함」 + 멤버십 하트.\n슬롯 5개 — 표시 하나당 개별 URL(TTLS에 각각 배치). 아래에서 슬롯별 닉네임·레벨 등록, 변경 즉시 반영.",
     path: "/overlay/level-up-bar",
     testQuery: "?scale=0.6&test=1",
     tags: ["레벨업", "이벤트"],

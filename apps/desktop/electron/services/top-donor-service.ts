@@ -55,7 +55,7 @@ function emptyState(): TopDonorState {
 
 /**
  * userId/uniqueId/oldId 중 가장 안정적인 식별자 결정.
- * TikDo 패턴: userId(internal, 불변) > uniqueId(username, 변경 가능) > oldId 폴백.
+ * 우선순위: userId(internal, 불변) > uniqueId(username, 변경 가능) > oldId 폴백.
  */
 function pickCanonicalId(userId?: string, uniqueId?: string, oldId?: string): string {
   // userId가 숫자 문자열이면 internal id — 가장 안정적

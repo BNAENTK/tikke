@@ -1,4 +1,4 @@
-// tikdo league_cutoffs → Tikke Supabase 일회성 마이그레이션
+// 외부 league_cutoffs → Tikke Supabase 일회성 마이그레이션 (과거 1회 실행분)
 // 전략: 오늘+어제는 intraday 전부, 그 외 일자는 daily-final 1개씩
 import { createClient } from "@supabase/supabase-js";
 
@@ -75,7 +75,7 @@ async function insertBatch(rows: Row[]): Promise<void> {
       league_date: r.league_date,
       history_yn: r.history_yn ?? null,
       created_at: r.created_at,
-      source: "tikdo-migration",
+      source: "ext-migration",
     }));
     const { error } = await dst
       .from("league_cutoffs")
@@ -85,7 +85,7 @@ async function insertBatch(rows: Row[]): Promise<void> {
 }
 
 function daysBack(n: number): string[] {
-  // 리그 날짜 = KST(UTC+9) 기준 — tikdo가 KST league_date로 저장. UTC로 하면 KST today를 안 가져옴.
+  // 리그 날짜 = KST(UTC+9) 기준 — 원본이 KST league_date로 저장. UTC로 하면 KST today를 안 가져옴.
   const KST = 9 * 3600 * 1000;
   const out: string[] = [];
   for (let i = n - 1; i >= 0; i--) {
@@ -95,7 +95,7 @@ function daysBack(n: number): string[] {
 }
 
 async function main() {
-  console.log("=== tikdo → Tikke 마이그레이션 (today+yesterday intraday, older daily-final) ===");
+  console.log("=== 외부 → Tikke 마이그레이션 (today+yesterday intraday, older daily-final) ===");
   const resumeFrom = process.env.RESUME_FROM ?? "";
   const span = Number(process.env.DAYS ?? 90) || 90;
   const days = daysBack(span).filter(d => !resumeFrom || d >= resumeFrom);

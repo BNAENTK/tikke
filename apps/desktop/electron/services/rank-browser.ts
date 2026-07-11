@@ -156,7 +156,7 @@ export async function fetchRankViaSession(
   return parseRankEntries(json);
 }
 
-// 리그 컷오프 리버스용 — rank_type별 원본 JSON 응답 그대로 캡처 (파싱 안 함, BW 경로)
+// 리그 컷오프 수집용 — rank_type별 원본 JSON 응답 그대로 캡처 (파싱 안 함, BW 경로)
 export function captureRankRaw(
   sessionId: string,
   roomId: string,

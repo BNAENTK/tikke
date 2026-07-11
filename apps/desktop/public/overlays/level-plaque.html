@@ -67,7 +67,7 @@ html,body{background:transparent;overflow:hidden;width:100%;height:100%;font-fam
   background:var(--gold);-webkit-background-clip:text;background-clip:text;color:transparent}
 .base-frame{position:absolute;bottom:0;left:50%;transform:translateX(-50%);z-index:2;width:340px;height:120px}
 
-/* 테마 팔레트 (TikDo 7종) */
+/* 테마 팔레트 (7종) */
 :root, .plaque[data-theme="classic"]{
   --gold:linear-gradient(180deg,#fff6cf 0%,#ffe27a 30%,#f5c040 55%,#c8901c 100%);
   --goldSolid:#f5c040;--goldEdge:#8a5e15;--goldGlow:rgba(245,192,74,.55);--halo:rgba(245,192,74,.35);
@@ -101,7 +101,7 @@ html,body{background:transparent;overflow:hidden;width:100%;height:100%;font-fam
 .plaque[data-bare="1"] .content{justify-content:center;padding-top:0;height:600px}
 .plaque[data-bare="1"] .thanks,.plaque[data-bare="1"] .tiktok,.plaque[data-bare="1"] .divider{display:none}
 
-/* 멤버십 하트 배지 (TikDo PNG) */
+/* 멤버십 하트 배지 */
 .heart{width:74px;height:70px;object-fit:contain;margin:2px 0 0;filter:drop-shadow(0 3px 7px rgba(0,0,0,.5))}
 .plaque[data-bare="1"] .heart{width:170px;height:160px;margin-bottom:8px}
 </style>
@@ -174,7 +174,7 @@ const BASEFRAME=`<svg class="base-frame" viewBox="0 0 340 120"><defs><linearGrad
   <path d="M30 40 L310 40 L330 118 L10 118Z" fill="url(#bg1)" stroke="url(#eg)" stroke-width="2"/>
   <rect x="70" y="60" width="200" height="42" rx="4" fill="#0d0b08" stroke="var(--goldSolid)" stroke-width="1.2"/></svg>`;
 
-// 멤버십 하트 배지 — TikDo 원본 PNG 에셋. 레벨 40↑는 자동 레드젬(heart6).
+// 멤버십 하트 배지 — PNG 에셋. 레벨 40↑는 자동 레드젬(heart6).
 const HEART_FILES={
   heart5:'heart5.png',   // 핑크 필리그리(주얼 크라운)
   heart6:'heart6.png',   // 레드 젬

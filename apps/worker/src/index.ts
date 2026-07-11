@@ -25,7 +25,7 @@ export default {
   async scheduled(event: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
     if (event.cron === "*/5 * * * *") {
       ctx.waitUntil(runCutoffCron(env));
-      // 5분마다 컷오프 수집(풀 폴링 + 라이브 앵커 부족 리그 자체 발견). 외부 미러는 tikdo 로그인 게이트로 폐기.
+      // 5분마다 컷오프 수집(풀 폴링 + 라이브 앵커 부족 리그 자체 발견).
     } else {
       ctx.waitUntil(runRankCron(env));
     }

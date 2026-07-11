@@ -27,9 +27,9 @@ const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML,
 
 export interface Seed { unique_id: string; user_id: string; class_type: number; score: number }
 
-// ── 앵커 리그 상태 (배지용) — 틱두처럼 서버사이드 상시 갱신 ──────────────
-// 틱두는 연결 호스트의 리그상태(score/class_type/tier)를 rank_type=16 owner_rank에서 서버가 계산해 반환.
-// tikke도 같은 owner_rank에서 추출 → user_league_data에 merge upsert. 배지가 이 행을 읽음.
+// ── 앵커 리그 상태 (배지용) — 서버사이드 상시 갱신 ──────────────
+// 리그상태(score/class_type/tier)를 rank_type=16 owner_rank에서 추출 →
+// user_league_data에 merge upsert. 배지가 이 행을 읽음.
 interface AnchorState { class_type: number; score: number; league_tier_id: string }
 
 export function parseAnchorState(rankView: Record<string, unknown>): AnchorState | null {

@@ -31,9 +31,9 @@ captureRankRaw는 라이브 세션(sessionId/roomId) 필요 → typecheck가 flo
 ## 미확정
 owner_rank.rank 필드 존재 여부 — 라이브 캡처 필요.
 
-## 2026-07-11 추가 — league 테마 (TikDo 위젯 스타일)
+## 2026-07-11 추가 — league 테마 (위젯 스타일)
 
-K 요청: TikDo 리그 위젯 스샷(💎 03h 51m / B4 ◆◆◆ 리그 / 2.3k 더 있으면 ◆ 유지)처럼.
+K 요청: 리그 위젯 스샷(💎 03h 51m / B4 ◆◆◆ 리그 / 2.3k 더 있으면 ◆ 유지)처럼.
 
 - anchor-badge.html에 `theme=league` 추가 — 투명 배경, Cafe24Ssurround, 흰 글자 +
   블루 8방향 아웃라인 + 하단 글로우, skewX(-4deg), SVG 젬(다이아/헥사).

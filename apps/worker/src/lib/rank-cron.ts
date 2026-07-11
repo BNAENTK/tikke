@@ -300,7 +300,7 @@ export async function runCutoffCron(env: Env): Promise<void> {
       liveByClass.set(ct, (liveByClass.get(ct) ?? 0) + 1);
       const rec = parseCutoffFromRankView(rankView);
       if (rec && await upsertCutoff(rec, supabaseUrl, supabaseKey)) ok++;
-      // 틱두처럼 앵커 상태(배지)도 서버사이드 상시 갱신 + 시드 자가치유 (같은 rankView, 추가 호출 없음)
+      // 앵커 상태(배지)도 서버사이드 상시 갱신 + 시드 자가치유 (같은 rankView, 추가 호출 없음)
       const did = resolveDisplayId(rankView, r.anchor_id);
       if (did) await upsertAnchorState(supabaseUrl, supabaseKey, did, rankView);
       await harvestRanksAsSeeds(supabaseUrl, supabaseKey, rankView, ct);
@@ -342,7 +342,7 @@ export async function runCutoffCron(env: Env): Promise<void> {
       if (!rankView) continue;
       const rec = parseCutoffFromRankView(rankView);
       if (rec && await upsertCutoff(rec, supabaseUrl, supabaseKey)) ok++;
-      // 발견 앵커: unique_id 이미 있음 → 앵커 상태 merge + 시드 수확 (틱두식 서버사이드 상시)
+      // 발견 앵커: unique_id 이미 있음 → 앵커 상태 merge + 시드 수확 (서버사이드 상시)
       await upsertAnchorState(supabaseUrl, supabaseKey, s.unique_id, rankView);
       await harvestRanksAsSeeds(supabaseUrl, supabaseKey, rankView, ct);
       // 풀에 등록(다음 run 폴링 대상)
