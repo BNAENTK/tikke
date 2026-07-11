@@ -80,6 +80,10 @@ interface AnchorState {
   score: number;
   league_tier_id: string;
   round_end_at?: string; // 리그 라운드 종료 시각 (count_down 필드 발견 시에만)
+  // 틱톡 공식 gap — "top {N}%까지 다이아 {M} 더 필요". 배지가 계산값 대신 이 값을 우선 표시.
+  // gap 없으면 명시적 null로 덮어씀(스테일 값이 fresh updated_at을 달고 남는 것 방지).
+  gap_amount: number | null;
+  gap_percentile: number | null;
 }
 
 // rank_view에서 라운드 남은 초를 딥스캔 — 정확한 필드명 미확정(라이브 캡처 전)이라
@@ -110,7 +114,13 @@ export function parseAnchorState(rankView: Record<string, unknown>): AnchorState
   const gap = ownerRank?.gap as Record<string, unknown> | undefined;
   const tier = (((((gap?.gap_extra as Record<string, unknown>)?.class_rank_extra as Record<string, unknown>)?.class_title as Record<string, unknown>)?.class_label as Record<string, unknown>)?.tip_text) as string | undefined;
 
-  const state: AnchorState = { class_type: classType, score, league_tier_id: tier ?? "" };
+  const state: AnchorState = { class_type: classType, score, league_tier_id: tier ?? "", gap_amount: null, gap_percentile: null };
+  // 공식 gap 파싱 — parseCutoff와 동일한 pieces 규칙 ([0]=다이아, [1]=목표 %)
+  const nums = pieceInts(gap?.gap_description);
+  if (nums.length >= 2 && nums[0] > 0 && nums[1] >= 1 && nums[1] <= 99) {
+    state.gap_amount = nums[0];
+    state.gap_percentile = nums[1];
+  }
   const cd = findCountdownSec(rankView);
   if (cd) {
     state.round_end_at = new Date(Date.now() + cd.sec * 1000).toISOString();

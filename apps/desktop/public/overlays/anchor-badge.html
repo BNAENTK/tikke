@@ -444,6 +444,16 @@ async function fetchBadge() {
       }
     }
 
+    // 틱톡 공식 gap 우선 — 라이브 중 3분 주기로 저장됨. 15분 이내 fresh일 때만 계산값 대체.
+    // 목표 %가 리그 최하위 컷(유지컷)이면 "유지", 아니면 "조각".
+    if (lr?.gap_amount != null && lr?.updated_at && Date.now() - new Date(lr.updated_at).getTime() < 15 * 60_000) {
+      const KEEP_PCT = { A: 60, B: 70, C: 80, D: 20 }; // 리그 그룹별 유지컷 %
+      const maxPct = latest.length >= 2 ? Math.max(...latest.map(c => c.percentile))
+        : (KEEP_PCT[String(leagueTier || "").charAt(0).toUpperCase()] ?? null);
+      const label = (maxPct != null && Number(lr.gap_percentile) === maxPct) ? "유지" : "조각";
+      gapInfo = { amount: Number(lr.gap_amount), label };
+    }
+
     if (lr || rr) {
       applyData({
         leagueTier,
