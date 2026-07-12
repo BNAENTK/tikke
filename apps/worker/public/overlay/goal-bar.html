@@ -6,6 +6,7 @@
 <title>Tikke Goal Bar</title>
 <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700;800&family=Noto+Sans+KR:wght@700;900&display=swap" rel="stylesheet">
 <style>
+html{--tkwm:"03f6a95e2a"}
   *{margin:0;padding:0;box-sizing:border-box}
   html,body{width:100%;height:100%;overflow:hidden;background:transparent;font-family:'Space Grotesk','Noto Sans KR',sans-serif;color:#fff}
   .stage{position:fixed;inset:0;display:flex;align-items:center;justify-content:center}
@@ -287,5 +288,6 @@ function connect(){
 connect();
 window.addEventListener('message',e=>{try{const m=typeof e.data==='string'?JSON.parse(e.data):e.data;if(m?.type)handleEvent(m);}catch{}});
 </script>
+<!--tkwm:03f6a95e2a-->
 </body>
 </html>

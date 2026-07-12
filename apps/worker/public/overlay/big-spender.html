@@ -7,6 +7,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Space+Grotesk:wght@700;800&display=swap" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js" crossorigin="anonymous"></script>
 <style>
+html{--tkwm:"5a59776b52"}
   *{margin:0;padding:0;box-sizing:border-box}
   html,body{width:100%;height:100%;overflow:hidden;background:transparent;font-family:'Space Grotesk','Black Han Sans','Noto Sans KR',sans-serif;color:#fff}
   .stage{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none;opacity:0;transition:opacity 0.3s ease}
@@ -152,5 +153,6 @@ connect();
 window.addEventListener('message',e=>{try{const m=typeof e.data==='string'?JSON.parse(e.data):e.data;if(!m?.type)return;if(m.type==='bsStyle'){Object.assign(state,m.state);applyGroup();return;}handleEvent(m);}catch{}});
 if(PREVIEW||P.get('test')==='1'){setTimeout(()=>show({nickname:'테스터',giftName:PREVIEW_GIFT_NAME,diamonds:1500,giftImageUrl:PREVIEW_GIFT_URL}),300);}
 </script>
+<!--tkwm:5a59776b52-->
 </body>
 </html>

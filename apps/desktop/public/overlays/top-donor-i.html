@@ -6,6 +6,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Top Donor I – Diamond</title>
 <style>
+html{--tkwm:"36f15f4815"}
 *{margin:0;padding:0;box-sizing:border-box}
 /* 바디: 전체 뷰포트 + 중앙 정렬 */
 html,body{width:100%;height:100%;background:transparent;overflow:hidden;font-family:'Segoe UI',sans-serif;display:flex;align-items:center;justify-content:center;padding:var(--sp,120px)}
@@ -313,5 +314,6 @@ connect();
 window.addEventListener('message',e=>{try{const m=typeof e.data==='string'?JSON.parse(e.data):e.data;if(m?.type)handleEvent(m)}catch{}});
 if(P.get('test')==='1')setTimeout(()=>renderDonor({nickname:'테스트유저',totalCoins:9999,lastGiftPictureUrl:'https://p16-webcast.tiktokcdn.com/img/maliva/webcast-va/eba3a9bb85c33e017f3648eaf88d7189~tplv-obj.webp'}),500);
 </script>
+<!--tkwm:36f15f4815-->
 </body>
 </html>

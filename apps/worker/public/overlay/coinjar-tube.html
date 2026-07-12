@@ -5,6 +5,7 @@
 <title>Tikke Coin Jar — 시험관</title>
 <link href="https://fonts.googleapis.com/css2?family=Exo+2:wght@400;500;700&display=swap" rel="stylesheet"/>
 <style>
+html{--tkwm:"b5aabb45a0"}
 *{margin:0;padding:0;box-sizing:border-box}
 html,body{background:transparent;overflow:hidden;width:100%;height:100%}
 #layer-bg{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none;z-index:0}
@@ -131,5 +132,6 @@ window.addEventListener('message',e=>{try{const m=typeof e.data==='string'?JSON.
 if(isTest){const D=[{giftPictureUrl:'https://p19-webcast.tiktokcdn.com/img/maliva/webcast-va/eba3a9bb85c33e017f3648eaf88d7189~tplv-obj.png',diamondCount:1,repeatCount:10,giftName:'Rose'}];[1500].forEach((t,i)=>setTimeout(()=>handleEvent({type:'gift',...D[i],user:{nickname:'Demo'}}),t))}
 window.addEventListener('resize',handleResize);initPhysics();connect();
 </script>
+<!--tkwm:b5aabb45a0-->
 </body>
 </html>

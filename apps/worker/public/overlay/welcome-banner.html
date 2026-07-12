@@ -7,6 +7,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@600;700;800&family=Noto+Sans+KR:wght@700;900&display=swap" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js" crossorigin="anonymous"></script>
 <style>
+html{--tkwm:"ab72b15130"}
   *{margin:0;padding:0;box-sizing:border-box}
   html,body{width:100%;height:100%;overflow:hidden;background:transparent;font-family:'Space Grotesk','Noto Sans KR',sans-serif;color:#fff}
   .stack{position:fixed;right:24px;top:24px;display:flex;flex-direction:column;gap:10px;align-items:flex-end}
@@ -126,5 +127,6 @@ if(!isLocal || window.self===window.top) connect();
 window.addEventListener('message',e=>{try{const m=typeof e.data==='string'?JSON.parse(e.data):e.data;if(m?.type)handleEvent(m);}catch{}});
 if(P.get('test')==='1'){let i=0;setInterval(()=>{showWelcome({uniqueId:'tester'+i,nickname:'테스터'+i,profilePictureUrl:''});i++;},2000);}
 </script>
+<!--tkwm:ab72b15130-->
 </body>
 </html>

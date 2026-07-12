@@ -5,6 +5,7 @@
 <meta charset="UTF-8">
 <title>Tikke Gift Tornado</title>
 <style>
+html{--tkwm:"6e97d2abc2"}
   *{margin:0;padding:0;box-sizing:border-box}
   html,body{width:100%;height:100%;overflow:hidden;background:transparent}
   .stage{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none}
@@ -123,5 +124,6 @@ connect();
 window.addEventListener('message',e=>{try{const m=typeof e.data==='string'?JSON.parse(e.data):e.data;if(m?.type)handleEvent(m);}catch{}});
 if(P.get('test')==='1'){const vals=[1,100,1000,10000];let ti=0;setInterval(()=>{spawn('',vals[ti%vals.length],1);ti++;},2800);}
 </script>
+<!--tkwm:6e97d2abc2-->
 </body>
 </html>

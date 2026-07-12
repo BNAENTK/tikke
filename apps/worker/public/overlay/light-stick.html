@@ -5,6 +5,7 @@
 <meta charset="UTF-8">
 <title>Tikke Light Stick</title>
 <style>
+html{--tkwm:"72739d1837"}
   *{margin:0;padding:0;box-sizing:border-box}
   html,body{width:100%;height:100%;overflow:hidden;background:transparent}
   .edge{
@@ -93,5 +94,6 @@ connect();
 window.addEventListener('message',e=>{try{const m=typeof e.data==='string'?JSON.parse(e.data):e.data;if(m?.type)handleEvent(m);}catch{}});
 if(P.get('test')==='1'){setInterval(trigger,500);}
 </script>
+<!--tkwm:72739d1837-->
 </body>
 </html>

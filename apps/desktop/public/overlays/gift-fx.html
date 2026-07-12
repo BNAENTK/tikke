@@ -5,6 +5,7 @@
 <meta charset="UTF-8"/>
 <title>Tikke Gift FX</title>
 <style>
+html{--tkwm:"3819d88485"}
 *{margin:0;padding:0;box-sizing:border-box}
 html,body{background:transparent;overflow:hidden;width:100%;height:100%}
 #full{position:fixed;inset:0;display:none;align-items:center;justify-content:center;pointer-events:none}
@@ -139,5 +140,6 @@ function handleEvent(ev){if(ev.type==='gift')enqueue(ev);}
 window.addEventListener("message",e=>{try{const m=typeof e.data==="string"?JSON.parse(e.data):e.data;if(m&&m.type)handleEvent(m);}catch{}});
 connect();
 </script>
+<!--tkwm:3819d88485-->
 </body>
 </html>

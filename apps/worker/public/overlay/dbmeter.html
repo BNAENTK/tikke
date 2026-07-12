@@ -4,6 +4,7 @@
   <meta charset="UTF-8">
   <title>Tikke dB Meter</title>
   <style>
+html{--tkwm:"73e939cf6d"}
     * { margin: 0; padding: 0; box-sizing: border-box; }
     html, body { width: 100%; height: 100%; background: transparent !important; }
     body { display: flex; align-items: center; justify-content: center; overflow: hidden; }
@@ -169,5 +170,6 @@ window.addEventListener('message',function(e){
   try{const m=typeof e.data==='string'?JSON.parse(e.data):e.data;if(m&&m.type)handleEvent(m);}catch{}
 });
   </script>
+<!--tkwm:73e939cf6d-->
 </body>
 </html>

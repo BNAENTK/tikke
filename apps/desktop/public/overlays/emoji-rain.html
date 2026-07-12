@@ -5,6 +5,7 @@
 <meta charset="UTF-8">
 <title>Tikke Emoji Rain</title>
 <style>
+html{--tkwm:"0a05dfd9fa"}
   *{margin:0;padding:0;box-sizing:border-box}
   html,body{width:100%;height:100%;overflow:hidden;background:transparent}
   .drop{position:fixed;top:-60px;font-size:42px;pointer-events:none;will-change:transform;text-shadow:0 0 12px rgba(0,242,234,0.4)}
@@ -83,5 +84,6 @@ connect();
 window.addEventListener('message',e=>{try{const m=typeof e.data==='string'?JSON.parse(e.data):e.data;if(m?.type)handleEvent(m);}catch{}});
 if(P.get('test')==='1'){setInterval(()=>drop(fallback[Math.floor(Math.random()*fallback.length)]),300);}
 </script>
+<!--tkwm:0a05dfd9fa-->
 </body>
 </html>

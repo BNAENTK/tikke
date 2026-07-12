@@ -4,6 +4,7 @@
   <meta charset="UTF-8" />
   <title>Tikke Timer Overlay</title>
   <style>
+html{--tkwm:"fae3ae77f8"}
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
     html, body { background: transparent !important; overflow: hidden; width: 100vw; height: 100vh; }
     
@@ -164,5 +165,6 @@ window.addEventListener('message',function(e){
   try{const m=typeof e.data==='string'?JSON.parse(e.data):e.data;if(m&&m.type)handleEvent(m);}catch{}
 });
   </script>
+<!--tkwm:fae3ae77f8-->
 </body>
 </html>
