@@ -40,6 +40,18 @@ export default {
     // 수동 차단 IP
     const BLOCKED_IPS = ["108.160.130.241", "124.51.158.9"];
 
+    // 수동 차단 계정(Supabase user id) — 무단 사용. Supabase ban과 별개로 기존 access_token(만료 전)까지 즉시 거부.
+    const BLOCKED_USER_IDS = ["4fa7c1fc-0d4b-42a2-891a-093df07a8546"];
+    let isBlockedUser = false;
+    const _authHeader = request.headers.get("Authorization");
+    if (_authHeader?.startsWith("Bearer ") && BLOCKED_USER_IDS.length > 0) {
+      try {
+        const b64 = _authHeader.slice(7).split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
+        const sub = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)))).sub;
+        if (sub && BLOCKED_USER_IDS.includes(sub)) isBlockedUser = true;
+      } catch { /* JWT 아님 — 무시 */ }
+    }
+
     // 알려진 VPS/데이터센터 ASN (실제 사용자는 여기서 안 옴)
     const BLOCKED_ASNS = [
       20473,  // Vultr
@@ -53,8 +65,8 @@ export default {
     const isBlockedIp = BLOCKED_IPS.includes(clientIp);
     const isBlockedAsn = BLOCKED_ASNS.includes(asn);
 
-    if (isBlockedIp || isBlockedAsn || origin.startsWith("http://localhost:8788")) {
-      if ((isBlockedIp || isBlockedAsn) && env.DISCORD_WEBHOOK_SECURITY && env.TIKKE_SETTINGS) {
+    if (isBlockedIp || isBlockedAsn || isBlockedUser || origin.startsWith("http://localhost:8788")) {
+      if ((isBlockedIp || isBlockedAsn || isBlockedUser) && env.DISCORD_WEBHOOK_SECURITY && env.TIKKE_SETTINGS) {
         const cfMeta = request.cf as Record<string, unknown> | undefined;
         const alertKey = `discord_alerted:${clientIp}`;
         const webhook = env.DISCORD_WEBHOOK_SECURITY;
