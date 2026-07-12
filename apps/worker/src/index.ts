@@ -334,6 +334,38 @@ export default {
         return handleVoices(request, env);
       }
 
+      // [관리자] R2 요청 로그 스캔 — 특정 IP의 실제 API 호출 기록 조회(무단 접근 포렌식).
+      // ?ip=X&date=YYYY-MM-DD(logs prefix). 키에 IP 포함된 것만 get(효율). 무단수집 직접 증거.
+      if (path === "/admin/r2-scan" && request.method === "GET") {
+        const secret = request.headers.get("x-admin-secret");
+        if (!secret || secret !== env.ADMIN_SECRET) return errorResponse("Forbidden", 403);
+        if (!env.TIKKE_LOGS) return errorResponse("no logs bucket", 500);
+        const ip = url.searchParams.get("ip") ?? "";
+        const datePrefix = url.searchParams.get("date") ?? ""; // "2026-07-11" → logs/2026-07-11
+        const prefix = `logs/${datePrefix}`;
+        const hits: unknown[] = [];
+        const pathCounts: Record<string, number> = {};
+        let cursor: string | undefined;
+        let scanned = 0;
+        do {
+          const listed = await env.TIKKE_LOGS.list({ prefix, limit: 1000, cursor });
+          for (const obj of listed.objects) {
+            scanned++;
+            if (ip && !obj.key.includes(ip)) continue;
+            const body = await env.TIKKE_LOGS.get(obj.key);
+            if (!body) continue;
+            try {
+              const entry = JSON.parse(await body.text()) as Record<string, unknown>;
+              const p = String(entry.url ?? "").replace(/^https?:\/\/[^/]+/, "").split("?")[0];
+              pathCounts[p] = (pathCounts[p] ?? 0) + 1;
+              if (hits.length < 50) hits.push(entry);
+            } catch { /* skip */ }
+          }
+          cursor = listed.truncated ? listed.cursor : undefined;
+        } while (cursor && scanned < 20000);
+        return jsonResponse({ ip, datePrefix, scanned, matched: Object.values(pathCounts).reduce((a, b) => a + b, 0), pathCounts, sample: hits });
+      }
+
       // 현재 틱톡에 연결해 앱 사용 중인 사용자 목록 (presence KV, 최근 12분)
       if (path === "/admin/online" && request.method === "GET") {
         const secret = request.headers.get("x-admin-secret");
