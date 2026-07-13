@@ -567,6 +567,12 @@ export function setSetting<K extends keyof AppSettings>(key: K, value: AppSettin
 
 export function getAllSettings(): AppSettings {
   const keys = Object.keys(DEFAULTS) as Array<keyof AppSettings>;
-  const entries = keys.map((k) => [k, getSetting(k)] as const);
-  return Object.fromEntries(entries) as unknown as AppSettings;
+  const out = Object.fromEntries(keys.map((k) => [k, getSetting(k)] as const)) as Record<string, unknown>;
+  // DEFAULTS에 없는 동적 키(오버레이별 설정 등)도 포함 — setSetting은 임의 키를 저장하는데
+  // getAll이 DEFAULTS 키만 돌려주면 페이지 리마운트 때 저장값이 안 읽혀 "설정 초기화"로 보임.
+  for (const { key, value } of getDb().getAllSettingsRows()) {
+    if (key in out) continue;
+    try { out[key] = JSON.parse(value); } catch { /* 손상 값 무시 */ }
+  }
+  return out as unknown as AppSettings;
 }

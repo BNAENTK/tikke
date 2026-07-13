@@ -51,6 +51,7 @@ export interface CommandRow {
 export interface DbService {
   getSettings(key: string): string | undefined;
   setSettings(key: string, value: string): void;
+  getAllSettingsRows(): Array<{ key: string; value: string }>;
   logEvent(id: string, type: string, payload: string): void;
   getRecentEvents(limit: number): EventLogRow[];
 
@@ -176,6 +177,14 @@ class SqlJsDbService implements DbService {
       [key, value, Date.now()]
     );
     this.dirty = true;
+  }
+
+  getAllSettingsRows(): Array<{ key: string; value: string }> {
+    const rows: Array<{ key: string; value: string }> = [];
+    const stmt = this.db.prepare("SELECT key, value FROM app_settings");
+    while (stmt.step()) rows.push(stmt.getAsObject() as { key: string; value: string });
+    stmt.free();
+    return rows;
   }
 
   logEvent(id: string, type: string, payload: string): void {
@@ -517,6 +526,7 @@ class InMemoryFallback implements DbService {
 
   getSettings(key: string): string | undefined { return this.settings.get(key); }
   setSettings(key: string, value: string): void { this.settings.set(key, value); }
+  getAllSettingsRows(): Array<{ key: string; value: string }> { return [...this.settings].map(([key, value]) => ({ key, value })); }
   persistNow(): void { /* in-memory: no-op */ }
   backupNow(): void { /* in-memory: no-op */ }
   // initDb가 실제 DB로 교체할 때 pre-init 쓰기를 이관하기 위한 스냅샷
