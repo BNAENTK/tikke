@@ -84,3 +84,19 @@ owner의 {score, rank, cur_user_percent, gap, class_type}가 한 응답에 반�
 
 ## 확정 지식 (이 스샷으로)
 - A리그 실구간: 99%(-1) / 60%(+0 유지) / 20%(+1) / 10%(+2) / 1%(+3). 캐논 A=[1,10,20,60] 일치. 99% 미만 낙하 시 조각 차감(-1) 구간 존재(신규 — 현재 미모델링).
+
+---
+
+# 4차: TTLS 표시 동일화 (2026-07-13)
+
+TTLS 리그 바와 표시 정보·수치 의미 1:1 일치.
+
+- [x] 갭 = 콤마 원숫자(50,476) — fmtK 축약 폐지, fmtNum + 트윈 동일 적용.
+- [x] 갭 줄 = "N 더 있으면 상위 20% [젬] 조각 +1" / "상위 60% 유지" — 목표 % + 획득 조각 수 표시.
+- [x] gap_fragments 수집 (gap_description pieces[2] "get {2} fragment") + DB 컬럼 추가 완료.
+- [x] 현재 위치 칩 = "상위 37%" (current_percentile, 15분 fresh일 때만) 티어 행 우측.
+- [x] 시간 줄 라벨 = "조각 업데이트 HH:MM" (TTLS "다음 조각 업데이트").
+- [x] 폴백(컷 계산) 경로도 목표 % 표시 — pieceCuts {pct,cut} 구조 전환, 데모 갱신.
+- [x] !리그 명령 = "조각 2/3 보유" + "상위 20% 조각 +1까지 N 다이아" 문구.
+- [x] worker 사본 동기화, desktop typecheck, playwright 실측(공식/유지/폴백 3케이스 + 스크린샷).
+- [ ] K 라이브 검증 — gap_fragments/owned_fragments는 새 수집분부터.

@@ -102,6 +102,7 @@ interface AnchorState {
   // 틱톡 젬 UI와 동일 의미(라운드 종료 시 갱신). 배지 젬 표시가 이 값을 우선 사용.
   owned_fragments: number | null;
   total_fragments: number | null;
+  gap_fragments: number | null; // gap_description pieces[2] — 목표 % 도달 시 획득 조각 수 ("get {2} fragment")
 }
 
 // rank_view에서 라운드 남은 초를 딥스캔 — 정확한 필드명 미확정(라이브 캡처 전)이라
@@ -153,7 +154,7 @@ export function parseAnchorState(rankView: Record<string, unknown>): AnchorState
   const state: AnchorState = {
     class_type: classType, score, league_tier_id: tier ?? "",
     gap_amount: null, gap_percentile: null, current_percentile: null, owned_tiles: null,
-    owned_fragments: null, total_fragments: null,
+    owned_fragments: null, total_fragments: null, gap_fragments: null,
   };
   // 누적 보유 조각 — gap_extra.class_rank_extra.class_title.get_star_number / total_star_number
   const classTitle = (gap?.gap_extra as Record<string, unknown>)?.class_rank_extra as Record<string, unknown> | undefined;
@@ -165,6 +166,8 @@ export function parseAnchorState(rankView: Record<string, unknown>): AnchorState
   if (nums.length >= 2 && nums[0] > 0 && nums[1] >= 1 && nums[1] <= 99) {
     state.gap_amount = nums[0];
     state.gap_percentile = nums[1];
+    // pieces[2] = 목표 도달 시 획득 조각 수 (덤프: "... top {1}% and get {2} fragment")
+    if (nums.length >= 3 && nums[2] >= 1 && nums[2] <= 10) state.gap_fragments = nums[2];
   }
   // 현재 상위 % — gap.IndexDescription "Top\n{0}%"
   const idx = pieceInts(gap?.IndexDescription);
@@ -224,12 +227,20 @@ export async function getAnchorLeagueSummary(displayId: string): Promise<string 
     let text = (isFresh && curPct != null)
       ? `현재 ${tier} 리그 상위 ${curPct}%입니다.`
       : `현재 ${tier} 리그입니다.`;
+    // 누적 보유 조각 (틱톡 젬과 동일)
+    const owned = lr.owned_fragments != null ? Number(lr.owned_fragments) : null;
+    const totalFrag = lr.total_fragments != null ? Number(lr.total_fragments) : null;
+    if (owned != null && totalFrag != null) text += ` 조각 ${owned}/${totalFrag} 보유.`;
     // 공식 gap이 15분 이내 fresh일 때만 부족분 문장 추가 (오버레이와 동일 규칙)
     const gapAmount = lr.gap_amount != null ? Number(lr.gap_amount) : null;
     if (gapAmount != null && gapAmount > 0 && Date.now() - updatedAt < 15 * 60_000) {
       const KEEP_PCT: Record<string, number> = { A: 60, B: 70, C: 80, D: 20 };
       const keepPct = KEEP_PCT[tier.charAt(0).toUpperCase()];
-      const label = Number(lr.gap_percentile) === keepPct ? "유지" : "다음 조각";
+      const gp = Number(lr.gap_percentile);
+      // TTLS 문구와 동일 정보: 목표 % + 유지/조각 획득
+      const label = gp === keepPct
+        ? `상위 ${gp}% 유지`
+        : `상위 ${gp}% 조각 +${lr.gap_fragments != null ? Number(lr.gap_fragments) : 1}`;
       text += ` ${label}까지 ${gapAmount.toLocaleString()} 다이아 남았습니다.`;
     }
     return text;

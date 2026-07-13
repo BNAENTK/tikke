@@ -52,6 +52,7 @@ html{--tkwm:"b240993dfc"}
     #lg-time { font-size: 34px; }
     #lg-tier-row { font-size: 56px; gap: 12px; }
     #lg-tier-row .lg-gems { display: flex; gap: 4px; align-items: center; }
+    #lg-tier-row .lg-cur { font-size: 26px; opacity: 0.92; align-self: flex-end; padding-bottom: 6px; }
     #lg-gap { font-size: 27px; gap: 8px; }
     .lg-gem { filter: drop-shadow(0 2px 3px rgba(40,50,140,0.6)); }
     #lg-time .lg-gem, #lg-gap .lg-gem { flex-shrink: 0; }
@@ -203,6 +204,8 @@ function hexSvg(s, dim, pal, pop) {
   return `<svg class="lg-gem${pop ? " pop" : ""}" width="${s}" height="${s}" viewBox="0 0 24 24"${style}><defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${pal.g1}"/><stop offset=".5" stop-color="${pal.g2}"/><stop offset="1" stop-color="${pal.g3}"/></linearGradient></defs><polygon points="12,1.5 21.5,7 21.5,17 12,22.5 2.5,17 2.5,7" fill="url(#${id})" stroke="${pal.edge}" stroke-width="1.4" stroke-linejoin="round"/><polygon points="12,5 18.5,8.7 18.5,15.3 12,19 5.5,15.3 5.5,8.7" fill="none" stroke="#fff" stroke-opacity=".5" stroke-width="1"/></svg>`;
 }
 function fmtK(n) { return n >= 1000 ? (n / 1000).toFixed(1).replace(/\.0$/, "") + "k" : String(n); }
+// TTLS와 동일하게 갭은 콤마 원숫자(50,476)로 표시 — 축약(50.5k) 금지
+function fmtNum(n) { return Math.round(n).toLocaleString("en-US"); }
 function fmtCd(ms) {
   const t = Math.max(0, ms);
   const h = Math.floor(t / 3600000), m = Math.floor((t % 3600000) / 60000);
@@ -213,7 +216,8 @@ function updateCd() {
   const t = document.getElementById("lg-time");
   if (!SHOW.time || !LEAGUE_END || LEAGUE_END <= Date.now()) { t.style.display = "none"; return; }
   t.style.display = "";
-  t.innerHTML = `${diamondSvg(30, LG_PAL)}<span>${fmtCd(LEAGUE_END - Date.now())}</span>`;
+  // TTLS "다음 조각 업데이트 N시간 N분"과 동일 의미 라벨
+  t.innerHTML = `${diamondSvg(30, LG_PAL)}<span>조각 업데이트 ${fmtCd(LEAGUE_END - Date.now())}</span>`;
 }
 
 // 갭 숫자 롤링 — 이전 값에서 새 값으로 600ms 트윈
@@ -222,13 +226,13 @@ function tweenGap(to) {
   const el = document.getElementById("lg-gap-num");
   if (!el) return;
   const from = el._val != null ? el._val : to;
-  if (from === to) { el.textContent = fmtK(to); el._val = to; return; }
+  if (from === to) { el.textContent = fmtNum(to); el._val = to; return; }
   if (_gapRaf) cancelAnimationFrame(_gapRaf);
   const t0 = performance.now(), dur = 600;
   const step = t => {
     const k = Math.min(1, (t - t0) / dur);
     const v = Math.round(from + (to - from) * (1 - Math.pow(1 - k, 3)));
-    el.textContent = fmtK(v); el._val = v;
+    el.textContent = fmtNum(v); el._val = v;
     if (k < 1) _gapRaf = requestAnimationFrame(step); else _gapRaf = null;
   };
   _gapRaf = requestAnimationFrame(step);
@@ -282,8 +286,8 @@ function renderLeague(data) {
   // 젬 = 조각 획득 상태(밝음=획득). 컷오프 데이터 없으면 3개 미획득으로 표시.
   const pieces = Array.isArray(data.pieces) && data.pieces.length > 0 ? data.pieces : [false, false, false];
   const piecesKey = pieces.join(",");
-  const g = data.gapInfo;
-  const label = g ? g.label : "";
+  const g = data.gapInfo; // {amount, pct, frag, isKeep}
+  const label = g ? (g.isKeep ? "유지" : "조각") : "";
 
   // FX 감지 — 같은 티어에서 조각이 늘었거나, "유지" 라벨이 사라짐(=유지 확보)
   let popIdx = -1;
@@ -296,15 +300,20 @@ function renderLeague(data) {
 
   const tierEl = document.getElementById("lg-tier-row");
   const gems = pieces.map((got, i) => hexSvg(got ? 32 : 28, !got, LG_PAL, i === popIdx)).join("");
+  // TTLS 현재 위치("현재: 상위 37%")와 동일 — 공식 current_percentile fresh일 때만
+  const curChip = data.curPct != null ? `<span class="lg-cur">상위 ${data.curPct}%</span>` : "";
   tierEl.innerHTML = (SHOW.tier && tier)
-    ? `<span>${tier}</span><span class="lg-gems">${gems}</span><span>리그</span>` : "";
+    ? `<span>${tier}</span><span class="lg-gems">${gems}</span><span>리그</span>${curChip}` : "";
 
-  // 갭 줄 — 라벨/티어 구조가 같으면 숫자만 트윈, 바뀌면 재구성
+  // 갭 줄 — TTLS와 동일 정보: 원숫자 갭 + 목표 % + 도달 시 획득(조각 +N / 유지).
+  // 구조 같으면 숫자만 트윈, 바뀌면 재구성.
   const gapEl = document.getElementById("lg-gap");
   if (g) {
-    const structKey = label + "|" + tier;
+    const gainText = g.isKeep ? "유지" : `조각 +${g.frag || 1}`;
+    const pctText = g.pct != null ? `<span>상위 ${g.pct}%</span>` : "";
+    const structKey = label + "|" + (g.pct ?? "") + "|" + (g.frag ?? "") + "|" + tier;
     if (_lgPrev.structKey !== structKey || !document.getElementById("lg-gap-num")) {
-      gapEl.innerHTML = `<span><span id="lg-gap-num">${fmtK(g.amount)}</span> 더 있으면</span>${hexSvg(26, false, LG_PAL)}<span>${label}</span>`;
+      gapEl.innerHTML = `<span><span id="lg-gap-num">${fmtNum(g.amount)}</span> 더 있으면</span>${pctText}${hexSvg(26, false, LG_PAL)}<span>${gainText}</span>`;
       const el = document.getElementById("lg-gap-num"); el._val = g.amount;
       _lgPrev.structKey = structKey;
     } else {
@@ -347,25 +356,26 @@ function recomputeLive() {
   // 구 데이터(owned_fragments 없음)만 이번 라운드 컷 달성 모델로 폴백.
   let pieces = Array.isArray(b.piecesOwned) ? b.piecesOwned : null;
   if (!pieces) pieces = Array.isArray(b.piecesOfficial) ? b.piecesOfficial : null;
-  if (!pieces && b.pieceCuts && b.pieceCuts.length && score != null) pieces = b.pieceCuts.map(c => score >= c);
+  if (!pieces && b.pieceCuts && b.pieceCuts.length && score != null) pieces = b.pieceCuts.map(c => score >= c.cut);
+  // gapInfo = {amount, pct, frag, isKeep} — TTLS 갭 문구("{0} more ... top {1}% and get {2} fragment")와 동일 정보
   let gapInfo = null, target = null;
   if (score != null) {
     if (b.officialGap) {
       // 틱톡 공식 gap을 라이브 차감. 0 이하(목표 돌파)면 다음 수집(3분)까지 갭 줄 숨김 —
       // 오염된 컷 계산으로 폴백하면 이미 확보한 "유지"가 수십만 갭으로 역행 표시되는 사고가 남.
       const amt = b.officialGap.amount - extra;
-      if (amt > 0) { gapInfo = { amount: amt, label: b.officialGap.label }; target = score + amt; }
+      if (amt > 0) { gapInfo = { ...b.officialGap, amount: amt }; target = score + amt; }
     } else if (b.keepCut != null) {
       // keepSecured = 공식 gap이 "다음 목표 = 조각"이라고 확인해준 상태 — 컷이 오염돼도 유지 갭 표시 금지
-      if (!b.keepSecured && score < b.keepCut) { gapInfo = { amount: b.keepCut - score, label: "유지" }; target = b.keepCut; }
+      if (!b.keepSecured && score < b.keepCut) { gapInfo = { amount: b.keepCut - score, pct: b.keepPct ?? null, isKeep: true }; target = b.keepCut; }
       else {
-        const next = (b.pieceCuts || []).find(c => score < c);
-        if (next != null) { gapInfo = { amount: next - score, label: "조각" }; target = next; }
+        const next = (b.pieceCuts || []).find(c => score < c.cut);
+        if (next != null) { gapInfo = { amount: next.cut - score, pct: next.pct, isKeep: false }; target = next.cut; }
       }
     }
   }
   const progress = (target != null && score != null && target > 0) ? Math.max(0, Math.min(1, score / target)) : null;
-  renderLeague({ leagueTier: b.tier, roundEndAt: b.roundEndAt, pieces, gapInfo, progress });
+  renderLeague({ leagueTier: b.tier, roundEndAt: b.roundEndAt, pieces, gapInfo, progress, curPct: b.curPct ?? null });
 }
 
 // WS 구독 — 로컬 앱(ws:18182) 또는 클라우드 room WS.
@@ -423,9 +433,13 @@ window.addEventListener("message", (e) => {
 let _demoSim = null;
 function startDemo() {
   if (_demoSim) { clearInterval(_demoSim); _demoSim = null; }
+  const demoTier = params.get("tier") || "B4";
+  const demoKeepPct = ({ A: 60, B: 70, C: 80, D: 20 })[demoTier.charAt(0).toUpperCase()] ?? 70;
   setLeagueBase({
-    tier: params.get("tier") || "B4", score: 121100, updatedAtMs: Date.now(),
-    keepCut: 123400, pieceCuts: [125000, 140000, 160000], officialGap: null,
+    tier: demoTier, score: 121100, updatedAtMs: Date.now(),
+    keepCut: 123400, keepPct: demoKeepPct,
+    pieceCuts: [{ pct: 20, cut: 125000 }, { pct: 10, cut: 140000 }, { pct: 1, cut: 160000 }],
+    officialGap: null, curPct: 37,
     roundEndAt: Date.now() + (3 * 60 + 51) * 60_000,
   });
   // 4초마다 가상 선물 600다이아 — 실시간 감소 → 유지 확정 → 조각 획득 연출 확인용
@@ -497,17 +511,19 @@ async function fetchBadge() {
       const keepPct = Math.max(...canon);
       const byPct = new Map(latest.map(c => [Number(c.percentile), Number(c.cutoff_score)]));
       const keepCut = byPct.has(keepPct) ? byPct.get(keepPct) : null;
+      // {pct, cut} — 갭 줄에 목표 %를 TTLS처럼 표시하기 위해 컷과 퍼센타일을 함께 유지
       const pieceCuts = canon.filter(p => p !== keepPct).sort((a, b) => b - a)
-        .map(p => byPct.get(p)).filter(v => v != null);
+        .map(p => ({ pct: p, cut: byPct.get(p) })).filter(x => x.cut != null);
       // 틱톡 공식 수치 — updated_at 15분 이내 fresh면 컷 계산 대신 우선 사용.
       // current_percentile("Top N%") 있으면 그걸로 조각/유지 판정(가장 정확),
       // 없으면 gap_percentile(다음 목표%)로 추론: 목표보다 쉬운(큰 %) 조각은 이미 획득.
-      let officialGap = null, piecesOfficial = null, keepSecured = false;
+      let officialGap = null, piecesOfficial = null, keepSecured = false, curPctFresh = null;
       const fresh = lr?.updated_at && Date.now() - new Date(lr.updated_at).getTime() < 15 * 60_000;
       if (fresh) {
         const canonPieces = canon.filter(p => p !== keepPct).sort((a, b) => b - a);
         const curPct = lr?.current_percentile != null ? Number(lr.current_percentile) : null;
         const gp = lr?.gap_percentile != null ? Number(lr.gap_percentile) : null;
+        curPctFresh = curPct; // TTLS "현재: 상위 N%" — fresh일 때만 표시
         if (curPct != null) {
           piecesOfficial = canonPieces.map(p => curPct <= p); // 상위 curPct% ≤ 조각% = 그 컷 통과
           keepSecured = curPct <= keepPct;
@@ -516,7 +532,11 @@ async function fetchBadge() {
           keepSecured = gp !== keepPct;
         }
         if (lr?.gap_amount != null && Number(lr.gap_amount) > 0 && gp != null) {
-          officialGap = { amount: Number(lr.gap_amount), label: gp === keepPct ? "유지" : "조각" };
+          // TTLS 문구 그대로: 갭 + 목표 % + 도달 시 획득 조각 수(gap_fragments)
+          officialGap = {
+            amount: Number(lr.gap_amount), pct: gp, isKeep: gp === keepPct,
+            frag: lr?.gap_fragments != null ? Number(lr.gap_fragments) : null,
+          };
         }
       }
       // 누적 보유 조각 → 젬 배열. 총 개수 = 공식 total_fragments, 없으면 캐논 조각 수.
@@ -530,7 +550,8 @@ async function fetchBadge() {
         tier: leagueTier || "",
         score: effScore != null ? Number(effScore) : null,
         updatedAtMs: lr?.updated_at ? new Date(lr.updated_at).getTime() : Date.now(),
-        keepCut, pieceCuts, officialGap, piecesOfficial, piecesOwned, keepSecured,
+        keepCut, keepPct, pieceCuts, officialGap, piecesOfficial, piecesOwned, keepSecured,
+        curPct: curPctFresh,
         roundEndAt: lr?.round_end_at || null,
       });
     }
