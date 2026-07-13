@@ -1049,6 +1049,7 @@ export function EventOverlay({ category }: { category?: OverlayCategory } = {}):
     }
     // 앵커 배지: 테마/글꼴/표시 설정 즉시 반영 (demo=1은 testQuery 유지)
     if (card.id === "anchor-badge") {
+      params.set("fx", "0"); // 미리보기에선 조각 획득/유지 확정 배너·플래시·차임 끔
       const theme = String(config.anchorBadgeTheme ?? "league");
       if (theme !== "league") params.set("theme", theme);
       const font = String(config.anchorBadgeFont ?? "noto");
