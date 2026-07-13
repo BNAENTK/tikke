@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- 앵커 리그 배지 오버레이 — 리그 팝 단일 테마. Supabase polling + 선물 WS 실시간 갭. URL ?username=xxx&demo=1 + anchor-badge-config WS/postMessage 라이브 반영 -->
+<!-- 앵커 리그 배지 오버레이 — 리그 팝 베이스 테마 5종(pop/neon/gold/dark/clean). Supabase polling + 선물 WS 실시간 갭. URL ?username=xxx&theme=neon&demo=1 + anchor-badge-config WS/postMessage 라이브 반영 -->
 <html lang="ko">
 <head>
   <meta charset="UTF-8">
@@ -88,6 +88,54 @@ html{--tkwm:"b240993dfc"}
       background: radial-gradient(ellipse at center, var(--lg-glow) 0%, transparent 65%); }
     @keyframes flashFx { 0%{opacity:0} 25%{opacity:.9} 100%{opacity:0} }
     #lg-flash.fx { animation: flashFx 0.8s ease-out both; }
+
+    /* ── 테마 변형 (리그 팝 베이스, 구조 동일 — 텍스트 처리/팔레트만 변경) ── */
+    /* neon: 아웃라인 얇게 + 이중 글로우 (라인색은 JS THEME_STYLE 고정) */
+    body[data-theme="neon"] .lg-row, body[data-theme="neon"] #lg-banner {
+      text-shadow:
+        -2px -2px 0 var(--lg-line), 2px -2px 0 var(--lg-line),
+        -2px  2px 0 var(--lg-line), 2px  2px 0 var(--lg-line),
+        -2px  0   0 var(--lg-line), 2px  0   0 var(--lg-line),
+         0   -2px 0 var(--lg-line), 0    2px 0 var(--lg-line),
+         0 0 18px var(--lg-glow), 0 0 40px var(--lg-glow);
+    }
+    body[data-theme="neon"] #lg-gauge { box-shadow: 0 0 12px var(--lg-glow); }
+    body[data-theme="neon"] .lg-gem { filter: drop-shadow(0 0 7px var(--lg-glow)); }
+
+    /* gold: 리그 무관 금장 — 넓고 따뜻한 글로우 (팔레트는 JS THEME_STYLE 고정) */
+    body[data-theme="gold"] .lg-row, body[data-theme="gold"] #lg-banner {
+      text-shadow:
+        -3px -3px 0 var(--lg-line), 3px -3px 0 var(--lg-line),
+        -3px  3px 0 var(--lg-line), 3px  3px 0 var(--lg-line),
+        -3px  0   0 var(--lg-line), 3px  0   0 var(--lg-line),
+         0   -3px 0 var(--lg-line), 0    3px 0 var(--lg-line),
+         0    6px 18px var(--lg-glow), 0 0 30px rgba(255,210,80,0.45);
+    }
+    body[data-theme="gold"] .lg-gem { filter: drop-shadow(0 2px 6px rgba(210,160,30,0.7)); }
+
+    /* dark: 반투명 다크 카드 — skew 없음, 아웃라인 대신 카드가 가독성 담당 */
+    body[data-theme="dark"] #league {
+      transform: none;
+      background: rgba(10, 10, 20, 0.78);
+      border: 1.5px solid var(--lg-line);
+      border-radius: 14px;
+      padding: 14px 20px;
+      box-shadow: 0 4px 24px rgba(0,0,0,0.45), 0 0 18px var(--lg-glow);
+    }
+    body[data-theme="dark"] .lg-row, body[data-theme="dark"] #lg-banner {
+      text-shadow: 0 2px 6px rgba(0,0,0,0.85);
+    }
+    body[data-theme="dark"] #lg-gauge { background: rgba(255,255,255,0.16); }
+
+    /* clean: 아웃라인 없이 소프트 섀도만 — skew 없음, 가장 미니멀 */
+    body[data-theme="clean"] #league { transform: none; }
+    body[data-theme="clean"] .lg-row, body[data-theme="clean"] #lg-banner {
+      text-shadow: 0 1px 3px rgba(0,0,0,0.9), 0 3px 10px rgba(0,0,0,0.75), 0 6px 24px rgba(0,0,0,0.55);
+    }
+    body[data-theme="clean"] #lg-gauge {
+      border-color: rgba(255,255,255,0.75); background: rgba(0,0,0,0.35);
+    }
+    body[data-theme="clean"] .lg-gem { filter: drop-shadow(0 2px 4px rgba(0,0,0,0.6)); }
   </style>
 </head>
 <body>
@@ -115,6 +163,16 @@ const params = new URLSearchParams(location.search);
 const USERNAME = params.get("username") || "";
 const DEMO     = params.get("demo") === "1";
 if (params.get("debug") === "1") document.body.classList.add("debug");
+
+// ── 테마 변형 (리그 팝 베이스) — pop(기본)/neon/gold/dark/clean ──
+const THEMES = ["pop", "neon", "gold", "dark", "clean"];
+let THEME = THEMES.includes(params.get("theme")) ? params.get("theme") : "pop";
+document.body.dataset.theme = THEME;
+// 테마별 고정 아웃라인/글로우 (없으면 리그 그룹색). gemPal = 젬 색 고정(리그 무관).
+const THEME_STYLE = {
+  neon: { line: "#00807b", glow: "rgba(0,242,234,0.95)" },
+  gold: { line: "#8a5e0a", glow: "rgba(255,200,60,0.9)", gemPal: "A" },
+};
 
 // ── 크기 비율 ──
 const SCALE = params.get("scale") != null ? parseFloat(params.get("scale")) : 1;
@@ -209,10 +267,12 @@ function chime() {
 let _lgPrev = { tier: null, piecesKey: null, label: null, structKey: null };
 function renderLeague(data) {
   const tier = data.leagueTier || "";
-  LG_PAL = lgPalette(tier);
+  const pal = lgPalette(tier);
+  const ts = THEME_STYLE[THEME];
+  LG_PAL = ts?.gemPal ? LG_PALETTES[ts.gemPal] : pal; // 젬/게이지 색
   const root = document.getElementById("league");
-  root.style.setProperty("--lg-line", LG_PAL.line);
-  root.style.setProperty("--lg-glow", LG_PAL.glow);
+  root.style.setProperty("--lg-line", ts?.line || pal.line);
+  root.style.setProperty("--lg-glow", ts?.glow || pal.glow);
   root.style.setProperty("--lg-fill", LG_PAL.g2);
 
   LEAGUE_END = data.roundEndAt ? new Date(data.roundEndAt).getTime() : null;
@@ -337,6 +397,9 @@ connectWs();
 // ── 설정 라이브 반영 — EventOverlay 패널 변경이 WS/postMessage로 push됨 ──
 function applyConfig(c) {
   if (!c || typeof c !== "object") return;
+  if (typeof c.theme === "string" && THEMES.includes(c.theme)) {
+    THEME = c.theme; document.body.dataset.theme = THEME;
+  }
   if (c.show && typeof c.show === "object") {
     for (const k of Object.keys(SHOW)) if (c.show[k] != null) SHOW[k] = c.show[k] !== false;
   }

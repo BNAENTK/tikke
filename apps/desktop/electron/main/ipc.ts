@@ -955,6 +955,7 @@ export function registerIpcHandlers(
     const s = getAllSettings();
     send({
       type: "anchor-badge-config",
+      theme: String(s.anchorBadgeTheme ?? "pop"),
       show: {
         tier: s.anchorBadgeShowTier !== false,
         time: s.anchorBadgeShowTime !== false,

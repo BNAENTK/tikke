@@ -263,6 +263,7 @@ export interface AppSettings {
   petDiamond3: number; // 성체
   petDiamond4: number; // 신화
   anchorBadgeUsername: string; // 앵커 리그 배지 오버레이 대상 아이디
+  anchorBadgeTheme: string;     // 테마 변형 (pop/neon/gold/dark/clean — 전부 리그 팝 베이스)
   anchorBadgeScale: number;     // 크기 비율
   anchorBadgeShowTier: boolean;  // 표시 항목 — 티어 + 조각 젬 줄
   anchorBadgeShowTime: boolean;  // 표시 항목 — 라운드 남은시간 줄
@@ -522,6 +523,7 @@ const DEFAULTS: AppSettings = {
   petDiamond3: 2000,
   petDiamond4: 5000,
   anchorBadgeUsername: "",
+  anchorBadgeTheme: "pop",
   anchorBadgeScale: 1,
   anchorBadgeShowTier: true,
   anchorBadgeShowTime: true,

@@ -927,6 +927,8 @@ export function EventOverlay({ category }: { category?: OverlayCategory } = {}):
       const p = new URLSearchParams();
       const username = String(config.anchorBadgeUsername ?? "").trim();
       if (username) p.set("username", username);
+      const theme = String(config.anchorBadgeTheme ?? "pop");
+      if (theme !== "pop") p.set("theme", theme);
       const scale = Number(config.anchorBadgeScale ?? 1);
       if (scale !== 1) p.set("scale", String(scale));
       if (config.anchorBadgeShowTier === false) p.set("showTier", "0");
@@ -1033,9 +1035,11 @@ export function EventOverlay({ category }: { category?: OverlayCategory } = {}):
       if (config.fanAlertLvl    === false || config.fanAlertLvl    === "false") params.set("lvl",    "0");
       if (config.fanAlertAvatar === false || config.fanAlertAvatar === "false") params.set("avatar", "0");
     }
-    // 앵커 배지: 표시 설정 즉시 반영 (demo=1은 testQuery 유지)
+    // 앵커 배지: 테마/표시 설정 즉시 반영 (demo=1은 testQuery 유지)
     if (card.id === "anchor-badge") {
       params.set("fx", "0"); // 미리보기에선 조각 획득/유지 확정 배너·플래시·차임 끔
+      const abTheme = String(config.anchorBadgeTheme ?? "pop");
+      if (abTheme !== "pop") params.set("theme", abTheme);
       if (config.anchorBadgeShowTier === false) params.set("showTier", "0");
       if (config.anchorBadgeShowTime === false) params.set("showTime", "0");
     }
@@ -2308,11 +2312,13 @@ export function EventOverlay({ category }: { category?: OverlayCategory } = {}):
         {card.id === "anchor-badge" && (() => {
           const username = String(config.anchorBadgeUsername ?? "");
           const scale = Number(config.anchorBadgeScale ?? 1);
+          const abTheme = String(config.anchorBadgeTheme ?? "pop");
           // 설정 변경을 열려있는 오버레이(WS/클라우드) + 미리보기 iframe에 즉시 push — URL 재복사 불필요
           const pushCfg = (over: Record<string, unknown>) => {
             const c = { ...config, ...over };
             const msg = {
               type: "anchor-badge-config",
+              theme: String(c.anchorBadgeTheme ?? "pop"),
               show: {
                 tier: c.anchorBadgeShowTier !== false,
                 time: c.anchorBadgeShowTime !== false,
@@ -2339,6 +2345,18 @@ export function EventOverlay({ category }: { category?: OverlayCategory } = {}):
                 onBlur={(e) => void saveSetting("anchorBadgeUsername", e.target.value.trim())}
                 style={inp}
               />
+              {/* 테마 변형 (리그 팝 베이스) */}
+              <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
+                <label style={{ fontSize: 11, color: "var(--text-dim)" }}>테마 스타일</label>
+                <select value={abTheme} style={inp}
+                  onChange={(e) => { const v = e.target.value; setConfig(prev => ({ ...prev, anchorBadgeTheme: v })); void saveSetting("anchorBadgeTheme", v); pushCfg({ anchorBadgeTheme: v }); }}>
+                  <option value="pop">팝 (리그색 아웃라인) — 기본</option>
+                  <option value="neon">네온 글로우 (시안)</option>
+                  <option value="gold">골드 (리그 무관 금장)</option>
+                  <option value="dark">다크 카드 (반투명 배경)</option>
+                  <option value="clean">클린 (아웃라인 없이 소프트 섀도)</option>
+                </select>
+              </div>
               {/* 크기 비율 */}
               <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
                 <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
