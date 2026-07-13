@@ -26,7 +26,8 @@ function leagueDateKST(): string {
 
 function pieceInts(gapDesc: unknown): number[] {
   const pieces = (gapDesc as { pieces?: Array<{ string_value?: string }> })?.pieces ?? [];
-  return pieces.map((p) => parseInt(String(p?.string_value ?? ""), 10));
+  // 천 단위 콤마 제거 필수 — parseInt("49,365")는 콤마에서 끊겨 49가 됨 (gap/컷오프 전체 오염 원인)
+  return pieces.map((p) => parseInt(String(p?.string_value ?? "").replace(/[,\s]/g, ""), 10));
 }
 
 // rank_view에서 컷오프 1점 추출. 리그 미참가/데이터 없으면 null.

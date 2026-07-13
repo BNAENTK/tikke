@@ -212,7 +212,8 @@ function parseCutoffFromRankView(rankView: Record<string, unknown>): { class_typ
   if (!gap) { console.log(`[cutoff-cron] no gap (owner already at top?) ct=${classType}`); return null; }
 
   const pieces = ((gap.gap_description as Record<string, unknown>)?.pieces as Array<{ string_value?: string }>) ?? [];
-  const nums = pieces.map((p) => parseInt(String(p?.string_value ?? ""), 10));
+  // 천 단위 콤마 제거 필수 — parseInt("49,365")는 콤마에서 끊겨 49가 됨 (gap/컷오프 전체 오염 원인)
+  const nums = pieces.map((p) => parseInt(String(p?.string_value ?? "").replace(/[,\s]/g, ""), 10));
   const diamondsNeeded = nums[0];
   const targetPercentile = nums[1];
   if (!Number.isFinite(diamondsNeeded) || !Number.isFinite(targetPercentile)) return null;
