@@ -421,7 +421,7 @@ const OVERLAYS: OverlayCard[] = [
   {
     id: "anchor-badge",
     name: "🏅 앵커 리그 배지",
-    description: "방송 화면에 앵커 리그 등급(A1/B3/S 등) + 오늘 순위 + 백분위를 표시하는 오버레이. 1분마다 자동 갱신.",
+    description: "리그 팝 배지 — 라운드 남은시간 + 티어/조각 젬 + 유지·조각 갭을 실시간 표시. 선물 다이아 실시간 반영, 1분마다 자동 갱신.",
     path: "/overlay/anchor-badge",
     testQuery: "?demo=1",
     tags: ["정보"],
@@ -927,23 +927,9 @@ export function EventOverlay({ category }: { category?: OverlayCategory } = {}):
       const p = new URLSearchParams();
       const username = String(config.anchorBadgeUsername ?? "").trim();
       if (username) p.set("username", username);
-      const trophy = config.anchorBadgeTrophy !== false && config.anchorBadgeTrophy !== "false";
-      if (!trophy) p.set("trophy", "0");
-      const bgOpacity = Number(config.anchorBadgeBgOpacity ?? 0.82);
-      if (bgOpacity !== 0.82) p.set("bgOpacity", String(bgOpacity));
-      const theme = String(config.anchorBadgeTheme ?? "league");
-      if (theme !== "league") p.set("theme", theme);
-      const font = String(config.anchorBadgeFont ?? "noto");
-      if (font !== "noto") p.set("font", font);
       const scale = Number(config.anchorBadgeScale ?? 1);
       if (scale !== 1) p.set("scale", String(scale));
-      const itemGap = Number(config.anchorBadgeItemGap ?? 12);
-      if (itemGap !== 12) p.set("itemGap", String(itemGap));
       if (config.anchorBadgeShowTier === false) p.set("showTier", "0");
-      if (config.anchorBadgeShowClass === false) p.set("showClass", "0");
-      if (config.anchorBadgeShowRank === false) p.set("showRank", "0");
-      if (config.anchorBadgeShowPct === false) p.set("showPct", "0");
-      if (config.anchorBadgeShowScore === false) p.set("showScore", "0");
       if (config.anchorBadgeShowTime === false) p.set("showTime", "0");
       const qs = p.toString();
       const sep = base.includes("?") ? "&" : "?";
@@ -1047,24 +1033,11 @@ export function EventOverlay({ category }: { category?: OverlayCategory } = {}):
       if (config.fanAlertLvl    === false || config.fanAlertLvl    === "false") params.set("lvl",    "0");
       if (config.fanAlertAvatar === false || config.fanAlertAvatar === "false") params.set("avatar", "0");
     }
-    // 앵커 배지: 테마/글꼴/표시 설정 즉시 반영 (demo=1은 testQuery 유지)
+    // 앵커 배지: 표시 설정 즉시 반영 (demo=1은 testQuery 유지)
     if (card.id === "anchor-badge") {
       params.set("fx", "0"); // 미리보기에선 조각 획득/유지 확정 배너·플래시·차임 끔
-      const theme = String(config.anchorBadgeTheme ?? "league");
-      if (theme !== "league") params.set("theme", theme);
-      const font = String(config.anchorBadgeFont ?? "noto");
-      if (font !== "noto") params.set("font", font);
-      if (config.anchorBadgeTrophy === false || config.anchorBadgeTrophy === "false") params.set("trophy", "0");
-      const bgOpacity = Number(config.anchorBadgeBgOpacity ?? 0.82);
-      if (bgOpacity !== 0.82) params.set("bgOpacity", String(bgOpacity));
-      const itemGap = Number(config.anchorBadgeItemGap ?? 12);
-      if (itemGap !== 12) params.set("itemGap", String(itemGap));
-      if (config.anchorBadgeShowTier  === false) params.set("showTier",  "0");
-      if (config.anchorBadgeShowClass === false) params.set("showClass", "0");
-      if (config.anchorBadgeShowRank  === false) params.set("showRank",  "0");
-      if (config.anchorBadgeShowPct   === false) params.set("showPct",   "0");
-      if (config.anchorBadgeShowScore === false) params.set("showScore", "0");
-      if (config.anchorBadgeShowTime  === false) params.set("showTime",  "0");
+      if (config.anchorBadgeShowTier === false) params.set("showTier", "0");
+      if (config.anchorBadgeShowTime === false) params.set("showTime", "0");
     }
     // dB측정기: 배경 투명도 즉시 반영
     if (card.id === "dbmeter") {
@@ -2334,26 +2307,15 @@ export function EventOverlay({ category }: { category?: OverlayCategory } = {}):
         {/* 앵커 리그 배지 설정 */}
         {card.id === "anchor-badge" && (() => {
           const username = String(config.anchorBadgeUsername ?? "");
-          const trophy = config.anchorBadgeTrophy !== false && config.anchorBadgeTrophy !== "false";
-          const bgOpacity = Number(config.anchorBadgeBgOpacity ?? 0.82);
-          const theme = String(config.anchorBadgeTheme ?? "league");
-          const font = String(config.anchorBadgeFont ?? "noto");
           const scale = Number(config.anchorBadgeScale ?? 1);
-          const itemGap = Number(config.anchorBadgeItemGap ?? 12);
           // 설정 변경을 열려있는 오버레이(WS/클라우드) + 미리보기 iframe에 즉시 push — URL 재복사 불필요
           const pushCfg = (over: Record<string, unknown>) => {
             const c = { ...config, ...over };
             const msg = {
               type: "anchor-badge-config",
-              theme: String(c.anchorBadgeTheme ?? "league"),
-              font: String(c.anchorBadgeFont ?? "noto"),
-              trophy: c.anchorBadgeTrophy !== false && c.anchorBadgeTrophy !== "false",
-              bgOpacity: Number(c.anchorBadgeBgOpacity ?? 0.82),
-              itemGap: Number(c.anchorBadgeItemGap ?? 12),
               show: {
-                tier: c.anchorBadgeShowTier !== false, class: c.anchorBadgeShowClass !== false,
-                rank: c.anchorBadgeShowRank !== false, pct: c.anchorBadgeShowPct !== false,
-                score: c.anchorBadgeShowScore !== false, time: c.anchorBadgeShowTime !== false,
+                tier: c.anchorBadgeShowTier !== false,
+                time: c.anchorBadgeShowTime !== false,
               },
             };
             iframeRefs.current[card.id]?.contentWindow?.postMessage(msg, "*");
@@ -2362,12 +2324,8 @@ export function EventOverlay({ category }: { category?: OverlayCategory } = {}):
           };
           const inp: React.CSSProperties = { background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: 5, padding: "5px 8px", color: "var(--text)", fontSize: 12, width: "100%" };
           const showItems: Array<{ key: string; label: string }> = [
-            { key: "anchorBadgeShowTier", label: "등급(Tier)" },
-            { key: "anchorBadgeShowClass", label: "클래스" },
-            { key: "anchorBadgeShowRank", label: "순위" },
-            { key: "anchorBadgeShowPct", label: "백분위" },
-            { key: "anchorBadgeShowScore", label: "점수" },
-            { key: "anchorBadgeShowTime", label: "갱신 시각" },
+            { key: "anchorBadgeShowTier", label: "티어 + 조각 젬" },
+            { key: "anchorBadgeShowTime", label: "라운드 남은시간" },
           ];
           return (
             <div style={{ display: "flex", flexDirection: "column", gap: 10, borderTop: "1px solid var(--border)", paddingTop: 12 }}>
@@ -2381,69 +2339,13 @@ export function EventOverlay({ category }: { category?: OverlayCategory } = {}):
                 onBlur={(e) => void saveSetting("anchorBadgeUsername", e.target.value.trim())}
                 style={inp}
               />
-              {/* 트로피 토글 */}
-              <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12, color: "var(--text)", cursor: "pointer" }}>
-                <input
-                  type="checkbox"
-                  checked={trophy}
-                  onChange={(e) => { const v = e.target.checked; setConfig(prev => ({ ...prev, anchorBadgeTrophy: v })); void saveSetting("anchorBadgeTrophy", v); pushCfg({ anchorBadgeTrophy: v }); }}
-                />
-                🏆 트로피 이모지 표시
-              </label>
-              {/* 배경 투명도 */}
-              <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-                <div style={{ display: "flex", justifyContent: "space-between" }}>
-                  <label style={{ fontSize: 11, color: "var(--text-dim)" }}>배경 투명도</label>
-                  <span style={{ fontSize: 12, fontWeight: 600, color: "var(--text)" }}>{Math.round(bgOpacity * 100)}%</span>
-                </div>
-                <input
-                  type="range" min={0} max={1} step={0.01} value={bgOpacity}
-                  onChange={(e) => setConfig(prev => ({ ...prev, anchorBadgeBgOpacity: Number(e.target.value) }))}
-                  onMouseUp={(e) => { const v = Number((e.target as HTMLInputElement).value); void saveSetting("anchorBadgeBgOpacity", v); pushCfg({ anchorBadgeBgOpacity: v }); }}
-                  style={{ width: "100%", accentColor: "#00F2EA", height: 3, cursor: "pointer" }}
-                />
-                <div style={{ display: "flex", justifyContent: "space-between", fontSize: 10, color: "var(--text-dim)" }}>
-                  <span>투명</span><span>불투명</span>
-                </div>
-              </div>
-              {/* 테마 스타일 */}
-              <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
-                <label style={{ fontSize: 11, color: "var(--text-dim)" }}>테마 스타일</label>
-                <select value={theme} style={inp}
-                  onChange={(e) => { const v = e.target.value; setConfig(prev => ({ ...prev, anchorBadgeTheme: v })); void saveSetting("anchorBadgeTheme", v); pushCfg({ anchorBadgeTheme: v }); }}>
-                  <option value="league">리그 팝 (투명 배경 + 남은시간/유지 갭) — 기본</option>
-                  <option value="default">다크 글래스</option>
-                  <option value="neon">네온</option>
-                  <option value="minimal">미니멀</option>
-                  <option value="luxury">럭셔리</option>
-                </select>
-              </div>
-              {/* 글꼴 */}
-              <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
-                <label style={{ fontSize: 11, color: "var(--text-dim)" }}>글꼴</label>
-                <select value={font} style={inp}
-                  onChange={(e) => { const v = e.target.value; setConfig(prev => ({ ...prev, anchorBadgeFont: v })); void saveSetting("anchorBadgeFont", v); pushCfg({ anchorBadgeFont: v }); }}>
-                  <option value="noto">Noto Sans KR</option>
-                  <option value="pretendard">Pretendard</option>
-                  <option value="blackhan">Black Han Sans</option>
-                  <option value="orbitron">Orbitron</option>
-                  <option value="playfair">Playfair Display</option>
-                </select>
-              </div>
-              {/* 크기 비율 + 항목 간격 */}
+              {/* 크기 비율 */}
               <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
                 <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
                   <label style={{ fontSize: 10, color: "var(--text-dim)" }}>크기 비율</label>
                   <NumberInput min={0.5} max={2} step={0.1} value={scale}
                     onChangeNum={(n) => setConfig(prev => ({ ...prev, anchorBadgeScale: n }))}
                     onBlurNum={(n) => void saveSetting("anchorBadgeScale", n)}
-                    style={inp} />
-                </div>
-                <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
-                  <label style={{ fontSize: 10, color: "var(--text-dim)" }}>항목 간격 (px)</label>
-                  <NumberInput min={0} max={40} value={itemGap}
-                    onChangeNum={(n) => setConfig(prev => ({ ...prev, anchorBadgeItemGap: n }))}
-                    onBlurNum={(n) => { void saveSetting("anchorBadgeItemGap", n); pushCfg({ anchorBadgeItemGap: n }); }}
                     style={inp} />
                 </div>
               </div>

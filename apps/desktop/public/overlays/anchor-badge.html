@@ -1,12 +1,11 @@
 <!DOCTYPE html>
-<!-- 앵커 리그 배지 오버레이 — Supabase 직접 polling, 테마 5종(기본 league) + 표시항목/스타일 설정. URL ?username=xxx&theme=neon + anchor-badge-config WS/postMessage 라이브 반영 -->
+<!-- 앵커 리그 배지 오버레이 — 리그 팝 단일 테마. Supabase polling + 선물 WS 실시간 갭. URL ?username=xxx&demo=1 + anchor-badge-config WS/postMessage 라이브 반영 -->
 <html lang="ko">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Tikke 앵커 리그 배지</title>
-  <link href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Noto+Sans+KR:wght@400;700;900&family=Orbitron:wght@600;800&family=Playfair+Display:wght@700;900&display=swap" rel="stylesheet">
-  <link href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@latest/dist/web/static/pretendard.min.css" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Noto+Sans+KR:wght@400;700;900&display=swap" rel="stylesheet">
   <style>
 html{--tkwm:"b240993dfc"}
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
@@ -14,7 +13,7 @@ html{--tkwm:"b240993dfc"}
       width: 100%; height: 100%;
       background: transparent !important;
       overflow: hidden;
-      font-family: var(--font, "Noto Sans KR", sans-serif);
+      font-family: "Noto Sans KR", sans-serif;
     }
     body.debug { background: rgba(8,8,18,0.7) !important; }
 
@@ -25,124 +24,24 @@ html{--tkwm:"b240993dfc"}
     }
     #scaler { transform: scale(var(--scale, 1)); transform-origin: center; }
 
-    #badge {
-      display: flex;
-      align-items: center;
-      gap: 14px;
-      background: rgba(10, 10, 20, var(--bg-opacity, 0.82));
-      border: 1px solid var(--tier-color, #94A3B8);
-      border-radius: 14px;
-      padding: 14px 20px;
-      box-shadow: 0 0 24px var(--tier-glow, rgba(148,163,184,0.2)),
-                  inset 0 1px 0 rgba(255,255,255,0.05);
-      backdrop-filter: blur(8px);
-      min-width: 280px;
-      opacity: 0;
-      transform: translateY(6px);
-      transition: opacity 0.4s ease, transform 0.4s ease;
-    }
-    #badge.visible { opacity: 1; transform: translateY(0); }
-
-    #trophy {
-      font-size: 28px;
-      flex-shrink: 0;
-      filter: drop-shadow(0 0 8px var(--tier-color, #94A3B8));
-    }
-
-    #info { display: flex; flex-direction: column; gap: 5px; flex: 1; }
-
-    #tier-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-
-    #tier-tag {
-      font-family: var(--tier-font, "Black Han Sans", sans-serif);
-      font-size: 16px;
-      letter-spacing: 0.08em;
-      color: var(--tier-color, #94A3B8);
-      background: var(--tier-bg, rgba(148,163,184,0.12));
-      border: 1px solid var(--tier-color, #94A3B8);
-      border-radius: 8px;
-      padding: 3px 12px;
-      text-shadow: 0 0 10px var(--tier-color, #94A3B8);
-    }
-
-    #class-tag { font-size: 12px; color: rgba(255,255,255,0.6); font-weight: 700; }
-
-    #stats-row {
-      display: flex;
-      align-items: center;
-      gap: var(--item-gap, 12px);
-      flex-wrap: wrap;
-    }
-
-    .stat { font-size: 12px; color: rgba(255,255,255,0.75); }
-    .stat strong { color: #FFD200; font-weight: 800; }
-    .stat.pct strong { color: var(--tier-color, #94A3B8); }
-
-    #updated { font-size: 10px; color: rgba(255,255,255,0.3); margin-top: 2px; }
-
-    /* 펄스 애니메이션 (S/A 등급) */
-    @keyframes tier-pulse {
-      0%, 100% { box-shadow: 0 0 24px var(--tier-glow, rgba(148,163,184,0.2)), inset 0 1px 0 rgba(255,255,255,0.05); }
-      50%       { box-shadow: 0 0 40px var(--tier-glow, rgba(148,163,184,0.35)), inset 0 1px 0 rgba(255,255,255,0.05); }
-    }
-    #badge.premium { animation: tier-pulse 3s ease-in-out infinite; }
-
-    /* ───────── 테마: neon ───────── */
-    body[data-theme="neon"] #badge {
-      border-width: 2px;
-      border-radius: 6px;
-      background: rgba(4, 4, 10, var(--bg-opacity, 0.88));
-      box-shadow: 0 0 28px var(--tier-glow, rgba(148,163,184,0.4)),
-                  inset 0 0 12px var(--tier-glow, rgba(148,163,184,0.2));
-    }
-    body[data-theme="neon"] { --tier-font: "Orbitron", sans-serif; }
-    body[data-theme="neon"] #tier-tag {
-      border-width: 2px;
-      text-shadow: 0 0 16px var(--tier-color), 0 0 6px var(--tier-color);
-      letter-spacing: 0.12em;
-    }
-    body[data-theme="neon"] #trophy { filter: drop-shadow(0 0 14px var(--tier-color)); }
-    body[data-theme="neon"] #badge.premium { animation: tier-pulse 1.6s ease-in-out infinite; }
-
-    /* ───────── 테마: minimal ───────── */
-    body[data-theme="minimal"] #badge {
-      background: rgba(20, 20, 28, calc(var(--bg-opacity, 0.82) * 0.55));
-      border: 0.5px solid rgba(255,255,255,0.18);
-      border-radius: 10px;
-      box-shadow: 0 4px 16px rgba(0,0,0,0.25);
-      padding: 11px 16px;
-      min-width: 240px;
-    }
-    body[data-theme="minimal"] { --tier-font: "Pretendard", sans-serif; }
-    body[data-theme="minimal"] #tier-tag {
-      background: transparent;
-      border: none;
-      text-shadow: none;
-      padding: 0;
-      font-size: 15px;
-    }
-    body[data-theme="minimal"] #trophy { filter: none; font-size: 22px; }
-    body[data-theme="minimal"] #badge.premium { animation: none; }
-
-    /* ───────── 테마: league (팝 스타일 — 투명 배경 + 흰 글자/블루 아웃라인) ───────── */
+    /* 리그 팝 — 투명 배경 + 흰 글자/리그색 아웃라인 */
     @font-face {
       font-family: "Cafe24Ssurround";
       src: url("https://cdn.jsdelivr.net/gh/projectnoonnu/noonfonts_2105_2@1.0/Cafe24Ssurround.woff") format("woff");
       font-weight: normal; font-display: swap;
     }
-    #league { display: none; }
-    body[data-theme="league"] #badge { display: none; }
-    body[data-theme="league"] #league {
+    #league {
       display: flex; flex-direction: column; align-items: flex-start; gap: 6px;
       font-family: "Cafe24Ssurround", "Black Han Sans", "Noto Sans KR", sans-serif;
       transform: skewX(-4deg);
       opacity: 0; transition: opacity 0.4s ease;
+      --lg-line: #4b5bd6; --lg-glow: rgba(75,91,214,0.85);
     }
-    body[data-theme="league"] #league.visible { opacity: 1; }
+    #league.visible { opacity: 1; }
     .lg-row {
       display: flex; align-items: center; gap: 10px;
       color: #fff; line-height: 1.1; white-space: nowrap;
-      /* 8방향 아웃라인 + 아래쪽 블루 글로우 */
+      /* 8방향 아웃라인 + 아래쪽 글로우 */
       text-shadow:
         -3px -3px 0 var(--lg-line), 3px -3px 0 var(--lg-line),
         -3px  3px 0 var(--lg-line), 3px  3px 0 var(--lg-line),
@@ -150,7 +49,6 @@ html{--tkwm:"b240993dfc"}
          0   -3px 0 var(--lg-line), 0    3px 0 var(--lg-line),
          0    7px 14px var(--lg-glow);
     }
-    #league { --lg-line: #4b5bd6; --lg-glow: rgba(75,91,214,0.85); }
     #lg-time { font-size: 34px; }
     #lg-tier-row { font-size: 56px; gap: 12px; }
     #lg-tier-row .lg-gems { display: flex; gap: 4px; align-items: center; }
@@ -190,44 +88,12 @@ html{--tkwm:"b240993dfc"}
       background: radial-gradient(ellipse at center, var(--lg-glow) 0%, transparent 65%); }
     @keyframes flashFx { 0%{opacity:0} 25%{opacity:.9} 100%{opacity:0} }
     #lg-flash.fx { animation: flashFx 0.8s ease-out both; }
-
-    /* ───────── 테마: luxury ───────── */
-    body[data-theme="luxury"] #badge {
-      background: linear-gradient(135deg, rgba(40,30,8,var(--bg-opacity,0.9)), rgba(8,8,12,var(--bg-opacity,0.9)) 70%);
-      border: 1.5px solid #E8C667;
-      border-radius: 16px;
-      box-shadow: 0 0 30px rgba(232,198,103,0.3), inset 0 1px 0 rgba(255,235,170,0.25);
-    }
-    body[data-theme="luxury"] { --tier-font: "Playfair Display", serif; }
-    body[data-theme="luxury"] #tier-tag {
-      color: #F4D87A;
-      border-color: #E8C667;
-      background: rgba(232,198,103,0.12);
-      text-shadow: 0 0 12px rgba(232,198,103,0.6);
-    }
-    body[data-theme="luxury"] #trophy { filter: drop-shadow(0 0 10px #E8C667); }
-    body[data-theme="luxury"] .stat.pct strong { color: #F4D87A; }
   </style>
 </head>
 <body>
 <script>/* tikke-reload-patch */(function(){var _W=window.WebSocket;window.WebSocket=function(u){var ws=new _W(u);ws.addEventListener('message',function(e){try{var d=JSON.parse(e.data);var evts=d.type==='events'?d.events:[d];for(var i=0;i<evts.length;i++)if(evts[i]&&evts[i].type==='reload'){var _t=evts[i].target;if(!_t||(location.pathname.split('/').pop()||'').replace(/\.html$/,'')===_t){location.reload();return;}}}catch(x){}});return ws;};window.WebSocket.prototype=_W.prototype;window.WebSocket.CONNECTING=0;window.WebSocket.OPEN=1;window.WebSocket.CLOSING=2;window.WebSocket.CLOSED=3;window.addEventListener('message',function(e){try{var m=typeof e.data==='string'?JSON.parse(e.data):e.data;if(m&&m.type==='reload'&&(!m.target||(location.pathname.split('/').pop()||'').replace(/\.html$/,'')===m.target))location.reload();}catch(x){}});})();</script>
 <div id="stage">
   <div id="scaler">
-  <div id="badge">
-    <div id="trophy">🏆</div>
-    <div id="info">
-      <div id="tier-row">
-        <span id="tier-tag">—</span>
-        <span id="class-tag"></span>
-      </div>
-      <div id="stats-row">
-        <span class="stat" id="stat-rank"></span>
-        <span class="stat pct" id="stat-pct"></span>
-        <span class="stat" id="stat-score"></span>
-      </div>
-      <div id="updated"></div>
-    </div>
-  </div>
   <div id="league">
     <div id="lg-banner"></div>
     <div class="lg-row" id="lg-time"></div>
@@ -246,64 +112,21 @@ const SB_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJ
 const HEADERS = { apikey: SB_KEY, Authorization: `Bearer ${SB_KEY}` };
 
 const params = new URLSearchParams(location.search);
-const USERNAME   = params.get("username") || "";
-const DEMO       = params.get("demo") === "1";
-let SHOW_TROPHY = params.get("trophy") !== "0";
-let BG_OPACITY  = params.get("bgOpacity") != null ? parseFloat(params.get("bgOpacity")) : 0.82;
+const USERNAME = params.get("username") || "";
+const DEMO     = params.get("demo") === "1";
 if (params.get("debug") === "1") document.body.classList.add("debug");
 
-// ── 테마 (기본 league — 설정 push로 라이브 변경 가능) ──
-let THEME = params.get("theme") || "league";
-document.body.dataset.theme = THEME;
-
-// ── 글꼴 ──
-const FONT_MAP = {
-  noto: '"Noto Sans KR", sans-serif',
-  pretendard: '"Pretendard", sans-serif',
-  blackhan: '"Black Han Sans", sans-serif',
-  orbitron: '"Orbitron", sans-serif',
-  playfair: '"Playfair Display", serif',
-};
-const fontKey = params.get("font");
-if (fontKey && FONT_MAP[fontKey]) document.body.style.setProperty("--font", FONT_MAP[fontKey]);
-
-// ── 크기 비율 / 항목 간격 ──
+// ── 크기 비율 ──
 const SCALE = params.get("scale") != null ? parseFloat(params.get("scale")) : 1;
 document.body.style.setProperty("--scale", String(Number.isFinite(SCALE) && SCALE > 0 ? SCALE : 1));
-const ITEM_GAP = params.get("itemGap");
-if (ITEM_GAP != null) document.body.style.setProperty("--item-gap", `${parseInt(ITEM_GAP, 10) || 12}px`);
 
-// ── 표시 항목 토글 (기본 전부 ON) ──
+// ── 표시 항목 토글 (기본 전부 ON) — tier=티어+조각 젬 줄, time=라운드 남은시간 줄 ──
 const SHOW = {
-  tier:  params.get("showTier")  !== "0",
-  class: params.get("showClass") !== "0",
-  rank:  params.get("showRank")  !== "0",
-  pct:   params.get("showPct")   !== "0",
-  score: params.get("showScore") !== "0",
-  time:  params.get("showTime")  !== "0",
+  tier: params.get("showTier") !== "0",
+  time: params.get("showTime") !== "0",
 };
 
-// trophy 토글 + 배경 투명도 (설정 push로 갱신될 수 있어 함수화)
-function applyStatic() {
-  document.getElementById("trophy").style.display = SHOW_TROPHY ? "" : "none";
-  document.body.style.setProperty("--bg-opacity", String(BG_OPACITY));
-  document.getElementById("badge").style.background = THEME === "default"
-    ? `rgba(10,10,20,${BG_OPACITY})` : "";
-}
-applyStatic();
-
-// ── 티어 색상 ──
-function tierColor(tier) {
-  if (!tier) return "#94A3B8";
-  if (tier.startsWith("S")) return "#FFD700";
-  if (tier.startsWith("A")) return "#FFD700";
-  if (tier.startsWith("B")) return "#A78BFA";
-  if (tier.startsWith("C")) return "#00F2EA";
-  return "#94A3B8";
-}
-
-// ── league 테마 렌더 (팝 스타일 3줄: 라운드 남은시간 / 티어 리그 / 유지·승급 갭) ──
-// 리그 그룹별 팔레트 — line=아웃라인, glow=하단 글로우, edge=젬 테두리, g1~g3=젬 그라데이션
+// ── 리그 그룹별 팔레트 — line=아웃라인, glow=하단 글로우, edge=젬 테두리, g1~g3=젬 그라데이션 ──
 const LG_PALETTES = {
   A: { line: "#b07a0e", glow: "rgba(214,158,26,0.85)", edge: "#8a5e0a", g1: "#fff3c4", g2: "#ffd75e", g3: "#e0a41c" },
   B: { line: "#4b5bd6", glow: "rgba(75,91,214,0.85)",  edge: "#3d4fc4", g1: "#eaf3ff", g2: "#a9c6f7", g3: "#5f7fe8" },
@@ -330,7 +153,7 @@ function fmtCd(ms) {
 let LEAGUE_END = null, cdTimer = null, LG_PAL = LG_PALETTES.B;
 function updateCd() {
   const t = document.getElementById("lg-time");
-  if (!LEAGUE_END || LEAGUE_END <= Date.now()) { t.style.display = "none"; return; }
+  if (!SHOW.time || !LEAGUE_END || LEAGUE_END <= Date.now()) { t.style.display = "none"; return; }
   t.style.display = "";
   t.innerHTML = `${diamondSvg(30, LG_PAL)}<span>${fmtCd(LEAGUE_END - Date.now())}</span>`;
 }
@@ -395,7 +218,6 @@ function renderLeague(data) {
   LEAGUE_END = data.roundEndAt ? new Date(data.roundEndAt).getTime() : null;
   updateCd();
   if (SHOW.time && cdTimer == null) cdTimer = setInterval(updateCd, 30_000);
-  if (!SHOW.time) document.getElementById("lg-time").style.display = "none";
 
   // 젬 = 조각 획득 상태(밝음=획득). 컷오프 데이터 없으면 3개 미획득으로 표시.
   const pieces = Array.isArray(data.pieces) && data.pieces.length > 0 ? data.pieces : [false, false, false];
@@ -452,7 +274,7 @@ function setLeagueBase(b) {
   recomputeLive();
 }
 function onGiftDiamonds(d) {
-  if (THEME !== "league" || !_lgBase) return;
+  if (!_lgBase) return;
   _giftLog.push({ ts: Date.now(), d });
   recomputeLive();
 }
@@ -483,7 +305,7 @@ function recomputeLive() {
 }
 
 // WS 구독 — 로컬 앱(ws:18182) 또는 클라우드 room WS.
-// 선물(league 실시간 갭) + anchor-badge-config(설정 라이브 반영) 둘 다 받으므로 테마 무관 상시 연결.
+// 선물(실시간 갭) + anchor-badge-config(설정 라이브 반영) 수신.
 const ROOM = params.get("room") || "";
 const isLocalHost = location.hostname === "localhost" || location.hostname === "127.0.0.1";
 function connectWs() {
@@ -515,18 +337,12 @@ connectWs();
 // ── 설정 라이브 반영 — EventOverlay 패널 변경이 WS/postMessage로 push됨 ──
 function applyConfig(c) {
   if (!c || typeof c !== "object") return;
-  if (typeof c.theme === "string" && c.theme) { THEME = c.theme; document.body.dataset.theme = THEME; }
-  if (typeof c.font === "string" && FONT_MAP[c.font]) document.body.style.setProperty("--font", FONT_MAP[c.font]);
-  if (c.trophy != null) SHOW_TROPHY = c.trophy !== false && c.trophy !== "0";
-  if (c.bgOpacity != null && Number.isFinite(Number(c.bgOpacity))) BG_OPACITY = Number(c.bgOpacity);
-  if (c.itemGap != null) document.body.style.setProperty("--item-gap", `${parseInt(c.itemGap, 10) || 12}px`);
   if (c.show && typeof c.show === "object") {
     for (const k of Object.keys(SHOW)) if (c.show[k] != null) SHOW[k] = c.show[k] !== false;
   }
-  applyStatic();
-  // 현재 데이터로 즉시 재렌더 (테마 전환 포함)
+  // 현재 데이터로 즉시 재렌더
   if (DEMO) startDemo();
-  else if (THEME === "league" && _lgBase) recomputeLive();
+  else if (_lgBase) recomputeLive();
   else if (USERNAME) void fetchBadge();
 }
 window.addEventListener("message", (e) => {
@@ -536,62 +352,18 @@ window.addEventListener("message", (e) => {
   } catch {}
 });
 
-function applyData(data) {
-  if (THEME === "league") { renderLeague(data); return; }
-  const badge = document.getElementById("badge");
-  const tier  = data.leagueTier || "";
-  const color = tierColor(tier);
-  const glow  = color + "44";
-
-  badge.style.setProperty("--tier-color", color);
-  badge.style.setProperty("--tier-glow",  glow);
-  badge.style.setProperty("--tier-bg",    color + "18");
-
-  const tierEl = document.getElementById("tier-tag");
-  tierEl.textContent = tier || "—";
-  tierEl.style.display = SHOW.tier ? "" : "none";
-
-  const classEl = document.getElementById("class-tag");
-  classEl.textContent = data.classType != null ? `Class ${data.classType}` : "";
-  classEl.style.display = SHOW.class ? "" : "none";
-
-  const rankEl = document.getElementById("stat-rank");
-  rankEl.innerHTML = (SHOW.rank && data.currentRank > 0)
-    ? `<strong>#${data.currentRank}</strong> 오늘 순위` : "";
-
-  const pctEl = document.getElementById("stat-pct");
-  pctEl.innerHTML = (SHOW.pct && data.percentile != null)
-    ? `상위 <strong>${data.percentile}%</strong>` : "";
-
-  const scoreEl = document.getElementById("stat-score");
-  scoreEl.innerHTML = (SHOW.score && data.currentScore > 0)
-    ? `점수 <strong>${Number(data.currentScore).toLocaleString()}</strong>` : "";
-
-  const updEl = document.getElementById("updated");
-  updEl.textContent = (SHOW.time && data.fetchedAt)
-    ? new Date(data.fetchedAt).toLocaleTimeString("ko-KR") + " 기준" : "";
-
-  // 프리미엄 펄스 — S/A 등급만
-  badge.classList.toggle("premium", tier.startsWith("S") || tier.startsWith("A"));
-  badge.classList.add("visible");
-}
-
-// ── 데모 모드 (테마 전환 시 재실행 가능하도록 함수화) ──
+// ── 데모 모드 (설정 변경 시 재실행 가능하도록 함수화) ──
 let _demoSim = null;
 function startDemo() {
   if (_demoSim) { clearInterval(_demoSim); _demoSim = null; }
-  if (THEME === "league") {
-    setLeagueBase({
-      tier: params.get("tier") || "B4", score: 121100, updatedAtMs: Date.now(),
-      keepCut: 123400, pieceCuts: [125000, 140000, 160000], officialGap: null,
-      roundEndAt: Date.now() + (3 * 60 + 51) * 60_000,
-    });
-    // 4초마다 가상 선물 600다이아 — 실시간 감소 → 유지 확정 → 조각 획득 연출 확인용
-    let simN = 0;
-    _demoSim = setInterval(() => { onGiftDiamonds(600); if (++simN >= 12) { clearInterval(_demoSim); _demoSim = null; } }, 4000);
-  } else {
-    applyData({ leagueTier: "A1", classType: 2, currentRank: 47, percentile: 5, currentScore: 123400, fetchedAt: Date.now() });
-  }
+  setLeagueBase({
+    tier: params.get("tier") || "B4", score: 121100, updatedAtMs: Date.now(),
+    keepCut: 123400, pieceCuts: [125000, 140000, 160000], officialGap: null,
+    roundEndAt: Date.now() + (3 * 60 + 51) * 60_000,
+  });
+  // 4초마다 가상 선물 600다이아 — 실시간 감소 → 유지 확정 → 조각 획득 연출 확인용
+  let simN = 0;
+  _demoSim = setInterval(() => { onGiftDiamonds(600); if (++simN >= 12) { clearInterval(_demoSim); _demoSim = null; } }, 4000);
 }
 if (DEMO) startDemo();
 
@@ -603,12 +375,12 @@ async function fetchBadge() {
     const uid = encodeURIComponent(USERNAME);
     const isNum = /^\d+$/.test(USERNAME);
 
-    // 1) user_league_data (앵커 본인 상태 — class_type/tier/score)
+    // 1) user_league_data (앵커 본인 상태 — class_type/tier/score/공식 gap)
     const lRes = await fetch(`${SB_URL}/rest/v1/user_league_data?unique_id=eq.${uid}&order=updated_at.desc&limit=1`, { headers: HEADERS });
     const lRows = lRes.ok ? await lRes.json() : [];
     const lr = lRows[0] || null;
 
-    // 2) broadcaster_rank_snapshots (오늘 순위 → 없으면 최근 fallback)
+    // 2) broadcaster_rank_snapshots (오늘 점수 → 없으면 최근 fallback)
     const rankFilter = isNum
       ? `broadcaster_unique_id=eq.${uid}`
       : `display_id=eq.${uid}`;
@@ -620,12 +392,11 @@ async function fetchBadge() {
       if (rf.ok) rr = (await rf.json())[0] || null;
     }
 
-    // 3) 백분위 — 본인 점수(snapshot 없으면 저장된 lr.score) 기준 컷오프 비교
-    let percentile = null;
+    // 3) 오늘 컷오프 — 퍼센타일별 최신 행 (조각/유지 계산용)
     let leagueTier = lr?.league_tier_id || null;
     const classType = lr?.class_type ?? null;
     const effScore = rr?.score ?? lr?.score ?? null;
-    let latest = []; // 퍼센타일별 최신 컷오프 행 (조각/유지 계산 공용)
+    let latest = [];
     if (classType != null && effScore != null) {
       const cRes = await fetch(`${SB_URL}/rest/v1/league_cutoffs?class_type=eq.${classType}&league_date=eq.${today}&order=created_at.desc&limit=200`, { headers: HEADERS });
       if (cRes.ok) {
@@ -637,59 +408,41 @@ async function fetchBadge() {
           seen.add(k);
           latest.push(c);
         }
-        const score = Number(effScore);
-        for (const c of [...latest].sort((a,b) => a.percentile - b.percentile)) {
-          if (score >= c.cutoff_score) {
-            percentile = c.percentile;
-            if (!leagueTier && c.league_tier_id) leagueTier = c.league_tier_id;
-            break;
-          }
-        }
+        if (!leagueTier) leagueTier = latest.find(c => c.league_tier_id)?.league_tier_id || null;
       }
     }
 
     if (lr || rr) {
-      if (THEME === "league") {
-        // 조각 시스템 — 최하위(최대 %) 컷 = 유지컷, 나머지 = 조각컷(쉬운 % 순).
-        // league_cutoffs에는 수확기가 모은 앵커별 임의 % 행이 섞이므로(1~88 등)
-        // 그룹 캐논 퍼센타일만 사용 — 안 거르면 행 수만큼 젬이 그려짐.
-        // 여기서는 base만 구성하고 조각/갭/게이지는 recomputeLive()가 선물 실시간 가산과 함께 계산.
-        const CANON_PCTS = { A: [1, 10, 20, 60], B: [1, 10, 20, 70], C: [10, 20, 80], D: [10, 20] };
-        const grp = String(leagueTier || "").charAt(0).toUpperCase();
-        const canon = CANON_PCTS[grp]
-          || (classType >= 1800 ? CANON_PCTS.A : classType >= 1100 ? CANON_PCTS.B
-            : classType >= 600 ? CANON_PCTS.C : CANON_PCTS.D);
-        const keepPct = Math.max(...canon);
-        const byPct = new Map(latest.map(c => [Number(c.percentile), Number(c.cutoff_score)]));
-        const keepCut = byPct.has(keepPct) ? byPct.get(keepPct) : null;
-        const pieceCuts = canon.filter(p => p !== keepPct).sort((a, b) => b - a)
-          .map(p => byPct.get(p)).filter(v => v != null);
-        // 틱톡 공식 gap — updated_at 15분 이내 fresh면 컷 계산 대신 우선 사용
-        let officialGap = null;
-        if (lr?.gap_amount != null && Number(lr.gap_amount) > 0 && lr?.updated_at
-            && Date.now() - new Date(lr.updated_at).getTime() < 15 * 60_000) {
-          officialGap = {
-            amount: Number(lr.gap_amount),
-            label: Number(lr.gap_percentile) === keepPct ? "유지" : "조각",
-          };
-        }
-        setLeagueBase({
-          tier: leagueTier || "",
-          score: effScore != null ? Number(effScore) : null,
-          updatedAtMs: lr?.updated_at ? new Date(lr.updated_at).getTime() : Date.now(),
-          keepCut, pieceCuts, officialGap,
-          roundEndAt: lr?.round_end_at || null,
-        });
-      } else {
-        applyData({
-          leagueTier,
-          classType,
-          currentRank: rr?.rank || null,
-          currentScore: rr?.score || lr?.score || null,
-          percentile,
-          fetchedAt: Date.now(),
-        });
+      // 조각 시스템 — 최하위(최대 %) 컷 = 유지컷, 나머지 = 조각컷(쉬운 % 순).
+      // league_cutoffs에는 수확기가 모은 앵커별 임의 % 행이 섞이므로(1~88 등)
+      // 그룹 캐논 퍼센타일만 사용 — 안 거르면 행 수만큼 젬이 그려짐.
+      // 여기서는 base만 구성하고 조각/갭/게이지는 recomputeLive()가 선물 실시간 가산과 함께 계산.
+      const CANON_PCTS = { A: [1, 10, 20, 60], B: [1, 10, 20, 70], C: [10, 20, 80], D: [10, 20] };
+      const grp = String(leagueTier || "").charAt(0).toUpperCase();
+      const canon = CANON_PCTS[grp]
+        || (classType >= 1800 ? CANON_PCTS.A : classType >= 1100 ? CANON_PCTS.B
+          : classType >= 600 ? CANON_PCTS.C : CANON_PCTS.D);
+      const keepPct = Math.max(...canon);
+      const byPct = new Map(latest.map(c => [Number(c.percentile), Number(c.cutoff_score)]));
+      const keepCut = byPct.has(keepPct) ? byPct.get(keepPct) : null;
+      const pieceCuts = canon.filter(p => p !== keepPct).sort((a, b) => b - a)
+        .map(p => byPct.get(p)).filter(v => v != null);
+      // 틱톡 공식 gap — updated_at 15분 이내 fresh면 컷 계산 대신 우선 사용
+      let officialGap = null;
+      if (lr?.gap_amount != null && Number(lr.gap_amount) > 0 && lr?.updated_at
+          && Date.now() - new Date(lr.updated_at).getTime() < 15 * 60_000) {
+        officialGap = {
+          amount: Number(lr.gap_amount),
+          label: Number(lr.gap_percentile) === keepPct ? "유지" : "조각",
+        };
       }
+      setLeagueBase({
+        tier: leagueTier || "",
+        score: effScore != null ? Number(effScore) : null,
+        updatedAtMs: lr?.updated_at ? new Date(lr.updated_at).getTime() : Date.now(),
+        keepCut, pieceCuts, officialGap,
+        roundEndAt: lr?.round_end_at || null,
+      });
     }
   } catch(e) {
     console.warn("anchor-badge fetch error:", e);
