@@ -343,8 +343,10 @@ function recomputeLive() {
   if (!b) return;
   const extra = _giftLog.reduce((s, g) => s + g.d, 0);
   const score = b.score != null ? b.score + extra : null;
-  // 조각 획득 상태 — 공식 gap_percentile 판정 우선(수집 컷 오염 무관), 없으면 점수 vs 조각컷
-  let pieces = Array.isArray(b.piecesOfficial) ? b.piecesOfficial : null;
+  // 젬 = 누적 보유 조각(틱톡 공식 get_star_number, 라운드 종료 시 갱신) 최우선.
+  // 구 데이터(owned_fragments 없음)만 이번 라운드 컷 달성 모델로 폴백.
+  let pieces = Array.isArray(b.piecesOwned) ? b.piecesOwned : null;
+  if (!pieces) pieces = Array.isArray(b.piecesOfficial) ? b.piecesOfficial : null;
   if (!pieces && b.pieceCuts && b.pieceCuts.length && score != null) pieces = b.pieceCuts.map(c => score >= c);
   let gapInfo = null, target = null;
   if (score != null) {
@@ -497,25 +499,38 @@ async function fetchBadge() {
       const keepCut = byPct.has(keepPct) ? byPct.get(keepPct) : null;
       const pieceCuts = canon.filter(p => p !== keepPct).sort((a, b) => b - a)
         .map(p => byPct.get(p)).filter(v => v != null);
-      // 틱톡 공식 gap — updated_at 15분 이내 fresh면 컷 계산 대신 우선 사용.
-      // gap_percentile = 다음 목표% → 그보다 쉬운(큰 %) 조각은 이미 획득, 목표가 조각이면 유지도 확보.
-      let officialGap = null, piecesOfficial = null;
-      const gapFresh = lr?.gap_percentile != null && lr?.updated_at
-        && Date.now() - new Date(lr.updated_at).getTime() < 15 * 60_000;
-      let keepSecured = false;
-      if (gapFresh) {
-        const gp = Number(lr.gap_percentile);
-        keepSecured = gp !== keepPct; // 다음 목표가 조각 = 유지 이미 확보
-        piecesOfficial = canon.filter(p => p !== keepPct).sort((a, b) => b - a).map(p => p > gp);
-        if (lr?.gap_amount != null && Number(lr.gap_amount) > 0) {
+      // 틱톡 공식 수치 — updated_at 15분 이내 fresh면 컷 계산 대신 우선 사용.
+      // current_percentile("Top N%") 있으면 그걸로 조각/유지 판정(가장 정확),
+      // 없으면 gap_percentile(다음 목표%)로 추론: 목표보다 쉬운(큰 %) 조각은 이미 획득.
+      let officialGap = null, piecesOfficial = null, keepSecured = false;
+      const fresh = lr?.updated_at && Date.now() - new Date(lr.updated_at).getTime() < 15 * 60_000;
+      if (fresh) {
+        const canonPieces = canon.filter(p => p !== keepPct).sort((a, b) => b - a);
+        const curPct = lr?.current_percentile != null ? Number(lr.current_percentile) : null;
+        const gp = lr?.gap_percentile != null ? Number(lr.gap_percentile) : null;
+        if (curPct != null) {
+          piecesOfficial = canonPieces.map(p => curPct <= p); // 상위 curPct% ≤ 조각% = 그 컷 통과
+          keepSecured = curPct <= keepPct;
+        } else if (gp != null) {
+          piecesOfficial = canonPieces.map(p => p > gp);
+          keepSecured = gp !== keepPct;
+        }
+        if (lr?.gap_amount != null && Number(lr.gap_amount) > 0 && gp != null) {
           officialGap = { amount: Number(lr.gap_amount), label: gp === keepPct ? "유지" : "조각" };
         }
+      }
+      // 누적 보유 조각 → 젬 배열. 총 개수 = 공식 total_fragments, 없으면 캐논 조각 수.
+      let piecesOwned = null;
+      if (lr?.owned_fragments != null) {
+        const totalFrag = Number(lr?.total_fragments) > 0 ? Number(lr.total_fragments) : canon.length - 1;
+        const owned = Math.max(0, Math.min(totalFrag, Number(lr.owned_fragments)));
+        piecesOwned = Array.from({ length: totalFrag }, (_, i) => i < owned);
       }
       setLeagueBase({
         tier: leagueTier || "",
         score: effScore != null ? Number(effScore) : null,
         updatedAtMs: lr?.updated_at ? new Date(lr.updated_at).getTime() : Date.now(),
-        keepCut, pieceCuts, officialGap, piecesOfficial, keepSecured,
+        keepCut, pieceCuts, officialGap, piecesOfficial, piecesOwned, keepSecured,
         roundEndAt: lr?.round_end_at || null,
       });
     }

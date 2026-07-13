@@ -24,10 +24,19 @@ function leagueDateKST(): string {
   return new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10);
 }
 
+// TikTok 표시 숫자 파싱 — "66.2K"/"1.2M" 축약과 "49,365" 콤마 모두 처리. 불가면 NaN.
+// parseInt만 쓰면 콤마/소수점에서 끊겨(49,365→49, 66.2K→66) gap/컷오프가 통째로 오염됨.
+function pieceNum(s: unknown): number {
+  const t = String(s ?? "").replace(/[,\s]/g, "").toUpperCase();
+  const m = t.match(/^(\d+(?:\.\d+)?)([KM]?)$/);
+  if (!m) return NaN;
+  const mult = m[2] === "M" ? 1e6 : m[2] === "K" ? 1e3 : 1;
+  return Math.round(parseFloat(m[1]) * mult);
+}
+
 function pieceInts(gapDesc: unknown): number[] {
   const pieces = (gapDesc as { pieces?: Array<{ string_value?: string }> })?.pieces ?? [];
-  // 천 단위 콤마 제거 필수 — parseInt("49,365")는 콤마에서 끊겨 49가 됨 (gap/컷오프 전체 오염 원인)
-  return pieces.map((p) => parseInt(String(p?.string_value ?? "").replace(/[,\s]/g, ""), 10));
+  return pieces.map((p) => pieceNum(p?.string_value));
 }
 
 // rank_view에서 컷오프 1점 추출. 리그 미참가/데이터 없으면 null.
@@ -87,6 +96,12 @@ interface AnchorState {
   // gap 없으면 명시적 null로 덮어씀(스테일 값이 fresh updated_at을 달고 남는 것 방지).
   gap_amount: number | null;
   gap_percentile: number | null;
+  current_percentile: number | null; // IndexDescription "Top {0}%" — 앵커 현재 상위 %
+  owned_tiles: number | null;        // rank_extra_info.tile_extra.tiles_available — 보유 타일 (조각과 별개)
+  // 누적 보유 조각 — class_rank_extra.class_title.get_star_number/total_star_number (덤프 확인 완료).
+  // 틱톡 젬 UI와 동일 의미(라운드 종료 시 갱신). 배지 젬 표시가 이 값을 우선 사용.
+  owned_fragments: number | null;
+  total_fragments: number | null;
 }
 
 // rank_view에서 라운드 남은 초를 딥스캔 — 정확한 필드명 미확정(라이브 캡처 전)이라
@@ -135,17 +150,39 @@ export function parseAnchorState(rankView: Record<string, unknown>): AnchorState
   const gap = ownerRank?.gap as Record<string, unknown> | undefined;
   const tier = (((((gap?.gap_extra as Record<string, unknown>)?.class_rank_extra as Record<string, unknown>)?.class_title as Record<string, unknown>)?.class_label as Record<string, unknown>)?.tip_text) as string | undefined;
 
-  const state: AnchorState = { class_type: classType, score, league_tier_id: tier ?? "", gap_amount: null, gap_percentile: null };
+  const state: AnchorState = {
+    class_type: classType, score, league_tier_id: tier ?? "",
+    gap_amount: null, gap_percentile: null, current_percentile: null, owned_tiles: null,
+    owned_fragments: null, total_fragments: null,
+  };
+  // 누적 보유 조각 — gap_extra.class_rank_extra.class_title.get_star_number / total_star_number
+  const classTitle = (gap?.gap_extra as Record<string, unknown>)?.class_rank_extra as Record<string, unknown> | undefined;
+  const title = classTitle?.class_title as { get_star_number?: number; total_star_number?: number } | undefined;
+  if (Number.isFinite(Number(title?.get_star_number))) state.owned_fragments = Number(title!.get_star_number);
+  if (Number.isFinite(Number(title?.total_star_number)) && Number(title?.total_star_number) > 0) state.total_fragments = Number(title!.total_star_number);
   // 공식 gap 파싱 — parseCutoff와 동일한 pieces 규칙 ([0]=다이아, [1]=목표 %)
   const nums = pieceInts(gap?.gap_description);
   if (nums.length >= 2 && nums[0] > 0 && nums[1] >= 1 && nums[1] <= 99) {
     state.gap_amount = nums[0];
     state.gap_percentile = nums[1];
   }
-  const cd = findCountdownSec(rankView);
-  if (cd) {
-    state.round_end_at = new Date(Date.now() + cd.sec * 1000).toISOString();
-    console.log(`[league-cutoff] round countdown found at ${cd.path} = ${cd.sec}s`);
+  // 현재 상위 % — gap.IndexDescription "Top\n{0}%"
+  const idx = pieceInts(gap?.IndexDescription);
+  if (idx.length >= 1 && idx[0] >= 1 && idx[0] <= 99) state.current_percentile = idx[0];
+  // 보유 타일 — rank_extra_info.tile_extra.tiles_available
+  const tiles = Number((((rankView?.rank_extra_info as Record<string, unknown>)?.tile_extra) as { tiles_available?: number })?.tiles_available);
+  if (Number.isFinite(tiles) && tiles >= 0) state.owned_tiles = tiles;
+  // 라운드 종료 — 최상위 next_period_time_stamp(절대 epoch초, 덤프 확인: countdown초와 합치) 우선.
+  // 없으면 count_down 계열 딥스캔 폴백(상대초 → 절대 변환).
+  const nextPeriod = Number(rankView?.next_period_time_stamp);
+  if (Number.isFinite(nextPeriod) && nextPeriod * 1000 > Date.now() && nextPeriod * 1000 < Date.now() + 8 * 86400_000) {
+    state.round_end_at = new Date(nextPeriod * 1000).toISOString();
+  } else {
+    const cd = findCountdownSec(rankView);
+    if (cd) {
+      state.round_end_at = new Date(Date.now() + cd.sec * 1000).toISOString();
+      console.log(`[league-cutoff] round countdown found at ${cd.path} = ${cd.sec}s`);
+    }
   }
   return state;
 }
@@ -181,9 +218,13 @@ export async function getAnchorLeagueSummary(displayId: string): Promise<string 
     if (!lr) return null;
     const tier = String(lr.league_tier_id ?? "");
     if (!tier) return null;
-    let text = `현재 ${tier} 리그입니다.`;
-    // 공식 gap이 15분 이내 fresh일 때만 부족분 문장 추가 (오버레이와 동일 규칙)
     const updatedAt = lr.updated_at ? new Date(String(lr.updated_at)).getTime() : 0;
+    const isFresh = Date.now() - updatedAt < 15 * 60_000;
+    const curPct = lr.current_percentile != null ? Number(lr.current_percentile) : null;
+    let text = (isFresh && curPct != null)
+      ? `현재 ${tier} 리그 상위 ${curPct}%입니다.`
+      : `현재 ${tier} 리그입니다.`;
+    // 공식 gap이 15분 이내 fresh일 때만 부족분 문장 추가 (오버레이와 동일 규칙)
     const gapAmount = lr.gap_amount != null ? Number(lr.gap_amount) : null;
     if (gapAmount != null && gapAmount > 0 && Date.now() - updatedAt < 15 * 60_000) {
       const KEEP_PCT: Record<string, number> = { A: 60, B: 70, C: 80, D: 20 };
