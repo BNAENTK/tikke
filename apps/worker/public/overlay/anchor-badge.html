@@ -343,17 +343,19 @@ function recomputeLive() {
   if (!b) return;
   const extra = _giftLog.reduce((s, g) => s + g.d, 0);
   const score = b.score != null ? b.score + extra : null;
-  let pieces = null;
-  if (b.pieceCuts && b.pieceCuts.length && score != null) pieces = b.pieceCuts.map(c => score >= c);
+  // 조각 획득 상태 — 공식 gap_percentile 판정 우선(수집 컷 오염 무관), 없으면 점수 vs 조각컷
+  let pieces = Array.isArray(b.piecesOfficial) ? b.piecesOfficial : null;
+  if (!pieces && b.pieceCuts && b.pieceCuts.length && score != null) pieces = b.pieceCuts.map(c => score >= c);
   let gapInfo = null, target = null;
   if (score != null) {
     if (b.officialGap) {
-      // 틱톡 공식 gap을 라이브 차감. 0 이하로 내려가면(목표 돌파) 컷 계산으로 폴백.
+      // 틱톡 공식 gap을 라이브 차감. 0 이하(목표 돌파)면 다음 수집(3분)까지 갭 줄 숨김 —
+      // 오염된 컷 계산으로 폴백하면 이미 확보한 "유지"가 수십만 갭으로 역행 표시되는 사고가 남.
       const amt = b.officialGap.amount - extra;
       if (amt > 0) { gapInfo = { amount: amt, label: b.officialGap.label }; target = score + amt; }
-    }
-    if (!gapInfo && b.keepCut != null) {
-      if (score < b.keepCut) { gapInfo = { amount: b.keepCut - score, label: "유지" }; target = b.keepCut; }
+    } else if (b.keepCut != null) {
+      // keepSecured = 공식 gap이 "다음 목표 = 조각"이라고 확인해준 상태 — 컷이 오염돼도 유지 갭 표시 금지
+      if (!b.keepSecured && score < b.keepCut) { gapInfo = { amount: b.keepCut - score, label: "유지" }; target = b.keepCut; }
       else {
         const next = (b.pieceCuts || []).find(c => score < c);
         if (next != null) { gapInfo = { amount: next - score, label: "조각" }; target = next; }
@@ -458,7 +460,12 @@ async function fetchBadge() {
     // 3) 오늘 컷오프 — 퍼센타일별 최신 행 (조각/유지 계산용)
     let leagueTier = lr?.league_tier_id || null;
     const classType = lr?.class_type ?? null;
-    const effScore = rr?.score ?? lr?.score ?? null;
+    // 점수 — rank snapshot vs user_league_data 중 더 최신 소스 채택
+    const rrTs = rr?.created_at ? new Date(rr.created_at).getTime() : 0;
+    const lrTs = lr?.updated_at ? new Date(lr.updated_at).getTime() : 0;
+    const effScore = (rr?.score != null && lr?.score != null)
+      ? (rrTs >= lrTs ? rr.score : lr.score)
+      : (rr?.score ?? lr?.score ?? null);
     let latest = [];
     if (classType != null && effScore != null) {
       const cRes = await fetch(`${SB_URL}/rest/v1/league_cutoffs?class_type=eq.${classType}&league_date=eq.${today}&order=created_at.desc&limit=200`, { headers: HEADERS });
@@ -490,20 +497,25 @@ async function fetchBadge() {
       const keepCut = byPct.has(keepPct) ? byPct.get(keepPct) : null;
       const pieceCuts = canon.filter(p => p !== keepPct).sort((a, b) => b - a)
         .map(p => byPct.get(p)).filter(v => v != null);
-      // 틱톡 공식 gap — updated_at 15분 이내 fresh면 컷 계산 대신 우선 사용
-      let officialGap = null;
-      if (lr?.gap_amount != null && Number(lr.gap_amount) > 0 && lr?.updated_at
-          && Date.now() - new Date(lr.updated_at).getTime() < 15 * 60_000) {
-        officialGap = {
-          amount: Number(lr.gap_amount),
-          label: Number(lr.gap_percentile) === keepPct ? "유지" : "조각",
-        };
+      // 틱톡 공식 gap — updated_at 15분 이내 fresh면 컷 계산 대신 우선 사용.
+      // gap_percentile = 다음 목표% → 그보다 쉬운(큰 %) 조각은 이미 획득, 목표가 조각이면 유지도 확보.
+      let officialGap = null, piecesOfficial = null;
+      const gapFresh = lr?.gap_percentile != null && lr?.updated_at
+        && Date.now() - new Date(lr.updated_at).getTime() < 15 * 60_000;
+      let keepSecured = false;
+      if (gapFresh) {
+        const gp = Number(lr.gap_percentile);
+        keepSecured = gp !== keepPct; // 다음 목표가 조각 = 유지 이미 확보
+        piecesOfficial = canon.filter(p => p !== keepPct).sort((a, b) => b - a).map(p => p > gp);
+        if (lr?.gap_amount != null && Number(lr.gap_amount) > 0) {
+          officialGap = { amount: Number(lr.gap_amount), label: gp === keepPct ? "유지" : "조각" };
+        }
       }
       setLeagueBase({
         tier: leagueTier || "",
         score: effScore != null ? Number(effScore) : null,
         updatedAtMs: lr?.updated_at ? new Date(lr.updated_at).getTime() : Date.now(),
-        keepCut, pieceCuts, officialGap,
+        keepCut, pieceCuts, officialGap, piecesOfficial, keepSecured,
         roundEndAt: lr?.round_end_at || null,
       });
     }
