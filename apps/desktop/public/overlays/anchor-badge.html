@@ -204,8 +204,6 @@ function hexSvg(s, dim, pal, pop) {
   return `<svg class="lg-gem${pop ? " pop" : ""}" width="${s}" height="${s}" viewBox="0 0 24 24"${style}><defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${pal.g1}"/><stop offset=".5" stop-color="${pal.g2}"/><stop offset="1" stop-color="${pal.g3}"/></linearGradient></defs><polygon points="12,1.5 21.5,7 21.5,17 12,22.5 2.5,17 2.5,7" fill="url(#${id})" stroke="${pal.edge}" stroke-width="1.4" stroke-linejoin="round"/><polygon points="12,5 18.5,8.7 18.5,15.3 12,19 5.5,15.3 5.5,8.7" fill="none" stroke="#fff" stroke-opacity=".5" stroke-width="1"/></svg>`;
 }
 function fmtK(n) { return n >= 1000 ? (n / 1000).toFixed(1).replace(/\.0$/, "") + "k" : String(n); }
-// TTLS와 동일하게 갭은 콤마 원숫자(50,476)로 표시 — 축약(50.5k) 금지
-function fmtNum(n) { return Math.round(n).toLocaleString("en-US"); }
 function fmtCd(ms) {
   const t = Math.max(0, ms);
   const h = Math.floor(t / 3600000), m = Math.floor((t % 3600000) / 60000);
@@ -226,13 +224,13 @@ function tweenGap(to) {
   const el = document.getElementById("lg-gap-num");
   if (!el) return;
   const from = el._val != null ? el._val : to;
-  if (from === to) { el.textContent = fmtNum(to); el._val = to; return; }
+  if (from === to) { el.textContent = fmtK(to); el._val = to; return; }
   if (_gapRaf) cancelAnimationFrame(_gapRaf);
   const t0 = performance.now(), dur = 600;
   const step = t => {
     const k = Math.min(1, (t - t0) / dur);
     const v = Math.round(from + (to - from) * (1 - Math.pow(1 - k, 3)));
-    el.textContent = fmtNum(v); el._val = v;
+    el.textContent = fmtK(v); el._val = v;
     if (k < 1) _gapRaf = requestAnimationFrame(step); else _gapRaf = null;
   };
   _gapRaf = requestAnimationFrame(step);
@@ -313,7 +311,7 @@ function renderLeague(data) {
     const pctText = g.pct != null ? `<span>상위 ${g.pct}%</span>` : "";
     const structKey = label + "|" + (g.pct ?? "") + "|" + (g.frag ?? "") + "|" + tier;
     if (_lgPrev.structKey !== structKey || !document.getElementById("lg-gap-num")) {
-      gapEl.innerHTML = `<span><span id="lg-gap-num">${fmtNum(g.amount)}</span> 더 있으면</span>${pctText}${hexSvg(26, false, LG_PAL)}<span>${gainText}</span>`;
+      gapEl.innerHTML = `<span><span id="lg-gap-num">${fmtK(g.amount)}</span> 더 있으면</span>${pctText}${hexSvg(26, false, LG_PAL)}<span>${gainText}</span>`;
       const el = document.getElementById("lg-gap-num"); el._val = g.amount;
       _lgPrev.structKey = structKey;
     } else {
