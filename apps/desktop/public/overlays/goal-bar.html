@@ -146,27 +146,30 @@ let target = Math.max(1, parseInt(P.get('target')||'1000', 10));
 let current = 0;
 let metric = P.get('metric')||'diamonds'; // diamonds | follows | likes
 
-// 제목(다이아 목표) 텍스트 크기 배율 — ?titleScale= (잘못된 값/극단값 방어)
-const titleScale = Math.max(0.5, Math.min(3, parseFloat(P.get('titleScale')||'1') || 1));
-if (titleScale !== 1) {
-  document.getElementById('title').style.fontSize = (22 * titleScale) + 'px';
-  document.getElementById('circTitle').style.fontSize = (13 * titleScale) + 'px';
+// 텍스트 크기 배율 — URL(?titleScale= 등) 초기 적용 + goal_set 라이브 push 양쪽에서 호출.
+// (잘못된 값/극단값 방어)
+function clampScale(v){ return Math.max(0.5, Math.min(3, parseFloat(v) || 1)); }
+function applyTitleScale(v){
+  const s = clampScale(v);
+  document.getElementById('title').style.fontSize = (22 * s) + 'px';
+  document.getElementById('circTitle').style.fontSize = (13 * s) + 'px';
 }
-// 퍼센트(0%) 텍스트 크기 배율 — ?pctScale=
-const pctScale = Math.max(0.5, Math.min(3, parseFloat(P.get('pctScale')||'1') || 1));
-if (pctScale !== 1) {
-  document.getElementById('pct').style.fontSize = (14 * pctScale) + 'px';
-  document.getElementById('circPct').style.fontSize = (54 * pctScale) + 'px';
+function applyPctScale(v){
+  const s = clampScale(v);
+  document.getElementById('pct').style.fontSize = (14 * s) + 'px';
+  document.getElementById('circPct').style.fontSize = (54 * s) + 'px';
 }
-// 진행 숫자(0/1,000) 텍스트 크기 배율 — ?numScale=
-const numScale = Math.max(0.5, Math.min(3, parseFloat(P.get('numScale')||'1') || 1));
-if (numScale !== 1) {
+function applyNumScale(v){
+  const s = clampScale(v);
   const lp = document.querySelector('.linear-progress');
-  if (lp) lp.style.fontSize = (18 * numScale) + 'px';
-  document.getElementById('current').style.fontSize = (24 * numScale) + 'px';
+  if (lp) lp.style.fontSize = (18 * s) + 'px';
+  document.getElementById('current').style.fontSize = (24 * s) + 'px';
   const cn = document.querySelector('.circ-numbers');
-  if (cn) cn.style.fontSize = (14 * numScale) + 'px';
+  if (cn) cn.style.fontSize = (14 * s) + 'px';
 }
+if (P.get('titleScale')) applyTitleScale(P.get('titleScale'));
+if (P.get('pctScale')) applyPctScale(P.get('pctScale'));
+if (P.get('numScale')) applyNumScale(P.get('numScale'));
 
 // 제목/숫자 색상 커스텀 — ?titleColor= / ?numColor= (hex, # 유무 모두 허용). 빈 값 = 기본 스타일 복원
 function normColor(c){ if(!c) return ''; c=String(c).trim(); if(!c) return ''; return c.startsWith('#')?c:('#'+c); }
@@ -247,6 +250,9 @@ function handleEvent(ev) {
     }
     if (ev.theme === 'light' || ev.theme === 'dark') applyTheme(ev.theme);
     if ('titleColor' in ev || 'numColor' in ev || 'barColor' in ev || 'trackColor' in ev) applyColors(ev.titleColor, ev.numColor, ev.barColor, ev.trackColor);
+    if (typeof ev.titleScale === 'number') applyTitleScale(ev.titleScale);
+    if (typeof ev.pctScale === 'number') applyPctScale(ev.pctScale);
+    if (typeof ev.numScale === 'number') applyNumScale(ev.numScale);
     document.getElementById('target').textContent = target.toLocaleString();
     document.getElementById('circTarget').textContent = target.toLocaleString();
     render();

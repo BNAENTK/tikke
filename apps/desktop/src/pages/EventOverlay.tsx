@@ -1713,6 +1713,8 @@ export function EventOverlay({ category }: { category?: OverlayCategory } = {}):
                     const v = Number(e.target.value);
                     setConfig(prev => ({ ...prev, goalBarTitleScale: v }));
                     void saveSetting("goalBarTitleScale", v);
+                    const tikke = (window as unknown as TikkeWindow).tikke;
+                    void tikke?.overlay?.send({ type: "goal_set", target: Math.max(1, Number(config.goalBarTarget ?? 1000)), titleScale: v } as Parameters<NonNullable<NonNullable<TikkeWindow["tikke"]>["overlay"]>["send"]>[0]);
                   }}
                   style={{ flex: 1 }} />
                 <span style={{ fontSize: 11, color: "var(--text-muted)", width: 36, textAlign: "right" }}>{Number(config.goalBarTitleScale ?? 1).toFixed(1)}×</span>
@@ -1725,6 +1727,8 @@ export function EventOverlay({ category }: { category?: OverlayCategory } = {}):
                     const v = Number(e.target.value);
                     setConfig(prev => ({ ...prev, goalBarPctScale: v }));
                     void saveSetting("goalBarPctScale", v);
+                    const tikke = (window as unknown as TikkeWindow).tikke;
+                    void tikke?.overlay?.send({ type: "goal_set", target: Math.max(1, Number(config.goalBarTarget ?? 1000)), pctScale: v } as Parameters<NonNullable<NonNullable<TikkeWindow["tikke"]>["overlay"]>["send"]>[0]);
                   }}
                   style={{ flex: 1 }} />
                 <span style={{ fontSize: 11, color: "var(--text-muted)", width: 36, textAlign: "right" }}>{Number(config.goalBarPctScale ?? 1).toFixed(1)}×</span>
@@ -1737,6 +1741,8 @@ export function EventOverlay({ category }: { category?: OverlayCategory } = {}):
                     const v = Number(e.target.value);
                     setConfig(prev => ({ ...prev, goalBarNumScale: v }));
                     void saveSetting("goalBarNumScale", v);
+                    const tikke = (window as unknown as TikkeWindow).tikke;
+                    void tikke?.overlay?.send({ type: "goal_set", target: Math.max(1, Number(config.goalBarTarget ?? 1000)), numScale: v } as Parameters<NonNullable<NonNullable<TikkeWindow["tikke"]>["overlay"]>["send"]>[0]);
                   }}
                   style={{ flex: 1 }} />
                 <span style={{ fontSize: 11, color: "var(--text-muted)", width: 36, textAlign: "right" }}>{Number(config.goalBarNumScale ?? 1).toFixed(1)}×</span>
