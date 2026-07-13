@@ -265,6 +265,16 @@ export interface AppSettings {
   anchorBadgeUsername: string; // 앵커 리그 배지 오버레이 대상 아이디
   anchorBadgeTrophy: boolean;   // 트로피 이모지 표시 여부
   anchorBadgeBgOpacity: number; // 배경 투명도 0~1
+  anchorBadgeTheme: string;     // 배지 테마 (league/default/neon/minimal/luxury)
+  anchorBadgeFont: string;      // 글꼴 키 (noto/pretendard/blackhan/orbitron/playfair)
+  anchorBadgeScale: number;     // 크기 비율
+  anchorBadgeItemGap: number;   // 항목 간격 px
+  anchorBadgeShowTier: boolean;  // 표시 항목 — 등급
+  anchorBadgeShowClass: boolean; // 표시 항목 — 클래스
+  anchorBadgeShowRank: boolean;  // 표시 항목 — 순위
+  anchorBadgeShowPct: boolean;   // 표시 항목 — 백분위
+  anchorBadgeShowScore: boolean; // 표시 항목 — 점수
+  anchorBadgeShowTime: boolean;  // 표시 항목 — 갱신 시각
   // TikTok 서명 API 키 (EulerStream) — 익명 쿼터 429 회피용, 빈 값=익명
   tiktokSignApiKey: string;
   // 시맨틀 게임 참가 자격 — all=전체, follower=팔로워 이상, team=팀 멤버만
@@ -523,6 +533,16 @@ const DEFAULTS: AppSettings = {
   anchorBadgeUsername: "",
   anchorBadgeTrophy: true,
   anchorBadgeBgOpacity: 0.82,
+  anchorBadgeTheme: "league",
+  anchorBadgeFont: "noto",
+  anchorBadgeScale: 1,
+  anchorBadgeItemGap: 12,
+  anchorBadgeShowTier: true,
+  anchorBadgeShowClass: true,
+  anchorBadgeShowRank: true,
+  anchorBadgeShowPct: true,
+  anchorBadgeShowScore: true,
+  anchorBadgeShowTime: true,
   tiktokSignApiKey: "",
   semantleMinRole: "all",
   semantleBgOpacity: 0.82,

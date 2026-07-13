@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- 앵커 리그 배지 오버레이 — Supabase 직접 polling, 테마 4종 + 표시항목/스타일 설정, URL ?username=xxx&theme=neon -->
+<!-- 앵커 리그 배지 오버레이 — Supabase 직접 polling, 테마 5종(기본 league) + 표시항목/스타일 설정. URL ?username=xxx&theme=neon + anchor-badge-config WS/postMessage 라이브 반영 -->
 <html lang="ko">
 <head>
   <meta charset="UTF-8">
@@ -248,12 +248,12 @@ const HEADERS = { apikey: SB_KEY, Authorization: `Bearer ${SB_KEY}` };
 const params = new URLSearchParams(location.search);
 const USERNAME   = params.get("username") || "";
 const DEMO       = params.get("demo") === "1";
-const SHOW_TROPHY = params.get("trophy") !== "0";
-const BG_OPACITY  = params.get("bgOpacity") != null ? parseFloat(params.get("bgOpacity")) : 0.82;
+let SHOW_TROPHY = params.get("trophy") !== "0";
+let BG_OPACITY  = params.get("bgOpacity") != null ? parseFloat(params.get("bgOpacity")) : 0.82;
 if (params.get("debug") === "1") document.body.classList.add("debug");
 
-// ── 테마 ──
-const THEME = params.get("theme") || "default";
+// ── 테마 (기본 league — 설정 push로 라이브 변경 가능) ──
+let THEME = params.get("theme") || "league";
 document.body.dataset.theme = THEME;
 
 // ── 글꼴 ──
@@ -283,12 +283,14 @@ const SHOW = {
   time:  params.get("showTime")  !== "0",
 };
 
-// trophy 토글
-document.getElementById("trophy").style.display = SHOW_TROPHY ? "" : "none";
-// 배경 투명도 (CSS 변수 — 테마별 배경식에 반영)
-document.body.style.setProperty("--bg-opacity", String(BG_OPACITY));
-document.getElementById("badge").style.background = THEME === "default"
-  ? `rgba(10,10,20,${BG_OPACITY})` : "";
+// trophy 토글 + 배경 투명도 (설정 push로 갱신될 수 있어 함수화)
+function applyStatic() {
+  document.getElementById("trophy").style.display = SHOW_TROPHY ? "" : "none";
+  document.body.style.setProperty("--bg-opacity", String(BG_OPACITY));
+  document.getElementById("badge").style.background = THEME === "default"
+    ? `rgba(10,10,20,${BG_OPACITY})` : "";
+}
+applyStatic();
 
 // ── 티어 색상 ──
 function tierColor(tier) {
@@ -480,33 +482,59 @@ function recomputeLive() {
   renderLeague({ leagueTier: b.tier, roundEndAt: b.roundEndAt, pieces, gapInfo, progress });
 }
 
-// 선물 이벤트 구독 — 로컬 앱(ws:18182) 또는 클라우드 room WS
+// WS 구독 — 로컬 앱(ws:18182) 또는 클라우드 room WS.
+// 선물(league 실시간 갭) + anchor-badge-config(설정 라이브 반영) 둘 다 받으므로 테마 무관 상시 연결.
 const ROOM = params.get("room") || "";
 const isLocalHost = location.hostname === "localhost" || location.hostname === "127.0.0.1";
-function connectGiftWs() {
-  if (THEME !== "league") return;
+function connectWs() {
   if (!isLocalHost && !ROOM) return;
   let ws;
   try {
     ws = isLocalHost
       ? new WebSocket(`ws://${location.hostname}:18182`)
       : new WebSocket(`wss://api.tikke.kr/overlay/rooms/${ROOM}/ws`);
-  } catch { setTimeout(connectGiftWs, 3000); return; }
+  } catch { setTimeout(connectWs, 3000); return; }
   ws.onmessage = e => {
     try {
       const d = JSON.parse(e.data);
       (d.type === "events" ? d.events : [d]).forEach(ev => {
-        if (!ev || ev.type !== "gift") return;
+        if (!ev) return;
+        if (ev.type === "anchor-badge-config") { applyConfig(ev); return; }
+        if (ev.type !== "gift") return;
         const gift = ev.payload && ev.payload.type === "gift" ? ev.payload : ev; // 로컬 {type,payload} / 클라우드 raw
         const dm = (Number(gift.diamondCount) || 0) * (Number(gift.repeatCount) || 1);
         if (dm > 0) onGiftDiamonds(dm);
       });
     } catch {}
   };
-  ws.onclose = () => setTimeout(connectGiftWs, 3000);
+  ws.onclose = () => setTimeout(connectWs, 3000);
   ws.onerror = () => ws.close();
 }
-connectGiftWs();
+connectWs();
+
+// ── 설정 라이브 반영 — EventOverlay 패널 변경이 WS/postMessage로 push됨 ──
+function applyConfig(c) {
+  if (!c || typeof c !== "object") return;
+  if (typeof c.theme === "string" && c.theme) { THEME = c.theme; document.body.dataset.theme = THEME; }
+  if (typeof c.font === "string" && FONT_MAP[c.font]) document.body.style.setProperty("--font", FONT_MAP[c.font]);
+  if (c.trophy != null) SHOW_TROPHY = c.trophy !== false && c.trophy !== "0";
+  if (c.bgOpacity != null && Number.isFinite(Number(c.bgOpacity))) BG_OPACITY = Number(c.bgOpacity);
+  if (c.itemGap != null) document.body.style.setProperty("--item-gap", `${parseInt(c.itemGap, 10) || 12}px`);
+  if (c.show && typeof c.show === "object") {
+    for (const k of Object.keys(SHOW)) if (c.show[k] != null) SHOW[k] = c.show[k] !== false;
+  }
+  applyStatic();
+  // 현재 데이터로 즉시 재렌더 (테마 전환 포함)
+  if (DEMO) startDemo();
+  else if (THEME === "league" && _lgBase) recomputeLive();
+  else if (USERNAME) void fetchBadge();
+}
+window.addEventListener("message", (e) => {
+  try {
+    const m = typeof e.data === "string" ? JSON.parse(e.data) : e.data;
+    if (m && m.type === "anchor-badge-config") applyConfig(m);
+  } catch {}
+});
 
 function applyData(data) {
   if (THEME === "league") { renderLeague(data); return; }
@@ -548,8 +576,10 @@ function applyData(data) {
   badge.classList.add("visible");
 }
 
-// ── 데모 모드 ──
-if (DEMO) {
+// ── 데모 모드 (테마 전환 시 재실행 가능하도록 함수화) ──
+let _demoSim = null;
+function startDemo() {
+  if (_demoSim) { clearInterval(_demoSim); _demoSim = null; }
   if (THEME === "league") {
     setLeagueBase({
       tier: params.get("tier") || "B4", score: 121100, updatedAtMs: Date.now(),
@@ -558,11 +588,12 @@ if (DEMO) {
     });
     // 4초마다 가상 선물 600다이아 — 실시간 감소 → 유지 확정 → 조각 획득 연출 확인용
     let simN = 0;
-    const sim = setInterval(() => { onGiftDiamonds(600); if (++simN >= 12) clearInterval(sim); }, 4000);
+    _demoSim = setInterval(() => { onGiftDiamonds(600); if (++simN >= 12) { clearInterval(_demoSim); _demoSim = null; } }, 4000);
   } else {
     applyData({ leagueTier: "A1", classType: 2, currentRank: 47, percentile: 5, currentScore: 123400, fetchedAt: Date.now() });
   }
 }
+if (DEMO) startDemo();
 
 // ── Supabase fetch ──
 async function fetchBadge() {

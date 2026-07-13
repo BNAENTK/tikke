@@ -177,7 +177,7 @@ const RECOMMENDED_SIZE: Record<string, string> = {
   "light-stick-wide":    "1920 × 1080",
   "gift-raffle":         "400 × 540",
   "gift-fx":             "1920 × 1080",
-  "anchor-badge":        "400 × 160",
+  "anchor-badge":        "400 × 240",
   "interaction-carousel": "1920 × 280",
   "giphy":               "1920 × 1080",
 };
@@ -931,8 +931,8 @@ export function EventOverlay({ category }: { category?: OverlayCategory } = {}):
       if (!trophy) p.set("trophy", "0");
       const bgOpacity = Number(config.anchorBadgeBgOpacity ?? 0.82);
       if (bgOpacity !== 0.82) p.set("bgOpacity", String(bgOpacity));
-      const theme = String(config.anchorBadgeTheme ?? "default");
-      if (theme !== "default") p.set("theme", theme);
+      const theme = String(config.anchorBadgeTheme ?? "league");
+      if (theme !== "league") p.set("theme", theme);
       const font = String(config.anchorBadgeFont ?? "noto");
       if (font !== "noto") p.set("font", font);
       const scale = Number(config.anchorBadgeScale ?? 1);
@@ -1046,6 +1046,24 @@ export function EventOverlay({ category }: { category?: OverlayCategory } = {}):
       if (config.fanAlertSub    === false || config.fanAlertSub    === "false") params.set("sub",    "0");
       if (config.fanAlertLvl    === false || config.fanAlertLvl    === "false") params.set("lvl",    "0");
       if (config.fanAlertAvatar === false || config.fanAlertAvatar === "false") params.set("avatar", "0");
+    }
+    // 앵커 배지: 테마/글꼴/표시 설정 즉시 반영 (demo=1은 testQuery 유지)
+    if (card.id === "anchor-badge") {
+      const theme = String(config.anchorBadgeTheme ?? "league");
+      if (theme !== "league") params.set("theme", theme);
+      const font = String(config.anchorBadgeFont ?? "noto");
+      if (font !== "noto") params.set("font", font);
+      if (config.anchorBadgeTrophy === false || config.anchorBadgeTrophy === "false") params.set("trophy", "0");
+      const bgOpacity = Number(config.anchorBadgeBgOpacity ?? 0.82);
+      if (bgOpacity !== 0.82) params.set("bgOpacity", String(bgOpacity));
+      const itemGap = Number(config.anchorBadgeItemGap ?? 12);
+      if (itemGap !== 12) params.set("itemGap", String(itemGap));
+      if (config.anchorBadgeShowTier  === false) params.set("showTier",  "0");
+      if (config.anchorBadgeShowClass === false) params.set("showClass", "0");
+      if (config.anchorBadgeShowRank  === false) params.set("showRank",  "0");
+      if (config.anchorBadgeShowPct   === false) params.set("showPct",   "0");
+      if (config.anchorBadgeShowScore === false) params.set("showScore", "0");
+      if (config.anchorBadgeShowTime  === false) params.set("showTime",  "0");
     }
     // dB측정기: 배경 투명도 즉시 반영
     if (card.id === "dbmeter") {
@@ -2317,10 +2335,30 @@ export function EventOverlay({ category }: { category?: OverlayCategory } = {}):
           const username = String(config.anchorBadgeUsername ?? "");
           const trophy = config.anchorBadgeTrophy !== false && config.anchorBadgeTrophy !== "false";
           const bgOpacity = Number(config.anchorBadgeBgOpacity ?? 0.82);
-          const theme = String(config.anchorBadgeTheme ?? "default");
+          const theme = String(config.anchorBadgeTheme ?? "league");
           const font = String(config.anchorBadgeFont ?? "noto");
           const scale = Number(config.anchorBadgeScale ?? 1);
           const itemGap = Number(config.anchorBadgeItemGap ?? 12);
+          // 설정 변경을 열려있는 오버레이(WS/클라우드) + 미리보기 iframe에 즉시 push — URL 재복사 불필요
+          const pushCfg = (over: Record<string, unknown>) => {
+            const c = { ...config, ...over };
+            const msg = {
+              type: "anchor-badge-config",
+              theme: String(c.anchorBadgeTheme ?? "league"),
+              font: String(c.anchorBadgeFont ?? "noto"),
+              trophy: c.anchorBadgeTrophy !== false && c.anchorBadgeTrophy !== "false",
+              bgOpacity: Number(c.anchorBadgeBgOpacity ?? 0.82),
+              itemGap: Number(c.anchorBadgeItemGap ?? 12),
+              show: {
+                tier: c.anchorBadgeShowTier !== false, class: c.anchorBadgeShowClass !== false,
+                rank: c.anchorBadgeShowRank !== false, pct: c.anchorBadgeShowPct !== false,
+                score: c.anchorBadgeShowScore !== false, time: c.anchorBadgeShowTime !== false,
+              },
+            };
+            iframeRefs.current[card.id]?.contentWindow?.postMessage(msg, "*");
+            const tikke = (window as unknown as TikkeWindow).tikke;
+            void tikke?.overlay?.send(msg as Parameters<NonNullable<NonNullable<TikkeWindow["tikke"]>["overlay"]>["send"]>[0]);
+          };
           const inp: React.CSSProperties = { background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: 5, padding: "5px 8px", color: "var(--text)", fontSize: 12, width: "100%" };
           const showItems: Array<{ key: string; label: string }> = [
             { key: "anchorBadgeShowTier", label: "등급(Tier)" },
@@ -2347,7 +2385,7 @@ export function EventOverlay({ category }: { category?: OverlayCategory } = {}):
                 <input
                   type="checkbox"
                   checked={trophy}
-                  onChange={(e) => { const v = e.target.checked; setConfig(prev => ({ ...prev, anchorBadgeTrophy: v })); void saveSetting("anchorBadgeTrophy", v); }}
+                  onChange={(e) => { const v = e.target.checked; setConfig(prev => ({ ...prev, anchorBadgeTrophy: v })); void saveSetting("anchorBadgeTrophy", v); pushCfg({ anchorBadgeTrophy: v }); }}
                 />
                 🏆 트로피 이모지 표시
               </label>
@@ -2360,7 +2398,7 @@ export function EventOverlay({ category }: { category?: OverlayCategory } = {}):
                 <input
                   type="range" min={0} max={1} step={0.01} value={bgOpacity}
                   onChange={(e) => setConfig(prev => ({ ...prev, anchorBadgeBgOpacity: Number(e.target.value) }))}
-                  onMouseUp={(e) => void saveSetting("anchorBadgeBgOpacity", Number((e.target as HTMLInputElement).value))}
+                  onMouseUp={(e) => { const v = Number((e.target as HTMLInputElement).value); void saveSetting("anchorBadgeBgOpacity", v); pushCfg({ anchorBadgeBgOpacity: v }); }}
                   style={{ width: "100%", accentColor: "#00F2EA", height: 3, cursor: "pointer" }}
                 />
                 <div style={{ display: "flex", justifyContent: "space-between", fontSize: 10, color: "var(--text-dim)" }}>
@@ -2371,9 +2409,9 @@ export function EventOverlay({ category }: { category?: OverlayCategory } = {}):
               <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
                 <label style={{ fontSize: 11, color: "var(--text-dim)" }}>테마 스타일</label>
                 <select value={theme} style={inp}
-                  onChange={(e) => { const v = e.target.value; setConfig(prev => ({ ...prev, anchorBadgeTheme: v })); void saveSetting("anchorBadgeTheme", v); }}>
-                  <option value="default">기본 (다크 글래스)</option>
-                  <option value="league">리그 팝 (투명 배경 + 남은시간/유지 갭)</option>
+                  onChange={(e) => { const v = e.target.value; setConfig(prev => ({ ...prev, anchorBadgeTheme: v })); void saveSetting("anchorBadgeTheme", v); pushCfg({ anchorBadgeTheme: v }); }}>
+                  <option value="league">리그 팝 (투명 배경 + 남은시간/유지 갭) — 기본</option>
+                  <option value="default">다크 글래스</option>
                   <option value="neon">네온</option>
                   <option value="minimal">미니멀</option>
                   <option value="luxury">럭셔리</option>
@@ -2383,7 +2421,7 @@ export function EventOverlay({ category }: { category?: OverlayCategory } = {}):
               <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
                 <label style={{ fontSize: 11, color: "var(--text-dim)" }}>글꼴</label>
                 <select value={font} style={inp}
-                  onChange={(e) => { const v = e.target.value; setConfig(prev => ({ ...prev, anchorBadgeFont: v })); void saveSetting("anchorBadgeFont", v); }}>
+                  onChange={(e) => { const v = e.target.value; setConfig(prev => ({ ...prev, anchorBadgeFont: v })); void saveSetting("anchorBadgeFont", v); pushCfg({ anchorBadgeFont: v }); }}>
                   <option value="noto">Noto Sans KR</option>
                   <option value="pretendard">Pretendard</option>
                   <option value="blackhan">Black Han Sans</option>
@@ -2404,7 +2442,7 @@ export function EventOverlay({ category }: { category?: OverlayCategory } = {}):
                   <label style={{ fontSize: 10, color: "var(--text-dim)" }}>항목 간격 (px)</label>
                   <NumberInput min={0} max={40} value={itemGap}
                     onChangeNum={(n) => setConfig(prev => ({ ...prev, anchorBadgeItemGap: n }))}
-                    onBlurNum={(n) => void saveSetting("anchorBadgeItemGap", n)}
+                    onBlurNum={(n) => { void saveSetting("anchorBadgeItemGap", n); pushCfg({ anchorBadgeItemGap: n }); }}
                     style={inp} />
                 </div>
               </div>
@@ -2417,7 +2455,7 @@ export function EventOverlay({ category }: { category?: OverlayCategory } = {}):
                     return (
                       <label key={key} style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12, color: "var(--text)", cursor: "pointer" }}>
                         <input type="checkbox" checked={on}
-                          onChange={(e) => { const v = e.target.checked; setConfig(prev => ({ ...prev, [key]: v })); void saveSetting(key, v); }} />
+                          onChange={(e) => { const v = e.target.checked; setConfig(prev => ({ ...prev, [key]: v })); void saveSetting(key, v); pushCfg({ [key]: v }); }} />
                         {label}
                       </label>
                     );

@@ -950,6 +950,27 @@ export function registerIpcHandlers(
     } as unknown as OverlayMessage);
   });
 
+  // Push anchor badge config to every newly connected WS client (재연결/새로고침 시 설정 복원)
+  overlayServer.onClientConnect((send) => {
+    const s = getAllSettings();
+    send({
+      type: "anchor-badge-config",
+      theme: String(s.anchorBadgeTheme ?? "league"),
+      font: String(s.anchorBadgeFont ?? "noto"),
+      trophy: s.anchorBadgeTrophy !== false,
+      bgOpacity: Number(s.anchorBadgeBgOpacity ?? 0.82),
+      itemGap: Number(s.anchorBadgeItemGap ?? 12),
+      show: {
+        tier: s.anchorBadgeShowTier !== false,
+        class: s.anchorBadgeShowClass !== false,
+        rank: s.anchorBadgeShowRank !== false,
+        pct: s.anchorBadgeShowPct !== false,
+        score: s.anchorBadgeShowScore !== false,
+        time: s.anchorBadgeShowTime !== false,
+      },
+    } as unknown as OverlayMessage);
+  });
+
   // Push top donor current state + settings to every newly connected WS client
   overlayServer.onClientConnect((send) => {
     const top = topDonorService.getCurrentTop();
