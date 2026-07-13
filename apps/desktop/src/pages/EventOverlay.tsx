@@ -1707,7 +1707,7 @@ export function EventOverlay({ category }: { category?: OverlayCategory } = {}):
               </div>
               <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
                 <label style={{ fontSize: 10, color: "var(--text-dim)", flexShrink: 0 }}>제목 크기</label>
-                <input type="range" min={0.5} max={2} step={0.1}
+                <input type="range" min={0.5} max={4} step={0.1}
                   value={Number(config.goalBarTitleScale ?? 1)}
                   onChange={(e) => {
                     const v = Number(e.target.value);
@@ -1721,7 +1721,7 @@ export function EventOverlay({ category }: { category?: OverlayCategory } = {}):
               </div>
               <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
                 <label style={{ fontSize: 10, color: "var(--text-dim)", flexShrink: 0 }}>퍼센트 크기</label>
-                <input type="range" min={0.5} max={2} step={0.1}
+                <input type="range" min={0.5} max={4} step={0.1}
                   value={Number(config.goalBarPctScale ?? 1)}
                   onChange={(e) => {
                     const v = Number(e.target.value);
@@ -1735,7 +1735,7 @@ export function EventOverlay({ category }: { category?: OverlayCategory } = {}):
               </div>
               <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
                 <label style={{ fontSize: 10, color: "var(--text-dim)", flexShrink: 0 }}>숫자 크기</label>
-                <input type="range" min={0.5} max={2} step={0.1}
+                <input type="range" min={0.5} max={4} step={0.1}
                   value={Number(config.goalBarNumScale ?? 1)}
                   onChange={(e) => {
                     const v = Number(e.target.value);

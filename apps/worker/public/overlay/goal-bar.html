@@ -148,7 +148,7 @@ let metric = P.get('metric')||'diamonds'; // diamonds | follows | likes
 
 // 텍스트 크기 배율 — URL(?titleScale= 등) 초기 적용 + goal_set 라이브 push 양쪽에서 호출.
 // (잘못된 값/극단값 방어)
-function clampScale(v){ return Math.max(0.5, Math.min(3, parseFloat(v) || 1)); }
+function clampScale(v){ return Math.max(0.5, Math.min(4, parseFloat(v) || 1)); }
 function applyTitleScale(v){
   const s = clampScale(v);
   document.getElementById('title').style.fontSize = (22 * s) + 'px';
