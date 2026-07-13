@@ -41,7 +41,7 @@ export default {
     const BLOCKED_IPS = ["108.160.130.241", "124.51.158.9"];
 
     // 수동 차단 계정(Supabase user id) — 무단 사용. Supabase ban과 별개로 기존 access_token(만료 전)까지 즉시 거부.
-    const BLOCKED_USER_IDS = ["4fa7c1fc-0d4b-42a2-891a-093df07a8546"];
+    const BLOCKED_USER_IDS: string[] = [];
     let isBlockedUser = false;
     const _authHeader = request.headers.get("Authorization");
     if (_authHeader?.startsWith("Bearer ") && BLOCKED_USER_IDS.length > 0) {
