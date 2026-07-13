@@ -127,7 +127,7 @@ html{--tkwm:"b240993dfc"}
     /* ───────── 테마: league (팝 스타일 — 투명 배경 + 흰 글자/블루 아웃라인) ───────── */
     @font-face {
       font-family: "Cafe24Ssurround";
-      src: url("https://cdn.jsdelivr.net/gh/projectnoonnu/noonfonts_2004@1.1/Cafe24Ssurround.woff") format("woff");
+      src: url("https://cdn.jsdelivr.net/gh/projectnoonnu/noonfonts_2105_2@1.0/Cafe24Ssurround.woff") format("woff");
       font-weight: normal; font-display: swap;
     }
     #league { display: none; }
@@ -620,23 +620,26 @@ async function fetchBadge() {
     if (lr || rr) {
       if (THEME === "league") {
         // 조각 시스템 — 최하위(최대 %) 컷 = 유지컷, 나머지 = 조각컷(쉬운 % 순).
+        // league_cutoffs에는 수확기가 모은 앵커별 임의 % 행이 섞이므로(1~88 등)
+        // 그룹 캐논 퍼센타일만 사용 — 안 거르면 행 수만큼 젬이 그려짐.
         // 여기서는 base만 구성하고 조각/갭/게이지는 recomputeLive()가 선물 실시간 가산과 함께 계산.
-        let keepCut = null, pieceCuts = [];
-        if (latest.length >= 2) {
-          const rows = [...latest].sort((a,b) => b.percentile - a.percentile);
-          keepCut = Number(rows[0].cutoff_score);
-          pieceCuts = rows.slice(1).map(c => Number(c.cutoff_score));
-        }
+        const CANON_PCTS = { A: [1, 10, 20, 60], B: [1, 10, 20, 70], C: [10, 20, 80], D: [10, 20] };
+        const grp = String(leagueTier || "").charAt(0).toUpperCase();
+        const canon = CANON_PCTS[grp]
+          || (classType >= 1800 ? CANON_PCTS.A : classType >= 1100 ? CANON_PCTS.B
+            : classType >= 600 ? CANON_PCTS.C : CANON_PCTS.D);
+        const keepPct = Math.max(...canon);
+        const byPct = new Map(latest.map(c => [Number(c.percentile), Number(c.cutoff_score)]));
+        const keepCut = byPct.has(keepPct) ? byPct.get(keepPct) : null;
+        const pieceCuts = canon.filter(p => p !== keepPct).sort((a, b) => b - a)
+          .map(p => byPct.get(p)).filter(v => v != null);
         // 틱톡 공식 gap — updated_at 15분 이내 fresh면 컷 계산 대신 우선 사용
         let officialGap = null;
         if (lr?.gap_amount != null && Number(lr.gap_amount) > 0 && lr?.updated_at
             && Date.now() - new Date(lr.updated_at).getTime() < 15 * 60_000) {
-          const KEEP_PCT = { A: 60, B: 70, C: 80, D: 20 };
-          const maxPct = latest.length >= 2 ? Math.max(...latest.map(c => c.percentile))
-            : (KEEP_PCT[String(leagueTier || "").charAt(0).toUpperCase()] ?? null);
           officialGap = {
             amount: Number(lr.gap_amount),
-            label: (maxPct != null && Number(lr.gap_percentile) === maxPct) ? "유지" : "조각",
+            label: Number(lr.gap_percentile) === keepPct ? "유지" : "조각",
           };
         }
         setLeagueBase({
