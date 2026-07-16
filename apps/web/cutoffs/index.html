@@ -118,16 +118,19 @@ function fmt(score) {
   if (score >= 1000) return (score/1000).toFixed(1)+"K";
   return score.toLocaleString();
 }
-function getScore(entries, p) {
-  return entries.find(e => e.percentile === p)?.cutoff_score ?? null;
+function getEntry(entries, p) {
+  return entries.find(e => e.percentile === p) ?? null;
 }
-function scoreCell(today, st, yd, color) {
+function getScore(entries, p) {
+  return getEntry(entries, p)?.cutoff_score ?? null;
+}
+function scoreCell(today, st, yd, color, isEst) {
   if (today === null) return `<div style="color:rgba(255,255,255,0.3);font-size:13px">—</div>`;
   const stDiff = st !== null ? today - st : null;
   const ydDiff = yd !== null ? today - yd : null;
   let html = `<div style="display:flex;flex-direction:column;gap:2px">`;
   html += `<div style="display:flex;align-items:center;gap:5px">`;
-  html += `<span class="score-main" style="color:${color}">${fmt(today)}</span>`;
+  html += `<span class="score-main" style="color:${color}" ${isEst ? 'title="근접 실측점 보간 추정치"' : ''}>${isEst ? '≈' : ''}${fmt(today)}</span>`;
   if (stDiff !== null && stDiff !== 0) {
     const sc = stDiff > 0 ? "#f87171" : "#34D399";
     html += `<span class="score-diff" style="color:${sc}">${stDiff>0?"▲":"▼"}${fmt(Math.abs(stDiff))}</span>`;
@@ -171,7 +174,8 @@ function renderData(data) {
       html += `<div class="tier-row tier-data" style="grid-template-columns:${colW};border-bottom-color:var(--border)${isLast?";border-bottom:none":""};padding:12px 16px">`;
       html += `<div><span class="badge" style="background:${g.bg};border:1px solid ${g.border};color:${g.color}">${tierId}</span></div>`;
       for (const col of g.cols) {
-        html += `<div>${scoreCell(getScore(today,col.p), getScore(yesterdaySameTime,col.p), getScore(yesterday,col.p), col.c)}</div>`;
+        const tEntry = getEntry(today, col.p);
+        html += `<div>${scoreCell(tEntry?.cutoff_score ?? null, getScore(yesterdaySameTime,col.p), getScore(yesterday,col.p), col.c, !!tEntry?.estimated)}</div>`;
       }
       html += `</div>`;
     }
