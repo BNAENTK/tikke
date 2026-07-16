@@ -244,7 +244,9 @@ const _sc=parseFloat(new URLSearchParams(location.search).get('scale')||'1');if(
         const alpha = (currentStyle.bgOpacity ?? 50) / 100;
         stack.querySelectorAll('.card').forEach(c => { c.style.background = `rgba(0,0,0,${alpha})`; });
         // 진행중(interim) 카드는 진행중 강도로 실시간 반영
-        if (interimCard) interimCard.style.opacity = String((currentStyle.interimOpacity ?? 55) / 100);
+        if (interimCard) interimCard.querySelectorAll('.line').forEach(l => {
+          if (l.dataset.lang !== 'ko') l.style.opacity = String((currentStyle.interimOpacity ?? 55) / 100);
+        });
         applyAlign();
       } else if (ev.type === 'clear') {
         releaseInterim();   // 추적 리셋 (stale throttle이 카드 되살리는 것 방지)
@@ -467,9 +469,9 @@ const _sc=parseFloat(new URLSearchParams(location.search).get('scale')||'1');if(
         interimCard = document.createElement('div');
         interimCard.className = 'card';
         // voxo식: 진행 중(interim)은 흐리게, 확정(final 승격) 시 선명해짐. 빠른 transition으로 sharpen.
-        // 진행중 강도는 설정(interimOpacity %)으로 조절.
+        // 흐림은 번역 줄에만 적용(buildLine) — 한국어 원어 줄은 항상 불투명.
         interimCard.style.transition = 'opacity .22s ease';
-        interimCard.style.opacity = String((currentStyle.interimOpacity ?? 55) / 100);
+        interimCard.style.opacity = '1';
         stack.appendChild(interimCard);
         while (stack.children.length > MAX_CARDS) removeCard(stack.firstChild);
       }
@@ -479,9 +481,12 @@ const _sc=parseFloat(new URLSearchParams(location.search).get('scale')||'1');if(
       const buildLine = (lang, content, placeholder) => {
         const sz = s.fontSizes?.[lang] ?? 24;
         const color = s.colors?.[lang] ?? '#fff';
+        // 원어(ko)는 항상 불투명, 번역 줄만 진행중(interim) 흐림 적용
+        const op = lang === 'ko' ? 1 : (placeholder ? 0.5 : (s.interimOpacity ?? 55) / 100);
         const el = document.createElement('div');
         el.className = 'line';
-        el.style.cssText = `font-size:${sz}px;color:${color};text-align:${ta};opacity:${placeholder ? 0.5 : 1}`;
+        el.dataset.lang = lang;
+        el.style.cssText = `font-size:${sz}px;color:${color};text-align:${ta};opacity:${op}`;
         el.innerHTML = `<span style="font-size:0.65em;opacity:0.7;margin-right:4px">${FLAGS[lang] || ''}</span>${content}`;
         interimCard.appendChild(el);
       };
