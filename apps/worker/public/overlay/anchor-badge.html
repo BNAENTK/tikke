@@ -298,7 +298,7 @@ function renderLeague(data) {
 
   const tierEl = document.getElementById("lg-tier-row");
   const gems = pieces.map((got, i) => hexSvg(got ? 32 : 28, !got, LG_PAL, i === popIdx)).join("");
-  // TTLS 현재 위치("현재: 상위 37%")와 동일 — 공식 current_percentile fresh일 때만
+  // 틱톡 리그 패널 핀("상위 35%")과 동일 — 컷 보간 계산값 우선, 폴백 = 공식 IndexDescription
   const curChip = data.curPct != null ? `<span class="lg-cur">상위 ${data.curPct}%</span>` : "";
   tierEl.innerHTML = (SHOW.tier && tier)
     ? `<span>${tier}</span><span class="lg-gems">${gems}</span><span>리그</span>${curChip}` : "";
@@ -345,6 +345,37 @@ function onGiftDiamonds(d) {
   _giftLog.push({ ts: Date.now(), d });
   recomputeLive();
 }
+// 정밀 상위 % — 틱톡 리그 상세 패널의 핀과 동일: 인접 구간 컷 사이 점수 선형 보간.
+// IndexDescription("Top N%")은 확보 구간 라벨(유지=70% 등)이라 실제 위치와 다름 — 계산값 우선.
+// 검증: score 17235, cut70=40, cut20=17235+7548 → 20+7548/24743×50=35.25 → 35% (틱톡 패널 일치)
+function pinPercent(score, b) {
+  let brackets = [];
+  if (b.keepCut != null && b.keepPct != null) brackets.push({ pct: b.keepPct, cut: b.keepCut });
+  for (const c of b.pieceCuts || []) if (c.cut != null && c.pct != null) brackets.push({ pct: c.pct, cut: c.cut });
+  // 공식 gap이 있으면 그 목표 컷은 정확값(base 점수 + gap)으로 교체 — DB 컷보다 정밀
+  if (b.officialGap && b.officialGap.pct != null && b.score != null) {
+    const exact = b.score + b.officialGap.amount;
+    const i = brackets.findIndex(x => x.pct === b.officialGap.pct);
+    if (i >= 0) brackets[i] = { pct: b.officialGap.pct, cut: exact };
+    else brackets.push({ pct: b.officialGap.pct, cut: exact });
+  }
+  if (!brackets.length) return null;
+  // 컷 오름차순 정렬 후 단조성 위반 행(스테일 컷) 제거 — 낮은 컷일수록 큰 %여야 함
+  brackets.sort((x, y) => x.cut - y.cut);
+  brackets = brackets.filter((x, i, arr) => i === 0 || x.pct < arr[i - 1].pct);
+  const lo0 = brackets[0], hiN = brackets[brackets.length - 1];
+  if (score >= hiN.cut) return hiN.pct;                 // 최상 구간 돌파 — 그 구간 %로 클램프
+  if (score < lo0.cut) {                                 // 유지컷 미달 — 99%(강등선)까지 근사
+    if (lo0.cut <= 0) return 99;
+    return Math.min(99, Math.floor(lo0.pct + (lo0.cut - score) / lo0.cut * (99 - lo0.pct)));
+  }
+  for (let i = brackets.length - 1; i > 0; i--) {
+    const hi = brackets[i], lo = brackets[i - 1];
+    if (score >= lo.cut && score < hi.cut)
+      return Math.floor(hi.pct + (hi.cut - score) / (hi.cut - lo.cut) * (lo.pct - hi.pct));
+  }
+  return null;
+}
 function recomputeLive() {
   const b = _lgBase;
   if (!b) return;
@@ -373,7 +404,9 @@ function recomputeLive() {
     }
   }
   const progress = (target != null && score != null && target > 0) ? Math.max(0, Math.min(1, score / target)) : null;
-  renderLeague({ leagueTier: b.tier, roundEndAt: b.roundEndAt, pieces, gapInfo, progress, curPct: b.curPct ?? null });
+  // 상위 % — 보간 계산값(패널 핀과 동일) 우선, 컷 데이터 없으면 공식 IndexDescription 폴백
+  const pin = score != null ? pinPercent(score, b) : null;
+  renderLeague({ leagueTier: b.tier, roundEndAt: b.roundEndAt, pieces, gapInfo, progress, curPct: pin ?? b.curPct ?? null });
 }
 
 // WS 구독 — 로컬 앱(ws:18182) 또는 클라우드 room WS.

@@ -208,6 +208,27 @@ async function upsertAnchorState(displayId: string, state: AnchorState): Promise
   });
 }
 
+// 정밀 상위 % — 틱톡 리그 상세 패널의 핀과 동일: 인접 구간 컷 사이 점수 선형 보간.
+// IndexDescription("Top N%")은 확보 구간 라벨(유지=70% 등)이라 실제 위치와 다름.
+// anchor-badge.html pinPercent와 동일 로직 — 수정 시 양쪽 함께.
+function computePinPercent(score: number, input: Array<{ pct: number; cut: number }>): number | null {
+  if (!input.length) return null;
+  let brackets = [...input].sort((x, y) => x.cut - y.cut);
+  brackets = brackets.filter((x, i, arr) => i === 0 || x.pct < arr[i - 1].pct);
+  const lo0 = brackets[0], hiN = brackets[brackets.length - 1];
+  if (score >= hiN.cut) return hiN.pct;
+  if (score < lo0.cut) {
+    if (lo0.cut <= 0) return 99;
+    return Math.min(99, Math.floor(lo0.pct + (lo0.cut - score) / lo0.cut * (99 - lo0.pct)));
+  }
+  for (let i = brackets.length - 1; i > 0; i--) {
+    const hi = brackets[i], lo = brackets[i - 1];
+    if (score >= lo.cut && score < hi.cut)
+      return Math.floor(hi.pct + (hi.cut - score) / (hi.cut - lo.cut) * (lo.pct - hi.pct));
+  }
+  return null;
+}
+
 // !리그 채팅 명령용 — 앵커 현재 리그 상태를 한국어 한 문장으로. 데이터 없으면 null.
 export async function getAnchorLeagueSummary(displayId: string): Promise<string | null> {
   try {
@@ -224,8 +245,42 @@ export async function getAnchorLeagueSummary(displayId: string): Promise<string 
     const updatedAt = lr.updated_at ? new Date(String(lr.updated_at)).getTime() : 0;
     const isFresh = Date.now() - updatedAt < 15 * 60_000;
     const curPct = lr.current_percentile != null ? Number(lr.current_percentile) : null;
-    let text = (isFresh && curPct != null)
-      ? `현재 ${tier} 리그 상위 ${curPct}%입니다.`
+    // 정밀 상위 % — 컷 보간(배지 pinPercent와 동일). 실패 시 공식 IndexDescription 폴백.
+    let pin: number | null = null;
+    const classType = lr.class_type != null ? Number(lr.class_type) : null;
+    const score = lr.score != null ? Number(lr.score) : null;
+    if (isFresh && classType != null && score != null) {
+      try {
+        const CANON: Record<string, number[]> = { A: [1, 10, 20, 60], B: [1, 10, 20, 70], C: [10, 20, 80], D: [10, 20] };
+        const canon = CANON[tier.charAt(0).toUpperCase()] ?? [];
+        const cRes = await net.fetch(
+          `${TIKKE_SB_URL}/rest/v1/league_cutoffs?class_type=eq.${classType}&league_date=eq.${leagueDateKST()}&order=created_at.desc&limit=200`,
+          { headers: { apikey: TIKKE_SB_KEY, Authorization: `Bearer ${TIKKE_SB_KEY}` } },
+        );
+        if (cRes.ok) {
+          const rows = await cRes.json() as Array<{ percentile: number; cutoff_score: number }>;
+          const byPct = new Map<number, number>();
+          for (const r of rows) {
+            const p = Number(r.percentile), c = Number(r.cutoff_score);
+            if (!canon.includes(p) || !Number.isFinite(c)) continue;
+            if (!byPct.has(p) || c > (byPct.get(p) ?? 0)) byPct.set(p, c); // MAX 채택 (serve와 동일)
+          }
+          const brackets = [...byPct].map(([pct, cut]) => ({ pct, cut }));
+          const gp = lr.gap_percentile != null ? Number(lr.gap_percentile) : null;
+          const ga = lr.gap_amount != null ? Number(lr.gap_amount) : null;
+          if (gp != null && ga != null && ga > 0) {
+            // 공식 gap이 있으면 그 목표 컷은 정확값(점수 + gap)으로 교체
+            const i = brackets.findIndex((b) => b.pct === gp);
+            if (i >= 0) brackets[i] = { pct: gp, cut: score + ga };
+            else brackets.push({ pct: gp, cut: score + ga });
+          }
+          pin = computePinPercent(score, brackets);
+        }
+      } catch { /* 폴백 */ }
+    }
+    const shownPct = pin ?? curPct;
+    let text = (isFresh && shownPct != null)
+      ? `현재 ${tier} 리그 상위 ${shownPct}%입니다.`
       : `현재 ${tier} 리그입니다.`;
     // 누적 보유 조각 (틱톡 젬과 동일)
     const owned = lr.owned_fragments != null ? Number(lr.owned_fragments) : null;
