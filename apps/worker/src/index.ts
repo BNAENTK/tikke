@@ -126,7 +126,11 @@ export default {
     }
 
     // 요청 로그 R2 저장 (비동기, 응답 지연 없음)
-    if (env.TIKKE_LOGS) {
+    // 오버레이 broadcast/ws는 제외 — 앱 자체 고빈도 트래픽(월 수백만 건)이라 R2 Class A 과금 주범.
+    // 같은 IP가 같은 URL로 반복될 뿐이라 의심 접속 추적 가치도 없음 (2026-07 청구 $9 원인).
+    const reqPath = new URL(request.url).pathname.replace(/\/+/g, "/");
+    const skipLog = /^\/overlay\/rooms\/[^/]+\/(broadcast|ws)$/.test(reqPath);
+    if (env.TIKKE_LOGS && !skipLog) {
       const cf = request.cf as Record<string, unknown> | undefined;
       const logEntry = {
         ts: new Date().toISOString(),
