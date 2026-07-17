@@ -408,37 +408,47 @@ html{--tkwm:"86f954174c"}
       accentColor:    CONFIG.accentColor,
     };
 
-    // ── 모션 재시작 (scale·fit·종류·속도 변화 시 WAAPI 키프레임 재구성) ────────
-    // baseScale = 사용자 scale × fit(소스 맞춤). 둘 중 하나라도 바뀌면 재구성.
+    // ── 모션 재시작 (종류·속도 변화 시 WAAPI 재구성) ──────────────────────────
+    // 텍스트 요소(왕관/타이틀/닉네임/코인)와 선물 이미지에 각각 개별 적용.
+    // inner에는 더 이상 WAAPI를 걸지 않음 — scale·fit은 CSS transform이 유지.
+    const MOTION_KFS = {
+      bounce: [{transform:'translateY(0) scale(1)'},{transform:'translateY(-12px) scale(1.1)',offset:0.3},{transform:'translateY(4px) scale(0.95)',offset:0.6},{transform:'translateY(0) scale(1)'}],
+      spin:   [{transform:'rotate(0)'},{transform:'rotate(360deg)'}],
+      pulse:  [{transform:'scale(1)'},{transform:'scale(1.12)',offset:0.5},{transform:'scale(1)'}],
+      shake:  [{transform:'translateX(0)'},{transform:'translateX(-8px)',offset:0.25},{transform:'translateX(8px)',offset:0.75},{transform:'translateX(0)'}],
+      zoom:   [{transform:'scale(1)'},{transform:'scale(1.14)',offset:0.5},{transform:'scale(1)'}],
+      flip3d: [{transform:'rotateY(0)'},{transform:'rotateY(360deg)'}],
+      glitch: [{transform:'translate(0,0)'},{transform:'translate(-3px,2px)',offset:0.2},{transform:'translate(3px,-2px)',offset:0.4},{transform:'translate(-2px,-3px)',offset:0.6},{transform:'translate(2px,3px)',offset:0.8},{transform:'translate(0,0)'}],
+    };
+    const MOTION_DUR = { bounce:600, spin:700, pulse:600, shake:500, zoom:1200, flip3d:700, glitch:500 };
+    function applyMotion(targets, kind, speed) {
+      targets.forEach((el) => el.getAnimations().forEach((a) => a.cancel()));
+      if (kind && kind !== 'none' && MOTION_KFS[kind]) {
+        targets.forEach((el) => el.animate(MOTION_KFS[kind], { duration: Math.round(MOTION_DUR[kind] / speed), iterations: Infinity, easing: 'ease-in-out' }));
+      }
+    }
     function restartMotion(force) {
       const s = _donorSettings || {};
-      const speed = (typeof s.motionSpeed === 'number' && s.motionSpeed > 0) ? s.motionSpeed : 1;
-      const kind = s.motionAnimation;
-      const cs = getComputedStyle(inner);
-      const scaleV = parseFloat(cs.getPropertyValue('--topgift-scale')) || 1;
-      const fitV   = parseFloat(cs.getPropertyValue('--topgift-fit'))   || 1;
-      const baseScale = scaleV * fitV;
-      if (!force && kind === _prevMotion && speed === _prevMotionSpeed && baseScale === _prevEffScale) return;
-      _prevMotion = kind; _prevMotionSpeed = speed; _prevEffScale = baseScale;
-      const SC = (m) => (baseScale * m).toFixed(4);
-      const ANIM_KFS = {
-        bounce: [{transform:`scale(${SC(1)}) translateY(0)`},{transform:`scale(${SC(1.1)}) translateY(-12px)`,offset:0.3},{transform:`scale(${SC(0.95)}) translateY(4px)`,offset:0.6},{transform:`scale(${SC(1)}) translateY(0)`}],
-        spin:   [{transform:`scale(${SC(1)}) rotate(0)`},{transform:`scale(${SC(1)}) rotate(360deg)`}],
-        pulse:  [{transform:`scale(${SC(1)})`},{transform:`scale(${SC(1.12)})`,offset:0.5},{transform:`scale(${SC(1)})`}],
-        shake:  [{transform:`scale(${SC(1)}) translateX(0)`},{transform:`scale(${SC(1)}) translateX(-8px)`,offset:0.25},{transform:`scale(${SC(1)}) translateX(8px)`,offset:0.75},{transform:`scale(${SC(1)}) translateX(0)`}],
-        zoom:   [{transform:`scale(${SC(1)})`},{transform:`scale(${SC(1.14)})`,offset:0.5},{transform:`scale(${SC(1)})`}],
-        flip3d: [{transform:`scale(${SC(1)}) rotateY(0)`},{transform:`scale(${SC(1)}) rotateY(360deg)`}],
-        glitch: [{transform:`scale(${SC(1)}) translate(0,0)`},{transform:`scale(${SC(1)}) translate(-3px,2px)`,offset:0.2},{transform:`scale(${SC(1)}) translate(3px,-2px)`,offset:0.4},{transform:`scale(${SC(1)}) translate(-2px,-3px)`,offset:0.6},{transform:`scale(${SC(1)}) translate(2px,3px)`,offset:0.8},{transform:`scale(${SC(1)}) translate(0,0)`}],
-      };
-      const DUR = { bounce:600, spin:700, pulse:600, shake:500, zoom:1200, flip3d:700, glitch:500 };
+      const speed  = (typeof s.motionSpeed === 'number' && s.motionSpeed > 0) ? s.motionSpeed : 1;
+      const kind   = s.motionAnimation;
+      const gSpeed = (typeof s.giftMotionSpeed === 'number' && s.giftMotionSpeed > 0) ? s.giftMotionSpeed : 1;
+      const gKind  = s.giftMotionAnimation;
+      if (!force && kind === _prevMotion && speed === _prevMotionSpeed && gKind === _prevGiftMotion && gSpeed === _prevGiftMotionSpeed) return;
+      _prevMotion = kind; _prevMotionSpeed = speed; _prevGiftMotion = gKind; _prevGiftMotionSpeed = gSpeed;
+      // 혹시 남아있을 구버전 inner 애니메이션 정리 (scale은 CSS가 담당)
       inner.getAnimations().forEach(a => a.cancel());
-      if (kind && kind !== 'none' && ANIM_KFS[kind]) {
-        inner.animate(ANIM_KFS[kind], { duration: Math.round(DUR[kind] / speed), iterations: Infinity, easing: 'ease-in-out' });
-        _motionActive = true;
-      } else {
-        inner.style.transform = '';
-        _motionActive = false;
-      }
+      // 텍스트·왕관 요소 — 선물 이미지 제외
+      const textTargets = [
+        document.getElementById('crownWrapper'),
+        document.querySelector('.top-gift-title'),
+        document.querySelector('.top-gift-name'),
+        document.querySelector('.top-gift-coin-row'),
+      ].filter(Boolean);
+      applyMotion(textTargets, kind, speed);
+      // 선물 이미지 — 별도 모션
+      const imgEl = document.getElementById('topGiftImage');
+      if (imgEl) applyMotion([imgEl], gKind, gSpeed);
+      _motionActive = false; // 키프레임이 scale 독립적이라 fit 변경 시 재구성 불필요
     }
 
     // ── 소스(캔버스) 자동 맞춤 ────────────────────────────────────────────────
@@ -610,6 +620,7 @@ html{--tkwm:"86f954174c"}
     let pingTimer;
 
     let _prevMotion = null, _prevMotionSpeed = null, _prevFont = null, _prevEffScale = null;
+    let _prevGiftMotion = null, _prevGiftMotionSpeed = null;
     let _prevCrown = 'crystal';
 
     // ── 왕관 장식 디자인 (crownStyle 설정으로 교체) ──────────────────────────

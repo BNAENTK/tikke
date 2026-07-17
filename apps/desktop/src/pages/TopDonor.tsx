@@ -69,6 +69,9 @@ interface DonorSettings {
   // 왕관 장식 (anim 탭 전용 — top-gift-ani 오버레이)
   crownEnabled?: boolean;
   crownStyle?: CrownStyle;
+  // 선물 이미지 전용 모션 (anim 탭 전용 — 텍스트 모션과 분리)
+  giftMotionAnimation?: AnimationKind;
+  giftMotionSpeed?: number;
   // Text Effects (optional — a/b/anim 변형에서 사용)
   titleEffect?: TextEffect;
   titleGrad2?: string;
@@ -337,6 +340,8 @@ function defaultsAnim(): DonorSettings {
     motionSpeed: 1,
     crownEnabled: true,
     crownStyle: "crystal",
+    giftMotionAnimation: "none",
+    giftMotionSpeed: 1,
   };
 }
 
@@ -619,7 +624,7 @@ function SettingsPanel({ settings, update, type, tabKind, gifts, previewGiftId, 
           </Row>
         </Section>
 
-        <Section title="✨ 모션 효과">
+        <Section title={tabKind === "anim" ? "✨ 모션 효과 (타이틀·닉네임·왕관)" : "✨ 모션 효과"}>
           <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 6 }}>
             {ANIMATIONS.map((a) => {
               const active = settings.motionAnimation === a.value;
@@ -720,6 +725,43 @@ function SettingsPanel({ settings, update, type, tabKind, gifts, previewGiftId, 
               </>
             )}
             <Row label="크기"><NumInput value={settings.giftSize ?? 100} onChange={(v) => update({ giftSize: v })} min={20} max={300} suffix="%" /></Row>
+            {tabKind === "anim" && (
+              <>
+                <div style={{ fontSize: 11, fontWeight: 700, color: "var(--text-muted)", marginTop: 6 }}>선물 모션 효과 (선물 이미지만)</div>
+                <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 6 }}>
+                  {ANIMATIONS.map((a) => {
+                    const active = (settings.giftMotionAnimation ?? "none") === a.value;
+                    return (
+                      <button
+                        key={a.value}
+                        onClick={() => update({ giftMotionAnimation: a.value })}
+                        title={a.label}
+                        style={{
+                          padding: "8px 4px",
+                          borderRadius: 6,
+                          border: `1px solid ${active ? "var(--primary)" : "var(--border)"}`,
+                          background: active ? "rgba(0,229,255,0.12)" : "var(--surface-2)",
+                          color: active ? "var(--primary)" : "var(--text-muted)",
+                          cursor: "pointer",
+                          fontSize: 11,
+                          fontWeight: 600,
+                          display: "flex",
+                          flexDirection: "column",
+                          alignItems: "center",
+                          gap: 2,
+                        }}
+                      >
+                        <span style={{ fontSize: 16 }}>{a.emoji}</span>
+                        <span>{a.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+                <Row label={`속도 ${(settings.giftMotionSpeed ?? 1).toFixed(2)}x`}>
+                  <NumInput value={settings.giftMotionSpeed ?? 1} onChange={(v) => update({ giftMotionSpeed: v })} min={0.25} max={3} step={0.05} suffix="x" />
+                </Row>
+              </>
+            )}
             <Row label="미리보기 선물">
               <GiftPreviewPicker gifts={gifts} value={previewGiftId} onChange={setPreviewGiftId} />
             </Row>
