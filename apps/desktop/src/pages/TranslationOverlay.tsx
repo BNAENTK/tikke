@@ -4,6 +4,7 @@ import { FontSelect } from "../components/FontSelect";
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 import { useTranslationStore } from "../stores/translationStore";
 import { useTranslationEngine } from "../hooks/useTranslationEngine";
+import { useLiveStore } from "../stores/liveStore";
 import type { TranslationProviderName } from "../providers";
 
 type TikkeWindow = {
@@ -522,6 +523,7 @@ function TranslationFontPicker({ saveSetting }: { saveSetting: (k:string,v:unkno
 function TranslationStartButton({ cloudUrl, chromeOpened }: { cloudUrl: string; chromeOpened: boolean }): React.ReactElement {
   const [running, setRunning] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const liveConnected = useLiveStore((s) => s.status === "connected");
 
   useEffect(() => {
     const tikke = (window as unknown as { tikke?: { translationChrome?: { isRunning: () => Promise<boolean> } } }).tikke;
@@ -543,20 +545,24 @@ function TranslationStartButton({ cloudUrl, chromeOpened }: { cloudUrl: string; 
   }
 
   const active = running || chromeOpened;
+  // 라이브 미연결 시 시작 잠금 (정지는 항상 허용)
+  const locked = !active && !liveConnected;
   return (
     <>
       <button
-        onClick={() => void toggle()}
+        onClick={() => { if (locked) return; void toggle(); }}
+        disabled={locked}
+        title={locked ? "틱톡 라이브에 연결되어야 시작할 수 있습니다" : undefined}
         style={{
           width: "100%", padding: "10px 0",
-          background: active ? "rgba(52,211,153,0.12)" : "rgba(251,146,60,0.12)",
-          border: active ? "1px solid rgba(52,211,153,0.4)" : "1px solid rgba(251,146,60,0.5)",
+          background: locked ? "rgba(255,255,255,0.04)" : active ? "rgba(52,211,153,0.12)" : "rgba(251,146,60,0.12)",
+          border: locked ? "1px solid var(--border)" : active ? "1px solid rgba(52,211,153,0.4)" : "1px solid rgba(251,146,60,0.5)",
           borderRadius: 7,
-          color: active ? "#34D399" : "#FB923C",
-          fontWeight: 700, fontSize: 13, cursor: "pointer",
+          color: locked ? "var(--text-dim)" : active ? "#34D399" : "#FB923C",
+          fontWeight: 700, fontSize: 13, cursor: locked ? "default" : "pointer",
         }}
       >
-        {active ? "■ 자막 정지" : "🎙️ 자막 시작"}
+        {locked ? "🔒 자막 시작 — 틱톡 라이브 연결 필요" : active ? "■ 자막 정지" : "🎙️ 자막 시작"}
       </button>
       {error && (
         <p style={{ fontSize: 11, color: "#FB923C", marginTop: 4 }}>⚠ {error}</p>

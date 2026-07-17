@@ -1,5 +1,6 @@
 // 초성퀴즈 라이브 게임 호스트 패널 — 카테고리 선택/시작/스킵/힌트, 호스트 정답 입력, 실시간 문제·리더보드, 오버레이 URL
 import React, { useState, useEffect, useCallback, useRef } from "react";
+import { useLiveStore } from "../stores/liveStore";
 
 interface ScoreEntry { nickname: string; count: number }
 interface ChoseongState {
@@ -93,6 +94,7 @@ export function ChoseongQuiz(): React.ReactElement {
     void tikke?.clipboard?.write(overlayUrl).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); });
   }, [overlayUrl]);
 
+  const liveConnected = useLiveStore((s) => s.status === "connected");
   const running = state?.running ?? false;
   const solved = state?.solved ?? false;
 
@@ -114,9 +116,10 @@ export function ChoseongQuiz(): React.ReactElement {
             {MIN_ROLE_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
           </select>
           {!running
-            ? <button onClick={() => void ipc?.start()}
-                style={{ padding: "5px 14px", fontSize: 12, fontWeight: 800, borderRadius: 6, cursor: "pointer", background: "var(--primary)", border: "none", color: "#000" }}>
-                ▶ 시작
+            ? <button onClick={() => { if (liveConnected) void ipc?.start(); }} disabled={!liveConnected}
+                title={liveConnected ? undefined : "틱톡 라이브에 연결되어야 시작할 수 있습니다"}
+                style={{ padding: "5px 14px", fontSize: 12, fontWeight: 800, borderRadius: 6, cursor: liveConnected ? "pointer" : "default", background: liveConnected ? "var(--primary)" : "var(--surface-2)", border: liveConnected ? "none" : "1px solid var(--border)", color: liveConnected ? "#000" : "var(--text-dim)" }}>
+                {liveConnected ? "▶ 시작" : "🔒 시작"}
               </button>
             : <button onClick={() => void ipc?.stop()}
                 style={{ padding: "5px 14px", fontSize: 12, fontWeight: 800, borderRadius: 6, cursor: "pointer", background: "rgba(255,0,80,0.12)", border: "1px solid rgba(255,0,80,0.3)", color: "#FF0050" }}>

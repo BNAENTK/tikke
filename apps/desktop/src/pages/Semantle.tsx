@@ -1,5 +1,6 @@
 // 시맨틀 라이브 게임 호스트 패널 — 게임 선택/시작/리셋, 호스트 직접 추측, 실시간 리더보드, 오버레이 URL
 import React, { useState, useEffect, useCallback, useRef } from "react";
+import { useLiveStore } from "../stores/liveStore";
 
 interface LeaderEntry {
   word: string; simPct: number; rank: number | null; by: string; isAnswer: boolean; ts: number;
@@ -92,6 +93,8 @@ export function Semantle(): React.ReactElement {
     return () => clearInterval(h);
   }, [ipc]);
 
+  const liveConnected = useLiveStore((s) => s.status === "connected");
+
   const handleStart = useCallback(async () => {
     if (!ipc) return;
     setBusy(true); setError(null);
@@ -150,9 +153,10 @@ export function Semantle(): React.ReactElement {
             {MIN_ROLE_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
           </select>
           {!running
-            ? <button onClick={() => void handleStart()} disabled={busy}
-                style={{ padding: "5px 14px", fontSize: 12, fontWeight: 800, borderRadius: 6, cursor: "pointer", background: "var(--primary)", border: "none", color: "#000" }}>
-                {busy ? "..." : "▶ 시작"}
+            ? <button onClick={() => void handleStart()} disabled={busy || !liveConnected}
+                title={liveConnected ? undefined : "틱톡 라이브에 연결되어야 시작할 수 있습니다"}
+                style={{ padding: "5px 14px", fontSize: 12, fontWeight: 800, borderRadius: 6, cursor: liveConnected ? "pointer" : "default", background: liveConnected ? "var(--primary)" : "var(--surface-2)", border: liveConnected ? "none" : "1px solid var(--border)", color: liveConnected ? "#000" : "var(--text-dim)" }}>
+                {busy ? "..." : liveConnected ? "▶ 시작" : "🔒 시작"}
               </button>
             : <button onClick={() => void handleStop()}
                 style={{ padding: "5px 14px", fontSize: 12, fontWeight: 800, borderRadius: 6, cursor: "pointer", background: "rgba(255,0,80,0.12)", border: "1px solid rgba(255,0,80,0.3)", color: "#FF0050" }}>

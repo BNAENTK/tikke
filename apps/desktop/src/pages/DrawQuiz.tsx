@@ -1,5 +1,6 @@
 // 그림 퀴즈(캐치마인드) 호스트 패널 — 캔버스 실시간 드로잉+전송, 랜덤 제시어(호스트만), 시작/스킵/힌트, 리더보드, 오버레이 URL
 import React, { useState, useEffect, useCallback, useRef } from "react";
+import { useLiveStore } from "../stores/liveStore";
 
 interface ScoreEntry { nickname: string; count: number }
 interface DrawState {
@@ -227,6 +228,7 @@ export function DrawQuiz(): React.ReactElement {
     void (window as unknown as Win).tikke?.clipboard?.write(overlayUrl).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); });
   }, [overlayUrl]);
 
+  const liveConnected = useLiveStore((s) => s.status === "connected");
   const running = state?.running ?? false;
   const solved = state?.solved ?? false;
 
@@ -246,7 +248,11 @@ export function DrawQuiz(): React.ReactElement {
             {MIN_ROLE_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
           </select>
           {!running
-            ? <button onClick={() => void ipc?.start()} style={{ padding: "5px 14px", fontSize: 12, fontWeight: 800, borderRadius: 6, cursor: "pointer", background: "var(--primary)", border: "none", color: "#000" }}>▶ 시작</button>
+            ? <button onClick={() => { if (liveConnected) void ipc?.start(); }} disabled={!liveConnected}
+                title={liveConnected ? undefined : "틱톡 라이브에 연결되어야 시작할 수 있습니다"}
+                style={{ padding: "5px 14px", fontSize: 12, fontWeight: 800, borderRadius: 6, cursor: liveConnected ? "pointer" : "default", background: liveConnected ? "var(--primary)" : "var(--surface-2)", border: liveConnected ? "none" : "1px solid var(--border)", color: liveConnected ? "#000" : "var(--text-dim)" }}>
+                {liveConnected ? "▶ 시작" : "🔒 시작"}
+              </button>
             : <button onClick={() => void ipc?.stop()} style={{ padding: "5px 14px", fontSize: 12, fontWeight: 800, borderRadius: 6, cursor: "pointer", background: "rgba(255,0,80,0.12)", border: "1px solid rgba(255,0,80,0.3)", color: "#FF0050" }}>■ 중지</button>}
           <button onClick={() => void ipc?.skip()} disabled={!running || solved}
             style={{ padding: "5px 12px", fontSize: 12, fontWeight: 700, borderRadius: 6, cursor: running && !solved ? "pointer" : "default", background: "var(--surface-2)", border: "1px solid var(--border)", color: "var(--text-muted)", opacity: running && !solved ? 1 : 0.5 }}>⏭ 스킵</button>
