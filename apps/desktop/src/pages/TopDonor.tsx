@@ -1223,9 +1223,6 @@ export function TopDonor(): React.ReactElement {
     if (t === "j") return "top-donor-j";
     return "top-gift-ani"; // anim/card
   }
-  function obsUrl(t: TabKind): string {
-    return `${LOCAL_BASE}/overlay/${overlaySlug(t)}.html`;
-  }
   function cloudUrl(t: TabKind): string {
     return roomKey ? `${WORKER_BASE}/overlay/${overlaySlug(t)}?room=${roomKey}` : "(룸 키 미설정)";
   }
@@ -1410,13 +1407,6 @@ export function TopDonor(): React.ReactElement {
 
       {/* URL 영역 */}
       <div style={{ padding: "10px 16px", display: "flex", flexDirection: "column", gap: 6, borderBottom: "1px solid var(--border)" }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-          <span style={{ fontSize: 11, color: "var(--text-muted)", width: 60 }}>로컬</span>
-          <code style={{ flex: 1, padding: "5px 10px", background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: 5, fontSize: 11, color: "var(--text)", fontFamily: "monospace" }}>
-            {obsUrl(tab)}
-          </code>
-          <button onClick={() => void copyUrl(obsUrl(tab))} style={{ padding: "5px 10px", fontSize: 11, fontWeight: 600, borderRadius: 5, cursor: "pointer", background: "rgba(0,229,255,0.1)", border: "1px solid rgba(0,229,255,0.3)", color: "var(--primary)" }}>복사</button>
-        </div>
         <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
           <span style={{ fontSize: 11, color: "var(--text-muted)", width: 60 }}>클라우드</span>
           <code style={{ flex: 1, padding: "5px 10px", background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: 5, fontSize: 11, color: "var(--text)", fontFamily: "monospace" }}>

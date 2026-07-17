@@ -54,15 +54,12 @@ export function ChatViewer(): React.ReactElement {
   const [translations, setTranslations] = useState<Record<string, string>>({});
   const bottomRef = useRef<HTMLDivElement>(null);
   const [cloudUrl, setCloudUrl] = useState("");
-  const [localUrl, setLocalUrl] = useState("");
   const [copiedCloud, setCopiedCloud] = useState(false);
-  const [copiedLocal, setCopiedLocal] = useState(false);
 
   // 설정 로드/저장
   useEffect(() => {
     const tikke = (window as unknown as TikkeWindow).tikke;
     tikke?.cloudOverlay?.getUrls().then((u) => setCloudUrl(u["채팅"] ?? "")).catch(() => {});
-    tikke?.overlay?.getUrls().then((u) => setLocalUrl(u["chat"] ?? "")).catch(() => {});
     void tikke?.settings?.get("chatAutoTranslate").then((v) => { if (v === true) setAutoTranslate(true); });
     void tikke?.settings?.get("chatPipOpacity").then((v) => { if (typeof v === "number") setPipOpacity(v); });
     void tikke?.chatPip?.isOpen().then(setPipOpen);
@@ -293,26 +290,15 @@ export function ChatViewer(): React.ReactElement {
       )}
 
       {/* 오버레이 URL */}
-      {!isPipMode && (cloudUrl || localUrl) && (
+      {!isPipMode && cloudUrl && (
         <div style={{ padding: "8px 16px", borderBottom: "1px solid var(--border)", flexShrink: 0, display: "flex", flexDirection: "column", gap: 5 }}>
-          {cloudUrl && (
-            <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-              <span style={{ fontSize: 10, fontWeight: 700, color: "var(--primary)", minWidth: 42, flexShrink: 0 }}>☁ HTTPS</span>
-              <code style={{ flex: 1, fontSize: 10, color: "var(--text-muted)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontFamily: "monospace" }}>{cloudUrl}</code>
-              <button onClick={() => copyUrl(cloudUrl, setCopiedCloud)} style={{ padding: "2px 9px", fontSize: 10, fontWeight: 700, borderRadius: 4, cursor: "pointer", background: copiedCloud ? "rgba(52,211,153,0.12)" : "rgba(0,242,234,0.1)", border: `1px solid ${copiedCloud ? "rgba(52,211,153,0.4)" : "rgba(0,242,234,0.3)"}`, color: copiedCloud ? "#34D399" : "var(--primary)", flexShrink: 0 }}>
-                {copiedCloud ? "✓" : "복사"}
-              </button>
-            </div>
-          )}
-          {localUrl && (
-            <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-              <span style={{ fontSize: 10, fontWeight: 700, color: "var(--text-muted)", minWidth: 42, flexShrink: 0 }}>로컬</span>
-              <code style={{ flex: 1, fontSize: 10, color: "var(--text-muted)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontFamily: "monospace" }}>{localUrl}</code>
-              <button onClick={() => copyUrl(localUrl, setCopiedLocal)} style={{ padding: "2px 9px", fontSize: 10, fontWeight: 700, borderRadius: 4, cursor: "pointer", background: copiedLocal ? "rgba(52,211,153,0.12)" : "rgba(167,139,250,0.1)", border: `1px solid ${copiedLocal ? "rgba(52,211,153,0.4)" : "rgba(167,139,250,0.3)"}`, color: copiedLocal ? "#34D399" : "#A78BFA", flexShrink: 0 }}>
-                {copiedLocal ? "✓" : "복사"}
-              </button>
-            </div>
-          )}
+          <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+            <span style={{ fontSize: 10, fontWeight: 700, color: "var(--primary)", minWidth: 42, flexShrink: 0 }}>☁ HTTPS</span>
+            <code style={{ flex: 1, fontSize: 10, color: "var(--text-muted)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontFamily: "monospace" }}>{cloudUrl}</code>
+            <button onClick={() => copyUrl(cloudUrl, setCopiedCloud)} style={{ padding: "2px 9px", fontSize: 10, fontWeight: 700, borderRadius: 4, cursor: "pointer", background: copiedCloud ? "rgba(52,211,153,0.12)" : "rgba(0,242,234,0.1)", border: `1px solid ${copiedCloud ? "rgba(52,211,153,0.4)" : "rgba(0,242,234,0.3)"}`, color: copiedCloud ? "#34D399" : "var(--primary)", flexShrink: 0 }}>
+              {copiedCloud ? "✓" : "복사"}
+            </button>
+          </div>
         </div>
       )}
 

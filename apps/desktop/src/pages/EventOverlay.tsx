@@ -1134,6 +1134,8 @@ export function EventOverlay({ category, onNavigatePage }: { category?: OverlayC
       setCopied(card.id);
       setTimeout(() => setCopied(null), 1800);
     }).catch(() => {});
+    // URL을 복사한 오버레이 = 사용 의도 — '⭐ 사용 중'에 자동 등록 (즐겨찾기 별표와 동일)
+    if (!config[`overlayFav:${card.id}`]) void saveSetting(`overlayFav:${card.id}`, true);
   }
 
   // 카드별 저장된 설정을 send 페이로드에 반영
