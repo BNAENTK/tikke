@@ -266,10 +266,10 @@ html{--tkwm:"86f954174c"}
   <div id="topGiftOverlay">
     <div id="topGiftInner">
 
-      <!-- 왕관 -->
-      <div class="crown-wrapper">
+      <!-- 왕관 (crownSlot 내부는 crownStyle 설정으로 교체됨) -->
+      <div class="crown-wrapper" id="crownWrapper">
         <span class="sparkle left">✦</span>
-        <svg class="crown-icon" viewBox="0 0 130 96" width="130" height="96" xmlns="http://www.w3.org/2000/svg">
+        <span id="crownSlot"><svg class="crown-icon" viewBox="0 0 130 96" width="130" height="96" xmlns="http://www.w3.org/2000/svg">
           <defs>
             <linearGradient id="cb" x1="10%" y1="0%" x2="90%" y2="100%">
               <stop offset="0%"   stop-color="#3322aa"/>
@@ -313,7 +313,7 @@ html{--tkwm:"86f954174c"}
           <circle cx="65" cy="4" r="3.5" fill="#ccbbff" opacity="0.9" filter="url(#none)"/>
           <circle cx="30" cy="14" r="2.5" fill="#aabbff" opacity="0.7"/>
           <circle cx="100" cy="14" r="2.5" fill="#aabbff" opacity="0.7"/>
-        </svg>
+        </svg></span>
         <span class="sparkle right">✦</span>
       </div>
 
@@ -610,6 +610,17 @@ html{--tkwm:"86f954174c"}
     let pingTimer;
 
     let _prevMotion = null, _prevMotionSpeed = null, _prevFont = null, _prevEffScale = null;
+    let _prevCrown = 'crystal';
+
+    // ── 왕관 장식 디자인 (crownStyle 설정으로 교체) ──────────────────────────
+    const CROWN_SVGS = {
+      crystal: '<svg class="crown-icon" viewBox="0 0 130 96" width="130" height="96" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="cb" x1="10%" y1="0%" x2="90%" y2="100%"><stop offset="0%" stop-color="#3322aa"/><stop offset="40%" stop-color="#1a1166"/><stop offset="100%" stop-color="#0d0844"/></linearGradient><linearGradient id="ch" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#ccbbff" stop-opacity="0.85"/><stop offset="100%" stop-color="#6655dd" stop-opacity="0.30"/></linearGradient><linearGradient id="cl" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0%" stop-color="#aabbff" stop-opacity="0.7"/><stop offset="100%" stop-color="#5544cc" stop-opacity="0.4"/></linearGradient><linearGradient id="cbase" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0%" stop-color="#4433cc"/><stop offset="100%" stop-color="#1a0d66"/></linearGradient></defs><polygon points="8,78 8,46 30,14 42,50" fill="url(#cb)" stroke="#7766ee" stroke-width="1.5" stroke-linejoin="round"/><polygon points="8,46 30,14 36,38" fill="url(#ch)" opacity="0.8"/><polygon points="30,14 42,50 36,38" fill="url(#cl)" opacity="0.6"/><polygon points="122,78 122,46 100,14 88,50" fill="url(#cb)" stroke="#7766ee" stroke-width="1.5" stroke-linejoin="round"/><polygon points="122,46 100,14 94,38" fill="url(#ch)" opacity="0.8"/><polygon points="100,14 88,50 94,38" fill="url(#cl)" opacity="0.6"/><polygon points="42,78 42,50 65,4 88,50 88,78" fill="url(#cb)" stroke="#8877ff" stroke-width="1.5" stroke-linejoin="round"/><polygon points="42,50 65,4 72,48" fill="url(#ch)" opacity="0.85"/><polygon points="65,4 88,50 72,48" fill="url(#cl)" opacity="0.7"/><line x1="65" y1="4" x2="58" y2="38" stroke="#ffffff" stroke-width="1.5" opacity="0.5" stroke-linecap="round"/><rect x="8" y="78" width="114" height="14" rx="4" fill="url(#cbase)" stroke="#8877ff" stroke-width="1.5"/><circle cx="36" cy="85" r="4.5" fill="#ffffff" opacity="0.35"/><circle cx="65" cy="85" r="4.5" fill="#ffffff" opacity="0.35"/><circle cx="94" cy="85" r="4.5" fill="#ffffff" opacity="0.35"/><circle cx="65" cy="4" r="3.5" fill="#ccbbff" opacity="0.9"/><circle cx="30" cy="14" r="2.5" fill="#aabbff" opacity="0.7"/><circle cx="100" cy="14" r="2.5" fill="#aabbff" opacity="0.7"/></svg>',
+      gold: '<svg class="crown-icon" viewBox="0 0 130 96" width="130" height="96" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="gcb" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0%" stop-color="#ffe98a"/><stop offset="50%" stop-color="#ffd700"/><stop offset="100%" stop-color="#b8860b"/></linearGradient><linearGradient id="gcs" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0%" stop-color="#fff6c8"/><stop offset="100%" stop-color="#e8b800"/></linearGradient></defs><polygon points="10,76 10,32 36,52 65,10 94,52 120,32 120,76" fill="url(#gcb)" stroke="#8a6508" stroke-width="2" stroke-linejoin="round"/><polygon points="10,32 36,52 30,60 10,44" fill="#fff6c8" opacity="0.35"/><polygon points="65,10 94,52 84,58 65,24" fill="#fff6c8" opacity="0.35"/><rect x="10" y="76" width="110" height="14" rx="4" fill="url(#gcs)" stroke="#8a6508" stroke-width="2"/><circle cx="65" cy="58" r="7" fill="#ff3355" stroke="#8a0a20" stroke-width="1.5"/><circle cx="37" cy="64" r="5" fill="#3388ff" stroke="#0a3c8a" stroke-width="1.2"/><circle cx="93" cy="64" r="5" fill="#33cc66" stroke="#0a6e33" stroke-width="1.2"/><circle cx="10" cy="32" r="4.5" fill="#fff3b0" stroke="#b8860b" stroke-width="1.2"/><circle cx="65" cy="10" r="5.5" fill="#fff3b0" stroke="#b8860b" stroke-width="1.2"/><circle cx="120" cy="32" r="4.5" fill="#fff3b0" stroke="#b8860b" stroke-width="1.2"/><circle cx="36" cy="83" r="3.5" fill="#ffffff" opacity="0.5"/><circle cx="65" cy="83" r="3.5" fill="#ffffff" opacity="0.5"/><circle cx="94" cy="83" r="3.5" fill="#ffffff" opacity="0.5"/></svg>',
+      star: '<svg class="crown-icon" viewBox="0 0 130 96" width="130" height="96" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="stg" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0%" stop-color="#fff6c8"/><stop offset="45%" stop-color="#ffd700"/><stop offset="100%" stop-color="#e8960b"/></linearGradient></defs><polygon points="65,2 79,36 115,40 88,64 96,94 65,76 34,94 42,64 15,40 51,36" fill="url(#stg)" stroke="#a06c08" stroke-width="2.5" stroke-linejoin="round"/><polygon points="65,2 79,36 65,44" fill="#fff6c8" opacity="0.55"/><polygon points="65,44 42,64 34,94 65,76" fill="#c98a10" opacity="0.35"/><circle cx="65" cy="52" r="6" fill="#ffffff" opacity="0.75"/></svg>',
+      heart: '<svg class="crown-icon" viewBox="0 0 130 96" width="130" height="96" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="htg" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0%" stop-color="#ff8ab8"/><stop offset="50%" stop-color="#ff2d87"/><stop offset="100%" stop-color="#c40a55"/></linearGradient></defs><path d="M65,90 C28,62 10,40 20,20 C28,4 52,7 65,26 C78,7 102,4 110,20 C120,40 102,62 65,90 Z" fill="url(#htg)" stroke="#8a0a3c" stroke-width="2.5" stroke-linejoin="round"/><ellipse cx="42" cy="26" rx="13" ry="9" fill="#ffffff" opacity="0.4" transform="rotate(-18 42 26)"/><circle cx="88" cy="20" r="4" fill="#ffffff" opacity="0.55"/></svg>',
+      diamond: '<svg class="crown-icon" viewBox="0 0 130 96" width="130" height="96" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="dmg" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0%" stop-color="#d8f6ff"/><stop offset="50%" stop-color="#55c7ff"/><stop offset="100%" stop-color="#1a6ecc"/></linearGradient></defs><polygon points="24,32 46,8 84,8 106,32 65,90" fill="url(#dmg)" stroke="#0d4c99" stroke-width="2.5" stroke-linejoin="round"/><polygon points="24,32 106,32 65,90" fill="#3399e6" opacity="0.35"/><polygon points="46,8 58,32 24,32" fill="#ffffff" opacity="0.45"/><polygon points="84,8 106,32 72,32" fill="#ffffff" opacity="0.3"/><polygon points="58,32 72,32 65,90" fill="#ffffff" opacity="0.25"/><line x1="46" y1="8" x2="58" y2="32" stroke="#0d4c99" stroke-width="1.5"/><line x1="84" y1="8" x2="72" y2="32" stroke="#0d4c99" stroke-width="1.5"/><line x1="58" y1="32" x2="65" y2="90" stroke="#0d4c99" stroke-width="1.5"/><line x1="72" y1="32" x2="65" y2="90" stroke="#0d4c99" stroke-width="1.5"/><line x1="24" y1="32" x2="106" y2="32" stroke="#0d4c99" stroke-width="1.5"/></svg>',
+      trophy: '<svg class="crown-icon" viewBox="0 0 130 96" width="130" height="96" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="tpg" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0%" stop-color="#ffe98a"/><stop offset="55%" stop-color="#ffd700"/><stop offset="100%" stop-color="#b8860b"/></linearGradient></defs><path d="M33,10 c-15,2 -22,12 -19,22 c3,11 14,16 24,16 l0,-8 c-8,0 -15,-4 -17,-10 c-2,-7 3,-12 12,-13 Z" fill="url(#tpg)" stroke="#8a6508" stroke-width="2"/><path d="M97,10 c15,2 22,12 19,22 c-3,11 -14,16 -24,16 l0,-8 c8,0 15,-4 17,-10 c2,-7 -3,-12 -12,-13 Z" fill="url(#tpg)" stroke="#8a6508" stroke-width="2"/><path d="M35,8 h60 v22 c0,20 -13,34 -30,34 c-17,0 -30,-14 -30,-34 Z" fill="url(#tpg)" stroke="#8a6508" stroke-width="2.5" stroke-linejoin="round"/><path d="M42,14 c-2,14 1,26 8,34 c-6,-2 -12,-10 -13,-22 c-1,-6 1,-10 5,-12 Z" fill="#fff6c8" opacity="0.5"/><rect x="58" y="64" width="14" height="10" fill="url(#tpg)" stroke="#8a6508" stroke-width="2"/><rect x="44" y="74" width="42" height="12" rx="4" fill="url(#tpg)" stroke="#8a6508" stroke-width="2.5"/><circle cx="65" cy="34" r="9" fill="#ffffff" opacity="0.35"/></svg>',
+    };
 
     function applyDonorSettings(s) {
       if (!s) return;
@@ -714,6 +725,18 @@ html{--tkwm:"86f954174c"}
           inner.style.borderRadius = '20px';
         } else {
           inner.style.outline = 'none';
+        }
+      }
+
+      // ── 왕관 장식 표시/디자인 ───────────────────────────────
+      const crownWrap = document.getElementById('crownWrapper');
+      if (crownWrap) {
+        crownWrap.style.display = (s.crownEnabled === false) ? 'none' : '';
+        const ck = (typeof s.crownStyle === 'string' && CROWN_SVGS[s.crownStyle]) ? s.crownStyle : 'crystal';
+        if (ck !== _prevCrown) {
+          _prevCrown = ck;
+          const slot = document.getElementById('crownSlot');
+          if (slot) slot.innerHTML = CROWN_SVGS[ck];
         }
       }
 

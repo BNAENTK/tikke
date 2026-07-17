@@ -66,6 +66,9 @@ interface DonorSettings {
   fontFamily: string;
   motionAnimation: AnimationKind;
   motionSpeed: number;
+  // 왕관 장식 (anim 탭 전용 — top-gift-ani 오버레이)
+  crownEnabled?: boolean;
+  crownStyle?: CrownStyle;
   // Text Effects (optional — a/b/anim 변형에서 사용)
   titleEffect?: TextEffect;
   titleGrad2?: string;
@@ -148,6 +151,17 @@ const ANIMATIONS: { value: AnimationKind; label: string; emoji: string }[] = [
   { value: "glitch", label: "글리치",   emoji: "⚡" },
   { value: "flip3d", label: "3D플립",   emoji: "🎲" },
   { value: "shake",  label: "쉐이크",   emoji: "📳" },
+];
+
+// 왕관 장식 디자인 (anim 탭 — top-gift-ani 오버레이 상단)
+type CrownStyle = "crystal" | "gold" | "star" | "heart" | "diamond" | "trophy";
+const CROWN_STYLES: { value: CrownStyle; label: string; emoji: string }[] = [
+  { value: "crystal", label: "크리스탈", emoji: "🔮" },
+  { value: "gold",    label: "골드 왕관", emoji: "👑" },
+  { value: "star",    label: "별",       emoji: "⭐" },
+  { value: "heart",   label: "하트",     emoji: "💖" },
+  { value: "diamond", label: "다이아",   emoji: "💎" },
+  { value: "trophy",  label: "트로피",   emoji: "🏆" },
 ];
 
 function defaultsA(): DonorSettings {
@@ -321,6 +335,8 @@ function defaultsAnim(): DonorSettings {
     fontFamily: "Black Han Sans, Noto Sans KR, sans-serif",
     motionAnimation: "none",
     motionSpeed: 1,
+    crownEnabled: true,
+    crownStyle: "crystal",
   };
 }
 
@@ -637,6 +653,42 @@ function SettingsPanel({ settings, update, type, tabKind, gifts, previewGiftId, 
             <NumInput value={settings.motionSpeed ?? 1} onChange={(v) => update({ motionSpeed: v })} min={0.25} max={3} step={0.05} suffix="x" />
           </Row>
         </Section>
+
+        {tabKind === "anim" && (
+          <Section title="👑 왕관 장식">
+            <Row label="표시"><Toggle value={settings.crownEnabled !== false} onChange={(v) => update({ crownEnabled: v })} /></Row>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 6, opacity: settings.crownEnabled !== false ? 1 : 0.4 }}>
+              {CROWN_STYLES.map((c) => {
+                const active = (settings.crownStyle ?? "crystal") === c.value;
+                return (
+                  <button
+                    key={c.value}
+                    onClick={() => update({ crownStyle: c.value })}
+                    disabled={settings.crownEnabled === false}
+                    title={c.label}
+                    style={{
+                      padding: "8px 4px",
+                      borderRadius: 6,
+                      border: `1px solid ${active ? "var(--primary)" : "var(--border)"}`,
+                      background: active ? "rgba(0,229,255,0.12)" : "var(--surface-2)",
+                      color: active ? "var(--primary)" : "var(--text-muted)",
+                      cursor: settings.crownEnabled === false ? "default" : "pointer",
+                      fontSize: 11,
+                      fontWeight: 600,
+                      display: "flex",
+                      flexDirection: "column",
+                      alignItems: "center",
+                      gap: 2,
+                    }}
+                  >
+                    <span style={{ fontSize: 16 }}>{c.emoji}</span>
+                    <span>{c.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </Section>
+        )}
 
         {showBg && (
           <Section title="🖼️ 카드 배경">
