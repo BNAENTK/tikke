@@ -94,7 +94,12 @@ function getCategory(card: OverlayCard): OverlayCategory | null {
 }
 
 // 메인 브라우저 게임 섹션 — 오버레이 카드가 아니라 호스트 패널 페이지로 이동
-type GamePage = "semantle" | "choseong" | "drawquiz";
+type GamePage = "semantle" | "choseong" | "drawquiz" | "giphybrowser" | "menuboard";
+// 상세 카드 대신 전용 설정 페이지로 이동하는 오버레이 (GIF 브라우저 / 메뉴판 설정)
+const PAGE_LINKS: Record<string, GamePage> = {
+  "giphy": "giphybrowser",
+  "menu-board": "menuboard",
+};
 const GAME_PAGES: { page: GamePage; name: string; desc: string }[] = [
   { page: "semantle", name: "🔤 시맨틀 게임", desc: "시청자가 채팅으로 단어를 추측 — 정답에 가까울수록 유사도가 올라가는 단어 맞히기. 실시간 리더보드 + 오버레이." },
   { page: "choseong", name: "🅲 초성퀴즈", desc: "초성만 보고 시청자가 채팅으로 정답 맞히기. 정답/스킵 후 자동으로 다음 문제 출제." },
@@ -298,7 +303,7 @@ const OVERLAYS: OverlayCard[] = [
   },
   {
     id: "top-liker",
-    name: "🏆 좋아요 랭킹",
+    name: "🏆 톱 라이커",
     description: "좋아요를 가장 많이 누른 시청자 TOP 5(기본) 실시간 랭킹 리스트. 1~3위 메달 + 아바타 + 누적 좋아요, 순위 변동 시 부드러운 재정렬.\nURL에 ?count=숫자(1~10)로 표시 인원, ?title=문구로 헤더 변경(?title=0 숨김).",
     path: "/overlay/top-liker",
     testQuery: "?scale=0.55&test=1",
@@ -782,7 +787,7 @@ export function EventOverlay({ category, onNavigatePage }: { category?: OverlayC
     "level-card":          "레벨업 상패 카드",
     "level-up-bar":        "레벨업 표시",
     "like-milestone":      "좋아요 마일스톤",
-    "top-liker":           "좋아요 랭킹",
+    "top-liker":           "톱 라이커",
     "interaction-carousel": "상호작용 슬라이더",
     "giphy":               "GIF 1",
   };
@@ -2677,10 +2682,11 @@ export function EventOverlay({ category, onNavigatePage }: { category?: OverlayC
           const icon = sp[0];
           const title = sp.slice(1).join(" ") || card.name;
           const desc = (card.description || "").split("\n")[0];
+          const pageLink = PAGE_LINKS[card.id];
           return (
             <div
               key={card.id}
-              onClick={() => setSelectedId(card.id)}
+              onClick={() => { if (pageLink && onNavigatePage) onNavigatePage(pageLink); else setSelectedId(card.id); }}
               style={{ background: "var(--surface)", border: "1px solid var(--border)", borderRadius: 12, padding: "14px 14px 12px", cursor: "pointer", display: "flex", flexDirection: "column", gap: 7, transition: "border-color .15s, transform .15s" }}
               onMouseEnter={(e) => { e.currentTarget.style.borderColor = "rgba(0,242,234,0.45)"; e.currentTarget.style.transform = "translateY(-2px)"; }}
               onMouseLeave={(e) => { e.currentTarget.style.borderColor = "var(--border)"; e.currentTarget.style.transform = "none"; }}
@@ -2688,6 +2694,7 @@ export function EventOverlay({ category, onNavigatePage }: { category?: OverlayC
               <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
                 <span style={{ fontSize: 24, lineHeight: 1 }}>{icon}</span>
                 <div style={{ flex: 1 }} />
+                {pageLink && onNavigatePage && <span style={{ fontSize: 10, color: "var(--text-dim)" }}>패널 →</span>}
                 {isFav(card) && <span style={{ fontSize: 12 }} title="사용 중 (별표/자동 룰)">⭐</span>}
               </div>
               <div style={{ fontSize: 13, fontWeight: 800, color: "var(--text)" }}>{title}</div>
@@ -2745,7 +2752,7 @@ export function EventOverlay({ category, onNavigatePage }: { category?: OverlayC
                         {sec.title}
                       </button>
                       {cards.map((c) => (
-                        <button key={c.id} onClick={() => setSelectedId(c.id)} style={idxItem}
+                        <button key={c.id} onClick={() => { const link = PAGE_LINKS[c.id]; if (link && onNavigatePage) onNavigatePage(link); else setSelectedId(c.id); }} style={idxItem}
                           onMouseEnter={(e) => { e.currentTarget.style.color = "var(--primary)"; e.currentTarget.style.background = "rgba(0,229,255,0.06)"; }}
                           onMouseLeave={(e) => { e.currentTarget.style.color = "var(--text-dim)"; e.currentTarget.style.background = "transparent"; }}>
                           {c.name}
