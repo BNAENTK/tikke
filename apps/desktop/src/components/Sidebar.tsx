@@ -244,7 +244,6 @@ export function Sidebar({ current, onNavigate, hasUpdate }: SidebarProps): React
         display: "flex",
         flexDirection: "column",
         flexShrink: 0,
-        overflowY: "auto",
       }}
     >
       {/* Brand */}
@@ -271,7 +270,7 @@ export function Sidebar({ current, onNavigate, hasUpdate }: SidebarProps): React
       </div>
 
       {/* Navigation */}
-      <div style={{ flex: 1, padding: "8px 0 12px" }}>
+      <div style={{ flex: 1, padding: "8px 0 12px", overflowY: "auto" }}>
         {NAV_SECTIONS.map((section, si) => (
           <div key={si} style={{ marginBottom: si < NAV_SECTIONS.length - 1 ? 4 : 0 }}>
             {section.title && (
@@ -314,7 +313,44 @@ export function Sidebar({ current, onNavigate, hasUpdate }: SidebarProps): React
           </div>
         ))}
       </div>
+
+      {/* 문의사항 — 카카오 오픈채팅 */}
+      <div style={{ padding: "10px 12px", borderTop: "1px solid var(--border)", flexShrink: 0 }}>
+        <ContactButton />
+      </div>
     </nav>
+  );
+}
+
+function ContactButton(): React.ReactElement {
+  const [hovered, setHovered] = React.useState(false);
+  return (
+    <button
+      onClick={() => {
+        void (window as unknown as { tikke?: { openExternal?: (url: string) => Promise<void> } }).tikke?.openExternal?.("https://open.kakao.com/o/sbGTDIYh");
+      }}
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
+      style={{
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        gap: 8,
+        width: "100%",
+        padding: "8px 12px",
+        background: hovered ? "#FFE812" : "#FEE500",
+        border: "none",
+        borderRadius: "var(--radius-sm)",
+        color: "#191919",
+        cursor: "pointer",
+        fontSize: 13,
+        fontWeight: 700,
+        transition: "all var(--transition)",
+      }}
+    >
+      <span style={{ fontSize: 14 }}>💬</span>
+      문의사항
+    </button>
   );
 }
 
