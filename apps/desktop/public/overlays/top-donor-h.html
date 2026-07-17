@@ -151,22 +151,37 @@ html,body{width:100%;height:100%;background:transparent;overflow:hidden;font-fam
 </head>
 <body>
 <script>/* tikke-reload-patch */(function(){var _W=window.WebSocket;window.WebSocket=function(u){var ws=new _W(u);ws.addEventListener('message',function(e){try{var d=JSON.parse(e.data);var evts=d.type==='events'?d.events:[d];for(var i=0;i<evts.length;i++)if(evts[i]&&evts[i].type==='reload'){var _t=evts[i].target;if(!_t||(location.pathname.split('/').pop()||'').replace(/\.html$/,'')===_t){location.reload();return;}}}catch(x){}});return ws;};window.WebSocket.prototype=_W.prototype;window.WebSocket.CONNECTING=0;window.WebSocket.OPEN=1;window.WebSocket.CLOSING=2;window.WebSocket.CLOSED=3;window.addEventListener('message',function(e){try{var m=typeof e.data==='string'?JSON.parse(e.data):e.data;if(m&&m.type==='reload'&&(!m.target||(location.pathname.split('/').pop()||'').replace(/\.html$/,'')===m.target))location.reload();}catch(x){}});})();</script>
-<script>/* tikke-gift-motion */(function(){
+<script>/* tikke-gift-motion v2 */(function(){
 var SLUG=(location.pathname.split('/').pop()||'').replace(/\.html$/,'');
 var KFS={bounce:[{transform:'translateY(0) scale(1)'},{transform:'translateY(-12px) scale(1.1)',offset:.3},{transform:'translateY(4px) scale(.95)',offset:.6},{transform:'translateY(0) scale(1)'}],spin:[{transform:'rotate(0)'},{transform:'rotate(360deg)'}],pulse:[{transform:'scale(1)'},{transform:'scale(1.12)',offset:.5},{transform:'scale(1)'}],shake:[{transform:'translateX(0)'},{transform:'translateX(-8px)',offset:.25},{transform:'translateX(8px)',offset:.75},{transform:'translateX(0)'}],zoom:[{transform:'scale(1)'},{transform:'scale(1.14)',offset:.5},{transform:'scale(1)'}],flip3d:[{transform:'rotateY(0)'},{transform:'rotateY(360deg)'}],glitch:[{transform:'translate(0,0)'},{transform:'translate(-3px,2px)',offset:.2},{transform:'translate(3px,-2px)',offset:.4},{transform:'translate(-2px,-3px)',offset:.6},{transform:'translate(2px,3px)',offset:.8},{transform:'translate(0,0)'}]};
 var DUR={bounce:600,spin:700,pulse:600,shake:500,zoom:1200,flip3d:700,glitch:500};
-var pk,ps;
-function giftMotion(s){
-  var el=document.getElementById('giftImg');
-  if(!el||!el.getAnimations)return;
-  var kind=s&&s.giftMotionAnimation,speed=(s&&typeof s.giftMotionSpeed==='number'&&s.giftMotionSpeed>0)?s.giftMotionSpeed:1;
-  if(kind===pk&&speed===ps)return;
-  pk=kind;ps=speed;
-  el.getAnimations().forEach(function(a){a.cancel();});
-  if(kind&&kind!=='none'&&KFS[kind])el.animate(KFS[kind],{duration:Math.round(DUR[kind]/speed),iterations:Infinity,easing:'ease-in-out'});
+var ANIM_CLASSES=['anim-bounce','anim-pulse','anim-zoom','anim-shake','anim-glitch','anim-flip3d','anim-spin'];
+var _tuple='';
+function waapiCancel(el){el.getAnimations().forEach(function(a){if(!('animationName' in a)&&!('transitionProperty' in a))a.cancel();});}
+function run(el,kind,speed){if(kind&&kind!=='none'&&KFS[kind])el.animate(KFS[kind],{duration:Math.round(DUR[kind]/speed),iterations:Infinity,easing:'ease-in-out'});}
+function apply(s){
+  var g=document.getElementById('giftImg');
+  var card=document.getElementById('card');
+  var gk=s.giftMotionAnimation,gs=(typeof s.giftMotionSpeed==='number'&&s.giftMotionSpeed>0)?s.giftMotionSpeed:1;
+  var mk=s.motionAnimation,ms=(typeof s.motionSpeed==='number'&&s.motionSpeed>0)?s.motionSpeed:1;
+  var giftOn=gk&&gk!=='none',mainOn=mk&&mk!=='none';
+  var dual=giftOn&&mainOn;
+  // 이중 적용 방지: 둘 다 켜지면 카드 클래스 모션 제거 (매 settings push마다 원본이 재추가하므로 항상 제거)
+  if(dual&&card)ANIM_CLASSES.forEach(function(cl){card.classList.remove(cl);});
+  var tuple=[gk,gs,mk,ms,dual].join('|');
+  if(tuple===_tuple)return;
+  _tuple=tuple;
+  if(g&&g.getAnimations){waapiCancel(g);if(giftOn)run(g,gk,gs);}
+  if(!card)return;
+  var kids=[].slice.call(card.children).filter(function(c){return c.tagName!=='SCRIPT'&&!(g&&(c===g||c.contains(g)));});
+  kids.forEach(waapiCancel);
+  if(dual)kids.forEach(function(el){run(el,mk,ms);});
 }
 function handle(ev){
-  if(ev&&ev.type===SLUG&&ev.action==='settings'&&ev.data){try{giftMotion(ev.data);}catch(e){}}
+  if(ev&&ev.type===SLUG&&ev.action==='settings'&&ev.data){
+    var d=ev.data;
+    setTimeout(function(){try{apply(d);}catch(e){}},0); // 원본 applySettings 실행 후에 적용
+  }
 }
 window.addEventListener('message',function(e){
   try{var m=typeof e.data==='string'?JSON.parse(e.data):e.data;if(!m)return;

@@ -1706,6 +1706,28 @@ function GiftMotionWrap({ kind, speed, children }: { kind?: AnimationKind; speed
   return <div ref={ref} style={{ width: "100%", height: "100%" }}>{children}</div>;
 }
 
+// 이중 적용 방지 — 기본 모션과 선물 모션이 동시 활성이면 기본 모션을 비선물 콘텐츠에만 재생
+function MainMotionWrap({ kind, speed, active, style, children }: { kind?: AnimationKind; speed?: number; active: boolean; style?: React.CSSProperties; children: React.ReactNode }): React.ReactElement {
+  const ref = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    try {
+      el.getAnimations().forEach((a) => a.cancel());
+      if (!active) return;
+      const anim = getAnimation(kind ?? "none", 1, speed ?? 1);
+      if (anim) el.animate(anim.kf, anim.opts);
+    } catch (err) {
+      console.error("[top-donor] main motion:", err);
+    }
+  }, [kind, speed, active]);
+  return <div ref={ref} style={style}>{children}</div>;
+}
+
+function isDualMotion(s: DonorSettings): boolean {
+  return s.motionAnimation !== "none" && (s.giftMotionAnimation ?? "none") !== "none";
+}
+
 function PreviewStage({ settings, type, previewGiftUrl, scale }: { settings: DonorSettings; type: DonorType; previewGiftUrl: string; scale: number }): React.ReactElement {
   const STAGE_HEIGHT = 220;
   const SCALE = scale;
@@ -1720,7 +1742,8 @@ function PreviewStage({ settings, type, previewGiftUrl, scale }: { settings: Don
     const t = setTimeout(() => {
       try {
         el.getAnimations().forEach((a) => a.cancel());
-        const anim = getAnimation(settings.motionAnimation, SCALE, settings.motionSpeed ?? 1);
+        // 선물 모션과 동시 활성이면 카드 전체 모션은 끄고 MainMotionWrap이 비선물 콘텐츠만 재생
+        const anim = getAnimation(isDualMotion(settings) ? "none" : settings.motionAnimation, SCALE, settings.motionSpeed ?? 1);
         if (!anim) {
           el.style.transform = `scale(${SCALE})`;
           el.style.opacity = "1";
@@ -1732,7 +1755,7 @@ function PreviewStage({ settings, type, previewGiftUrl, scale }: { settings: Don
       }
     }, 50);
     return () => clearTimeout(t);
-  }, [settings.motionAnimation, settings.motionSpeed, type]);
+  }, [settings.motionAnimation, settings.motionSpeed, settings.giftMotionAnimation, type]);
 
   return (
     <div style={{
@@ -1778,6 +1801,7 @@ function PreviewA({ settings: s, giftImageUrl }: { settings: DonorSettings; gift
       border: s.enableBorder ? `4px solid ${s.borderColor}` : "none",
       borderRadius: 24,
     }}>
+      <MainMotionWrap kind={s.motionAnimation} speed={s.motionSpeed} active={isDualMotion(s)} style={{ position: "absolute", inset: 0 }}>
       <div style={{
         position: "absolute", left: "50%", top: "50%",
         transform: `translateX(calc(-50% + ${s.titleXOffset ?? 0}px)) translateY(${s.titleYOffset}px)`,
@@ -1827,6 +1851,7 @@ function PreviewA({ settings: s, giftImageUrl }: { settings: DonorSettings; gift
       }}>
         {coinsText}
       </div>
+      </MainMotionWrap>
       {s.giftEnabled && giftImageUrl && (
         <div style={{
           position: "absolute", left: "50%", bottom: `${s.giftYOffset}px`,
@@ -1867,6 +1892,7 @@ function PreviewB({ settings: s, giftImageUrl }: { settings: DonorSettings; gift
       fontFamily: s.fontFamily,
       position: "relative",
     }}>
+      <MainMotionWrap kind={s.motionAnimation} speed={s.motionSpeed} active={isDualMotion(s)} style={{ display: "flex", alignItems: "center", gap: 18, flex: 1, minWidth: 0 }}>
       {/* 아바타 */}
       <div style={{
         flexShrink: 0,
@@ -1933,6 +1959,7 @@ function PreviewB({ settings: s, giftImageUrl }: { settings: DonorSettings; gift
           </div>
         )}
       </div>
+      </MainMotionWrap>
 
       {/* 선물 배지 (우상단) — Type A와 동일하게 opacity/yOffset/size 반영 */}
       {s.giftEnabled && giftImageUrl && (
