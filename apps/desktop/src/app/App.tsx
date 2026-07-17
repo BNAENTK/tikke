@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useCallback } from "react";
 import { StatusBar } from "../components/StatusBar";
 import { Sidebar, SidebarPage } from "../components/Sidebar";
 import { EventFeed } from "../components/EventFeed";
@@ -206,6 +206,12 @@ export function App(): React.ReactElement {
 
   // hook을 conditional return 전에 다 호출
   const [page, setPage] = useState<SidebarPage>("dashboard");
+  // 이벤트 오버레이 재클릭 시 목록(브라우저)으로 복귀 — 클릭마다 key 갱신해 리마운트
+  const [overlayNavTick, setOverlayNavTick] = useState(0);
+  const handleSidebarNavigate = useCallback((p: SidebarPage): void => {
+    if (p === "eventoverlay") setOverlayNavTick((t) => t + 1);
+    setPage(p);
+  }, []);
   const [presetKey, setPresetKey] = useState(0);
   const [hasUpdate, setHasUpdate] = useState(false);
   const [updaterState, setUpdaterState] = useState<UpdaterState | null>(null);
@@ -377,7 +383,7 @@ export function App(): React.ReactElement {
       case "dbmeter":     return <DbMeter />;
       case "overlays": return <OverlaySettings />;
       case "videorules": return <VideoRules />;
-      case "eventoverlay": return <EventOverlay onNavigatePage={setPage} />;
+      case "eventoverlay": return <EventOverlay key={overlayNavTick} onNavigatePage={setPage} />;
       case "ev-gift":     return <EventOverlay category="gift" />;
       case "ev-roulette": return <EventOverlay category="roulette" />;
       case "ev-chat":     return <EventOverlay category="chat" />;
@@ -585,7 +591,7 @@ export function App(): React.ReactElement {
         }}
       />
       <div style={{ display: "flex", flex: 1, minHeight: 0, overflow: "hidden" }}>
-        <Sidebar current={page} onNavigate={setPage} hasUpdate={hasUpdate} />
+        <Sidebar current={page} onNavigate={handleSidebarNavigate} hasUpdate={hasUpdate} />
         <main key={presetKey} style={{ flex: 1, minHeight: 0, overflow: "hidden", display: "flex" }}>
           {renderPage()}
         </main>
