@@ -377,7 +377,7 @@ export function App(): React.ReactElement {
       case "dbmeter":     return <DbMeter />;
       case "overlays": return <OverlaySettings />;
       case "videorules": return <VideoRules />;
-      case "eventoverlay": return <EventOverlay />;
+      case "eventoverlay": return <EventOverlay onNavigatePage={setPage} />;
       case "ev-gift":     return <EventOverlay category="gift" />;
       case "ev-roulette": return <EventOverlay category="roulette" />;
       case "ev-chat":     return <EventOverlay category="chat" />;

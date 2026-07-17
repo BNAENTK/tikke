@@ -93,6 +93,14 @@ function getCategory(card: OverlayCard): OverlayCategory | null {
   return card.category ?? CATEGORY_MAP[card.id] ?? null;
 }
 
+// 메인 브라우저 게임 섹션 — 오버레이 카드가 아니라 호스트 패널 페이지로 이동
+type GamePage = "semantle" | "choseong" | "drawquiz";
+const GAME_PAGES: { page: GamePage; name: string; desc: string }[] = [
+  { page: "semantle", name: "🔤 시맨틀 게임", desc: "시청자가 채팅으로 단어를 추측 — 정답에 가까울수록 유사도가 올라가는 단어 맞히기. 실시간 리더보드 + 오버레이." },
+  { page: "choseong", name: "🅲 초성퀴즈", desc: "초성만 보고 시청자가 채팅으로 정답 맞히기. 정답/스킵 후 자동으로 다음 문제 출제." },
+  { page: "drawquiz", name: "🎨 그림 퀴즈", desc: "호스트가 그림을 그리면 시청자가 채팅으로 제시어를 맞히는 캐치마인드. 실시간 드로잉 오버레이." },
+];
+
 // 메인 브라우저 카테고리 섹션 (표시 순서)
 const BROWSE_SECTIONS: { key: OverlayCategory | "etc"; title: string }[] = [
   { key: "gift",      title: "🎁 선물 연동" },
@@ -642,7 +650,7 @@ function parseCarouselData(v: unknown): CarouselData {
 }
 
 
-export function EventOverlay({ category }: { category?: OverlayCategory } = {}): React.ReactElement {
+export function EventOverlay({ category, onNavigatePage }: { category?: OverlayCategory; onNavigatePage?: (page: GamePage) => void } = {}): React.ReactElement {
   const [cloudUrls, setCloudUrls] = useState<Record<string, string>>({});
   const [httpPort, setHttpPort] = useState(18181);
   const [copied, setCopied] = useState<string | null>(null);
@@ -2660,6 +2668,7 @@ export function EventOverlay({ category }: { category?: OverlayCategory } = {}):
         const byCat = (key: string): OverlayCard[] => browsable.filter((c) => (getCategory(c) ?? "etc") === key && matches(c));
         const isFav = (c: OverlayCard): boolean => !!config[`overlayFav:${c.id}`] || activeRuleOverlayTypes.has(c.id);
         const favs = browsable.filter((c) => isFav(c) && matches(c));
+        const gameMatches = GAME_PAGES.filter((g) => !q || g.name.toLowerCase().includes(q) || g.desc.toLowerCase().includes(q) || "게임".includes(q));
         const idxTitle: React.CSSProperties = { textAlign: "left", padding: "7px 10px", borderRadius: 8, border: "none", background: "transparent", color: "var(--text-muted)", fontSize: 11, fontWeight: 800, cursor: "pointer", letterSpacing: 0.3 };
         const idxItem: React.CSSProperties = { textAlign: "left", padding: "5px 10px 5px 18px", borderRadius: 7, border: "none", background: "transparent", color: "var(--text-dim)", fontSize: 12, cursor: "pointer", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", width: "100%" };
         const secTitle: React.CSSProperties = { fontSize: 14, fontWeight: 800, color: "var(--text)", display: "flex", alignItems: "center", gap: 8 };
@@ -2689,7 +2698,7 @@ export function EventOverlay({ category }: { category?: OverlayCategory } = {}):
         const grid = (cards: OverlayCard[]): React.ReactElement => (
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(190px, 1fr))", gap: 10 }}>{cards.map(tile)}</div>
         );
-        const noResult = favs.length === 0 && BROWSE_SECTIONS.every((s) => byCat(s.key).length === 0);
+        const noResult = favs.length === 0 && gameMatches.length === 0 && BROWSE_SECTIONS.every((s) => byCat(s.key).length === 0);
         return (
           <div style={{ display: "flex", gap: 16, alignItems: "flex-start" }}>
             {/* 좌측 인덱스 */}
@@ -2709,22 +2718,42 @@ export function EventOverlay({ category }: { category?: OverlayCategory } = {}):
               )}
               {BROWSE_SECTIONS.map((sec) => {
                 const cards = byCat(sec.key);
-                if (cards.length === 0) return null;
-                return (
-                  <div key={sec.key} style={{ display: "flex", flexDirection: "column", gap: 1, marginBottom: 3 }}>
-                    <button onClick={() => sectionRefs.current[sec.key]?.scrollIntoView({ behavior: "smooth" })} style={idxTitle}
+                // 게임 그룹 — 룰렛/뽑기 다음에 삽입 (페이지 이동 항목)
+                const gameGroup = sec.key === "roulette" && gameMatches.length > 0 ? (
+                  <div key="games-idx" style={{ display: "flex", flexDirection: "column", gap: 1, marginBottom: 3 }}>
+                    <button onClick={() => sectionRefs.current["games"]?.scrollIntoView({ behavior: "smooth" })} style={idxTitle}
                       onMouseEnter={(e) => { e.currentTarget.style.color = "var(--text)"; }}
                       onMouseLeave={(e) => { e.currentTarget.style.color = "var(--text-muted)"; }}>
-                      {sec.title}
+                      🎮 게임
                     </button>
-                    {cards.map((c) => (
-                      <button key={c.id} onClick={() => setSelectedId(c.id)} style={idxItem}
+                    {gameMatches.map((g) => (
+                      <button key={g.page} onClick={() => onNavigatePage?.(g.page)} style={idxItem}
                         onMouseEnter={(e) => { e.currentTarget.style.color = "var(--primary)"; e.currentTarget.style.background = "rgba(0,229,255,0.06)"; }}
                         onMouseLeave={(e) => { e.currentTarget.style.color = "var(--text-dim)"; e.currentTarget.style.background = "transparent"; }}>
-                        {c.name}
+                        {g.name}
                       </button>
                     ))}
                   </div>
+                ) : null;
+                if (cards.length === 0) return gameGroup;
+                return (
+                  <React.Fragment key={sec.key}>
+                    <div style={{ display: "flex", flexDirection: "column", gap: 1, marginBottom: 3 }}>
+                      <button onClick={() => sectionRefs.current[sec.key]?.scrollIntoView({ behavior: "smooth" })} style={idxTitle}
+                        onMouseEnter={(e) => { e.currentTarget.style.color = "var(--text)"; }}
+                        onMouseLeave={(e) => { e.currentTarget.style.color = "var(--text-muted)"; }}>
+                        {sec.title}
+                      </button>
+                      {cards.map((c) => (
+                        <button key={c.id} onClick={() => setSelectedId(c.id)} style={idxItem}
+                          onMouseEnter={(e) => { e.currentTarget.style.color = "var(--primary)"; e.currentTarget.style.background = "rgba(0,229,255,0.06)"; }}
+                          onMouseLeave={(e) => { e.currentTarget.style.color = "var(--text-dim)"; e.currentTarget.style.background = "transparent"; }}>
+                          {c.name}
+                        </button>
+                      ))}
+                    </div>
+                    {gameGroup}
+                  </React.Fragment>
                 );
               })}
             </div>
@@ -2738,12 +2767,43 @@ export function EventOverlay({ category }: { category?: OverlayCategory } = {}):
               )}
               {BROWSE_SECTIONS.map((sec) => {
                 const cards = byCat(sec.key);
-                if (cards.length === 0) return null;
-                return (
-                  <div key={sec.key} ref={(el) => { sectionRefs.current[sec.key] = el; }} style={{ display: "flex", flexDirection: "column", gap: 10, scrollMarginTop: 8 }}>
-                    <div style={secTitle}>{sec.title} <span style={{ fontSize: 10, fontWeight: 400, color: "var(--text-dim)" }}>{cards.length}개</span></div>
-                    {grid(cards)}
+                // 게임 섹션 — 룰렛/뽑기 다음. 타일 클릭 시 게임 호스트 패널 페이지로 이동
+                const gameSection = sec.key === "roulette" && gameMatches.length > 0 ? (
+                  <div key="games" ref={(el) => { sectionRefs.current["games"] = el; }} style={{ display: "flex", flexDirection: "column", gap: 10, scrollMarginTop: 8 }}>
+                    <div style={secTitle}>🎮 게임 <span style={{ fontSize: 10, fontWeight: 400, color: "var(--text-dim)" }}>클릭 시 게임 패널로 이동</span></div>
+                    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(190px, 1fr))", gap: 10 }}>
+                      {gameMatches.map((g) => {
+                        const sp = g.name.split(" ");
+                        return (
+                          <div
+                            key={g.page}
+                            onClick={() => onNavigatePage?.(g.page)}
+                            style={{ background: "var(--surface)", border: "1px solid var(--border)", borderRadius: 12, padding: "14px 14px 12px", cursor: "pointer", display: "flex", flexDirection: "column", gap: 7, transition: "border-color .15s, transform .15s" }}
+                            onMouseEnter={(e) => { e.currentTarget.style.borderColor = "rgba(0,242,234,0.45)"; e.currentTarget.style.transform = "translateY(-2px)"; }}
+                            onMouseLeave={(e) => { e.currentTarget.style.borderColor = "var(--border)"; e.currentTarget.style.transform = "none"; }}
+                          >
+                            <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                              <span style={{ fontSize: 24, lineHeight: 1 }}>{sp[0]}</span>
+                              <div style={{ flex: 1 }} />
+                              <span style={{ fontSize: 10, color: "var(--text-dim)" }}>패널 →</span>
+                            </div>
+                            <div style={{ fontSize: 13, fontWeight: 800, color: "var(--text)" }}>{sp.slice(1).join(" ")}</div>
+                            <div style={{ fontSize: 11, color: "var(--text-dim)", lineHeight: 1.5, display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden" }}>{g.desc}</div>
+                          </div>
+                        );
+                      })}
+                    </div>
                   </div>
+                ) : null;
+                if (cards.length === 0) return gameSection;
+                return (
+                  <React.Fragment key={sec.key}>
+                    <div ref={(el) => { sectionRefs.current[sec.key] = el; }} style={{ display: "flex", flexDirection: "column", gap: 10, scrollMarginTop: 8 }}>
+                      <div style={secTitle}>{sec.title} <span style={{ fontSize: 10, fontWeight: 400, color: "var(--text-dim)" }}>{cards.length}개</span></div>
+                      {grid(cards)}
+                    </div>
+                    {gameSection}
+                  </React.Fragment>
                 );
               })}
               {noResult && (
