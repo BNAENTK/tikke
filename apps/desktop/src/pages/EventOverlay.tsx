@@ -4,6 +4,7 @@ import { LATIN_FONTS, KOREAN_FONTS, buildFontFamily, buildGoogleFontsUrl, FONT_P
 import { FontSelect } from "../components/FontSelect";
 import { NumberInput } from "../components/NumberInput";
 import { useGiftImageStore } from "../stores/giftImageStore";
+import { useLiveStore } from "../stores/liveStore";
 import { useTikfinityGiftStore } from "../stores/tikfinityGiftStore";
 import { TIKTOK_GIFTS } from "../data/tiktokGifts";
 import { GiftPicker, type GiftRef } from "../components/GiftPicker";
@@ -753,6 +754,18 @@ export function EventOverlay({ category, onNavigatePage }: { category?: OverlayC
     setSavedKey(key);
     setTimeout(() => setSavedKey(null), 1500);
   }, []);
+
+  // 앵커 배지 틱톡 아이디 — 라이브 연결된 계정으로 자동 입력
+  // 연결(계정 변화) 시점에만 동기화 — 수동 편집을 매 타이핑마다 덮어쓰지 않도록 config는 ref로 읽음
+  const liveUsername = useLiveStore((s) => s.username);
+  const configRef = useRef(config);
+  useEffect(() => { configRef.current = config; }, [config]);
+  useEffect(() => {
+    if (!liveUsername) return;
+    const clean = liveUsername.replace(/^@/, "").trim();
+    if (!clean || String(configRef.current.anchorBadgeUsername ?? "").trim() === clean) return;
+    void saveSetting("anchorBadgeUsername", clean);
+  }, [liveUsername, saveSetting]);
 
   const ID_TO_LABEL: Record<string, string> = {
     "chat": "채팅", "gift": "선물", "marquee": "자막 롤",
