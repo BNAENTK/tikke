@@ -115,6 +115,7 @@ const _sc=parseFloat(new URLSearchParams(location.search).get('scale')||'1');if(
 
     const DEFAULT_STYLE = {
       showOriginal: true,
+      showFlags: true,
       enabledLangs: { en:true, ja:true, 'zh-CN':false, 'zh-TW':false, fr:false, ar:false, th:false, de:false, es:false, pt:false, ru:false, vi:false, id:false },
       fontSizes: { ko:28, en:24, ja:22, 'zh-CN':22, 'zh-TW':22, fr:24, ar:24, th:22, de:24, es:24, pt:24, ru:24, vi:22, id:22 },
       colors: { ko:'#FFFFFF', en:'#A7F3D0', ja:'#BAE6FD', 'zh-CN':'#FDE68A', 'zh-TW':'#FCD34D', fr:'#C4B5FD', ar:'#FCA5A5', th:'#86EFAC', de:'#FDE68A', es:'#FCA5A5', pt:'#86EFAC', ru:'#C4B5FD', vi:'#BAE6FD', id:'#A7F3D0' },
@@ -179,7 +180,8 @@ const _sc=parseFloat(new URLSearchParams(location.search).get('scale')||'1');if(
         const el = document.createElement('div');
         el.className = 'line';
         el.style.cssText = `font-size:${sz}px;color:${color};text-shadow:${shadow};-webkit-text-stroke:${stroke};text-align:${ta}`;
-        el.innerHTML = `<span style="font-size:0.65em;opacity:0.7;margin-right:4px">${FLAGS[lang]||''}</span>${esc(text)}`;
+        const flagHtml = s.showFlags !== false ? `<span style="font-size:0.65em;opacity:0.7;margin-right:4px">${FLAGS[lang]||''}</span>` : '';
+        el.innerHTML = `${flagHtml}${esc(text)}`;
         card.appendChild(el);
       }
 
@@ -234,6 +236,7 @@ const _sc=parseFloat(new URLSearchParams(location.search).get('scale')||'1');if(
         if (s.colors) Object.assign(currentStyle.colors, s.colors);
         if (s.enabledLangs) Object.assign(currentStyle.enabledLangs, s.enabledLangs);
         if (s.showOriginal !== undefined) currentStyle.showOriginal = s.showOriginal;
+        if (s.showFlags !== undefined) currentStyle.showFlags = s.showFlags;
         if (s.strokeWidth !== undefined) currentStyle.strokeWidth = s.strokeWidth;
         if (s.shadowBlur !== undefined) currentStyle.shadowBlur = s.shadowBlur;
         if (s.shadowColor !== undefined) currentStyle.shadowColor = s.shadowColor;
@@ -487,7 +490,8 @@ const _sc=parseFloat(new URLSearchParams(location.search).get('scale')||'1');if(
         el.className = 'line';
         el.dataset.lang = lang;
         el.style.cssText = `font-size:${sz}px;color:${color};text-align:${ta};opacity:${op}`;
-        el.innerHTML = `<span style="font-size:0.65em;opacity:0.7;margin-right:4px">${FLAGS[lang] || ''}</span>${content}`;
+        const flagHtml = s.showFlags !== false ? `<span style="font-size:0.65em;opacity:0.7;margin-right:4px">${FLAGS[lang] || ''}</span>` : '';
+        el.innerHTML = `${flagHtml}${content}`;
         interimCard.appendChild(el);
       };
       // 원문: 타자기 효과 — 이미 찍힌 프리픽스는 유지, 새로 온 글자만 이어서 한 글자씩

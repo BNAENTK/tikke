@@ -61,6 +61,7 @@ let topGiftState = { name: "", coins: 0, giftName: "", timestamp: 0 };
 function buildTranslationStyle(s: AppSettings) {
   return {
     showOriginal: s.translationShowOriginal !== false,
+    showFlags: s.translationShowFlags !== false,
     enabledLangs: {
       en:      s.translationLangEn    !== false,
       ja:      s.translationLangJa    !== false,

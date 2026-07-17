@@ -11,6 +11,7 @@ export interface TranslationSubtitle {
 export interface TranslationConfig {
   provider: TranslationProviderName;
   showOriginal: boolean;
+  showFlags: boolean;
   langEn: boolean;
   langJa: boolean;
   langZhCN: boolean;
@@ -66,6 +67,7 @@ export interface TranslationConfig {
 export const DEFAULT_CONFIG: TranslationConfig = {
   provider: "google",
   showOriginal: true,
+  showFlags: true,
   langEn: true,
   langJa: true,
   langZhCN: true,

@@ -42,6 +42,7 @@ export function useTranslationEngine(): {
       setConfig({
         provider: (all.translationProvider as TranslationProviderName) ?? "google",
         showOriginal: Boolean(all.translationShowOriginal ?? true),
+        showFlags: Boolean(all.translationShowFlags ?? true),
         langEn: Boolean(all.translationLangEn ?? true),
         langJa: Boolean(all.translationLangJa ?? true),
         langZhCN: Boolean(all.translationLangZhCN ?? true),

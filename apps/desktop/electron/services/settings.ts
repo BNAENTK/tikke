@@ -87,6 +87,7 @@ export interface AppSettings {
   // Translation overlay
   translationProvider: "google" | "libre" | "papago";
   translationShowOriginal: boolean;
+  translationShowFlags: boolean;
   translationLangEn: boolean;
   translationLangJa: boolean;
   translationLangZhCN: boolean;
@@ -368,6 +369,7 @@ const DEFAULTS: AppSettings = {
 
   translationProvider: "google",
   translationShowOriginal: true,
+  translationShowFlags: true,
   translationLangEn: true,
   translationLangJa: true,
   translationLangZhCN: true,
