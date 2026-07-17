@@ -725,9 +725,7 @@ function SettingsPanel({ settings, update, type, tabKind, gifts, previewGiftId, 
               </>
             )}
             <Row label="크기"><NumInput value={settings.giftSize ?? 100} onChange={(v) => update({ giftSize: v })} min={20} max={300} suffix="%" /></Row>
-            {tabKind === "anim" && (
-              <>
-                <div style={{ fontSize: 11, fontWeight: 700, color: "var(--text-muted)", marginTop: 6 }}>선물 모션 효과 (선물 이미지만)</div>
+            <div style={{ fontSize: 11, fontWeight: 700, color: "var(--text-muted)", marginTop: 6 }}>선물 모션 효과 (선물 이미지만)</div>
                 <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 6 }}>
                   {ANIMATIONS.map((a) => {
                     const active = (settings.giftMotionAnimation ?? "none") === a.value;
@@ -757,11 +755,9 @@ function SettingsPanel({ settings, update, type, tabKind, gifts, previewGiftId, 
                     );
                   })}
                 </div>
-                <Row label={`속도 ${(settings.giftMotionSpeed ?? 1).toFixed(2)}x`}>
-                  <NumInput value={settings.giftMotionSpeed ?? 1} onChange={(v) => update({ giftMotionSpeed: v })} min={0.25} max={3} step={0.05} suffix="x" />
-                </Row>
-              </>
-            )}
+            <Row label={`속도 ${(settings.giftMotionSpeed ?? 1).toFixed(2)}x`}>
+              <NumInput value={settings.giftMotionSpeed ?? 1} onChange={(v) => update({ giftMotionSpeed: v })} min={0.25} max={3} step={0.05} suffix="x" />
+            </Row>
             <Row label="미리보기 선물">
               <GiftPreviewPicker gifts={gifts} value={previewGiftId} onChange={setPreviewGiftId} />
             </Row>
@@ -1693,6 +1689,23 @@ function getAnimation(kind: AnimationKind, scale: number, speed: number): { kf: 
   }
 }
 
+// 선물 이미지 전용 모션 래퍼 — 미리보기에서 giftMotionAnimation/giftMotionSpeed 재생
+function GiftMotionWrap({ kind, speed, children }: { kind?: AnimationKind; speed?: number; children: React.ReactNode }): React.ReactElement {
+  const ref = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    try {
+      el.getAnimations().forEach((a) => a.cancel());
+      const anim = getAnimation(kind ?? "none", 1, speed ?? 1);
+      if (anim) el.animate(anim.kf, anim.opts);
+    } catch (err) {
+      console.error("[top-donor] gift motion:", err);
+    }
+  }, [kind, speed]);
+  return <div ref={ref} style={{ width: "100%", height: "100%" }}>{children}</div>;
+}
+
 function PreviewStage({ settings, type, previewGiftUrl, scale }: { settings: DonorSettings; type: DonorType; previewGiftUrl: string; scale: number }): React.ReactElement {
   const STAGE_HEIGHT = 220;
   const SCALE = scale;
@@ -1815,19 +1828,26 @@ function PreviewA({ settings: s, giftImageUrl }: { settings: DonorSettings; gift
         {coinsText}
       </div>
       {s.giftEnabled && giftImageUrl && (
-        <img
-          src={giftImageUrl}
-          alt=""
-          style={{
-            position: "absolute", left: "50%", bottom: `${s.giftYOffset}px`,
-            transform: "translateX(-50%)",
-            width: 56 * ((s.giftSize ?? 100) / 100),
-            height: 56 * ((s.giftSize ?? 100) / 100),
-            objectFit: "contain",
-            opacity: (s.giftOpacity ?? 100) / 100,
-            filter: "drop-shadow(0 4px 12px rgba(0,0,0,0.4))",
-          }}
-        />
+        <div style={{
+          position: "absolute", left: "50%", bottom: `${s.giftYOffset}px`,
+          transform: "translateX(-50%)",
+          width: 56 * ((s.giftSize ?? 100) / 100),
+          height: 56 * ((s.giftSize ?? 100) / 100),
+        }}>
+          <GiftMotionWrap kind={s.giftMotionAnimation} speed={s.giftMotionSpeed}>
+            <img
+              src={giftImageUrl}
+              alt=""
+              style={{
+                width: "100%",
+                height: "100%",
+                objectFit: "contain",
+                opacity: (s.giftOpacity ?? 100) / 100,
+                filter: "drop-shadow(0 4px 12px rgba(0,0,0,0.4))",
+              }}
+            />
+          </GiftMotionWrap>
+        </div>
       )}
     </div>
   );
@@ -1927,7 +1947,9 @@ function PreviewB({ settings: s, giftImageUrl }: { settings: DonorSettings; gift
           opacity: (s.giftOpacity ?? 100) / 100,
           boxShadow: "0 4px 12px rgba(0,0,0,0.4)",
         }}>
-          <img src={giftImageUrl} alt="" style={{ width: "100%", height: "100%", objectFit: "contain" }} />
+          <GiftMotionWrap kind={s.giftMotionAnimation} speed={s.giftMotionSpeed}>
+            <img src={giftImageUrl} alt="" style={{ width: "100%", height: "100%", objectFit: "contain" }} />
+          </GiftMotionWrap>
         </div>
       )}
     </div>
