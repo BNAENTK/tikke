@@ -93,6 +93,20 @@ function getCategory(card: OverlayCard): OverlayCategory | null {
   return card.category ?? CATEGORY_MAP[card.id] ?? null;
 }
 
+// 메인 브라우저 카테고리 섹션 (표시 순서)
+const BROWSE_SECTIONS: { key: OverlayCategory | "etc"; title: string }[] = [
+  { key: "gift",      title: "🎁 선물 연동" },
+  { key: "roulette",  title: "🎰 룰렛 / 뽑기" },
+  { key: "like",      title: "❤️ 좋아요 / 랭킹" },
+  { key: "chat",      title: "💬 채팅 / 자막" },
+  { key: "info",      title: "🎯 목표 / 정보" },
+  { key: "reaction",  title: "✨ 시청자 반응" },
+  { key: "levelup",   title: "🏅 레벨업" },
+  { key: "redcarpet", title: "🎬 단골 / 레드카펫" },
+  { key: "media",     title: "🎞 미디어" },
+  { key: "etc",       title: "📦 기타" },
+];
+
 interface TestAction {
   label: string;
   color: string;
@@ -640,6 +654,10 @@ export function EventOverlay({ category }: { category?: OverlayCategory } = {}):
   const [previewScales, setPreviewScales] = useState<Record<string, number>>({});
   const [savedKey, setSavedKey] = useState<string | null>(null);
   const [reloading, setReloading] = useState(false);
+  // 메인 페이지 브라우저 모드 — 선택된 오버레이(상세) + 검색어
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [browseQuery, setBrowseQuery] = useState("");
+  const sectionRefs = useRef<Record<string, HTMLDivElement | null>>({});
   const iframeRefs = useRef<Record<string, HTMLIFrameElement | null>>({});
   const pendingActionRef = useRef<Record<string, TestAction | null>>({});
   const [activeRuleOverlayTypes, setActiveRuleOverlayTypes] = useState<Set<string>>(new Set());
@@ -2605,6 +2623,14 @@ export function EventOverlay({ category }: { category?: OverlayCategory } = {}):
   return (
     <div style={{ padding: 24, overflowY: "auto", flex: 1, display: "flex", flexDirection: "column", gap: 20 }}>
       <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+        {!category && selectedId && (
+          <button
+            onClick={() => setSelectedId(null)}
+            style={{ padding: "6px 14px", borderRadius: 8, border: "1px solid var(--border)", background: "var(--surface)", color: "var(--text-muted)", fontSize: 12, fontWeight: 700, cursor: "pointer" }}
+          >
+            ← 목록
+          </button>
+        )}
         <h1 style={{ fontSize: 22, fontWeight: 700, flex: 1 }}>이벤트 오버레이</h1>
         <button
           onClick={reloadAll}
@@ -2625,23 +2651,116 @@ export function EventOverlay({ category }: { category?: OverlayCategory } = {}):
       <style>{`@keyframes spin{from{transform:rotate(0deg)}to{transform:rotate(360deg)}}`}</style>
 
 
-      <div style={{ display: "grid", gridTemplateColumns: "1fr", gap: 16 }}>
-        {!category && OVERLAYS.filter(c => !!config[`overlayFav:${c.id}`] || activeRuleOverlayTypes.has(c.id)).length === 0 && (
-          <div style={{ padding: "60px 20px", textAlign: "center", color: "var(--text-dim)", fontSize: 13, lineHeight: 1.7 }}>
-            <div style={{ fontSize: 32, marginBottom: 12 }}>🌟</div>
-            <div style={{ fontSize: 14, fontWeight: 700, color: "var(--text-muted)", marginBottom: 6 }}>사용 중인 오버레이가 없습니다</div>
-            <div>좌측 카테고리(선물 효과/룰렛/채팅·자막/...)에서 오버레이를 열어 <strong style={{ color: "#FBBF24" }}>★ 별표</strong>를 누르면 여기에 표시됩니다.<br/>자동 룰이 활성된 오버레이도 자동 표시됨.</div>
+      {/* 메인 브라우저 모드 — 좌측 카테고리 인덱스 + 우측 섹션 그리드 */}
+      {!category && !selectedId && (() => {
+        const browsable = OVERLAYS.filter((c) => c.id !== "gift-fx");
+        const q = browseQuery.trim().toLowerCase();
+        const matches = (c: OverlayCard): boolean =>
+          !q || c.name.toLowerCase().includes(q) || (c.description || "").toLowerCase().includes(q) || (c.tags || []).some((t) => t.toLowerCase().includes(q));
+        const byCat = (key: string): OverlayCard[] => browsable.filter((c) => (getCategory(c) ?? "etc") === key && matches(c));
+        const isFav = (c: OverlayCard): boolean => !!config[`overlayFav:${c.id}`] || activeRuleOverlayTypes.has(c.id);
+        const favs = browsable.filter((c) => isFav(c) && matches(c));
+        const idxTitle: React.CSSProperties = { textAlign: "left", padding: "7px 10px", borderRadius: 8, border: "none", background: "transparent", color: "var(--text-muted)", fontSize: 11, fontWeight: 800, cursor: "pointer", letterSpacing: 0.3 };
+        const idxItem: React.CSSProperties = { textAlign: "left", padding: "5px 10px 5px 18px", borderRadius: 7, border: "none", background: "transparent", color: "var(--text-dim)", fontSize: 12, cursor: "pointer", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", width: "100%" };
+        const secTitle: React.CSSProperties = { fontSize: 14, fontWeight: 800, color: "var(--text)", display: "flex", alignItems: "center", gap: 8 };
+        const tile = (card: OverlayCard): React.ReactElement => {
+          const sp = card.name.split(" ");
+          const icon = sp[0];
+          const title = sp.slice(1).join(" ") || card.name;
+          const desc = (card.description || "").split("\n")[0];
+          return (
+            <div
+              key={card.id}
+              onClick={() => setSelectedId(card.id)}
+              style={{ background: "var(--surface)", border: "1px solid var(--border)", borderRadius: 12, padding: "14px 14px 12px", cursor: "pointer", display: "flex", flexDirection: "column", gap: 7, transition: "border-color .15s, transform .15s" }}
+              onMouseEnter={(e) => { e.currentTarget.style.borderColor = "rgba(0,242,234,0.45)"; e.currentTarget.style.transform = "translateY(-2px)"; }}
+              onMouseLeave={(e) => { e.currentTarget.style.borderColor = "var(--border)"; e.currentTarget.style.transform = "none"; }}
+            >
+              <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                <span style={{ fontSize: 24, lineHeight: 1 }}>{icon}</span>
+                <div style={{ flex: 1 }} />
+                {isFav(card) && <span style={{ fontSize: 12 }} title="사용 중 (별표/자동 룰)">⭐</span>}
+              </div>
+              <div style={{ fontSize: 13, fontWeight: 800, color: "var(--text)" }}>{title}</div>
+              <div style={{ fontSize: 11, color: "var(--text-dim)", lineHeight: 1.5, display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden" }}>{desc}</div>
+            </div>
+          );
+        };
+        const grid = (cards: OverlayCard[]): React.ReactElement => (
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(190px, 1fr))", gap: 10 }}>{cards.map(tile)}</div>
+        );
+        const noResult = favs.length === 0 && BROWSE_SECTIONS.every((s) => byCat(s.key).length === 0);
+        return (
+          <div style={{ display: "flex", gap: 16, alignItems: "flex-start" }}>
+            {/* 좌측 인덱스 */}
+            <div style={{ width: 200, flexShrink: 0, position: "sticky", top: 0, maxHeight: "calc(100vh - 130px)", overflowY: "auto", display: "flex", flexDirection: "column", gap: 2, paddingRight: 4 }}>
+              <input
+                value={browseQuery}
+                onChange={(e) => setBrowseQuery(e.target.value)}
+                placeholder="오버레이 검색..."
+                style={{ padding: "8px 10px", borderRadius: 8, border: "1px solid var(--border)", background: "var(--surface-2)", color: "var(--text)", fontSize: 12, marginBottom: 6, outline: "none" }}
+              />
+              {favs.length > 0 && (
+                <button onClick={() => sectionRefs.current["fav"]?.scrollIntoView({ behavior: "smooth" })} style={idxTitle}
+                  onMouseEnter={(e) => { e.currentTarget.style.color = "var(--text)"; }}
+                  onMouseLeave={(e) => { e.currentTarget.style.color = "var(--text-muted)"; }}>
+                  ⭐ 사용 중
+                </button>
+              )}
+              {BROWSE_SECTIONS.map((sec) => {
+                const cards = byCat(sec.key);
+                if (cards.length === 0) return null;
+                return (
+                  <div key={sec.key} style={{ display: "flex", flexDirection: "column", gap: 1, marginBottom: 3 }}>
+                    <button onClick={() => sectionRefs.current[sec.key]?.scrollIntoView({ behavior: "smooth" })} style={idxTitle}
+                      onMouseEnter={(e) => { e.currentTarget.style.color = "var(--text)"; }}
+                      onMouseLeave={(e) => { e.currentTarget.style.color = "var(--text-muted)"; }}>
+                      {sec.title}
+                    </button>
+                    {cards.map((c) => (
+                      <button key={c.id} onClick={() => setSelectedId(c.id)} style={idxItem}
+                        onMouseEnter={(e) => { e.currentTarget.style.color = "var(--primary)"; e.currentTarget.style.background = "rgba(0,229,255,0.06)"; }}
+                        onMouseLeave={(e) => { e.currentTarget.style.color = "var(--text-dim)"; e.currentTarget.style.background = "transparent"; }}>
+                        {c.name}
+                      </button>
+                    ))}
+                  </div>
+                );
+              })}
+            </div>
+            {/* 우측 섹션 그리드 */}
+            <div style={{ flex: 1, display: "flex", flexDirection: "column", gap: 26, minWidth: 0 }}>
+              {favs.length > 0 && (
+                <div ref={(el) => { sectionRefs.current["fav"] = el; }} style={{ display: "flex", flexDirection: "column", gap: 10, scrollMarginTop: 8 }}>
+                  <div style={secTitle}>⭐ 사용 중 <span style={{ fontSize: 10, fontWeight: 400, color: "var(--text-dim)" }}>별표 표시 + 자동 룰 활성</span></div>
+                  {grid(favs)}
+                </div>
+              )}
+              {BROWSE_SECTIONS.map((sec) => {
+                const cards = byCat(sec.key);
+                if (cards.length === 0) return null;
+                return (
+                  <div key={sec.key} ref={(el) => { sectionRefs.current[sec.key] = el; }} style={{ display: "flex", flexDirection: "column", gap: 10, scrollMarginTop: 8 }}>
+                    <div style={secTitle}>{sec.title} <span style={{ fontSize: 10, fontWeight: 400, color: "var(--text-dim)" }}>{cards.length}개</span></div>
+                    {grid(cards)}
+                  </div>
+                );
+              })}
+              {noResult && (
+                <div style={{ padding: 40, textAlign: "center", color: "var(--text-dim)", fontSize: 13 }}>"{browseQuery}" 검색 결과 없음</div>
+              )}
+            </div>
           </div>
-        )}
+        );
+      })()}
 
+      <div style={{ display: "grid", gridTemplateColumns: "1fr", gap: 16 }}>
         {OVERLAYS.filter((card) => {
           if (card.id === "gift-fx") return false;
           const cat = getCategory(card);
           if (category) return cat === category;
-          // 메인 eventoverlay: 사용자가 즐겨찾기 별표 + 자동 룰 활성 overlay만 표시
-          const isFav = !!config[`overlayFav:${card.id}`];
-          const hasActiveRule = activeRuleOverlayTypes.has(card.id);
-          return isFav || hasActiveRule;
+          // 메인 eventoverlay: 브라우저에서 선택한 오버레이만 상세 표시
+          return card.id === selectedId;
         }).map((card) => {
           const isPreviewing = previewing === card.id;
           const hasPreview = !NO_PREVIEW.has(card.id);
