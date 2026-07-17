@@ -298,7 +298,7 @@ const OVERLAYS: OverlayCard[] = [
   },
   {
     id: "top-liker",
-    name: "🏆 톱 라이커",
+    name: "🏆 좋아요 랭킹",
     description: "좋아요를 가장 많이 누른 시청자 TOP 5(기본) 실시간 랭킹 리스트. 1~3위 메달 + 아바타 + 누적 좋아요, 순위 변동 시 부드러운 재정렬.\nURL에 ?count=숫자(1~10)로 표시 인원, ?title=문구로 헤더 변경(?title=0 숨김).",
     path: "/overlay/top-liker",
     testQuery: "?scale=0.55&test=1",
@@ -782,7 +782,7 @@ export function EventOverlay({ category, onNavigatePage }: { category?: OverlayC
     "level-card":          "레벨업 상패 카드",
     "level-up-bar":        "레벨업 표시",
     "like-milestone":      "좋아요 마일스톤",
-    "top-liker":           "톱 라이커",
+    "top-liker":           "좋아요 랭킹",
     "interaction-carousel": "상호작용 슬라이더",
     "giphy":               "GIF 1",
   };
