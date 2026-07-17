@@ -114,6 +114,7 @@ class CloudOverlayService {
       "레벨업 상패 카드":  `${base}/level-card?room=${key}&inst=1`,
       "레벨업 표시":       `${base}/level-up-bar?room=${key}&inst=1`,
       "좋아요 마일스톤":   `${base}/like-milestone?room=${key}`,
+      "톱 라이커":         `${base}/top-liker?room=${key}`,
       "상호작용 슬라이더": `${base}/interaction-carousel?room=${key}`,
       "GIF 1":             `${base}/giphy?room=${key}&slot=1`,
       "GIF 2":             `${base}/giphy?room=${key}&slot=2`,

@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<!-- Tikke 톱 라이커 — 시청자별 누적 좋아요 랭킹 TOP N 리스트. 순위 변동 시 부드러운 재정렬, 카운트 팝. (TTLS 브라우저 소스) -->
+<html lang="ko">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>Tikke Top Liker</title>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@700;900&display=swap" rel="stylesheet">
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{background:transparent;overflow:hidden;width:100%;height:100%;font-family:'Noto Sans KR',sans-serif}
+#wrap{position:fixed;left:12px;top:12px;display:flex;flex-direction:column;gap:10px}
+
+/* 헤더 필 */
+#header{display:flex;align-items:center;gap:8px;align-self:flex-start;
+  padding:8px 18px;border-radius:999px;
+  background:linear-gradient(120deg, rgba(10,10,24,.92), rgba(30,10,34,.9));
+  border:1px solid rgba(255,0,80,.55);
+  box-shadow:0 0 14px rgba(255,0,80,.35), inset 0 0 12px rgba(255,0,80,.12);
+  font-weight:900;font-size:17px;color:#fff;letter-spacing:1px;
+  text-shadow:0 1px 3px #000}
+#header .hh{animation:beat 1.1s ease-in-out infinite;display:inline-block}
+@keyframes beat{0%,100%{transform:scale(1)}25%{transform:scale(1.22)}40%{transform:scale(1)}}
+
+/* 리스트 — 행은 absolute + translateY 재정렬 (transition으로 순위 이동 애니) */
+#list{position:relative;width:360px}
+.row{position:absolute;left:0;width:100%;height:58px;display:flex;align-items:center;gap:10px;
+  padding:0 14px 0 10px;border-radius:16px;
+  background:linear-gradient(120deg, rgba(8,8,20,.9) 0%, rgba(16,12,32,.88) 100%);
+  border:1px solid rgba(0,242,234,.35);
+  box-shadow:0 4px 14px rgba(0,0,0,.45), inset 0 0 10px rgba(0,242,234,.06);
+  transition:transform .55s cubic-bezier(.22,1.2,.34,1), opacity .3s ease;
+  will-change:transform}
+.row.enter{animation:slideIn .5s cubic-bezier(.2,1,.3,1.2)}
+@keyframes slideIn{0%{opacity:0;transform:translateY(var(--ty)) translateX(-28px) scale(.92)}100%{opacity:1;transform:translateY(var(--ty)) translateX(0) scale(1)}}
+.row.r1{border-color:rgba(255,209,94,.85);
+  background:linear-gradient(120deg, rgba(26,18,4,.92) 0%, rgba(40,26,6,.9) 100%);
+  box-shadow:0 4px 18px rgba(0,0,0,.5), 0 0 18px rgba(255,190,60,.35), inset 0 0 12px rgba(255,209,94,.1)}
+.row.r2{border-color:rgba(210,215,230,.6)}
+.row.r3{border-color:rgba(222,148,90,.6)}
+
+.rank{width:30px;flex-shrink:0;text-align:center;font-weight:900;font-size:15px;color:#9aa3b8;
+  font-variant-numeric:tabular-nums;text-shadow:0 1px 2px #000}
+.rank .medal{font-size:22px;filter:drop-shadow(0 1px 3px rgba(0,0,0,.6))}
+.r1 .rank .medal{animation:beat 1.4s ease-in-out infinite}
+
+.avatar{width:38px;height:38px;border-radius:50%;object-fit:cover;flex-shrink:0;
+  display:flex;align-items:center;justify-content:center;
+  background:linear-gradient(135deg,#00F2EA,#7C3AED);
+  font-size:17px;font-weight:900;color:#fff;
+  box-shadow:0 0 0 2px rgba(0,242,234,.5), 0 0 10px rgba(0,242,234,.35)}
+.r1 .avatar{box-shadow:0 0 0 2px rgba(255,209,94,.8), 0 0 12px rgba(255,190,60,.5)}
+
+.nick{flex:1;min-width:0;font-weight:900;font-size:16px;color:#fff;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+  paint-order:stroke fill;-webkit-text-stroke:.6px rgba(0,0,0,.5);text-shadow:0 1px 3px #000}
+
+.likes{display:flex;align-items:center;gap:5px;flex-shrink:0;font-weight:900;font-size:16px;
+  color:#FF6B9D;font-variant-numeric:tabular-nums;
+  paint-order:stroke fill;-webkit-text-stroke:.6px rgba(0,0,0,.45);text-shadow:0 1px 3px #000}
+.r1 .likes{color:#FFD75E;font-size:17px}
+.likes .lh{font-size:14px}
+.likes.pop{animation:pop .35s cubic-bezier(.2,1.4,.4,1)}
+@keyframes pop{0%{transform:scale(1)}40%{transform:scale(1.25)}100%{transform:scale(1)}}
+</style>
+</head>
+<body>
+<script>/* tikke-reload-patch */(function(){var _W=window.WebSocket;window.WebSocket=function(u){var ws=new _W(u);ws.addEventListener('message',function(e){try{var d=JSON.parse(e.data);var evts=d.type==='events'?d.events:[d];for(var i=0;i<evts.length;i++)if(evts[i]&&evts[i].type==='reload'){var _t=evts[i].target;if(!_t||(location.pathname.split('/').pop()||'').replace(/\.html$/,'')===_t){location.reload();return;}}}catch(x){}});return ws;};window.WebSocket.prototype=_W.prototype;window.WebSocket.CONNECTING=0;window.WebSocket.OPEN=1;window.WebSocket.CLOSING=2;window.WebSocket.CLOSED=3;window.addEventListener('message',function(e){try{var m=typeof e.data==='string'?JSON.parse(e.data):e.data;if(m&&m.type==='reload'&&(!m.target||(location.pathname.split('/').pop()||'').replace(/\.html$/,'')===m.target))location.reload();}catch(x){}});})();</script>
+<div id="wrap">
+  <div id="header"><span class="hh">❤️</span><span id="headerText">TOP 라이커</span></div>
+  <div id="list"></div>
+</div>
+<script>
+'use strict';
+const P=new URLSearchParams(location.search);
+const room=P.get('room')||'';
+const WORKER='wss://api.tikke.kr';
+const sc=parseFloat(P.get('scale')||'1'); if(sc!==1) document.documentElement.style.zoom=String(sc);
+
+const COUNT=Math.min(10, Math.max(1, parseInt(P.get('count')||'5',10))); // 표시 인원 (1~10)
+const ROW_H=58, GAP=8;
+if(P.get('title')==='0') document.getElementById('header').style.display='none';
+else if(P.get('title')) document.getElementById('headerText').textContent=P.get('title');
+
+const list=document.getElementById('list');
+list.style.height=(COUNT*(ROW_H+GAP)-GAP)+'px';
+
+function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}
+function fmt(n){return n.toLocaleString('en-US')}
+function medal(i){return i===0?'🥇':i===1?'🥈':i===2?'🥉':null}
+
+// uid → {nick, avatar, total} / uid → row DOM
+const users=new Map();
+const rows=new Map();
+
+let renderQueued=false;
+function queueRender(){if(renderQueued)return;renderQueued=true;requestAnimationFrame(()=>{renderQueued=false;render();});}
+
+function render(){
+  const top=[...users.entries()].sort((a,b)=>b[1].total-a[1].total).slice(0,COUNT);
+  const topIds=new Set(top.map(([uid])=>uid));
+  // 탈락한 행 제거
+  for(const [uid,row] of rows){
+    if(!topIds.has(uid)){row.style.opacity='0';setTimeout(()=>row.remove(),300);rows.delete(uid);}
+  }
+  top.forEach(([uid,u],i)=>{
+    const ty=i*(ROW_H+GAP);
+    let row=rows.get(uid);
+    if(!row){
+      row=document.createElement('div');
+      row.className='row enter';
+      row.style.setProperty('--ty',ty+'px');
+      row.innerHTML='<div class="rank"></div><div class="avatar"></div><div class="nick"></div><div class="likes"><span class="ln"></span><span class="lh">❤️</span></div>';
+      row.addEventListener('animationend',()=>row.classList.remove('enter'),{once:true});
+      list.appendChild(row);
+      rows.set(uid,row);
+    }
+    row.style.transform='translateY('+ty+'px)';
+    row.style.setProperty('--ty',ty+'px');
+    row.classList.toggle('r1',i===0);
+    row.classList.toggle('r2',i===1);
+    row.classList.toggle('r3',i===2);
+    const m=medal(i);
+    const rankEl=row.querySelector('.rank');
+    rankEl.innerHTML=m?'<span class="medal">'+m+'</span>':String(i+1);
+    const avEl=row.querySelector('.avatar');
+    if(u.avatar){
+      if(avEl.dataset.src!==u.avatar){avEl.dataset.src=u.avatar;avEl.innerHTML='<img src="'+esc(u.avatar)+'" style="width:100%;height:100%;border-radius:50%;object-fit:cover" alt=""/>';}
+    }else if(!avEl.dataset.src||avEl.dataset.src!=='#init'){
+      avEl.dataset.src='#init';avEl.textContent=(u.nick[0]||'?').toUpperCase();
+    }
+    const nickEl=row.querySelector('.nick');
+    if(nickEl.textContent!==u.nick)nickEl.textContent=u.nick;
+    const numEl=row.querySelector('.ln');
+    const txt=fmt(u.total);
+    if(numEl.textContent!==txt){
+      numEl.textContent=txt;
+      const likes=row.querySelector('.likes');
+      likes.classList.remove('pop');void likes.offsetWidth;likes.classList.add('pop');
+    }
+  });
+}
+
+function handleEvent(ev){
+  if(!ev)return;
+  if(ev.type==='top_liker_reset'){users.clear();rows.forEach(r=>r.remove());rows.clear();return;}
+  if(ev.type!=='like')return;
+  const src=ev.payload??ev;
+  const uid=src.user?.uniqueId||src.user?.userId||src.uniqueId;
+  if(!uid)return;
+  const inc=Number(src.likeCount)||0;
+  if(inc<=0)return;
+  const cur=users.get(uid)||{nick:'',avatar:'',total:0};
+  cur.total+=inc;
+  cur.nick=src.user?.nickname||cur.nick||uid;
+  const av=src.user?.profilePictureUrl||'';
+  if(av)cur.avatar=av;
+  users.set(uid,cur);
+  queueRender();
+}
+
+const isLocal=location.hostname==='localhost'||location.hostname==='127.0.0.1';
+function connect(){let ws;try{ws=isLocal?new WebSocket(`ws://${location.hostname}:18182`):new WebSocket(`${WORKER}/overlay/rooms/${room}/ws`);}catch{setTimeout(connect,3000);return;}ws.onmessage=e=>{try{const d=JSON.parse(e.data);(d.type==='events'?d.events:[d]).forEach(handleEvent);}catch{}};ws.onclose=()=>setTimeout(connect,3000);ws.onerror=()=>ws.close();}
+// 로컬 localhost iframe(tikke 미리보기)만 WS 스킵 — 클라우드(TTLS 등)는 항상 연결
+if(!isLocal || window.self===window.top) connect();
+
+// 미리보기/테스트 버튼 postMessage 핸들러 — 없으면 미리보기 먹통
+window.addEventListener('message',e=>{try{const m=typeof e.data==='string'?JSON.parse(e.data):e.data;if(m&&m.type==='events'&&m.events)m.events.forEach(handleEvent);else handleEvent(m);}catch{}});
+
+// 테스트 모드 — 가짜 시청자들이 좋아요 누르며 순위 뒤바뀜 시연
+if(P.get('preview')==='1'||P.get('test')==='1'){
+  const F=[
+    {uniqueId:'t1',nickname:'하트왕'},
+    {uniqueId:'t2',nickname:'좋아요요정'},
+    {uniqueId:'t3',nickname:'열혈팬'},
+    {uniqueId:'t4',nickname:'단골손님'},
+    {uniqueId:'t5',nickname:'지나가던행인'},
+    {uniqueId:'t6',nickname:'뉴페이스'},
+  ];
+  F.forEach((u,i)=>setTimeout(()=>handleEvent({type:'like',payload:{user:u,likeCount:(6-i)*40+Math.floor(Math.random()*30)}}),300+i*250));
+  setInterval(()=>{
+    const u=F[Math.floor(Math.random()*F.length)];
+    handleEvent({type:'like',payload:{user:u,likeCount:15+Math.floor(Math.random()*120)}});
+  },900);
+}
+</script>
+</body>
+</html>
