@@ -94,11 +94,12 @@ function getCategory(card: OverlayCard): OverlayCategory | null {
 }
 
 // 메인 브라우저 게임 섹션 — 오버레이 카드가 아니라 호스트 패널 페이지로 이동
-type GamePage = "semantle" | "choseong" | "drawquiz" | "giphybrowser" | "menuboard";
-// 상세 카드 대신 전용 설정 페이지로 이동하는 오버레이 (GIF 브라우저 / 메뉴판 설정)
+type GamePage = "semantle" | "choseong" | "drawquiz" | "giphybrowser" | "menuboard" | "timer";
+// 상세 카드 대신 전용 설정 페이지로 이동하는 오버레이 (GIF 브라우저 / 메뉴판 설정 / 타이머)
 const PAGE_LINKS: Record<string, GamePage> = {
   "giphy": "giphybrowser",
   "menu-board": "menuboard",
+  "timer": "timer",
 };
 const GAME_PAGES: { page: GamePage; name: string; desc: string }[] = [
   { page: "semantle", name: "🔤 시맨틀 게임", desc: "시청자가 채팅으로 단어를 추측 — 정답에 가까울수록 유사도가 올라가는 단어 맞히기. 실시간 리더보드 + 오버레이." },
