@@ -307,7 +307,13 @@ export function App(): React.ReactElement {
     void (async () => {
       try {
         const ver = await w.tikke?.app?.getVersion?.();
-        if (ver !== LATEST_UPDATE.version) return;
+        // 릴리즈 노트 버전 이상에서만 표시 (버전 비교 — 이후 패치 버전에서도 뜨도록)
+        const cmp = (a: string, b: string): number => {
+          const pa = a.split(".").map(Number), pb = b.split(".").map(Number);
+          for (let i = 0; i < 3; i++) { const d = (pa[i] || 0) - (pb[i] || 0); if (d !== 0) return d; }
+          return 0;
+        };
+        if (!ver || cmp(ver, LATEST_UPDATE.version) < 0) return;
         const seen = await w.tikke?.settings?.get("whatsNewSeenVersion").catch(() => null);
         if (seen === LATEST_UPDATE.version) return;
         setShowReleaseNotes(true);
