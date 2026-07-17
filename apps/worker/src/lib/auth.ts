@@ -81,7 +81,7 @@ export async function requireAuth(request: Request, env: Env): Promise<AuthUser 
     });
   }
   if (isBlockedEmail(user.email)) {
-    return new Response(JSON.stringify({ error: "차단된 계정입니다. 문의 사항은 choikyuwon 이 쪽으로 카톡 보내주세요." }), {
+    return new Response(JSON.stringify({ error: "반복적인 카피 시도로 차단되었습니다. 문의 사항 또는 이의제기는 카카오톡 오픈채팅으로 보내주세요. https://open.kakao.com/o/sbGTDIYh" }), {
       status: 403,
       headers: { "Content-Type": "application/json" },
     });
