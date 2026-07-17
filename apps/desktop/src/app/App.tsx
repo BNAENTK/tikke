@@ -37,6 +37,7 @@ import { RoomObserver } from "../pages/RoomObserver";
 import { BroadcastHistory } from "../pages/BroadcastHistory";
 import { GiftFx } from "../pages/GiftFx";
 import { EventOverlay } from "../pages/EventOverlay";
+import { LATEST_UPDATE } from "../pages/WhatsNew";
 import { Login } from "../pages/Login";
 import { useEventStore } from "../stores/eventStore";
 import { useAuthStore } from "../stores/authStore";
@@ -298,6 +299,28 @@ export function App(): React.ReactElement {
     return () => { clearTimeout(retry); clearInterval(interval); };
   }, [session, setAnnouncement, showAnn]);
 
+  // 업데이트 릴리즈 노트 팝업 — 현재 버전이 LATEST_UPDATE.version이고 아직 안 봤으면 1회 표시
+  const [showReleaseNotes, setShowReleaseNotes] = useState(false);
+  useEffect(() => {
+    if (!session) return;
+    const w = window as unknown as { tikke?: { app?: { getVersion?: () => Promise<string> }; settings?: { get: (k: string) => Promise<unknown> } } };
+    void (async () => {
+      try {
+        const ver = await w.tikke?.app?.getVersion?.();
+        if (ver !== LATEST_UPDATE.version) return;
+        const seen = await w.tikke?.settings?.get("whatsNewSeenVersion").catch(() => null);
+        if (seen === LATEST_UPDATE.version) return;
+        setShowReleaseNotes(true);
+      } catch {}
+    })();
+  }, [session]);
+  const dismissReleaseNotes = useCallback((goWhatsNew: boolean): void => {
+    const w = window as unknown as { tikke?: { settings?: { set: (k: string, v: unknown) => Promise<void> } } };
+    void w.tikke?.settings?.set("whatsNewSeenVersion", LATEST_UPDATE.version).catch(() => {});
+    setShowReleaseNotes(false);
+    if (goWhatsNew) setPage("whatsnew");
+  }, []);
+
   // Initialize live status and subscribe to changes
   useEffect(() => {
     const tikke = (window as unknown as TikkeWindow).tikke;
@@ -551,6 +574,40 @@ export function App(): React.ReactElement {
             >
               확인
             </button>
+          </div>
+        </div>
+      )}
+
+      {/* 업데이트 릴리즈 노트 팝업 */}
+      {showReleaseNotes && (
+        <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.75)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 99997 }}>
+          <div style={{ background: "var(--surface)", border: "1px solid rgba(0,242,234,0.3)", borderRadius: 16, padding: 28, width: 500, maxWidth: "90vw", display: "flex", flexDirection: "column", gap: 16, boxShadow: "0 8px 40px rgba(0,0,0,0.8)" }}>
+            <div style={{ display: "flex", alignItems: "flex-start", gap: 10 }}>
+              <span style={{ fontSize: 22, flexShrink: 0 }}>🎉</span>
+              <div style={{ flex: 1 }}>
+                <div style={{ fontSize: 16, fontWeight: 700, color: "var(--text)", marginBottom: 4 }}>{LATEST_UPDATE.title}</div>
+                <div style={{ fontSize: 11, color: "var(--text-dim)" }}>v{LATEST_UPDATE.version} 업데이트</div>
+              </div>
+            </div>
+            <div style={{ display: "flex", flexDirection: "column", gap: 8, background: "var(--surface-2)", borderRadius: 8, padding: "14px 16px" }}>
+              {LATEST_UPDATE.items.map((item, i) => (
+                <div key={i} style={{ fontSize: 13, color: "var(--text-muted)", lineHeight: 1.5 }}>{item}</div>
+              ))}
+            </div>
+            <div style={{ display: "flex", gap: 10 }}>
+              <button
+                onClick={() => dismissReleaseNotes(false)}
+                style={{ flex: 1, padding: "10px 0", fontSize: 13, fontWeight: 700, borderRadius: 8, cursor: "pointer", background: "var(--surface-2)", border: "1px solid var(--border)", color: "var(--text-muted)" }}
+              >
+                닫기
+              </button>
+              <button
+                onClick={() => dismissReleaseNotes(true)}
+                style={{ flex: 2, padding: "10px 0", fontSize: 13, fontWeight: 700, borderRadius: 8, cursor: "pointer", background: "var(--primary)", border: "none", color: "#000" }}
+              >
+                ✨ 새 기능 둘러보기
+              </button>
+            </div>
           </div>
         </div>
       )}
