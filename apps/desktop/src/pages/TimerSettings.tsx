@@ -25,6 +25,7 @@ function obsUrl(id: string, roomKey: string | null): string {
 function sanitizeForSave(timers: Timer[]): Timer[] {
   return timers.map((t) => ({
     ...t,
+    title: t.title ?? "", // 이전 저장본 호환
     triggers: t.triggers ?? {}, // 이전 저장본 호환
     isRunning: false,
     startedAt: null,
@@ -61,7 +62,7 @@ export function TimerSettings(): React.ReactElement {
 
   // 설정 시그니처(런타임 제외) 변경 시에만 저장 — 틱마다 저장 방지
   const configSig = useMemo(
-    () => timers.map((t) => `${t.id}:${t.name}:${t.mode}:${t.baseTargetMs}:${t.fontSize}:${t.color}:${t.bgColor}:${t.bgOpacity}:${t.showMs}:${t.align}:${JSON.stringify(t.triggers)}`).join("|"),
+    () => timers.map((t) => `${t.id}:${t.name}:${t.title}:${t.mode}:${t.baseTargetMs}:${t.fontSize}:${t.color}:${t.bgColor}:${t.bgOpacity}:${t.showMs}:${t.align}:${JSON.stringify(t.triggers)}`).join("|"),
     [timers],
   );
   useEffect(() => {
@@ -182,6 +183,13 @@ function TimerCard({ timer, url, onUpdate, onRemove, onStart, onStop, onReset, o
           padding: "6px 10px", fontSize: 12, borderRadius: 6, cursor: "pointer",
           background: "rgba(255,0,80,0.08)", border: "1px solid rgba(255,0,80,0.25)", color: "var(--secondary)",
         }}>✕</button>
+      </div>
+
+      {/* 오버레이 표시 제목 */}
+      <div style={{ display: "flex", gap: 8, alignItems: "center", marginBottom: 12 }}>
+        <span style={{ fontSize: 11, color: "var(--text-muted)", flexShrink: 0 }}>오버레이 제목</span>
+        <input value={timer.title ?? ""} onChange={(e) => onUpdate({ title: e.target.value })}
+          style={{ ...inputStyle, flex: 1 }} placeholder="오버레이에 표시할 제목 (비우면 숨김)" />
       </div>
 
       {/* URL + 복사 */}

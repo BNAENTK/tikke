@@ -14,6 +14,7 @@ export interface TimerTriggers {
 export interface Timer {
   id: string;
   name: string;            // 관리용 이름
+  title: string;           // 오버레이 표시 제목 (비우면 숨김)
   mode: TimerMode;
   isRunning: boolean;
   elapsedMs: number;       // countdown: 남은 시간 / countup: 경과 시간
@@ -36,6 +37,7 @@ export interface Timer {
 export type TimerSnapshot = Omit<Timer, "name" | "baseTargetMs" | "triggers" | "createdAt">;
 
 export const DEFAULT_TIMER: Omit<Timer, "id" | "name" | "createdAt"> = {
+  title: "",
   mode: "countdown",
   isRunning: false,
   elapsedMs: 5 * 60 * 1000,

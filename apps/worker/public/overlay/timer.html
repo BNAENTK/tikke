@@ -19,6 +19,15 @@ html{--tkwm:"fae3ae77f8"}
       padding: 12px 28px; border-radius: 14px;
       backdrop-filter: blur(4px);
     }
+    #timer-title {
+      display: none;
+      font-family: -apple-system, "Malgun Gothic", sans-serif;
+      font-weight: 800;
+      line-height: 1.2;
+      text-align: center;
+      text-shadow: 0 2px 12px rgba(0,0,0,0.5);
+      margin-bottom: 6px;
+    }
     #time { will-change: contents;
       font-family: -apple-system, "Malgun Gothic", monospace;
       font-weight: 900;
@@ -37,6 +46,7 @@ html{--tkwm:"fae3ae77f8"}
 <script>/* tikke-reload-patch */(function(){var _W=window.WebSocket;window.WebSocket=function(u){var ws=new _W(u);ws.addEventListener('message',function(e){try{var d=JSON.parse(e.data);var evts=d.type==='events'?d.events:[d];for(var i=0;i<evts.length;i++)if(evts[i]&&evts[i].type==='reload'){var _t=evts[i].target;if(!_t||(location.pathname.split('/').pop()||'').replace(/\.html$/,'')===_t){location.reload();return;}}}catch(x){}});return ws;};window.WebSocket.prototype=_W.prototype;window.WebSocket.CONNECTING=0;window.WebSocket.OPEN=1;window.WebSocket.CLOSING=2;window.WebSocket.CLOSED=3;window.addEventListener('message',function(e){try{var m=typeof e.data==='string'?JSON.parse(e.data):e.data;if(m&&m.type==='reload'&&(!m.target||(location.pathname.split('/').pop()||'').replace(/\.html$/,'')===m.target))location.reload();}catch(x){}});})();</script>
   <div id="wrap">
     <div id="timer-box">
+      <div id="timer-title"></div>
       <div id="time">00:00</div>
       <div id="bar-wrap" class="hidden"><div id="bar"></div></div>
     </div>
@@ -44,6 +54,7 @@ html{--tkwm:"fae3ae77f8"}
   <script>
 const _sc=parseFloat(new URLSearchParams(location.search).get('scale')||'1');if(_sc!==1)document.documentElement.style.zoom=String(_sc);
     const timeEl = document.getElementById('time');
+    const titleEl = document.getElementById('timer-title');
     const boxEl  = document.getElementById('timer-box');
     const barWrapEl = document.getElementById('bar-wrap');
     const barEl  = document.getElementById('bar');
@@ -78,6 +89,13 @@ const _sc=parseFloat(new URLSearchParams(location.search).get('scale')||'1');if(
       if (!state) return;
       const ms = getCurrentMs();
       timeEl.textContent = fmt(ms, state.showMs);
+
+      // 제목 — 비어 있으면 숨김. 크기는 타이머 폰트에 비례
+      const title = state.title || '';
+      titleEl.textContent = title;
+      titleEl.style.display = title ? '' : 'none';
+      titleEl.style.color = state.color;
+      titleEl.style.fontSize = Math.max(14, Math.round(state.fontSize * 0.35)) + 'px';
 
       // color flash when < 10s in countdown
       const urgent = state.mode === 'countdown' && ms < 10000 && ms > 0 && state.isRunning;
@@ -162,7 +180,7 @@ let ws, retryTimer;
     connect();
 // 로컬 iframe 미리보기 지원
 window.addEventListener('message',function(e){
-  try{const m=typeof e.data==='string'?JSON.parse(e.data):e.data;if(m&&m.type)handleEvent(m);}catch{}
+  try{const m=typeof e.data==='string'?JSON.parse(e.data):e.data;if(m&&m.type)handleMsg(m);}catch{}
 });
   </script>
 <!--tkwm:fae3ae77f8-->
