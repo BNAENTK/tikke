@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- Tikke 좋아요 랭킹 — 시청자별 누적 좋아요 랭킹 TOP N 리스트. 순위 변동 시 부드러운 재정렬, 카운트 팝. (TTLS 브라우저 소스) -->
+<!-- Tikke 톱 라이커 — 시청자별 누적 좋아요 랭킹 TOP N 리스트. 순위 변동 시 부드러운 재정렬, 카운트 팝. (TTLS 브라우저 소스) -->
 <html lang="ko">
 <head>
 <meta charset="UTF-8"/>
@@ -67,7 +67,7 @@ html,body{background:transparent;overflow:hidden;width:100%;height:100%;font-fam
 <body>
 <script>/* tikke-reload-patch */(function(){var _W=window.WebSocket;window.WebSocket=function(u){var ws=new _W(u);ws.addEventListener('message',function(e){try{var d=JSON.parse(e.data);var evts=d.type==='events'?d.events:[d];for(var i=0;i<evts.length;i++)if(evts[i]&&evts[i].type==='reload'){var _t=evts[i].target;if(!_t||(location.pathname.split('/').pop()||'').replace(/\.html$/,'')===_t){location.reload();return;}}}catch(x){}});return ws;};window.WebSocket.prototype=_W.prototype;window.WebSocket.CONNECTING=0;window.WebSocket.OPEN=1;window.WebSocket.CLOSING=2;window.WebSocket.CLOSED=3;window.addEventListener('message',function(e){try{var m=typeof e.data==='string'?JSON.parse(e.data):e.data;if(m&&m.type==='reload'&&(!m.target||(location.pathname.split('/').pop()||'').replace(/\.html$/,'')===m.target))location.reload();}catch(x){}});})();</script>
 <div id="wrap">
-  <div id="header"><span class="hh">❤️</span><span id="headerText">좋아요 랭킹</span></div>
+  <div id="header"><span class="hh">❤️</span><span id="headerText">TOP 라이커</span></div>
   <div id="list"></div>
 </div>
 <script>
