@@ -89,6 +89,8 @@ export const useYtMp3Store = create<YtMp3Store>((set, get) => ({
       set({ extracting: false, error: "완료됐지만 파일 경로를 찾지 못했습니다. 다운로드 폴더를 확인하세요." });
     } else {
       set({ extracting: false, error: r.error ?? "추출 실패" });
+      // 구성요소 손상 삭제 등으로 설치 상태가 바뀌었을 수 있음 — 재확인해 설치 카드 복구
+      void api.checkInstalled().then((v) => set({ installed: v })).catch(() => {});
     }
   },
 

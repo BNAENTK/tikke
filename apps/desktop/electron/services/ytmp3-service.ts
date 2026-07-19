@@ -21,15 +21,15 @@ export function checkInstalled(): boolean {
   return existsSync(ytdlpPath()) && existsSync(ffmpegPath());
 }
 
-// 단일 파일 다운로드 (스트리밍 + 진행률 로그)
-async function downloadFile(url: string, dest: string, onLog: (line: string) => void): Promise<void> {
+// 단일 파일 다운로드 (스트리밍 + 진행률 로그). label — 사용자 로그 표시명 (실제 파일명 숨김)
+async function downloadFile(url: string, dest: string, onLog: (line: string) => void, label?: string): Promise<void> {
   const res = await net.fetch(url, {
     redirect: "follow",
     headers: { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/136.0.0.0 Safari/537.36" },
   });
-  if (!res.ok || !res.body) throw new Error(`다운로드 실패 ${res.status}: ${url}`);
+  if (!res.ok || !res.body) throw new Error(`다운로드 실패 ${res.status}`);
   const total = Number(res.headers.get("content-length") ?? 0);
-  const name = url.split("/").pop() ?? dest;
+  const name = label ?? (url.split("/").pop() ?? dest);
   let received = 0;
   let lastPct = -1;
   const fileStream = createWriteStream(dest);
@@ -47,6 +47,11 @@ async function downloadFile(url: string, dest: string, onLog: (line: string) => 
     fileStream.on("error", reject);
     nodeStream.on("error", reject);
   });
+  // 잘린 다운로드 검증 — 손상 파일 저장 방지
+  if (total > 0 && received !== total) {
+    rmSync(dest, { force: true });
+    throw new Error(`다운로드 불완전 (${received}/${total} bytes) — 다시 시도해주세요`);
+  }
   onLog(`✓ ${name} (${(received / 1e6).toFixed(1)}MB)\n`);
 }
 
@@ -82,29 +87,29 @@ export async function install(onLog: (line: string) => void): Promise<{ ok: bool
   try {
     mkdirSync(binDir(), { recursive: true });
     if (!existsSync(ytdlpPath()) || statSync(ytdlpPath()).size === 0) {
-      onLog("yt-dlp 다운로드 시작 (~17MB)\n");
-      await downloadFile(YTDLP_URL, ytdlpPath(), onLog);
+      onLog("구성요소 1/2 다운로드 시작 (~17MB)\n");
+      await downloadFile(YTDLP_URL, ytdlpPath(), onLog, "구성요소 1/2");
     } else {
-      onLog("= yt-dlp (이미 있음)\n");
+      onLog("= 구성요소 1/2 (이미 있음)\n");
     }
     if (!existsSync(ffmpegPath()) || statSync(ffmpegPath()).size === 0) {
-      onLog("ffmpeg 다운로드 시작 (~90MB, 압축 해제 포함 수 분 소요)\n");
+      onLog("구성요소 2/2 다운로드 시작 (~90MB, 압축 해제 포함 수 분 소요)\n");
       const zipPath = join(binDir(), "ffmpeg.zip");
       const tmpDir = join(binDir(), "ffmpeg-tmp");
-      await downloadFile(FFMPEG_ZIP_URL, zipPath, onLog);
+      await downloadFile(FFMPEG_ZIP_URL, zipPath, onLog, "구성요소 2/2");
       onLog("압축 해제 중...\n");
       mkdirSync(tmpDir, { recursive: true });
       await extractZip(zipPath, tmpDir);
       for (const exe of ["ffmpeg.exe", "ffprobe.exe"]) {
         const found = findFile(tmpDir, exe);
-        if (!found) throw new Error(`${exe}를 압축에서 찾지 못함`);
+        if (!found) throw new Error("구성요소 압축 해제 실패");
         copyFileSync(found, join(binDir(), exe));
       }
       rmSync(zipPath, { force: true });
       rmSync(tmpDir, { recursive: true, force: true });
-      onLog("✓ ffmpeg 설치 완료\n");
+      onLog("✓ 구성요소 2/2 설치 완료\n");
     } else {
-      onLog("= ffmpeg (이미 있음)\n");
+      onLog("= 구성요소 2/2 (이미 있음)\n");
     }
     onLog("설치 완료\n");
     _installing = false;
@@ -204,6 +209,10 @@ export async function extract(
         // 우선순위: 마커 경로 → 로그 힌트 경로 → 최근 생성 mp3 폴백
         const candidates = [outPath, hintPath].filter((p) => p && existsSync(p));
         resolve({ ok: true, filePath: candidates[0] ?? findRecentMp3(outDir) ?? undefined });
+      } else if (/PYI-|Failed to extract/i.test(stderrTail)) {
+        // PyInstaller 압축 해제 오류 = yt-dlp 바이너리 손상 — 삭제해서 재설치 유도
+        rmSync(ytdlpPath(), { force: true });
+        resolve({ ok: false, error: "구성요소가 손상되어 삭제했습니다. 필수 구성요소를 다시 다운로드해주세요." });
       } else {
         resolve({ ok: false, error: `추출 실패 (${code}): ${stderrTail.slice(-300) || "알 수 없는 오류"}` });
       }

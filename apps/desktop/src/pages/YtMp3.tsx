@@ -38,14 +38,14 @@ export function YtMp3(): React.ReactElement {
         {/* 구성요소 설치 */}
         {installed === false && (
           <div style={{ background: "var(--surface)", border: "1px solid var(--border)", borderRadius: 10, padding: "16px 18px" }}>
-            <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 6 }}>변환 구성요소 필요</div>
+            <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 6 }}>필수 구성요소 다운로드</div>
             <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 10 }}>
-              yt-dlp + ffmpeg (~110MB)을 다운로드합니다. 최초 1회만 필요합니다.
+              음원 추출에 필요한 필수 구성요소(~110MB)를 다운로드합니다. 최초 1회만 필요합니다.
             </div>
             <button onClick={() => void install()} disabled={installing} style={{
               padding: "9px 18px", fontSize: 13, fontWeight: 700, borderRadius: 7, cursor: installing ? "wait" : "pointer",
               background: "var(--primary)", color: "#000", border: "none", opacity: installing ? 0.6 : 1,
-            }}>{installing ? "다운로드 중..." : "⬇ 구성요소 다운로드"}</button>
+            }}>{installing ? "다운로드 중..." : "⬇ 필수 구성요소 다운로드"}</button>
           </div>
         )}
 
