@@ -339,9 +339,20 @@ function ContactButton(): React.ReactElement {
         transition: "all var(--transition)",
       }}
     >
-      <span style={{ fontSize: 14 }}>💬</span>
+      <KakaoTalkIcon />
       문의사항
     </button>
+  );
+}
+
+// 카카오톡 앱 아이콘 — 노란 라운드 사각형 + 검은 말풍선 + TALK
+function KakaoTalkIcon(): React.ReactElement {
+  return (
+    <svg width="16" height="16" viewBox="0 0 512 512" style={{ flexShrink: 0, borderRadius: 4 }} aria-hidden="true">
+      <rect width="512" height="512" rx="110" fill="#FFE812" />
+      <path d="M256 100c-97 0-176 60-176 134 0 47 32 88 80 111l-17 62c-2 6 5 11 10 7l72-47c10 1 20 2 31 2 97 0 176-60 176-135S353 100 256 100z" fill="#191919" />
+      <text x="256" y="266" textAnchor="middle" fill="#FFE812" fontSize="96" fontWeight="900" fontFamily="Arial, sans-serif">TALK</text>
+    </svg>
   );
 }
 
