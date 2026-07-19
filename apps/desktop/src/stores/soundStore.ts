@@ -6,6 +6,7 @@ export interface SoundFile {
   filePath: string;
   durationMs: number | null;
   volume: number;
+  playbackRate?: number;
   createdAt: number;
 }
 
@@ -41,6 +42,7 @@ interface SoundStore {
   addFile: (file: SoundFile) => void;
   removeFile: (id: string) => void;
   updateFileVolume: (id: string, volume: number) => void;
+  updateFileRate: (id: string, playbackRate: number) => void;
 
   setRules: (rules: SoundRule[]) => void;
   addRule: (rule: SoundRule) => void;
@@ -68,6 +70,9 @@ export const useSoundStore = create<SoundStore>((set) => ({
   })),
   updateFileVolume: (id, volume) => set((s) => ({
     files: s.files.map((f) => f.id === id ? { ...f, volume } : f),
+  })),
+  updateFileRate: (id, playbackRate) => set((s) => ({
+    files: s.files.map((f) => f.id === id ? { ...f, playbackRate } : f),
   })),
 
   setRules: (rules) => set({ rules }),

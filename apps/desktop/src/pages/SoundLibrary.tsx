@@ -14,6 +14,7 @@ type SoundIpc = {
   addFile: (file: SoundFile) => Promise<{ error?: string }>;
   deleteFile: (id: string) => Promise<void>;
   updateVolume: (id: string, volume: number) => Promise<void>;
+  updateRate: (id: string, rate: number) => Promise<void>;
   listRules: () => Promise<SoundRule[]>;
   addRule: (rule: SoundRule) => Promise<{ error?: string }>;
   deleteRule: (id: string) => Promise<void>;
@@ -195,6 +196,23 @@ function VolumeSlider({ value, onCommit, disabled }: { value: number; onCommit: 
   );
 }
 
+// ── 배속 슬라이더 (0.5x~2.0x) ──────────────────────────────────────────────────────
+
+function RateSlider({ value, onCommit, disabled }: { value: number; onCommit: (v: number) => void; disabled?: boolean }): React.ReactElement {
+  const [v, setV] = useState(value);
+  useEffect(() => { setV(value); }, [value]);
+  return (
+    <div style={{ display: "flex", alignItems: "center", gap: 6, opacity: disabled ? 0.4 : 1 }} title="재생 배속">
+      <span style={{ fontSize: 10, color: "var(--text-dim)", flexShrink: 0 }}>배속</span>
+      <input type="range" min={0.5} max={2} step={0.05} value={v} disabled={disabled}
+        onChange={(e) => setV(parseFloat(e.target.value))}
+        onMouseUp={() => onCommit(v)} onTouchEnd={() => onCommit(v)}
+        style={{ flex: 1, accentColor: "#A78BFA", cursor: disabled ? "default" : "pointer" }} />
+      <span style={{ fontSize: 11, color: "var(--text-muted)", width: 30, textAlign: "right" }}>{v.toFixed(2)}x</span>
+    </div>
+  );
+}
+
 // ── 테이블 ────────────────────────────────────────────────────────────────────────
 
 const ROW_GRID = "76px 48px minmax(170px, 1.1fr) minmax(190px, 1.4fr) 150px";
@@ -202,7 +220,7 @@ const ROW_GRID = "76px 48px minmax(170px, 1.1fr) minmax(190px, 1.4fr) 150px";
 interface Draft { tempId: string; giftId: number | null; sound: PickedSound | null; volume: number; }
 
 export function SoundLibrary(): React.ReactElement {
-  const { files, rules, activeSounds, loading, setFiles, addFile, removeFile, updateFileVolume,
+  const { files, rules, activeSounds, loading, setFiles, addFile, removeFile, updateFileVolume, updateFileRate,
     setRules, addRule, removeRule, toggleRule, setLoading } = useSoundStore();
   const allGifts = useAllGifts();
   const [error, setError] = useState<string | null>(null);
@@ -350,6 +368,13 @@ export function SoundLibrary(): React.ReactElement {
     if (!file) return;
     await getSound()?.updateVolume(file.id, volume);
     updateFileVolume(file.id, volume);
+  }
+
+  async function handleRate(rule: SoundRule, rate: number): Promise<void> {
+    const file = fileOf(rule);
+    if (!file) return;
+    await getSound()?.updateRate(file.id, rate);
+    updateFileRate(file.id, rate);
   }
 
   async function handleToggle(rule: SoundRule, enabled: boolean): Promise<void> {
@@ -557,6 +582,7 @@ export function SoundLibrary(): React.ReactElement {
                 {file ? `${isRemoteUrl(file.filePath) ? "🌐 " : "📁 "}${file.name}` : "(사운드 없음 — 선택)"}
               </button>
               <VolumeSlider value={file?.volume ?? 0.8} onCommit={(v) => void handleVolume(rule, v)} disabled={!file} />
+              <RateSlider value={file?.playbackRate ?? 1} onCommit={(v) => void handleRate(rule, v)} disabled={!file} />
             </div>
           );
         })}
