@@ -219,6 +219,8 @@ contextBridge.exposeInMainWorld("tikke", {
       ipcRenderer.invoke("tikke:sound:deleteFile", id),
     updateVolume: (id: string, volume: number): Promise<void> =>
       ipcRenderer.invoke("tikke:sound:updateVolume", id, volume),
+    updateRate: (id: string, rate: number): Promise<void> =>
+      ipcRenderer.invoke("tikke:sound:updateRate", id, rate),
     listRules: (): Promise<SoundRule[]> =>
       ipcRenderer.invoke("tikke:sound:listRules"),
     addRule: (rule: SoundRule): Promise<{ error?: string }> =>

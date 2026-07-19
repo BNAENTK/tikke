@@ -11,6 +11,7 @@ export interface SoundFile {
   filePath: string;
   durationMs: number | null;
   volume: number;
+  playbackRate: number; // 재생 배속 (0.5~2.0)
   createdAt: number;
 }
 
@@ -35,6 +36,7 @@ export interface SoundPlayPayload {
   fileId: string;
   url: string;
   volume: number;
+  playbackRate: number;
   name: string;
 }
 
@@ -51,6 +53,7 @@ function rowToFile(row: SoundFileRow): SoundFile {
     filePath: row.file_path,
     durationMs: row.duration_ms,
     volume: row.volume,
+    playbackRate: row.playback_rate || 1,
     createdAt: row.created_at,
   };
 }
@@ -190,6 +193,7 @@ class SoundService {
       fileId: file.id,
       url,
       volume: file.volume,
+      playbackRate: file.playbackRate || 1,
       name: file.name,
     };
     this.win?.webContents.send("tikke:sound:play", payload);
@@ -216,6 +220,7 @@ class SoundService {
       file_path: file.filePath,
       duration_ms: file.durationMs,
       volume: file.volume,
+      playback_rate: file.playbackRate ?? 1,
       created_at: file.createdAt,
     });
     this.files.set(file.id, file);
@@ -233,6 +238,13 @@ class SoundService {
     getDb().updateSoundFileVolume(id, clamped);
     const file = this.files.get(id);
     if (file) file.volume = clamped;
+  }
+
+  updateRate(id: string, rate: number): void {
+    const clamped = Math.max(0.5, Math.min(2, rate));
+    getDb().updateSoundFileRate(id, clamped);
+    const file = this.files.get(id);
+    if (file) file.playbackRate = clamped;
   }
 
   getRules(): SoundRule[] {

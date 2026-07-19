@@ -11,7 +11,7 @@ import { useTikfinityGiftStore } from "../stores/tikfinityGiftStore";
 import type { GiftEvent } from "@tikke/shared";
 
 interface GiftSoundFile {
-  id: string; name: string; filePath: string; volume: number;
+  id: string; name: string; filePath: string; volume: number; playbackRate?: number;
 }
 interface GiftSoundCondition {
   giftId?: number; giftName?: string; minDiamonds?: number;
@@ -59,6 +59,7 @@ type TikkeWindow = {
       resolveUrl: (url: string) => Promise<string | null>;
       openDialog: () => Promise<{ canceled: boolean; paths: string[] }>;
       updateVolume: (id: string, volume: number) => Promise<void>;
+      updateRate: (id: string, rate: number) => Promise<void>;
     };
   };
 };
@@ -584,6 +585,20 @@ export function GiftSoundTab(): React.ReactElement {
                       />
                       <span style={{ fontSize: 11, color: "var(--text-muted)", flexShrink: 0, minWidth: 30, textAlign: "right" }}>
                         {Math.round(soundFile.volume * 100)}%
+                      </span>
+                      <input
+                        type="range" min={0.5} max={2} step={0.05}
+                        value={soundFile.playbackRate ?? 1}
+                        title="재생 배속"
+                        onChange={(e) => {
+                          const r = parseFloat(e.target.value);
+                          setSoundFiles((prev) => prev.map((f) => f.id === soundFile.id ? { ...f, playbackRate: r } : f));
+                          void (window as unknown as TikkeWindow).tikke?.sound?.updateRate(soundFile.id, r);
+                        }}
+                        style={{ width: 60, accentColor: "#A78BFA", flexShrink: 0 }}
+                      />
+                      <span style={{ fontSize: 11, color: "var(--text-muted)", flexShrink: 0, minWidth: 34, textAlign: "right" }}>
+                        {(soundFile.playbackRate ?? 1).toFixed(2)}x
                       </span>
                       <button
                         onClick={() => void (window as unknown as TikkeWindow).tikke?.sound?.playFile(rule.soundId)}

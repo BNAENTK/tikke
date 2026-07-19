@@ -6,6 +6,7 @@ interface SoundPlayPayload {
   fileId: string;
   url: string;
   volume: number;
+  playbackRate?: number;
   name: string;
 }
 
@@ -106,6 +107,7 @@ export function useSoundPlayer(): void {
         const source = ctx.createBufferSource();
         const gain = ctx.createGain();
         gain.gain.value = volume;
+        source.playbackRate.value = Math.max(0.5, Math.min(2, payload.playbackRate || 1));
         source.buffer = decoded;
         source.connect(gain);
         gain.connect(ctx.destination);

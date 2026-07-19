@@ -573,6 +573,11 @@ export function registerIpcHandlers(
     soundService.updateVolume(id, volume);
   });
 
+  ipcMain.handle("tikke:sound:updateRate", (_e: IpcMainInvokeEvent, id: unknown, rate: unknown) => {
+    if (typeof id !== "string" || typeof rate !== "number") return;
+    soundService.updateRate(id, rate);
+  });
+
   ipcMain.handle("tikke:sound:listRules", () => soundService.getRules());
 
   ipcMain.handle("tikke:sound:addRule", (_e: IpcMainInvokeEvent, rule: unknown) => {

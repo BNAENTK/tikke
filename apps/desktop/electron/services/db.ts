@@ -17,6 +17,7 @@ export interface SoundFileRow {
   file_path: string;
   duration_ms: number | null;
   volume: number;
+  playback_rate: number;
   created_at: number;
 }
 
@@ -59,6 +60,7 @@ export interface DbService {
   addSoundFile(row: SoundFileRow): void;
   deleteSoundFile(id: string): void;
   updateSoundFileVolume(id: string, volume: number): void;
+  updateSoundFileRate(id: string, rate: number): void;
 
   getSoundRules(): SoundRuleRow[];
   addSoundRule(row: SoundRuleRow): void;
@@ -101,6 +103,7 @@ CREATE TABLE IF NOT EXISTS sound_files (
   file_path TEXT NOT NULL,
   duration_ms INTEGER,
   volume REAL DEFAULT 1,
+  playback_rate REAL DEFAULT 1,
   created_at INTEGER NOT NULL
 );
 
@@ -153,6 +156,8 @@ class SqlJsDbService implements DbService {
     this.db = db;
     this.dbPath = dbPath;
     this.db.run(MIGRATION_SQL);
+    // 기존 DB 컬럼 추가 마이그레이션 — 이미 있으면 에러 무시
+    try { this.db.run("ALTER TABLE sound_files ADD COLUMN playback_rate REAL DEFAULT 1"); } catch { /* 컬럼 존재 */ }
     this.seedDefaults();
     this.flushTimer = setInterval(() => {
       if (this.dirty) this.persist();
@@ -219,7 +224,7 @@ class SqlJsDbService implements DbService {
 
   getSoundFiles(): SoundFileRow[] {
     const stmt = this.db.prepare(
-      "SELECT id, name, file_path, duration_ms, volume, created_at FROM sound_files ORDER BY created_at ASC"
+      "SELECT id, name, file_path, duration_ms, volume, playback_rate, created_at FROM sound_files ORDER BY created_at ASC"
     );
     const rows: SoundFileRow[] = [];
     while (stmt.step()) {
@@ -231,8 +236,8 @@ class SqlJsDbService implements DbService {
 
   addSoundFile(row: SoundFileRow): void {
     this.db.run(
-      "INSERT OR REPLACE INTO sound_files (id, name, file_path, duration_ms, volume, created_at) VALUES (?, ?, ?, ?, ?, ?)",
-      [row.id, row.name, row.file_path, row.duration_ms ?? null, row.volume, row.created_at]
+      "INSERT OR REPLACE INTO sound_files (id, name, file_path, duration_ms, volume, playback_rate, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+      [row.id, row.name, row.file_path, row.duration_ms ?? null, row.volume, row.playback_rate ?? 1, row.created_at]
     );
     this.dirty = true;
   }
@@ -245,6 +250,11 @@ class SqlJsDbService implements DbService {
 
   updateSoundFileVolume(id: string, volume: number): void {
     this.db.run("UPDATE sound_files SET volume = ? WHERE id = ?", [volume, id]);
+    this.dirty = true;
+  }
+
+  updateSoundFileRate(id: string, rate: number): void {
+    this.db.run("UPDATE sound_files SET playback_rate = ? WHERE id = ?", [rate, id]);
     this.dirty = true;
   }
 
@@ -553,6 +563,10 @@ class InMemoryFallback implements DbService {
   updateSoundFileVolume(id: string, volume: number): void {
     const f = this.soundFiles.find((x) => x.id === id);
     if (f) f.volume = volume;
+  }
+  updateSoundFileRate(id: string, rate: number): void {
+    const f = this.soundFiles.find((x) => x.id === id);
+    if (f) f.playback_rate = rate;
   }
 
   getSoundRules(): SoundRuleRow[] { return [...this.soundRules]; }
