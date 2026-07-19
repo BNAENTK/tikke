@@ -1,0 +1,252 @@
+// 유튜브 음원 추출 — yt-dlp + ffmpeg 온디맨드 다운로드 후 로컬 mp3 변환 (tikketonic 다운로드 패턴 재사용)
+import { app, net } from "electron";
+import { spawn, type ChildProcess } from "child_process";
+import { createWriteStream, existsSync, mkdirSync, statSync, rmSync, readdirSync, copyFileSync } from "fs";
+import { Readable } from "stream";
+import { join } from "path";
+
+const YTDLP_URL = "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp.exe";
+const FFMPEG_ZIP_URL = "https://github.com/yt-dlp/FFmpeg-Builds/releases/latest/download/ffmpeg-master-latest-win64-gpl.zip";
+
+function binDir(): string { return join(app.getPath("userData"), "ytmp3"); }
+function ytdlpPath(): string { return join(binDir(), "yt-dlp.exe"); }
+function ffmpegPath(): string { return join(binDir(), "ffmpeg.exe"); }
+
+let _installing = false;
+let _child: ChildProcess | null = null;
+
+export function isInstalling(): boolean { return _installing; }
+
+export function checkInstalled(): boolean {
+  return existsSync(ytdlpPath()) && existsSync(ffmpegPath());
+}
+
+// 단일 파일 다운로드 (스트리밍 + 진행률 로그)
+async function downloadFile(url: string, dest: string, onLog: (line: string) => void): Promise<void> {
+  const res = await net.fetch(url, {
+    redirect: "follow",
+    headers: { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/136.0.0.0 Safari/537.36" },
+  });
+  if (!res.ok || !res.body) throw new Error(`다운로드 실패 ${res.status}: ${url}`);
+  const total = Number(res.headers.get("content-length") ?? 0);
+  const name = url.split("/").pop() ?? dest;
+  let received = 0;
+  let lastPct = -1;
+  const fileStream = createWriteStream(dest);
+  const nodeStream = Readable.fromWeb(res.body as Parameters<typeof Readable.fromWeb>[0]);
+  nodeStream.on("data", (chunk: Buffer) => {
+    received += chunk.length;
+    if (total > 0) {
+      const pct = Math.floor((received / total) * 100);
+      if (pct !== lastPct && pct % 10 === 0) { lastPct = pct; onLog(`  ${name} ${pct}%\n`); }
+    }
+  });
+  await new Promise<void>((resolve, reject) => {
+    nodeStream.pipe(fileStream);
+    fileStream.on("finish", () => resolve());
+    fileStream.on("error", reject);
+    nodeStream.on("error", reject);
+  });
+  onLog(`✓ ${name} (${(received / 1e6).toFixed(1)}MB)\n`);
+}
+
+// zip에서 파일 찾기 — Windows 10+ 내장 tar(bsdtar)로 압축 해제
+async function extractZip(zipPath: string, destDir: string): Promise<void> {
+  await new Promise<void>((resolve, reject) => {
+    const p = spawn("tar", ["-xf", zipPath, "-C", destDir], { windowsHide: true });
+    let err = "";
+    p.stderr?.on("data", (d: Buffer) => { err += d.toString(); });
+    p.on("close", (code) => (code === 0 ? resolve() : reject(new Error(`tar 실패 (${code}): ${err.slice(0, 300)}`))));
+    p.on("error", reject);
+  });
+}
+
+// 하위 폴더에서 파일 재귀 탐색
+function findFile(dir: string, name: string): string | null {
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const full = join(dir, entry.name);
+    if (entry.isDirectory()) {
+      const found = findFile(full, name);
+      if (found) return found;
+    } else if (entry.name.toLowerCase() === name) {
+      return full;
+    }
+  }
+  return null;
+}
+
+// yt-dlp.exe + ffmpeg.exe 설치 (없는 것만)
+export async function install(onLog: (line: string) => void): Promise<{ ok: boolean; error?: string }> {
+  if (_installing) return { ok: false, error: "이미 설치 중" };
+  _installing = true;
+  try {
+    mkdirSync(binDir(), { recursive: true });
+    if (!existsSync(ytdlpPath()) || statSync(ytdlpPath()).size === 0) {
+      onLog("yt-dlp 다운로드 시작 (~17MB)\n");
+      await downloadFile(YTDLP_URL, ytdlpPath(), onLog);
+    } else {
+      onLog("= yt-dlp (이미 있음)\n");
+    }
+    if (!existsSync(ffmpegPath()) || statSync(ffmpegPath()).size === 0) {
+      onLog("ffmpeg 다운로드 시작 (~90MB, 압축 해제 포함 수 분 소요)\n");
+      const zipPath = join(binDir(), "ffmpeg.zip");
+      const tmpDir = join(binDir(), "ffmpeg-tmp");
+      await downloadFile(FFMPEG_ZIP_URL, zipPath, onLog);
+      onLog("압축 해제 중...\n");
+      mkdirSync(tmpDir, { recursive: true });
+      await extractZip(zipPath, tmpDir);
+      for (const exe of ["ffmpeg.exe", "ffprobe.exe"]) {
+        const found = findFile(tmpDir, exe);
+        if (!found) throw new Error(`${exe}를 압축에서 찾지 못함`);
+        copyFileSync(found, join(binDir(), exe));
+      }
+      rmSync(zipPath, { force: true });
+      rmSync(tmpDir, { recursive: true, force: true });
+      onLog("✓ ffmpeg 설치 완료\n");
+    } else {
+      onLog("= ffmpeg (이미 있음)\n");
+    }
+    onLog("설치 완료\n");
+    _installing = false;
+    return { ok: true };
+  } catch (e) {
+    _installing = false;
+    onLog(`설치 실패: ${String(e)}\n`);
+    return { ok: false, error: String(e) };
+  }
+}
+
+// 유튜브 URL만 허용 (플래그 주입 방지 포함)
+function validateUrl(raw: string): string | null {
+  const s = raw.trim();
+  if (!s || s.startsWith("-")) return null;
+  try {
+    const u = new URL(s);
+    if (u.protocol !== "https:" && u.protocol !== "http:") return null;
+    const host = u.hostname.replace(/^www\./, "");
+    const allowed = ["youtube.com", "m.youtube.com", "music.youtube.com", "youtu.be"];
+    if (!allowed.includes(host)) return null;
+    return u.toString();
+  } catch { return null; }
+}
+
+export interface ExtractResult { ok: boolean; filePath?: string; error?: string }
+
+// 최근 30분 내 수정된 가장 새 mp3 — stdout 경로 파싱 실패 시 폴백
+function findRecentMp3(dir: string): string | null {
+  try {
+    let best: { path: string; mtime: number } | null = null;
+    const cutoff = Date.now() - 30 * 60 * 1000;
+    for (const name of readdirSync(dir)) {
+      if (!name.toLowerCase().endsWith(".mp3")) continue;
+      const full = join(dir, name);
+      const mtime = statSync(full).mtimeMs;
+      if (mtime >= cutoff && (!best || mtime > best.mtime)) best = { path: full, mtime };
+    }
+    return best?.path ?? null;
+  } catch { return null; }
+}
+
+// URL → mp3 추출. 진행률 0~100 콜백. 동시 1건만.
+export async function extract(
+  rawUrl: string,
+  onProgress: (pct: number) => void,
+  onLog: (line: string) => void,
+): Promise<ExtractResult> {
+  if (_child) return { ok: false, error: "이미 추출 중입니다" };
+  if (!checkInstalled()) return { ok: false, error: "구성요소 미설치 — 먼저 다운로드하세요" };
+  const url = validateUrl(rawUrl);
+  if (!url) return { ok: false, error: "유효한 유튜브 URL이 아닙니다" };
+
+  const outDir = app.getPath("downloads");
+  const args = [
+    "-x", "--audio-format", "mp3", "--audio-quality", "0",
+    "--no-playlist", "--newline", "--no-simulate",
+    // 마커 프리픽스 — stdout 마지막 줄이 경로라는 보장이 없어서 (스킵/삭제 로그 등) 명시적으로 표식
+    "--print", "after_move:TIKKE_OUT:%(filepath)s",
+    "--ffmpeg-location", binDir(),
+    "-o", join(outDir, "%(title)s.%(ext)s"),
+    "--", url,
+  ];
+
+  return new Promise<ExtractResult>((resolve) => {
+    // 한글 제목 경로 깨짐 방지 — yt-dlp(내장 Python) stdout을 UTF-8로 강제
+    const child = spawn(ytdlpPath(), args, {
+      windowsHide: true,
+      env: { ...process.env, PYTHONIOENCODING: "utf-8", PYTHONUTF8: "1" },
+    });
+    _child = child;
+    let outPath = "";       // TIKKE_OUT: 마커에서 확보한 최종 경로
+    let hintPath = "";      // 보조 — ExtractAudio/이미 다운로드됨 로그에서 추출
+    let stderrTail = "";
+
+    const onData = (d: Buffer): void => {
+      for (const line of d.toString().split(/\r?\n/)) {
+        const t = line.trim();
+        if (!t) continue;
+        if (t.startsWith("TIKKE_OUT:")) { outPath = t.slice("TIKKE_OUT:".length).trim(); continue; }
+        const ea = t.match(/^\[ExtractAudio\] Destination: (.+)$/);
+        if (ea) hintPath = ea[1].trim();
+        const already = t.match(/^\[download\] (.+\.mp3) has already been downloaded/);
+        if (already) hintPath = already[1].trim();
+        const m = t.match(/\[download\]\s+([\d.]+)%/);
+        if (m) onProgress(Math.min(100, parseFloat(m[1])));
+        else onLog(t + "\n");
+      }
+    };
+    child.stdout?.on("data", onData);
+    child.stderr?.on("data", (d: Buffer) => { stderrTail = (stderrTail + d.toString()).slice(-1000); });
+
+    child.on("close", (code) => {
+      _child = null;
+      if (code === 0) {
+        onProgress(100);
+        // 우선순위: 마커 경로 → 로그 힌트 경로 → 최근 생성 mp3 폴백
+        const candidates = [outPath, hintPath].filter((p) => p && existsSync(p));
+        resolve({ ok: true, filePath: candidates[0] ?? findRecentMp3(outDir) ?? undefined });
+      } else {
+        resolve({ ok: false, error: `추출 실패 (${code}): ${stderrTail.slice(-300) || "알 수 없는 오류"}` });
+      }
+    });
+    child.on("error", (e) => { _child = null; resolve({ ok: false, error: String(e) }); });
+  });
+}
+
+export function cancel(): { ok: boolean } {
+  if (_child) { try { _child.kill(); } catch { /* 무시 */ } _child = null; }
+  return { ok: true };
+}
+
+// 초 → 파일명용 mm.ss (':'는 Windows 파일명 불가)
+function fmtSecForName(sec: number): string {
+  const m = Math.floor(sec / 60);
+  const s = Math.floor(sec % 60);
+  return `${m}.${String(s).padStart(2, "0")}`;
+}
+
+// 추출된 mp3에서 구간 잘라 새 파일로 저장. 볼륨 100% = 스트림 복사, 그 외 = volume 필터 재인코딩
+export async function trim(filePath: string, startSec: number, endSec: number, volumePct = 100): Promise<ExtractResult> {
+  if (!existsSync(ffmpegPath())) return { ok: false, error: "ffmpeg 미설치" };
+  if (!existsSync(filePath) || !filePath.toLowerCase().endsWith(".mp3")) return { ok: false, error: "파일을 찾을 수 없습니다" };
+  const start = Number(startSec), end = Number(endSec);
+  if (!isFinite(start) || !isFinite(end) || start < 0 || end <= start) return { ok: false, error: "구간이 잘못됐습니다" };
+  const vol = Math.max(0, Math.min(200, Math.round(Number(volumePct) || 100)));
+
+  const volTag = vol !== 100 ? ` vol${vol}` : "";
+  const outPath = filePath.replace(/\.mp3$/i, ` (${fmtSecForName(start)}-${fmtSecForName(end)})${volTag}.mp3`);
+  const args = ["-y", "-i", filePath, "-ss", String(start), "-to", String(end)];
+  if (vol !== 100) args.push("-af", `volume=${(vol / 100).toFixed(2)}`, "-c:a", "libmp3lame", "-q:a", "0");
+  else args.push("-c", "copy");
+  args.push(outPath);
+
+  return new Promise<ExtractResult>((resolve) => {
+    const p = spawn(ffmpegPath(), args, { windowsHide: true });
+    let errTail = "";
+    p.stderr?.on("data", (d: Buffer) => { errTail = (errTail + d.toString()).slice(-1000); });
+    p.on("close", (code) => {
+      if (code === 0 && existsSync(outPath)) resolve({ ok: true, filePath: outPath });
+      else resolve({ ok: false, error: `잘라내기 실패 (${code}): ${errTail.slice(-300)}` });
+    });
+    p.on("error", (e) => resolve({ ok: false, error: String(e) }));
+  });
+}

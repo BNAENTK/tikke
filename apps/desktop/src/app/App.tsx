@@ -26,6 +26,7 @@ import { SubtitleSettings } from "../pages/SubtitleSettings";
 import { WhatsNew } from "../pages/WhatsNew";
 import { DbMeter } from "../pages/DbMeter";
 import { TimerSettings } from "../pages/TimerSettings";
+import { YtMp3 } from "../pages/YtMp3";
 import { useDbMeter } from "../hooks/useDbMeter";
 import { Integrations } from "../pages/Integrations";
 import { Gta5 } from "../pages/Gta5";
@@ -397,6 +398,7 @@ export function App(): React.ReactElement {
       case "gifts": return <GiftViewer />;
       case "giftbrowser": return <GiftBrowser />;
       case "giphybrowser": return <GiphyBrowser />;
+      case "ytmp3": return <YtMp3 />;
       case "menuboard": return <MenuBoard />;
       case "giftsound": return <GiftSoundTab />;
       case "topdonor": return <TopDonor />;

@@ -507,6 +507,30 @@ contextBridge.exposeInMainWorld("tikke", {
       return () => ipcRenderer.removeListener("tikke:tikketonic:started", handler);
     },
   },
+  ytmp3: {
+    checkInstalled: (): Promise<boolean> =>
+      ipcRenderer.invoke("tikke:ytmp3:checkInstalled"),
+    install: (): Promise<{ ok: boolean; error?: string }> =>
+      ipcRenderer.invoke("tikke:ytmp3:install"),
+    extract: (url: string): Promise<{ ok: boolean; filePath?: string; error?: string }> =>
+      ipcRenderer.invoke("tikke:ytmp3:extract", url),
+    cancel: (): Promise<{ ok: boolean }> =>
+      ipcRenderer.invoke("tikke:ytmp3:cancel"),
+    trim: (filePath: string, startSec: number, endSec: number, volumePct?: number): Promise<{ ok: boolean; filePath?: string; error?: string }> =>
+      ipcRenderer.invoke("tikke:ytmp3:trim", filePath, startSec, endSec, volumePct),
+    showInFolder: (filePath: string): Promise<{ ok: boolean; error?: string }> =>
+      ipcRenderer.invoke("tikke:ytmp3:showInFolder", filePath),
+    onLog: (cb: (line: string) => void): (() => void) => {
+      const handler = (_: Electron.IpcRendererEvent, line: string) => cb(line);
+      ipcRenderer.on("tikke:ytmp3:log", handler);
+      return () => ipcRenderer.removeListener("tikke:ytmp3:log", handler);
+    },
+    onProgress: (cb: (pct: number) => void): (() => void) => {
+      const handler = (_: Electron.IpcRendererEvent, pct: number) => cb(pct);
+      ipcRenderer.on("tikke:ytmp3:progress", handler);
+      return () => ipcRenderer.removeListener("tikke:ytmp3:progress", handler);
+    },
+  },
   cloudOverlay: {
     getUrls: (): Promise<Record<string, string>> =>
       ipcRenderer.invoke("tikke:cloudOverlay:getUrls"),

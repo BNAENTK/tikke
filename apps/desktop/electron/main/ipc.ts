@@ -7,6 +7,7 @@ import { join as pathJoin } from "path";
 import JSZip from "jszip";
 import { checkForUpdates, downloadUpdate, installUpdate } from "../services/updater";
 import * as tikketonic from "../services/tikketonic-service";
+import * as ytmp3 from "../services/ytmp3-service";
 import { sendTelegramMessage } from "../services/telegram";
 import { listCards as crmListCards, getCard as crmGetCard, updateCard as crmUpdateCard, recomputeAllTiers as crmRecomputeAllTiers, type CrmTier } from "../services/crm-collector";
 import { testRespond as cohostTestRespond, getLastResponse as cohostGetLast } from "../services/cohost-ai";
@@ -1151,6 +1152,33 @@ export function registerIpcHandlers(
     const p = tikketonic.getLogFilePath();
     if (!p) return { ok: false };
     try { void shell.showItemInFolder(p); return { ok: true, path: p }; } catch (e) { return { ok: false, error: String(e) }; }
+  });
+
+  // ── 유튜브 음원 추출 (ytmp3) ─────────────────────────────────────────────
+  ipcMain.handle("tikke:ytmp3:checkInstalled", () => ytmp3.checkInstalled());
+  ipcMain.handle("tikke:ytmp3:install", (e: IpcMainInvokeEvent) => {
+    const win = BrowserWindow.fromWebContents(e.sender);
+    const safeLog = (line: string): void => {
+      try { if (win && !win.isDestroyed()) win.webContents.send("tikke:ytmp3:log", line); } catch {}
+    };
+    return ytmp3.install(safeLog);
+  });
+  ipcMain.handle("tikke:ytmp3:extract", (e: IpcMainInvokeEvent, url: string) => {
+    const win = BrowserWindow.fromWebContents(e.sender);
+    const safeSend = (ch: string, payload: unknown): void => {
+      try { if (win && !win.isDestroyed()) win.webContents.send(ch, payload); } catch {}
+    };
+    return ytmp3.extract(
+      String(url ?? ""),
+      (pct) => safeSend("tikke:ytmp3:progress", pct),
+      (line) => safeSend("tikke:ytmp3:log", line),
+    );
+  });
+  ipcMain.handle("tikke:ytmp3:cancel", () => ytmp3.cancel());
+  ipcMain.handle("tikke:ytmp3:trim", (_e: IpcMainInvokeEvent, filePath: string, startSec: number, endSec: number, volumePct?: number) =>
+    ytmp3.trim(String(filePath ?? ""), Number(startSec), Number(endSec), Number(volumePct ?? 100)));
+  ipcMain.handle("tikke:ytmp3:showInFolder", (_e: IpcMainInvokeEvent, filePath: string) => {
+    try { shell.showItemInFolder(String(filePath ?? "")); return { ok: true }; } catch (err) { return { ok: false, error: String(err) }; }
   });
 
   ipcMain.handle("tikke:tts:supertoneLogin", async (e: IpcMainInvokeEvent) => {

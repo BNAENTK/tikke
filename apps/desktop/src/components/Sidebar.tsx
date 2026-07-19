@@ -40,7 +40,8 @@ export type SidebarPage =
   | "choseong"
   | "drawquiz"
   | "giftfx"
-  | "videorules";
+  | "videorules"
+  | "ytmp3";
 
 interface NavItem {
   id: SidebarPage;
@@ -95,6 +96,7 @@ const NAV_SECTIONS: NavSection[] = [
       { id: "topdonor", label: "최고 후원자", icon: "👑" },
       { id: "subtitle", label: "텍스트 자막", icon: "📜" },
       { id: "giphybrowser", label: "GIF 브라우저", icon: "🎞" },
+      { id: "ytmp3", label: "유튜브 음원 추출", icon: "🎧" },
       { id: "timer", label: "타이머", icon: "⏱️" },
       { id: "tts", label: "TTS", icon: "🗣️" },
       { id: "cohost", label: "코호스트 AI", icon: "🤖" },

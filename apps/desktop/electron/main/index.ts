@@ -456,7 +456,28 @@ app.whenReady().then(async () => {
     const contentType = mimeMap[ext] ?? "audio/mpeg";
     try {
       const buf = readFileSync(filePath);
-      return new Response(buf, { headers: { "Content-Type": contentType } });
+      // Range 지원 — <audio> duration 계산에 필요 (미지원 시 duration Infinity로 시킹/편집 불가)
+      const range = request.headers.get("Range");
+      const m = range?.match(/bytes=(\d+)-(\d*)/);
+      if (m) {
+        const start = parseInt(m[1], 10);
+        const end = m[2] ? Math.min(parseInt(m[2], 10), buf.length - 1) : buf.length - 1;
+        if (start >= buf.length || start > end) {
+          return new Response(null, { status: 416, headers: { "Content-Range": `bytes */${buf.length}` } });
+        }
+        return new Response(buf.subarray(start, end + 1), {
+          status: 206,
+          headers: {
+            "Content-Type": contentType,
+            "Accept-Ranges": "bytes",
+            "Content-Range": `bytes ${start}-${end}/${buf.length}`,
+            "Content-Length": String(end - start + 1),
+          },
+        });
+      }
+      return new Response(buf, {
+        headers: { "Content-Type": contentType, "Accept-Ranges": "bytes", "Content-Length": String(buf.length) },
+      });
     } catch {
       return new Response("Not found", { status: 404 });
     }
