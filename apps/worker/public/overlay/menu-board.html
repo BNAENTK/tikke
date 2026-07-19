@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html><!-- v1.0.54 textImgGap fix -->
+﻿<!DOCTYPE html><!-- v1.0.55 preview parity + label topmost -->
 <html lang="ko">
 <head>
   <meta charset="UTF-8" />
@@ -25,6 +25,8 @@ html{--tkwm:"2941b370e1"}
       pointer-events: none;
       transition: opacity 0.5s ease;
     }
+    /* overflow:hidden 금지 — 라벨이 셀 밖으로 나가야 함 (미리보기 동일) */
+    /* z-index 없음 → stacking context 미생성 → 라벨 z-index가 #board 기준 전역 비교 → 모든 셀 위 */
     .cell {
       display: flex;
       flex-direction: column;
@@ -32,7 +34,6 @@ html{--tkwm:"2941b370e1"}
       justify-content: center;
       border-radius: 12px;
       background: transparent;
-      overflow: hidden;
       position: relative;
       transition: transform 0.15s ease, box-shadow 0.15s ease;
     }
@@ -51,18 +52,18 @@ html{--tkwm:"2941b370e1"}
       justify-content: center;
       flex: 1;
       width: 100%;
-      padding-top: 6px;
     }
     .cell-img { object-fit: contain; flex-shrink: 0; }
     .cell-label {
+      z-index: 2;
       font-weight: 700;
       color: #fff;
       text-align: center;
       line-height: 1.2;
-      text-shadow: 0 1px 4px rgba(0,0,0,0.8), 0 0 8px rgba(0,0,0,0.6);
-      padding: 2px 4px 5px;
+      padding: 0 4px;
       overflow: hidden;
-      text-overflow: ellipsis;
+      white-space: pre-line;
+      word-break: break-all;
       display: -webkit-box;
       -webkit-line-clamp: 2;
       -webkit-box-orient: vertical;
@@ -135,10 +136,13 @@ const _sc=parseFloat(new URLSearchParams(location.search).get('scale')||'1');if(
       const legacyGap = typeof board.gap === 'number' ? board.gap : 8;
       const gapX = typeof board.gapX === 'number' ? board.gapX : legacyGap;
       const gapY = typeof board.gapY === 'number' ? board.gapY : legacyGap;
-      // imgSize: 절댓값 px. 구버전 imgScale 폴백
-      const imgPx = (typeof board.imgSize === 'number' && board.imgSize > 0)
-        ? board.imgSize
-        : Math.round(cellSize * ((typeof board.imgScale === 'number' && board.imgScale > 0) ? board.imgScale : 0.52));
+      // imgSize: 절댓값 px. 구버전 imgScale 폴백. 미리보기와 동일하게 cellSize*0.92 클램프
+      const imgPx = Math.min(
+        (typeof board.imgSize === 'number' && board.imgSize > 0)
+          ? board.imgSize
+          : Math.round(cellSize * ((typeof board.imgScale === 'number' && board.imgScale > 0) ? board.imgScale : 0.52)),
+        cellSize * 0.92
+      );
 
       // margin 방식 — 음수 gap(셀 겹침) 지원
       boardEl.style.gap = '0';
@@ -160,8 +164,8 @@ const _sc=parseFloat(new URLSearchParams(location.search).get('scale')||'1');if(
       const strokeW = typeof board.strokeWidth === 'number' ? board.strokeWidth : 0;
       const shadowB = typeof board.shadowBlur === 'number' ? board.shadowBlur : 0;
       const shadowC = board.shadowColor || '#000000';
-      const strokeStyle = strokeW > 0 ? `-webkit-text-stroke:${strokeW}px ${shadowC};paint-order:stroke fill;` : '';
-      const shadowStyle = shadowB > 0 ? `text-shadow:0 0 ${shadowB}px ${shadowC},1px 1px ${Math.ceil(shadowB/2)}px ${shadowC};` : '';
+      const strokeStyle = strokeW > 0 ? `-webkit-text-stroke:${strokeW}px ${shadowC};` : '';
+      const shadowStyle = shadowB > 0 ? `text-shadow:0 0 ${shadowB}px ${shadowC};` : '';
       const textEffect = strokeStyle + shadowStyle;
 
       for (let r = 0; r < rows; r++) {
@@ -183,7 +187,7 @@ const _sc=parseFloat(new URLSearchParams(location.search).get('scale')||'1');if(
             const imgSize = imgPx;
             const fontSize = cell.fontSize || 13;
             const lineHeight = typeof cell.lineHeight === 'number' ? cell.lineHeight : 1.2;
-            const labelStyle = `position:absolute;bottom:${textImgGap}px;left:0;right:0;font-size:${fontSize}px;line-height:${lineHeight};color:${esc(cell.textColor||'#fff')};${textEffect}`;
+            const labelStyle = `position:absolute;bottom:${textImgGap}px;left:0;right:0;font-size:${fontSize}px;font-weight:${cell.fontWeight||700};line-height:${lineHeight};color:${esc(cell.textColor||'#fff')};${textEffect}`;
             const koTitle = esc(cell.title||'');
             const enTitle = esc(cell.titleEn||'');
             const labelHtml = `<span class="cell-label" data-ko="${koTitle}" data-en="${enTitle}" style="${labelStyle}">${koTitle}</span>`;
