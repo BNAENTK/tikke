@@ -38,7 +38,7 @@ export default {
     const asn = cf?.asn ?? 0;
 
     // 수동 차단 IP
-    const BLOCKED_IPS = ["108.160.130.241", "124.51.158.9"];
+    const BLOCKED_IPS = ["108.160.130.241", "124.51.158.9", "61.78.146.106"];
 
     // 수동 차단 계정(Supabase user id) — 무단 사용. Supabase ban과 별개로 기존 access_token(만료 전)까지 즉시 거부.
     const BLOCKED_USER_IDS: string[] = [];
