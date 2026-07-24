@@ -183,7 +183,9 @@ function handleEvent(ev){
 }
 
 const isLocal=location.hostname==='localhost'||location.hostname==='127.0.0.1';
-function connect(){let ws;try{ws=isLocal?new WebSocket(`ws://${location.hostname}:18182`):new WebSocket(`${WORKER}/overlay/rooms/${room}/ws`);}catch{setTimeout(connect,3000);return;}ws.onmessage=e=>{try{const d=JSON.parse(e.data);(d.type==='events'?d.events:[d]).forEach(handleEvent);}catch{}};ws.onclose=()=>setTimeout(connect,3000);ws.onerror=()=>ws.close();}
+// 25초 ping keepalive — Cloudflare 유휴 WS ~100초 타임아웃으로 소켓이 조용히 죽는 것 방지 (semantle 동일 패턴)
+let pingTimer=null;
+function connect(){let ws;try{ws=isLocal?new WebSocket(`ws://${location.hostname}:18182`):new WebSocket(`${WORKER}/overlay/rooms/${room}/ws`);}catch{setTimeout(connect,3000);return;}ws.onopen=()=>{clearInterval(pingTimer);if(!isLocal)pingTimer=setInterval(()=>{if(ws.readyState===1)ws.send('{"type":"ping"}');},25000);};ws.onmessage=e=>{try{const d=JSON.parse(e.data);(d.type==='events'?d.events:[d]).forEach(handleEvent);}catch{}};ws.onclose=()=>{clearInterval(pingTimer);setTimeout(connect,3000);};ws.onerror=()=>ws.close();}
 if(!isLocal || window.self===window.top) connect();
 
 window.addEventListener('message',e=>{try{const m=typeof e.data==='string'?JSON.parse(e.data):e.data;handleEvent(m);}catch{}});
