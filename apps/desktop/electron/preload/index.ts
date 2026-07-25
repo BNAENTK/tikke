@@ -11,6 +11,7 @@ import type { OverlayMessage } from "../services/overlay-server";
 import type { OverlayRule } from "../services/overlay-rules-service";
 import type { Command, CommandLog } from "../services/command-service";
 import type { UpdaterState } from "../services/updater";
+import type { AutoLikeConfig, AutoLikeStatus } from "../services/auto-like";
 
 export interface LiveStatusPayload {
   status: TikLiveStatus;
@@ -141,6 +142,17 @@ contextBridge.exposeInMainWorld("tikke", {
       const h = (_: Electron.IpcRendererEvent, s: { type: "drop" | "peak"; score: number; message: string }) => cb(s);
       ipcRenderer.on("tikke:interest:suggestion", h);
       return () => ipcRenderer.removeListener("tikke:interest:suggestion", h);
+    },
+  },
+  autoLike: {
+    start: (override?: Partial<AutoLikeConfig>): Promise<AutoLikeStatus> =>
+      ipcRenderer.invoke("tikke:autolike:start", override),
+    stop: (): Promise<AutoLikeStatus> => ipcRenderer.invoke("tikke:autolike:stop"),
+    status: (): Promise<AutoLikeStatus> => ipcRenderer.invoke("tikke:autolike:status"),
+    onStatus: (cb: (s: AutoLikeStatus) => void) => {
+      const h = (_: Electron.IpcRendererEvent, s: AutoLikeStatus) => cb(s);
+      ipcRenderer.on("tikke:autolike:status", h);
+      return () => ipcRenderer.removeListener("tikke:autolike:status", h);
     },
   },
   exports: {

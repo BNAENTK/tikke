@@ -13,6 +13,7 @@ import { soundService } from "../services/sound-service";
 import { overlayServer } from "../services/overlay-server";
 import { eventApiServer } from "../services/event-api-server";
 import { overlayRulesService } from "../services/overlay-rules-service";
+import { autoLikeService } from "../services/auto-like";
 import { commandService } from "../services/command-service";
 import { initUpdater, checkForUpdates } from "../services/updater";
 import { stopServer as stopTikketonic } from "../services/tikketonic-service";
@@ -550,6 +551,7 @@ app.whenReady().then(async () => {
   if (mainWindow) soundService.init(mainWindow);
   if (mainWindow) commandService.init(mainWindow);
   if (mainWindow) overlayRulesService.init(mainWindow);
+  if (mainWindow) autoLikeService.init(mainWindow);
   if (mainWindow) initUpdater(mainWindow);
 
   // 앱 시작 직후 백그라운드 업데이트 체크 (프로덕션 빌드에서만 동작)

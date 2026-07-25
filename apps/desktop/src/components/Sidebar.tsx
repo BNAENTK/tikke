@@ -24,6 +24,7 @@ export type SidebarPage =
   | "overlays"
   | "eventoverlay"
   | "commands"
+  | "autolike"
   | "integrations"
   | "gta5"
   | "settings"
@@ -107,6 +108,7 @@ const NAV_SECTIONS: NavSection[] = [
       { id: "choseong", label: "초성퀴즈", icon: "🅲" },
       { id: "drawquiz", label: "그림 퀴즈", icon: "🎨" },
       { id: "commands", label: "명령어", icon: "⌨️" },
+      { id: "autolike", label: "자동 좋아요", icon: "❤️" },
     ],
   },
   ...(import.meta.env.DEV ? [{

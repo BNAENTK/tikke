@@ -10,6 +10,7 @@ import { TTSSettings } from "../pages/TTSSettings";
 import { OverlaySettings } from "../pages/OverlaySettings";
 import { VideoRules } from "../pages/VideoRules";
 import { CommandSettings } from "../pages/CommandSettings";
+import { AutoLike } from "../pages/AutoLike";
 import { BuildInfo } from "../pages/BuildInfo";
 import { Connection } from "../pages/Connection";
 import { ChatViewer } from "../pages/ChatViewer";
@@ -425,6 +426,7 @@ export function App(): React.ReactElement {
       case "ev-redcarpet": return <EventOverlay category="redcarpet" />;
       case "whatsnew":    return <WhatsNew />;
       case "commands": return <CommandSettings />;
+      case "autolike": return <AutoLike />;
       case "integrations": return <Integrations />;
       case "gta5": return <Gta5 />;
       case "settings": return <AppSettings />;

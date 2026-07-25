@@ -22,6 +22,7 @@
     "electron-updater": "^6.1.8",
     "google-tts-api": "^2.0.2",
     "jszip": "^3.10.1",
+    "koffi": "^3.1.2",
     "onnxruntime-node": "^1.26.0",
     "sql.js": "^1.14.1",
     "tiktok-live-connector": "2.1.1-beta1",
@@ -63,7 +64,8 @@
       "!**/*.map"
     ],
     "asarUnpack": [
-      "**/node_modules/onnxruntime-node/**"
+      "**/node_modules/onnxruntime-node/**",
+      "**/node_modules/koffi/**"
     ],
     "extraResources": [
       {

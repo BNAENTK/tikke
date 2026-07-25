@@ -288,6 +288,15 @@ export interface AppSettings {
   crmTierVipVisits: number;
   crmTierLegendDiamonds: number;
   crmTierLegendVisits: number;
+  // 자동 좋아요 (입력 자동화 — 더블클릭 + 키 입력)
+  autoLikeClickEnabled: boolean;
+  autoLikeClickPerTenSec: number;
+  autoLikeKeyEnabled: boolean;
+  autoLikeKeyPerTenSec: number;
+  autoLikeKey: string;
+  autoLikeCountdownSec: number;
+  autoLikeAutoStopMin: number;  // 0=무제한
+  autoLikeHotkey: string;       // 비상 정지 전역 단축키
 }
 
 const DEFAULTS: AppSettings = {
@@ -542,6 +551,14 @@ const DEFAULTS: AppSettings = {
   crmTierVipVisits: 20,
   crmTierLegendDiamonds: 100000,
   crmTierLegendVisits: 0,
+  autoLikeClickEnabled: true,
+  autoLikeClickPerTenSec: 40,
+  autoLikeKeyEnabled: true,
+  autoLikeKeyPerTenSec: 40,
+  autoLikeKey: "L",
+  autoLikeCountdownSec: 3,
+  autoLikeAutoStopMin: 30,
+  autoLikeHotkey: "CommandOrControl+Shift+F9",
 };
 
 export function getSetting<K extends keyof AppSettings>(key: K): AppSettings[K] {

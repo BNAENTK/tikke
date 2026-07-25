@@ -12,6 +12,7 @@ import { sendTelegramMessage } from "../services/telegram";
 import { listCards as crmListCards, getCard as crmGetCard, updateCard as crmUpdateCard, recomputeAllTiers as crmRecomputeAllTiers, type CrmTier } from "../services/crm-collector";
 import { testRespond as cohostTestRespond, getLastResponse as cohostGetLast } from "../services/cohost-ai";
 import { interestScoreService } from "../services/interest-score";
+import { autoLikeService, type AutoLikeConfig } from "../services/auto-like";
 import { rconSendCommand } from "../services/minecraft";
 import { gtaPost, fillWebhookPlaceholders } from "../services/gta-bridge";
 import { pushSettingsToCloud, pullSettingsFromCloud } from "../services/cloud-sync";
@@ -2160,6 +2161,24 @@ export function registerIpcHandlers(
 
   // N1 — 흥미도 점수 스냅샷
   ipcMain.handle("tikke:interest:snapshot", () => interestScoreService.getSnapshot());
+
+  // 자동 좋아요 (입력 자동화). 설정은 저장된 값을 읽어 쓰고, 렌더러가 넘긴 값으로 덮어쓴다.
+  ipcMain.handle("tikke:autolike:start", (_e: IpcMainInvokeEvent, override?: Partial<AutoLikeConfig>) => {
+    const cfg: AutoLikeConfig = {
+      clickEnabled: getSetting("autoLikeClickEnabled"),
+      clickPerTenSec: getSetting("autoLikeClickPerTenSec"),
+      keyEnabled: getSetting("autoLikeKeyEnabled"),
+      keyPerTenSec: getSetting("autoLikeKeyPerTenSec"),
+      key: getSetting("autoLikeKey"),
+      countdownSec: getSetting("autoLikeCountdownSec"),
+      autoStopMin: getSetting("autoLikeAutoStopMin"),
+      hotkey: getSetting("autoLikeHotkey"),
+      ...(override ?? {}),
+    };
+    return autoLikeService.start(cfg);
+  });
+  ipcMain.handle("tikke:autolike:stop", () => autoLikeService.stop());
+  ipcMain.handle("tikke:autolike:status", () => autoLikeService.getStatus());
 
   // P2 — 다중 룸 관찰
   ipcMain.handle("tikke:rooms:list", async () => {
