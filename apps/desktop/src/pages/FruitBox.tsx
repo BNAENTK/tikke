@@ -1,5 +1,5 @@
 // 사과게임 라이브 호스트 패널 — 시작/정지/새 판, 제한시간·선물 추가시간·참가자격 설정, 실시간 보드와 리더보드, 오버레이 URL
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, useRef } from "react";
 import { useLiveStore } from "../stores/liveStore";
 
 interface ScoreEntry { nickname: string; count: number }
@@ -101,13 +101,59 @@ export function FruitBox(): React.ReactElement {
   const cols = state?.cols ?? 17;
   const leftSec = state ? Math.max(0, Math.ceil((state.endsAt - state.serverNow) / 1000)) : 0;
 
+  // ── 호스트 마우스 드래그 플레이 ──
+  // 드래그 중 합계는 폴링으로 받은 grid로 화면에서만 계산하고, 실제 판정은 놓는 순간
+  // hostPick으로 서비스가 다시 한다 (1초 폴링이라 화면 보드가 살짝 오래됐을 수 있음).
+  const [drag, setDrag] = useState<{ r1: number; c1: number; r2: number; c2: number } | null>(null);
+  const dragRef = useRef<typeof drag>(null);
+  useEffect(() => { dragRef.current = drag; }, [drag]);
+
+  const rect = drag && {
+    r1: Math.min(drag.r1, drag.r2), r2: Math.max(drag.r1, drag.r2),
+    c1: Math.min(drag.c1, drag.c2), c2: Math.max(drag.c1, drag.c2),
+  };
+
+  const dragSum = (() => {
+    if (!rect || !state?.grid) return 0;
+    let s = 0;
+    for (let r = rect.r1; r <= rect.r2; r++) {
+      const line = state.grid[r] ?? "";
+      for (let c = rect.c1; c <= rect.c2; c++) s += Number(line[c] ?? "0");
+    }
+    return s;
+  })();
+
+  const inRect = useCallback((r: number, c: number): boolean =>
+    !!rect && r >= rect.r1 && r <= rect.r2 && c >= rect.c1 && c <= rect.c2,
+  [rect]);
+
+  // 마우스를 보드 밖에서 떼도 드래그가 끝나야 하므로 window에서 받는다
+  useEffect(() => {
+    const onUp = (): void => {
+      const d = dragRef.current;
+      setDrag(null);
+      if (!d || !ipc) return;
+      const r1 = Math.min(d.r1, d.r2), r2 = Math.max(d.r1, d.r2);
+      const c1 = Math.min(d.c1, d.c2), c2 = Math.max(d.c1, d.c2);
+      const text = `${COL_LETTERS[c1]}${r1 + 1} ${COL_LETTERS[c2]}${r2 + 1}`;
+      void ipc.hostPick(text).then((r) => {
+        setPickResult(r.ok ? `✓ ${text} — 제거됨` : `✗ ${text} — 합이 10이 아님`);
+        setTimeout(() => setPickResult(null), 2000);
+        // 폴링(1s)을 기다리면 제거된 사과가 남아 보인다 — 바로 한 번 더 읽는다
+        if (r.ok) void ipc.getState().then(setState).catch(() => {});
+      });
+    };
+    window.addEventListener("mouseup", onUp);
+    return () => window.removeEventListener("mouseup", onUp);
+  }, [ipc]);
+
   return (
     <div style={{ display: "flex", flexDirection: "column", flex: 1, overflow: "hidden" }}>
       {/* 헤더 */}
       <div style={{ padding: "12px 16px", borderBottom: "1px solid var(--border)", flexShrink: 0, display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
         <span style={{ fontSize: 14, fontWeight: 800, color: "var(--text)" }}>🍎 사과게임</span>
         <span style={{ fontSize: 11, color: "var(--text-muted)" }}>
-          시청자가 채팅에 좌표 두 개(예: A1 C3)를 치면 그 사각형 안 사과 합이 10일 때 제거 — 선물 1회당 시간 추가
+          시청자는 채팅 좌표(예: A1 C3), 방송인은 아래 보드를 마우스로 드래그해서 참여 — 합이 10이면 제거, 선물 1회당 시간 추가
         </span>
         <div style={{ marginLeft: "auto", display: "flex", gap: 6, alignItems: "center" }}>
           <select value={minRole} onChange={(e) => { const v = e.target.value as MinRole; setMinRole(v); saveSetting("fruitBoxMinRole", v); }}
@@ -165,31 +211,44 @@ export function FruitBox(): React.ReactElement {
           <span style={{ fontSize: 12, color: "var(--text-muted)" }}>제거 {state?.cleared ?? 0}개 · 남은 사과 {state?.remaining ?? 0}개</span>
         </div>
 
-        {/* 보드 미리보기 */}
+        {/* 보드 — 드래그해서 직접 플레이 */}
         {state?.grid?.length ? (
-          <div style={{ display: "inline-flex", flexDirection: "column", gap: 2, fontFamily: "monospace" }}>
-            <div style={{ display: "grid", gridTemplateColumns: `18px repeat(${cols}, 20px)`, gap: 2 }}>
-              <span />
-              {Array.from({ length: cols }, (_, i) => (
-                <span key={i} style={{ fontSize: 10, color: "var(--primary)", textAlign: "center", fontWeight: 700 }}>{COL_LETTERS[i]}</span>
+          <div>
+            <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 6 }}>
+              {running ? "사과를 드래그해서 감싸면 합 10일 때 제거됩니다." : "시작하면 직접 드래그해서 플레이할 수 있습니다."}
+              {rect && <span style={{ marginLeft: 8, fontWeight: 800, color: dragSum === 10 ? "#34D399" : dragSum > 10 ? "#FF0050" : "var(--primary)" }}>합 {dragSum}</span>}
+            </div>
+            <div style={{ display: "inline-flex", flexDirection: "column", gap: 2, fontFamily: "monospace", userSelect: "none" }}>
+              <div style={{ display: "grid", gridTemplateColumns: `18px repeat(${cols}, 24px)`, gap: 2 }}>
+                <span />
+                {Array.from({ length: cols }, (_, i) => (
+                  <span key={i} style={{ fontSize: 10, color: "var(--primary)", textAlign: "center", fontWeight: 700 }}>{COL_LETTERS[i]}</span>
+                ))}
+              </div>
+              {state.grid.map((line, r) => (
+                <div key={r} style={{ display: "grid", gridTemplateColumns: `18px repeat(${cols}, 24px)`, gap: 2 }}>
+                  <span style={{ fontSize: 10, color: "var(--primary)", textAlign: "center", fontWeight: 700 }}>{r + 1}</span>
+                  {Array.from({ length: cols }, (_, c) => {
+                    const v = Number(line[c] ?? "0");
+                    const sel = inRect(r, c);
+                    return (
+                      <span key={c}
+                        onMouseDown={(e) => { if (!running) return; e.preventDefault(); setDrag({ r1: r, c1: c, r2: r, c2: c }); }}
+                        onMouseEnter={() => { if (dragRef.current) setDrag((d) => d && { ...d, r2: r, c2: c }); }}
+                        style={{
+                          height: 24, display: "flex", alignItems: "center", justifyContent: "center",
+                          fontSize: 12, fontWeight: 700, borderRadius: 4,
+                          cursor: running ? "crosshair" : "default",
+                          background: v > 0 ? "rgba(232,50,63,0.85)" : "var(--surface-2)",
+                          color: v > 0 ? "#fff" : "transparent",
+                          outline: sel ? `2px solid ${dragSum === 10 ? "#34D399" : dragSum > 10 ? "#FF0050" : "var(--primary)"}` : "none",
+                          outlineOffset: -1,
+                        }}>{v > 0 ? v : ""}</span>
+                    );
+                  })}
+                </div>
               ))}
             </div>
-            {state.grid.map((line, r) => (
-              <div key={r} style={{ display: "grid", gridTemplateColumns: `18px repeat(${cols}, 20px)`, gap: 2 }}>
-                <span style={{ fontSize: 10, color: "var(--primary)", textAlign: "center", fontWeight: 700 }}>{r + 1}</span>
-                {Array.from({ length: cols }, (_, c) => {
-                  const v = Number(line[c] ?? "0");
-                  return (
-                    <span key={c} style={{
-                      height: 20, display: "flex", alignItems: "center", justifyContent: "center",
-                      fontSize: 11, fontWeight: 700, borderRadius: 4,
-                      background: v > 0 ? "rgba(232,50,63,0.85)" : "var(--surface-2)",
-                      color: v > 0 ? "#fff" : "transparent",
-                    }}>{v > 0 ? v : ""}</span>
-                  );
-                })}
-              </div>
-            ))}
           </div>
         ) : null}
 
