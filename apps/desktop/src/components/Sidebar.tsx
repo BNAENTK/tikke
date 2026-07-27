@@ -40,6 +40,7 @@ export type SidebarPage =
   | "semantle"
   | "choseong"
   | "drawquiz"
+  | "fruitbox"
   | "giftfx"
   | "videorules"
   | "ytmp3";
@@ -107,6 +108,7 @@ const NAV_SECTIONS: NavSection[] = [
       { id: "semantle", label: "시맨틀 게임", icon: "🔤" },
       { id: "choseong", label: "초성퀴즈", icon: "🅲" },
       { id: "drawquiz", label: "그림 퀴즈", icon: "🎨" },
+      { id: "fruitbox", label: "사과게임", icon: "🍎" },
       { id: "commands", label: "명령어", icon: "⌨️" },
       { id: "autolike", label: "자동 좋아요", icon: "❤️" },
     ],

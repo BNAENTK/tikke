@@ -95,7 +95,7 @@ function getCategory(card: OverlayCard): OverlayCategory | null {
 }
 
 // 메인 브라우저 게임 섹션 — 오버레이 카드가 아니라 호스트 패널 페이지로 이동
-type GamePage = "semantle" | "choseong" | "drawquiz" | "giphybrowser" | "menuboard" | "timer";
+type GamePage = "semantle" | "choseong" | "drawquiz" | "fruitbox" | "giphybrowser" | "menuboard" | "timer";
 // 상세 카드 대신 전용 설정 페이지로 이동하는 오버레이 (GIF 브라우저 / 메뉴판 설정 / 타이머)
 const PAGE_LINKS: Record<string, GamePage> = {
   "giphy": "giphybrowser",
@@ -106,6 +106,7 @@ const GAME_PAGES: { page: GamePage; name: string; desc: string }[] = [
   { page: "semantle", name: "🔤 시맨틀 게임", desc: "시청자가 채팅으로 단어를 추측 — 정답에 가까울수록 유사도가 올라가는 단어 맞히기. 실시간 리더보드 + 오버레이." },
   { page: "choseong", name: "🅲 초성퀴즈", desc: "초성만 보고 시청자가 채팅으로 정답 맞히기. 정답/스킵 후 자동으로 다음 문제 출제." },
   { page: "drawquiz", name: "🎨 그림 퀴즈", desc: "호스트가 그림을 그리면 시청자가 채팅으로 제시어를 맞히는 캐치마인드. 실시간 드로잉 오버레이." },
+  { page: "fruitbox", name: "🍎 사과게임", desc: "17×10 사과판에서 시청자가 채팅 좌표(예: A1 C3)로 합 10을 묶어 제거. 선물을 보내면 제한시간이 늘어난다." },
 ];
 
 // 메인 브라우저 카테고리 섹션 (표시 순서)

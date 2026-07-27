@@ -186,6 +186,14 @@ contextBridge.exposeInMainWorld("tikke", {
     hostGuess: (word: string): Promise<{ ok: boolean }> => ipcRenderer.invoke("tikke:semantle:hostGuess", word),
     setBgOpacity: (v: number): Promise<{ ok: boolean }> => ipcRenderer.invoke("tikke:semantle:setBgOpacity", v),
   },
+  fruitBox: {
+    getState: (): Promise<Record<string, unknown>> => ipcRenderer.invoke("tikke:fruitbox:getState"),
+    start: (): Promise<{ ok: boolean }> => ipcRenderer.invoke("tikke:fruitbox:start"),
+    stop: (): Promise<{ ok: boolean }> => ipcRenderer.invoke("tikke:fruitbox:stop"),
+    reshuffle: (): Promise<{ ok: boolean }> => ipcRenderer.invoke("tikke:fruitbox:reshuffle"),
+    hostPick: (text: string): Promise<{ ok: boolean }> => ipcRenderer.invoke("tikke:fruitbox:hostPick", text),
+    setBgOpacity: (v: number): Promise<{ ok: boolean }> => ipcRenderer.invoke("tikke:fruitbox:setBgOpacity", v),
+  },
   choseong: {
     listCategories: (): Promise<string[]> => ipcRenderer.invoke("tikke:choseong:listCategories"),
     getState: (): Promise<Record<string, unknown>> => ipcRenderer.invoke("tikke:choseong:getState"),

@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<!-- Tikke 사과게임 — 17×10 보드, 시청자가 채팅 좌표(A1 C3)로 합 10을 묶어 제거, 선물로 시간 추가 (TTLS 브라우저 소스) -->
+<html lang="ko">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>Tikke Fruit Box</title>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@700;900&display=swap" rel="stylesheet">
+<style>
+html{--tkwm:"4defb3b718"}
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{background:transparent;overflow:hidden;width:100%;height:100%;font-family:'Noto Sans KR',sans-serif}
+/* 권장 브라우저 소스 780×620 */
+:root{--bgop:0.9;--cell:34px}
+#wrap{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px}
+.hidden{display:none !important}
+
+#panel{position:relative;display:flex;flex-direction:column;align-items:center;gap:10px;padding:18px 22px;border-radius:24px;
+  animation:boardIn .5s cubic-bezier(.2,.9,.3,1.2)}
+#panel::before{content:'';position:absolute;inset:0;border-radius:24px;z-index:-1;opacity:var(--bgop);
+  background:linear-gradient(160deg, rgba(12,16,38,1) 0%, rgba(30,18,66,1) 60%, rgba(56,16,72,1) 100%);
+  box-shadow:0 8px 34px rgba(0,0,0,.5), inset 0 0 0 2px rgba(0,242,234,.18)}
+@keyframes boardIn{from{opacity:0;transform:translateY(-16px) scale(.94)}to{opacity:1;transform:translateY(0) scale(1)}}
+
+/* 상단 상태 줄 */
+.meta{display:flex;align-items:center;gap:12px;font-weight:900}
+.pill{font-size:14px;color:#0b0b14;background:linear-gradient(90deg,#00F2EA,#7cf5ef);padding:4px 14px;border-radius:999px}
+.time{font-size:22px;color:#fff;text-shadow:0 2px 5px #000;min-width:86px;text-align:center}
+.time.warn{color:#FF4D6D;animation:pulse .8s ease-in-out infinite}
+@keyframes pulse{0%,100%{transform:scale(1)}50%{transform:scale(1.09)}}
+.score{font-size:14px;color:#FFE14D}
+
+/* 보드 — 좌표 라벨 포함 그리드 */
+#gridWrap{display:grid;grid-template-columns:auto 1fr;grid-template-rows:auto 1fr;gap:3px}
+#colHead{grid-column:2;grid-row:1;display:grid;gap:2px}
+#rowHead{grid-column:1;grid-row:2;display:grid;gap:2px}
+#board{grid-column:2;grid-row:2;display:grid;gap:2px}
+.corner{grid-column:1;grid-row:1}
+.hd{display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:900;color:#00F2EA;text-shadow:0 1px 2px #000}
+#colHead .hd{height:16px}
+#rowHead .hd{width:18px}
+
+.cell{width:var(--cell);height:var(--cell);border-radius:8px;display:flex;align-items:center;justify-content:center;
+  font-size:17px;font-weight:900;color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.7);
+  background:radial-gradient(circle at 32% 28%, #ff7a7a 0%, #e8323f 62%, #b5121e 100%);
+  box-shadow:inset 0 -2px 4px rgba(0,0,0,.28), 0 2px 5px rgba(0,0,0,.4)}
+.cell.gone{background:rgba(255,255,255,.05);box-shadow:none;color:transparent}
+.cell.pop{animation:pop .45s ease forwards}
+@keyframes pop{0%{transform:scale(1)}40%{transform:scale(1.35);filter:brightness(1.8)}100%{transform:scale(0);opacity:0}}
+
+/* 하단 — 최근 제거 + 리더보드 + 선물 도움 */
+.rowline{display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:center;min-height:26px}
+.badge{position:relative;display:flex;align-items:center;gap:6px;padding:5px 13px;border-radius:999px;font-weight:700;font-size:13px;color:#fff;text-shadow:0 1px 3px #000}
+.badge::before{content:'';position:absolute;inset:0;border-radius:999px;z-index:-1;opacity:var(--bgop);
+  background:rgba(10,12,28,1);box-shadow:inset 0 0 0 1px rgba(255,255,255,.16)}
+.badge .cnt{color:#FFE14D;font-weight:900}
+.badge .name{max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#last{font-weight:900;font-size:14px;padding:6px 18px;border-radius:999px;
+  background:linear-gradient(90deg, rgba(0,242,234,.92), rgba(0,180,120,.88));color:#04302a;
+  animation:popIn .4s cubic-bezier(.2,.9,.3,1.3)}
+@keyframes popIn{0%{opacity:0;transform:scale(.7)}60%{opacity:1;transform:scale(1.08)}100%{transform:scale(1)}}
+.hint{font-size:12px;color:rgba(255,255,255,.75);text-shadow:0 1px 3px #000}
+
+#idle{position:relative;font-size:17px;font-weight:700;color:rgba(255,255,255,.85);padding:14px 30px;border-radius:16px;text-shadow:0 1px 3px #000}
+#idle::before{content:'';position:absolute;inset:0;border-radius:16px;z-index:-1;opacity:var(--bgop);
+  background:rgba(10,12,28,1);box-shadow:inset 0 0 0 1px rgba(255,255,255,.14)}
+</style>
+</head>
+<body>
+<script>/* tikke-reload-patch */(function(){var _W=window.WebSocket;window.WebSocket=function(u){var ws=new _W(u);ws.addEventListener('message',function(e){try{var d=JSON.parse(e.data);var evts=d.type==='events'?d.events:[d];for(var i=0;i<evts.length;i++)if(evts[i]&&evts[i].type==='reload'){var _t=evts[i].target;if(!_t||(location.pathname.split('/').pop()||'').replace(/\.html$/,'')===_t){location.reload();return;}}}catch(x){}});return ws;};window.WebSocket.prototype=_W.prototype;window.WebSocket.CONNECTING=0;window.WebSocket.OPEN=1;window.WebSocket.CLOSING=2;window.WebSocket.CLOSED=3;window.addEventListener('message',function(e){try{var m=typeof e.data==='string'?JSON.parse(e.data):e.data;if(m&&m.type==='reload'&&(!m.target||(location.pathname.split('/').pop()||'').replace(/\.html$/,'')===m.target))location.reload();}catch(x){}});})();</script>
+<div id="wrap">
+  <div id="idle">🍎 사과게임 대기 중…</div>
+  <div id="panel" class="hidden">
+    <div class="meta">
+      <span class="pill">🍎 합 10 만들기</span>
+      <span class="time" id="time">--</span>
+      <span class="score" id="score">0개</span>
+    </div>
+    <div id="gridWrap">
+      <div class="corner"></div>
+      <div id="colHead"></div>
+      <div id="rowHead"></div>
+      <div id="board"></div>
+    </div>
+    <div class="rowline"><span class="hint">채팅에 좌표 두 개 — 예) <b>A1 C3</b></span></div>
+    <div class="rowline" id="lastLine"></div>
+    <div class="rowline" id="lb"></div>
+    <div class="rowline" id="gifts"></div>
+  </div>
+</div>
+<script>
+'use strict';
+const P=new URLSearchParams(location.search);
+const room=P.get('room')||'';
+const WORKER='wss://api.tikke.kr';
+const sc=parseFloat(P.get('scale')||'1'); if(sc!==1) document.documentElement.style.zoom=String(sc);
+
+const $=id=>document.getElementById(id);
+function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}
+const COL_LETTERS='ABCDEFGHIJKLMNOPQ';
+
+let cols=17, rows=10;
+let headBuilt=false;
+let cellEls=[];
+let endsAt=0, skew=0, running=false;
+let lastClearAt=0;
+
+function buildHead(){
+  $('colHead').style.gridTemplateColumns=`repeat(${cols}, var(--cell))`;
+  $('rowHead').style.gridTemplateRows=`repeat(${rows}, var(--cell))`;
+  $('board').style.gridTemplateColumns=`repeat(${cols}, var(--cell))`;
+  $('colHead').innerHTML=Array.from({length:cols},(_,i)=>`<div class="hd">${COL_LETTERS[i]||''}</div>`).join('');
+  $('rowHead').innerHTML=Array.from({length:rows},(_,i)=>`<div class="hd">${i+1}</div>`).join('');
+  const b=$('board');
+  b.innerHTML='';
+  cellEls=[];
+  for(let i=0;i<cols*rows;i++){
+    const d=document.createElement('div');
+    d.className='cell';
+    b.appendChild(d);
+    cellEls.push(d);
+  }
+  headBuilt=true;
+}
+
+function renderGrid(grid, lastClear){
+  if(!headBuilt) buildHead();
+  const popSet=new Set();
+  if(lastClear && lastClear.at && lastClear.at!==lastClearAt){
+    lastClearAt=lastClear.at;
+    (lastClear.cells||[]).forEach(i=>popSet.add(i));
+  }
+  for(let r=0;r<rows;r++){
+    const line=grid[r]||'';
+    for(let c=0;c<cols;c++){
+      const i=r*cols+c;
+      const el=cellEls[i];
+      if(!el) continue;
+      const v=Number(line[c]||'0');
+      if(v>0){ el.className='cell'; el.textContent=String(v); }
+      else if(popSet.has(i)){ el.className='cell pop'; }
+      else { el.className='cell gone'; el.textContent=''; }
+    }
+  }
+}
+
+function fmt(ms){
+  if(ms<0) ms=0;
+  const t=Math.ceil(ms/1000);
+  return `${String(Math.floor(t/60)).padStart(2,'0')}:${String(t%60).padStart(2,'0')}`;
+}
+
+// 남은 시간은 서버 endsAt과의 차이로 화면에서 자체 카운트다운한다.
+// (보드까지 실린 상태를 매초 브로드캐스트하지 않기 위해)
+setInterval(()=>{
+  if(!running){ return; }
+  const left=endsAt-(Date.now()+skew);
+  const el=$('time');
+  el.textContent=fmt(left);
+  el.classList.toggle('warn', left<=10000);
+},250);
+
+function render(st){
+  if(!st) return;
+  if(typeof st.bgOpacity==='number') document.documentElement.style.setProperty('--bgop', String(Math.max(0,Math.min(1,st.bgOpacity))));
+  running=!!st.running;
+  $('idle').classList.toggle('hidden', running);
+  $('panel').classList.toggle('hidden', !running);
+  if(!running) return;
+
+  if(st.cols && st.rows && (st.cols!==cols || st.rows!==rows)){ cols=st.cols; rows=st.rows; headBuilt=false; }
+  if(typeof st.serverNow==='number') skew=st.serverNow-Date.now();
+  if(typeof st.endsAt==='number') endsAt=st.endsAt;
+
+  renderGrid(st.grid||[], st.lastClear);
+  $('score').textContent=`${st.cleared||0}개 제거`;
+
+  const lc=st.lastClear;
+  $('lastLine').innerHTML = lc
+    ? `<div id="last">🍎 <b>${esc(lc.by)}</b> 님 +${lc.gained}</div>`
+    : '';
+
+  const MEDALS=['🥇','🥈','🥉'];
+  $('lb').innerHTML=(st.leaderboard||[]).map((e,i)=>
+    `<div class="badge"><span>${MEDALS[i]||''}</span><span class="name">${esc(e.nickname)}</span><span class="cnt">${e.count}</span></div>`).join('');
+
+  $('gifts').innerHTML=(st.giftHelps||[]).map(g=>
+    `<div class="badge">🎁 <span class="name">${esc(g.nickname)}</span><span class="cnt">+${g.sec}초</span></div>`).join('');
+}
+
+function handleEvent(ev){
+  if(!ev||ev.type!=='fruit_box')return;
+  if(ev.action==='update' && ev.data) render(ev.data);
+}
+
+const isLocal=location.hostname==='localhost'||location.hostname==='127.0.0.1';
+// 25초 ping keepalive — Cloudflare 유휴 WS ~100초 타임아웃 방지 (초성퀴즈 동일 패턴)
+let pingTimer=null;
+function connect(){let ws;try{ws=isLocal?new WebSocket(`ws://${location.hostname}:18182`):new WebSocket(`${WORKER}/overlay/rooms/${room}/ws`);}catch{setTimeout(connect,3000);return;}ws.onopen=()=>{clearInterval(pingTimer);if(!isLocal)pingTimer=setInterval(()=>{if(ws.readyState===1)ws.send('{"type":"ping"}');},25000);};ws.onmessage=e=>{try{const d=JSON.parse(e.data);(d.type==='events'?d.events:[d]).forEach(handleEvent);}catch{}};ws.onclose=()=>{clearInterval(pingTimer);setTimeout(connect,3000);};ws.onerror=()=>ws.close();}
+if(!isLocal || window.self===window.top) connect();
+
+// 미리보기/테스트 버튼 postMessage 핸들러
+window.addEventListener('message',e=>{try{const m=typeof e.data==='string'?JSON.parse(e.data):e.data;handleEvent(m);}catch{}});
+
+// 테스트 모드 — 보드 생성 → 제거 연출 → 리더보드/선물 시연
+if(P.get('preview')==='1'||P.get('test')==='1'){
+  const mkGrid=()=>Array.from({length:10},()=>Array.from({length:17},()=>1+Math.floor(Math.random()*9)).join(''));
+  const g=mkGrid();
+  const mk=(o)=>({type:'fruit_box',action:'update',data:o});
+  const base={running:true,cols:17,rows:10,grid:g,endsAt:Date.now()+120000,serverNow:Date.now(),
+    cleared:0,remaining:170,lastClear:null,leaderboard:[],giftHelps:[],bgOpacity:0.9};
+  setTimeout(()=>handleEvent(mk(base)),300);
+  setTimeout(()=>{
+    const g2=g.map(r=>r.split(''));
+    g2[2][3]='0'; g2[2][4]='0'; g2[3][3]='0'; g2[3][4]='0';
+    handleEvent(mk({...base,grid:g2.map(r=>r.join('')),cleared:4,remaining:166,
+      lastClear:{by:'테스터',cells:[2*17+3,2*17+4,3*17+3,3*17+4],gained:4,at:Date.now()},
+      leaderboard:[{nickname:'테스터',count:4}]}));
+  },2000);
+  setTimeout(()=>{
+    const g3=g.map(r=>r.split(''));
+    g3[2][3]='0'; g3[2][4]='0'; g3[3][3]='0'; g3[3][4]='0'; g3[6][10]='0'; g3[6][11]='0';
+    handleEvent(mk({...base,grid:g3.map(r=>r.join('')),cleared:6,remaining:164,
+      endsAt:Date.now()+95000,
+      lastClear:{by:'열혈팬',cells:[6*17+10,6*17+11],gained:2,at:Date.now()},
+      leaderboard:[{nickname:'테스터',count:4},{nickname:'열혈팬',count:2}],
+      giftHelps:[{nickname:'큰손',sec:15},{nickname:'구경꾼',sec:5}]}));
+  },4200);
+}
+</script>
+<!--tkwm:4defb3b718-->
+</body>
+</html>

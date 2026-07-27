@@ -37,7 +37,8 @@ export type OverlayMessageType =
   | "anchor-badge-config"
   | "fan_levelup" | "sub_levelup"
   | "emoji_rain" | "welcome" | "tornado"
-  | "semantle" | "choseong_quiz" | "draw_quiz" | "draw_quiz_canvas"
+  | "semantle"
+  | "fruit_box" | "choseong_quiz" | "draw_quiz" | "draw_quiz_canvas"
   | "giphy-show" | "giphy-clear"
   | "reload";
 

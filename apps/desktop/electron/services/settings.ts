@@ -278,6 +278,11 @@ export interface AppSettings {
   choseongBgOpacity: number;
   // 초성퀴즈 참가 자격 — all=전체, follower=팔로워 이상, team=팀 멤버만
   choseongMinRole: "all" | "follower" | "team";
+  // 사과게임 오버레이 배경 투명도 0~1 + 참가 자격 + 제한시간(초) + 선물당 추가 시간(초)
+  fruitBoxBgOpacity: number;
+  fruitBoxMinRole: "all" | "follower" | "team";
+  fruitBoxDurationSec: number;
+  fruitBoxGiftAddSec: number;
   // 그림 퀴즈 오버레이 배경 투명도 0~1 + 참가 자격
   drawQuizBgOpacity: number;
   drawQuizMinRole: "all" | "follower" | "team";
@@ -545,6 +550,10 @@ const DEFAULTS: AppSettings = {
   choseongMinRole: "all",
   drawQuizBgOpacity: 0.9,
   drawQuizMinRole: "all",
+  fruitBoxBgOpacity: 0.9,
+  fruitBoxMinRole: "all",
+  fruitBoxDurationSec: 120,
+  fruitBoxGiftAddSec: 5,
   crmTierRegularDiamonds: 1000,
   crmTierRegularVisits: 3,
   crmTierVipDiamonds: 30000,

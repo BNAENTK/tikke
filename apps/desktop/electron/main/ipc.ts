@@ -40,6 +40,7 @@ import { recognizePCM } from "../services/stt-service";
 import { initTikfinityGifts, fetchTikfinityGifts, startPolling, stopPolling, isPolling } from "../services/tikfinity-gift-service";
 import { topDonorService } from "../services/top-donor-service";
 import { semantleService } from "../services/semantle-service";
+import { fruitBoxService } from "../services/fruitbox-service";
 import { choseongQuizService } from "../services/choseong-quiz-service";
 import { drawQuizService } from "../services/draw-quiz-service";
 import { qwenTTSHealth, qwenTTSVoices, qwenTTSSynthesize, saveVoicePrompt, deleteCloneVoice, switchQwenModel, getQwenConfig } from "../services/qwen-tts-manager";
@@ -469,6 +470,19 @@ export function registerIpcHandlers(
   });
   ipcMain.handle("tikke:semantle:setBgOpacity", (_e: IpcMainInvokeEvent, v: unknown) => {
     semantleService.setBgOpacity(Number(v));
+    return { ok: true };
+  });
+
+  // ── 사과게임 라이브 ──────────────────────────────────────────────────────
+  ipcMain.handle("tikke:fruitbox:getState", () => fruitBoxService.getState());
+  ipcMain.handle("tikke:fruitbox:start", () => { fruitBoxService.start(); return { ok: true }; });
+  ipcMain.handle("tikke:fruitbox:stop", () => { fruitBoxService.stop(); return { ok: true }; });
+  ipcMain.handle("tikke:fruitbox:reshuffle", () => { fruitBoxService.reshuffle(); return { ok: true }; });
+  ipcMain.handle("tikke:fruitbox:hostPick", (_e: IpcMainInvokeEvent, text: unknown) => {
+    return { ok: fruitBoxService.hostPick(String(text ?? "")) };
+  });
+  ipcMain.handle("tikke:fruitbox:setBgOpacity", (_e: IpcMainInvokeEvent, v: unknown) => {
+    fruitBoxService.setBgOpacity(Number(v));
     return { ok: true };
   });
 

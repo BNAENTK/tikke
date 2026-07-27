@@ -103,7 +103,7 @@ export class OverlayRoom implements DurableObject {
           if (String((ev as { nickname?: string }).nickname ?? "").trim()) this.lastSyncStates[instKey] = ev;
           else delete this.lastSyncStates[instKey];
           stateChanged = true;
-        } else if (e.type === "choseong_quiz") {
+        } else if (e.type === "fruit_box" || e.type === "choseong_quiz") {
           // 초성퀴즈 전체 상태 스냅샷 — 재연결한 오버레이가 현재 라운드 즉시 복원 (TTL 버킷, 다음 라이브 오염 방지)
           this.lastSyncStates[e.type] = ev;
           this.lastSyncTimestamps[e.type] = Date.now();
