@@ -1,6 +1,9 @@
 import { useEffect, useRef } from "react";
 import { useSoundStore } from "../stores/soundStore";
 
+// 대기열 절대 상한 — 재생 완료 콜백이 끊겨도 메모리가 무한히 늘지 않게 하는 안전망
+const QUEUE_LIMIT = 500;
+
 interface SoundPlayPayload {
   ruleId: string;
   fileId: string;
@@ -144,20 +147,26 @@ export function useSoundPlayer(): void {
 
     const unsubPlay = tikke.sound.onPlay((payload) => {
       const { simultaneous, maxQueue } = cfgRef.current;
+      // 대기열 상한 — 재생 완료 콜백이 오지 않는 상황이 겹치면 큐가 무한히 자란다.
+      // 넘치면 가장 오래된 것부터 버린다(뒤늦게 몰아 재생되는 것보다 낫다).
+      const enqueue = (p: typeof payload): void => {
+        queue.current.push(p);
+        if (queue.current.length > QUEUE_LIMIT) queue.current.splice(0, queue.current.length - QUEUE_LIMIT);
+      };
       if (simultaneous) {
         if (activeSounds.current.size < maxQueue) {
           // 동시 슬롯 여유 있음 → 즉시 재생
           void playOne(payload);
         } else {
           // 동시 슬롯 초과 → 큐에 쌓아서 슬롯 빌 때 재생
-          queue.current.push(payload);
+          enqueue(payload);
         }
       } else {
         if (!isPlaying.current) {
           isPlaying.current = true;
           void playOne(payload);
         } else {
-          queue.current.push(payload);
+          enqueue(payload);
         }
       }
     });

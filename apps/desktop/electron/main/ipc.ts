@@ -890,7 +890,9 @@ export function registerIpcHandlers(
     const ms = typeof intervalMs === "number" ? intervalMs : 30 * 60 * 1000; // 기본 30분
     startPolling(ms, (gifts) => {
       const wins = BrowserWindow.getAllWindows();
-      for (const win of wins) win.webContents.send("tikke:gifts:updated", gifts);
+      for (const win of wins) {
+        try { win.webContents.send("tikke:gifts:updated", gifts); } catch { /* 창이 이미 파괴됨 */ }
+      }
     });
     return { ok: true };
   });

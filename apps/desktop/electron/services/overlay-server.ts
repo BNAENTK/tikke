@@ -202,6 +202,11 @@ class OverlayServer {
 
     this.httpServer.on("error", (err) => {
       console.error("[overlay] HTTP server error:", err);
+      // 바인드 실패(포트 점유 등)에도 httpServer가 남아 있으면 getStatus가 "실행 중"으로
+      // 보고해 사용자가 오버레이가 안 뜨는 원인을 상태창에서 알 수 없다.
+      if ((err as NodeJS.ErrnoException).code === "EADDRINUSE") {
+        this.httpServer = null;
+      }
     });
   }
 
