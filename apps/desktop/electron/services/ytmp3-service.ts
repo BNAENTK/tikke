@@ -98,15 +98,20 @@ export async function install(onLog: (line: string) => void): Promise<{ ok: bool
       const tmpDir = join(binDir(), "ffmpeg-tmp");
       await downloadFile(FFMPEG_ZIP_URL, zipPath, onLog, "구성요소 2/2");
       onLog("압축 해제 중...\n");
-      mkdirSync(tmpDir, { recursive: true });
-      await extractZip(zipPath, tmpDir);
-      for (const exe of ["ffmpeg.exe", "ffprobe.exe"]) {
-        const found = findFile(tmpDir, exe);
-        if (!found) throw new Error("구성요소 압축 해제 실패");
-        copyFileSync(found, join(binDir(), exe));
+      // 실패 경로에서도 zip(약 90MB)과 임시 트리를 반드시 지운다. 안 지우면 재시도할 때마다
+      // 그 위에 90MB를 다시 받아 디스크만 먹는다.
+      try {
+        mkdirSync(tmpDir, { recursive: true });
+        await extractZip(zipPath, tmpDir);
+        for (const exe of ["ffmpeg.exe", "ffprobe.exe"]) {
+          const found = findFile(tmpDir, exe);
+          if (!found) throw new Error("구성요소 압축 해제 실패");
+          copyFileSync(found, join(binDir(), exe));
+        }
+      } finally {
+        rmSync(zipPath, { force: true });
+        rmSync(tmpDir, { recursive: true, force: true });
       }
-      rmSync(zipPath, { force: true });
-      rmSync(tmpDir, { recursive: true, force: true });
       onLog("✓ 구성요소 2/2 설치 완료\n");
     } else {
       onLog("= 구성요소 2/2 (이미 있음)\n");

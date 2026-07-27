@@ -178,11 +178,31 @@ async function flushDeltas(): Promise<void> {
         if (rows[0]) cardCache.set(d.unique_id, rows[0]);
       } else {
         console.error("[crm-collector] upsert failed:", res.status, await res.text());
+        requeue(d);
       }
     } catch (err) {
       console.error("[crm-collector] flush error:", err);
+      requeue(d);
     }
   }
+}
+
+// 실패한 델타를 다시 큐에 합친다. 그냥 버리면 방송 중 네트워크가 잠깐 끊기는 것만으로
+// 그 배치의 다이아/방문/선물 증분이 영구히 사라지고 누적값이 계속 낮게 유지된다.
+function requeue(d: VisitDelta): void {
+  const cur = pendingDeltas.get(d.unique_id);
+  if (!cur) {
+    pendingDeltas.set(d.unique_id, d);
+    return;
+  }
+  cur.diamond_delta += d.diamond_delta;
+  cur.visit_delta += d.visit_delta;
+  cur.gift_delta += d.gift_delta;
+  cur.nickname = cur.nickname ?? d.nickname;
+  cur.user_id = cur.user_id ?? d.user_id;
+  cur.profile_pic_url = cur.profile_pic_url ?? d.profile_pic_url;
+  if (d.last_seen > cur.last_seen) cur.last_seen = d.last_seen;
+  if (d.last_gift_at && (!cur.last_gift_at || d.last_gift_at > cur.last_gift_at)) cur.last_gift_at = d.last_gift_at;
 }
 
 export async function recordVisit(
