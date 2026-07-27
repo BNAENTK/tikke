@@ -1662,10 +1662,19 @@ export function registerIpcHandlers(
 
     try {
       // 1) user_league_data — class_type / league_tier_id / score (가장 최근값)
-      const leagueRows = await Promise.any([
-        uid ? browserFetch(`${sbUrl}/rest/v1/user_league_data?unique_id=eq.${encodeURIComponent(uid)}&order=updated_at.desc&limit=1`, { headers }).then((r) => r.ok ? r.json() : []) : Promise.resolve([]),
-        did ? browserFetch(`${sbUrl}/rest/v1/user_league_data?unique_id=eq.${encodeURIComponent(did)}&order=updated_at.desc&limit=1`, { headers }).then((r) => r.ok ? r.json() : []) : Promise.resolve([]),
-      ]).catch(() => []) as { class_type?: number; league_tier_id?: string; score?: number; nickname?: string }[];
+      // user_league_data.unique_id에는 displayId(@핸들)가 저장된다 (league-cutoff-collector 참고).
+      // 예전 구현은 Promise.any로 두 쿼리를 경쟁시켰는데, 한쪽이 없으면 즉시 이행되는
+      // Promise.resolve([])가 레이스를 이겨 결과가 항상 비는 함정이 있었다. did 우선 순차 조회.
+      type LeagueRow = { class_type?: number; league_tier_id?: string; score?: number; nickname?: string };
+      let leagueRows: LeagueRow[] = [];
+      for (const ident of [did, uid].filter((v, i, a) => v && a.indexOf(v) === i)) {
+        try {
+          const r = await browserFetch(`${sbUrl}/rest/v1/user_league_data?unique_id=eq.${encodeURIComponent(ident)}&order=updated_at.desc&limit=1`, { headers });
+          if (!r.ok) continue;
+          const arr = (await r.json()) as LeagueRow[];
+          if (Array.isArray(arr) && arr.length > 0) { leagueRows = arr; break; }
+        } catch { /* 다음 식별자 시도 */ }
+      }
 
       const lr = leagueRows[0] ?? null;
       const classType = lr?.class_type ?? null;
