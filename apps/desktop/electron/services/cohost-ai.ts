@@ -168,6 +168,9 @@ async function respondNow(cfg: CohostConfig, trigger?: { nick: string; message: 
   const now = Date.now();
   if (now - lastResponseAt < cfg.minChatGapSec * 1000) return;
   busy = true;
+  // 시도 시점에 쿨다운을 건다. 성공했을 때만 갱신하면 API 키가 틀리거나 네트워크가 끊겨
+  // callLLM이 계속 null을 반환할 때 게이트가 영원히 열려 채팅마다 요청이 나간다.
+  lastResponseAt = now;
   try {
     const prompt = buildPrompt(cfg, trigger);
     const output = await callLLM(cfg, prompt);
@@ -176,7 +179,6 @@ async function respondNow(cfg: CohostConfig, trigger?: { nick: string; message: 
       return;
     }
     lastResponse = { input: prompt, output, ts: now };
-    lastResponseAt = now;
     await speakResponse(output, cfg);
   } finally {
     busy = false;
