@@ -143,18 +143,25 @@ export function startQwenTTSServer(): void {
     }
   });
 
-  _proc.on("exit", (code) => {
-    console.log(`[qwen-tts] 프로세스 종료: code=${code}`);
+  // 핸들러가 모듈 전역 _proc를 무조건 지우면, 정지→재시작 후 옛 프로세스의 exit가
+  // 새 프로세스의 핸들을 지운다. 그러면 종료 시 kill을 건너뛰어 파이썬이 포트를
+  // 잡은 채 좀비로 남는다. 등록 시점의 프로세스를 잡아 동일할 때만 상태를 정리한다.
+  const proc = _proc;
+  const clearIfCurrent = (): void => {
+    if (_proc !== proc) return;
     _proc = null;
     _ready = false;
     _starting = false;
+  };
+
+  proc.on("exit", (code) => {
+    console.log(`[qwen-tts] 프로세스 종료: code=${code}`);
+    clearIfCurrent();
   });
 
-  _proc.on("error", (err) => {
+  proc.on("error", (err) => {
     console.error(`[qwen-tts] 프로세스 에러: ${err.message}`);
-    _proc = null;
-    _ready = false;
-    _starting = false;
+    clearIfCurrent();
   });
 }
 
@@ -164,6 +171,9 @@ export function stopQwenTTSServer(): void {
     _proc.kill("SIGTERM");
     _proc = null;
     _ready = false;
+    // 워밍업 중(_starting=true) 정지하면 이 플래그가 남아 다음 start가 가드에서
+    // 조용히 반환하고 서버가 내려간 채 방치된다.
+    _starting = false;
   }
 }
 

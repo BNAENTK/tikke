@@ -127,6 +127,9 @@ const LIVE_EVENTS = [
 
 class TikLiveService {
   private connection: WebcastPushConnection | null = null;
+  // 진행 중인 연결. 자동 연결(live-monitor)과 수동 연결이 겹치면 같은 커넥션에
+  // 리스너가 두 번 붙어 모든 이벤트가 두 번 처리되므로 직렬화한다.
+  private connectPromise: Promise<void> | null = null;
   private statusHandlers: StatusHandler[] = [];
   private eventHandlers: EventHandler[] = [];
   private giftImagesHandlers: GiftImagesHandler[] = [];
@@ -313,6 +316,19 @@ class TikLiveService {
   }
 
   async connect(username: string, sessionId?: string): Promise<void> {
+    // 앞선 연결이 진행 중이면 끝난 뒤에 시작한다. 실패는 무시 — 이번 시도는 별개다.
+    const prev = this.connectPromise;
+    if (prev) await prev.catch(() => {});
+    const p = this.runConnect(username, sessionId);
+    this.connectPromise = p;
+    try {
+      await p;
+    } finally {
+      if (this.connectPromise === p) this.connectPromise = null;
+    }
+  }
+
+  private async runConnect(username: string, sessionId?: string): Promise<void> {
     if (this.connection) {
       await this.disconnect();
     }
