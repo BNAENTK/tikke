@@ -37,7 +37,7 @@ import { eventApiServer } from "../services/event-api-server";
 import { overlayRulesService, type OverlayRule } from "../services/overlay-rules-service";
 import { commandService, type Command } from "../services/command-service";
 import { recognizePCM } from "../services/stt-service";
-import { fetchTikfinityGifts, startPolling, stopPolling, isPolling } from "../services/tikfinity-gift-service";
+import { initTikfinityGifts, fetchTikfinityGifts, startPolling, stopPolling, isPolling } from "../services/tikfinity-gift-service";
 import { topDonorService } from "../services/top-donor-service";
 import { semantleService } from "../services/semantle-service";
 import { choseongQuizService } from "../services/choseong-quiz-service";
@@ -130,6 +130,9 @@ export function registerIpcHandlers(
 
   // 시맨틀 게임 서비스에 외부 fetch 헬퍼 주입
   semantleService.init(browserFetch as Parameters<typeof semantleService.init>[0]);
+
+  // TikFinity 선물 서비스에 외부 fetch 헬퍼 주입
+  initTikfinityGifts(browserFetch as Parameters<typeof initTikfinityGifts>[0]);
 
   // ── Settings ─────────────────────────────────────────────────────────────
   ipcMain.handle("tikke:settings:get", (_e: IpcMainInvokeEvent, key: keyof AppSettings) => {
@@ -884,7 +887,7 @@ export function registerIpcHandlers(
   });
 
   ipcMain.handle("tikke:gifts:startPolling", (_e: IpcMainInvokeEvent, intervalMs: unknown) => {
-    const ms = typeof intervalMs === "number" ? intervalMs : 10 * 60 * 1000; // 기본 10분
+    const ms = typeof intervalMs === "number" ? intervalMs : 30 * 60 * 1000; // 기본 30분
     startPolling(ms, (gifts) => {
       const wins = BrowserWindow.getAllWindows();
       for (const win of wins) win.webContents.send("tikke:gifts:updated", gifts);

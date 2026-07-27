@@ -1,5 +1,5 @@
-// TikFinity 선물 브라우저에서 선물 데이터를 스크래핑하는 서비스
-import { BrowserWindow } from "electron";
+// TikFinity 공개 API에서 선물 카탈로그를 가져오는 서비스
+const GIFTS_API = "https://tikfinity.zerody.one/api/getAllGifts?lang=ko";
 
 export interface TikfinityGift {
   id: number;
@@ -8,51 +8,48 @@ export interface TikfinityGift {
   imageUrl: string;
 }
 
+// ipc.ts의 browserFetch 주입 (net.fetch 직접 금지 규칙 준수)
+type Fetcher = (
+  url: string,
+  extra?: { headers?: Record<string, string> },
+) => Promise<{ ok: boolean; status: number; json(): Promise<unknown>; text(): Promise<string> }>;
+
+interface RawGift {
+  id?: unknown;
+  name?: unknown;
+  diamond_count?: unknown;
+  image?: { url_list?: unknown };
+}
+
+let fetcher: Fetcher | null = null;
 let pollTimer: ReturnType<typeof setInterval> | null = null;
 
+export function initTikfinityGifts(f: Fetcher): void {
+  fetcher = f;
+}
+
 export async function fetchTikfinityGifts(): Promise<TikfinityGift[]> {
-  const win = new BrowserWindow({
-    show: false,
-    webPreferences: { nodeIntegration: false, contextIsolation: true, partition: "tikfinity-scrape" },
-  });
+  if (!fetcher) throw new Error("fetcher 미주입");
 
-  try {
-    await win.loadURL("https://tikfinity.zerody.one/tiktok/obsoverlays");
+  const res = await fetcher(GIFTS_API);
+  if (!res.ok) throw new Error(`선물 API 응답 ${res.status}`);
 
-    // 선물 카드가 로드될 때까지 대기 (최대 15초)
-    const gifts = await win.webContents.executeJavaScript(`
-      new Promise((resolve) => {
-        const check = () => {
-          const cards = document.querySelectorAll('.gift-card[class*="gift-card-#"]');
-          if (cards.length > 0) {
-            const result = [];
-            cards.forEach(card => {
-              const idMatch = card.className.match(/gift-card-#(\\d+)/);
-              const nameEl = card.querySelector('.gift-name');
-              const coinsEl = card.querySelector('.gift-coins');
-              const imgEl = card.querySelector('img.gift-image');
-              if (!idMatch || !nameEl || !coinsEl) return;
-              const coinsMatch = coinsEl.textContent.match(/(\\d+(?:\\.\\d+)?)\\s*Coin/);
-              result.push({
-                id: parseInt(idMatch[1], 10),
-                name: nameEl.textContent.trim(),
-                diamondCount: coinsMatch ? Math.round(parseFloat(coinsMatch[1])) : 0,
-                imageUrl: imgEl ? imgEl.src : '',
-              });
-            });
-            resolve(result);
-          } else {
-            setTimeout(check, 500);
-          }
-        };
-        setTimeout(check, 2000); // 초기 로드 대기
-      })
-    `, true);
+  const body = await res.json();
+  if (!Array.isArray(body)) throw new Error("선물 API 응답이 배열이 아님");
 
-    return Array.isArray(gifts) ? (gifts as TikfinityGift[]).filter((g) => g.id > 0) : [];
-  } finally {
-    win.destroy();
+  const gifts: TikfinityGift[] = [];
+  for (const raw of body as RawGift[]) {
+    const id = typeof raw.id === "number" ? raw.id : 0;
+    if (id <= 0 || typeof raw.name !== "string") continue;
+    const urls = raw.image?.url_list;
+    gifts.push({
+      id,
+      name: raw.name,
+      diamondCount: typeof raw.diamond_count === "number" ? raw.diamond_count : 0,
+      imageUrl: Array.isArray(urls) && typeof urls[0] === "string" ? urls[0] : "",
+    });
   }
+  return gifts;
 }
 
 export function startPolling(

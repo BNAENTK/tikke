@@ -76,7 +76,7 @@ const DIAMOND_FILTERS = [
 ];
 
 // TikFinity 선물 수집 폴링 간격 — 매 fetch가 히든 창 + 페이지 로드 1회라 이보다 짧게 두지 말 것
-const POLL_INTERVAL_MS = 60 * 1000;
+const POLL_INTERVAL_MS = 30 * 60 * 1000;
 
 function diamondColor(count: number): string {
   if (count >= 500) return "#FF0050";
@@ -248,7 +248,7 @@ function GiftListTab(): React.ReactElement {
             {tikfinityStatus === "loading" ? "불러오는 중..."
               : tikfinityStatus === "error" ? "오류 발생"
               : tikfinityGifts.length > 0 ? `${tikfinityGifts.length}개 선물 로드됨${tikfinityLastUpdated ? ` · 마지막 갱신 ${clockTime(tikfinityLastUpdated)}` : ""}`
-              : "1분마다 최신 선물 목록을 자동으로 가져옵니다"}
+              : "30분마다 최신 선물 목록을 자동으로 가져옵니다"}
           </span>
           <button onClick={() => void handleTogglePolling()}
             style={{ padding: "3px 8px", fontSize: 10, fontWeight: 700, borderRadius: 4, cursor: "pointer", flexShrink: 0,
