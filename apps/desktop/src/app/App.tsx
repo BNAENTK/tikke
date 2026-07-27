@@ -341,7 +341,13 @@ export function App(): React.ReactElement {
 
     const unsub = tikke.live.onStatus(({ status, error }) => {
       setLiveStatus(status, error);
-      if (status !== "connected") setLiveUsername(null);
+      // onStatus 페이로드에는 username이 없다. 자동 연결(live-monitor)은 렌더러를 거치지 않아
+      // 스토어가 비어 있으므로 연결 시 main에서 다시 읽어온다.
+      if (status === "connected") {
+        tikke.live?.getStatus().then((s) => setLiveUsername(s.username)).catch(() => {});
+      } else {
+        setLiveUsername(null);
+      }
     });
 
     return unsub;

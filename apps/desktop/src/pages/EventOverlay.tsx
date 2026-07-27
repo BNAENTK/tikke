@@ -736,7 +736,12 @@ export function EventOverlay({ category, onNavigatePage }: { category?: OverlayC
     tikke?.cloudOverlay?.getUrls().then(setCloudUrls).catch(() => {});
     tikke?.overlay?.getStatus().then((s) => setHttpPort(s.httpPort ?? 18181)).catch(() => {});
     tikke?.settings?.getAll().then((cfg) => {
-      setConfig(cfg);
+      // 앵커 배지 아이디가 비어 있으면 마지막으로 연결한 아이디(대시보드와 동일 값)로 채운다.
+      // cfg를 손에 쥔 이 시점에 판단해야 config state 초기화 레이스로 저장값을 덮어쓰지 않는다.
+      const last = String(cfg.lastConnectedUsername ?? "").replace(/^@/, "").trim();
+      const fillAnchor = !String(cfg.anchorBadgeUsername ?? "").trim() && !!last;
+      setConfig(fillAnchor ? { ...cfg, anchorBadgeUsername: last } : cfg);
+      if (fillAnchor) void tikke?.settings?.set("anchorBadgeUsername", last);
       // 저장된 variant 선택 복원
       try {
         const saved = cfg.overlaySelectedVariants;
@@ -2406,7 +2411,7 @@ export function EventOverlay({ category, onNavigatePage }: { category?: OverlayC
           return (
             <div style={{ display: "flex", flexDirection: "column", gap: 10, borderTop: "1px solid var(--border)", paddingTop: 12 }}>
               <div style={{ fontWeight: 700, fontSize: 12, color: "var(--text)" }}>🏅 앵커 배지 설정</div>
-              <div style={{ fontSize: 11, color: "var(--text-dim)" }}>TikTok 아이디 입력 (@ 제외). 리그 데이터 없으면 오버레이 표시 안 됨.</div>
+              <div style={{ fontSize: 11, color: "var(--text-dim)" }}>연결한 계정으로 자동 입력됨. 다른 계정을 보려면 직접 수정 (@ 제외). 리그 데이터 없으면 오버레이 표시 안 됨.</div>
               <input
                 type="text"
                 placeholder="username (@ 제외)"
