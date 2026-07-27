@@ -884,7 +884,12 @@ async function speakExternalInner(
       // google_female/default → Google 한국어 자동 선택
       voiceName = pickKoreanVoice()?.name ?? "";
     }
-    speakWebSpeech(text, { ...cfg, provider: "webspeech" as const, voiceName }, stopAudioRef as unknown as { current: SpeechSynthesisUtterance | null }, isSpeakingRef, onDone);
+    // stopAudioRef는 "정지 함수"를 담는 ref다. 여기에 utterance를 넣으면 정지 핸들러가
+    // stopAudioRef.current()를 호출할 때 TypeError가 나고, 그 뒤 정지 로직(큐 비우기 등)이
+    // 통째로 건너뛰어진다. utterance는 지역 ref에 담고 stopAudioRef에는 정지 함수를 넣는다.
+    const wsUtterRef: { current: SpeechSynthesisUtterance | null } = { current: null };
+    stopAudioRef.current = () => { speechSynthesis.cancel(); wsUtterRef.current = null; };
+    speakWebSpeech(text, { ...cfg, provider: "webspeech" as const, voiceName }, wsUtterRef, isSpeakingRef, onDone);
     return;
   }
 
