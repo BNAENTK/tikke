@@ -104,6 +104,52 @@ let headBuilt=false;
 let cellEls=[];
 let endsAt=0, skew=0, running=false;
 let lastClearAt=0;
+let firstState=true;   // 새로고침 직후 받은 스냅샷으로 효과음이 울리지 않게
+
+// ── 효과음 (합 10 성공) ──────────────────────────────────────────────────
+// 에셋 파일 없이 WebAudio로 합성한다 (roulette 오버레이와 같은 방식). ?mute=1 로 끔.
+const MUTE = P.get('mute')==='1';
+let audioCtx=null;
+function getAudio(){
+  if(!audioCtx) audioCtx=new (window.AudioContext||window.webkitAudioContext)();
+  if(audioCtx.state==='suspended'){ try{ audioCtx.resume(); }catch{} }
+  return audioCtx;
+}
+// 사과가 톡 터지는 pop + 짧은 상승 아르페지오. 많이 지울수록 음이 높고 길어진다.
+function playClear(count){
+  if(MUTE) return;
+  try{
+    const ctx=getAudio();
+    const t0=ctx.currentTime;
+    const n=Math.max(1,Math.min(6,count||1));
+
+    // pop — 빠르게 떨어지는 삼각파
+    const pop=ctx.createOscillator(), pg=ctx.createGain();
+    pop.type='triangle';
+    pop.frequency.setValueAtTime(520+n*40,t0);
+    pop.frequency.exponentialRampToValueAtTime(180,t0+0.09);
+    pg.gain.setValueAtTime(0.0001,t0);
+    pg.gain.exponentialRampToValueAtTime(0.28,t0+0.008);
+    pg.gain.exponentialRampToValueAtTime(0.0001,t0+0.12);
+    pop.connect(pg).connect(ctx.destination);
+    pop.start(t0); pop.stop(t0+0.14);
+
+    // chime — 펜타토닉 상승. 지운 개수만큼 음을 더 쌓는다
+    const SCALE=[523.25,587.33,659.25,783.99,880.00,1046.50];
+    const notes=Math.min(SCALE.length, 2+Math.floor(n/2));
+    for(let i=0;i<notes;i++){
+      const t=t0+0.05+i*0.055;
+      const o=ctx.createOscillator(), g=ctx.createGain();
+      o.type='sine';
+      o.frequency.setValueAtTime(SCALE[i],t);
+      g.gain.setValueAtTime(0.0001,t);
+      g.gain.exponentialRampToValueAtTime(0.16,t+0.012);
+      g.gain.exponentialRampToValueAtTime(0.0001,t+0.26);
+      o.connect(g).connect(ctx.destination);
+      o.start(t); o.stop(t+0.28);
+    }
+  }catch{}
+}
 
 function buildHead(){
   $('colHead').style.gridTemplateColumns=`repeat(${cols}, var(--cell))`;
@@ -127,8 +173,10 @@ function renderGrid(grid, lastClear){
   if(!headBuilt) buildHead();
   const popSet=new Set();
   if(lastClear && lastClear.at && lastClear.at!==lastClearAt){
+    const fresh=!firstState;   // 새로고침 직후 스냅샷은 연출/효과음 생략
     lastClearAt=lastClear.at;
     (lastClear.cells||[]).forEach(i=>popSet.add(i));
+    if(fresh) playClear((lastClear.cells||[]).length);
   }
   for(let r=0;r<rows;r++){
     const line=grid[r]||'';
@@ -183,6 +231,8 @@ function render(st){
   const MEDALS=['🥇','🥈','🥉'];
   $('lb').innerHTML=(st.leaderboard||[]).map((e,i)=>
     `<div class="badge"><span>${MEDALS[i]||''}</span><span class="name">${esc(e.nickname)}</span><span class="cnt">${e.count}</span></div>`).join('');
+
+  firstState=false;
 
   $('gifts').innerHTML=(st.giftHelps||[]).map(g=>
     `<div class="badge">🎁 <span class="name">${esc(g.nickname)}</span><span class="cnt" style="color:${g.sec<0?"#FF4D6D":"#FFE14D"}">${g.sec>=0?"+":""}${g.sec}초</span></div>`).join('');
