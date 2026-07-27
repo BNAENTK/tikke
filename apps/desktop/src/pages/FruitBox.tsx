@@ -1,9 +1,11 @@
-// 사과게임 라이브 호스트 패널 — 시작/정지/새 판, 제한시간·선물 추가시간·참가자격 설정, 실시간 보드와 리더보드, 오버레이 URL
+// 사과게임 라이브 호스트 패널 — 시작/정지/새 판, 제한시간·선물별 시간 규칙·참가자격 설정, 드래그 플레이 보드, 리더보드, 오버레이 URL
 import React, { useState, useEffect, useCallback, useRef } from "react";
 import { useLiveStore } from "../stores/liveStore";
+import { GiftPicker, type GiftRef } from "../components/GiftPicker";
 
 interface ScoreEntry { nickname: string; count: number }
-interface GiftHelp { nickname: string; sec: number }
+interface GiftHelp { nickname: string; sec: number; giftName: string }
+interface GiftRule { giftId: number; giftName: string; sec: number }
 interface LastClear { by: string; cells: number[]; gained: number; at: number }
 interface FruitBoxState {
   running: boolean; cols: number; rows: number; grid: string[];
@@ -53,7 +55,9 @@ export function FruitBox(): React.ReactElement {
   const [bgOpacity, setBgOpacity] = useState(0.9);
   const [minRole, setMinRole] = useState<MinRole>("all");
   const [duration, setDuration] = useState(120);
-  const [giftAdd, setGiftAdd] = useState(5);
+  const [giftRules, setGiftRules] = useState<GiftRule[]>([]);
+  const [newGift, setNewGift] = useState<GiftRef | null>(null);
+  const [newSec, setNewSec] = useState(10);
   const [pick, setPick] = useState("");
   const [pickResult, setPickResult] = useState<string | null>(null);
 
@@ -65,7 +69,12 @@ export function FruitBox(): React.ReactElement {
       if (v === "follower" || v === "team" || v === "all") setMinRole(v);
     }).catch(() => {});
     tikke?.settings?.get("fruitBoxDurationSec").then((v) => { if (typeof v === "number") setDuration(v); }).catch(() => {});
-    tikke?.settings?.get("fruitBoxGiftAddSec").then((v) => { if (typeof v === "number") setGiftAdd(v); }).catch(() => {});
+    tikke?.settings?.get("fruitBoxGiftRules").then((v) => {
+      try {
+        const parsed = JSON.parse(String(v ?? "[]")) as GiftRule[];
+        if (Array.isArray(parsed)) setGiftRules(parsed);
+      } catch { /* 손상된 값은 빈 목록으로 */ }
+    }).catch(() => {});
   }, [ipc]);
 
   // 상태 폴링 (1s) — 초성퀴즈 동일 패턴
@@ -80,6 +89,20 @@ export function FruitBox(): React.ReactElement {
   const saveSetting = useCallback((key: string, value: unknown) => {
     void (window as unknown as Win).tikke?.settings?.set(key, value);
   }, []);
+
+  const saveRules = useCallback((rules: GiftRule[]) => {
+    setGiftRules(rules);
+    saveSetting("fruitBoxGiftRules", JSON.stringify(rules));
+  }, [saveSetting]);
+
+  // 같은 선물을 다시 넣으면 기존 규칙을 덮어쓴다 (선물 1개당 1규칙)
+  const addRule = useCallback(() => {
+    if (!newGift?.giftId || !newSec) return;
+    const next = giftRules.filter((r) => r.giftId !== newGift.giftId);
+    next.push({ giftId: newGift.giftId, giftName: newGift.giftName, sec: Math.round(newSec) });
+    saveRules(next);
+    setNewGift(null);
+  }, [newGift, newSec, giftRules, saveRules]);
 
   const submitPick = useCallback(async () => {
     const t = pick.trim();
@@ -153,7 +176,7 @@ export function FruitBox(): React.ReactElement {
       <div style={{ padding: "12px 16px", borderBottom: "1px solid var(--border)", flexShrink: 0, display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
         <span style={{ fontSize: 14, fontWeight: 800, color: "var(--text)" }}>🍎 사과게임</span>
         <span style={{ fontSize: 11, color: "var(--text-muted)" }}>
-          시청자는 채팅 좌표(예: A1 C3), 방송인은 아래 보드를 마우스로 드래그해서 참여 — 합이 10이면 제거, 선물 1회당 시간 추가
+          시청자는 채팅 좌표(예: A1 C3), 방송인은 아래 보드를 마우스로 드래그해서 참여 — 합이 10이면 제거, 지정한 선물로 시간 증감
         </span>
         <div style={{ marginLeft: "auto", display: "flex", gap: 6, alignItems: "center" }}>
           <select value={minRole} onChange={(e) => { const v = e.target.value as MinRole; setMinRole(v); saveSetting("fruitBoxMinRole", v); }}
@@ -191,11 +214,6 @@ export function FruitBox(): React.ReactElement {
               onChange={(e) => { const v = Number(e.target.value); setDuration(v); saveSetting("fruitBoxDurationSec", v); }} />
           </label>
           <label style={{ fontSize: 12, color: "var(--text-muted)", display: "flex", alignItems: "center", gap: 6 }}>
-            선물당 추가(초)
-            <input type="number" min={0} max={60} value={giftAdd} style={{ ...inp, width: 70 }}
-              onChange={(e) => { const v = Number(e.target.value); setGiftAdd(v); saveSetting("fruitBoxGiftAddSec", v); }} />
-          </label>
-          <label style={{ fontSize: 12, color: "var(--text-muted)", display: "flex", alignItems: "center", gap: 6 }}>
             배경 투명도
             <input type="range" min={0} max={1} step={0.02} value={bgOpacity}
               onChange={(e) => { const v = Number(e.target.value); setBgOpacity(v); void ipc?.setBgOpacity(v); }} />
@@ -209,6 +227,50 @@ export function FruitBox(): React.ReactElement {
             {running ? `⏱ ${Math.floor(leftSec / 60)}:${String(leftSec % 60).padStart(2, "0")} 남음` : "정지됨"}
           </span>
           <span style={{ fontSize: 12, color: "var(--text-muted)" }}>제거 {state?.cleared ?? 0}개 · 남은 사과 {state?.remaining ?? 0}개</span>
+        </div>
+
+        {/* 선물 규칙 — 지정한 선물만 시간에 영향, 초는 음수 가능 */}
+        <div style={{ borderTop: "1px solid var(--border)", paddingTop: 12, display: "flex", flexDirection: "column", gap: 8 }}>
+          <div style={{ fontSize: 12, fontWeight: 700, color: "var(--text)" }}>🎁 선물 시간 규칙</div>
+          <div style={{ fontSize: 11, color: "var(--text-muted)" }}>
+            여기 등록한 선물만 시간에 영향을 줍니다. 초를 음수로 넣으면 시간이 깎입니다. 등록하지 않은 선물은 아무 일도 없습니다.
+          </div>
+          <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+            <div style={{ width: 220 }}>
+              <GiftPicker value={newGift} onChange={(g) => setNewGift(g ?? null)} placeholder="선물 선택" />
+            </div>
+            <input type="number" min={-300} max={300} value={newSec} style={{ ...inp, width: 84 }}
+              onChange={(e) => setNewSec(Number(e.target.value))} />
+            <span style={{ fontSize: 11, color: "var(--text-muted)" }}>초</span>
+            <button onClick={addRule} disabled={!newGift?.giftId || !newSec}
+              style={{ padding: "5px 12px", fontSize: 12, fontWeight: 700, borderRadius: 6,
+                cursor: newGift?.giftId && newSec ? "pointer" : "not-allowed",
+                background: "rgba(0,242,234,0.12)", border: "1px solid rgba(0,242,234,0.3)",
+                color: "var(--primary)", opacity: newGift?.giftId && newSec ? 1 : 0.5 }}>
+              추가
+            </button>
+          </div>
+          {giftRules.length === 0
+            ? <div style={{ fontSize: 12, color: "var(--text-muted)" }}>등록된 선물 없음 — 지금은 어떤 선물도 시간에 영향을 주지 않습니다.</div>
+            : (
+              <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+                {giftRules.map((r) => (
+                  <div key={r.giftId} style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12 }}>
+                    <span style={{ minWidth: 160, color: "var(--text)" }}>{r.giftName || `#${r.giftId}`}</span>
+                    <input type="number" min={-300} max={300} value={r.sec} style={{ ...inp, width: 84 }}
+                      onChange={(e) => saveRules(giftRules.map((x) => x.giftId === r.giftId ? { ...x, sec: Number(e.target.value) } : x))} />
+                    <span style={{ fontWeight: 700, color: r.sec >= 0 ? "#34D399" : "#FF0050" }}>
+                      {r.sec >= 0 ? `+${r.sec}초` : `${r.sec}초`}
+                    </span>
+                    <button onClick={() => saveRules(giftRules.filter((x) => x.giftId !== r.giftId))}
+                      style={{ padding: "3px 8px", fontSize: 11, borderRadius: 5, cursor: "pointer",
+                        background: "transparent", border: "1px solid var(--border)", color: "var(--text-muted)" }}>
+                      삭제
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
         </div>
 
         {/* 보드 — 드래그해서 직접 플레이 */}
@@ -277,11 +339,13 @@ export function FruitBox(): React.ReactElement {
                 ))}
           </div>
           <div>
-            <div style={{ fontSize: 12, fontWeight: 700, color: "var(--text)", marginBottom: 6 }}>🎁 시간 후원</div>
+            <div style={{ fontSize: 12, fontWeight: 700, color: "var(--text)", marginBottom: 6 }}>🎁 선물 효과</div>
             {(state?.giftHelps ?? []).length === 0
               ? <div style={{ fontSize: 12, color: "var(--text-muted)" }}>아직 없음</div>
               : (state?.giftHelps ?? []).map((g, i) => (
-                  <div key={i} style={{ fontSize: 12, color: "var(--text)" }}>{g.nickname} — +{g.sec}초</div>
+                  <div key={i} style={{ fontSize: 12, color: g.sec >= 0 ? "#34D399" : "#FF0050" }}>
+                    {g.nickname} — {g.sec >= 0 ? `+${g.sec}` : g.sec}초{g.giftName ? ` (${g.giftName})` : ""}
+                  </div>
                 ))}
           </div>
         </div>

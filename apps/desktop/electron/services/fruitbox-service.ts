@@ -15,7 +15,7 @@ const COL_LETTERS = "ABCDEFGHIJKLMNOPQ"; // 17열
 
 interface ScoreEntry { nickname: string; count: number }
 interface LastClear { by: string; cells: number[]; gained: number; at: number }
-interface GiftHelp { nickname: string; sec: number }
+interface GiftHelp { nickname: string; sec: number; giftName: string }
 
 // "A1 C3" / "a1c3" / "A1-C3" / "A1~C3" 형태에서 두 좌표를 뽑는다.
 // 열은 A~Q 한 글자, 행은 1~10.
@@ -123,23 +123,49 @@ class FruitBoxService {
     this.applyPick(String(e.message ?? ""), nickname, uid);
   }
 
-  // 선물 = 시간 추가. 개입 수단이 시간뿐이라 다이아 규모와 무관하게 1회당 고정 초를 준다
-  // (큰 선물 하나로 판이 끝나버리는 것보다 여러 번 참여가 유도되는 쪽).
+  // 호스트가 지정한 선물만 시간에 영향을 준다. 초는 음수 가능(시간 깎기).
+  // 규칙에 없는 선물은 아무 일도 일어나지 않는다.
+  private giftRules(): Map<number, number> {
+    const map = new Map<number, number>();
+    try {
+      const raw = JSON.parse(String(getSetting("fruitBoxGiftRules") ?? "[]")) as unknown;
+      if (!Array.isArray(raw)) return map;
+      for (const r of raw as Array<{ giftId?: unknown; sec?: unknown }>) {
+        const id = Number(r?.giftId);
+        const sec = Number(r?.sec);
+        if (!Number.isFinite(id) || id <= 0 || !Number.isFinite(sec) || sec === 0) continue;
+        map.set(id, Math.max(-300, Math.min(300, Math.round(sec))));
+      }
+    } catch { /* 손상된 JSON은 규칙 없음으로 취급 */ }
+    return map;
+  }
+
   private handleGift(e: GiftEvent): void {
     if (!this.running) return;
     if (e.isStreakEnd === false) return; // 연타 중간 이벤트는 무시, 종료 시점만 집계
-    const add = Math.max(0, Math.min(60, Number(getSetting("fruitBoxGiftAddSec") ?? 5)));
-    if (add === 0) return;
-    this.endsAt += add * 1000;
+    const giftId = Number(e.giftId);
+    if (!Number.isFinite(giftId)) return;
+    const sec = this.giftRules().get(giftId);
+    if (sec === undefined) return;
+
+    // 깎기로 남은 시간이 0 이하가 되면 그 자리에서 판을 끝낸다
+    const now = Date.now();
+    this.endsAt = Math.max(now, this.endsAt + sec * 1000);
+    if (this.endsAt <= now) { this.recordGiftHelp(e, sec); this.finish(); return; }
     this.armEndTimer();
-    const nickname = e.user?.nickname || e.user?.uniqueId || "익명";
-    const found = this.giftHelps.find((g) => g.nickname === nickname);
-    if (found) found.sec += add;
-    else this.giftHelps.push({ nickname, sec: add });
-    // 표시용 상위만 유지 — 장시간 방송에서 무한 증가 방지
-    this.giftHelps.sort((a, b) => b.sec - a.sec);
-    if (this.giftHelps.length > 20) this.giftHelps.length = 20;
+    this.recordGiftHelp(e, sec);
     this.broadcast();
+  }
+
+  private recordGiftHelp(e: GiftEvent, sec: number): void {
+    const nickname = e.user?.nickname || e.user?.uniqueId || "익명";
+    const giftName = String(e.giftName ?? "");
+    const found = this.giftHelps.find((g) => g.nickname === nickname);
+    if (found) { found.sec += sec; found.giftName = giftName; }
+    else this.giftHelps.push({ nickname, sec, giftName });
+    // 도움과 방해가 섞이므로 영향이 큰 순(절대값)으로 보여준다
+    this.giftHelps.sort((a, b) => Math.abs(b.sec) - Math.abs(a.sec));
+    if (this.giftHelps.length > 20) this.giftHelps.length = 20;
   }
 
   private applyPick(text: string, nickname: string, uid: string): boolean {

@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- Tikke 사과게임 — 17×10 보드, 시청자가 채팅 좌표(A1 C3)로 합 10을 묶어 제거, 선물로 시간 추가 (TTLS 브라우저 소스) -->
+<!-- Tikke 사과게임 — 17×10 보드, 시청자가 채팅 좌표(A1 C3)로 합 10을 묶어 제거, 지정 선물로 시간 증감 (TTLS 브라우저 소스) -->
 <html lang="ko">
 <head>
 <meta charset="UTF-8"/>
@@ -185,7 +185,7 @@ function render(st){
     `<div class="badge"><span>${MEDALS[i]||''}</span><span class="name">${esc(e.nickname)}</span><span class="cnt">${e.count}</span></div>`).join('');
 
   $('gifts').innerHTML=(st.giftHelps||[]).map(g=>
-    `<div class="badge">🎁 <span class="name">${esc(g.nickname)}</span><span class="cnt">+${g.sec}초</span></div>`).join('');
+    `<div class="badge">🎁 <span class="name">${esc(g.nickname)}</span><span class="cnt" style="color:${g.sec<0?"#FF4D6D":"#FFE14D"}">${g.sec>=0?"+":""}${g.sec}초</span></div>`).join('');
 }
 
 function handleEvent(ev){
@@ -224,7 +224,7 @@ if(P.get('preview')==='1'||P.get('test')==='1'){
       endsAt:Date.now()+95000,
       lastClear:{by:'열혈팬',cells:[6*17+10,6*17+11],gained:2,at:Date.now()},
       leaderboard:[{nickname:'테스터',count:4},{nickname:'열혈팬',count:2}],
-      giftHelps:[{nickname:'큰손',sec:15},{nickname:'구경꾼',sec:5}]}));
+      giftHelps:[{nickname:'큰손',sec:15,giftName:'장미'},{nickname:'심술쟁이',sec:-10,giftName:'폭탄'}]}));
   },4200);
 }
 </script>
