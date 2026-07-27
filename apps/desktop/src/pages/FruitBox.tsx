@@ -42,6 +42,17 @@ const OVERLAY_NAME = "사과게임";
 const RECOMMENDED_SIZE = "780 × 620";
 const COL_LETTERS = "ABCDEFGHIJKLMNOPQ";
 
+// 입력 중 허용 문자 — 빈 값, 마이너스 하나, 숫자
+const SEC_TYPING = /^-?\d*$/;
+
+// 완성된 값만 숫자로. "" 나 "-" 처럼 입력 중인 상태와 0은 규칙으로 인정하지 않는다.
+function parseSec(text: string): number | null {
+  if (!/^-?\d+$/.test(text)) return null;
+  const n = Math.round(Number(text));
+  if (!Number.isFinite(n) || n === 0) return null;
+  return Math.max(-300, Math.min(300, n));
+}
+
 const inp: React.CSSProperties = {
   background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: 6,
   padding: "5px 8px", color: "var(--text)", fontSize: 12,
@@ -57,7 +68,11 @@ export function FruitBox(): React.ReactElement {
   const [duration, setDuration] = useState(120);
   const [giftRules, setGiftRules] = useState<GiftRule[]>([]);
   const [newGift, setNewGift] = useState<GiftRef | null>(null);
-  const [newSec, setNewSec] = useState(10);
+  // 초는 문자열로 들고 있는다. type="number"는 "-"만 친 순간 빈 문자열을 돌려줘
+  // 음수를 입력하는 도중에 값이 0으로 튄다.
+  const [newSecText, setNewSecText] = useState("10");
+  // 목록 행을 편집하는 동안의 원본 입력 (giftId → 입력 중 문자열)
+  const [secText, setSecText] = useState<Record<number, string>>({});
   const [pick, setPick] = useState("");
   const [pickResult, setPickResult] = useState<string | null>(null);
 
@@ -95,11 +110,13 @@ export function FruitBox(): React.ReactElement {
     saveSetting("fruitBoxGiftRules", JSON.stringify(rules));
   }, [saveSetting]);
 
+  const newSec = parseSec(newSecText);
+
   // 같은 선물을 다시 넣으면 기존 규칙을 덮어쓴다 (선물 1개당 1규칙)
   const addRule = useCallback(() => {
-    if (!newGift?.giftId || !newSec) return;
+    if (!newGift?.giftId || newSec === null) return;
     const next = giftRules.filter((r) => r.giftId !== newGift.giftId);
-    next.push({ giftId: newGift.giftId, giftName: newGift.giftName, sec: Math.round(newSec) });
+    next.push({ giftId: newGift.giftId, giftName: newGift.giftName, sec: newSec });
     saveRules(next);
     setNewGift(null);
   }, [newGift, newSec, giftRules, saveRules]);
@@ -239,14 +256,15 @@ export function FruitBox(): React.ReactElement {
             <div style={{ width: 220 }}>
               <GiftPicker value={newGift} onChange={(g) => setNewGift(g ?? null)} placeholder="선물 선택" />
             </div>
-            <input type="number" min={-300} max={300} value={newSec} style={{ ...inp, width: 84 }}
-              onChange={(e) => setNewSec(Number(e.target.value))} />
-            <span style={{ fontSize: 11, color: "var(--text-muted)" }}>초</span>
-            <button onClick={addRule} disabled={!newGift?.giftId || !newSec}
+            <input type="text" inputMode="numeric" placeholder="-30" value={newSecText} style={{ ...inp, width: 84 }}
+              onChange={(e) => { if (SEC_TYPING.test(e.target.value)) setNewSecText(e.target.value); }}
+              onKeyDown={(e) => { if (e.key === "Enter") addRule(); }} />
+            <span style={{ fontSize: 11, color: "var(--text-muted)" }}>초 (음수 = 깎기)</span>
+            <button onClick={addRule} disabled={!newGift?.giftId || newSec === null}
               style={{ padding: "5px 12px", fontSize: 12, fontWeight: 700, borderRadius: 6,
-                cursor: newGift?.giftId && newSec ? "pointer" : "not-allowed",
+                cursor: newGift?.giftId && newSec !== null ? "pointer" : "not-allowed",
                 background: "rgba(0,242,234,0.12)", border: "1px solid rgba(0,242,234,0.3)",
-                color: "var(--primary)", opacity: newGift?.giftId && newSec ? 1 : 0.5 }}>
+                color: "var(--primary)", opacity: newGift?.giftId && newSec !== null ? 1 : 0.5 }}>
               추가
             </button>
           </div>
@@ -257,8 +275,17 @@ export function FruitBox(): React.ReactElement {
                 {giftRules.map((r) => (
                   <div key={r.giftId} style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12 }}>
                     <span style={{ minWidth: 160, color: "var(--text)" }}>{r.giftName || `#${r.giftId}`}</span>
-                    <input type="number" min={-300} max={300} value={r.sec} style={{ ...inp, width: 84 }}
-                      onChange={(e) => saveRules(giftRules.map((x) => x.giftId === r.giftId ? { ...x, sec: Number(e.target.value) } : x))} />
+                    <input type="text" inputMode="numeric" style={{ ...inp, width: 84 }}
+                      value={secText[r.giftId] ?? String(r.sec)}
+                      onChange={(e) => {
+                        const t = e.target.value;
+                        if (!SEC_TYPING.test(t)) return;
+                        setSecText((m) => ({ ...m, [r.giftId]: t }));
+                        // 완성된 값일 때만 저장 — "-"만 친 중간 상태에서 0으로 덮어쓰지 않는다
+                        const n = parseSec(t);
+                        if (n !== null) saveRules(giftRules.map((x) => x.giftId === r.giftId ? { ...x, sec: n } : x));
+                      }}
+                      onBlur={() => setSecText((m) => { const { [r.giftId]: _drop, ...rest } = m; return rest; })} />
                     <span style={{ fontWeight: 700, color: r.sec >= 0 ? "#34D399" : "#FF0050" }}>
                       {r.sec >= 0 ? `+${r.sec}초` : `${r.sec}초`}
                     </span>

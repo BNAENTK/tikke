@@ -152,3 +152,30 @@ CDP로 합성 마우스 이벤트를 보내 테스트했더니 드래그가 `D1 
 
 ### 테스트에서 걸린 것 (제품 버그 아님)
 CDP 타깃을 `type === "page"`로만 고르면 **room-observer가 만드는 히든 BrowserWindow**가 먼저 잡혀 `window.tikke`가 undefined였다. 렌더러 URL(`out/renderer/index.html`)로 걸러야 한다. 다음에 이 앱을 CDP로 붙일 때 같은 함정에 빠지지 말 것.
+
+---
+
+## 2026-07-28 (추가) — 초 입력창에서 하이픈 입력
+
+`type="number"` 입력창은 `-`만 친 중간 상태에서 `e.target.value`가 **빈 문자열**을 돌려준다. 그래서 `Number("")`가 0이 되어 음수를 칠 수가 없었다 — `-`를 누르는 순간 0으로 튀고, 이어서 `30`을 치면 `-30`이 아니라 `30`이 된다.
+
+`type="text" inputMode="numeric"`으로 바꾸고 값을 **문자열로 들고 있다가** 완성됐을 때만 숫자로 커밋한다.
+
+```ts
+const SEC_TYPING = /^-?\d*$/;              // 입력 중 허용: "", "-", "-3"
+function parseSec(text: string): number | null {
+  if (!/^-?\d+$/.test(text)) return null;  // "" 와 "-" 는 아직 값이 아님
+  const n = Math.round(Number(text));
+  if (!Number.isFinite(n) || n === 0) return null;
+  return Math.max(-300, Math.min(300, n));
+}
+```
+
+- 추가 폼: `newSecText`(문자열) 보관, `parseSec`가 null이면 "추가" 버튼 비활성
+- 목록 행: `secText`(giftId → 입력 중 문자열) 오버레이를 두고, `parseSec`가 값을 낼 때만 저장한다. 그래서 `-`만 친 순간에는 기존 값이 0으로 덮이지 않는다. blur 시 오버레이를 지워 저장값 표시로 되돌린다
+
+검증(실제 키 입력): 추가 폼 `-` → `-3` → `-30`. 목록 행은 `-`(저장 안 됨, 기존 20 유지) → `-4`(저장) → `-45`(저장), blur 후 `-45초` 표시. 새로고침 후에도 `[장미 20, 아톰팀 폭탄 -15]`가 음수 포함해 그대로 로드됨.
+
+### 테스트에서 걸린 것 (제품 버그 아님)
+1. CDP `Input.dispatchKeyEvent`로 `keyDown`에 `text`를 실으면서 `char`도 보내면 **글자가 두 번 입력된다**(`3` → `33`). `char`만 보내야 한다.
+2. 사이드바 메뉴는 `<button><span>사과게임</span></button>` 구조다. `el.closest('div[style]')`로 올라가면 버튼을 건너뛴 바깥 div를 눌러 **페이지 이동이 안 된다**. `el.closest('button')`을 써야 한다. 이것 때문에 "규칙이 로드되지 않는다"고 한동안 오해했다.
