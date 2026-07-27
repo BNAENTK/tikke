@@ -75,6 +75,9 @@ const DIAMOND_FILTERS = [
   { label: "◈ 500+", min: 500, max: Infinity },
 ];
 
+// TikFinity 선물 수집 폴링 간격 — 매 fetch가 히든 창 + 페이지 로드 1회라 이보다 짧게 두지 말 것
+const POLL_INTERVAL_MS = 60 * 1000;
+
 function diamondColor(count: number): string {
   if (count >= 500) return "#FF0050";
   if (count >= 100) return "#FBBF24";
@@ -105,38 +108,55 @@ function safeName(name: string): string {
   return name.replace(/[^\w가-힣]/g, "_").slice(0, 60);
 }
 
+function clockTime(ts: number): string {
+  return new Date(ts).toLocaleTimeString("ko-KR", { hour12: false });
+}
+
 // ── 선물 목록 탭 ──────────────────────────────────────────────────────────────
 
 function GiftListTab(): React.ReactElement {
   const runtimeImages = useGiftImageStore((s) => s.images);
   const tikfinityGifts = useTikfinityGiftStore((s) => s.gifts);
   const tikfinityWatching = useTikfinityGiftStore((s) => s.watching);
+  const tikfinityLastUpdated = useTikfinityGiftStore((s) => s.lastUpdated);
   const setTikfinityGifts = useTikfinityGiftStore((s) => s.setGifts);
   const setTikfinityWatching = useTikfinityGiftStore((s) => s.setWatching);
+  const setTikfinityLastUpdated = useTikfinityGiftStore((s) => s.setLastUpdated);
+  const setAutoStartDisabled = useTikfinityGiftStore((s) => s.setAutoStartDisabled);
   const [tikfinityStatus, setTikfinityStatus] = useState<"idle" | "loading" | "error">("idle");
   const [search, setSearch] = useState("");
   const [diamondFilter, setDiamondFilter] = useState(0);
+  const [sortMode, setSortMode] = useState<"diamond" | "recent">("diamond");
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [bulkStatus, setBulkStatus] = useState<"idle" | "loading" | "done">("idle");
   const [bulkProgress, setBulkProgress] = useState(0);
 
-  // 폴링 상태 복원 + 업데이트 구독
+  // 업데이트 구독 + 실시간 수집 자동 시작 (사용자가 껐으면 유지)
   useEffect(() => {
-    const tikke = (window as unknown as TikkeWindow).tikke;
-    if (!tikke?.tikfinityGifts) return;
-    tikke.tikfinityGifts.isPolling().then((v) => setTikfinityWatching(v)).catch(() => {});
-    const unsub = tikke.tikfinityGifts.onUpdated((gifts) => {
-      setTikfinityGifts(gifts);
+    const gifts = (window as unknown as TikkeWindow).tikke?.tikfinityGifts;
+    if (!gifts) return;
+    let cancelled = false;
+    const unsub = gifts.onUpdated((list) => {
+      setTikfinityGifts(list);
+      setTikfinityLastUpdated(Date.now());
     });
-    return unsub;
-  }, [setTikfinityGifts, setTikfinityWatching]);
+    void gifts.isPolling().then((running) => {
+      if (cancelled) return;
+      if (running) { setTikfinityWatching(true); return; }
+      if (useTikfinityGiftStore.getState().autoStartDisabled) return;
+      return gifts.startPolling(POLL_INTERVAL_MS).then(() => {
+        if (!cancelled) setTikfinityWatching(true);
+      });
+    }).catch(() => {});
+    return () => { cancelled = true; unsub(); };
+  }, [setTikfinityGifts, setTikfinityWatching, setTikfinityLastUpdated]);
 
   async function handleFetch(): Promise<void> {
     const tikke = (window as unknown as TikkeWindow).tikke;
     if (!tikke?.tikfinityGifts) return;
     setTikfinityStatus("loading");
     const result = await tikke.tikfinityGifts.fetch();
-    if (result.gifts) { setTikfinityGifts(result.gifts); setTikfinityStatus("idle"); }
+    if (result.gifts) { setTikfinityGifts(result.gifts); setTikfinityLastUpdated(Date.now()); setTikfinityStatus("idle"); }
     else setTikfinityStatus("error");
   }
 
@@ -146,9 +166,11 @@ function GiftListTab(): React.ReactElement {
     if (tikfinityWatching) {
       await tikke.tikfinityGifts.stopPolling();
       setTikfinityWatching(false);
+      setAutoStartDisabled(true);
     } else {
-      await tikke.tikfinityGifts.startPolling(10 * 60 * 1000); // 10분 간격
+      await tikke.tikfinityGifts.startPolling(POLL_INTERVAL_MS);
       setTikfinityWatching(true);
+      setAutoStartDisabled(false);
     }
   }
 
@@ -170,8 +192,12 @@ function GiftListTab(): React.ReactElement {
     });
     const runtimeIds = new Set(runtime.map((g) => g.id));
     const staticOnly = base.filter((g) => !runtimeIds.has(g.id));
-    return [...runtime, ...staticOnly].sort((a, b) => a.diamondCount - b.diamondCount || a.name.localeCompare(b.name));
-  }, [runtimeImages, tikfinityGifts]);
+    const merged = [...runtime, ...staticOnly];
+    // 최신순 = 선물 id 내림차순. 선물 데이터에 출시일이 없어 id를 출시 순서 근사값으로 씀
+    return sortMode === "recent"
+      ? merged.sort((a, b) => b.id - a.id)
+      : merged.sort((a, b) => a.diamondCount - b.diamondCount || a.name.localeCompare(b.name));
+  }, [runtimeImages, tikfinityGifts, sortMode]);
 
   const filter = DIAMOND_FILTERS[diamondFilter];
   const filtered = useMemo(() =>
@@ -219,7 +245,10 @@ function GiftListTab(): React.ReactElement {
         <div style={{ display: "flex", alignItems: "center", gap: 6, background: "rgba(251,191,36,0.06)", border: "1px solid rgba(251,191,36,0.2)", borderRadius: 7, padding: "6px 10px" }}>
           <span style={{ fontSize: 11, color: "#FBBF24", fontWeight: 700, flexShrink: 0 }}>새로운 선물 가져오기</span>
           <span style={{ fontSize: 10, color: "var(--text-muted)", flex: 1 }}>
-            {tikfinityStatus === "loading" ? "불러오는 중..." : tikfinityStatus === "error" ? "오류 발생" : tikfinityGifts.length > 0 ? `${tikfinityGifts.length}개 선물 로드됨` : "최신 선물 목록을 자동으로 가져옵니다"}
+            {tikfinityStatus === "loading" ? "불러오는 중..."
+              : tikfinityStatus === "error" ? "오류 발생"
+              : tikfinityGifts.length > 0 ? `${tikfinityGifts.length}개 선물 로드됨${tikfinityLastUpdated ? ` · 마지막 갱신 ${clockTime(tikfinityLastUpdated)}` : ""}`
+              : "1분마다 최신 선물 목록을 자동으로 가져옵니다"}
           </span>
           <button onClick={() => void handleTogglePolling()}
             style={{ padding: "3px 8px", fontSize: 10, fontWeight: 700, borderRadius: 4, cursor: "pointer", flexShrink: 0,
@@ -248,6 +277,16 @@ function GiftListTab(): React.ReactElement {
               }}>{f.label}</button>
             ))}
           </div>
+          <button onClick={() => setSortMode((m) => m === "recent" ? "diamond" : "recent")}
+            title={sortMode === "recent" ? "선물 id가 큰 순서 (최근 출시 근사)" : "다이아 낮은 순서"}
+            style={{
+              padding: "4px 9px", fontSize: 11, fontWeight: 700, borderRadius: 5, cursor: "pointer", flexShrink: 0,
+              background: sortMode === "recent" ? "rgba(251,191,36,0.15)" : "var(--surface-2)",
+              border: `1px solid ${sortMode === "recent" ? "rgba(251,191,36,0.4)" : "var(--border)"}`,
+              color: sortMode === "recent" ? "#FBBF24" : "var(--text-muted)",
+            }}>
+            {sortMode === "recent" ? "🆕 최신순" : "◈ 다이아순"}
+          </button>
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
           <button onClick={() => isAllSelected ? setSelected(new Set()) : setSelected(new Set(filtered.map((g) => g.id)))}

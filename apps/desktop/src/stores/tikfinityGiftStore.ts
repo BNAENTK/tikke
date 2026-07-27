@@ -12,16 +12,24 @@ interface TikfinityGiftState {
   gifts: TikfinityGift[];
   watchPath: string | null;
   watching: boolean;
+  lastUpdated: number | null;
+  autoStartDisabled: boolean;
   setGifts: (gifts: TikfinityGift[]) => void;
   setWatchPath: (path: string | null) => void;
   setWatching: (v: boolean) => void;
+  setLastUpdated: (ts: number) => void;
+  setAutoStartDisabled: (v: boolean) => void;
 }
 
 export const useTikfinityGiftStore = create<TikfinityGiftState>((set) => ({
   gifts: [],
   watchPath: null,
   watching: false,
+  lastUpdated: null,
+  autoStartDisabled: false,
   setGifts: (gifts) => set({ gifts }),
   setWatchPath: (watchPath) => set({ watchPath }),
   setWatching: (watching) => set({ watching }),
+  setLastUpdated: (lastUpdated) => set({ lastUpdated }),
+  setAutoStartDisabled: (autoStartDisabled) => set({ autoStartDisabled }),
 }));
