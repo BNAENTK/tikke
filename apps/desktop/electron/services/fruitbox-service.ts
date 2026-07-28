@@ -14,9 +14,12 @@ const BROADCAST_DEBOUNCE_MS = 120;
 const COL_LETTERS = "ABCDEFGHIJKLMNOPQ"; // 17열
 // 묶음 선물 개수 상한 — 이상값이 와도 시간이 터무니없이 늘어나지 않게
 const MAX_GIFT_REPEAT = 500;
+// 실패 점멸 브로드캐스트 최소 간격 — 채팅이 몰릴 때 보드 전체를 매번 실어 보내지 않도록
+const FAIL_BROADCAST_MS = 400;
 
 interface ScoreEntry { nickname: string; count: number }
 interface LastClear { by: string; cells: number[]; gained: number; at: number }
+interface LastFail { by: string; cells: number[]; sum: number; at: number }
 interface GiftHelp { nickname: string; sec: number; giftName: string }
 
 // "A1 C3" / "a1c3" / "A1-C3" / "A1 B2 C3" 처럼 메시지의 좌표를 전부 뽑아
@@ -55,6 +58,8 @@ class FruitBoxService {
   private scores = new Map<string, ScoreEntry>();
   private giftHelps: GiftHelp[] = [];
   private lastClear: LastClear | null = null;
+  private lastFail: LastFail | null = null;
+  private lastFailBroadcastAt = 0;
   private endTimer: ReturnType<typeof setTimeout> | null = null;
   private broadcastTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -74,6 +79,7 @@ class FruitBoxService {
     this.grid = Array.from({ length: COLS * ROWS }, () => 1 + Math.floor(Math.random() * 9));
     this.cleared = 0;
     this.lastClear = null;
+    this.lastFail = null;
   }
 
   start(): void {
@@ -191,6 +197,15 @@ class FruitBoxService {
     if (this.giftHelps.length > 20) this.giftHelps.length = 20;
   }
 
+  // 실패 점멸 — 채팅이 몰려도 브로드캐스트가 폭주하지 않게 최소 간격을 둔다
+  private recordFail(nickname: string, cells: number[], sum: number): void {
+    const now = Date.now();
+    if (now - this.lastFailBroadcastAt < FAIL_BROADCAST_MS) return;
+    this.lastFailBroadcastAt = now;
+    this.lastFail = { by: nickname, cells, sum, at: now };
+    this.broadcast();
+  }
+
   private applyPick(text: string, nickname: string, uid: string): boolean {
     const pick = parsePick(text);
     if (!pick) return false;
@@ -201,10 +216,13 @@ class FruitBoxService {
         const i = r * COLS + c;
         const v = this.grid[i];
         if (v > 0) { sum += v; cells.push(i); }
-        if (sum > TARGET) return false; // 초과 확정 — 조기 종료
       }
     }
-    if (sum !== TARGET || cells.length === 0) return false;
+    // 합이 안 맞으면 고른 칸을 오버레이에서 점멸시킨다 (빈 영역은 보여줄 게 없어 제외)
+    if (sum !== TARGET || cells.length === 0) {
+      if (cells.length > 0) this.recordFail(nickname, cells, sum);
+      return false;
+    }
 
     for (const i of cells) this.grid[i] = 0;
     this.cleared += cells.length;
@@ -237,6 +255,7 @@ class FruitBoxService {
       cleared: this.cleared,
       remaining: this.grid.reduce((n, v) => n + (v > 0 ? 1 : 0), 0),
       lastClear: this.lastClear,
+      lastFail: this.lastFail,
       leaderboard,
       giftHelps: this.giftHelps.slice(0, TOP_N),
       // 오버레이에 "어떤 선물이 몇 초"인지 보여주기 위한 규칙 목록

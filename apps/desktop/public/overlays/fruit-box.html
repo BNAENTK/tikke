@@ -53,6 +53,12 @@ html,body{background:transparent;overflow:hidden;width:100%;height:100%;font-fam
 .cell.gone{background:rgba(255,255,255,.05);box-shadow:none;color:transparent}
 .cell.pop{animation:pop .45s ease forwards}
 @keyframes pop{0%{transform:scale(1)}40%{transform:scale(1.35);filter:brightness(1.8)}100%{transform:scale(0);opacity:0}}
+/* 합이 안 맞는 좌표 — 고른 칸이 붉게 3번 점멸 */
+.cell.fail{animation:failFlash .26s ease-in-out 3}
+@keyframes failFlash{
+  0%,100%{filter:none}
+  50%{filter:brightness(1.75) saturate(1.35);box-shadow:0 0 0 2px #FF4D6D, 0 0 12px rgba(255,77,109,.85)}
+}
 
 /* 하단 — 최근 제거 + 리더보드 + 선물 도움 */
 .rowline{display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:center;min-height:26px}
@@ -134,6 +140,7 @@ let headBuilt=false;
 let cellEls=[];
 let endsAt=0, skew=0, running=false;
 let lastClearAt=0;
+let lastFailAt=0, failCells=new Set(), failUntil=0;
 let firstState=true;   // 새로고침 직후 받은 스냅샷으로 효과음이 울리지 않게
 
 // ── 효과음 (합 10 성공) ──────────────────────────────────────────────────
@@ -222,7 +229,7 @@ function buildHead(){
   headBuilt=true;
 }
 
-function renderGrid(grid, lastClear){
+function renderGrid(grid, lastClear, lastFail){
   if(!headBuilt) buildHead();
   const popSet=new Set();
   if(lastClear && lastClear.at && lastClear.at!==lastClearAt){
@@ -231,6 +238,15 @@ function renderGrid(grid, lastClear){
     (lastClear.cells||[]).forEach(i=>popSet.add(i));
     if(fresh) playClear((lastClear.cells||[]).length);
   }
+  // 실패한 좌표 — 새 실패가 들어오면 점멸 창을 연다 (.26s x 3회)
+  if(lastFail && lastFail.at && lastFail.at!==lastFailAt){
+    lastFailAt=lastFail.at;
+    if(!firstState){
+      failCells=new Set(lastFail.cells||[]);
+      failUntil=Date.now()+820;
+    }
+  }
+  const showFail=Date.now()<failUntil;
   for(let r=0;r<rows;r++){
     const line=grid[r]||'';
     for(let c=0;c<cols;c++){
@@ -238,7 +254,7 @@ function renderGrid(grid, lastClear){
       const el=cellEls[i];
       if(!el) continue;
       const v=Number(line[c]||'0');
-      if(v>0){ el.className='cell'; el.textContent=String(v); }
+      if(v>0){ el.className=(showFail&&failCells.has(i))?'cell fail':'cell'; el.textContent=String(v); }
       else if(popSet.has(i)){ el.className='cell pop'; }
       else { el.className='cell gone'; el.textContent=''; }
     }
@@ -330,7 +346,7 @@ function render(st){
   if(typeof st.serverNow==='number') skew=st.serverNow-Date.now();
   if(typeof st.endsAt==='number') endsAt=st.endsAt;
 
-  renderGrid(st.grid||[], st.lastClear);
+  renderGrid(st.grid||[], st.lastClear, st.lastFail);
   $('score').textContent=`${st.cleared||0}개 제거`;
 
   const lc=st.lastClear;
@@ -395,6 +411,14 @@ if(P.get('preview')==='1'||P.get('test')==='1'){
       lastClear:{by:'열혈팬',cells:[6*17+10,6*17+11],gained:2,at:Date.now()},
       leaderboard:LB,giftHelps:HELPS}));
   },4200);
+  // 합이 안 맞는 좌표 — 고른 칸 3번 점멸 시연
+  setTimeout(()=>{
+    const g5=g.map(r=>r.split(''));
+    g5[2][3]='0'; g5[2][4]='0'; g5[3][3]='0'; g5[3][4]='0'; g5[6][10]='0'; g5[6][11]='0';
+    handleEvent(mk({...base,grid:g5.map(r=>r.join('')),cleared:6,remaining:164,
+      endsAt:Date.now()+90000,serverNow:Date.now(),leaderboard:LB,giftHelps:HELPS,
+      lastFail:{by:'아쉬운팬',cells:[5*17+2,5*17+3,6*17+2,6*17+3],sum:23,at:Date.now()}}));
+  },5400);
   // 막판 10초 — 깜빡임 + 카운트다운 효과음 시연
   setTimeout(()=>{
     const g4=g.map(r=>r.split(''));
