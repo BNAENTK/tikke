@@ -1,12 +1,13 @@
 // 사과게임 라이브 호스트 패널 — 시작/정지/새 판, 제한시간·선물별 시간 규칙·참가자격 설정, 드래그 플레이 보드, 리더보드, 오버레이 URL
 import React, { useState, useEffect, useCallback, useRef } from "react";
 import { useLiveStore } from "../stores/liveStore";
-import { type GiftRef } from "../components/GiftPicker";
 import { GiftPickerModal } from "../components/GiftPickerModal";
+import { TIKTOK_GIFTS } from "../data/tiktokGifts";
+import { useGiftImageStore } from "../stores/giftImageStore";
 
 interface ScoreEntry { nickname: string; count: number }
 interface GiftHelp { nickname: string; sec: number; giftName: string }
-interface GiftRule { giftId: number; giftName: string; sec: number }
+interface GiftRule { giftId: number; giftName: string; giftImageUrl?: string; sec: number }
 interface LastClear { by: string; cells: number[]; gained: number; at: number }
 interface FruitBoxState {
   running: boolean; cols: number; rows: number; grid: string[];
@@ -54,6 +55,13 @@ function parseSec(text: string): number | null {
   return Math.max(-300, Math.min(300, n));
 }
 
+// 선물 이미지 — 라이브에서 수집한 런타임 이미지가 있으면 그걸, 없으면 카탈로그 기본값
+function giftImageById(giftId: number): string | undefined {
+  const runtime = useGiftImageStore.getState().images.get(giftId);
+  if (runtime) return runtime;
+  return TIKTOK_GIFTS.find((g) => g.id === giftId)?.image;
+}
+
 const inp: React.CSSProperties = {
   background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: 6,
   padding: "5px 8px", color: "var(--text)", fontSize: 12,
@@ -68,7 +76,7 @@ export function FruitBox(): React.ReactElement {
   const [minRole, setMinRole] = useState<MinRole>("all");
   const [duration, setDuration] = useState(120);
   const [giftRules, setGiftRules] = useState<GiftRule[]>([]);
-  const [newGift, setNewGift] = useState<GiftRef | null>(null);
+  const [newGift, setNewGift] = useState<{ giftId: number; giftName: string; giftImageUrl?: string } | null>(null);
   const [giftPickerOpen, setGiftPickerOpen] = useState(false);
   // 초는 문자열로 들고 있는다. type="number"는 "-"만 친 순간 빈 문자열을 돌려줘
   // 음수를 입력하는 도중에 값이 0으로 튄다.
@@ -89,7 +97,15 @@ export function FruitBox(): React.ReactElement {
     tikke?.settings?.get("fruitBoxGiftRules").then((v) => {
       try {
         const parsed = JSON.parse(String(v ?? "[]")) as GiftRule[];
-        if (Array.isArray(parsed)) setGiftRules(parsed);
+        if (!Array.isArray(parsed)) return;
+        // 이미지 없이 저장된 구버전 규칙은 카탈로그에서 채워 넣는다 (오버레이가 선물 이미지를 띄우려면 필요)
+        const filled = parsed.map((r) => r.giftImageUrl
+          ? r
+          : { ...r, giftImageUrl: giftImageById(r.giftId) });
+        setGiftRules(filled);
+        if (filled.some((r, i) => r.giftImageUrl !== parsed[i]?.giftImageUrl)) {
+          void tikke?.settings?.set("fruitBoxGiftRules", JSON.stringify(filled));
+        }
       } catch { /* 손상된 값은 빈 목록으로 */ }
     }).catch(() => {});
   }, [ipc]);
@@ -118,7 +134,7 @@ export function FruitBox(): React.ReactElement {
   const addRule = useCallback(() => {
     if (!newGift?.giftId || newSec === null) return;
     const next = giftRules.filter((r) => r.giftId !== newGift.giftId);
-    next.push({ giftId: newGift.giftId, giftName: newGift.giftName, sec: newSec });
+    next.push({ giftId: newGift.giftId, giftName: newGift.giftName, giftImageUrl: newGift.giftImageUrl, sec: newSec });
     saveRules(next);
     setNewGift(null);
   }, [newGift, newSec, giftRules, saveRules]);
@@ -252,7 +268,7 @@ export function FruitBox(): React.ReactElement {
         <div style={{ borderTop: "1px solid var(--border)", paddingTop: 12, display: "flex", flexDirection: "column", gap: 8 }}>
           <div style={{ fontSize: 12, fontWeight: 700, color: "var(--text)" }}>🎁 선물 시간 규칙</div>
           <div style={{ fontSize: 11, color: "var(--text-muted)" }}>
-            여기 등록한 선물만 시간에 영향을 줍니다. 초를 음수로 넣으면 시간이 깎입니다. 등록하지 않은 선물은 아무 일도 없습니다.
+            여기 등록한 선물만 시간에 영향을 줍니다. 초는 선물 1개 기준이라 묶음으로 보내면 개수만큼 배로 적용됩니다 (예: +10초 규칙에 장미 x10 → +100초). 초를 음수로 넣으면 시간이 깎입니다. 등록하지 않은 선물은 아무 일도 없습니다.
           </div>
           <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
             <button type="button" onClick={() => setGiftPickerOpen(true)}
@@ -267,7 +283,7 @@ export function FruitBox(): React.ReactElement {
             <input type="text" inputMode="numeric" placeholder="-30" value={newSecText} style={{ ...inp, width: 84 }}
               onChange={(e) => { if (SEC_TYPING.test(e.target.value)) setNewSecText(e.target.value); }}
               onKeyDown={(e) => { if (e.key === "Enter") addRule(); }} />
-            <span style={{ fontSize: 11, color: "var(--text-muted)" }}>초 (음수 = 깎기)</span>
+            <span style={{ fontSize: 11, color: "var(--text-muted)" }}>초 / 개당 (음수 = 깎기)</span>
             <button onClick={addRule} disabled={!newGift?.giftId || newSec === null}
               style={{ padding: "5px 12px", fontSize: 12, fontWeight: 700, borderRadius: 6,
                 cursor: newGift?.giftId && newSec !== null ? "pointer" : "not-allowed",
@@ -282,7 +298,11 @@ export function FruitBox(): React.ReactElement {
               <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
                 {giftRules.map((r) => (
                   <div key={r.giftId} style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12 }}>
-                    <span style={{ minWidth: 160, color: "var(--text)" }}>{r.giftName || `#${r.giftId}`}</span>
+                    {r.giftImageUrl
+                      ? <img src={r.giftImageUrl} alt="" style={{ width: 22, height: 22, objectFit: "contain", flexShrink: 0 }}
+                          onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = "none"; }} />
+                      : <span style={{ width: 22, textAlign: "center", flexShrink: 0 }}>🎁</span>}
+                    <span style={{ minWidth: 138, color: "var(--text)" }}>{r.giftName || `#${r.giftId}`}</span>
                     <input type="text" inputMode="numeric" style={{ ...inp, width: 84 }}
                       value={secText[r.giftId] ?? String(r.sec)}
                       onChange={(e) => {
@@ -310,7 +330,7 @@ export function FruitBox(): React.ReactElement {
 
         {giftPickerOpen && (
           <GiftPickerModal
-            onSelect={(giftId, giftName) => { setNewGift({ giftId, giftName }); setGiftPickerOpen(false); }}
+            onSelect={(giftId, giftName, giftImageUrl) => { setNewGift({ giftId, giftName, giftImageUrl }); setGiftPickerOpen(false); }}
             onClose={() => setGiftPickerOpen(false)}
           />
         )}
@@ -322,11 +342,11 @@ export function FruitBox(): React.ReactElement {
               {running ? "사과를 드래그해서 감싸면 합 10일 때 제거됩니다." : "시작하면 직접 드래그해서 플레이할 수 있습니다."}
               {rect && <span style={{ marginLeft: 8, fontWeight: 800, color: dragSum === 10 ? "#34D399" : dragSum > 10 ? "#FF0050" : "var(--primary)" }}>합 {dragSum}</span>}
             </div>
-            <div style={{ display: "inline-flex", flexDirection: "column", gap: 2, fontFamily: "monospace", userSelect: "none" }}>
+            <div style={{ position: "relative", display: "inline-flex", flexDirection: "column", gap: 2, fontFamily: "monospace", userSelect: "none" }}>
               <div style={{ display: "grid", gridTemplateColumns: `18px repeat(${cols}, 24px)`, gap: 2 }}>
-                <span />
+                <span style={{ height: 16 }} />
                 {Array.from({ length: cols }, (_, i) => (
-                  <span key={i} style={{ fontSize: 10, color: "var(--primary)", textAlign: "center", fontWeight: 700 }}>{COL_LETTERS[i]}</span>
+                  <span key={i} style={{ fontSize: 10, color: "var(--primary)", textAlign: "center", fontWeight: 700, height: 16, lineHeight: "16px" }}>{COL_LETTERS[i]}</span>
                 ))}
               </div>
               {state.grid.map((line, r) => (
@@ -345,13 +365,24 @@ export function FruitBox(): React.ReactElement {
                           cursor: running ? "crosshair" : "default",
                           background: v > 0 ? "rgba(232,50,63,0.85)" : "var(--surface-2)",
                           color: v > 0 ? "#fff" : "transparent",
-                          outline: sel ? `2px solid ${dragSum === 10 ? "#34D399" : dragSum > 10 ? "#FF0050" : "var(--primary)"}` : "none",
-                          outlineOffset: -1,
+                          filter: sel ? "brightness(1.3)" : "none",
                         }}>{v > 0 ? v : ""}</span>
                     );
                   })}
                 </div>
               ))}
+              {/* 드래그 선택 박스 — 실제 사과게임처럼 영역 전체를 하나의 사각형으로 표시 */}
+              {rect && (
+                <div style={{
+                  position: "absolute", pointerEvents: "none", zIndex: 1,
+                  left: 20 + rect.c1 * 26 - 2, top: 18 + rect.r1 * 26 - 2,
+                  width: (rect.c2 - rect.c1 + 1) * 26 + 2, height: (rect.r2 - rect.r1 + 1) * 26 + 2,
+                  border: `2px solid ${dragSum === 10 ? "#34D399" : dragSum > 10 ? "#FF0050" : "#00F2EA"}`,
+                  borderRadius: 6,
+                  background: dragSum === 10 ? "rgba(52,211,153,0.14)" : dragSum > 10 ? "rgba(255,0,80,0.10)" : "rgba(0,242,234,0.08)",
+                  boxShadow: `0 0 10px ${dragSum === 10 ? "rgba(52,211,153,0.5)" : dragSum > 10 ? "rgba(255,0,80,0.4)" : "rgba(0,242,234,0.35)"}`,
+                }} />
+              )}
             </div>
           </div>
         ) : null}

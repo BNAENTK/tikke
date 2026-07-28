@@ -26,8 +26,14 @@ html,body{background:transparent;overflow:hidden;width:100%;height:100%;font-fam
 .meta{display:flex;align-items:center;gap:12px;font-weight:900}
 .pill{font-size:14px;color:#0b0b14;background:linear-gradient(90deg,#00F2EA,#7cf5ef);padding:4px 14px;border-radius:999px}
 .time{font-size:22px;color:#fff;text-shadow:0 2px 5px #000;min-width:86px;text-align:center}
-.time.warn{color:#FF4D6D;animation:pulse .8s ease-in-out infinite}
+.time.warn{color:#FF4D6D;animation:blink 1s steps(1,end) infinite}
 @keyframes pulse{0%,100%{transform:scale(1)}50%{transform:scale(1.09)}}
+/* 10초 이하 — 1초 주기로 켜졌다 꺼지는 깜빡임 + 붉은 글로우 */
+@keyframes blink{
+  0%{opacity:1;transform:scale(1.16);text-shadow:0 0 14px #FF4D6D,0 0 26px rgba(255,77,109,.7),0 2px 5px #000}
+  50%{opacity:.25;transform:scale(1);text-shadow:0 2px 5px #000}
+  100%{opacity:1;transform:scale(1);text-shadow:0 2px 5px #000}
+}
 .score{font-size:14px;color:#FFE14D}
 
 /* 보드 — 좌표 라벨 포함 그리드 */
@@ -60,16 +66,39 @@ html,body{background:transparent;overflow:hidden;width:100%;height:100%;font-fam
   animation:popIn .4s cubic-bezier(.2,.9,.3,1.3)}
 @keyframes popIn{0%{opacity:0;transform:scale(.7)}60%{opacity:1;transform:scale(1.08)}100%{transform:scale(1)}}
 .hint{font-size:12px;color:rgba(255,255,255,.75);text-shadow:0 1px 3px #000}
+.badge img.gicon{width:20px;height:20px;object-fit:contain;flex-shrink:0}
 
 #idle{position:relative;font-size:17px;font-weight:700;color:rgba(255,255,255,.85);padding:14px 30px;border-radius:16px;text-shadow:0 1px 3px #000}
 #idle::before{content:'';position:absolute;inset:0;border-radius:16px;z-index:-1;opacity:var(--bgop);
   background:rgba(10,12,28,1);box-shadow:inset 0 0 0 1px rgba(255,255,255,.14)}
+
+/* 종료 결과 화면 — 시간 종료 시 대기 문구 대신 표시 */
+#result{position:relative;display:flex;flex-direction:column;align-items:center;gap:10px;padding:26px 46px;border-radius:24px;
+  animation:resultIn .55s cubic-bezier(.2,.9,.3,1.25)}
+#result::before{content:'';position:absolute;inset:0;border-radius:24px;z-index:-1;opacity:var(--bgop);
+  background:linear-gradient(160deg, rgba(38,10,24,1) 0%, rgba(24,12,44,1) 60%, rgba(12,16,38,1) 100%);
+  box-shadow:0 8px 34px rgba(0,0,0,.55), inset 0 0 0 2px rgba(255,77,109,.35)}
+@keyframes resultIn{from{opacity:0;transform:translateY(-18px) scale(.9)}to{opacity:1;transform:translateY(0) scale(1)}}
+#rTitle{font-size:26px;font-weight:900;color:#FF4D6D;text-shadow:0 0 16px rgba(255,77,109,.55),0 2px 6px #000;letter-spacing:.02em}
+#rBig{font-size:76px;font-weight:900;line-height:1;color:#fff;text-shadow:0 0 26px rgba(0,242,234,.5),0 4px 10px #000;
+  animation:bigPop .6s cubic-bezier(.2,.9,.3,1.5) .12s both}
+@keyframes bigPop{from{transform:scale(.4);opacity:0}to{transform:scale(1);opacity:1}}
+#rBig span{font-size:26px;margin-left:6px;color:#FFE14D}
+#rSub{font-size:14px;font-weight:700;color:rgba(255,255,255,.8);text-shadow:0 1px 3px #000}
+#rWait{font-size:12px;color:rgba(255,255,255,.55);margin-top:2px}
 </style>
 </head>
 <body>
 <script>/* tikke-reload-patch */(function(){var _W=window.WebSocket;window.WebSocket=function(u){var ws=new _W(u);ws.addEventListener('message',function(e){try{var d=JSON.parse(e.data);var evts=d.type==='events'?d.events:[d];for(var i=0;i<evts.length;i++)if(evts[i]&&evts[i].type==='reload'){var _t=evts[i].target;if(!_t||(location.pathname.split('/').pop()||'').replace(/\.html$/,'')===_t){location.reload();return;}}}catch(x){}});return ws;};window.WebSocket.prototype=_W.prototype;window.WebSocket.CONNECTING=0;window.WebSocket.OPEN=1;window.WebSocket.CLOSING=2;window.WebSocket.CLOSED=3;window.addEventListener('message',function(e){try{var m=typeof e.data==='string'?JSON.parse(e.data):e.data;if(m&&m.type==='reload'&&(!m.target||(location.pathname.split('/').pop()||'').replace(/\.html$/,'')===m.target))location.reload();}catch(x){}});})();</script>
 <div id="wrap">
   <div id="idle">🍎 사과게임 대기 중…</div>
+  <div id="result" class="hidden">
+    <div id="rTitle">⏰ 시간 종료!</div>
+    <div id="rBig">0<span>개</span></div>
+    <div id="rSub">제거한 사과</div>
+    <div class="rowline" id="rLb"></div>
+    <div id="rWait">다음 판을 기다리는 중…</div>
+  </div>
   <div id="panel" class="hidden">
     <div class="meta">
       <span class="pill">🍎 합 10 만들기</span>
@@ -82,7 +111,8 @@ html,body{background:transparent;overflow:hidden;width:100%;height:100%;font-fam
       <div id="rowHead"></div>
       <div id="board"></div>
     </div>
-    <div class="rowline"><span class="hint">채팅에 좌표 두 개 — 예) <b>A1 C3</b></span></div>
+    <div class="rowline"><span class="hint">채팅에 좌표 입력 — 예) <b>A1 C3</b> · 여러 개 입력하면 전부 감싸는 영역</span></div>
+    <div class="rowline" id="rules"></div>
     <div class="rowline" id="lastLine"></div>
     <div class="rowline" id="lb"></div>
     <div class="rowline" id="gifts"></div>
@@ -151,6 +181,29 @@ function playClear(count){
   }catch{}
 }
 
+// 10초 이하 카운트다운 — 매초 짧은 틱, 0초에 낮은 부저. 남은 초가 바뀔 때만 1회 울린다.
+let lastTickSec=null;
+function playTick(sec){
+  if(MUTE) return;
+  try{
+    const ctx=getAudio();
+    const t0=ctx.currentTime;
+    const fin=sec<=0;
+    const o=ctx.createOscillator(), g=ctx.createGain();
+    o.type=fin?'sawtooth':'square';
+    // 남은 시간이 짧을수록 음이 높아져 긴박해진다
+    const f=fin?150:760+(10-sec)*46;
+    o.frequency.setValueAtTime(f,t0);
+    if(fin) o.frequency.exponentialRampToValueAtTime(70,t0+0.5);
+    const dur=fin?0.55:0.09;
+    g.gain.setValueAtTime(0.0001,t0);
+    g.gain.exponentialRampToValueAtTime(fin?0.3:0.2,t0+0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001,t0+dur);
+    o.connect(g).connect(ctx.destination);
+    o.start(t0); o.stop(t0+dur+0.02);
+  }catch{}
+}
+
 function buildHead(){
   $('colHead').style.gridTemplateColumns=`repeat(${cols}, var(--cell))`;
   $('rowHead').style.gridTemplateRows=`repeat(${rows}, var(--cell))`;
@@ -201,20 +254,77 @@ function fmt(ms){
 // 남은 시간은 서버 endsAt과의 차이로 화면에서 자체 카운트다운한다.
 // (보드까지 실린 상태를 매초 브로드캐스트하지 않기 위해)
 setInterval(()=>{
-  if(!running){ return; }
+  if(!running){ lastTickSec=null; return; }
   const left=endsAt-(Date.now()+skew);
   const el=$('time');
   el.textContent=fmt(left);
-  el.classList.toggle('warn', left<=10000);
+  const warn=left<=10000;
+  el.classList.toggle('warn', warn);
+
+  // 10초 이하 구간에서 남은 초가 바뀔 때마다 1회 효과음
+  if(warn && !firstState){
+    const sec=Math.max(0,Math.ceil(left/1000));
+    if(sec<=10 && sec!==lastTickSec){ lastTickSec=sec; playTick(sec); }
+  } else if(!warn){
+    lastTickSec=null;   // 선물로 시간이 늘면 다음 진입 때 다시 울린다
+  }
 },250);
+
+// 종료 결과 화면 — 총 제거 개수 크게 + 최종 순위. 같은 판에서 한 번만 연출/효과음.
+let resultShownRound=null;
+function renderResult(st){
+  const total=st.cleared||0;
+  $('rBig').innerHTML=`${total}<span>개</span>`;
+  const MEDALS=['🥇','🥈','🥉'];
+  $('rLb').innerHTML=(st.leaderboard||[]).map((e,i)=>
+    `<div class="badge"><span>${MEDALS[i]||''}</span><span class="name">${esc(e.nickname)}</span><span class="cnt">${e.count}</span></div>`).join('');
+  $('rSub').textContent=`제거한 사과 · 남은 사과 ${st.remaining||0}개`;
+
+  const round=st.round||0;
+  if(resultShownRound!==round){
+    resultShownRound=round;
+    // 재생 트리거 — 애니메이션을 다시 태운다
+    const r=$('result'); r.style.animation='none'; void r.offsetWidth; r.style.animation='';
+    const b=$('rBig'); b.style.animation='none'; void b.offsetWidth; b.style.animation='';
+    if(!firstState) playEnd();
+  }
+}
+
+// 종료 효과음 — 낮게 떨어지는 부저 2연타
+function playEnd(){
+  if(MUTE) return;
+  try{
+    const ctx=getAudio(), t0=ctx.currentTime;
+    [0,0.22].forEach((off,i)=>{
+      const o=ctx.createOscillator(), g=ctx.createGain();
+      o.type='sawtooth';
+      o.frequency.setValueAtTime(i?200:260,t0+off);
+      o.frequency.exponentialRampToValueAtTime(i?60:90,t0+off+0.32);
+      g.gain.setValueAtTime(0.0001,t0+off);
+      g.gain.exponentialRampToValueAtTime(0.26,t0+off+0.015);
+      g.gain.exponentialRampToValueAtTime(0.0001,t0+off+0.36);
+      o.connect(g).connect(ctx.destination);
+      o.start(t0+off); o.stop(t0+off+0.4);
+    });
+  }catch{}
+}
 
 function render(st){
   if(!st) return;
   if(typeof st.bgOpacity==='number') document.documentElement.style.setProperty('--bgop', String(Math.max(0,Math.min(1,st.bgOpacity))));
   running=!!st.running;
-  $('idle').classList.toggle('hidden', running);
+  const finished=!running && !!st.finished;
   $('panel').classList.toggle('hidden', !running);
-  if(!running) return;
+  $('result').classList.toggle('hidden', !finished);
+  $('idle').classList.toggle('hidden', running || finished);
+
+  if(!running){
+    if(finished) renderResult(st);
+    else resultShownRound=null;
+    firstState=false;   // 새로고침 직후 스냅샷 1회는 연출/효과음 없이 지나간다
+    return;
+  }
+  resultShownRound=null;
 
   if(st.cols && st.rows && (st.cols!==cols || st.rows!==rows)){ cols=st.cols; rows=st.rows; headBuilt=false; }
   if(typeof st.serverNow==='number') skew=st.serverNow-Date.now();
@@ -233,6 +343,12 @@ function render(st){
     `<div class="badge"><span>${MEDALS[i]||''}</span><span class="name">${esc(e.nickname)}</span><span class="cnt">${e.count}</span></div>`).join('');
 
   firstState=false;
+
+  // 시간에 영향을 주는 선물 규칙 — 이미지 + 이름 + 증감 초
+  $('rules').innerHTML=(st.giftRules||[]).map(r=>{
+    const img=r.giftImageUrl?`<img class="gicon" src="${esc(r.giftImageUrl).replace(/"/g,'&quot;')}" onerror="this.remove()">`:'🎁';
+    return `<div class="badge">${img}<span class="name">${esc(r.giftName||('#'+r.giftId))}</span><span class="cnt" style="color:${r.sec<0?'#FF4D6D':'#FFE14D'}">${r.sec>=0?'+':''}${r.sec}초</span><span style="font-size:11px;opacity:.65">/개</span></div>`;
+  }).join('');
 
   $('gifts').innerHTML=(st.giftHelps||[]).map(g=>
     `<div class="badge">🎁 <span class="name">${esc(g.nickname)}</span><span class="cnt" style="color:${g.sec<0?"#FF4D6D":"#FFE14D"}">${g.sec>=0?"+":""}${g.sec}초</span></div>`).join('');
@@ -257,8 +373,10 @@ if(P.get('preview')==='1'||P.get('test')==='1'){
   const mkGrid=()=>Array.from({length:10},()=>Array.from({length:17},()=>1+Math.floor(Math.random()*9)).join(''));
   const g=mkGrid();
   const mk=(o)=>({type:'fruit_box',action:'update',data:o});
-  const base={running:true,cols:17,rows:10,grid:g,endsAt:Date.now()+120000,serverNow:Date.now(),
-    cleared:0,remaining:170,lastClear:null,leaderboard:[],giftHelps:[],bgOpacity:0.9};
+  const RIMG='https://p19-webcast.tiktokcdn.com/webcast-va/resource/eba3a9bb85c33e017f3648eaf88d7189.png~tplv-obj.image';
+  const base={running:true,cols:17,rows:10,grid:g,endsAt:Date.now()+120000,serverNow:Date.now(),round:1,
+    cleared:0,remaining:170,lastClear:null,leaderboard:[],giftHelps:[],bgOpacity:0.9,
+    giftRules:[{giftId:5655,giftName:'장미',giftImageUrl:RIMG,sec:10},{giftId:5827,giftName:'폭탄',sec:-30}]};
   setTimeout(()=>handleEvent(mk(base)),300);
   setTimeout(()=>{
     const g2=g.map(r=>r.split(''));
@@ -267,15 +385,29 @@ if(P.get('preview')==='1'||P.get('test')==='1'){
       lastClear:{by:'테스터',cells:[2*17+3,2*17+4,3*17+3,3*17+4],gained:4,at:Date.now()},
       leaderboard:[{nickname:'테스터',count:4}]}));
   },2000);
+  const LB=[{nickname:'테스터',count:4},{nickname:'열혈팬',count:2}];
+  const HELPS=[{nickname:'큰손',sec:15,giftName:'장미'},{nickname:'심술쟁이',sec:-10,giftName:'폭탄'}];
   setTimeout(()=>{
     const g3=g.map(r=>r.split(''));
     g3[2][3]='0'; g3[2][4]='0'; g3[3][3]='0'; g3[3][4]='0'; g3[6][10]='0'; g3[6][11]='0';
     handleEvent(mk({...base,grid:g3.map(r=>r.join('')),cleared:6,remaining:164,
-      endsAt:Date.now()+95000,
+      endsAt:Date.now()+95000,serverNow:Date.now(),
       lastClear:{by:'열혈팬',cells:[6*17+10,6*17+11],gained:2,at:Date.now()},
-      leaderboard:[{nickname:'테스터',count:4},{nickname:'열혈팬',count:2}],
-      giftHelps:[{nickname:'큰손',sec:15,giftName:'장미'},{nickname:'심술쟁이',sec:-10,giftName:'폭탄'}]}));
+      leaderboard:LB,giftHelps:HELPS}));
   },4200);
+  // 막판 10초 — 깜빡임 + 카운트다운 효과음 시연
+  setTimeout(()=>{
+    const g4=g.map(r=>r.split(''));
+    g4[2][3]='0'; g4[2][4]='0'; g4[3][3]='0'; g4[3][4]='0'; g4[6][10]='0'; g4[6][11]='0';
+    handleEvent(mk({...base,grid:g4.map(r=>r.join('')),cleared:6,remaining:164,
+      endsAt:Date.now()+8000,serverNow:Date.now(),
+      leaderboard:LB,giftHelps:HELPS}));
+  },6500);
+  // 시간 종료 — 결과 화면 시연
+  setTimeout(()=>{
+    handleEvent(mk({...base,running:false,finished:true,cleared:6,remaining:164,
+      endsAt:Date.now(),serverNow:Date.now(),leaderboard:LB,giftHelps:HELPS}));
+  },15000);
 }
 </script>
 <!--tkwm:4defb3b718-->
