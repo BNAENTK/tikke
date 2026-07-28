@@ -1,6 +1,7 @@
 // 좌측 네비게이션 — 섹션별 NavItem 트리. 자식 항목은 expand 토글로 표시.
 import React from "react";
 import { useHasLockAccess } from "../hooks/useAccessTier";
+import { useTTSStore } from "../stores/ttsStore";
 
 export type SidebarPage =
   | "broadcasthistory"
@@ -66,22 +67,6 @@ const NAV_SECTIONS: NavSection[] = [
     ],
   },
   {
-    title: "라이브",
-    items: [
-      { id: "eventlog", label: "이벤트 로그", icon: "📋" },
-      { id: "chat", label: "채팅 로그", icon: "💬" },
-      { id: "gifts", label: "선물 로그", icon: "🎀" },
-      {
-        id: "viewercrm", label: "단골 카드", icon: "🎬",
-        children: [
-          { id: "ev-redcarpet", label: "레드카펫 오버레이", icon: "🎬" },
-        ],
-      },
-      { id: "leaguecutoffs", label: "리그 조각컷 🔒", icon: "🏆", locked: true },
-      { id: "roomobserver", label: "룸 관찰", icon: "👁️" },
-    ],
-  },
-  {
     title: "오버레이",
     items: [
       { id: "eventoverlay", label: "이벤트 오버레이", icon: "🎬" },
@@ -126,6 +111,22 @@ const NAV_SECTIONS: NavSection[] = [
       { id: "voicecmd", label: "음성 명령", icon: "🎙️" },
       { id: "commands", label: "명령어", icon: "⌨️" },
       { id: "autolike", label: "자동 좋아요", icon: "❤️" },
+    ],
+  },
+  {
+    title: "라이브",
+    items: [
+      { id: "eventlog", label: "이벤트 로그", icon: "📋" },
+      { id: "chat", label: "채팅 로그", icon: "💬" },
+      { id: "gifts", label: "선물 로그", icon: "🎀" },
+      {
+        id: "viewercrm", label: "단골 카드", icon: "🎬",
+        children: [
+          { id: "ev-redcarpet", label: "레드카펫 오버레이", icon: "🎬" },
+        ],
+      },
+      { id: "leaguecutoffs", label: "리그 조각컷 🔒", icon: "🏆", locked: true },
+      { id: "roomobserver", label: "룸 관찰", icon: "👁️" },
     ],
   },
   ...(import.meta.env.DEV ? [{
@@ -218,15 +219,44 @@ export function Sidebar({ current, onNavigate, hasUpdate }: SidebarProps): React
     });
   }
 
-  // ── 드래그 재정렬 (최상위 항목, 같은 섹션 내). 순서 localStorage 저장 ──
-  const [order, setOrder] = React.useState<Record<number, SidebarPage[]>>(() => {
-    try { return JSON.parse(localStorage.getItem("tikke:sidebarOrder") || "{}"); } catch { return {}; }
+  // ── 즐겨찾기 — 별표 누른 항목은 원래 섹션에서 빠져 맨 위 "즐겨찾기"로 모인다 ──
+  const [favorites, setFavorites] = React.useState<SidebarPage[]>(() => {
+    try {
+      const raw = JSON.parse(localStorage.getItem("tikke:sidebarFavorites") || "[]");
+      return Array.isArray(raw) ? (raw as SidebarPage[]) : [];
+    } catch { return []; }
   });
-  const [dragging, setDragging] = React.useState<{ idx: number; id: SidebarPage } | null>(null);
+  const favSet = React.useMemo(() => new Set(favorites), [favorites]);
+
+  function toggleFavorite(id: SidebarPage): void {
+    setFavorites((prev) => {
+      const next = prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id];
+      try { localStorage.setItem("tikke:sidebarFavorites", JSON.stringify(next)); } catch { /* noop */ }
+      return next;
+    });
+  }
+
+  // 즐겨찾기 섹션을 맨 앞에 끼우고, 원래 섹션에서는 해당 항목을 뺀다. 빈 섹션은 감춘다.
+  const sections = React.useMemo<NavSection[]>(() => {
+    const byId = new Map<SidebarPage, NavItem>();
+    for (const sec of NAV_SECTIONS) for (const it of sec.items) byId.set(it.id, it);
+    const favItems = favorites.map((id) => byId.get(id)).filter((it): it is NavItem => !!it);
+    const rest = NAV_SECTIONS
+      .map((sec) => ({ ...sec, items: sec.items.filter((it) => !favSet.has(it.id)) }))
+      .filter((sec) => sec.items.length > 0);
+    return favItems.length > 0 ? [{ title: "즐겨찾기", items: favItems }, ...rest] : rest;
+  }, [favorites, favSet]);
+
+  // ── 드래그 재정렬 (최상위 항목, 같은 섹션 내). 순서 localStorage 저장 ──
+  // 키는 섹션 제목 — 즐겨찾기 섹션이 생기고 사라져도 다른 섹션 순서가 어긋나지 않는다.
+  const [order, setOrder] = React.useState<Record<string, SidebarPage[]>>(() => {
+    try { return JSON.parse(localStorage.getItem("tikke:sidebarOrderV2") || "{}"); } catch { return {}; }
+  });
+  const [dragging, setDragging] = React.useState<{ key: string; id: SidebarPage } | null>(null);
   const [dragOverId, setDragOverId] = React.useState<SidebarPage | null>(null);
 
-  function orderedItems(idx: number, items: NavItem[]): NavItem[] {
-    const saved = order[idx];
+  function orderedItems(key: string, items: NavItem[]): NavItem[] {
+    const saved = order[key];
     if (!saved || !saved.length) return items;
     const byId = new Map(items.map((it) => [it.id, it]));
     const out: NavItem[] = [];
@@ -234,15 +264,20 @@ export function Sidebar({ current, onNavigate, hasUpdate }: SidebarProps): React
     for (const it of items) if (byId.has(it.id)) out.push(it); // 저장에 없는 신규 항목은 뒤에
     return out;
   }
-  function handleDrop(idx: number, targetId: SidebarPage, items: NavItem[]): void {
-    if (!dragging || dragging.idx !== idx || dragging.id === targetId) return;
-    const ids = orderedItems(idx, items).map((it) => it.id);
+  function handleDrop(key: string, targetId: SidebarPage, items: NavItem[]): void {
+    if (!dragging || dragging.key !== key || dragging.id === targetId) return;
+    const ids = orderedItems(key, items).map((it) => it.id);
     const from = ids.indexOf(dragging.id), to = ids.indexOf(targetId);
     if (from < 0 || to < 0) return;
     ids.splice(to, 0, ids.splice(from, 1)[0]);
-    const next = { ...order, [idx]: ids };
+    const next = { ...order, [key]: ids };
     setOrder(next);
-    try { localStorage.setItem("tikke:sidebarOrder", JSON.stringify(next)); } catch {}
+    try { localStorage.setItem("tikke:sidebarOrderV2", JSON.stringify(next)); } catch { /* noop */ }
+    // 즐겨찾기 섹션은 저장 순서 자체가 목록이라 favorites도 같이 갱신
+    if (key === "즐겨찾기") {
+      setFavorites(ids);
+      try { localStorage.setItem("tikke:sidebarFavorites", JSON.stringify(ids)); } catch { /* noop */ }
+    }
   }
 
   return (
@@ -281,8 +316,10 @@ export function Sidebar({ current, onNavigate, hasUpdate }: SidebarProps): React
 
       {/* Navigation */}
       <div style={{ flex: 1, padding: "8px 0 12px", overflowY: "auto" }}>
-        {NAV_SECTIONS.map((section, si) => (
-          <div key={si} style={{ marginBottom: si < NAV_SECTIONS.length - 1 ? 4 : 0 }}>
+        {sections.map((section, si) => {
+          const secKey = section.title ?? "__top__";
+          return (
+          <div key={secKey} style={{ marginBottom: si < sections.length - 1 ? 4 : 0 }}>
             {section.title && (
               <div
                 style={{
@@ -297,14 +334,14 @@ export function Sidebar({ current, onNavigate, hasUpdate }: SidebarProps): React
                 {section.title}
               </div>
             )}
-            {orderedItems(si, section.items).map((item) => (
+            {orderedItems(secKey, section.items).map((item) => (
               <div
                 key={item.id}
                 draggable
-                onDragStart={(e) => { setDragging({ idx: si, id: item.id }); e.dataTransfer.effectAllowed = "move"; try { e.dataTransfer.setData("text/plain", item.id); } catch { /* noop */ } }}
-                onDragOver={(e) => { if (dragging && dragging.idx === si && dragging.id !== item.id) { e.preventDefault(); if (dragOverId !== item.id) setDragOverId(item.id); } }}
+                onDragStart={(e) => { setDragging({ key: secKey, id: item.id }); e.dataTransfer.effectAllowed = "move"; try { e.dataTransfer.setData("text/plain", item.id); } catch { /* noop */ } }}
+                onDragOver={(e) => { if (dragging && dragging.key === secKey && dragging.id !== item.id) { e.preventDefault(); if (dragOverId !== item.id) setDragOverId(item.id); } }}
                 onDragLeave={() => { if (dragOverId === item.id) setDragOverId(null); }}
-                onDrop={(e) => { e.preventDefault(); handleDrop(si, item.id, section.items); setDragOverId(null); }}
+                onDrop={(e) => { e.preventDefault(); handleDrop(secKey, item.id, section.items); setDragOverId(null); }}
                 onDragEnd={() => { setDragging(null); setDragOverId(null); }}
                 style={{ opacity: dragging?.id === item.id ? 0.4 : 1, borderRadius: 8, boxShadow: dragOverId === item.id ? "inset 0 2px 0 0 var(--primary)" : "none" }}
               >
@@ -317,18 +354,71 @@ export function Sidebar({ current, onNavigate, hasUpdate }: SidebarProps): React
                   onToggle={toggle}
                   hasUpdate={hasUpdate}
                   hasLockAccess={hasLockAccess}
+                  favorite={favSet.has(item.id)}
+                  onToggleFavorite={toggleFavorite}
                 />
               </div>
             ))}
           </div>
-        ))}
+          );
+        })}
       </div>
 
-      {/* 문의사항 — 카카오 오픈채팅 */}
-      <div style={{ padding: "10px 12px", borderTop: "1px solid var(--border)", flexShrink: 0 }}>
+      {/* TTS 켜기/끄기 + 문의사항 */}
+      <div style={{ padding: "10px 12px", borderTop: "1px solid var(--border)", flexShrink: 0, display: "flex", flexDirection: "column", gap: 8 }}>
+        <TtsToggleButton />
         <ContactButton />
       </div>
     </nav>
+  );
+}
+
+// TTS 켜기/끄기 — TTS 설정 페이지의 활성화 스위치와 같은 값(ttsEnabled)을 공유한다
+function TtsToggleButton(): React.ReactElement {
+  const enabled = useTTSStore((s) => s.config.enabled);
+  const [hovered, setHovered] = React.useState(false);
+
+  const toggle = (): void => {
+    const next = !enabled;
+    useTTSStore.getState().setConfig({ enabled: next });
+    void (window as unknown as { tikke?: { settings?: { set: (k: string, v: unknown) => Promise<void> } } })
+      .tikke?.settings?.set("ttsEnabled", next);
+  };
+
+  return (
+    <button
+      onClick={toggle}
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
+      title={enabled ? "TTS 켜짐 — 누르면 끕니다" : "TTS 꺼짐 — 누르면 켭니다"}
+      style={{
+        display: "flex", alignItems: "center", gap: 8,
+        width: "100%", padding: "8px 12px",
+        background: enabled
+          ? (hovered ? "rgba(0,242,234,0.18)" : "rgba(0,242,234,0.12)")
+          : (hovered ? "rgba(255,255,255,0.08)" : "var(--surface-2)"),
+        border: `1px solid ${enabled ? "rgba(0,242,234,0.4)" : "var(--border)"}`,
+        borderRadius: "var(--radius-sm)",
+        color: enabled ? "var(--primary)" : "var(--text-muted)",
+        cursor: "pointer", fontSize: 13, fontWeight: 700,
+        transition: "all var(--transition)",
+      }}
+    >
+      <span style={{ fontSize: 14, flexShrink: 0 }}>{enabled ? "🗣️" : "🔇"}</span>
+      <span style={{ flex: 1, textAlign: "left" }}>TTS {enabled ? "켜짐" : "꺼짐"}</span>
+      {/* 스위치 */}
+      <span style={{
+        width: 28, height: 16, borderRadius: 999, flexShrink: 0, position: "relative",
+        background: enabled ? "var(--primary)" : "rgba(255,255,255,0.18)",
+        transition: "background var(--transition)",
+      }}>
+        <span style={{
+          position: "absolute", top: 2, left: enabled ? 14 : 2,
+          width: 12, height: 12, borderRadius: "50%", background: enabled ? "#06060c" : "#94A3B8",
+          transition: "left var(--transition)",
+        }} />
+      </span>
+    </button>
   );
 }
 
@@ -384,9 +474,11 @@ interface NavTreeProps {
   onToggle: (id: SidebarPage) => void;
   hasUpdate?: boolean;
   hasLockAccess: boolean;
+  favorite?: boolean;
+  onToggleFavorite?: (id: SidebarPage) => void;
 }
 
-function NavTree({ item, depth, current, expanded, onNavigate, onToggle, hasUpdate, hasLockAccess }: NavTreeProps): React.ReactElement {
+function NavTree({ item, depth, current, expanded, onNavigate, onToggle, hasUpdate, hasLockAccess, favorite, onToggleFavorite }: NavTreeProps): React.ReactElement {
   const active = item.id === current;
   const hasChildren = !!item.children && item.children.length > 0;
   const open = expanded.has(item.id);
@@ -405,6 +497,8 @@ function NavTree({ item, depth, current, expanded, onNavigate, onToggle, hasUpda
         }}
         onToggleClick={hasChildren ? () => onToggle(item.id) : undefined}
         badge={item.id === "buildinfo" && hasUpdate}
+        favorite={favorite}
+        onToggleFavorite={depth === 0 ? onToggleFavorite : undefined}
       />
       {hasChildren && open && item.children!.map((child) => (
         <NavTree
@@ -425,6 +519,8 @@ function NavTree({ item, depth, current, expanded, onNavigate, onToggle, hasUpda
 
 interface NavButtonProps {
   item: NavItem;
+  favorite?: boolean;
+  onToggleFavorite?: (id: SidebarPage) => void;
   active: boolean;
   depth: number;
   hasChildren: boolean;
@@ -434,7 +530,7 @@ interface NavButtonProps {
   badge?: boolean | null;
 }
 
-function NavButton({ item, active, depth, hasChildren, open, onClick, onToggleClick, badge }: NavButtonProps): React.ReactElement {
+function NavButton({ item, active, depth, hasChildren, open, onClick, onToggleClick, badge, favorite, onToggleFavorite }: NavButtonProps): React.ReactElement {
   const [hovered, setHovered] = React.useState(false);
   const indent = depth * 14;
 
@@ -501,6 +597,26 @@ function NavButton({ item, active, depth, hasChildren, open, onClick, onToggleCl
       <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
         {item.label}
       </span>
+      {/* 즐겨찾기 별표 — 켜져 있으면 항상, 아니면 마우스 올렸을 때만 보인다 (자리는 항상 차지해 라벨이 밀리지 않음) */}
+      {onToggleFavorite && (
+        <span
+          role="button"
+          tabIndex={0}
+          onClick={(e) => { e.stopPropagation(); onToggleFavorite(item.id); }}
+          onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.stopPropagation(); e.preventDefault(); onToggleFavorite(item.id); } }}
+          aria-label={favorite ? "즐겨찾기 해제" : "즐겨찾기 추가"}
+          title={favorite ? "즐겨찾기 해제" : "즐겨찾기에 추가"}
+          style={{
+            width: 16, height: 16, flexShrink: 0,
+            display: "flex", alignItems: "center", justifyContent: "center",
+            fontSize: 11, lineHeight: 1, borderRadius: 4, cursor: "pointer",
+            color: favorite ? "#FBBF24" : "var(--text-dim)",
+            visibility: favorite || hovered ? "visible" : "hidden",
+          }}
+        >
+          {favorite ? "★" : "☆"}
+        </span>
+      )}
       {hasChildren && (
         <span
           role="button"
