@@ -54,7 +54,7 @@ let mockEventCallback: ((event: TikkeEvent) => void) | null = null;
 let pushSession: ((session: Session | null) => void) | null = null;
 
 // 신규 WS 연결 시 재전송할 sync 상태 캐시
-const SYNC_TYPES = new Set(["menu_board_sync", "timer_sync", "interaction_carousel_sync", "roulette-config", "roulette-circular-config", "fan-config"]);
+const SYNC_TYPES = new Set(["menu_board_sync", "timer_sync", "interaction_carousel_sync", "roulette-config", "roulette-circular-config", "fan-config", "welcome_config"]);
 const lastSyncCache = new Map<string, OverlayMessage>();
 
 // TOP GIFT 추적 — 세션 내 최고 다이아 선물
@@ -480,6 +480,41 @@ export function registerIpcHandlers(
   ipcMain.handle("tikke:fruitbox:reshuffle", () => { fruitBoxService.reshuffle(); return { ok: true }; });
   ipcMain.handle("tikke:fruitbox:hostPick", (_e: IpcMainInvokeEvent, text: unknown) => {
     return { ok: fruitBoxService.hostPick(String(text ?? "")) };
+  });
+  // 플레이 보드 팝업 — 메인 renderer를 hash 라우팅으로 재사용 (채팅 PiP와 같은 방식)
+  let fruitBoxPipWindow: BrowserWindow | null = null;
+  ipcMain.handle("tikke:fruitbox:openPip", () => {
+    if (fruitBoxPipWindow && !fruitBoxPipWindow.isDestroyed()) {
+      fruitBoxPipWindow.show();
+      fruitBoxPipWindow.focus();
+      return { ok: true };
+    }
+    const preload = require("path").join(__dirname, "../preload/index.js");
+    fruitBoxPipWindow = new BrowserWindow({
+      width: 900,
+      height: 620,
+      minWidth: 420,
+      minHeight: 320,
+      title: "사과게임 보드",
+      backgroundColor: "#0b0b14",
+      webPreferences: { preload, nodeIntegration: false, contextIsolation: true },
+    });
+    if (process.env.NODE_ENV === "development" || process.env.ELECTRON_RENDERER_URL) {
+      const base = process.env.ELECTRON_RENDERER_URL ?? "http://localhost:5173";
+      void fruitBoxPipWindow.loadURL(`${base}?fruitboxpip=1#fruitbox-pip`);
+    } else {
+      void fruitBoxPipWindow.loadFile(require("path").join(__dirname, "../renderer/index.html"), {
+        search: "?fruitboxpip=1",
+        hash: "fruitbox-pip",
+      });
+    }
+    fruitBoxPipWindow.on("closed", () => { fruitBoxPipWindow = null; });
+    return { ok: true };
+  });
+
+  ipcMain.handle("tikke:fruitbox:setScale", (_e: IpcMainInvokeEvent, v: unknown) => {
+    fruitBoxService.setScale(Number(v));
+    return { ok: true };
   });
   ipcMain.handle("tikke:fruitbox:setBgOpacity", (_e: IpcMainInvokeEvent, v: unknown) => {
     fruitBoxService.setBgOpacity(Number(v));
@@ -938,6 +973,11 @@ export function registerIpcHandlers(
       const k = `${overlayMsg.type}-${(overlayMsg as { inst?: string }).inst ?? 1}`;
       if (String((overlayMsg as { nickname?: string }).nickname ?? "").trim()) lastSyncCache.set(k, overlayMsg);
       else lastSyncCache.delete(k);
+    }
+    else if (overlayMsg.type === "overlay-config") {
+      // 오버레이별 UI 설정 — target별 캐시 (재연결 시 복원)
+      const t = (overlayMsg as { target?: string }).target;
+      if (t) lastSyncCache.set(`overlay-config-${t}`, overlayMsg);
     }
     else if (SYNC_TYPES.has(overlayMsg.type)) lastSyncCache.set(overlayMsg.type, overlayMsg);
     overlayServer.broadcast(overlayMsg);

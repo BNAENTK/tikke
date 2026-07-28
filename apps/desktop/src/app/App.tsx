@@ -14,6 +14,7 @@ import { AutoLike } from "../pages/AutoLike";
 import { BuildInfo } from "../pages/BuildInfo";
 import { Connection } from "../pages/Connection";
 import { ChatViewer } from "../pages/ChatViewer";
+import { FruitBoxPip } from "../pages/FruitBoxPip";
 import { GiftViewer } from "../pages/GiftViewer";
 import { GiftBrowser, GiftSoundTab, MenuBoard } from "../pages/GiftBrowser";
 import { GiphyBrowser } from "../pages/GiphyBrowser";
@@ -206,6 +207,11 @@ export function App(): React.ReactElement {
   const isChatPip = typeof window !== "undefined" && (
     window.location.hash === "#chat-pip" ||
     new URLSearchParams(window.location.search).get("chatpip") === "1"
+  );
+  // 사과게임 플레이 보드 팝업 — 보드만 단독 렌더
+  const isFruitBoxPip = typeof window !== "undefined" && (
+    window.location.hash === "#fruitbox-pip" ||
+    new URLSearchParams(window.location.search).get("fruitboxpip") === "1"
   );
 
   // hook을 conditional return 전에 다 호출
@@ -450,6 +456,9 @@ export function App(): React.ReactElement {
     }
   }
 
+  // ── 사과게임 팝업 모드: 플레이 보드만 (로그인/로딩 게이트 앞 — 게임 상태는 IPC로만 읽는다)
+  if (isFruitBoxPip) return <FruitBoxPip />;
+
   if (loading) {
     return (
       <div
@@ -565,6 +574,7 @@ export function App(): React.ReactElement {
       </div>
     );
   }
+
 
   return (
     <div style={{ display: "flex", flexDirection: "column", height: "100vh" }}>

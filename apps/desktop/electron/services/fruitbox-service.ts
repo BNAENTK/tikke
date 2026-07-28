@@ -113,6 +113,14 @@ class FruitBoxService {
     this.broadcast();
   }
 
+  // 보드 배율 (%) — 오버레이가 zoom으로 적용. 50~250%
+  setScale(v: number): void {
+    const clamped = Math.round(Math.max(50, Math.min(250, Number(v))));
+    if (isNaN(clamped)) return;
+    setSetting("fruitBoxScale", clamped);
+    this.broadcast();
+  }
+
   // 호스트가 직접 좌표를 넣어보는 경로 (테스트/시연용)
   hostPick(text: string): boolean {
     return this.applyPick(text, "호스트", "__host__");
@@ -263,6 +271,7 @@ class FruitBoxService {
       // 오버레이에 "어떤 선물이 몇 초"인지 보여주기 위한 규칙 목록
       giftRules: this.parseRules(),
       bgOpacity: Number(getSetting("fruitBoxBgOpacity") ?? 0.9),
+      scale: Number(getSetting("fruitBoxScale") ?? 100),
     };
   }
 

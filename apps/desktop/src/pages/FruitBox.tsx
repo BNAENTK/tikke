@@ -14,7 +14,7 @@ interface FruitBoxState {
   endsAt: number; serverNow: number; round: number;
   cleared: number; remaining: number;
   lastClear: LastClear | null;
-  leaderboard: ScoreEntry[]; giftHelps: GiftHelp[]; bgOpacity: number;
+  leaderboard: ScoreEntry[]; giftHelps: GiftHelp[]; bgOpacity: number; scale: number;
 }
 interface FruitBoxIpc {
   getState: () => Promise<FruitBoxState>;
@@ -23,6 +23,8 @@ interface FruitBoxIpc {
   reshuffle: () => Promise<{ ok: boolean }>;
   hostPick: (text: string) => Promise<{ ok: boolean }>;
   setBgOpacity: (v: number) => Promise<{ ok: boolean }>;
+  setScale: (v: number) => Promise<{ ok: boolean }>;
+  openPip: () => Promise<{ ok: boolean }>;
 }
 type Win = {
   tikke?: {
@@ -73,6 +75,7 @@ export function FruitBox(): React.ReactElement {
   const [overlayUrl, setOverlayUrl] = useState("");
   const [copied, setCopied] = useState(false);
   const [bgOpacity, setBgOpacity] = useState(0.9);
+  const [scale, setScale] = useState(100);
   const [minRole, setMinRole] = useState<MinRole>("all");
   const [duration, setDuration] = useState(120);
   const [giftRules, setGiftRules] = useState<GiftRule[]>([]);
@@ -89,7 +92,10 @@ export function FruitBox(): React.ReactElement {
   useEffect(() => {
     const tikke = (window as unknown as Win).tikke;
     tikke?.cloudOverlay?.getUrls().then((u) => setOverlayUrl(u[OVERLAY_NAME] ?? "")).catch(() => {});
-    ipc?.getState().then((s) => { if (typeof s.bgOpacity === "number") setBgOpacity(s.bgOpacity); }).catch(() => {});
+    ipc?.getState().then((s) => {
+      if (typeof s.bgOpacity === "number") setBgOpacity(s.bgOpacity);
+      if (typeof s.scale === "number") setScale(s.scale);
+    }).catch(() => {});
     tikke?.settings?.get("fruitBoxMinRole").then((v) => {
       if (v === "follower" || v === "team" || v === "all") setMinRole(v);
     }).catch(() => {});
@@ -254,6 +260,13 @@ export function FruitBox(): React.ReactElement {
               onChange={(e) => { const v = Number(e.target.value); setBgOpacity(v); void ipc?.setBgOpacity(v); }} />
             <span style={{ width: 34 }}>{Math.round(bgOpacity * 100)}%</span>
           </label>
+          <label style={{ fontSize: 12, color: "var(--text-muted)", display: "flex", alignItems: "center", gap: 6 }}
+            title="오버레이 보드 크기. 시청자가 사과 숫자를 읽기 어려우면 키우세요.">
+            보드 크기
+            <input type="range" min={50} max={250} step={5} value={scale}
+              onChange={(e) => { const v = Number(e.target.value); setScale(v); void ipc?.setScale(v); }} />
+            <span style={{ width: 34 }}>{scale}%</span>
+          </label>
         </div>
 
         {/* 진행 상태 */}
@@ -338,9 +351,15 @@ export function FruitBox(): React.ReactElement {
         {/* 보드 — 드래그해서 직접 플레이 */}
         {state?.grid?.length ? (
           <div>
-            <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 6 }}>
-              {running ? "사과를 드래그해서 감싸면 합 10일 때 제거됩니다." : "시작하면 직접 드래그해서 플레이할 수 있습니다."}
-              {rect && <span style={{ marginLeft: 8, fontWeight: 800, color: dragSum === 10 ? "#34D399" : dragSum > 10 ? "#FF0050" : "var(--primary)" }}>합 {dragSum}</span>}
+            <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 6, display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+              <span>{running ? "사과를 드래그해서 감싸면 합 10일 때 제거됩니다." : "시작하면 직접 드래그해서 플레이할 수 있습니다."}</span>
+              {rect && <span style={{ fontWeight: 800, color: dragSum === 10 ? "#34D399" : dragSum > 10 ? "#FF0050" : "var(--primary)" }}>합 {dragSum}</span>}
+              <button onClick={() => void ipc?.openPip()}
+                title="보드를 별도 창으로 띄웁니다. 창을 키우면 사과도 같이 커집니다."
+                style={{ marginLeft: "auto", padding: "4px 10px", fontSize: 11, fontWeight: 700, borderRadius: 6, cursor: "pointer",
+                  background: "rgba(0,242,234,0.12)", border: "1px solid rgba(0,242,234,0.35)", color: "var(--primary)" }}>
+                🗗 큰 화면으로 플레이
+              </button>
             </div>
             <div style={{ position: "relative", display: "inline-flex", flexDirection: "column", gap: 2, fontFamily: "monospace", userSelect: "none" }}>
               <div style={{ display: "grid", gridTemplateColumns: `18px repeat(${cols}, 24px)`, gap: 2 }}>

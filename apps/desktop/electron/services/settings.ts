@@ -284,6 +284,8 @@ export interface AppSettings {
   fruitBoxBgOpacity: number;
   fruitBoxMinRole: "all" | "follower" | "team";
   fruitBoxDurationSec: number;
+  // 사과게임 오버레이 보드 배율 (%) — 50~250
+  fruitBoxScale: number;
   fruitBoxGiftRules: string;
   // 그림 퀴즈 오버레이 배경 투명도 0~1 + 참가 자격
   drawQuizBgOpacity: number;
@@ -556,6 +558,7 @@ const DEFAULTS: AppSettings = {
   fruitBoxBgOpacity: 0.9,
   fruitBoxMinRole: "all",
   fruitBoxDurationSec: 120,
+  fruitBoxScale: 100,
   fruitBoxGiftRules: "[]",
   crmTierRegularDiamonds: 1000,
   crmTierRegularVisits: 3,

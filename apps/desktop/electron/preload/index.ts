@@ -193,6 +193,8 @@ contextBridge.exposeInMainWorld("tikke", {
     reshuffle: (): Promise<{ ok: boolean }> => ipcRenderer.invoke("tikke:fruitbox:reshuffle"),
     hostPick: (text: string): Promise<{ ok: boolean }> => ipcRenderer.invoke("tikke:fruitbox:hostPick", text),
     setBgOpacity: (v: number): Promise<{ ok: boolean }> => ipcRenderer.invoke("tikke:fruitbox:setBgOpacity", v),
+    setScale: (v: number): Promise<{ ok: boolean }> => ipcRenderer.invoke("tikke:fruitbox:setScale", v),
+    openPip: (): Promise<{ ok: boolean }> => ipcRenderer.invoke("tikke:fruitbox:openPip"),
   },
   choseong: {
     listCategories: (): Promise<string[]> => ipcRenderer.invoke("tikke:choseong:listCategories"),
