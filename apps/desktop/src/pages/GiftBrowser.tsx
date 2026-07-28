@@ -126,7 +126,7 @@ function GiftListTab(): React.ReactElement {
   const [tikfinityStatus, setTikfinityStatus] = useState<"idle" | "loading" | "error">("idle");
   const [search, setSearch] = useState("");
   const [diamondFilter, setDiamondFilter] = useState(0);
-  const [sortMode, setSortMode] = useState<"diamond" | "recent">("diamond");
+  const [sortMode, setSortMode] = useState<"diamond" | "recent">("recent");
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [bulkStatus, setBulkStatus] = useState<"idle" | "loading" | "done">("idle");
   const [bulkProgress, setBulkProgress] = useState(0);
