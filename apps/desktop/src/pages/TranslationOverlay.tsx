@@ -93,6 +93,14 @@ function sendStyleConfig(config: ReturnType<typeof useTranslationStore.getState>
   void tikke?.cloudOverlay?.broadcast({ type: "translation_config", style });
 }
 
+// 자막 폰트는 translationStore가 아니라 fontCaption* 설정에 있어 별도로 push한다
+function sendFontConfig(fontLatin: string, fontKorean: string): void {
+  const tikke = (window as unknown as TikkeWindow).tikke;
+  const style = { fontLatin, fontKorean };
+  void tikke?.overlay?.send({ type: "translation_config", style });
+  void tikke?.cloudOverlay?.broadcast({ type: "translation_config", style });
+}
+
 export function TranslationOverlay(): React.ReactElement {
   const {
     currentSubtitle, history,
@@ -513,12 +521,12 @@ function TranslationFontPicker({ saveSetting }: { saveSetting: (k:string,v:unkno
         <div style={{ flex: 1, display: "flex", flexDirection: "column", gap: 3 }}>
           <span style={{ fontSize: 10, color: "var(--text-dim)" }}>영어 폰트</span>
           <FontSelect value={latin} entries={LATIN_FONTS}
-            onChange={(v) => { setLatin(v); saveSetting("fontCaptionLatin", v); }} />
+            onChange={(v) => { setLatin(v); saveSetting("fontCaptionLatin", v); sendFontConfig(v, korean); }} />
         </div>
         <div style={{ flex: 1, display: "flex", flexDirection: "column", gap: 3 }}>
           <span style={{ fontSize: 10, color: "var(--text-dim)" }}>한글 fallback</span>
           <FontSelect value={korean} entries={KOREAN_FONTS}
-            onChange={(v) => { setKorean(v); saveSetting("fontCaptionKorean", v); }} />
+            onChange={(v) => { setKorean(v); saveSetting("fontCaptionKorean", v); sendFontConfig(latin, v); }} />
         </div>
       </div>
       <div style={{ fontFamily, fontSize: 14, padding: "7px 10px", background: "rgba(0,0,0,0.25)", borderRadius: 6, color: "#fff", border: "1px solid rgba(255,255,255,0.06)" }}>

@@ -47,8 +47,9 @@ html{--tkwm:"8c2d203bd5"}
     .line {
       font-weight: 700;
       line-height: 1.4;
-      font-family: -apple-system, "Noto Sans KR", "Malgun Gothic", "Noto Sans Arabic",
-                   "Noto Sans Thai", "Noto Sans TC", "Noto Sans SC", sans-serif;
+      /* --overlay-font = 앱에서 고른 폰트. 미지정이면 기존 기본 스택 */
+      font-family: var(--overlay-font, -apple-system, "Noto Sans KR", "Malgun Gothic", "Noto Sans Arabic",
+                   "Noto Sans Thai", "Noto Sans TC", "Noto Sans SC", sans-serif);
       text-align: left;
     }
 
@@ -89,21 +90,27 @@ html{--tkwm:"8c2d203bd5"}
 const _sc=parseFloat(new URLSearchParams(location.search).get('scale')||'1');if(_sc!==1)document.documentElement.style.zoom=String(_sc);
     const params = new URLSearchParams(location.search);
     // ── Google Fonts 폰트 선택 파라미터 ─────────────────────────────────────
-    (function(){
-      var _fl = params.get('fontLatin') || '';
-      var _fk = params.get('fontKorean') || 'Noto Sans KR';
+    // URL 파라미터로 1회, 이후 앱에서 폰트를 바꾸면 translation_config로 다시 호출된다
+    function applyFont(latin, korean){
+      var _fl = latin || '';
+      var _fk = korean || 'Noto Sans KR';
       var _ff = [_fl && ('"'+_fl+'"'), '"'+_fk+'"', 'sans-serif'].filter(Boolean).join(', ');
       document.documentElement.style.setProperty('--overlay-font', _ff);
       var _families = [];
       if(_fl) _families.push(_fl.replace(/ /g,'+'));
       if(_fk) _families.push(_fk.replace(/ /g,'+'));
-      if(_families.length){
-        var _link=document.createElement('link');
-        _link.rel='stylesheet';
-        _link.href='https://fonts.googleapis.com/css2?family='+_families.join('&family=')+'&display=swap';
+      if(!_families.length) return;
+      var _href = 'https://fonts.googleapis.com/css2?family='+_families.join('&family=')+'&display=swap';
+      var _link = document.getElementById('tk-font-link');
+      if(!_link){
+        _link = document.createElement('link');
+        _link.id = 'tk-font-link';
+        _link.rel = 'stylesheet';
         document.head.appendChild(_link);
       }
-    })();
+      if(_link.getAttribute('href') !== _href) _link.setAttribute('href', _href);
+    }
+    applyFont(params.get('fontLatin'), params.get('fontKorean'));
     const room = params.get('room') || '';
     const defaultDuration = parseInt(params.get('duration') || '15000', 10);
     const WORKER = 'wss://api.tikke.kr';
@@ -130,6 +137,8 @@ const _sc=parseFloat(new URLSearchParams(location.search).get('scale')||'1');if(
       strokeWidth:2, shadowBlur:6, shadowColor:'#000',
       bgOpacity:50, interimOpacity:55, displayTimeoutMs:defaultDuration, textAlign:'left',
       stackLines: true,   // false = 최신 자막 한 줄만 표시 (쌓지 않음)
+      fontLatin: params.get('fontLatin') || '',
+      fontKorean: params.get('fontKorean') || '',
     };
     let currentStyle = JSON.parse(JSON.stringify(DEFAULT_STYLE));
 
@@ -254,6 +263,11 @@ const _sc=parseFloat(new URLSearchParams(location.search).get('scale')||'1');if(
         if (s.displayTimeoutMs !== undefined) currentStyle.displayTimeoutMs = s.displayTimeoutMs;
         if (s.textAlign !== undefined) currentStyle.textAlign = s.textAlign;
         if (s.stackLines !== undefined) { currentStyle.stackLines = s.stackLines; trimStack(); }
+        if (s.fontLatin !== undefined || s.fontKorean !== undefined) {
+          currentStyle.fontLatin = s.fontLatin ?? currentStyle.fontLatin;
+          currentStyle.fontKorean = s.fontKorean ?? currentStyle.fontKorean;
+          applyFont(currentStyle.fontLatin, currentStyle.fontKorean);
+        }
         const alpha = (currentStyle.bgOpacity ?? 50) / 100;
         stack.querySelectorAll('.card').forEach(c => { c.style.background = `rgba(0,0,0,${alpha})`; });
         // 진행중(interim) 카드는 진행중 강도로 실시간 반영

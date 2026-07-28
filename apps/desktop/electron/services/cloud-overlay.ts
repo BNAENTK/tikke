@@ -74,6 +74,17 @@ class CloudOverlayService {
     return this.getOrCreateRoomKey();
   }
 
+  // 자막 폰트 설정 → URL 쿼리 (미설정이면 빈 문자열)
+  private captionFontQuery(): string {
+    const p = new URLSearchParams();
+    const latin = String(getSetting("fontCaptionLatin") ?? "").trim();
+    const korean = String(getSetting("fontCaptionKorean") ?? "").trim();
+    if (latin) p.set("fontLatin", latin);
+    if (korean) p.set("fontKorean", korean);
+    const qs = p.toString();
+    return qs ? `&${qs}` : "";
+  }
+
   getUrls(): Record<string, string> {
     const key = this.getOrCreateRoomKey();
     const base = `${WORKER_URL}/overlay`;
@@ -83,7 +94,8 @@ class CloudOverlayService {
       "자막 롤":   `${base}/marquee?room=${key}`,
       "영상":      `${base}/video?room=${key}`,
       "불꽃":      `${base}/fireworks?room=${key}`,
-      "번역 자막": `${base}/translation?room=${key}`,
+      // 폰트는 새로 여는 창이 처음부터 맞게 뜨도록 URL에 싣는다 (변경 시엔 translation_config로도 push)
+      "번역 자막": `${base}/translation?room=${key}${this.captionFontQuery()}`,
       "dB 측정기": `${base}/dbmeter?room=${key}`,
       "메뉴판":    `${base}/menu-board?room=${key}`,
       "타이머":              `${base}/timer?room=${key}`,
