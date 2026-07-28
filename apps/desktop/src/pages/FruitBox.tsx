@@ -1,7 +1,8 @@
 // 사과게임 라이브 호스트 패널 — 시작/정지/새 판, 제한시간·선물별 시간 규칙·참가자격 설정, 드래그 플레이 보드, 리더보드, 오버레이 URL
 import React, { useState, useEffect, useCallback, useRef } from "react";
 import { useLiveStore } from "../stores/liveStore";
-import { GiftPicker, type GiftRef } from "../components/GiftPicker";
+import { type GiftRef } from "../components/GiftPicker";
+import { GiftPickerModal } from "../components/GiftPickerModal";
 
 interface ScoreEntry { nickname: string; count: number }
 interface GiftHelp { nickname: string; sec: number; giftName: string }
@@ -68,6 +69,7 @@ export function FruitBox(): React.ReactElement {
   const [duration, setDuration] = useState(120);
   const [giftRules, setGiftRules] = useState<GiftRule[]>([]);
   const [newGift, setNewGift] = useState<GiftRef | null>(null);
+  const [giftPickerOpen, setGiftPickerOpen] = useState(false);
   // 초는 문자열로 들고 있는다. type="number"는 "-"만 친 순간 빈 문자열을 돌려줘
   // 음수를 입력하는 도중에 값이 0으로 튄다.
   const [newSecText, setNewSecText] = useState("10");
@@ -253,9 +255,15 @@ export function FruitBox(): React.ReactElement {
             여기 등록한 선물만 시간에 영향을 줍니다. 초를 음수로 넣으면 시간이 깎입니다. 등록하지 않은 선물은 아무 일도 없습니다.
           </div>
           <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-            <div style={{ width: 220 }}>
-              <GiftPicker value={newGift} onChange={(g) => setNewGift(g ?? null)} placeholder="선물 선택" />
-            </div>
+            <button type="button" onClick={() => setGiftPickerOpen(true)}
+              style={{ ...inp, width: 220, cursor: "pointer", textAlign: "left",
+                display: "flex", justifyContent: "space-between", alignItems: "center",
+                color: newGift ? "var(--text)" : "var(--text-muted)" }}>
+              <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                {newGift?.giftName ?? "선물 선택"}
+              </span>
+              <span style={{ color: "var(--text-muted)", flexShrink: 0 }}>▾</span>
+            </button>
             <input type="text" inputMode="numeric" placeholder="-30" value={newSecText} style={{ ...inp, width: 84 }}
               onChange={(e) => { if (SEC_TYPING.test(e.target.value)) setNewSecText(e.target.value); }}
               onKeyDown={(e) => { if (e.key === "Enter") addRule(); }} />
@@ -299,6 +307,13 @@ export function FruitBox(): React.ReactElement {
               </div>
             )}
         </div>
+
+        {giftPickerOpen && (
+          <GiftPickerModal
+            onSelect={(giftId, giftName) => { setNewGift({ giftId, giftName }); setGiftPickerOpen(false); }}
+            onClose={() => setGiftPickerOpen(false)}
+          />
+        )}
 
         {/* 보드 — 드래그해서 직접 플레이 */}
         {state?.grid?.length ? (
