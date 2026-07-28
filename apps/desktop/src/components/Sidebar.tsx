@@ -82,10 +82,21 @@ const NAV_SECTIONS: NavSection[] = [
     ],
   },
   {
-    title: "미디어",
+    title: "오버레이",
     items: [
-      { id: "giftbrowser", label: "선물 브라우저", icon: "🎁" },
+      { id: "eventoverlay", label: "이벤트 오버레이", icon: "🎬" },
+      { id: "topdonor", label: "최고 후원자", icon: "👑" },
+      { id: "subtitle", label: "텍스트 자막", icon: "📜" },
+      { id: "translation", label: "번역 자막", icon: "🌐" },
       { id: "menuboard", label: "메뉴판 설정", icon: "🎛" },
+      { id: "timer", label: "타이머", icon: "⏱️" },
+      { id: "giphybrowser", label: "GIF 브라우저", icon: "🎞" },
+      { id: "videorules", label: "영상 재생", icon: "🎬" },
+    ],
+  },
+  {
+    title: "사운드",
+    items: [
       {
         id: "sounds", label: "사운드 관리", icon: "🎵",
         children: [
@@ -93,22 +104,26 @@ const NAV_SECTIONS: NavSection[] = [
           { id: "giftsound", label: "선물 사운드", icon: "🔊" },
         ],
       },
-      { id: "videorules", label: "영상 재생", icon: "🎬" },
-      { id: "eventoverlay", label: "이벤트 오버레이", icon: "🎬" },
-      { id: "topdonor", label: "최고 후원자", icon: "👑" },
-      { id: "subtitle", label: "텍스트 자막", icon: "📜" },
-      { id: "giphybrowser", label: "GIF 브라우저", icon: "🎞" },
       { id: "ytmp3", label: "유튜브 음원 추출", icon: "🎧" },
-      { id: "timer", label: "타이머", icon: "⏱️" },
       { id: "tts", label: "TTS", icon: "🗣️" },
-      { id: "cohost", label: "코호스트 AI", icon: "🤖" },
-      { id: "voicecmd", label: "음성 명령", icon: "🎙️" },
-      { id: "translation", label: "번역 자막", icon: "🌐" },
-      { id: "dbmeter",    label: "dB 측정기", icon: "🎚️" },
+      { id: "dbmeter", label: "dB 측정기", icon: "🎚️" },
+    ],
+  },
+  {
+    title: "게임",
+    items: [
       { id: "semantle", label: "시맨틀 게임", icon: "🔤" },
       { id: "choseong", label: "초성퀴즈", icon: "🅲" },
       { id: "drawquiz", label: "그림 퀴즈", icon: "🎨" },
       { id: "fruitbox", label: "사과게임", icon: "🍎" },
+    ],
+  },
+  {
+    title: "도구",
+    items: [
+      { id: "giftbrowser", label: "선물 브라우저", icon: "🎁" },
+      { id: "cohost", label: "코호스트 AI", icon: "🤖" },
+      { id: "voicecmd", label: "음성 명령", icon: "🎙️" },
       { id: "commands", label: "명령어", icon: "⌨️" },
       { id: "autolike", label: "자동 좋아요", icon: "❤️" },
     ],
