@@ -2698,6 +2698,12 @@ export function EventOverlay({ category, onNavigatePage }: { category?: OverlayC
         const gameMatches = GAME_PAGES.filter((g) => !q || g.name.toLowerCase().includes(q) || g.desc.toLowerCase().includes(q) || "게임".includes(q));
         const idxTitle: React.CSSProperties = { textAlign: "left", padding: "7px 10px", borderRadius: 8, border: "none", background: "transparent", color: "var(--text-muted)", fontSize: 11, fontWeight: 800, cursor: "pointer", letterSpacing: 0.3 };
         const idxItem: React.CSSProperties = { textAlign: "left", padding: "5px 10px 5px 18px", borderRadius: 7, border: "none", background: "transparent", color: "var(--text-dim)", fontSize: 12, cursor: "pointer", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", width: "100%" };
+        // 이모지 폭이 제각각이라 텍스트 시작점이 어긋남 — 이모지를 고정폭 칸에 넣어 정렬
+        const idxLabel = (name: string): React.ReactNode => {
+          const sp = name.split(" ");
+          if (sp.length < 2) return name;
+          return (<><span style={{ display: "inline-block", width: 22, textAlign: "center" }}>{sp[0]}</span>{sp.slice(1).join(" ")}</>);
+        };
         const secTitle: React.CSSProperties = { fontSize: 14, fontWeight: 800, color: "var(--text)", display: "flex", alignItems: "center", gap: 8 };
         const tile = (card: OverlayCard): React.ReactElement => {
           const sp = card.name.split(" ");
@@ -2742,7 +2748,7 @@ export function EventOverlay({ category, onNavigatePage }: { category?: OverlayC
                 <button onClick={() => sectionRefs.current["fav"]?.scrollIntoView({ behavior: "smooth" })} style={idxTitle}
                   onMouseEnter={(e) => { e.currentTarget.style.color = "var(--text)"; }}
                   onMouseLeave={(e) => { e.currentTarget.style.color = "var(--text-muted)"; }}>
-                  ⭐ 사용 중
+                  {idxLabel("⭐ 사용 중")}
                 </button>
               )}
               {BROWSE_SECTIONS.map((sec) => {
@@ -2753,13 +2759,13 @@ export function EventOverlay({ category, onNavigatePage }: { category?: OverlayC
                     <button onClick={() => sectionRefs.current["games"]?.scrollIntoView({ behavior: "smooth" })} style={idxTitle}
                       onMouseEnter={(e) => { e.currentTarget.style.color = "var(--text)"; }}
                       onMouseLeave={(e) => { e.currentTarget.style.color = "var(--text-muted)"; }}>
-                      🎮 게임
+                      {idxLabel("🎮 게임")}
                     </button>
                     {gameMatches.map((g) => (
                       <button key={g.page} onClick={() => onNavigatePage?.(g.page)} style={idxItem}
                         onMouseEnter={(e) => { e.currentTarget.style.color = "var(--primary)"; e.currentTarget.style.background = "rgba(0,229,255,0.06)"; }}
                         onMouseLeave={(e) => { e.currentTarget.style.color = "var(--text-dim)"; e.currentTarget.style.background = "transparent"; }}>
-                        {g.name}
+                        {idxLabel(g.name)}
                       </button>
                     ))}
                   </div>
@@ -2771,13 +2777,13 @@ export function EventOverlay({ category, onNavigatePage }: { category?: OverlayC
                       <button onClick={() => sectionRefs.current[sec.key]?.scrollIntoView({ behavior: "smooth" })} style={idxTitle}
                         onMouseEnter={(e) => { e.currentTarget.style.color = "var(--text)"; }}
                         onMouseLeave={(e) => { e.currentTarget.style.color = "var(--text-muted)"; }}>
-                        {sec.title}
+                        {idxLabel(sec.title)}
                       </button>
                       {cards.map((c) => (
                         <button key={c.id} onClick={() => { const link = PAGE_LINKS[c.id]; if (link && onNavigatePage) onNavigatePage(link); else setSelectedId(c.id); }} style={idxItem}
                           onMouseEnter={(e) => { e.currentTarget.style.color = "var(--primary)"; e.currentTarget.style.background = "rgba(0,229,255,0.06)"; }}
                           onMouseLeave={(e) => { e.currentTarget.style.color = "var(--text-dim)"; e.currentTarget.style.background = "transparent"; }}>
-                          {c.name}
+                          {idxLabel(c.name)}
                         </button>
                       ))}
                     </div>
