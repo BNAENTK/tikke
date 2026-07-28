@@ -12,6 +12,7 @@ export interface TranslationConfig {
   provider: TranslationProviderName;
   showOriginal: boolean;
   showFlags: boolean;
+  stackLines: boolean;   // false = 최신 자막 한 줄만 (쌓지 않음)
   langEn: boolean;
   langJa: boolean;
   langZhCN: boolean;
@@ -68,6 +69,7 @@ export const DEFAULT_CONFIG: TranslationConfig = {
   provider: "google",
   showOriginal: true,
   showFlags: true,
+  stackLines: true,
   langEn: true,
   langJa: true,
   langZhCN: true,

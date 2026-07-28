@@ -112,6 +112,14 @@ const _sc=parseFloat(new URLSearchParams(location.search).get('scale')||'1');if(
     const LANG_ORDER = ['en','ja','zh-CN','zh-TW','fr','ar','th','de','es','pt','ru','vi','id'];
     const MAX_CARDS = 8;
     const FADE_MS = 1200;
+    // 쌓기 끄면 확정 자막을 1장만 남긴다
+    function maxCards() { return currentStyle.stackLines === false ? 1 : MAX_CARDS; }
+    // 개수 제한은 확정 카드만 센다 — 진행 중(interim) 카드는 말하는 도중 표시라 제외
+    function trimStack() {
+      const limit = maxCards();
+      const finals = Array.from(stack.children).filter(c => c !== interimCard);
+      while (finals.length > limit) removeCard(finals.shift());
+    }
 
     const DEFAULT_STYLE = {
       showOriginal: true,
@@ -121,6 +129,7 @@ const _sc=parseFloat(new URLSearchParams(location.search).get('scale')||'1');if(
       colors: { ko:'#FFFFFF', en:'#A7F3D0', ja:'#BAE6FD', 'zh-CN':'#FDE68A', 'zh-TW':'#FCD34D', fr:'#C4B5FD', ar:'#FCA5A5', th:'#86EFAC', de:'#FDE68A', es:'#FCA5A5', pt:'#86EFAC', ru:'#C4B5FD', vi:'#BAE6FD', id:'#A7F3D0' },
       strokeWidth:2, shadowBlur:6, shadowColor:'#000',
       bgOpacity:50, interimOpacity:55, displayTimeoutMs:defaultDuration, textAlign:'left',
+      stackLines: true,   // false = 최신 자막 한 줄만 표시 (쌓지 않음)
     };
     let currentStyle = JSON.parse(JSON.stringify(DEFAULT_STYLE));
 
@@ -203,7 +212,7 @@ const _sc=parseFloat(new URLSearchParams(location.search).get('scale')||'1');if(
       // 진행 중 interim 카드는 항상 최하단 유지 (늦게 도착한 final이 interim 아래 붙는 것 방지)
       if (interimCard && interimCard !== card && interimCard.parentNode === stack) stack.appendChild(interimCard);
       applyAlign();
-      while (stack.children.length > MAX_CARDS) removeCard(stack.firstChild);
+      trimStack();
       setTimeout(() => removeCard(card), timeout);
 
       // GSAP — 줄별 부드러운 입장. 신규 카드는 slideUp+stagger, 승격 카드는 텍스트만 살짝 fade(위치 유지).
@@ -244,6 +253,7 @@ const _sc=parseFloat(new URLSearchParams(location.search).get('scale')||'1');if(
         if (s.interimOpacity !== undefined) currentStyle.interimOpacity = s.interimOpacity;
         if (s.displayTimeoutMs !== undefined) currentStyle.displayTimeoutMs = s.displayTimeoutMs;
         if (s.textAlign !== undefined) currentStyle.textAlign = s.textAlign;
+        if (s.stackLines !== undefined) { currentStyle.stackLines = s.stackLines; trimStack(); }
         const alpha = (currentStyle.bgOpacity ?? 50) / 100;
         stack.querySelectorAll('.card').forEach(c => { c.style.background = `rgba(0,0,0,${alpha})`; });
         // 진행중(interim) 카드는 진행중 강도로 실시간 반영
@@ -476,7 +486,7 @@ const _sc=parseFloat(new URLSearchParams(location.search).get('scale')||'1');if(
         interimCard.style.transition = 'opacity .22s ease';
         interimCard.style.opacity = '1';
         stack.appendChild(interimCard);
-        while (stack.children.length > MAX_CARDS) removeCard(stack.firstChild);
+        trimStack();
       }
       interimCard.style.background = `rgba(0,0,0,${alpha})`;
       interimCard.style.textAlign = ta;

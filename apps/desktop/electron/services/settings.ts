@@ -88,6 +88,8 @@ export interface AppSettings {
   translationProvider: "google" | "libre" | "papago";
   translationShowOriginal: boolean;
   translationShowFlags: boolean;
+  // false = 자막을 쌓지 않고 최신 한 줄만 표시
+  translationStackLines: boolean;
   translationLangEn: boolean;
   translationLangJa: boolean;
   translationLangZhCN: boolean;
@@ -384,6 +386,7 @@ const DEFAULTS: AppSettings = {
   translationProvider: "google",
   translationShowOriginal: true,
   translationShowFlags: true,
+  translationStackLines: true,
   translationLangEn: true,
   translationLangJa: true,
   translationLangZhCN: true,
