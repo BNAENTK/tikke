@@ -13,7 +13,7 @@ interface Feature {
 
 // 업데이트 릴리즈 노트 팝업 데이터 — 앱 버전이 이 버전과 같고 아직 안 본 경우 1회 표시
 export const LATEST_UPDATE = {
-  version: "1.8.190",
+  version: "1.8.191",
   title: "새로운 기능이 추가되었습니다!",
   items: [
     "⭐ 사이드바 즐겨찾기 — 자주 쓰는 메뉴에 별표를 누르면 맨 위로 모입니다",
@@ -30,7 +30,7 @@ const FEATURES: Feature[] = [
     id: "sidebar-favorites",
     emoji: "⭐",
     title: "사이드바 즐겨찾기",
-    category: "v1.8.190 NEW",
+    category: "v1.8.191 NEW",
     description: "자주 쓰는 메뉴를 맨 위 '즐겨찾기'로 모아둘 수 있습니다. 즐겨찾기에 넣은 메뉴는 원래 있던 자리에서 빠지고, 해제하면 제자리로 돌아갑니다.",
     steps: [
       "사이드바 메뉴에 마우스를 올리면 오른쪽에 별표(☆)가 나타납니다",
@@ -47,7 +47,7 @@ const FEATURES: Feature[] = [
     id: "overlay-live-config",
     emoji: "⚡",
     title: "오버레이 설정이 바로 반영됩니다",
-    category: "v1.8.190 NEW",
+    category: "v1.8.191 NEW",
     description: "지금까지는 표시 시간이나 크기를 바꾸면 URL을 다시 복사해 TikTok LIVE Studio 소스에 넣어야 했습니다. 이제 설정을 바꾸는 즉시 방송에 나가는 화면이 바뀝니다. 방송 중에 시청자 반응을 보며 조절할 수 있습니다.",
     steps: [
       "적용 오버레이 — 환영 배너, 레드카펫, 단골 환생, 선물 추첨, 진화 펫",
@@ -63,7 +63,7 @@ const FEATURES: Feature[] = [
     id: "fruitbox-big-screen",
     emoji: "🍎",
     title: "사과게임 — 큰 화면 플레이와 보드 크기",
-    category: "v1.8.190 NEW",
+    category: "v1.8.191 NEW",
     description: "사과 숫자가 작아 읽기 어렵다는 의견을 반영했습니다. 방송에 나가는 보드 크기를 조절할 수 있고, 방송인이 직접 플레이할 큰 창을 따로 띄울 수 있습니다.",
     steps: [
       "사이드바 → 게임 → 🍎 사과게임",
@@ -80,7 +80,7 @@ const FEATURES: Feature[] = [
     id: "fruitbox-gift-coords",
     emoji: "🎁",
     title: "사과게임 — 묶음 선물과 좌표 인식 개선",
-    category: "v1.8.190 NEW",
+    category: "v1.8.191 NEW",
     description: "장미 10개처럼 묶어 보낸 선물이 1개로만 계산되던 문제를 고쳤습니다. 이제 개수만큼 시간이 배로 적용됩니다. 좌표도 두 개만이 아니라 몇 개를 보내든 전부 감싸는 영역으로 인식하고, 합이 맞지 않으면 고른 칸이 붉게 세 번 깜빡입니다.",
     steps: [
       "선물 시간 규칙의 초는 선물 1개 기준입니다",
@@ -97,7 +97,7 @@ const FEATURES: Feature[] = [
     id: "translation-font-stack",
     emoji: "🔤",
     title: "번역 자막 — 폰트 적용 수정 + 자막 쌓기",
-    category: "v1.8.190 NEW",
+    category: "v1.8.191 NEW",
     description: "폰트를 골라도 자막에 적용되지 않던 문제를 고쳤습니다. 이제 고르는 즉시 바뀝니다. 자막이 위로 쌓이는 것도 켜고 끌 수 있어, 끄면 최신 한 줄만 표시됩니다.",
     steps: [
       "사이드바 → 오버레이 → 🌐 번역 자막",
@@ -699,7 +699,7 @@ const FEATURES: Feature[] = [
 ];
 
 const NEW_FEATURES_META = {
-  version: "v1.8.190",
+  version: "v1.8.191",
   title: "설정을 바꾸면 방송 화면이 바로 따라옵니다",
   intro: "오버레이 9종의 설정이 이제 즉시 반영됩니다. 표시 시간이나 크기를 바꿀 때마다 URL을 다시 복사해 TikTok LIVE Studio에 넣던 과정이 사라졌습니다. 사이드바에는 자주 쓰는 메뉴를 모아두는 즐겨찾기와 TTS 켜기/끄기 버튼이 생겼고, 사과게임은 큰 화면에서 플레이할 수 있습니다.",
 };
