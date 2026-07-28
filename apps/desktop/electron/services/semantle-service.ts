@@ -7,11 +7,22 @@ import type { GameAdapter, Fetcher, NormalizedGuess } from "./semantle/types";
 import { komantleAdapter } from "./semantle/komantle-adapter";
 import { koomantleAdapter } from "./semantle/koomantle-adapter";
 import { getSetting, setSetting } from "./settings";
+import { tikLiveService } from "./tiklive";
 
 // 참가 자격 판별 — followRole>=1=팔로워(2=맞팔), teamMemberLevel>=1=팀 멤버(tiklive가 chat raw에 주입)
 // export: 초성퀴즈 등 다른 채팅 참여 게임도 동일 기준 사용
+// 방송인 본인 채팅인지 — 연결된 계정 uniqueId와 대조 (@ 제거된 형태로 저장돼 있다)
+export function isHostChat(e: ChatEvent): boolean {
+  const self = (tikLiveService.getUsername() ?? "").trim().toLowerCase();
+  if (!self) return false;
+  const uid = String(e.user?.uniqueId ?? "").trim().toLowerCase();
+  return !!uid && uid === self;
+}
+
 export function chatRoleEligible(e: ChatEvent, minRole: string): boolean {
   if (minRole === "follower" || minRole === "team") {
+    // 참가 자격은 시청자를 거르기 위한 것 — 방송인은 자기 자신을 팔로우하지 않으므로 항상 통과시킨다
+    if (isHostChat(e)) return true;
     const raw = (e.raw ?? {}) as Record<string, unknown>;
     const user = (e.user ?? {}) as unknown as Record<string, unknown>;
     const isFollower = Number(raw.followRole ?? user.followRole ?? 0) >= 1;

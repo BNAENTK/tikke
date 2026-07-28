@@ -4,7 +4,7 @@ import { eventBus } from "./event-bus";
 import { overlayServer } from "./overlay-server";
 import { cloudOverlayService } from "./cloud-overlay";
 import { getSetting, setSetting } from "./settings";
-import { chatRoleEligible } from "./semantle-service";
+import { chatRoleEligible, isHostChat } from "./semantle-service";
 
 const COLS = 17;
 const ROWS = 10;
@@ -134,6 +134,8 @@ class FruitBoxService {
   private handleChat(e: ChatEvent): void {
     if (!this.running) return;
     if (!chatRoleEligible(e, String(getSetting("fruitBoxMinRole") ?? "all"))) return;
+    // 방송인 본인 채팅은 패널 드래그(hostPick)와 같은 "호스트"로 합쳐서 집계한다
+    if (isHostChat(e)) { this.hostPick(String(e.message ?? "")); return; }
     const uid = e.user?.uniqueId || e.user?.userId || "익명";
     const nickname = e.user?.nickname || uid;
     this.applyPick(String(e.message ?? ""), nickname, uid);
