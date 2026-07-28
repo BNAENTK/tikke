@@ -124,10 +124,20 @@ html{--tkwm:"affa62c39a"}
 const P=new URLSearchParams(location.search);
 const room=P.get('room')||'';
 const WORKER='https://api.tikke.kr';
-const sc=parseFloat(P.get('scale')||'1'); if(sc!==1) document.documentElement.style.zoom=String(sc);
 
-const DURATION = Math.max(3000, parseInt(P.get('duration')||'7000', 10));
-const MIN_DAYS = Math.max(1, parseInt(P.get('minDays')||'3', 10));
+// URL 파라미터 = 초기값. 앱에서 설정을 바꾸면 overlay-config로 즉시 갱신된다.
+function tkApplyScale(z){ document.documentElement.style.zoom = (z===1||!isFinite(z)) ? '' : String(z); }
+let SCALE = parseFloat(P.get('scale')||'1'); tkApplyScale(SCALE);
+
+let DURATION = Math.max(3000, parseInt(P.get('duration')||'7000', 10));
+let MIN_DAYS = Math.max(1, parseInt(P.get('minDays')||'3', 10));
+
+function applyConfig(c){
+  if(!c || typeof c!=='object') return;
+  if(c.duration!==undefined) DURATION = Math.max(3000, Number(c.duration)||7000);
+  if(c.minDays!==undefined) MIN_DAYS = Math.max(1, Number(c.minDays)||3);
+  if(c.scale!==undefined){ SCALE = Math.max(0.5, Math.min(2.5, Number(c.scale)||1)); tkApplyScale(SCALE); }
+}
 const DEDUP_MS = 60_000;
 const stage = document.getElementById('stage');
 const recent = new Map();
@@ -212,6 +222,7 @@ function showNext(){
 }
 
 function handleEvent(ev){
+  if (ev.type === 'overlay-config' && ev.target === 'memory-echo') { applyConfig(ev.config); return; }
   if (ev.type !== 'memory-echo' || !ev.payload) return;
   const p = ev.payload;
   if (!p.uniqueId) return;

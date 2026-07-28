@@ -30,13 +30,13 @@ export class OverlayRoom implements DurableObject {
       // 저장된 sync 상태 재전송
       // SYNC_ALWAYS: UI 설정값 (menu_board_sync, timer_sync 등) — TTL 없이 항상 재전송
       // TOP_DONOR 계열: 12시간 TTL — 이전 세션 데이터가 다음 라이브에 나타나는 오염 방지
-      const SYNC_ALWAYS = new Set(["menu_board_sync", "timer_sync", "interaction_carousel_sync", "translation_config", "roulette-config", "roulette-circular-config", "fan-config", "anchor-badge-config"]);
+      const SYNC_ALWAYS = new Set(["menu_board_sync", "timer_sync", "interaction_carousel_sync", "translation_config", "roulette-config", "roulette-circular-config", "fan-config", "anchor-badge-config", "welcome_config"]);
       const TTL_MS = 12 * 60 * 60 * 1000;
       const now = Date.now();
       const syncEvents: unknown[] = [];
       for (const [type, ev] of Object.entries(this.lastSyncStates)) {
         // 레벨업 상패 슬롯 설정(card-config-N/plaque-config-N)은 UI 설정값 — TTL 없이 항상 재전송
-        if (SYNC_ALWAYS.has(type) || /^(card|plaque|bar)-config-.+$/.test(type)) {
+        if (SYNC_ALWAYS.has(type) || /^(card|plaque|bar)-config-.+$/.test(type) || type.startsWith("overlay-config-")) {
           syncEvents.push(ev);
         } else {
           const ts = this.lastSyncTimestamps[type];
@@ -73,7 +73,7 @@ export class OverlayRoom implements DurableObject {
 
       // sync 타입 이벤트는 마지막 상태 저장 (새 연결자 재전송용)
       // top-donor-*: update 액션만 저장 (reset은 저장 안 함 — 새 연결자에게 빈 상태 강요 방지)
-      const SYNC_TYPES = new Set(["menu_board_sync", "timer_sync", "interaction_carousel_sync", "translation_config", "roulette-config", "roulette-circular-config", "fan-config", "anchor-badge-config"]);
+      const SYNC_TYPES = new Set(["menu_board_sync", "timer_sync", "interaction_carousel_sync", "translation_config", "roulette-config", "roulette-circular-config", "fan-config", "anchor-badge-config", "welcome_config"]);
       const TOP_DONOR_TYPES = new Set([
         "top-donor-a","top-donor-b","top-donor-c","top-donor-d","top-donor-e",
         "top-donor-f","top-donor-g","top-donor-h","top-donor-i","top-donor-j","top-gift",
@@ -84,6 +84,10 @@ export class OverlayRoom implements DurableObject {
         if (e.type && SYNC_TYPES.has(e.type)) {
           this.lastSyncStates[e.type] = ev;
           stateChanged = true;
+        } else if (e.type === "overlay-config") {
+          // 오버레이별 UI 설정 — target별로 따로 저장해 서로 덮어쓰지 않게
+          const t = (ev as { target?: string }).target;
+          if (t) { this.lastSyncStates[`overlay-config-${t}`] = ev; stateChanged = true; }
         } else if (e.type === "giphy-show") {
           // 슬롯별 고정 GIF — TTL 버킷에 저장(다음 라이브 오염 방지)
           const slotKey = `giphy-show-${(ev as { slot?: number }).slot ?? 1}`;

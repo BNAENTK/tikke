@@ -18,7 +18,15 @@ html{--tkwm:"73e939cf6d"}
 const _sc=parseFloat(new URLSearchParams(location.search).get('scale')||'1');if(_sc!==1)document.documentElement.style.zoom=String(_sc);
 // 배경 박스 투명도만 조절 (canvas 배경 alpha). 미터/텍스트/그라데이션은 그대로.
 const _bgOp=parseFloat(new URLSearchParams(location.search).get('bgOpacity')||'0.85');
-const BG_ALPHA = isNaN(_bgOp) ? 0.85 : Math.max(0, Math.min(1, _bgOp));
+// URL 파라미터 = 초기값. 앱에서 설정을 바꾸면 overlay-config로 즉시 갱신된다.
+let BG_ALPHA = isNaN(_bgOp) ? 0.85 : Math.max(0, Math.min(1, _bgOp));
+let DB_SCALE = _sc;
+function tkApplyScale(z){ document.documentElement.style.zoom = (z===1||!isFinite(z)) ? '' : String(z); }
+function applyConfig(c){
+  if(!c || typeof c!=='object') return;
+  if(c.bgOpacity!==undefined){ const v=Number(c.bgOpacity); if(isFinite(v)) BG_ALPHA=Math.max(0,Math.min(1,v)); }
+  if(c.scale!==undefined){ DB_SCALE=Math.max(0.5,Math.min(2.5,Number(c.scale)||1)); tkApplyScale(DB_SCALE); }
+}
     var cv  = document.getElementById('cv');
     var ctx = cv.getContext('2d');
     var params = new URLSearchParams(location.search);
@@ -123,6 +131,7 @@ const BG_ALPHA = isNaN(_bgOp) ? 0.85 : Math.max(0, Math.min(1, _bgOp));
     draw(null, null, -20);
 
     function handleEvent(ev) {
+      if (ev.type === 'overlay-config' && ev.target === 'dbmeter') { applyConfig(ev.config); return; }
       if (ev.type === 'dbmeter' && ev.payload)
         draw(ev.payload.db, ev.payload.peak, ev.payload.threshold);
     }

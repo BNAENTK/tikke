@@ -75,9 +75,24 @@ html,body{background:transparent;overflow:hidden;width:100%;height:100%;font-fam
 const P=new URLSearchParams(location.search);
 const room=P.get('room')||'';
 const WORKER='wss://api.tikke.kr';
-const sc=parseFloat(P.get('scale')||'1'); if(sc!==1) document.documentElement.style.zoom=String(sc);
 
-const COUNT=Math.min(10, Math.max(1, parseInt(P.get('count')||'5',10))); // 표시 인원 (1~10)
+// URL 파라미터 = 초기값. 앱에서 설정을 바꾸면 overlay-config로 즉시 갱신된다.
+function tkApplyScale(z){ document.documentElement.style.zoom = (z===1||!isFinite(z)) ? '' : String(z); }
+let SCALE=parseFloat(P.get('scale')||'1'); tkApplyScale(SCALE);
+
+let COUNT=Math.min(10, Math.max(1, parseInt(P.get('count')||'5',10))); // 표시 인원 (1~10)
+function applyConfig(c){
+  if(!c || typeof c!=='object') return;
+  if(c.count!==undefined) COUNT = Math.min(10, Math.max(1, Number(c.count)||5));
+  if(c.title!==undefined){
+    const h=document.getElementById('header'), t=document.getElementById('headerText');
+    const v=String(c.title);
+    if(h) h.style.display = (v==='0'||v==='') ? 'none' : '';
+    if(t && v && v!=='0') t.textContent = v;
+  }
+  if(c.scale!==undefined){ SCALE=Math.max(0.5,Math.min(2.5,Number(c.scale)||1)); tkApplyScale(SCALE); }
+  render();
+}
 const ROW_H=58, GAP=8;
 if(P.get('title')==='0') document.getElementById('header').style.display='none';
 else if(P.get('title')) document.getElementById('headerText').textContent=P.get('title');
@@ -143,6 +158,7 @@ function render(){
 
 function handleEvent(ev){
   if(!ev)return;
+  if(ev.type==='overlay-config' && ev.target==='top-liker'){ applyConfig(ev.config); return; }
   if(ev.type==='top_liker_reset'){users.clear();rows.forEach(r=>r.remove());rows.clear();return;}
   if(ev.type!=='like')return;
   const src=ev.payload??ev;

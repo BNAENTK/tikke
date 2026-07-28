@@ -58,12 +58,22 @@ html,body{background:transparent;overflow:hidden;width:100%;height:100%;font-fam
 const P=new URLSearchParams(location.search);
 const room=P.get('room')||'';
 const WORKER='wss://api.tikke.kr';
-const sc=parseFloat(P.get('scale')||'1'); if(sc!==1) document.documentElement.style.zoom=String(sc);
+
+// URL 파라미터 = 초기값. 앱에서 설정을 바꾸면 overlay-config로 즉시 갱신된다.
+function tkApplyScale(z){ document.documentElement.style.zoom = (z===1||!isFinite(z)) ? '' : String(z); }
+let SCALE=parseFloat(P.get('scale')||'1'); tkApplyScale(SCALE);
 
 // step = 마일스톤 간격(기본 3000). 누적이 step 배수 넘을 때마다 발사
-const STEP=Math.max(1, parseInt(P.get('step')||'3000',10));
-const DURATION=Math.max(1000, parseInt(P.get('duration')||'5000',10)); // 카드 표시 시간(ms)
-const SHOW_AVATAR=P.get('avatar')!=='0';
+let STEP=Math.max(1, parseInt(P.get('step')||'3000',10));
+let DURATION=Math.max(1000, parseInt(P.get('duration')||'5000',10)); // 카드 표시 시간(ms)
+let SHOW_AVATAR=P.get('avatar')!=='0';
+function applyConfig(c){
+  if(!c || typeof c!=='object') return;
+  if(c.step!==undefined) STEP=Math.max(1, Number(c.step)||3000);
+  if(c.duration!==undefined) DURATION=Math.max(1000, Number(c.duration)||5000);
+  if(c.avatar!==undefined) SHOW_AVATAR=!!c.avatar;
+  if(c.scale!==undefined){ SCALE=Math.max(0.5,Math.min(2.5,Number(c.scale)||1)); tkApplyScale(SCALE); }
+}
 
 const stage=document.getElementById('stage');
 // uniqueId별 누적 좋아요 + 마지막으로 발사한 마일스톤 인덱스
@@ -133,6 +143,7 @@ function show({nick,profileUrl,total,milestone}){
 // like 이벤트 처리 — uid별 누적 후 새 마일스톤 도달 시 발사
 function handleEvent(ev){
   if(!ev)return;
+  if(ev.type==='overlay-config' && ev.target==='like-milestone'){ applyConfig(ev.config); return; }
   // 전용 리셋 — 누적/발사 기록/큐/표시 중 카드 전부 초기화 (이 오버레이만)
   if(ev.type==='like_milestone_reset'){totals.clear();fired.clear();queue.length=0;busy=false;stage.innerHTML='';return;}
   if(ev.type!=='like')return;

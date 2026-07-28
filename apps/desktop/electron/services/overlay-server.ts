@@ -36,7 +36,7 @@ export type OverlayMessageType =
   | "fan-config" | "card-config" | "plaque-config" | "bar-config"
   | "anchor-badge-config"
   | "fan_levelup" | "sub_levelup"
-  | "emoji_rain" | "welcome" | "tornado"
+  | "emoji_rain" | "welcome" | "welcome_config" | "overlay-config" | "tornado"
   | "semantle"
   | "fruit_box" | "choseong_quiz" | "draw_quiz" | "draw_quiz_canvas"
   | "giphy-show" | "giphy-clear"
@@ -59,6 +59,9 @@ export interface OverlayMessage {
   value?: number;
   gif?: { url: string; video?: boolean; sticker?: boolean };
   slot?: number;
+  // overlay-config 공용 설정 push — target = 오버레이 id, config = 바뀐 설정값
+  target?: string;
+  config?: Record<string, unknown>;
 }
 
 const MIME: Record<string, string> = {

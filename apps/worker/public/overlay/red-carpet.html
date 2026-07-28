@@ -138,16 +138,30 @@ html{--tkwm:"c105960ff8"}
 const P=new URLSearchParams(location.search);
 const room=P.get('room')||'';
 const WORKER='https://api.tikke.kr';
-const sc=parseFloat(P.get('scale')||'1'); if(sc!==1) document.documentElement.style.zoom=String(sc);
 
-const DURATION = Math.max(3000, parseInt(P.get('duration')||'6500', 10));
+// URL 파라미터 = 초기값. 앱에서 설정을 바꾸면 overlay-config로 즉시 갱신된다.
+function tkApplyScale(z){ document.documentElement.style.zoom = (z===1||!isFinite(z)) ? '' : String(z); }
+let SCALE = parseFloat(P.get('scale')||'1'); tkApplyScale(SCALE);
+
+let DURATION = Math.max(3000, parseInt(P.get('duration')||'6500', 10));
 const MIN_TIER_RANK = { regular: 1, vip: 2, legend: 3 };
 const minTierName = (P.get('minTier') || 'regular').toLowerCase();
-const MIN_TIER_VALUE = MIN_TIER_RANK[minTierName] || 1;
-const DEDUP_MS = Math.max(10000, parseInt(P.get('dedup') || '60000', 10));
-const SHOW_DIAMOND = P.get('showDiamond') !== '0';
-const SHOW_VISIT = P.get('showVisit') !== '0';
-const SHOW_PROFILE = P.get('showProfile') !== '0';
+let MIN_TIER_VALUE = MIN_TIER_RANK[minTierName] || 1;
+let DEDUP_MS = Math.max(10000, parseInt(P.get('dedup') || '60000', 10));
+let SHOW_DIAMOND = P.get('showDiamond') !== '0';
+let SHOW_VISIT = P.get('showVisit') !== '0';
+let SHOW_PROFILE = P.get('showProfile') !== '0';
+
+function applyConfig(c){
+  if(!c || typeof c!=='object') return;
+  if(c.duration!==undefined) DURATION = Math.max(3000, Number(c.duration)||6500);
+  if(c.minTier!==undefined) MIN_TIER_VALUE = MIN_TIER_RANK[String(c.minTier).toLowerCase()] || 1;
+  if(c.dedupMs!==undefined) DEDUP_MS = Math.max(10000, Number(c.dedupMs)||60000);
+  if(c.showDiamond!==undefined) SHOW_DIAMOND = !!c.showDiamond;
+  if(c.showVisit!==undefined) SHOW_VISIT = !!c.showVisit;
+  if(c.showProfile!==undefined) SHOW_PROFILE = !!c.showProfile;
+  if(c.scale!==undefined){ SCALE = Math.max(0.5, Math.min(2.5, Number(c.scale)||1)); tkApplyScale(SCALE); }
+}
 const stage = document.getElementById('stage');
 const recent = new Map();
 const queue = [];
@@ -226,6 +240,7 @@ function showNext(){
 }
 
 function handleEvent(ev){
+  if (ev.type === 'overlay-config' && ev.target === 'red-carpet') { applyConfig(ev.config); return; }
   if (ev.type !== 'red-carpet' || !ev.payload) return;
   const p = ev.payload;
   if (!p.uniqueId) return;

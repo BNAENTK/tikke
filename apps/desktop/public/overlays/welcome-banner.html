@@ -57,12 +57,30 @@ html{--tkwm:"ab72b15130"}
 const P=new URLSearchParams(location.search);
 const room=P.get('room')||'';
 const WORKER='https://api.tikke.kr';
-const sc=parseFloat(P.get('scale')||'1'); if(sc!==1) document.documentElement.style.zoom=String(sc);
+// URL 파라미터 = 초기값. 앱에서 설정을 바꾸면 welcome_config로 즉시 갱신된다.
+const CFG = {
+  duration: Math.max(1500, parseInt(P.get('duration')||'4500', 10)),
+  maxStack: Math.max(1, parseInt(P.get('maxStack')||'4', 10)),
+  onChat: P.get('onChat') === '1',              // 채팅 첫 발화 시도 환영
+  dedupMs: Math.max(2000, parseInt(P.get('dedup')||'10000', 10)),
+  scale: parseFloat(P.get('scale')||'1'),
+};
+function applyScale(){ document.documentElement.style.zoom = CFG.scale===1 ? '' : String(CFG.scale); }
+applyScale();
 
-const DURATION = Math.max(1500, parseInt(P.get('duration')||'4500', 10));
-const MAX_STACK = Math.max(1, parseInt(P.get('maxStack')||'4', 10));
-const ON_CHAT = P.get('onChat') === '1'; // 채팅 첫 발화 시도 환영
-const DEDUP_MS = Math.max(2000, parseInt(P.get('dedup')||'10000', 10)); // 기본 10s
+function applyConfig(c){
+  if(!c || typeof c!=='object') return;
+  if(c.duration!==undefined) CFG.duration = Math.max(1500, Number(c.duration)||4500);
+  if(c.maxStack!==undefined) CFG.maxStack = Math.max(1, Number(c.maxStack)||4);
+  if(c.onChat!==undefined) CFG.onChat = !!c.onChat;
+  if(c.dedupMs!==undefined) CFG.dedupMs = Math.max(2000, Number(c.dedupMs)||10000);
+  if(c.scale!==undefined){
+    const z=Math.max(0.5, Math.min(2.5, Number(c.scale)||1));
+    if(z!==CFG.scale){ CFG.scale=z; applyScale(); }
+  }
+  // 최대 표시 개수를 줄이면 넘치는 카드를 바로 정리
+  while (stack && stack.children.length > CFG.maxStack) stack.removeChild(stack.firstChild);
+}
 const stack = document.getElementById('stack');
 const recent = new Map(); // member용: uniqueId → ts (시간 기반)
 const chatWelcomed = new Set(); // chat fallback용: 세션 내 1회만
@@ -79,7 +97,7 @@ function showWelcome(user, fromChat) {
   } else {
     // member 이벤트: dedup 시간 기반
     const now = Date.now();
-    for (const [k,t] of recent) { if (now - t > DEDUP_MS) recent.delete(k); }
+    for (const [k,t] of recent) { if (now - t > CFG.dedupMs) recent.delete(k); }
     if (recent.has(id)) return;
     recent.set(id, now);
   }
@@ -97,7 +115,7 @@ function showWelcome(user, fromChat) {
       <div class="nick"><span class="accent">${escapeHtml(nick)}</span> 님 환영합니다 ✨</div>
     </div>`;
   stack.appendChild(card);
-  while (stack.children.length > MAX_STACK) stack.removeChild(stack.firstChild);
+  while (stack.children.length > CFG.maxStack) stack.removeChild(stack.firstChild);
 
   // GSAP — 카드 내 텍스트 입장 (카드 CSS 슬라이드인 유지, 텍스트만 추가 강조)
   if (window.gsap) {
@@ -110,14 +128,15 @@ function showWelcome(user, fromChat) {
   setTimeout(() => {
     card.classList.add('leaving');
     setTimeout(() => card.remove(), 500);
-  }, DURATION);
+  }, CFG.duration);
 }
 
 function handleEvent(ev){
+  if (ev.type === 'welcome_config') { applyConfig(ev.config ?? ev.payload); return; }
   if (ev.type === 'member' && ev.user) { showWelcome(ev.user, false); return; }
   if (ev.type === 'welcome' && ev.user) { showWelcome(ev.user, false); return; }
   // chat fallback — TikTok이 일부 룸에서 member 이벤트 안 보낼 때 첫 채팅으로 환영 (세션 1회)
-  if (ON_CHAT && ev.type === 'chat' && ev.user) { showWelcome(ev.user, true); return; }
+  if (CFG.onChat && ev.type === 'chat' && ev.user) { showWelcome(ev.user, true); return; }
 }
 
 const isLocal=location.hostname==='localhost'||location.hostname==='127.0.0.1';

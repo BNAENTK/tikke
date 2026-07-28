@@ -73,9 +73,18 @@ html{--tkwm:"f6a787f1d2"}
 const P=new URLSearchParams(location.search);
 const room=P.get('room')||'';
 const WORKER='https://api.tikke.kr';
-const sc=parseFloat(P.get('scale')||'1'); if(sc!==1) document.documentElement.style.zoom=String(sc);
 
-const MIN_DIA = Math.max(0, parseInt(P.get('minDiamond')||'10',10));
+// URL 파라미터 = 초기값. 앱에서 설정을 바꾸면 overlay-config로 즉시 갱신된다.
+function tkApplyScale(z){ document.documentElement.style.zoom = (z===1||!isFinite(z)) ? '' : String(z); }
+let SCALE = parseFloat(P.get('scale')||'1'); tkApplyScale(SCALE);
+
+let MIN_DIA = Math.max(0, parseInt(P.get('minDiamond')||'10',10));
+
+function applyConfig(c){
+  if(!c || typeof c!=='object') return;
+  if(c.minDiamond!==undefined) MIN_DIA = Math.max(0, Number(c.minDiamond)||0);
+  if(c.scale!==undefined){ SCALE = Math.max(0.5, Math.min(2.5, Number(c.scale)||1)); tkApplyScale(SCALE); }
+}
 document.getElementById('minDia').textContent = MIN_DIA.toLocaleString();
 
 const participants = new Map(); // uniqueId → nickname
@@ -141,6 +150,7 @@ function clear() {
 }
 
 function handleEvent(ev){
+  if (ev.type === 'overlay-config' && ev.target === 'gift-raffle') { applyConfig(ev.config); return; }
   if (ev.type === 'gift') {
     const src=ev.diamondCount!=null?ev:(ev.payload??ev);
     const dia = (src.diamondCount||0) * (src.repeatCount||1);

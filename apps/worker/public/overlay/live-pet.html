@@ -145,8 +145,25 @@ const room=P.get('room')||'';
 const WORKER='https://api.tikke.kr';
 const sc=parseFloat(P.get('scale')||'1'); if(sc!==1) document.documentElement.style.zoom=String(sc);
 
-const SHOW_STATS = P.get('showStats') !== '0';
-const SHOW_GAUGE = P.get('showGauge') !== '0';
+
+// URL 파라미터 = 초기값. 앱에서 설정을 바꾸면 overlay-config로 즉시 갱신된다.
+function tkApplyScale(z){ document.documentElement.style.zoom = (z===1||!isFinite(z)) ? '' : String(z); }
+let SCALE = parseFloat(P.get('scale')||'1');
+let SHOW_STATS = P.get('showStats') !== '0';
+let SHOW_GAUGE = P.get('showGauge') !== '0';
+function applyConfig(c){
+  if(!c || typeof c!=='object') return;
+  if(c.showStats!==undefined) SHOW_STATS=!!c.showStats;
+  if(c.showGauge!==undefined) SHOW_GAUGE=!!c.showGauge;
+  for(const k of ['d1','d2','d3','d4']){
+    if(c[k]===undefined) continue;
+    const n=Number(c[k]); if(!isFinite(n)) continue;
+    const st=STAGES.find(s=>s.id===Number(k.slice(1)));
+    if(st) st.minDiamond=Math.max(0,Math.floor(n));
+  }
+  if(c.scale!==undefined){ SCALE=Math.max(0.5,Math.min(2.5,Number(c.scale)||1)); tkApplyScale(SCALE); }
+  try{ update(); }catch{}
+}
 
 const STAGES = [
   { id:0, name:'알',        minMinutes:0, minDiamond:0 },
@@ -553,6 +570,7 @@ function regeneratePet(newSeed){
 }
 
 function handleEvent(ev){
+  if(ev.type==='overlay-config' && ev.target==='live-pet'){ applyConfig(ev.config); return; }
   if(ev.type==='live-pet'){
     if(ev.action==='reset')regeneratePet();
     else if(ev.action==='reseed')regeneratePet(typeof ev.seed==='number'?ev.seed:undefined);

@@ -966,6 +966,8 @@ export function EventOverlay({ category, onNavigatePage }: { category?: OverlayC
       if (config.welcomeOnChat) p.set("onChat", "1");
       const dedup = Number(config.welcomeDedupMs ?? 10000);
       if (dedup !== 10000) p.set("dedup", String(dedup));
+      const wScale = Number(config.welcomeScale ?? 100);
+      if (wScale !== 100) p.set("scale", String(wScale / 100));
       const sep = base.includes("?") ? "&" : "?";
       return `${base}${sep}${p.toString()}`;
     }
@@ -1220,6 +1222,20 @@ export function EventOverlay({ category, onNavigatePage }: { category?: OverlayC
 
     const dc = DURATION_CONFIG[card.id];
 
+    // 설정 변경 즉시 오버레이 반영 — URL 재복사 없이 실행 중인 오버레이에 push.
+    // overlay.send 하나로 로컬 WS + 클라우드 룸 양쪽에 나간다 (ipc.ts overlay:send 핸들러).
+    const pushCfg = (target: string, config: Record<string, unknown>): void => {
+      const msg = { type: "overlay-config", target, config };
+      iframeRefs.current[card.id]?.contentWindow?.postMessage(msg, "*");
+      const tikke = (window as unknown as TikkeWindow).tikke;
+      void tikke?.overlay?.send(msg as Parameters<NonNullable<NonNullable<TikkeWindow["tikke"]>["overlay"]>["send"]>[0]);
+    };
+    // 설정 저장 + 즉시 반영 (숫자/불리언/문자 공용)
+    const saveAndPush = (key: string, value: unknown, target: string, cfgKey: string, map?: (v: unknown) => unknown): void => {
+      void saveSetting(key, value);
+      pushCfg(target, { [cfgKey]: map ? map(value) : value });
+    };
+
     return (
       <div style={{ borderTop: "1px solid var(--border)", padding: "12px 16px", background: "rgba(0,0,0,0.2)", display: "flex", flexDirection: "column", gap: 10 }}>
         {/* Duration 설정 (chat/gift/marquee/fireworks) */}
@@ -1232,7 +1248,7 @@ export function EventOverlay({ category, onNavigatePage }: { category?: OverlayC
                 step={500}
                 value={Number(config[dc.key] ?? dc.default)}
                 onChangeNum={(n) => setConfig(prev => ({ ...prev, [dc.key]: n }))}
-                onBlurNum={(n) => void saveSetting(dc.key, n)}
+                onBlurNum={(n) => { void saveSetting(dc.key, n); pushCfg(card.id, { duration: n }); }}
                 style={{ ...baseInput, width: 100 }}
               />
               <span style={{ fontSize: 11, color: "var(--text-muted)" }}>ms</span>
@@ -2368,13 +2384,13 @@ export function EventOverlay({ category, onNavigatePage }: { category?: OverlayC
                     <input
                       type="range" min={1} max={50000} step={1} value={val}
                       onChange={(e) => setConfig(prev => ({ ...prev, [key]: Number(e.target.value) }))}
-                      onMouseUp={(e) => void saveSetting(key, Number((e.target as HTMLInputElement).value))}
+                      onMouseUp={(e) => saveAndPush(key, Number((e.target as HTMLInputElement).value), "live-pet", key.replace("petDiamond", "d"))}
                       style={{ flex: 1, accentColor: "#FFD200", height: 3, cursor: "pointer" }}
                     />
                     <NumberInput
                       min={1} max={50000} value={val}
                       onChangeNum={(n) => setConfig(prev => ({ ...prev, [key]: n }))}
-                      onBlurNum={(n) => void saveSetting(key, n)}
+                      onBlurNum={(n) => saveAndPush(key, n, "live-pet", key.replace("petDiamond", "d"))}
                       style={{ ...baseInput, width: 80, flexShrink: 0 }}
                     />
                   </div>
@@ -2469,7 +2485,22 @@ export function EventOverlay({ category, onNavigatePage }: { category?: OverlayC
           const maxStack = Number(config.welcomeMaxStack ?? 4);
           const onChat = !!config.welcomeOnChat;
           const dedup = Number(config.welcomeDedupMs ?? 10000);
+          const wScale = Number(config.welcomeScale ?? 100);
           const baseInput: React.CSSProperties = { background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: 5, padding: "5px 8px", color: "var(--text)", fontSize: 12 };
+          // 설정 변경 즉시 오버레이에 반영 (URL 재복사 불필요)
+          const pushWelcome = (patch: Record<string, unknown>): void => {
+            const msg = {
+              type: "welcome_config",
+              config: {
+                duration, maxStack, onChat, dedupMs: dedup, scale: wScale / 100,
+                ...patch,
+              },
+            };
+            iframeRefs.current[card.id]?.contentWindow?.postMessage(msg, "*");
+            // overlay.send 하나로 로컬 WS + 클라우드 룸 양쪽에 나간다 (ipc.ts overlay:send 핸들러)
+            const tikke = (window as unknown as TikkeWindow).tikke;
+            void tikke?.overlay?.send(msg as Parameters<NonNullable<NonNullable<TikkeWindow["tikke"]>["overlay"]>["send"]>[0]);
+          };
           return (
             <div style={{ display: "flex", flexDirection: "column", gap: 10, borderTop: "1px solid var(--border)", paddingTop: 12 }}>
               <div style={{ fontWeight: 700, fontSize: 12, color: "var(--text)" }}>🌟 환영 배너 설정</div>
@@ -2478,27 +2509,40 @@ export function EventOverlay({ category, onNavigatePage }: { category?: OverlayC
                   <label style={{ fontSize: 10, color: "var(--text-dim)" }}>표시 시간 (ms)</label>
                   <NumberInput min={1500} max={20000} step={500} value={duration}
                     onChangeNum={(n) => setConfig(prev => ({ ...prev, welcomeDuration: n }))}
-                    onBlurNum={(n) => void saveSetting("welcomeDuration", n)}
+                    onBlurNum={(n) => { void saveSetting("welcomeDuration", n); pushWelcome({ duration: n }); }}
                     style={baseInput} />
                 </div>
                 <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
                   <label style={{ fontSize: 10, color: "var(--text-dim)" }}>최대 동시 표시</label>
                   <NumberInput min={1} max={10} value={maxStack}
                     onChangeNum={(n) => setConfig(prev => ({ ...prev, welcomeMaxStack: n }))}
-                    onBlurNum={(n) => void saveSetting("welcomeMaxStack", n)}
+                    onBlurNum={(n) => { void saveSetting("welcomeMaxStack", n); pushWelcome({ maxStack: n }); }}
                     style={baseInput} />
                 </div>
                 <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
                   <label style={{ fontSize: 10, color: "var(--text-dim)" }}>중복 차단 (ms)</label>
                   <NumberInput min={2000} max={300000} step={1000} value={dedup}
                     onChangeNum={(n) => setConfig(prev => ({ ...prev, welcomeDedupMs: n }))}
-                    onBlurNum={(n) => void saveSetting("welcomeDedupMs", n)}
+                    onBlurNum={(n) => { void saveSetting("welcomeDedupMs", n); pushWelcome({ dedupMs: n }); }}
                     style={baseInput} />
+                </div>
+              </div>
+              <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
+                <label style={{ fontSize: 10, color: "var(--text-dim)" }}>배너 크기 — 글씨가 작으면 키우세요 ({wScale}%)</label>
+                <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                  <input type="range" min={50} max={250} step={5} value={wScale} style={{ flex: 1, accentColor: "var(--primary)" }}
+                    onChange={(e) => setConfig(prev => ({ ...prev, welcomeScale: Number(e.target.value) }))}
+                    onMouseUp={(e) => { const n = Number((e.target as HTMLInputElement).value); void saveSetting("welcomeScale", n); pushWelcome({ scale: n / 100 }); }}
+                    onKeyUp={(e) => { const n = Number((e.target as HTMLInputElement).value); void saveSetting("welcomeScale", n); pushWelcome({ scale: n / 100 }); }} />
+                  <span style={{ fontSize: 11, color: "var(--text-muted)", width: 42, textAlign: "right" }}>{wScale}%</span>
+                </div>
+                <div style={{ fontSize: 10, color: "var(--text-dim)" }}>
+                  바꾸는 즉시 오버레이에 반영됩니다. URL을 다시 복사할 필요 없습니다.
                 </div>
               </div>
               <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12, color: "var(--text)", cursor: "pointer" }}>
                 <input type="checkbox" checked={onChat}
-                  onChange={(e) => { const v = e.target.checked; setConfig(prev => ({ ...prev, welcomeOnChat: v })); void saveSetting("welcomeOnChat", v); }} />
+                  onChange={(e) => { const v = e.target.checked; setConfig(prev => ({ ...prev, welcomeOnChat: v })); void saveSetting("welcomeOnChat", v); pushWelcome({ onChat: v }); }} />
                 채팅 첫 발화 시도 환영 (TikTok이 일부 룸에서 member 이벤트 안 보낼 때)
               </label>
               <div style={{ fontSize: 11, color: "var(--text-dim)" }}>
@@ -2522,7 +2566,7 @@ export function EventOverlay({ category, onNavigatePage }: { category?: OverlayC
                 <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
                   <label style={{ fontSize: 10, color: "var(--text-dim)" }}>최소 등급</label>
                   <select value={minTier}
-                    onChange={(e) => { const v = e.target.value; setConfig(prev => ({ ...prev, redCarpetMinTier: v })); void saveSetting("redCarpetMinTier", v); }}
+                    onChange={(e) => { const v = e.target.value; setConfig(prev => ({ ...prev, redCarpetMinTier: v })); saveAndPush("redCarpetMinTier", v, "red-carpet", "minTier"); }}
                     style={baseInput}>
                     <option value="regular">단골 이상</option>
                     <option value="vip">VIP 이상</option>
@@ -2533,23 +2577,23 @@ export function EventOverlay({ category, onNavigatePage }: { category?: OverlayC
                   <label style={{ fontSize: 10, color: "var(--text-dim)" }}>표시 시간 (ms)</label>
                   <NumberInput min={3000} max={20000} step={500} value={duration}
                     onChangeNum={(n) => setConfig(prev => ({ ...prev, redCarpetDuration: n }))}
-                    onBlurNum={(n) => void saveSetting("redCarpetDuration", n)}
+                    onBlurNum={(n) => saveAndPush("redCarpetDuration", n, "red-carpet", "duration")}
                     style={baseInput} />
                 </div>
               </div>
               <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12, color: "var(--text)", cursor: "pointer" }}>
                 <input type="checkbox" checked={showDiamond}
-                  onChange={(e) => { const v = e.target.checked; setConfig(prev => ({ ...prev, redCarpetShowDiamond: v })); void saveSetting("redCarpetShowDiamond", v); }} />
+                  onChange={(e) => { const v = e.target.checked; setConfig(prev => ({ ...prev, redCarpetShowDiamond: v })); saveAndPush("redCarpetShowDiamond", v, "red-carpet", "showDiamond"); }} />
                 💎 누적 다이아 표시
               </label>
               <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12, color: "var(--text)", cursor: "pointer" }}>
                 <input type="checkbox" checked={showVisit}
-                  onChange={(e) => { const v = e.target.checked; setConfig(prev => ({ ...prev, redCarpetShowVisit: v })); void saveSetting("redCarpetShowVisit", v); }} />
+                  onChange={(e) => { const v = e.target.checked; setConfig(prev => ({ ...prev, redCarpetShowVisit: v })); saveAndPush("redCarpetShowVisit", v, "red-carpet", "showVisit"); }} />
                 👣 방문 횟수 표시
               </label>
               <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12, color: "var(--text)", cursor: "pointer" }}>
                 <input type="checkbox" checked={config.redCarpetShowProfile !== false && config.redCarpetShowProfile !== "false"}
-                  onChange={(e) => { const v = e.target.checked; setConfig(prev => ({ ...prev, redCarpetShowProfile: v })); void saveSetting("redCarpetShowProfile", v); }} />
+                  onChange={(e) => { const v = e.target.checked; setConfig(prev => ({ ...prev, redCarpetShowProfile: v })); saveAndPush("redCarpetShowProfile", v, "red-carpet", "showProfile"); }} />
                 ✓ TikTok 인증/팔로워 수 표시 (24h 캐시)
               </label>
               <div style={{ fontSize: 11, color: "var(--text-dim)" }}>
@@ -2570,7 +2614,7 @@ export function EventOverlay({ category, onNavigatePage }: { category?: OverlayC
                 <label style={{ fontSize: 10, color: "var(--text-dim)" }}>최소 다이아 선물</label>
                 <NumberInput min={0} value={minDia}
                   onChangeNum={(n) => setConfig(prev => ({ ...prev, raffleMinDiamond: n }))}
-                  onBlurNum={(n) => void saveSetting("raffleMinDiamond", n)}
+                  onBlurNum={(n) => saveAndPush("raffleMinDiamond", n, "gift-raffle", "minDiamond")}
                   style={baseInput} />
               </div>
               <div style={{ fontSize: 11, color: "var(--text-dim)" }}>
@@ -2589,7 +2633,7 @@ export function EventOverlay({ category, onNavigatePage }: { category?: OverlayC
               <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
                 <input type="range" min={0} max={1} step={0.05} value={op}
                   onChange={(e) => setConfig(prev => ({ ...prev, dbmeterBgOpacity: Number(e.target.value) }))}
-                  onMouseUp={(e) => void saveSetting("dbmeterBgOpacity", Number((e.target as HTMLInputElement).value))}
+                  onMouseUp={(e) => saveAndPush("dbmeterBgOpacity", Number((e.target as HTMLInputElement).value), "dbmeter", "bgOpacity")}
                   style={{ flex: 1, accentColor: "var(--primary)" }} />
                 <span style={{ fontSize: 11, color: "var(--text-dim)", minWidth: 36, textAlign: "right" }}>{Math.round(op * 100)}%</span>
               </div>
