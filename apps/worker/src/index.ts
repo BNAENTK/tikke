@@ -6,6 +6,7 @@ import { handleContent } from "./routes/content";
 import { handleOverlayRooms } from "./routes/overlay";
 import { handleGameRooms } from "./routes/game";
 import { handleAnchorLeague } from "./routes/anchor";
+import { handleWords } from "./routes/words";
 import { handleEventsIngest } from "./routes/events";
 import { handleDownload } from "./routes/download";
 import { handleLeagueCutoffs } from "./routes/cutoffs";
@@ -320,6 +321,7 @@ export default {
       if (path === "/content") return handleContent(request, env);
       if (path.startsWith("/overlay/rooms")) return handleOverlayRooms(request, env);
       if (path === "/game/rooms" || path.startsWith("/game/rooms/")) return handleGameRooms(request, env);
+      if (path === "/game/words") return handleWords(request, env);
 
       // Serve overlay HTML: /overlay/{type}?room={roomId}
       // /overlay/chat?room=KEY → assets /overlay/chat.html?room=KEY

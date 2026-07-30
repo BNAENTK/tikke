@@ -6,7 +6,7 @@ import { overlayServer } from "./overlay-server";
 import { cloudOverlayService } from "./cloud-overlay";
 import { getSetting, setSetting } from "./settings";
 import { chatRoleEligible } from "./semantle-service";
-import { WORD_DB } from "./choseong-quiz-service";
+import { listCategories, knownCategory, nextWord as fetchWord } from "./word-provider";
 
 const NEXT_DELAY_MS = 5000;       // 정답/스킵 후 다음 문제 자동 출제 지연(그림 리셋 여유)
 const BROADCAST_DEBOUNCE_MS = 50;
@@ -32,15 +32,15 @@ class DrawQuizService {
     // streamEnd 자동 stop 제거 — 방송 "일시중지"도 action=3으로 streamEnd 오탐(semantle-service 참고). 종료는 수동으로.
   }
 
-  listCategories(): string[] {
-    return Object.keys(WORD_DB);
+  listCategories(): Promise<string[]> {
+    return listCategories();
   }
 
   setCategory(cat: string): boolean {
-    if (!WORD_DB[cat]) return false;
+    if (!knownCategory(cat)) return false;
     this.category = cat;
     this.usedWords.clear();
-    if (this.running) this.nextWord();
+    if (this.running) void this.nextWord().catch(() => { /* 단어 수급 실패는 다음 라운드에서 재시도 */ });
     else this.broadcast();
     return true;
   }
@@ -50,7 +50,7 @@ class DrawQuizService {
     this.round = 0;
     this.scores.clear();
     this.usedWords.clear();
-    this.nextWord();
+    void this.nextWord().catch(() => { /* 단어 수급 실패는 다음 라운드에서 재시도 */ });
   }
 
   stop(): void {
@@ -98,11 +98,16 @@ class DrawQuizService {
     this.broadcast();
   }
 
-  private nextWord(): void {
+  private async nextWord(): Promise<void> {
     if (this.nextTimer) { clearTimeout(this.nextTimer); this.nextTimer = null; }
-    const pool = WORD_DB[this.category].filter((w) => !this.usedWords.has(w));
-    if (pool.length === 0) { this.usedWords.clear(); return this.nextWord(); }
-    this.word = pool[Math.floor(Math.random() * pool.length)];
+    const w = await fetchWord(this.category, this.usedWords);
+    if (!w) {
+      this.word = null;
+      this.broadcast();
+      this.scheduleNext();
+      return;
+    }
+    this.word = w;
     this.usedWords.add(this.word);
     this.solved = false;
     this.solvedBy = null;
@@ -117,7 +122,7 @@ class DrawQuizService {
     if (this.nextTimer) clearTimeout(this.nextTimer);
     this.nextTimer = setTimeout(() => {
       this.nextTimer = null;
-      if (this.running) this.nextWord();
+      if (this.running) void this.nextWord().catch(() => { /* 단어 수급 실패는 다음 라운드에서 재시도 */ });
     }, NEXT_DELAY_MS);
   }
 
