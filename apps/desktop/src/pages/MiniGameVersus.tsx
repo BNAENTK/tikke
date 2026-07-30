@@ -1,14 +1,16 @@
 // 미니게임 룸 대전 화면 — 방 만들기/참가, 보드 플레이(사과=드래그, 컬러=클릭), 리더보드(상대 보드 미니어처), 오버레이 송출
 // 사과·컬러 두 메뉴가 이 컴포넌트를 kind만 바꿔 재사용한다. 규칙 차이는 보드 렌더와 입력뿐이다.
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { useGameRoom, type RoomPlayer } from "../hooks/useGameRoom";
 import { MiniBoardThumb } from "../components/MiniBoardThumb";
+import { GameBoard } from "../components/GameBoard";
 
 type Win = {
   tikke?: {
     cloudOverlay?: { getUrls: () => Promise<Record<string, string>> };
     clipboard?: { write: (t: string) => Promise<void> };
     overlay?: { send: (msg: unknown) => Promise<unknown> };
+    minigame?: { openPip: (o: { kind: string; code: string; name: string }) => Promise<{ ok: boolean }> };
   };
 };
 
@@ -17,15 +19,12 @@ const C = {
   page: "#FDF6EC",
   panel: "#FFFFFF",
   line: "#E7E5E4",
-  boardBg: "#E9F5DC",
-  boardGrid: "#D5E8C0",
   barBg: "#EAF6DE",
   ink: "#1F2937",
   dim: "#9CA3AF",
   apple: "#E8382B",
   badge: "#F3F4F6",
 };
-const TILE_COLORS = ["", "#E8382B", "#F2B705", "#3BA3E0", "#5BB85B", "#A46BD8", "#F2793D"];
 const DURATIONS = [60, 120, 180, 300];
 
 export function MiniGameVersus({ kind }: { kind: "apple" | "tiles" }): React.ReactElement {
@@ -34,9 +33,7 @@ export function MiniGameVersus({ kind }: { kind: "apple" | "tiles" }): React.Rea
   const [joinCode, setJoinCode] = useState("");
   const [duration, setDuration] = useState(120);
   const [left, setLeft] = useState(0);
-  const [drag, setDrag] = useState<{ r: number; c: number; r2: number; c2: number } | null>(null);
   const [roomKey, setRoomKey] = useState("");
-  const dragging = useRef(false);
 
   const title = kind === "apple" ? "🍏 사과게임 (멀티)" : "🧩 컬러 매치 (멀티)";
   const rule = kind === "apple"
@@ -95,48 +92,6 @@ export function MiniGameVersus({ kind }: { kind: "apple" | "tiles" }): React.Rea
     void w.tikke?.overlay?.send?.({ type: "minigame_versus", payload: overlayPayload });
   }, [overlayPayload]);
 
-  // ── 입력 ──────────────────────────────────────────────────────────────────
-  const cellAt = useCallback((r: number, c: number): number => {
-    const b = game.board;
-    return b ? b.cells[r * b.cols + c] : 0;
-  }, [game.board]);
-
-  const dragSum = useMemo(() => {
-    if (kind !== "apple" || !drag || !game.board) return 0;
-    let s = 0;
-    for (let r = Math.min(drag.r, drag.r2); r <= Math.max(drag.r, drag.r2); r++) {
-      for (let c = Math.min(drag.c, drag.c2); c <= Math.max(drag.c, drag.c2); c++) s += cellAt(r, c);
-    }
-    return s;
-  }, [drag, kind, game.board, cellAt]);
-
-  function onCellDown(r: number, c: number): void {
-    if (!playing) return;
-    if (kind === "tiles") { game.move(r, c); return; }
-    dragging.current = true;
-    setDrag({ r, c, r2: r, c2: c });
-  }
-  function onCellEnter(r: number, c: number): void {
-    if (!dragging.current || kind !== "apple") return;
-    setDrag((d) => (d ? { ...d, r2: r, c2: c } : d));
-  }
-  useEffect(() => {
-    function up(): void {
-      if (!dragging.current) return;
-      dragging.current = false;
-      setDrag((d) => {
-        if (d) game.move(Math.min(d.r, d.r2), Math.min(d.c, d.c2), Math.max(d.r, d.r2), Math.max(d.c, d.c2));
-        return null;
-      });
-    }
-    window.addEventListener("mouseup", up);
-    return () => window.removeEventListener("mouseup", up);
-  }, [game]);
-
-  const inDrag = (r: number, c: number): boolean => !!drag
-    && r >= Math.min(drag.r, drag.r2) && r <= Math.max(drag.r, drag.r2)
-    && c >= Math.min(drag.c, drag.c2) && c <= Math.max(drag.c, drag.c2);
-
   const overlayUrl = roomKey ? `https://api.tikke.kr/overlay/minigame-versus?room=${roomKey}` : "";
   const cellPx = kind === "apple" ? 30 : 18;
   const mm = Math.floor(left / 60000), ss = Math.floor((left % 60000) / 1000);
@@ -177,6 +132,10 @@ export function MiniGameVersus({ kind }: { kind: "apple" | "tiles" }): React.Rea
             {!playing && (isHost
               ? <button onClick={game.start} style={primaryBtn}>{game.room?.status === "ended" ? "다시 시작" : "게임 시작"}</button>
               : <span style={{ fontSize: 12, color: "var(--text-muted)" }}>방장이 시작하기를 기다리는 중...</span>)}
+            <button
+              onClick={() => void (window as unknown as Win).tikke?.minigame?.openPip?.({ kind, code: game.code, name })}
+              style={primaryBtn}
+            >🖥 큰 화면으로 플레이</button>
             <button onClick={game.disconnect} style={ghostBtn}>나가기</button>
           </div>
         )}
@@ -248,50 +207,14 @@ export function MiniGameVersus({ kind }: { kind: "apple" | "tiles" }): React.Rea
               </div>
             </div>
 
-            <div style={{
-              background: C.boardBg, borderRadius: 12, padding: 16, alignSelf: "flex-start",
-              backgroundImage: `linear-gradient(${C.boardGrid} 1px, transparent 1px), linear-gradient(90deg, ${C.boardGrid} 1px, transparent 1px)`,
-              backgroundSize: "12px 12px",
-            }}>
-              {game.board ? (
-                <div style={{ userSelect: "none", display: "grid", gridTemplateColumns: `repeat(${game.board.cols}, ${cellPx}px)`, gap: 3 }}>
-                  {Array.from({ length: game.board.rows * game.board.cols }, (_, i) => {
-                    const r = Math.floor(i / game.board!.cols), c = i % game.board!.cols;
-                    const v = game.board!.cells[i];
-                    const sel = inDrag(r, c);
-                    const filled = v > 0;
-                    return (
-                      <div key={i}
-                        onMouseDown={() => onCellDown(r, c)}
-                        onMouseEnter={() => onCellEnter(r, c)}
-                        style={{
-                          width: cellPx, height: cellPx,
-                          borderRadius: kind === "apple" ? "50%" : 3,
-                          display: "flex", alignItems: "center", justifyContent: "center",
-                          fontSize: cellPx * 0.5, fontWeight: 800, color: "#fff",
-                          cursor: playing ? "pointer" : "default",
-                          background: filled
-                            ? (kind === "apple" ? C.apple : TILE_COLORS[v] ?? "#888")
-                            : (sel ? "rgba(232,56,43,0.16)" : "transparent"),
-                          outline: sel ? "2px solid #E8382B" : "none",
-                          boxShadow: filled ? "0 1px 2px rgba(0,0,0,0.18)" : "none",
-                        }}>
-                        {kind === "apple" && filled ? v : ""}
-                      </div>
-                    );
-                  })}
-                </div>
-              ) : (
-                <p style={{ fontSize: 12, color: C.dim, padding: 30 }}>
-                  {game.room?.status === "ended" ? "게임이 끝났습니다." : "방장이 시작하면 보드가 나타납니다."}
-                </p>
-              )}
-              {kind === "apple" && drag && (
-                <div style={{ marginTop: 10, fontSize: 13, fontWeight: 800, color: dragSum === 10 ? "#2F9E44" : C.dim }}>
-                  합계 {dragSum}{dragSum === 10 ? " ✓" : ""}
-                </div>
-              )}
-            </div>
+            <GameBoard
+              kind={kind}
+              board={game.board}
+              playing={playing}
+              cellPx={cellPx}
+              onMove={game.move}
+              emptyText={game.room?.status === "ended" ? "게임이 끝났습니다." : "방장이 시작하면 보드가 나타납니다."}
+            />
           </div>
         </div>
       )}

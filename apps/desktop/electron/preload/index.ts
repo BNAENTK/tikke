@@ -196,6 +196,10 @@ contextBridge.exposeInMainWorld("tikke", {
     setScale: (v: number): Promise<{ ok: boolean }> => ipcRenderer.invoke("tikke:fruitbox:setScale", v),
     openPip: (): Promise<{ ok: boolean }> => ipcRenderer.invoke("tikke:fruitbox:openPip"),
   },
+  minigame: {
+    openPip: (opts: { kind: string; code: string; name: string }): Promise<{ ok: boolean }> =>
+      ipcRenderer.invoke("tikke:minigame:openPip", opts),
+  },
   choseong: {
     listCategories: (): Promise<string[]> => ipcRenderer.invoke("tikke:choseong:listCategories"),
     getState: (): Promise<Record<string, unknown>> => ipcRenderer.invoke("tikke:choseong:getState"),

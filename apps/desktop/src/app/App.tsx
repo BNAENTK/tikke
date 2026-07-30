@@ -24,6 +24,7 @@ import { ChoseongQuiz } from "../pages/ChoseongQuiz";
 import { DrawQuiz } from "../pages/DrawQuiz";
 import { FruitBox } from "../pages/FruitBox";
 import { MiniGameVersus } from "../pages/MiniGameVersus";
+import { MiniGamePip } from "../pages/MiniGamePip";
 import { AppSettings } from "../pages/AppSettings";
 import { TranslationOverlay } from "../pages/TranslationOverlay";
 import { SubtitleSettings } from "../pages/SubtitleSettings";
@@ -213,6 +214,11 @@ export function App(): React.ReactElement {
   const isFruitBoxPip = typeof window !== "undefined" && (
     window.location.hash === "#fruitbox-pip" ||
     new URLSearchParams(window.location.search).get("fruitboxpip") === "1"
+  );
+  // 미니게임 대전 플레이 보드 팝업 — 보드만 단독 렌더
+  const isMiniGamePip = typeof window !== "undefined" && (
+    window.location.hash === "#minigame-pip" ||
+    new URLSearchParams(window.location.search).get("minigamepip") === "1"
   );
 
   // hook을 conditional return 전에 다 호출
@@ -461,6 +467,8 @@ export function App(): React.ReactElement {
 
   // ── 사과게임 팝업 모드: 플레이 보드만 (로그인/로딩 게이트 앞 — 게임 상태는 IPC로만 읽는다)
   if (isFruitBoxPip) return <FruitBoxPip />;
+  // ── 미니게임 대전 팝업 모드: 플레이 보드만 (방 연결은 자체 WS로 한다)
+  if (isMiniGamePip) return <MiniGamePip />;
 
   if (loading) {
     return (

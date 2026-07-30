@@ -512,6 +512,54 @@ export function registerIpcHandlers(
     return { ok: true };
   });
 
+  // 미니게임 룸 대전 플레이 보드 팝업 — 방코드/게임 종류를 쿼리로 넘긴다.
+  // 팝업은 본 화면과 같은 방에 같은 playerId(localStorage 공유)로 붙는다.
+  let miniGamePipWindow: BrowserWindow | null = null;
+  ipcMain.handle("tikke:minigame:openPip", (_e: IpcMainInvokeEvent, opts: unknown) => {
+    const o = (opts ?? {}) as { kind?: string; code?: string; name?: string };
+    const kind = o.kind === "tiles" ? "tiles" : "apple";
+    const code = String(o.code ?? "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 6);
+    const name = String(o.name ?? "").slice(0, 20);
+    const query = `minigamepip=1&kind=${kind}&code=${code}&name=${encodeURIComponent(name)}`;
+    if (miniGamePipWindow && !miniGamePipWindow.isDestroyed()) {
+      // 방을 바꿔 다시 열 수 있어야 하므로 기존 창을 그대로 두지 않고 새 방으로 이동시킨다
+      miniGamePipWindow.show();
+      miniGamePipWindow.focus();
+      const cur = miniGamePipWindow.webContents.getURL();
+      if (!cur.includes(`code=${code}`)) {
+        if (process.env.NODE_ENV === "development" || process.env.ELECTRON_RENDERER_URL) {
+          const base = process.env.ELECTRON_RENDERER_URL ?? "http://localhost:5173";
+          void miniGamePipWindow.loadURL(`${base}?${query}#minigame-pip`);
+        } else {
+          void miniGamePipWindow.loadFile(require("path").join(__dirname, "../renderer/index.html"), {
+            search: `?${query}`, hash: "minigame-pip",
+          });
+        }
+      }
+      return { ok: true };
+    }
+    const preload = require("path").join(__dirname, "../preload/index.js");
+    miniGamePipWindow = new BrowserWindow({
+      width: 1040,
+      height: 780,
+      minWidth: 460,
+      minHeight: 380,
+      title: kind === "tiles" ? "컬러 매치 보드" : "사과게임 보드",
+      backgroundColor: "#FDF6EC",
+      webPreferences: { preload, nodeIntegration: false, contextIsolation: true },
+    });
+    if (process.env.NODE_ENV === "development" || process.env.ELECTRON_RENDERER_URL) {
+      const base = process.env.ELECTRON_RENDERER_URL ?? "http://localhost:5173";
+      void miniGamePipWindow.loadURL(`${base}?${query}#minigame-pip`);
+    } else {
+      void miniGamePipWindow.loadFile(require("path").join(__dirname, "../renderer/index.html"), {
+        search: `?${query}`, hash: "minigame-pip",
+      });
+    }
+    miniGamePipWindow.on("closed", () => { miniGamePipWindow = null; });
+    return { ok: true };
+  });
+
   ipcMain.handle("tikke:fruitbox:setScale", (_e: IpcMainInvokeEvent, v: unknown) => {
     fruitBoxService.setScale(Number(v));
     return { ok: true };
