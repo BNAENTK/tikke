@@ -96,12 +96,21 @@ export function useGameRoom(kind: "apple" | "tiles") {
 
   const createRoom = useCallback(async (name: string, durationSec: number): Promise<string> => {
     setError("");
-    const res = await fetch(`${API}/game/rooms`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ kind, hostId: playerId, durationSec }),
-    });
-    const body = (await res.json()) as { ok?: boolean; code?: string };
+    let res: Response;
+    try {
+      res = await fetch(`${API}/game/rooms`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ kind, hostId: playerId, durationSec }),
+      });
+    } catch {
+      // 여기서 안 잡으면 미처리 거부로 콘솔에만 남고 화면엔 아무 반응이 없다
+      setError("서버에 연결할 수 없습니다. 인터넷 연결을 확인하세요.");
+      return "";
+    }
+    if (res.status === 404) { setError("서버가 아직 이 기능을 지원하지 않습니다. 앱을 최신 버전으로 업데이트하세요."); return ""; }
+    let body: { ok?: boolean; code?: string };
+    try { body = (await res.json()) as typeof body; } catch { setError("서버 응답을 읽지 못했습니다."); return ""; }
     if (!body.ok || !body.code) { setError("방을 만들지 못했습니다."); return ""; }
     connect(body.code, name);
     return body.code;
