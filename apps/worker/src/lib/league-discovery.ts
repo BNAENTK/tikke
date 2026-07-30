@@ -106,6 +106,110 @@ export function stratifiedSample(sorted: Seed[], n: number): Seed[] {
   return [...picked.values()];
 }
 
+// ── 임계 타겟 시드 선정 ────────────────────────────────────────────────────
+// 컷오프는 "앵커가 목표 %까지 얼마 남았나"(gap_description)로만 읽을 수 있고, 틱톡은 앵커마다
+// 그 사람 위치에 맞는 목표 하나만 보여준다. 따라서 상위 1%컷을 알려면 1% 임계 **바로 아래**에
+// 있는 앵커를 폴링해야 한다. 점수 분포 균등 샘플(stratifiedSample)로는 대부분 하위권이 뽑혀
+// 유지컷(B=70/C=80/D=20%)만 반복 수집되고 1/10/20%는 영구 공백이 된다 — 실측 대조에서 확인된 결함.
+//
+// 전략: 리그별로 캐논 임계 T_p를 알고(오늘 실측 우선, 없으면 어제), 점수가 T_p 바로 밑인 앵커를 고른다.
+// 너무 멀리 아래면 틱톡이 더 쉬운 목표를 보여주므로 [T_p * NEAR_LO, T_p) 구간만 후보로 본다.
+const NEAR_LO = 0.45;
+
+const CANON_GROUPS: Array<{ min: number; max: number; pcts: number[] }> = [
+  { min: 1800, max: 2000, pcts: [1, 10, 20, 60] },
+  { min: 1100, max: 1500, pcts: [1, 10, 20, 70] },
+  { min: 600, max: 1000, pcts: [10, 20, 80] },
+  { min: 100, max: 500, pcts: [10, 20] },
+];
+export const canonPctsOf = (ct: number): number[] =>
+  CANON_GROUPS.find((g) => ct >= g.min && ct <= g.max)?.pcts ?? [];
+
+/** 리그별 캐논 임계값 — 오늘 수집분 우선, 비면 어제값으로 대체. */
+export async function fetchCanonThresholds(
+  supabaseUrl: string, supabaseKey: string,
+): Promise<Map<number, Map<number, number>>> {
+  const KST = 9 * 3600 * 1000;
+  const today = new Date(Date.now() + KST).toISOString().slice(0, 10);
+  const yest = new Date(Date.now() + KST - 86400000).toISOString().slice(0, 10);
+  const out = new Map<number, Map<number, number>>();
+  const headers = { apikey: supabaseKey, Authorization: `Bearer ${supabaseKey}` };
+  for (const day of [yest, today]) { // today를 나중에 넣어 덮어쓰게
+    try {
+      const res = await fetch(
+        `${supabaseUrl}/rest/v1/league_cutoffs?league_date=eq.${day}&source=neq.canary&select=class_type,percentile,cutoff_score&limit=2000`,
+        { headers },
+      );
+      if (!res.ok) continue;
+      const rows = (await res.json()) as Array<{ class_type: number; percentile: number; cutoff_score: number }>;
+      for (const r of rows) {
+        if (!canonPctsOf(r.class_type).includes(Number(r.percentile))) continue;
+        let m = out.get(r.class_type);
+        if (!m) { m = new Map(); out.set(r.class_type, m); }
+        const cur = m.get(Number(r.percentile));
+        const v = Number(r.cutoff_score);
+        if (!Number.isFinite(v) || v <= 0) continue;
+        if (cur == null || v > cur) m.set(Number(r.percentile), v);
+      }
+    } catch { /* 무시 — 임계 없으면 균등 샘플로 폴백 */ }
+  }
+  return out;
+}
+
+/**
+ * 임계 타겟 시드. 각 캐논 퍼센타일마다 그 임계 바로 아래 앵커를 골라 반환한다.
+ * missingByClass가 주어지면 그 퍼센타일만 노린다(이미 오늘 실측된 구간은 재수집 안 함).
+ * 임계를 모르는 리그는 균등 샘플로 폴백.
+ */
+export async function fetchTargetedSeeds(
+  supabaseUrl: string, supabaseKey: string,
+  classTypes: number[],
+  thresholds: Map<number, Map<number, number>>,
+  missingByClass: Map<number, number[]>,
+  perClass: number,
+): Promise<Map<number, Seed[]>> {
+  const byClass = new Map<number, Seed[]>();
+  const headers = { apikey: supabaseKey, Authorization: `Bearer ${supabaseKey}` };
+  for (const ct of classTypes) {
+    try {
+      // 리그별로 조회 — 전역 score.desc + limit으로는 상위 리그가 결과를 독점해 D리그 시드가 안 나온다.
+      const res = await fetch(
+        `${supabaseUrl}/rest/v1/user_league_data?select=unique_id,user_id,class_type,score&class_type=eq.${ct}&score=gt.0&order=score.desc&limit=400`,
+        { headers },
+      );
+      if (!res.ok) continue;
+      const list = ((await res.json()) as Seed[])
+        .filter((s) => s.unique_id && s.user_id && Number.isFinite(Number(s.score)));
+      if (!list.length) continue;
+
+      const want = missingByClass.get(ct) ?? canonPctsOf(ct);
+      const th = thresholds.get(ct);
+      const picked = new Map<string, Seed>();
+
+      if (th && want.length) {
+        for (const p of want) {
+          const T = th.get(p);
+          if (!T) continue;
+          // T 바로 아래(가장 가까운 순)에서 최대 2명 — 1명이 오프라인일 수 있어 여유를 둔다.
+          const near = list
+            .filter((s) => Number(s.score) < T && Number(s.score) >= T * NEAR_LO && !picked.has(s.user_id))
+            .sort((a, b) => Number(b.score) - Number(a.score))
+            .slice(0, 2);
+          for (const s of near) picked.set(s.user_id, s);
+        }
+      }
+      // 부족분은 균등 샘플로 채움(임계 미확보 리그 폴백 포함)
+      if (picked.size < perClass) {
+        for (const s of stratifiedSample(list, perClass - picked.size)) {
+          if (!picked.has(s.user_id)) picked.set(s.user_id, s);
+        }
+      }
+      if (picked.size) byClass.set(ct, [...picked.values()]);
+    } catch { /* 리그 단위 실패는 건너뜀 */ }
+  }
+  return byClass;
+}
+
 // user_league_data(Supabase)에서 class별 시드를 점수 분포 전체서 분산 샘플링.
 export async function fetchLeagueSeeds(supabaseUrl: string, supabaseKey: string, perClass: number): Promise<Map<number, Seed[]>> {
   const byClass = new Map<number, Seed[]>();

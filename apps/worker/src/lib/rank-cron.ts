@@ -3,7 +3,8 @@
 // @ts-ignore — nodejs_compat 활성화 시 사용 가능
 import { createHash } from "node:crypto";
 import type { Env } from "./auth";
-import { fetchLeagueSeeds, resolveRoomId, upsertAnchorState, harvestRanksAsSeeds, resolveDisplayId } from "./league-discovery";
+import { resolveRoomId, upsertAnchorState, harvestRanksAsSeeds, resolveDisplayId,
+         fetchCanonThresholds, fetchTargetedSeeds, canonPctsOf } from "./league-discovery";
 import { sendDiscordAlert } from "./discord";
 
 const STUDIO_DEVICE_ID = "7554000689589044756";
@@ -268,6 +269,26 @@ export async function registerRoom(env: Env, classType: number, roomId: string, 
   }
 }
 
+// 오늘 이미 실측된 캐논 퍼센타일 — 빈 구간만 노리기 위한 목록.
+async function fetchTodayMeasured(supabaseUrl: string, supabaseKey: string): Promise<Map<number, Set<number>>> {
+  const KST = 9 * 3600 * 1000;
+  const today = new Date(Date.now() + KST).toISOString().slice(0, 10);
+  const out = new Map<number, Set<number>>();
+  try {
+    const res = await fetch(
+      `${supabaseUrl}/rest/v1/league_cutoffs?league_date=eq.${today}&source=neq.canary&select=class_type,percentile&limit=2000`,
+      { headers: { apikey: supabaseKey, Authorization: `Bearer ${supabaseKey}` } },
+    );
+    if (!res.ok) return out;
+    for (const r of (await res.json()) as Array<{ class_type: number; percentile: number }>) {
+      let s = out.get(r.class_type);
+      if (!s) { s = new Set(); out.set(r.class_type, s); }
+      s.add(Number(r.percentile));
+    }
+  } catch { /* 실패 시 전 구간 미측정으로 간주 */ }
+  return out;
+}
+
 // 리그당 유지 목표 라이브 앵커 수 (다른 순위 = 다른 퍼센타일). 자체 발견/폴링 공용.
 const TARGET_ANCHORS_PER_CLASS = 4;
 const SEEDS_PER_CLASS = 12;          // 시드 후보(분산 샘플)
@@ -328,15 +349,38 @@ export async function runCutoffCron(env: Env): Promise<void> {
 
   // ── 2) 자체 발견 — 라이브 앵커 부족한 리그를 시드로 채움(데스크탑 무관 24/7) ──
   let budget = DISCOVERY_BUDGET, discovered = 0;
-  const seeds = await fetchLeagueSeeds(supabaseUrl, supabaseKey, SEEDS_PER_CLASS);
+  // 임계 타겟 선정 — 각 캐논 퍼센타일의 임계 바로 아래 앵커를 노린다.
+  // 균등 샘플만 쓰면 대부분 하위권이 뽑혀 유지컷(B=70/C=80/D=20%)만 반복 수집되고
+  // 상위 1/10/20%는 영구 공백이 된다(외부 대조에서 확인된 결함).
+  const thresholds = await fetchCanonThresholds(supabaseUrl, supabaseKey);
+  const measuredToday = await fetchTodayMeasured(supabaseUrl, supabaseKey);
+  const allClasses = [2000, 1900, 1800, 1500, 1400, 1300, 1200, 1100, 1000, 900, 800, 700, 600, 500, 400, 300, 200, 100];
+  const missingByClass = new Map<number, number[]>();
+  for (const ct of allClasses) {
+    const done = measuredToday.get(ct) ?? new Set<number>();
+    const want = canonPctsOf(ct).filter((p) => !done.has(p));
+    if (want.length) missingByClass.set(ct, want);
+  }
+  // 빈 구간이 있는 리그를 우선 처리 (많이 빈 쪽부터)
+  const orderedClasses = [...allClasses].sort(
+    (a, b) => (missingByClass.get(b)?.length ?? 0) - (missingByClass.get(a)?.length ?? 0),
+  );
+  const seeds = await fetchTargetedSeeds(
+    supabaseUrl, supabaseKey, orderedClasses, thresholds, missingByClass, SEEDS_PER_CLASS,
+  );
   for (const [ct, list] of seeds) {
     if (budget <= 0) break;
     let liveCount = liveByClass.get(ct) ?? 0;
-    if (liveCount >= TARGET_ANCHORS_PER_CLASS) continue;
+    const missing = missingByClass.get(ct)?.length ?? 0;
+    // 빈 캐논 구간이 남아 있으면 앵커 수가 목표를 채웠어도 계속 찾는다 —
+    // 기존 앵커들이 전부 같은 퍼센타일(유지컷)만 보고 있으면 앵커 수는 충족인데 커버리지는 0이다.
+    if (missing === 0 && liveCount >= TARGET_ANCHORS_PER_CLASS) continue;
     const ctStr = String(ct);
     const existing = new Set((pool[ctStr] ?? []).map((r) => r.anchor_id));
     for (const s of list) {
-      if (budget <= 0 || liveCount >= TARGET_ANCHORS_PER_CLASS) break;
+      if (budget <= 0) break;
+      if (missing === 0 && liveCount >= TARGET_ANCHORS_PER_CLASS) break;
+      if (liveCount >= TARGET_ANCHORS_PER_CLASS + missing) break; // 빈 구간 수만큼 추가 허용
       if (existing.has(s.user_id)) continue; // 이미 풀에 있음
       budget--;
       const resolved = await resolveRoomId(s.unique_id);
