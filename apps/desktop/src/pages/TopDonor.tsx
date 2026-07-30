@@ -1376,6 +1376,8 @@ export function TopDonor(): React.ReactElement {
     if (tab === "j") return settingsJ;
     return settingsCard;
   })();
+  // 멀티 탑기프트는 네이티브 미리보기(PreviewStage)에 구현이 없다 → 실제 오버레이 iframe으로 대체
+  const multiPreview = tab === "a" && active.multiGift === true;
   const updater: (patch: Partial<DonorSettings>) => void = (() => {
     if (tab === "a") return updateA;
     if (tab === "b") return updateB;
@@ -1559,16 +1561,23 @@ export function TopDonor(): React.ReactElement {
             리셋
           </button>
         </div>
-        {isDonorTab ? (
+        {isDonorTab && !multiPreview ? (
           <PreviewStage settings={active} type={type} previewGiftUrl={previewGiftUrl} scale={PREVIEW_FIT[tab] * (active.scale ?? 1)} />
         ) : (
           <TopGiftPreview
             slug={overlaySlug(tab)}
-            scale={PREVIEW_FIT[tab]}
+            // 멀티는 실제 오버레이 HTML을 그대로 띄운다 — 배율은 오버레이 자체 맞춤 축소에 맡긴다
+            scale={multiPreview ? 1 : PREVIEW_FIT[tab]}
+            height={multiPreview ? 320 : undefined}
             settings={active}
             previewGiftUrl={previewGiftUrl}
             resetTick={previewResetTick}
           />
+        )}
+        {multiPreview && (
+          <p style={{ fontSize: 10, color: "var(--text-dim)", marginTop: 6, lineHeight: 1.5 }}>
+            멀티는 실제 오버레이를 그대로 띄웁니다. 미리보기 칸에 맞춰 자동으로 줄어들므로 카드 크기 %는 여기서 변화가 거의 안 보입니다 — 실제 소스에서는 그대로 적용됩니다.
+          </p>
         )}
       </div>
 
@@ -1588,11 +1597,11 @@ export function TopDonor(): React.ReactElement {
   );
 }
 
-function TopGiftPreview({ slug, scale, settings, previewGiftUrl, resetTick }: { slug: string; scale: number; settings: DonorSettings; previewGiftUrl: string; resetTick?: number }): React.ReactElement {
+function TopGiftPreview({ slug, scale, settings, previewGiftUrl, resetTick, height }: { slug: string; scale: number; settings: DonorSettings; previewGiftUrl: string; resetTick?: number; height?: number }): React.ReactElement {
   // 미리보기 창 높이 — a/b(PreviewStage)와 동일하게 220px 고정. 콘텐츠가 크면 배율로 조절.
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
   const [loadedTick, setLoadedTick] = useState(0);
-  const containerH = 220;
+  const containerH = height ?? 220;
 
   // settings 변경 즉시 iframe에 postMessage — RAF로 합치고 motion 변경시만 무거운 작업 트리거
   useEffect(() => {

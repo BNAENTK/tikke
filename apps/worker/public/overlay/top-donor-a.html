@@ -881,7 +881,10 @@ window.WebSocket.CONNECTING=0;window.WebSocket.OPEN=1;window.WebSocket.CLOSING=2
           // 자리가 있으면 항상 1(원본 크기 유지) — 참고 오버레이와 같은 크기를 지키기 위함.
           const lw = list.scrollWidth, lh = list.scrollHeight;
           if (!lw || !lh) return;
-          const f = Math.min(1, innerHeight / lh, innerWidth / lw);
+          // #card는 이미 --td-scale(크기 슬라이더)로 축소돼 있다 → 화면에 보이는 크기는 lh * ts.
+          // 이걸 빼먹으면 축소가 두 번 겹쳐 미리보기에서 카드가 손톱만큼 작아진다.
+          const ts = parseFloat(getComputedStyle(root).getPropertyValue("--td-scale")) || 1;
+          const f = Math.min(1, innerHeight / (lh * ts), innerWidth / (lw * ts));
           list.style.setProperty("--mg-fit", String(f > 0 && f < 1 ? f : 1));
           return;
         }
@@ -964,7 +967,11 @@ window.WebSocket.CONNECTING=0;window.WebSocket.OPEN=1;window.WebSocket.CLOSING=2
         }
         else if (ev.action === "update") {
           if (!settings) showStage();
-          renderTop(ev.data);
+          const d = ev.data || {};
+          // 테스트 모드(앱 미리보기 iframe)에서는 엔트리 없는 update가 와도 샘플을 유지한다.
+          // 미리보기는 단일 데이터만 보내므로 이게 없으면 멀티 리스트가 빈 화면이 된다.
+          if (TEST && (!d.entries || !d.entries.length)) d.entries = TEST_ENTRIES;
+          renderTop(d);
         } else if (ev.action === "reset") {
           currentTop = null;
           usernameEl.textContent = "—";
