@@ -61,6 +61,7 @@
     "files": [
       "out/**/*",
       "index.html",
+      "public/overlays/**/*",
       "!**/*.map"
     ],
     "asarUnpack": [
@@ -72,10 +73,6 @@
       {
         "from": "../../node_modules/sql.js/dist/sql-wasm.wasm",
         "to": "sql-wasm.wasm"
-      },
-      {
-        "from": "public/overlays",
-        "to": "overlays"
       }
     ],
     "artifactName": "Tikke-Setup.${ext}",

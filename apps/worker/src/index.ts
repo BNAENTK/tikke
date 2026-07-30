@@ -312,16 +312,43 @@ export default {
       // /overlay/chat?room=KEY → assets /overlay/chat.html?room=KEY
       if (path === "/overlay" || path.startsWith("/overlay/")) {
         const segment = path.replace(/^\/overlay\/?/, "") || "chat";
-        if (/^[a-z][a-z0-9-]*$/.test(segment)) {
+        // gifts.json 등 HTML이 아닌 자산은 게이트 없이 통과 — 오버레이가 상대경로로 직접 받아간다
+        if (/\.(json|png|jpg|jpeg|webp|svg|gif|mp3|wav|woff2?)$/i.test(segment)) {
+          return env.ASSETS.fetch(request);
+        }
+        // /overlay/name.html 직접 접근도 게이트 대상 — 확장자만 붙이면 우회되면 의미가 없다
+        const name = segment.replace(/\.html$/i, "");
+        if (/^[a-z][a-z0-9-]*$/.test(name)) {
+          // 도용 방지 게이트 — room 또는 test 파라미터 없이는 원문을 주지 않는다.
+          // 실제 사용 URL(getUrls)은 항상 ?room=KEY가 붙으므로 기존 사용자는 영향이 없고,
+          // 파라미터 없는 대량 크롤링(curl 순회)만 끊긴다.
+          const roomParam = url.searchParams.get("room") ?? "";
+          const isTest = url.searchParams.get("test") === "1";
+          if (!isTest && !/^[A-Za-z0-9_-]{4,64}$/.test(roomParam)) {
+            return new Response("room required", { status: 403, headers: { "Cache-Control": "no-store" } });
+          }
           const assetUrl = new URL(request.url);
-          assetUrl.pathname = `/overlay/${segment}.html`;
+          assetUrl.pathname = `/overlay/${name}.html`;
           const assetReq = new Request(assetUrl.toString(), {
             method: "GET",
             headers: { "Accept": "text/html" },
           });
           const res = await env.ASSETS.fetch(assetReq);
           if (res.status === 200) {
-            return new Response(res.body, {
+            // 사용자별 워터마크 — 정적 tkwm은 전 사용자 동일값이라 유출 경로를 못 잡는다.
+            // room 키 기반 해시로 치환해 유출본에서 어느 방 키로 받아갔는지 식별한다.
+            // (역산 방지를 위해 원문 키는 넣지 않고 FNV-1a 해시만 넣는다)
+            let html = await res.text();
+            const wmSrc = roomParam || `anon:${request.headers.get("CF-Connecting-IP") ?? ""}`;
+            let h = 0x811c9dc5;
+            for (let i = 0; i < wmSrc.length; i++) {
+              h ^= wmSrc.charCodeAt(i);
+              h = Math.imul(h, 0x01000193) >>> 0;
+            }
+            const wm = h.toString(16).padStart(8, "0") + (isTest ? "t" : "r");
+            html = html.replace(/tkwm:"[0-9a-f]+"/g, `tkwm:"${wm}"`);
+            html = html.replace(/<!--tkwm:[0-9a-f]+-->/g, `<!--tkwm:${wm}-->`);
+            return new Response(html, {
               status: 200,
               headers: {
                 "Content-Type": "text/html; charset=utf-8",

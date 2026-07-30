@@ -208,7 +208,7 @@ html{--tkwm:"80e238652d"}
     }
     #card.multi-on.mg-conveyor-h #multiList { flex-direction: row; width: 100vw; height: auto; }
     #card.multi-on.mg-conveyor-v #multiList { flex-direction: column; height: 100vh; width: auto; }
-    .mg-track { display: flex; gap: calc(28px * var(--mg-card-scale, 1)); flex-shrink: 0; }
+    .mg-track { --reel-buffr: 113ms; display: flex; gap: calc(28px * var(--mg-card-scale, 1)); flex-shrink: 0; }
     #card.multi-on.mg-conveyor-h .mg-track {
       flex-direction: row; align-items: center;
       animation: mgConveyorH var(--mg-conv-dur, 10s) linear infinite;

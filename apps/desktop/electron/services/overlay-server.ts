@@ -113,6 +113,11 @@ class OverlayServer {
 
   private resolveOverlaysDir(): string {
     if (app.isPackaged) {
+      // asar 안에서 읽는다 — extraResources로 두면 설치 폴더에 평문 HTML이 그대로 노출된다
+      // (도용 방지 목적. Electron이 fs를 패치하므로 asar 내부도 readFileSync로 읽힌다)
+      const inAsar = join(app.getAppPath(), "public", "overlays");
+      if (existsSync(inAsar)) return inAsar;
+      // 구버전 배치(extraResources) 폴백 — 빌드 설정이 어긋나도 오버레이가 죽지 않게
       return join(process.resourcesPath, "overlays");
     }
     return join(app.getAppPath(), "public", "overlays");
