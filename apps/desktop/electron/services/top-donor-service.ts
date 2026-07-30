@@ -39,6 +39,21 @@ interface TopDonorPayload {
   topFreqGiftPictureUrl: string;
   lastGiftName: string;
   lastGiftPictureUrl: string;
+  // 멀티 탑기프트용 상위 N명. 오버레이가 멀티 모드일 때만 사용하고,
+  // 단일 모드 오버레이는 무시하므로 하위호환이 깨지지 않는다.
+  entries?: MultiGiftEntry[];
+}
+
+// 멀티 탑기프트 엔트리 — 값은 "그 사람이 보낸 단일 선물 최고가"(누적 합계 아님),
+// count는 그 선물을 몇 번 보냈는지(×N 콤보).
+interface MultiGiftEntry {
+  nickname: string;
+  uniqueId: string;
+  profilePictureUrl: string;
+  coins: number;
+  giftName: string;
+  giftPictureUrl: string;
+  count: number;
 }
 
 const STORE_KEY = "topDonorAggregator";
@@ -285,9 +300,13 @@ class TopDonorService {
       topFreqGiftPictureUrl: top.topFreqGiftPictureUrl,
       lastGiftName: top.lastGiftName,
       lastGiftPictureUrl: top.lastGiftPictureUrl,
+      // 멀티 모드 오버레이(top-donor-a / top-gift-ani)가 쓰는 상위 5명.
+      // 단일 모드 오버레이는 이 필드를 읽지 않으므로 항상 실어 보내도 안전하다.
+      entries: this.getMultiGiftTop(5),
     };
 
     // 동일 payload 중복 broadcast 방지 — oscillation/깜빡임 차단
+    // entries가 payload에 포함되므로 순위 변동도 갱신으로 잡힌다.
     const hash = JSON.stringify(payload);
     if (hash === this.lastBroadcastPayload) return;
     this.lastBroadcastPayload = hash;
@@ -326,6 +345,32 @@ class TopDonorService {
   keepAndAcknowledge(): void {
     this.state.day = todayKey();
     this.persist();
+  }
+
+  /**
+   * 멀티 탑기프트 랭킹 — 단일 선물 최고가 내림차순 상위 N명.
+   * 정렬 규칙은 recomputeTop의 1등 선정과 동일하게 유지한다(최고가 → totalCoins → 먼저 등록된 쪽).
+   * 그래야 멀티 모드 1등과 단일 모드 표시 대상이 항상 같은 사람이 된다.
+   */
+  getMultiGiftTop(limit = 5): MultiGiftEntry[] {
+    const n = Math.max(1, Math.min(5, Math.floor(limit) || 1));
+    return Object.values(this.state.entries)
+      .filter((e) => (e.maxSingleCoins ?? 0) > 0)
+      .sort((a, b) =>
+        (b.maxSingleCoins ?? 0) - (a.maxSingleCoins ?? 0) ||
+        (b.totalCoins ?? 0) - (a.totalCoins ?? 0) ||
+        (a.lastUpdatedAt ?? 0) - (b.lastUpdatedAt ?? 0))
+      .slice(0, n)
+      .map((e) => ({
+        nickname: e.nickname,
+        uniqueId: e.uniqueId,
+        profilePictureUrl: e.profilePictureUrl,
+        coins: e.maxSingleCoins ?? 0,
+        giftName: e.maxSingleGiftName,
+        giftPictureUrl: e.maxSingleGiftPictureUrl,
+        // ×N 콤보 — 최고가 선물을 몇 번 보냈는지. giftFreq는 선물 이름 기준 집계.
+        count: e.giftFreq?.[e.maxSingleGiftName]?.count ?? 1,
+      }));
   }
 
   getCurrentTop(): TopDonorPayload | null {

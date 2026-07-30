@@ -51,6 +51,11 @@ interface DonorSettings {
   counterStrokeColor: string;
   counterStrokeWidth: number;
   showGiftValue: boolean;
+  // 멀티 탑기프트 — 1등 1명만 보여주던 것을 상위 N명 리스트로 전환. 기본형·수직(a)과 애니(anim)에만 노출.
+  multiGift?: boolean;
+  multiGiftCount?: number;      // 1~5
+  multiGiftShowRank?: boolean;  // 순위 숫자 표시 (기본형·수직 전용)
+  multiGiftIntervalMs?: number; // 순환 전환 간격 (애니 전용 — 단일 카드라 리스트 대신 순환)
   coinsAlias: string;
   giftEnabled: boolean;
   giftDisplayMode: "max_gift";
@@ -193,6 +198,9 @@ function defaultsA(): DonorSettings {
     counterStrokeColor: "#001a26",
     counterStrokeWidth: 2,
     showGiftValue: true,
+    multiGift: false,
+    multiGiftCount: 3,
+    multiGiftShowRank: true,
     coinsAlias: "💕",
     giftEnabled: true,
     giftDisplayMode: "max_gift",
@@ -325,6 +333,9 @@ function defaultsAnim(): DonorSettings {
     counterStrokeWidth: 2,
     coinsAlias: "💎",
     showGiftValue: true,
+    multiGift: false,
+    multiGiftCount: 3,
+    multiGiftShowRank: true,
     giftEnabled: true,
     giftOpacity: 100,
     giftSize: 128,
@@ -562,6 +573,8 @@ function SettingsPanel({ settings, update, type, tabKind, gifts, previewGiftId, 
   const showTitleGlow = tabKind !== "card"; // card는 글로우 미연결
   const showUsernameGlow = !isTopGift;
   const showTextFx = tabKind === "a" || tabKind === "b" || tabKind === "anim"; // Text Effects 지원 변형
+  // 멀티 탑기프트는 기본형·수직(a)과 애니메이션(anim) 두 종류만 지원 — 나머지 변형은 레이아웃이 1명 전용
+  const showMultiGift = tabKind === "a" || tabKind === "anim";
   function applyTheme(t: ThemePreset): void {
     update({
       titleColor: t.titleColor,
@@ -881,6 +894,33 @@ function SettingsPanel({ settings, update, type, tabKind, gifts, previewGiftId, 
             <Row label="코인 표시"><Toggle value={settings.showCoins !== false} onChange={(v) => update({ showCoins: v })} /></Row>
           )}
         </Section>
+
+        {showMultiGift && (
+          <Section title="🏅 멀티 탑기프트">
+            <p style={{ fontSize: 11, color: "var(--text-dim)", lineHeight: 1.6, marginBottom: 8 }}>
+              끄면 1등 한 명만 표시합니다. 켜면 상위 여러 명을 순위 리스트로 보여줍니다.
+              값은 각자 보낸 <strong>단일 선물 최고가</strong>이고, 같은 선물을 여러 번 보내면 ×N으로 표기됩니다.
+            </p>
+            <Row label="사용"><Toggle value={settings.multiGift === true} onChange={(v) => update({ multiGift: v })} /></Row>
+            {settings.multiGift && (
+              <>
+                <Row label="표시 인원">
+                  <NumInput value={settings.multiGiftCount ?? 3} onChange={(v) => update({ multiGiftCount: v })} min={1} max={5} step={1} suffix="명" />
+                </Row>
+                {tabKind === "a" && (
+                  <Row label="순위 숫자">
+                    <Toggle value={settings.multiGiftShowRank !== false} onChange={(v) => update({ multiGiftShowRank: v })} />
+                  </Row>
+                )}
+                {tabKind === "anim" && (
+                  <Row label="전환 간격">
+                    <NumInput value={settings.multiGiftIntervalMs ?? 3000} onChange={(v) => update({ multiGiftIntervalMs: v })} min={1000} max={15000} step={500} suffix="ms" />
+                  </Row>
+                )}
+              </>
+            )}
+          </Section>
+        )}
       </div>
     </div>
   );

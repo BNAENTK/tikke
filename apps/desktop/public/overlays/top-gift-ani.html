@@ -633,6 +633,53 @@ html{--tkwm:"86f954174c"}
       trophy: '<svg class="crown-icon" viewBox="0 0 130 96" width="130" height="96" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="tpg" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0%" stop-color="#ffe98a"/><stop offset="55%" stop-color="#ffd700"/><stop offset="100%" stop-color="#b8860b"/></linearGradient></defs><path d="M33,10 c-15,2 -22,12 -19,22 c3,11 14,16 24,16 l0,-8 c-8,0 -15,-4 -17,-10 c-2,-7 3,-12 12,-13 Z" fill="url(#tpg)" stroke="#8a6508" stroke-width="2"/><path d="M97,10 c15,2 22,12 19,22 c-3,11 -14,16 -24,16 l0,-8 c8,0 15,-4 17,-10 c2,-7 -3,-12 -12,-13 Z" fill="url(#tpg)" stroke="#8a6508" stroke-width="2"/><path d="M35,8 h60 v22 c0,20 -13,34 -30,34 c-17,0 -30,-14 -30,-34 Z" fill="url(#tpg)" stroke="#8a6508" stroke-width="2.5" stroke-linejoin="round"/><path d="M42,14 c-2,14 1,26 8,34 c-6,-2 -12,-10 -13,-22 c-1,-6 1,-10 5,-12 Z" fill="#fff6c8" opacity="0.5"/><rect x="58" y="64" width="14" height="10" fill="url(#tpg)" stroke="#8a6508" stroke-width="2"/><rect x="44" y="74" width="42" height="12" rx="4" fill="url(#tpg)" stroke="#8a6508" stroke-width="2.5"/><circle cx="65" cy="34" r="9" fill="#ffffff" opacity="0.35"/></svg>',
     };
 
+    // ── 멀티 탑기프트: 상위 N명 순환 표시 ──────────────────────────────────
+    // 값은 각자의 "단일 선물 최고가", ×N은 그 선물을 보낸 횟수. 리스트 대신 순환인 이유는
+    // 이 오버레이가 왕관/애니메이션이 붙은 단일 카드 레이아웃이기 때문.
+    let _multiTimer = null;
+    let _multiEntries = [];
+    let _multiIdx = 0;
+
+    function multiEnabled() { return !!(_donorSettings && _donorSettings.multiGift); }
+    function multiCount() {
+      const n = (_donorSettings && _donorSettings.multiGiftCount) || 3;
+      return Math.max(1, Math.min(5, n));
+    }
+    function multiInterval() {
+      const ms = (_donorSettings && _donorSettings.multiGiftIntervalMs) || 3000;
+      return Math.max(1000, Math.min(15000, ms));
+    }
+
+    function showMultiEntry(i) {
+      const e = _multiEntries[i];
+      if (!e) return;
+      const suffix = (e.count || 1) > 1 ? ` ×${e.count}` : '';
+      window.showTopGiftOverlay({
+        name: (e.nickname || '---') + suffix,
+        coins: e.coins || 0,
+        giftImageUrl: e.giftPictureUrl || '',
+      });
+    }
+
+    function startMultiRotation(entries) {
+      _multiEntries = entries.slice(0, multiCount());
+      // 한 명뿐이면 순환 없이 고정 표시
+      if (_multiIdx >= _multiEntries.length) _multiIdx = 0;
+      showMultiEntry(_multiIdx);
+      if (_multiTimer) { clearInterval(_multiTimer); _multiTimer = null; }
+      if (_multiEntries.length <= 1) return;
+      _multiTimer = setInterval(() => {
+        _multiIdx = (_multiIdx + 1) % _multiEntries.length;
+        showMultiEntry(_multiIdx);
+      }, multiInterval());
+    }
+
+    function stopMultiRotation() {
+      if (_multiTimer) { clearInterval(_multiTimer); _multiTimer = null; }
+      _multiEntries = [];
+      _multiIdx = 0;
+    }
+
     function applyDonorSettings(s) {
       if (!s) return;
       const root = document.documentElement;
@@ -785,9 +832,13 @@ html{--tkwm:"86f954174c"}
         _donorSettings = ev.data;
         applyDonorSettings(ev.data);
         applyData(currentData); // coins+별칭(coinsAlias) textContent 갱신
+        // 멀티 on/off·인원·간격 변경 즉시 반영 (URL 재복사 불필요)
+        if (!multiEnabled()) stopMultiRotation();
+        else if (_multiEntries.length) startMultiRotation(_multiEntries);
         return;
       }
       if ((ev.type === 'top-gift' || ev.type === 'top-gift-ani' || ev.type === 'tikke:top-gift') && ev.action === 'reset') {
+        stopMultiRotation();
         currentData.name = '';
         currentData.coins = 0;
         nameEl.textContent = '---';
@@ -797,6 +848,13 @@ html{--tkwm:"86f954174c"}
       // top-donor-service에서 오는 update (action === "update", data = payload)
       if ((ev.type === 'top-gift' || ev.type === 'top-gift-ani' || ev.type === 'tikke:top-gift') && ev.action === 'update' && ev.data) {
         const d = ev.data;
+        // 멀티 탑기프트: 이 오버레이는 단일 카드 애니메이션이라 리스트를 넣으면 레이아웃이 깨진다.
+        // 대신 상위 N명을 일정 간격으로 순환 표시한다(카드 연출을 그대로 살림).
+        if (multiEnabled() && Array.isArray(d.entries) && d.entries.length > 0) {
+          startMultiRotation(d.entries);
+          return;
+        }
+        stopMultiRotation();
         window.showTopGiftOverlay({
           name: d.nickname,
           coins: d.maxGiftCoins || 0,
