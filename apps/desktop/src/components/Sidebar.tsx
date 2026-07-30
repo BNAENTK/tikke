@@ -42,6 +42,8 @@ export type SidebarPage =
   | "choseong"
   | "drawquiz"
   | "fruitbox"
+  | "minigame-apple"
+  | "minigame-tiles"
   | "giftfx"
   | "videorules"
   | "ytmp3";
@@ -101,6 +103,8 @@ const NAV_SECTIONS: NavSection[] = [
       { id: "choseong", label: "초성퀴즈", icon: "🅲" },
       { id: "drawquiz", label: "그림 퀴즈", icon: "🎨" },
       { id: "fruitbox", label: "사과게임", icon: "🍎" },
+      { id: "minigame-apple", label: "사과게임 (멀티)", icon: "🍏" },
+      { id: "minigame-tiles", label: "컬러 매치 (멀티)", icon: "🧩" },
     ],
   },
   {

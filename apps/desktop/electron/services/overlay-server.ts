@@ -39,6 +39,7 @@ export type OverlayMessageType =
   | "emoji_rain" | "welcome" | "welcome_config" | "overlay-config" | "tornado"
   | "semantle"
   | "fruit_box" | "choseong_quiz" | "draw_quiz" | "draw_quiz_canvas"
+  | "minigame_versus"
   | "giphy-show" | "giphy-clear"
   | "reload";
 

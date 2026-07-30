@@ -104,6 +104,7 @@ class CloudOverlayService {
       "TOP GIFT":  `${base}/top-gift-ani?room=${key}`,
       "시맨틀 게임": `${base}/semantle?room=${key}`,
       "사과게임":    `${base}/fruit-box?room=${key}`,
+      "미니게임 대전": `${base}/minigame-versus?room=${key}`,
       "초성퀴즈":    `${base}/choseong-quiz?room=${key}`,
       "그림 퀴즈":   `${base}/draw-quiz?room=${key}`,
       "벌칙 머신": `${base}/roulette?room=${key}`,

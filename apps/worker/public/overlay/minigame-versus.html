@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<!-- Tikke 미니게임 룸 대전 — 참가자 점수 레이스 + 남은 시간 송출 (TTLS 브라우저 소스) -->
+<html lang="ko">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>Tikke MiniGame Versus</title>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@700;900&display=swap" rel="stylesheet">
+<style>
+html{--tkwm:"4defb3b718"}
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{background:transparent;overflow:hidden;width:100%;height:100%;font-family:'Noto Sans KR',sans-serif;color:#fff}
+/* 권장 브라우저 소스 520×560 */
+#wrap{position:fixed;inset:0;display:flex;align-items:center;justify-content:center}
+#panel{display:flex;flex-direction:column;gap:10px;padding:18px 20px;border-radius:22px;min-width:380px;
+  background:linear-gradient(160deg,rgba(12,16,38,.94) 0%,rgba(30,18,66,.94) 60%,rgba(56,16,72,.94) 100%);
+  box-shadow:0 8px 34px rgba(0,0,0,.5),inset 0 0 0 2px rgba(0,242,234,.18);
+  transform:scale(var(--scale,1));transform-origin:center center;
+  animation:panelIn .45s cubic-bezier(.2,.9,.3,1.2)}
+@keyframes panelIn{from{opacity:0;transform:scale(calc(var(--scale,1)*.94)) translateY(-14px)}to{opacity:1}}
+.hidden{display:none !important}
+
+.head{display:flex;align-items:center;gap:10px}
+.title{font-size:17px;font-weight:900}
+.code{font-size:13px;font-weight:900;letter-spacing:3px;color:#0b0b14;background:linear-gradient(90deg,#00F2EA,#7cf5ef);
+  padding:3px 12px;border-radius:999px}
+.spacer{flex:1}
+.time{font-size:26px;font-weight:900;min-width:92px;text-align:right;text-shadow:0 2px 5px #000}
+.time.warn{color:#FF4D6D;animation:blink 1s steps(1,end) infinite}
+@keyframes blink{0%{opacity:1;transform:scale(1.12)}50%{opacity:.3;transform:scale(1)}100%{opacity:1;transform:scale(1)}}
+
+.rows{display:flex;flex-direction:column;gap:6px}
+.row{display:flex;align-items:center;gap:10px;position:relative;padding:7px 12px;border-radius:12px;
+  background:rgba(255,255,255,.05);overflow:hidden;
+  transition:transform .35s cubic-bezier(.2,.9,.3,1.2)}
+/* 점수 비율 막대 — 1위 대비 상대 길이라 순위 변동이 눈에 보인다 */
+.bar{position:absolute;left:0;top:0;bottom:0;width:0;border-radius:12px;
+  background:linear-gradient(90deg,rgba(0,242,234,.30),rgba(0,242,234,.06));transition:width .4s ease}
+.row.r1 .bar{background:linear-gradient(90deg,rgba(255,215,0,.34),rgba(255,215,0,.06))}
+.rank{position:relative;width:26px;font-size:16px;font-weight:900;color:#cdd6e4;text-align:center}
+.row.r1 .rank{color:#FFD700}
+.nick{position:relative;flex:1;font-size:14px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  text-shadow:0 2px 5px rgba(0,0,0,.5)}
+.score{position:relative;font-size:18px;font-weight:900;font-variant-numeric:tabular-nums;text-shadow:0 2px 5px #000}
+.gain{position:absolute;right:12px;top:-2px;font-size:13px;font-weight:900;color:#7CE577;opacity:0;pointer-events:none}
+.gain.pop{animation:gainPop .9s ease forwards}
+@keyframes gainPop{0%{opacity:0;transform:translateY(6px)}25%{opacity:1}100%{opacity:0;transform:translateY(-16px)}}
+
+.foot{font-size:11px;color:rgba(255,255,255,.55);text-align:center}
+.badge{display:inline-block;font-size:11px;font-weight:800;padding:2px 10px;border-radius:999px;
+  background:rgba(255,255,255,.12)}
+</style>
+</head>
+<body>
+<script>
+// tikke-reload-patch — 오버레이 일괄 새로고침 지원
+(function(){try{
+  var _t=null;
+  window.addEventListener('message',function(e){
+    var d=e&&e.data; if(!d) return;
+    if(d.type==='reload'||d==='reload'){ if(_t) return; _t=setTimeout(function(){location.reload();},50); }
+  });
+}catch(err){}})();
+</script>
+
+<div id="wrap">
+  <div id="panel" class="hidden">
+    <div class="head">
+      <span class="title" id="title">🍎 사과게임</span>
+      <span class="code" id="code">------</span>
+      <span class="spacer"></span>
+      <span class="time" id="time">0:00</span>
+    </div>
+    <div class="rows" id="rows"></div>
+    <div class="foot" id="foot"><span class="badge">대기 중</span></div>
+  </div>
+</div>
+
+<script>
+(function(){
+  var params = new URLSearchParams(location.search);
+  var ROOM = params.get("room") || "";
+  var TEST = params.get("test") === "1";
+  var SCALE = parseFloat(params.get("scale") || "1");
+  if (!isFinite(SCALE) || SCALE <= 0) SCALE = 1;
+  SCALE = Math.max(0.2, Math.min(4, SCALE));
+  document.getElementById("panel").style.setProperty("--scale", String(SCALE));
+
+  var panel = document.getElementById("panel");
+  var rowsEl = document.getElementById("rows");
+  var timeEl = document.getElementById("time");
+  var codeEl = document.getElementById("code");
+  var titleEl = document.getElementById("title");
+  var footEl = document.getElementById("foot");
+
+  var state = null;
+  var skew = 0;              // 서버 시계 - 내 시계
+  var lastScores = {};       // 점수 증가분(+N) 연출용
+
+  function fmt(ms) {
+    if (ms < 0) ms = 0;
+    var s = Math.floor(ms / 1000);
+    return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
+  }
+
+  function render() {
+    if (!state) { panel.classList.add("hidden"); return; }
+    panel.classList.remove("hidden");
+    titleEl.textContent = state.kind === "tiles" ? "🧩 컬러 매치" : "🍏 사과게임";
+    codeEl.textContent = state.code || "------";
+
+    var players = state.players || [];
+    var top = players.length ? Math.max(1, players[0].score) : 1;
+    rowsEl.innerHTML = "";
+    players.forEach(function (p, i) {
+      var row = document.createElement("div");
+      row.className = "row" + (i === 0 ? " r1" : "");
+      var bar = document.createElement("div");
+      bar.className = "bar";
+      bar.style.width = Math.round((p.score / top) * 100) + "%";
+      var rank = document.createElement("div");
+      rank.className = "rank";
+      rank.textContent = i === 0 ? "🥇" : i === 1 ? "🥈" : i === 2 ? "🥉" : String(i + 1);
+      var nick = document.createElement("div");
+      nick.className = "nick";
+      nick.textContent = p.name || "게스트";
+      var sc = document.createElement("div");
+      sc.className = "score";
+      sc.textContent = p.score;
+      row.appendChild(bar); row.appendChild(rank); row.appendChild(nick); row.appendChild(sc);
+
+      var prev = lastScores[p.id];
+      if (typeof prev === "number" && p.score > prev) {
+        var g = document.createElement("div");
+        g.className = "gain pop";
+        g.textContent = "+" + (p.score - prev);
+        row.appendChild(g);
+      }
+      lastScores[p.id] = p.score;
+      rowsEl.appendChild(row);
+    });
+
+    if (state.status === "ended") {
+      footEl.innerHTML = '<span class="badge">🏆 종료</span>';
+      timeEl.textContent = "0:00";
+      timeEl.classList.remove("warn");
+    } else if (state.status === "playing") {
+      footEl.innerHTML = '<span class="badge">진행 중 · ' + players.length + '명</span>';
+    } else {
+      footEl.innerHTML = '<span class="badge">대기 중 · 방코드 ' + (state.code || "") + '</span>';
+      timeEl.textContent = fmt((state.durationSec || 0) * 1000);
+    }
+  }
+
+  function tick() {
+    if (!state || state.status !== "playing") return;
+    var left = state.endsAt - (Date.now() + skew);
+    timeEl.textContent = fmt(left);
+    timeEl.classList.toggle("warn", left <= 10000);
+  }
+  setInterval(tick, 250);
+
+  function handleEvent(ev) {
+    if (!ev || (ev.type !== "minigame_versus" && ev.type !== "tikke:minigame_versus")) return;
+    var p = ev.payload || ev.data;
+    if (!p) return;
+    if (typeof p.serverNow === "number") skew = p.serverNow - Date.now();
+    if (!state || state.code !== p.code) lastScores = {};   // 방이 바뀌면 증가분 기준을 버린다
+    state = p;
+    render(); tick();
+  }
+
+  // postMessage — 앱 미리보기/테스트 버튼용. 없으면 미리보기가 먹통이 된다.
+  window.addEventListener("message", function (e) {
+    try { handleEvent(typeof e.data === "string" ? JSON.parse(e.data) : e.data); } catch (err) {}
+  });
+
+  function connectLocal() {
+    if (ROOM) return;
+    try {
+      var ws = new WebSocket("ws://" + location.hostname + ":18182");
+      ws.onmessage = function (e) {
+        try {
+          var d = JSON.parse(e.data);
+          if (d.type === "events" && Array.isArray(d.events)) d.events.forEach(handleEvent);
+          else handleEvent(d);
+        } catch (err) {}
+      };
+      ws.onclose = function () { setTimeout(connectLocal, 2000); };
+      ws.onerror = function () { ws.close(); };
+    } catch (err) {}
+  }
+
+  function connectCloud() {
+    if (!ROOM) return;
+    try {
+      var ws = new WebSocket("wss://api.tikke.kr/overlay/rooms/" + ROOM + "/ws");
+      var ping;
+      ws.onopen = function () { ping = setInterval(function () { if (ws.readyState === 1) ws.send('{"type":"ping"}'); }, 25000); };
+      ws.onmessage = function (e) {
+        try {
+          var d = JSON.parse(e.data);
+          if (d.type === "events" && Array.isArray(d.events)) d.events.forEach(handleEvent);
+          else handleEvent(d);
+        } catch (err) {}
+      };
+      ws.onclose = function () { clearInterval(ping); setTimeout(connectCloud, 3000); };
+      ws.onerror = function () { ws.close(); };
+    } catch (err) {}
+  }
+
+  connectLocal();
+  connectCloud();
+
+  if (TEST) {
+    handleEvent({ type: "minigame_versus", payload: {
+      kind: params.get("kind") === "tiles" ? "tiles" : "apple",
+      code: "K7M2QX",
+      status: params.get("status") || "playing",
+      endsAt: Date.now() + 95000,
+      serverNow: Date.now(),
+      durationSec: 120,
+      players: [
+        { id: "a", name: "테스트유저1", score: 42 },
+        { id: "b", name: "테스트유저2", score: 31 },
+        { id: "c", name: "테스트유저3", score: 18 },
+        { id: "d", name: "테스트유저4", score: 6 },
+      ],
+    } });
+  }
+})();
+</script>
+<!--tkwm:80e238652d-->
+</body>
+</html>
