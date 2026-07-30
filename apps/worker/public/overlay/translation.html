@@ -350,18 +350,33 @@ const _sc=parseFloat(new URLSearchParams(location.search).get('scale')||'1');if(
       return null;
     }
 
-    async function gtrans(text, tl) {
+    async function gtrans(text, tl, isInterim) {
+      // 반응어 단독 발화("와", "대박")는 사전 직행 — gtx가 "와"→"and"로 오역하는 것 방지
+      const solo = KOREAN_REACTIONS[text.trim()];
+      if (solo && solo[tl]) return solo[tl];
       // 반응어 하이브리드: 매칭되면 사전 반응어 + 나머지(gtx). 실패 시 기존 flow.
       const sp = _reactionSplit(text);
       if (sp && KOREAN_REACTIONS[sp[1]] && KOREAN_REACTIONS[sp[1]][tl]) {
         const rest = (sp[2] || '').trim();
-        const restTr = rest ? await _gtxRaw(rest, tl) : '';
-        return restTr ? (KOREAN_REACTIONS[sp[1]][tl] + _reactionConnector(tl) + restTr) : KOREAN_REACTIONS[sp[1]][tl];
+        if (!rest) return KOREAN_REACTIONS[sp[1]][tl];
+        const restTr = await _gtxRaw(rest, tl, isInterim);
+        if (restTr) return KOREAN_REACTIONS[sp[1]][tl] + _reactionConnector(tl) + restTr;
+        // 나머지 구절 번역 실패 — 반응어만 반환하면 "Wow" 한 단어 자막이 됨.
+        // 전체 문장으로 재시도, 그것도 실패면 ''(원문만 표시하는 안전망에 맡김).
+        return _gtxRaw(text, tl, isInterim);
       }
-      return _gtxRaw(text, tl);
+      return _gtxRaw(text, tl, isInterim);
     }
 
-    async function _gtxRaw(text, tl) {
+    // gtx 429(rate limit) 감지 시 짧은 쿨다운 — interim 폭주가 final까지 굶기는 것 방지
+    let _gtxCooldownUntil = 0;
+
+    async function _gtxRaw(text, tl, isInterim) {
+      const now = Date.now();
+      if (now < _gtxCooldownUntil) {
+        if (isInterim) return '';            // interim은 스킵 — 다음 틱이 따라잡음
+        return _myMemory(text, tl);          // final은 폴백 직행
+      }
       // Google Translate 비공식 API (5초 타임아웃)
       try {
         const ctrl = new AbortController();
@@ -372,23 +387,35 @@ const _sc=parseFloat(new URLSearchParams(location.search).get('scale')||'1');if(
           { signal: ctrl.signal }
         );
         clearTimeout(timer);
-        if (!r.ok) throw new Error('status '+r.status);
+        if (!r.ok) {
+          if (r.status === 429) _gtxCooldownUntil = Date.now() + 3000;
+          throw new Error('status '+r.status);
+        }
         const j = await r.json();
         const result = (j[0] || []).map(seg => seg[0] || '').join('');
         if (result) return result;
         throw new Error('empty');
       } catch {
-        // 폴백: MyMemory 무료 API
-        try {
-          const r2 = await fetch(
-            'https://api.mymemory.translated.net/get?q='
-            + encodeURIComponent(text) + '&langpair=ko|' + encodeURIComponent(tl)
-          );
-          if (!r2.ok) return '';
-          const j2 = await r2.json();
-          return j2.responseData?.translatedText || '';
-        } catch { return ''; }
+        if (isInterim) return '';            // interim은 폴백 안 씀 (요청량 억제)
+        return _myMemory(text, tl);
       }
+    }
+
+    async function _myMemory(text, tl) {
+      // 폴백: MyMemory 무료 API (5초 타임아웃 — 없으면 final 렌더의 Promise.all이 통째로 물림)
+      try {
+        const ctrl = new AbortController();
+        const timer = setTimeout(() => ctrl.abort(), 5000);
+        const r2 = await fetch(
+          'https://api.mymemory.translated.net/get?q='
+          + encodeURIComponent(text) + '&langpair=ko|' + encodeURIComponent(tl),
+          { signal: ctrl.signal }
+        );
+        clearTimeout(timer);
+        if (!r2.ok) return '';
+        const j2 = await r2.json();
+        return j2.responseData?.translatedText || '';
+      } catch { return ''; }
     }
 
     async function onRecognized(original, promoteEl) {
@@ -448,6 +475,8 @@ const _sc=parseFloat(new URLSearchParams(location.search).get('scale')||'1');if(
     function releaseInterim() {
       interimSeq++;
       interimShownSeq = interimSeq;   // 이전 발화의 in-flight 응답 전부 무효화
+      clearTimeout(interimStaleTimer);
+      interimStaleTimer = null;
       clearTimeout(interimThrottleTimer);
       interimThrottleTimer = null;
       clearTimeout(_interimSendTimer);
@@ -485,8 +514,19 @@ const _sc=parseFloat(new URLSearchParams(location.search).get('scale')||'1');if(
       }
     }
 
+    // interim 신선도 — 12초 무갱신이면 발화가 끝났는데 final을 못 받은 비정상 상태.
+    // STT가 조용히 죽으면 반투명 진행중 카드가 영구 잔존("계속 인식중"으로 보임) → 자가 정리.
+    // 수신측(TTLS)도 같은 로직으로 송신 창 사망 시 화면 오염 방지.
+    let interimStaleTimer = null;
+    const INTERIM_STALE_MS = 12000;
+    function touchInterim() {
+      clearTimeout(interimStaleTimer);
+      interimStaleTimer = setTimeout(() => { interimStaleTimer = null; clearInterim(); }, INTERIM_STALE_MS);
+    }
+
     function renderInterim(text) {
       if (!text || !text.trim()) { clearInterim(); return; }
+      touchInterim();
       // 원문이 자라도 기존 번역은 유지 — 새 번역 도착 시 갱신(매 interim 빈칸 깜빡임 방지)
       if (text !== interimCurrentText) interimCurrentText = text;
       const s = currentStyle;
@@ -543,7 +583,7 @@ const _sc=parseFloat(new URLSearchParams(location.search).get('scale')||'1');if(
       if (!targets.length) return;
       const seq = ++interimSeq;
       targets.forEach(async lang => {
-        const t = await gtrans(text, lang);
+        const t = await gtrans(text, lang, true);
         // 더 새 배치가 이미 반영됐을 때만 버림(monotonic). 기존엔 text 일치를 요구해, 말하는 중
         // 원문이 계속 자라 응답 도착 시 항상 불일치→전부 버려진 게 "번역 안 뜸"의 원인.
         // 약간 뒤처진 번역이라도 즉시 표시 → 다음 틱이 따라잡음.
@@ -567,17 +607,24 @@ const _sc=parseFloat(new URLSearchParams(location.search).get('scale')||'1');if(
 
     let recog = null;
     let sttActive = false;
+    let sttRetryTimer = null;
+    let lastSttEvent = 0;        // 워치독용 — STT 이벤트 마지막 수신 시각
+    const STT_STALE_MS = 45000;  // continuous 침묵 중엔 이벤트 없음이 정상이라 보수적으로
 
     function startSTT() {
       const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
       if (!SR) return;
+      clearTimeout(sttRetryTimer);
+      sttRetryTimer = null;
       if (recog) { recog.onend = null; try { recog.stop(); } catch {} } // old onend 분리 — stop()이 재시작 루프 유발 방지
       recog = new SR();
       recog.lang = 'ko-KR';
       recog.continuous = true;
       recog.interimResults = true;
       recog.maxAlternatives = 1;
+      recog.onstart = () => { lastSttEvent = Date.now(); };
       recog.onresult = e => {
+        lastSttEvent = Date.now();
         let interim = '';
         for (let i = e.resultIndex; i < e.results.length; i++) {
           const r = e.results[i];
@@ -595,6 +642,7 @@ const _sc=parseFloat(new URLSearchParams(location.search).get('scale')||'1');if(
         if (interim.trim()) { renderInterim(interim); scheduleInterimTranslate(interim); broadcastInterim(); }
       };
       recog.onerror = ev => {
+        lastSttEvent = Date.now();
         if (ev.error === 'not-allowed' || ev.error === 'permission-denied') {
           sttActive = false;
           micPrompt.classList.remove('hidden');
@@ -602,12 +650,30 @@ const _sc=parseFloat(new URLSearchParams(location.search).get('scale')||'1');if(
         // no-speech, aborted → 무시 (onend에서 재시작)
       };
       recog.onend = () => {
+        lastSttEvent = Date.now();
         // 발화 중 Chrome이 세션 끊으면 재시작 갭만큼 오디오 유실 → "씹힘". 갭 최소화(400→120ms).
         // startSTT가 old recog stop + start를 try/catch로 감싸므로 빠른 재시작도 안전.
         if (sttActive) setTimeout(startSTT, 120);
       };
-      try { recog.start(); sttActive = true; } catch {}
+      try {
+        recog.start();
+        sttActive = true;
+        lastSttEvent = Date.now();
+      } catch {
+        // start() 실패를 삼키면 STT 영구 사망 + "계속 인식중" 고착 → 재시도
+        if (sttActive) sttRetryTimer = setTimeout(startSTT, 500);
+      }
     }
+
+    // 워치독 — onend/onerror조차 안 오는 행 상태에서 새 인스턴스로 강제 재시작.
+    // 송신 창(sttActive)에서만 의미 있음. 침묵 중 재시작은 무해(놓칠 발화 없음).
+    setInterval(() => {
+      if (!sttActive || !recog) return;
+      if (Date.now() - lastSttEvent > STT_STALE_MS) {
+        lastSttEvent = Date.now();   // 연속 발동 방지
+        startSTT();
+      }
+    }, 10000);
 
     document.getElementById('mic-prompt-btn').addEventListener('click', () => {
       micPrompt.classList.add('hidden');
