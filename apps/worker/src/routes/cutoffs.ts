@@ -18,7 +18,9 @@ import { CORS_HEADERS } from "../lib/cors";
 
 const SB_URL = "https://ihdubmvdpggiecnmhpsu.supabase.co";
 const SB_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImloZHVibXZkcGdnaWVjbm1ocHN1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzcyOTcyNjUsImV4cCI6MjA5Mjg3MzI2NX0._ub-ddK3VMOgDGIfFZxhi4KFwikFWzImvWXNI3J_wcc";
-const CACHE_KEY = "https://tikke-worker.tikke.workers.dev/league/cutoffs?v=4";
+// 응답 구조를 바꿀 때마다 v를 올릴 것 — 안 올리면 배포 후에도 이전 형태가 계속 서빙된다.
+// (v4→v5: 18리그 항상 출력 + class 레벨 tier 필드 추가)
+const CACHE_KEY = "https://tikke-worker.tikke.workers.dev/league/cutoffs?v=5";
 const CACHE_TTL = 180;
 
 const SB_HEADERS = { "apikey": SB_KEY, "Authorization": `Bearer ${SB_KEY}` };
