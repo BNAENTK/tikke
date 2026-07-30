@@ -45,6 +45,10 @@ jobs:
       - name: Install dependencies
         run: pnpm install --filter @tikke/worker --frozen-lockfile --prefer-offline
 
+      # 배포본만 난독화한다. 저장소 원본은 읽을 수 있는 상태로 남는다(체크아웃은 일회용).
+      - name: Obfuscate overlay scripts
+        run: node apps/desktop/scripts/obfuscate-overlays.mjs apps/worker/public/overlay
+
       - name: Deploy Worker
         uses: cloudflare/wrangler-action@v3
         with:

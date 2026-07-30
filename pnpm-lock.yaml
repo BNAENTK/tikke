@@ -198,6 +198,9 @@ importers:
       '@cloudflare/workers-types':
         specifier: ^4.20240512.0
         version: 4.20260426.1
+      javascript-obfuscator:
+        specifier: ^4.1.1
+        version: 4.2.2
       typescript:
         specifier: ^5.4.5
         version: 5.9.3

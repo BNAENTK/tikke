@@ -76,6 +76,10 @@ jobs:
           npm_config_shamefully_hoist: "true"
           npm_config_package_import_method: "hardlink"
 
+      # 패키지에 들어가는 오버레이만 난독화한다(asar 내부로 들어간다).
+      - name: Obfuscate overlay scripts
+        run: node apps/desktop/scripts/obfuscate-overlays.mjs apps/desktop/public/overlays
+
       - name: Build & Package (Windows)
         run: pnpm --filter @tikke/desktop dist:win
         env:
