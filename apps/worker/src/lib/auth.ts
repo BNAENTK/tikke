@@ -8,6 +8,7 @@ export interface Env {
   ASSETS: Fetcher;
   TIKKE_SETTINGS: KVNamespace;
   TIKKE_OVERLAY: DurableObjectNamespace;
+  TIKKE_GAME: DurableObjectNamespace;
   SUPABASE_URL: string;
   SUPABASE_ANON_KEY: string;
   TIKKE_APP_VERSION: string;

@@ -25,9 +25,18 @@ preview_id = "c4a7022104614e5a8068ba542a0ba60f"
 name = "TIKKE_OVERLAY"
 class_name = "OverlayRoom"
 
+[[durable_objects.bindings]]
+name = "TIKKE_GAME"
+class_name = "GameRoom"
+
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["OverlayRoom"]
+
+# 미니게임 룸 대전 DO 추가. 기존 v1은 그대로 두고 새 태그를 올려야 한다.
+[[migrations]]
+tag = "v2"
+new_sqlite_classes = ["GameRoom"]
 
 # Browser Rendering — 외부 리그 컷오프 미러 스크랩용 (서버측, 클라이언트 네트워크에 외부 호스트 미노출)
 [browser]

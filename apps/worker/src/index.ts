@@ -4,6 +4,7 @@ import { handleMe } from "./routes/me";
 import { handleSettings } from "./routes/settings";
 import { handleContent } from "./routes/content";
 import { handleOverlayRooms } from "./routes/overlay";
+import { handleGameRooms } from "./routes/game";
 import { handleEventsIngest } from "./routes/events";
 import { handleDownload } from "./routes/download";
 import { handleLeagueCutoffs } from "./routes/cutoffs";
@@ -21,6 +22,7 @@ import { sendDiscordAlert } from "./lib/discord";
 import type { Env } from "./lib/auth";
 
 export { OverlayRoom } from "./durable/OverlayRoom";
+export { GameRoom } from "./durable/GameRoom";
 
 export default {
   async scheduled(event: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
@@ -304,6 +306,7 @@ export default {
       if (path === "/settings") return handleSettings(request, env, ctx);
       if (path === "/content") return handleContent(request, env);
       if (path.startsWith("/overlay/rooms")) return handleOverlayRooms(request, env);
+      if (path === "/game/rooms" || path.startsWith("/game/rooms/")) return handleGameRooms(request, env);
 
       // Serve overlay HTML: /overlay/{type}?room={roomId}
       // /overlay/chat?room=KEY → assets /overlay/chat.html?room=KEY
