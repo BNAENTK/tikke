@@ -15,9 +15,9 @@ html,body{background:transparent;overflow:hidden;width:100%;height:100%;font-fam
 #panel{display:flex;flex-direction:column;gap:10px;padding:18px 20px;border-radius:22px;min-width:380px;
   background:linear-gradient(160deg,rgba(12,16,38,.94) 0%,rgba(30,18,66,.94) 60%,rgba(56,16,72,.94) 100%);
   box-shadow:0 8px 34px rgba(0,0,0,.5),inset 0 0 0 2px rgba(0,242,234,.18);
-  transform:scale(var(--scale,1));transform-origin:center center;
+  transform:scale(calc(var(--scale,1) * var(--fit,1)));transform-origin:center center;
   animation:panelIn .45s cubic-bezier(.2,.9,.3,1.2)}
-@keyframes panelIn{from{opacity:0;transform:scale(calc(var(--scale,1)*.94)) translateY(-14px)}to{opacity:1}}
+@keyframes panelIn{from{opacity:0;transform:scale(calc(var(--scale,1)*var(--fit,1)*.94)) translateY(-14px)}to{opacity:1}}
 .hidden{display:none !important}
 
 .head{display:flex;align-items:center;gap:10px}
@@ -29,7 +29,7 @@ html,body{background:transparent;overflow:hidden;width:100%;height:100%;font-fam
 .time.warn{color:#FF4D6D;animation:blink 1s steps(1,end) infinite}
 @keyframes blink{0%{opacity:1;transform:scale(1.12)}50%{opacity:.3;transform:scale(1)}100%{opacity:1;transform:scale(1)}}
 
-.rows{display:flex;flex-direction:column;gap:6px}
+.rows{display:grid;grid-template-columns:repeat(var(--cols,1),minmax(0,1fr));gap:6px;align-items:start}
 .row{display:flex;flex-direction:column;gap:5px;position:relative;padding:8px 12px;border-radius:12px;
   background:rgba(255,255,255,.05);overflow:hidden}
 .row.me{background:rgba(0,242,234,.10);box-shadow:inset 0 0 0 1px rgba(0,242,234,.35)}
@@ -39,7 +39,7 @@ html,body{background:transparent;overflow:hidden;width:100%;height:100%;font-fam
 .nick{flex:1;font-size:14px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
   text-shadow:0 2px 5px rgba(0,0,0,.5)}
 .score{font-size:18px;font-weight:900;font-variant-numeric:tabular-nums;text-shadow:0 2px 5px #000}
-/* 보드 미니어처 — 상위 3명만. 남은 칸이 점으로 줄어드는 게 진행 상황이다 */
+/* 보드 미니어처 — 참가자 전원. 남은 칸이 점으로 줄어드는 게 진행 상황이다 */
 .thumb{display:grid;gap:1px;line-height:0}
 .thumb i{display:block;border-radius:50%;background:transparent}
 .thumb i.on{background:#FF4D5E;box-shadow:0 0 2px rgba(255,77,94,.6)}
@@ -127,6 +127,8 @@ html,body{background:transparent;overflow:hidden;width:100%;height:100%;font-fam
     var players = state.players || [];
     var rows = state.rows || (state.kind === "tiles" ? 20 : 10);
     var cols = state.cols || (state.kind === "tiles" ? 30 : 17);
+    // 5명 이상이면 2열로 접는다 — 한 줄로 쌓으면 세로가 소스 높이를 크게 넘는다
+    rowsEl.style.setProperty("--cols", players.length >= 5 ? "2" : "1");
     rowsEl.innerHTML = "";
     players.forEach(function (p, i) {
       var row = document.createElement("div");
@@ -147,11 +149,11 @@ html,body{background:transparent;overflow:hidden;width:100%;height:100%;font-fam
       line.appendChild(rank); line.appendChild(nick); line.appendChild(sc);
       row.appendChild(line);
 
-      // 상위 3명만 보드 미니어처 — 전원 그리면 패널이 화면을 넘긴다
-      if (i < 3 && p.mask) {
+      // 참가자 전원 보드 미니어처. 넘치는 높이는 아래 fitPanel이 배율로 처리한다
+      if (p.mask) {
         var bits = decodeMask(p.mask, rows * cols);
-        // 미니어처 목표 폭 200px — 3개가 세로로 쌓여도 권장 소스(460×760) 안에 들어간다
-        var dot = Math.max(2, Math.floor((200 - (cols - 1)) / cols));
+        var target = players.length >= 5 ? 150 : 200;
+        var dot = Math.max(2, Math.floor((target - (cols - 1)) / cols));
         var th = document.createElement("div");
         th.className = "thumb";
         th.style.gridTemplateColumns = "repeat(" + cols + ", " + dot + "px)";
@@ -177,6 +179,8 @@ html,body{background:transparent;overflow:hidden;width:100%;height:100%;font-fam
       rowsEl.appendChild(row);
     });
 
+    fitPanel();
+
     if (state.status === "ended") {
       footEl.innerHTML = '<span class="badge">🏆 종료</span>';
       timeEl.textContent = "0:00";
@@ -188,6 +192,17 @@ html,body{background:transparent;overflow:hidden;width:100%;height:100%;font-fam
       timeEl.textContent = fmt((state.durationSec || 0) * 1000);
     }
   }
+
+  // 패널이 브라우저 소스보다 커지면 줄인다. 자리가 있으면 항상 1 — 이유 없이 작아지지 않게.
+  function fitPanel() {
+    panel.style.setProperty("--fit", "1");
+    // scale 적용 상태의 getBoundingClientRect는 이미 축소된 값이라 배율이 누적 왜곡된다 → 레이아웃 원본 크기로 잰다
+    var w = panel.offsetWidth * SCALE, h = panel.offsetHeight * SCALE;
+    if (!w || !h) return;
+    var f = Math.min(1, window.innerWidth / w, window.innerHeight / h);
+    panel.style.setProperty("--fit", String(f > 0 && f < 1 ? f : 1));
+  }
+  window.addEventListener("resize", fitPanel);
 
   function tick() {
     if (!state || state.status !== "playing") return;
@@ -268,13 +283,16 @@ html,body{background:transparent;overflow:hidden;width:100%;height:100%;font-fam
       serverNow: Date.now(),
       durationSec: 120,
       rows: tRows, cols: tCols, total: tKind === "tiles" ? 200 : 170,
-      meId: "c",
-      players: [
-        { id: "a", name: "테스트유저1", score: 42, mask: fakeMask(42) },
-        { id: "b", name: "테스트유저2", score: 31, mask: fakeMask(31) },
-        { id: "c", name: "테스트유저3", score: 18, mask: fakeMask(18) },
-        { id: "d", name: "테스트유저4", score: 6, mask: fakeMask(6) },
-      ],
+      meId: "p2",
+      players: (function () {
+        var n = Math.max(1, Math.min(8, parseInt(params.get("n") || "7", 10)));
+        var scores = [42, 31, 18, 12, 9, 6, 3, 1];
+        var out = [];
+        for (var i = 0; i < n; i++) {
+          out.push({ id: "p" + i, name: "테스트유저" + (i + 1), score: scores[i], mask: fakeMask(scores[i]) });
+        }
+        return out;
+      })(),
     } });
   }
 })();

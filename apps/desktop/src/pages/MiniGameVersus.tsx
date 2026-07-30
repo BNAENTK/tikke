@@ -191,32 +191,35 @@ export function MiniGameVersus({ kind }: { kind: "apple" | "tiles" }): React.Rea
             <div style={{ fontSize: 11, fontWeight: 700, color: C.dim, letterSpacing: 0.6, marginBottom: 10 }}>
               LEADERBOARD ({players.length})
             </div>
-            {players.map((p: RoomPlayer, i: number) => (
-              <div key={p.id} style={{
-                marginBottom: i < 3 ? 14 : 4, padding: i < 3 ? 0 : "6px 8px", borderRadius: 8,
-                background: p.id === game.playerId && i >= 3 ? "#EAF6DE" : "transparent",
-              }}>
-                <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: i < 3 ? 6 : 0 }}>
-                  <span style={{ fontSize: 12, fontWeight: 700, color: C.dim }}>#{i + 1}</span>
-                  <span style={{
-                    flex: 1, fontSize: 13, color: C.ink,
-                    fontWeight: p.id === game.playerId ? 800 : 600,
-                    whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis",
-                  }}>
-                    {p.name}{p.id === game.playerId ? " (me)" : ""}
-                  </span>
-                  <span style={{
-                    minWidth: 34, textAlign: "center", fontSize: 12, fontWeight: 700, color: C.ink,
-                    background: C.badge, borderRadius: 6, padding: "2px 6px",
-                  }}>{p.score}</span>
+            {/* 참가자 전원 보드 미니어처. 인원이 많으면 목록이 길어지므로 이 패널만 스크롤한다 */}
+            <div style={{ maxHeight: 560, overflowY: "auto", overflowX: "hidden", paddingRight: 2 }}>
+              {players.map((p: RoomPlayer, i: number) => (
+                <div key={p.id} style={{
+                  marginBottom: 12, padding: 8, borderRadius: 10,
+                  background: p.id === game.playerId ? "#EAF6DE" : "transparent",
+                  border: p.id === game.playerId ? "1px solid #C7E3AE" : "1px solid transparent",
+                }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: p.mask ? 6 : 0 }}>
+                    <span style={{ fontSize: 12, fontWeight: 700, color: i === 0 ? "#D9A400" : C.dim }}>#{i + 1}</span>
+                    <span style={{
+                      flex: 1, fontSize: 13, color: C.ink,
+                      fontWeight: p.id === game.playerId ? 800 : 600,
+                      whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis",
+                    }}>
+                      {p.name}{p.id === game.playerId ? " (me)" : ""}
+                    </span>
+                    <span style={{
+                      minWidth: 34, textAlign: "center", fontSize: 12, fontWeight: 700, color: C.ink,
+                      background: C.badge, borderRadius: 6, padding: "2px 6px",
+                    }}>{p.score}</span>
+                  </div>
+                  {p.mask && (
+                    <MiniBoardThumb mask={p.mask} rows={rows} cols={cols} width={228}
+                      color={kind === "apple" ? C.apple : "#3BA3E0"} />
+                  )}
                 </div>
-                {/* 상위 3명만 보드 미니어처 — 전원 그리면 목록이 화면을 넘긴다 */}
-                {i < 3 && p.mask && (
-                  <MiniBoardThumb mask={p.mask} rows={rows} cols={cols} width={244}
-                    color={kind === "apple" ? C.apple : "#3BA3E0"} />
-                )}
-              </div>
-            ))}
+              ))}
+            </div>
             {overlayUrl && (
               <div style={{ marginTop: 12, borderTop: `1px solid ${C.line}`, paddingTop: 10 }}>
                 <div style={{ fontSize: 10, color: C.dim, marginBottom: 4 }}>오버레이 (TTLS 브라우저 소스)</div>
