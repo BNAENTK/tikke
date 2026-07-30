@@ -53,7 +53,10 @@ html{--tkwm:"80e238652d"}
       position: fixed; inset: 0;
       display: flex; align-items: center; justify-content: center;
       pointer-events: none;
-      padding: 400px;
+      /* 패딩을 두면 안 된다 — inset:0 + border-box라도 padding 합(800px)이 최소 크기가 되어
+         브라우저 소스가 800px보다 작을 때 스테이지가 뷰포트를 넘고 중심이 (400,400)에 고정된다.
+         그러면 콘텐츠가 아래로 밀려 아랫부분이 잘린다(멀티 탑기프트에서 발생).
+         800px 이상에서는 400+(H-800)/2 = H/2 라 패딩이 아무 효과도 없다 — 즉 이득 없이 해만 있었다. */
     }
     #stage.hidden { visibility: hidden; }
 
@@ -111,64 +114,69 @@ html{--tkwm:"80e238652d"}
          큰 선물 이미지 (지배적) + 이미지 우하단에 겹친 ×N 배지
          그 아래 닉네임, 그 아래 💎 값
        제목("TOP GIFT")은 titleMode에 따라 첫 카드에만 / 전부 / 없음. */
-    /* --mg-card-scale: 멀티 카드 전체 배율. 표시 인원과 무관하게 사용자가 직접 조절한다
-       (기존엔 개수에 따라 자동 계산돼 조절 수단이 없었다).
-       transform: scale은 축소해도 레이아웃 공간이 남아 카드 사이에 빈틈이 생기므로,
-       실제 크기(font-size/썸네일)에 곱해서 레이아웃까지 같이 줄어들게 한다. */
+    /* 카드 크기 기준값은 참고 오버레이(top-giftor 카드형) 실측치를 그대로 쓴다:
+         제목 20px / 선물 150px / ×N 56px(우하단 -18,-10 · -10deg) / 닉네임 24px / 💎 21px / 값 34px
+         카드 내부 간격 4px, 카드 사이 간격 28px
+       배율은 --mg-card-scale(멀티 카드 크기 %) 하나로만 조절한다 — 참고 오버레이도 scale 하나뿐이다.
+       색·외곽선·폰트는 기존 --td-* 설정을 그대로 쓴다(크기만 고정).
+       transform: scale이 아니라 실제 크기에 곱하므로 줄일 때 카드 사이에 빈틈이 남지 않는다. */
     .mg-card {
       display: flex; flex-direction: column; align-items: center;
       flex-shrink: 0; line-height: 1.1;
+      gap: calc(4px * var(--mg-card-scale, 1));
     }
     .mg-card-title {
-      font-size: calc(var(--td-title-size) * var(--mg-card-scale, 1));
+      font-size: calc(20px * var(--mg-card-scale, 1));
       color: var(--td-title-color);
       font-weight: 900; white-space: nowrap;
       -webkit-text-stroke: var(--td-title-stroke-width) var(--td-title-stroke-color);
-      margin-bottom: 2px;
       text-shadow: 0 2px 6px rgba(0,0,0,0.45);
     }
     .mg-thumb {
       position: relative;
-      width: var(--mg-thumb, 92px); height: var(--mg-thumb, 92px);
+      width: var(--mg-thumb, 150px); height: var(--mg-thumb, 150px);
       display: flex; align-items: center; justify-content: center;
     }
     .mg-thumb img { width: 100%; height: 100%; object-fit: contain; filter: drop-shadow(0 3px 8px rgba(0,0,0,0.45)); }
     /* 선물 이미지가 없을 때도 레이아웃이 무너지지 않게 자리를 지키는 대체 표시 */
     .mg-thumb.empty::after {
-      content: "🎁"; font-size: calc(var(--mg-thumb, 92px) * 0.55); opacity: 0.5;
+      content: "🎁"; font-size: calc(var(--mg-thumb, 150px) * 0.55); opacity: 0.5;
     }
     .mg-xn-badge {
-      /* 이미지 안쪽 우하단 — 밖으로 내밀면 아래 닉네임을 덮는다 */
-      position: absolute; right: 0; bottom: 4%;
-      font-size: calc(var(--mg-thumb, 92px) * 0.26);
-      font-weight: 900; color: var(--td-title-color);
+      /* 이미지 우하단 바깥으로 살짝 튀어나오고 기울어진다(참고 오버레이와 동일) */
+      position: absolute;
+      right: calc(-18px * var(--mg-card-scale, 1));
+      bottom: calc(-10px * var(--mg-card-scale, 1));
+      font-size: calc(56px * var(--mg-card-scale, 1));
+      font-weight: 900; font-style: italic; color: var(--td-title-color);
+      transform: rotate(-10deg);
       -webkit-text-stroke: 2px var(--td-counter-stroke-color, #000);
       paint-order: stroke fill;
       text-shadow: 0 2px 5px rgba(0,0,0,0.6);
-      white-space: nowrap;
+      white-space: nowrap; line-height: 1;
     }
-    /* 글자 크기는 슬라이더 값을 그대로 쓴다 — 임의 비율(× 0.72 등)을 곱하면
-       "슬라이더 40px인데 화면은 29px"처럼 값과 결과가 어긋나 조절이 어렵다.
-       카드 전체를 키우고 줄이는 건 --mg-card-scale(멀티 카드 크기 슬라이더)이 담당한다. */
     .mg-card .mg-cname {
-      font-size: calc(var(--td-username-size) * var(--mg-card-scale, 1));
+      font-size: calc(24px * var(--mg-card-scale, 1));
       color: var(--td-username-color);
       font-weight: 800; white-space: nowrap;
       -webkit-text-stroke: var(--td-username-stroke-width) var(--td-username-stroke-color);
       paint-order: stroke fill;
       text-shadow: 0 2px 5px rgba(0,0,0,0.45);
-      margin-top: 2px;
     }
     .mg-card .mg-ccoins {
-      font-size: calc(var(--td-counter-size) * var(--mg-card-scale, 1));
+      font-size: calc(34px * var(--mg-card-scale, 1));
       color: var(--td-counter-color);
       font-weight: 900; font-variant-numeric: tabular-nums; white-space: nowrap;
       -webkit-text-stroke: var(--td-counter-stroke-width) var(--td-counter-stroke-color);
       paint-order: stroke fill;
       text-shadow: 0 2px 5px rgba(0,0,0,0.45);
+      display: flex; align-items: baseline; justify-content: center;
+      gap: calc(8px * var(--mg-card-scale, 1));
     }
+    /* 💎 같은 코인 별칭은 숫자보다 작다(21px 기준) */
+    .mg-card .mg-calias { font-size: calc(21px * var(--mg-card-scale, 1)); }
     .mg-card .mg-crank {
-      font-size: calc(var(--td-username-size) * 0.7 * var(--mg-card-scale, 1));
+      font-size: calc(24px * 0.7 * var(--mg-card-scale, 1));
       color: var(--td-title-color); font-weight: 900;
       -webkit-text-stroke: var(--td-username-stroke-width) var(--td-username-stroke-color);
       paint-order: stroke fill;
@@ -182,18 +190,25 @@ html{--tkwm:"80e238652d"}
       justify-content: center; padding-top: 0;
       width: auto; height: auto; min-width: 200px;
     }
-    #card.multi-on.mg-cards #multiList { position: static; }
+    #card.multi-on.mg-cards #multiList {
+      position: static;
+      gap: calc(28px * var(--mg-card-scale, 1));
+      /* 축소(--mg-fit)는 중앙 기준 — top 기준이면 카드 박스는 그대로라 콘텐츠가 위로 몰린다 */
+      transform-origin: center center;
+    }
 
-    /* 컨베이어 — 넘침을 숨기고 트랙만 흐르게 한다. 카드 크기는 그대로 유지. */
+    /* 컨베이어 — 넘침을 숨기고 트랙만 흐르게 한다. 카드 크기는 그대로 유지.
+       흐르는 축의 크기를 브라우저 소스(뷰포트)로 못 박아야 한다 — 카드형은 #card가 height:auto라
+       리스트에 100%/flex를 주면 콘텐츠 높이만큼 늘어나 overflow:hidden이 아무 것도 자르지 못하고
+       트랙 전체가 화면 밖까지 삐져나간다(세로 컨베이어가 화면을 벗어나 보이던 원인). */
     #card.multi-on.mg-conveyor-h #multiList,
     #card.multi-on.mg-conveyor-v #multiList {
       overflow: hidden;
-      width: 100%; flex: 1 1 auto; min-height: 0;
       gap: 0;
     }
-    #card.multi-on.mg-conveyor-h #multiList { flex-direction: row; }
-    #card.multi-on.mg-conveyor-v #multiList { flex-direction: column; }
-    .mg-track { display: flex; gap: var(--td-multi-gap, 10px); flex-shrink: 0; }
+    #card.multi-on.mg-conveyor-h #multiList { flex-direction: row; width: 100vw; height: auto; }
+    #card.multi-on.mg-conveyor-v #multiList { flex-direction: column; height: 100vh; width: auto; }
+    .mg-track { display: flex; gap: calc(28px * var(--mg-card-scale, 1)); flex-shrink: 0; }
     #card.multi-on.mg-conveyor-h .mg-track {
       flex-direction: row; align-items: center;
       animation: mgConveyorH var(--mg-conv-dur, 10s) linear infinite;
@@ -696,7 +711,16 @@ window.WebSocket.CONNECTING=0;window.WebSocket.OPEN=1;window.WebSocket.CLOSING=2
         const co = document.createElement("div");
         co.className = "mg-ccoins";
         const coins = r.coins || 0;
-        co.textContent = showVal ? `${alias} ${formatNum(coins)}` : formatNum(coins);
+        if (showVal) {
+          // 별칭은 숫자보다 작은 별도 span — 참고 오버레이와 같은 비율(21 : 34)
+          const al = document.createElement("span");
+          al.className = "mg-calias";
+          al.textContent = alias;
+          co.appendChild(al);
+        }
+        const num = document.createElement("span");
+        num.textContent = formatNum(coins);
+        co.appendChild(num);
         el.appendChild(co);
 
         return el;
@@ -760,15 +784,13 @@ window.WebSocket.CONNECTING=0;window.WebSocket.OPEN=1;window.WebSocket.CLOSING=2
         // 랭킹 리스트만 한 줄 텍스트, 나머지는 카드형
         const isCards = layout !== "list";
         card.classList.toggle("mg-cards", isCards);
-        // 카드 크기 — 5개까지 카드에 들어가야 하므로 개수에 반비례하게 잡는다
         // 카드 전체 배율 — 표시 인원과 무관하게 사용자가 직접 조절(멀티 카드 크기 슬라이더).
         // 글자/썸네일 실제 크기에 곱해지므로 레이아웃까지 함께 줄어들어 빈틈이 생기지 않는다.
         const cardScale = Math.max(20, Math.min(300, (settings && settings.multiGiftCardScale) || 100)) / 100;
         card.style.setProperty("--mg-card-scale", String(cardScale));
-        // 썸네일 — 선물 이미지 크기 슬라이더(giftSize %) × 카드 배율
-        const giftScale = ((settings && settings.giftSize) || 100) / 100;
-        const basePx = layout === "transition" ? 128 : 92;
-        card.style.setProperty("--mg-thumb", Math.max(24, Math.round(basePx * giftScale * cardScale)) + "px");
+        // 썸네일 150px 고정 × 카드 배율 — 단일 모드 선물 크기 슬라이더(giftSize)는 곱하지 않는다.
+        // A형 기본값이 300%여서 곱하면 450px가 되어 참고 오버레이와 완전히 달라진다.
+        card.style.setProperty("--mg-thumb", Math.max(24, Math.round(150 * cardScale)) + "px");
 
         const n = Math.max(1, Math.min(5, (settings && settings.multiGiftCount) || 3));
         const rows = (entries || []).slice(0, n);
@@ -850,10 +872,19 @@ window.WebSocket.CONNECTING=0;window.WebSocket.OPEN=1;window.WebSocket.CLOSING=2
         // scale 적용 상태에서 getBoundingClientRect를 재면 이미 축소된 값이 나와 배율이 누적 왜곡된다.
         // scrollWidth/Height(레이아웃 원본 크기)로 재야 한 번에 정확한 배율이 나온다.
         list.style.setProperty("--mg-fit", "1");
-        // 컨베이어는 카드를 넘겨 흐르는 게 정상, 카드형은 카드가 콘텐츠에 맞춰 늘어난다 → 둘 다 축소 불필요.
-        // 축소는 고정 크기 카드 안에 넣어야 하는 랭킹 리스트에만 적용한다.
         const lay = mgLayout();
-        if (lay !== "list") return;
+        // 컨베이어는 뷰포트를 넘겨 흐르는 게 정상 → 축소하지 않는다.
+        if (lay === "conveyor-h" || lay === "conveyor-v") return;
+        if (lay !== "list") {
+          // 카드형은 카드 박스가 콘텐츠에 맞춰 늘어나므로 카드 기준으로는 넘치지 않는다.
+          // 하지만 브라우저 소스(뷰포트)보다 커지면 그대로 잘린다 → 뷰포트 기준으로만 줄인다.
+          // 자리가 있으면 항상 1(원본 크기 유지) — 참고 오버레이와 같은 크기를 지키기 위함.
+          const lw = list.scrollWidth, lh = list.scrollHeight;
+          if (!lw || !lh) return;
+          const f = Math.min(1, innerHeight / lh, innerWidth / lw);
+          list.style.setProperty("--mg-fit", String(f > 0 && f < 1 ? f : 1));
+          return;
+        }
         const cw = card.clientWidth, ch = card.clientHeight;
         const lw = list.scrollWidth, lh = list.scrollHeight;
         if (!cw || !ch || !lw || !lh) return;
@@ -864,6 +895,12 @@ window.WebSocket.CONNECTING=0;window.WebSocket.OPEN=1;window.WebSocket.CLOSING=2
         const f = Math.min(1, (avail * pad) / lh, (cw * pad) / lw);
         list.style.setProperty("--mg-fit", String(f > 0 && f < 1 ? f : 1));
       }
+
+      // 브라우저 소스 크기가 바뀌면 축소 배율을 다시 잡는다 (뷰포트 기준이라 필요)
+      window.addEventListener("resize", () => {
+        const list = document.getElementById("multiList");
+        if (list && card.classList.contains("multi-on")) fitMultiList(list);
+      });
 
       function isMultiMode() { return !!(settings && settings.multiGift); }
 
