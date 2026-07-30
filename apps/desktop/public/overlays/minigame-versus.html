@@ -51,12 +51,27 @@ html,body{background:transparent;overflow:hidden;width:100%;height:100%;
 .time.warn{color:#E8382B;animation:blink 1s steps(1,end) infinite}
 @keyframes blink{0%{opacity:1}50%{opacity:.35}100%{opacity:1}}
 
-#boardBox{background:#E9F5DC;border-radius:12px;padding:16px;align-self:flex-start;
-  background-image:linear-gradient(#D5E8C0 1px,transparent 1px),linear-gradient(90deg,#D5E8C0 1px,transparent 1px);
-  background-size:12px 12px}
+/* 보드 바탕 — 연두 체크무늬 */
+#boardBox{border-radius:12px;padding:16px;align-self:flex-start;background-color:#E8F4DA;
+  background-image:
+    linear-gradient(45deg,rgba(255,255,255,.55) 25%,transparent 25%,transparent 75%,rgba(255,255,255,.55) 75%),
+    linear-gradient(45deg,rgba(255,255,255,.55) 25%,transparent 25%,transparent 75%,rgba(255,255,255,.55) 75%);
+  background-size:26px 26px;background-position:0 0,13px 13px}
 #board{display:grid}
 #board .c{display:flex;align-items:center;justify-content:center;font-weight:800;color:#fff}
-#board .c.on{box-shadow:0 1px 2px rgba(0,0,0,.18)}
+/* 사과 — 위가 넓은 실루엣 + 왼쪽 위 광택 + 갈색 꼭지 */
+#board .c.apple{position:relative;border-radius:48% 48% 46% 46% / 44% 44% 56% 56%;
+  background:radial-gradient(circle at 32% 26%,#ff9b8b 0%,#f5514a 34%,#e02a24 62%,#b01717 100%);
+  box-shadow:inset -2px -3px 7px rgba(120,0,0,.38),inset 2px 2px 5px rgba(255,255,255,.18),0 2px 3px rgba(0,0,0,.22)}
+#board .c.apple::before{content:"";position:absolute;left:50%;top:-16%;width:9%;height:24%;
+  background:linear-gradient(90deg,#6b3f1c,#8d5a2b);border-radius:40%;
+  transform:translateX(-50%) rotate(-14deg);transform-origin:bottom center}
+#board .c.apple::after{content:"";position:absolute;left:20%;top:15%;width:27%;height:21%;border-radius:50%;
+  background:rgba(255,255,255,.55);filter:blur(1px)}
+#board .c.apple > span{position:relative;z-index:1;text-shadow:0 1px 2px rgba(90,0,0,.55)}
+/* 컬러 매치 타일 */
+#board .c.tile{border-radius:4px;
+  box-shadow:inset 0 -2px 4px rgba(0,0,0,.22),inset 0 2px 3px rgba(255,255,255,.28),0 1px 2px rgba(0,0,0,.18)}
 .wait{font-size:14px;color:#9CA3AF;padding:40px 60px}
 </style>
 </head>
@@ -136,8 +151,11 @@ html,body{background:transparent;overflow:hidden;width:100%;height:100%;
   function renderBoard(rows, cols, cells, kind) {
     var cell = kind === "tiles" ? 18 : 30;
     var gap = Math.max(2, Math.round(cell * 0.1));
+    // 사과 꼭지가 칸 위로 튀어나오므로 세로 간격을 더 준다
+    var rowGap = kind === "apple" ? Math.max(5, Math.round(cell * 0.24)) : gap;
     boardEl.style.gridTemplateColumns = "repeat(" + cols + ", " + cell + "px)";
-    boardEl.style.gap = gap + "px";
+    boardEl.style.rowGap = rowGap + "px";
+    boardEl.style.columnGap = gap + "px";
     boardEl.innerHTML = "";
     if (!cells) {
       boardEl.style.display = "block";
@@ -149,13 +167,17 @@ html,body{background:transparent;overflow:hidden;width:100%;height:100%;
     for (var i = 0; i < rows * cols; i++) {
       var v = parseInt(cells.charAt(i), 10) || 0;
       var d = document.createElement("div");
-      d.className = "c" + (v > 0 ? " on" : "");
+      d.className = "c" + (v > 0 ? (kind === "apple" ? " on apple" : " on tile") : "");
       d.style.width = cell + "px"; d.style.height = cell + "px";
       d.style.fontSize = Math.round(cell * 0.5) + "px";
-      d.style.borderRadius = kind === "apple" ? "50%" : "3px";
       if (v > 0) {
-        d.style.background = kind === "apple" ? "#E8382B" : (TILE_COLORS[v] || "#888");
-        if (kind === "apple") d.textContent = String(v);
+        if (kind === "apple") {
+          var sp = document.createElement("span");
+          sp.textContent = String(v);
+          d.appendChild(sp);
+        } else {
+          d.style.background = TILE_COLORS[v] || "#888";
+        }
       }
       frag.appendChild(d);
     }

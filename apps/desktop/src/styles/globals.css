@@ -283,3 +283,63 @@ h1, h2, h3 {
   50%  { transform: translateX(80%);  width: 60%; }
   100% { transform: translateX(-100%); width: 60%; }
 }
+
+/* ─── 미니게임 사과 ───
+   실제 사과처럼 — 위가 넓고 아래가 살짝 좁은 실루엣, 왼쪽 위 광택, 갈색 꼭지.
+   ::before/::after를 써야 해서 인라인 스타일이 아니라 클래스로 둔다. */
+.mg-apple {
+  position: relative;
+  border-radius: 48% 48% 46% 46% / 44% 44% 56% 56%;
+  background: radial-gradient(circle at 32% 26%, #ff9b8b 0%, #f5514a 34%, #e02a24 62%, #b01717 100%);
+  box-shadow: inset -2px -3px 7px rgba(120, 0, 0, 0.38),
+              inset 2px 2px 5px rgba(255, 255, 255, 0.18),
+              0 2px 3px rgba(0, 0, 0, 0.22);
+}
+/* 꼭지 — 칸 위로 살짝 튀어나온다. 세로 간격을 그만큼 벌려 둔 상태다. */
+.mg-apple::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: -16%;
+  width: 9%;
+  height: 24%;
+  background: linear-gradient(90deg, #6b3f1c, #8d5a2b);
+  border-radius: 40%;
+  transform: translateX(-50%) rotate(-14deg);
+  transform-origin: bottom center;
+}
+/* 광택 */
+.mg-apple::after {
+  content: "";
+  position: absolute;
+  left: 20%;
+  top: 15%;
+  width: 27%;
+  height: 21%;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.55);
+  filter: blur(1px);
+}
+/* 숫자는 광택 위에 와야 한다 */
+.mg-apple > span {
+  position: relative;
+  z-index: 1;
+  text-shadow: 0 1px 2px rgba(90, 0, 0, 0.55);
+}
+
+/* 컬러 매치 타일 — 사과와 달리 납작한 사각 타일 */
+.mg-tile {
+  border-radius: 4px;
+  box-shadow: inset 0 -2px 4px rgba(0, 0, 0, 0.22), inset 0 2px 3px rgba(255, 255, 255, 0.28),
+              0 1px 2px rgba(0, 0, 0, 0.18);
+}
+
+/* 보드 바탕 — 연두 체크무늬 */
+.mg-board-bg {
+  background-color: #E8F4DA;
+  background-image:
+    linear-gradient(45deg, rgba(255, 255, 255, 0.55) 25%, transparent 25%, transparent 75%, rgba(255, 255, 255, 0.55) 75%),
+    linear-gradient(45deg, rgba(255, 255, 255, 0.55) 25%, transparent 25%, transparent 75%, rgba(255, 255, 255, 0.55) 75%);
+  background-size: 26px 26px;
+  background-position: 0 0, 13px 13px;
+}

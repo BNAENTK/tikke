@@ -67,13 +67,15 @@ export function GameBoard({ kind, board, playing, cellPx, onMove, emptyText }: {
     && c >= Math.min(drag.c, drag.c2) && c <= Math.max(drag.c, drag.c2);
 
   return (
-    <div style={{
-      background: BOARD_COLORS.boardBg, borderRadius: 12, padding: 16, alignSelf: "flex-start",
-      backgroundImage: `linear-gradient(${BOARD_COLORS.boardGrid} 1px, transparent 1px), linear-gradient(90deg, ${BOARD_COLORS.boardGrid} 1px, transparent 1px)`,
-      backgroundSize: "12px 12px",
-    }}>
+    <div className="mg-board-bg" style={{ borderRadius: 12, padding: 16, alignSelf: "flex-start" }}>
       {board ? (
-        <div style={{ userSelect: "none", display: "grid", gridTemplateColumns: `repeat(${board.cols}, ${cellPx}px)`, gap: Math.max(2, Math.round(cellPx * 0.1)) }}>
+        <div style={{
+          userSelect: "none", display: "grid",
+          gridTemplateColumns: `repeat(${board.cols}, ${cellPx}px)`,
+          // 사과 꼭지가 칸 위로 튀어나오므로 세로 간격을 더 준다
+          columnGap: Math.max(2, Math.round(cellPx * 0.1)),
+          rowGap: kind === "apple" ? Math.max(5, Math.round(cellPx * 0.24)) : Math.max(2, Math.round(cellPx * 0.1)),
+        }}>
           {Array.from({ length: board.rows * board.cols }, (_, i) => {
             const r = Math.floor(i / board.cols), c = i % board.cols;
             const v = board.cells[i];
@@ -81,21 +83,20 @@ export function GameBoard({ kind, board, playing, cellPx, onMove, emptyText }: {
             const filled = v > 0;
             return (
               <div key={i}
+                className={filled ? (kind === "apple" ? "mg-apple" : "mg-tile") : undefined}
                 onMouseDown={() => onCellDown(r, c)}
                 onMouseEnter={() => onCellEnter(r, c)}
                 style={{
                   width: cellPx, height: cellPx,
-                  borderRadius: kind === "apple" ? "50%" : 3,
                   display: "flex", alignItems: "center", justifyContent: "center",
                   fontSize: cellPx * 0.5, fontWeight: 800, color: "#fff",
                   cursor: playing ? "pointer" : "default",
-                  background: filled
-                    ? (kind === "apple" ? BOARD_COLORS.apple : TILE_COLORS[v] ?? "#888")
-                    : (sel ? "rgba(232,56,43,0.16)" : "transparent"),
+                  ...(filled
+                    ? (kind === "apple" ? {} : { background: TILE_COLORS[v] ?? "#888" })
+                    : { background: sel ? "rgba(232,56,43,0.18)" : "transparent", borderRadius: 6 }),
                   outline: sel ? "2px solid #E8382B" : "none",
-                  boxShadow: filled ? "0 1px 2px rgba(0,0,0,0.18)" : "none",
                 }}>
-                {kind === "apple" && filled ? v : ""}
+                {kind === "apple" && filled ? <span>{v}</span> : ""}
               </div>
             );
           })}
