@@ -611,35 +611,102 @@ function SettingsPanel({ settings, update, type, tabKind, gifts, previewGiftId, 
 
   return (
     <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12, padding: 16 }}>
-      {/* 좌측: 테마 + 폰트 + 효과 */}
+      {/* 좌측: 멀티 + 폰트 + 효과 */}
       <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-        <Section title="🎨 테마 프리셋">
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(2, 1fr)", gap: 8 }}>
-            {THEMES.map((t) => (
-              <button
-                key={t.id}
-                onClick={() => applyTheme(t)}
-                style={{
-                  padding: "10px 8px",
-                  borderRadius: 8,
-                  border: "1px solid var(--border)",
-                  background: t.bgColor,
-                  color: t.titleColor,
-                  cursor: "pointer",
-                  fontSize: 12,
-                  fontWeight: 700,
-                  fontFamily: t.fontFamily,
-                  textShadow: `0 0 6px ${t.borderColor}`,
-                  transition: "transform 0.15s",
-                }}
-                onMouseEnter={(e) => (e.currentTarget.style.transform = "scale(1.04)")}
-                onMouseLeave={(e) => (e.currentTarget.style.transform = "scale(1)")}
-              >
-                {t.label}
-              </button>
-            ))}
-          </div>
-        </Section>
+        {showMultiGift && (
+          <Section title="🏅 멀티 탑기프트">
+            <p style={{ fontSize: 11, color: "var(--text-dim)", lineHeight: 1.6, marginBottom: 8 }}>
+              끄면 1등 한 명만 표시합니다. 켜면 상위 여러 명을 순위 리스트로 보여줍니다.
+              값은 각자 보낸 <strong>단일 선물 최고가</strong>이고, 같은 선물을 여러 번 보내면 ×N으로 표기됩니다.
+            </p>
+            <Row label="사용"><Toggle value={settings.multiGift === true} onChange={(v) => update({ multiGift: v })} /></Row>
+            {settings.multiGift && (
+              <>
+                <Row label="표시 인원">
+                  <NumInput value={settings.multiGiftCount ?? 3} onChange={(v) => update({ multiGiftCount: v })} min={1} max={5} step={1} suffix="명" />
+                </Row>
+                {tabKind === "a" && (
+                  <>
+                    <Row label="배치">
+                      <select value={settings.multiGiftLayout ?? "list"}
+                        onChange={(e) => update({ multiGiftLayout: e.target.value as DonorSettings["multiGiftLayout"] })}
+                        style={{ width: 168, background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: 5, padding: "5px 8px", color: "var(--text)", fontSize: 12 }}>
+                        <option value="list">랭킹 리스트</option>
+                        <option value="vstack">카드 · 세로 N개</option>
+                        <option value="hstack">카드 · 가로 N개</option>
+                        <option value="conveyor-h">가로 컨베이어 ➡️</option>
+                        <option value="conveyor-v">세로 컨베이어 ⬇️</option>
+                        <option value="transition">전환 효과 ✨</option>
+                      </select>
+                    </Row>
+                    <Row label="순위 숫자">
+                      <Toggle value={settings.multiGiftShowRank === true} onChange={(v) => update({ multiGiftShowRank: v })} />
+                    </Row>
+                    {settings.multiGiftLayout !== "list" && (
+                      <Row label="카드 크기">
+                        <NumInput value={settings.multiGiftCardScale ?? 100} onChange={(v) => update({ multiGiftCardScale: v })} min={20} max={300} step={5} suffix="%" />
+                      </Row>
+                    )}
+                    {settings.multiGiftLayout !== "list" && (
+                      <Row label="제목 표시">
+                        <select value={settings.multiGiftTitleMode ?? "all"}
+                          onChange={(e) => update({ multiGiftTitleMode: e.target.value as DonorSettings["multiGiftTitleMode"] })}
+                          style={{ width: 168, background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: 5, padding: "5px 8px", color: "var(--text)", fontSize: 12 }}>
+                          <option value="first">첫 항목만</option>
+                          <option value="all">모든 항목</option>
+                          <option value="none">표기 안 함</option>
+                        </select>
+                      </Row>
+                    )}
+                    {(settings.multiGiftLayout === "conveyor-h" || settings.multiGiftLayout === "conveyor-v") && (
+                      <>
+                        <Row label="흐름 방향">
+                          <select value={settings.multiGiftConveyorDirection ?? "normal"}
+                            onChange={(e) => update({ multiGiftConveyorDirection: e.target.value as "normal" | "reverse" })}
+                            style={{ width: 168, background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: 5, padding: "5px 8px", color: "var(--text)", fontSize: 12 }}>
+                            {settings.multiGiftLayout === "conveyor-h"
+                              ? <><option value="normal">← 왼쪽으로 흐름</option><option value="reverse">→ 오른쪽으로 흐름</option></>
+                              : <><option value="normal">↑ 위로 흐름</option><option value="reverse">↓ 아래로 흐름</option></>}
+                          </select>
+                        </Row>
+                        <Row label="흐름 속도">
+                          <NumInput value={settings.multiGiftConveyorSpeed ?? 50} onChange={(v) => update({ multiGiftConveyorSpeed: v })} min={10} max={200} step={5} suffix="px/s" />
+                        </Row>
+                      </>
+                    )}
+                    {settings.multiGiftLayout === "transition" && (
+                      <>
+                        <Row label="전환 효과">
+                          <select value={settings.multiGiftTransition ?? "fade"}
+                            onChange={(e) => update({ multiGiftTransition: e.target.value as DonorSettings["multiGiftTransition"] })}
+                            style={{ width: 168, background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: 5, padding: "5px 8px", color: "var(--text)", fontSize: 12 }}>
+                            <option value="none">없음 (고정)</option>
+                            <option value="fade">페이드</option>
+                            <option value="slide_left">슬라이드 ← 왼쪽</option>
+                            <option value="slide_right">슬라이드 → 오른쪽</option>
+                            <option value="slide_up">슬라이드 ↑ 위</option>
+                            <option value="slide_down">슬라이드 ↓ 아래</option>
+                            <option value="glitch">글리치 ⚡</option>
+                            <option value="flip">3D 뒤집기</option>
+                            <option value="zoom">줌 인/아웃</option>
+                          </select>
+                        </Row>
+                        <Row label="전환 주기">
+                          <NumInput value={settings.multiGiftTransitionMs ?? 3000} onChange={(v) => update({ multiGiftTransitionMs: v })} min={1000} max={10000} step={500} suffix="ms" />
+                        </Row>
+                      </>
+                    )}
+                  </>
+                )}
+                {tabKind === "anim" && (
+                  <Row label="전환 간격">
+                    <NumInput value={settings.multiGiftIntervalMs ?? 3000} onChange={(v) => update({ multiGiftIntervalMs: v })} min={1000} max={15000} step={500} suffix="ms" />
+                  </Row>
+                )}
+              </>
+            )}
+          </Section>
+        )}
 
         <Section title="🔤 폰트">
           <Row label="패밀리">
@@ -793,7 +860,7 @@ function SettingsPanel({ settings, update, type, tabKind, gifts, previewGiftId, 
         )}
       </div>
 
-      {/* 우측: 텍스트 필드 */}
+      {/* 우측: 텍스트 필드 + 테마 */}
       <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
         <Section title="🏷 타이틀">
           <Row label="텍스트">
@@ -910,100 +977,33 @@ function SettingsPanel({ settings, update, type, tabKind, gifts, previewGiftId, 
           )}
         </Section>
 
-        {showMultiGift && (
-          <Section title="🏅 멀티 탑기프트">
-            <p style={{ fontSize: 11, color: "var(--text-dim)", lineHeight: 1.6, marginBottom: 8 }}>
-              끄면 1등 한 명만 표시합니다. 켜면 상위 여러 명을 순위 리스트로 보여줍니다.
-              값은 각자 보낸 <strong>단일 선물 최고가</strong>이고, 같은 선물을 여러 번 보내면 ×N으로 표기됩니다.
-            </p>
-            <Row label="사용"><Toggle value={settings.multiGift === true} onChange={(v) => update({ multiGift: v })} /></Row>
-            {settings.multiGift && (
-              <>
-                <Row label="표시 인원">
-                  <NumInput value={settings.multiGiftCount ?? 3} onChange={(v) => update({ multiGiftCount: v })} min={1} max={5} step={1} suffix="명" />
-                </Row>
-                {tabKind === "a" && (
-                  <>
-                    <Row label="배치">
-                      <select value={settings.multiGiftLayout ?? "list"}
-                        onChange={(e) => update({ multiGiftLayout: e.target.value as DonorSettings["multiGiftLayout"] })}
-                        style={{ width: 168, background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: 5, padding: "5px 8px", color: "var(--text)", fontSize: 12 }}>
-                        <option value="list">랭킹 리스트</option>
-                        <option value="vstack">카드 · 세로 N개</option>
-                        <option value="hstack">카드 · 가로 N개</option>
-                        <option value="conveyor-h">가로 컨베이어 ➡️</option>
-                        <option value="conveyor-v">세로 컨베이어 ⬇️</option>
-                        <option value="transition">전환 효과 ✨</option>
-                      </select>
-                    </Row>
-                    <Row label="순위 숫자">
-                      <Toggle value={settings.multiGiftShowRank === true} onChange={(v) => update({ multiGiftShowRank: v })} />
-                    </Row>
-                    {settings.multiGiftLayout !== "list" && (
-                      <Row label="카드 크기">
-                        <NumInput value={settings.multiGiftCardScale ?? 100} onChange={(v) => update({ multiGiftCardScale: v })} min={20} max={300} step={5} suffix="%" />
-                      </Row>
-                    )}
-                    {settings.multiGiftLayout !== "list" && (
-                      <Row label="제목 표시">
-                        <select value={settings.multiGiftTitleMode ?? "all"}
-                          onChange={(e) => update({ multiGiftTitleMode: e.target.value as DonorSettings["multiGiftTitleMode"] })}
-                          style={{ width: 168, background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: 5, padding: "5px 8px", color: "var(--text)", fontSize: 12 }}>
-                          <option value="first">첫 항목만</option>
-                          <option value="all">모든 항목</option>
-                          <option value="none">표기 안 함</option>
-                        </select>
-                      </Row>
-                    )}
-                    {(settings.multiGiftLayout === "conveyor-h" || settings.multiGiftLayout === "conveyor-v") && (
-                      <>
-                        <Row label="흐름 방향">
-                          <select value={settings.multiGiftConveyorDirection ?? "normal"}
-                            onChange={(e) => update({ multiGiftConveyorDirection: e.target.value as "normal" | "reverse" })}
-                            style={{ width: 168, background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: 5, padding: "5px 8px", color: "var(--text)", fontSize: 12 }}>
-                            {settings.multiGiftLayout === "conveyor-h"
-                              ? <><option value="normal">← 왼쪽으로 흐름</option><option value="reverse">→ 오른쪽으로 흐름</option></>
-                              : <><option value="normal">↑ 위로 흐름</option><option value="reverse">↓ 아래로 흐름</option></>}
-                          </select>
-                        </Row>
-                        <Row label="흐름 속도">
-                          <NumInput value={settings.multiGiftConveyorSpeed ?? 50} onChange={(v) => update({ multiGiftConveyorSpeed: v })} min={10} max={200} step={5} suffix="px/s" />
-                        </Row>
-                      </>
-                    )}
-                    {settings.multiGiftLayout === "transition" && (
-                      <>
-                        <Row label="전환 효과">
-                          <select value={settings.multiGiftTransition ?? "fade"}
-                            onChange={(e) => update({ multiGiftTransition: e.target.value as DonorSettings["multiGiftTransition"] })}
-                            style={{ width: 168, background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: 5, padding: "5px 8px", color: "var(--text)", fontSize: 12 }}>
-                            <option value="none">없음 (고정)</option>
-                            <option value="fade">페이드</option>
-                            <option value="slide_left">슬라이드 ← 왼쪽</option>
-                            <option value="slide_right">슬라이드 → 오른쪽</option>
-                            <option value="slide_up">슬라이드 ↑ 위</option>
-                            <option value="slide_down">슬라이드 ↓ 아래</option>
-                            <option value="glitch">글리치 ⚡</option>
-                            <option value="flip">3D 뒤집기</option>
-                            <option value="zoom">줌 인/아웃</option>
-                          </select>
-                        </Row>
-                        <Row label="전환 주기">
-                          <NumInput value={settings.multiGiftTransitionMs ?? 3000} onChange={(v) => update({ multiGiftTransitionMs: v })} min={1000} max={10000} step={500} suffix="ms" />
-                        </Row>
-                      </>
-                    )}
-                  </>
-                )}
-                {tabKind === "anim" && (
-                  <Row label="전환 간격">
-                    <NumInput value={settings.multiGiftIntervalMs ?? 3000} onChange={(v) => update({ multiGiftIntervalMs: v })} min={1000} max={15000} step={500} suffix="ms" />
-                  </Row>
-                )}
-              </>
-            )}
-          </Section>
-        )}
+        <Section title="🎨 테마 프리셋">
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(2, 1fr)", gap: 8 }}>
+            {THEMES.map((t) => (
+              <button
+                key={t.id}
+                onClick={() => applyTheme(t)}
+                style={{
+                  padding: "10px 8px",
+                  borderRadius: 8,
+                  border: "1px solid var(--border)",
+                  background: t.bgColor,
+                  color: t.titleColor,
+                  cursor: "pointer",
+                  fontSize: 12,
+                  fontWeight: 700,
+                  fontFamily: t.fontFamily,
+                  textShadow: `0 0 6px ${t.borderColor}`,
+                  transition: "transform 0.15s",
+                }}
+                onMouseEnter={(e) => (e.currentTarget.style.transform = "scale(1.04)")}
+                onMouseLeave={(e) => (e.currentTarget.style.transform = "scale(1)")}
+              >
+                {t.label}
+              </button>
+            ))}
+          </div>
+        </Section>
       </div>
     </div>
   );
@@ -1492,8 +1492,8 @@ export function TopDonor(): React.ReactElement {
       <div style={{ display: "flex", padding: "10px 16px 0", borderBottom: "1px solid var(--border)", flexShrink: 0, gap: 4, flexWrap: "wrap" }}>
         {([
           { id: "a", label: "기본형 · 수직" },
-          { id: "b", label: "카드 가로형" },
           { id: "anim", label: "🏆 애니메이션" },
+          { id: "b", label: "카드 가로형" },
           { id: "c", label: "✨ 홀로 카드" },
           { id: "d", label: "✨ 홀로 세로" },
           { id: "e", label: "⚡ 네온 사인" },
