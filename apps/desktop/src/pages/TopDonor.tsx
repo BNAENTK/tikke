@@ -56,6 +56,13 @@ interface DonorSettings {
   multiGiftCount?: number;      // 1~5
   multiGiftShowRank?: boolean;  // 순위 숫자 표시 (기본형·수직 전용)
   multiGiftIntervalMs?: number; // 순환 전환 간격 (애니 전용 — 단일 카드라 리스트 대신 순환)
+  // 배치 6종 (기본형·수직 전용). conveyor는 무한 흐름, transition은 1명씩 교체.
+  multiGiftLayout?: "list" | "vstack" | "hstack" | "conveyor-h" | "conveyor-v" | "transition";
+  multiGiftConveyorDirection?: "normal" | "reverse";
+  multiGiftConveyorSpeed?: number;   // px/s, 10~200
+  multiGiftTransition?: "none" | "fade" | "slide_left" | "slide_right" | "slide_up" | "slide_down" | "glitch" | "flip" | "zoom";
+  multiGiftTransitionMs?: number;    // 전환 주기 1000~10000
+  multiGiftTitleMode?: "first" | "all" | "none"; // 제목을 첫 카드만/전부/없음 (카드형 배치)
   coinsAlias: string;
   giftEnabled: boolean;
   giftDisplayMode: "max_gift";
@@ -200,7 +207,13 @@ function defaultsA(): DonorSettings {
     showGiftValue: true,
     multiGift: false,
     multiGiftCount: 3,
-    multiGiftShowRank: true,
+    multiGiftShowRank: false,
+    multiGiftLayout: "list",
+    multiGiftConveyorDirection: "normal",
+    multiGiftConveyorSpeed: 50,
+    multiGiftTransition: "fade",
+    multiGiftTransitionMs: 3000,
+    multiGiftTitleMode: "first",
     coinsAlias: "💕",
     giftEnabled: true,
     giftDisplayMode: "max_gift",
@@ -908,9 +921,72 @@ function SettingsPanel({ settings, update, type, tabKind, gifts, previewGiftId, 
                   <NumInput value={settings.multiGiftCount ?? 3} onChange={(v) => update({ multiGiftCount: v })} min={1} max={5} step={1} suffix="명" />
                 </Row>
                 {tabKind === "a" && (
-                  <Row label="순위 숫자">
-                    <Toggle value={settings.multiGiftShowRank !== false} onChange={(v) => update({ multiGiftShowRank: v })} />
-                  </Row>
+                  <>
+                    <Row label="배치">
+                      <select value={settings.multiGiftLayout ?? "list"}
+                        onChange={(e) => update({ multiGiftLayout: e.target.value as DonorSettings["multiGiftLayout"] })}
+                        style={{ width: 168, background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: 5, padding: "5px 8px", color: "var(--text)", fontSize: 12 }}>
+                        <option value="list">랭킹 리스트</option>
+                        <option value="vstack">카드 · 세로 N개</option>
+                        <option value="hstack">카드 · 가로 N개</option>
+                        <option value="conveyor-h">가로 컨베이어 ➡️</option>
+                        <option value="conveyor-v">세로 컨베이어 ⬇️</option>
+                        <option value="transition">전환 효과 ✨</option>
+                      </select>
+                    </Row>
+                    <Row label="순위 숫자">
+                      <Toggle value={settings.multiGiftShowRank === true} onChange={(v) => update({ multiGiftShowRank: v })} />
+                    </Row>
+                    {settings.multiGiftLayout !== "list" && (
+                      <Row label="제목 표시">
+                        <select value={settings.multiGiftTitleMode ?? "first"}
+                          onChange={(e) => update({ multiGiftTitleMode: e.target.value as DonorSettings["multiGiftTitleMode"] })}
+                          style={{ width: 168, background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: 5, padding: "5px 8px", color: "var(--text)", fontSize: 12 }}>
+                          <option value="first">첫 항목만</option>
+                          <option value="all">모든 항목</option>
+                          <option value="none">표기 안 함</option>
+                        </select>
+                      </Row>
+                    )}
+                    {(settings.multiGiftLayout === "conveyor-h" || settings.multiGiftLayout === "conveyor-v") && (
+                      <>
+                        <Row label="흐름 방향">
+                          <select value={settings.multiGiftConveyorDirection ?? "normal"}
+                            onChange={(e) => update({ multiGiftConveyorDirection: e.target.value as "normal" | "reverse" })}
+                            style={{ width: 168, background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: 5, padding: "5px 8px", color: "var(--text)", fontSize: 12 }}>
+                            {settings.multiGiftLayout === "conveyor-h"
+                              ? <><option value="normal">← 왼쪽으로 흐름</option><option value="reverse">→ 오른쪽으로 흐름</option></>
+                              : <><option value="normal">↑ 위로 흐름</option><option value="reverse">↓ 아래로 흐름</option></>}
+                          </select>
+                        </Row>
+                        <Row label="흐름 속도">
+                          <NumInput value={settings.multiGiftConveyorSpeed ?? 50} onChange={(v) => update({ multiGiftConveyorSpeed: v })} min={10} max={200} step={5} suffix="px/s" />
+                        </Row>
+                      </>
+                    )}
+                    {settings.multiGiftLayout === "transition" && (
+                      <>
+                        <Row label="전환 효과">
+                          <select value={settings.multiGiftTransition ?? "fade"}
+                            onChange={(e) => update({ multiGiftTransition: e.target.value as DonorSettings["multiGiftTransition"] })}
+                            style={{ width: 168, background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: 5, padding: "5px 8px", color: "var(--text)", fontSize: 12 }}>
+                            <option value="none">없음 (고정)</option>
+                            <option value="fade">페이드</option>
+                            <option value="slide_left">슬라이드 ← 왼쪽</option>
+                            <option value="slide_right">슬라이드 → 오른쪽</option>
+                            <option value="slide_up">슬라이드 ↑ 위</option>
+                            <option value="slide_down">슬라이드 ↓ 아래</option>
+                            <option value="glitch">글리치 ⚡</option>
+                            <option value="flip">3D 뒤집기</option>
+                            <option value="zoom">줌 인/아웃</option>
+                          </select>
+                        </Row>
+                        <Row label="전환 주기">
+                          <NumInput value={settings.multiGiftTransitionMs ?? 3000} onChange={(v) => update({ multiGiftTransitionMs: v })} min={1000} max={10000} step={500} suffix="ms" />
+                        </Row>
+                      </>
+                    )}
+                  </>
                 )}
                 {tabKind === "anim" && (
                   <Row label="전환 간격">

@@ -90,13 +90,141 @@ html{--tkwm:"80e238652d"}
       transform: translateX(var(--td-title-x, 0px));
     }
     #card.multi-on #multiList {
-      display: flex; flex-direction: column;
+      display: flex;
       gap: var(--td-multi-gap, 10px);
-      /* --mg-fit: 행이 많아 카드를 넘칠 때만 1 미만으로 내려가는 자동 축소 배율 */
+      /* --mg-fit: 콘텐츠가 카드를 넘칠 때만 1 미만으로 내려가는 자동 축소 배율 */
       transform: translateX(var(--td-username-x, 0px)) scale(var(--mg-fit, 1));
       transform-origin: top center;
       align-items: stretch;
     }
+
+    /* ── 배치(layout) 6종 ────────────────────────────────────────────────
+       list / vstack : 세로 (list는 순위 리스트, vstack은 카드형 세로 N개)
+       hstack        : 가로 N개
+       conveyor-h/v  : 무한 흐름. 콘텐츠를 2벌 복제해 절반 지점에서 리셋(끊김 없는 루프).
+       transition    : 한 번에 1명, 주기마다 전환 효과로 교체 */
+    #card.multi-on.mg-list   #multiList,
+    #card.multi-on.mg-vstack #multiList { flex-direction: column; }
+    #card.multi-on.mg-hstack #multiList { flex-direction: row; align-items: center; }
+    /* ── 카드형 항목 ─────────────────────────────────────────────────────
+       랭킹 리스트를 뺀 나머지 배치는 "카드"가 단위다:
+         큰 선물 이미지 (지배적) + 이미지 우하단에 겹친 ×N 배지
+         그 아래 닉네임, 그 아래 💎 값
+       제목("TOP GIFT")은 titleMode에 따라 첫 카드에만 / 전부 / 없음. */
+    .mg-card {
+      display: flex; flex-direction: column; align-items: center;
+      flex-shrink: 0; line-height: 1.1;
+    }
+    .mg-card-title {
+      font-size: calc(var(--td-title-size) * 0.42);
+      color: var(--td-title-color);
+      font-weight: 900; white-space: nowrap;
+      -webkit-text-stroke: var(--td-title-stroke-width) var(--td-title-stroke-color);
+      margin-bottom: 2px;
+      text-shadow: 0 2px 6px rgba(0,0,0,0.45);
+    }
+    .mg-thumb {
+      position: relative;
+      width: var(--mg-thumb, 92px); height: var(--mg-thumb, 92px);
+      display: flex; align-items: center; justify-content: center;
+    }
+    .mg-thumb img { width: 100%; height: 100%; object-fit: contain; filter: drop-shadow(0 3px 8px rgba(0,0,0,0.45)); }
+    /* 선물 이미지가 없을 때도 레이아웃이 무너지지 않게 자리를 지키는 대체 표시 */
+    .mg-thumb.empty::after {
+      content: "🎁"; font-size: calc(var(--mg-thumb, 92px) * 0.55); opacity: 0.5;
+    }
+    .mg-xn-badge {
+      /* 이미지 안쪽 우하단 — 밖으로 내밀면 아래 닉네임을 덮는다 */
+      position: absolute; right: 0; bottom: 4%;
+      font-size: calc(var(--mg-thumb, 92px) * 0.26);
+      font-weight: 900; color: var(--td-title-color);
+      -webkit-text-stroke: 2px var(--td-counter-stroke-color, #000);
+      paint-order: stroke fill;
+      text-shadow: 0 2px 5px rgba(0,0,0,0.6);
+      white-space: nowrap;
+    }
+    .mg-card .mg-cname {
+      font-size: calc(var(--td-username-size) * 0.72);
+      color: var(--td-username-color);
+      font-weight: 800; white-space: nowrap;
+      -webkit-text-stroke: var(--td-username-stroke-width) var(--td-username-stroke-color);
+      paint-order: stroke fill;
+      text-shadow: 0 2px 5px rgba(0,0,0,0.45);
+      margin-top: 2px;
+    }
+    .mg-card .mg-ccoins {
+      font-size: calc(var(--td-counter-size) * 0.78);
+      color: var(--td-counter-color);
+      font-weight: 900; font-variant-numeric: tabular-nums; white-space: nowrap;
+      -webkit-text-stroke: var(--td-counter-stroke-width) var(--td-counter-stroke-color);
+      paint-order: stroke fill;
+      text-shadow: 0 2px 5px rgba(0,0,0,0.45);
+    }
+    .mg-card .mg-crank {
+      font-size: calc(var(--td-username-size) * 0.55);
+      color: var(--td-title-color); font-weight: 900;
+      -webkit-text-stroke: var(--td-username-stroke-width) var(--td-username-stroke-color);
+      paint-order: stroke fill;
+    }
+    /* 카드형에서는 제목을 카드가 직접 들고 있으므로 카드 상단의 공용 제목은 숨긴다.
+       또 카드 고정 크기(380×280)에 억지로 맞추면 5개일 때 글자가 안 보일 정도로 줄어든다
+       → 카드형은 높이/너비를 콘텐츠에 맞춰 늘리고 축소는 걸지 않는다.
+       브라우저 소스는 오버레이 전체를 캡처하므로 콘텐츠가 커져도 잘리지 않는다. */
+    #card.multi-on.mg-cards #title { display: none; }
+    #card.multi-on.mg-cards {
+      justify-content: center; padding-top: 0;
+      width: auto; height: auto; min-width: 200px;
+    }
+    #card.multi-on.mg-cards #multiList { position: static; }
+
+    /* 컨베이어 — 넘침을 숨기고 트랙만 흐르게 한다. 카드 크기는 그대로 유지. */
+    #card.multi-on.mg-conveyor-h #multiList,
+    #card.multi-on.mg-conveyor-v #multiList {
+      overflow: hidden;
+      width: 100%; flex: 1 1 auto; min-height: 0;
+      gap: 0;
+    }
+    #card.multi-on.mg-conveyor-h #multiList { flex-direction: row; }
+    #card.multi-on.mg-conveyor-v #multiList { flex-direction: column; }
+    .mg-track { display: flex; gap: var(--td-multi-gap, 10px); flex-shrink: 0; }
+    #card.multi-on.mg-conveyor-h .mg-track {
+      flex-direction: row; align-items: center;
+      animation: mgConveyorH var(--mg-conv-dur, 10s) linear infinite;
+      animation-direction: var(--mg-conv-dir, normal);
+    }
+    #card.multi-on.mg-conveyor-v .mg-track {
+      flex-direction: column;
+      animation: mgConveyorV var(--mg-conv-dur, 10s) linear infinite;
+      animation-direction: var(--mg-conv-dir, normal);
+    }
+    /* 절반(-50%)에서 리셋 — 2벌 복제이므로 이 지점이 시작과 동일한 화면이 된다.
+       % total로 하면 벌 수에 따라 점프가 생긴다. */
+    @keyframes mgConveyorH { from { transform: translateX(0); } to { transform: translateX(-50%); } }
+    @keyframes mgConveyorV { from { transform: translateY(0); } to { transform: translateY(-50%); } }
+
+    /* 전환 효과 8종 — 매 교체마다 클래스를 다시 붙여 재생 */
+    #card.multi-on.mg-transition #multiList { flex-direction: column; }
+    .mg-fx-fade        { animation: mgFade .45s ease both; }
+    .mg-fx-slide_left  { animation: mgSlideLeft .45s cubic-bezier(.22,1,.36,1) both; }
+    .mg-fx-slide_right { animation: mgSlideRight .45s cubic-bezier(.22,1,.36,1) both; }
+    .mg-fx-slide_up    { animation: mgSlideUp .45s cubic-bezier(.22,1,.36,1) both; }
+    .mg-fx-slide_down  { animation: mgSlideDown .45s cubic-bezier(.22,1,.36,1) both; }
+    .mg-fx-glitch      { animation: mgGlitch .5s steps(2,end) both; }
+    .mg-fx-flip        { animation: mgFlip .55s ease both; }
+    .mg-fx-zoom        { animation: mgZoom .45s cubic-bezier(.34,1.56,.64,1) both; }
+    @keyframes mgFade { from { opacity: 0; } to { opacity: 1; } }
+    @keyframes mgSlideLeft  { from { opacity: 0; transform: translateX(40px); }  to { opacity: 1; transform: translateX(0); } }
+    @keyframes mgSlideRight { from { opacity: 0; transform: translateX(-40px); } to { opacity: 1; transform: translateX(0); } }
+    @keyframes mgSlideUp    { from { opacity: 0; transform: translateY(30px); }  to { opacity: 1; transform: translateY(0); } }
+    @keyframes mgSlideDown  { from { opacity: 0; transform: translateY(-30px); } to { opacity: 1; transform: translateY(0); } }
+    @keyframes mgGlitch {
+      0%   { opacity: 0; transform: translate(-4px, 2px); filter: hue-rotate(90deg); }
+      40%  { opacity: 1; transform: translate(4px, -2px); filter: hue-rotate(-60deg); }
+      70%  { transform: translate(-2px, 1px); filter: none; }
+      100% { opacity: 1; transform: none; filter: none; }
+    }
+    @keyframes mgFlip { from { opacity: 0; transform: rotateY(90deg); } to { opacity: 1; transform: rotateY(0); } }
+    @keyframes mgZoom { from { opacity: 0; transform: scale(.6); } to { opacity: 1; transform: scale(1); } }
     .mg-row {
       display: flex; align-items: center; gap: 8px;
       white-space: nowrap;
@@ -324,12 +452,14 @@ window.WebSocket.CONNECTING=0;window.WebSocket.OPEN=1;window.WebSocket.CLOSING=2
       const params = new URLSearchParams(location.search);
       const TEST = params.get("test") === "1";
       // 멀티 모드 미리보기용 샘플 — 실제 순위와 동일한 형태(단일 선물 최고가 + ×N 콤보)
+      const _tg = (emoji) => "data:image/svg+xml;utf8," + encodeURIComponent(
+        `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><text x="50" y="72" font-size="72" text-anchor="middle">${emoji}</text></svg>`);
       const TEST_ENTRIES = [
-        { nickname: "첫번째유저", coins: 34999, giftName: "Universe", giftPictureUrl: "", count: 2 },
-        { nickname: "두번째유저", coins: 5000,  giftName: "Lion",     giftPictureUrl: "", count: 1 },
-        { nickname: "세번째유저", coins: 1999,  giftName: "Whale",    giftPictureUrl: "", count: 3 },
-        { nickname: "네번째유저", coins: 199,   giftName: "Rose",     giftPictureUrl: "", count: 12 },
-        { nickname: "다섯번째",   coins: 99,    giftName: "Heart",    giftPictureUrl: "", count: 5 },
+        { nickname: "펀펀서울", coins: 500, giftName: "Universe", giftPictureUrl: _tg("🎂"), count: 2 },
+        { nickname: "치즈냥이", coins: 199, giftName: "Lion",     giftPictureUrl: _tg("🩷"), count: 1 },
+        { nickname: "동아영양", coins: 30,  giftName: "Donut",    giftPictureUrl: _tg("🍩"), count: 3 },
+        { nickname: "네번째유저", coins: 20, giftName: "Rose",    giftPictureUrl: _tg("🌹"), count: 12 },
+        { nickname: "다섯번째",   coins: 10, giftName: "Heart",   giftPictureUrl: _tg("💗"), count: 5 },
       ];
       const ROOM = params.get("room") || "";
       const SCALE = parseFloat(params.get("scale") || "1");
@@ -497,51 +627,209 @@ window.WebSocket.CONNECTING=0;window.WebSocket.OPEN=1;window.WebSocket.CLOSING=2
 
       // 멀티 탑기프트 — 상위 N명을 리스트로. 값은 각자의 "단일 선물 최고가",
       // ×N은 그 선물을 보낸 횟수. 단일 모드와 1등은 항상 동일인이다(서비스 정렬 규칙 공유).
+      const MG_LAYOUTS = ["list", "vstack", "hstack", "conveyor-h", "conveyor-v", "transition"];
+      const MG_FX = ["none","fade","slide_left","slide_right","slide_up","slide_down","glitch","flip","zoom"];
+      function mgLayout() {
+        const l = settings && settings.multiGiftLayout;
+        return MG_LAYOUTS.includes(l) ? l : "list";
+      }
+      function mgFx() {
+        const f = settings && settings.multiGiftTransition;
+        return MG_FX.includes(f) ? f : "fade";
+      }
+
+      // 카드형 항목 — 큰 선물 이미지 + 겹친 ×N 배지 + 닉네임 + 💎값.
+      // 랭킹 리스트를 뺀 모든 배치(세로/가로/컨베이어/전환)가 이 단위를 쓴다.
+      function buildCard(r, rank, showTitle) {
+        const alias = (settings && settings.coinsAlias) || "💎";
+        const showVal = !settings || settings.showGiftValue !== false;
+        const giftEnabled = !settings || settings.giftEnabled !== false;
+        const showRank = !!(settings && settings.multiGiftShowRank);
+
+        const el = document.createElement("div");
+        el.className = "mg-card";
+
+        if (showTitle) {
+          const t = document.createElement("div");
+          t.className = "mg-card-title";
+          t.textContent = (settings && settings.titleText) || titleEl.textContent || "TOP GIFT";
+          el.appendChild(t);
+        }
+        if (showRank && rank != null) {
+          const rk = document.createElement("div");
+          rk.className = "mg-crank";
+          rk.textContent = rank + "위";
+          el.appendChild(rk);
+        }
+
+        const thumb = document.createElement("div");
+        thumb.className = "mg-thumb";
+        if (giftEnabled && r.giftPictureUrl) {
+          const img = document.createElement("img");
+          img.src = r.giftPictureUrl;
+          img.alt = "";
+          thumb.appendChild(img);
+        } else {
+          thumb.classList.add("empty");
+        }
+        if ((r.count || 1) > 1) {
+          const b = document.createElement("span");
+          b.className = "mg-xn-badge";
+          b.textContent = "×" + r.count;
+          thumb.appendChild(b);
+        }
+        el.appendChild(thumb);
+
+        const nm = document.createElement("div");
+        nm.className = "mg-cname";
+        nm.textContent = r.nickname || "—";
+        el.appendChild(nm);
+
+        const co = document.createElement("div");
+        co.className = "mg-ccoins";
+        const coins = r.coins || 0;
+        co.textContent = showVal ? `${alias} ${formatNum(coins)}` : formatNum(coins);
+        el.appendChild(co);
+
+        return el;
+      }
+
+      // 엔트리 1개 → 한 줄 DOM (랭킹 리스트 전용).
+      function buildRow(r, rank) {
+        const alias = (settings && settings.coinsAlias) || "💎";
+        const showVal = !settings || settings.showGiftValue !== false;
+        const giftEnabled = !settings || settings.giftEnabled !== false;
+        const showRank = !settings || settings.multiGiftShowRank !== false;
+        const row = document.createElement("div");
+        row.className = "mg-row";
+        if (showRank && rank != null) {
+          const rk = document.createElement("span");
+          rk.className = "mg-rank";
+          rk.textContent = rank + ".";
+          row.appendChild(rk);
+        }
+        if (giftEnabled && r.giftPictureUrl) {
+          const img = document.createElement("img");
+          img.className = "mg-gift";
+          img.src = r.giftPictureUrl;
+          img.alt = "";
+          row.appendChild(img);
+        }
+        const nm = document.createElement("span");
+        nm.className = "mg-name";
+        nm.textContent = r.nickname || "—";
+        row.appendChild(nm);
+        const co = document.createElement("span");
+        co.className = "mg-coins";
+        const coins = r.coins || 0;
+        co.textContent = showVal ? `${formatNum(coins)} ${alias}` : formatNum(coins);
+        row.appendChild(co);
+        if ((r.count || 1) > 1) {
+          const xn = document.createElement("span");
+          xn.className = "mg-xn";
+          xn.textContent = "×" + r.count;
+          row.appendChild(xn);
+        }
+        return row;
+      }
+
+      let _mgRows = [];       // transition 모드에서 순회할 엔트리
+      let _mgIdx = 0;
+      let _mgTimer = null;
+
+      function stopTransition() {
+        if (_mgTimer) { clearInterval(_mgTimer); _mgTimer = null; }
+      }
+
       function renderMulti(entries) {
         const list = document.getElementById("multiList");
         if (!list) return;
         // 클래스는 여기서 확정한다 — 호출 순서에 의존하면 뒤따르는 렌더가 되돌려버린다
         card.classList.add("multi-on");
+        const layout = mgLayout();
+        MG_LAYOUTS.forEach((l) => card.classList.remove("mg-" + l));
+        card.classList.add("mg-" + layout);
+        // 랭킹 리스트만 한 줄 텍스트, 나머지는 카드형
+        const isCards = layout !== "list";
+        card.classList.toggle("mg-cards", isCards);
+        // 카드 크기 — 5개까지 카드에 들어가야 하므로 개수에 반비례하게 잡는다
+        // 카드가 콘텐츠에 맞춰 늘어나므로 개수와 무관하게 일정한 크기를 유지한다.
+        // giftSize 설정(기본 100%)으로 사용자가 조절.
+        const giftScale = ((settings && settings.giftSize) || 100) / 100;
+        const basePx = layout === "transition" ? 128 : 92;
+        card.style.setProperty("--mg-thumb", Math.max(40, Math.round(basePx * giftScale)) + "px");
+
         const n = Math.max(1, Math.min(5, (settings && settings.multiGiftCount) || 3));
         const rows = (entries || []).slice(0, n);
-        const alias = (settings && settings.coinsAlias) || "💎";
-        const showVal = !settings || settings.showGiftValue !== false;
-        const giftEnabled = !settings || settings.giftEnabled !== false;
-        const showRank = !settings || settings.multiGiftShowRank !== false;
+        _mgRows = rows;
         list.innerHTML = "";
-        rows.forEach((r, i) => {
-          const row = document.createElement("div");
-          row.className = "mg-row";
-          if (showRank) {
-            const rk = document.createElement("span");
-            rk.className = "mg-rank";
-            rk.textContent = (i + 1) + ".";
-            row.appendChild(rk);
+        list.style.removeProperty("--mg-conv-dur");
+        list.style.removeProperty("--mg-conv-dir");
+
+        if (layout === "conveyor-h" || layout === "conveyor-v") {
+          stopTransition();
+          // 콘텐츠를 2벌 복제하고 -50%까지 흐른 뒤 리셋 → 이음새 없는 무한 루프
+          const track = document.createElement("div");
+          track.className = "mg-track";
+          for (let pass = 0; pass < 2; pass++) {
+            rows.forEach((r, i) => track.appendChild(buildCard(r, i + 1, wantTitle(i))));
           }
-          if (giftEnabled && r.giftPictureUrl) {
-            const img = document.createElement("img");
-            img.className = "mg-gift";
-            img.src = r.giftPictureUrl;
-            img.alt = "";
-            row.appendChild(img);
+          list.appendChild(track);
+          const speed = Math.max(10, Math.min(200, (settings && settings.multiGiftConveyorSpeed) || 50));
+          const dir = (settings && settings.multiGiftConveyorDirection) === "reverse" ? "reverse" : "normal";
+          list.style.setProperty("--mg-conv-dir", dir);
+          // 한 벌 길이 / 속도(px/s) = 한 바퀴 시간
+          requestAnimationFrame(() => {
+            const span = layout === "conveyor-h" ? track.scrollWidth / 2 : track.scrollHeight / 2;
+            const dur = Math.max(2, span / speed);
+            list.style.setProperty("--mg-conv-dur", dur + "s");
+          });
+          fitMultiList(list);
+          return;
+        }
+
+        if (layout === "transition") {
+          // 한 번에 1명씩, 주기마다 교체. 순환은 여기서만 돈다.
+          stopTransition();
+          if (_mgIdx >= rows.length) _mgIdx = 0;
+          showTransitionEntry(list);
+          if (rows.length > 1) {
+            const iv = Math.max(1000, Math.min(10000, (settings && settings.multiGiftTransitionMs) || 3000));
+            _mgTimer = setInterval(() => {
+              _mgIdx = (_mgIdx + 1) % _mgRows.length;
+              showTransitionEntry(list);
+            }, iv);
           }
-          const nm = document.createElement("span");
-          nm.className = "mg-name";
-          nm.textContent = r.nickname || "—";
-          row.appendChild(nm);
-          const co = document.createElement("span");
-          co.className = "mg-coins";
-          const coins = r.coins || 0;
-          co.textContent = showVal ? `${formatNum(coins)} ${alias}` : formatNum(coins);
-          row.appendChild(co);
-          if ((r.count || 1) > 1) {
-            const xn = document.createElement("span");
-            xn.className = "mg-xn";
-            xn.textContent = "×" + r.count;
-            row.appendChild(xn);
-          }
-          list.appendChild(row);
-        });
+          fitMultiList(list);
+          return;
+        }
+
+        stopTransition();
+        if (isCards) rows.forEach((r, i) => list.appendChild(buildCard(r, i + 1, wantTitle(i))));
+        else rows.forEach((r, i) => list.appendChild(buildRow(r, i + 1)));
+        fitMultiList(list);
+      }
+
+      // titleMode: first(첫 카드만) | all(전부) | none(없음). 기본은 first — 참고 디자인과 동일.
+      function wantTitle(i) {
+        const mode = (settings && settings.multiGiftTitleMode) || "first";
+        if (mode === "none") return false;
+        if (mode === "all") return true;
+        return i === 0;
+      }
+
+      function showTransitionEntry(list) {
+        const r = _mgRows[_mgIdx];
+        if (!r) return;
+        list.innerHTML = "";
+        const row = buildCard(r, _mgIdx + 1, wantTitle(0));
+        const fx = mgFx();
+        if (fx !== "none") {
+          // 클래스를 붙이기 전 reflow로 이전 애니메이션을 끊어야 매번 재생된다
+          void row.offsetWidth;
+          row.classList.add("mg-fx-" + fx);
+        }
+        list.appendChild(row);
         fitMultiList(list);
       }
 
@@ -551,6 +839,10 @@ window.WebSocket.CONNECTING=0;window.WebSocket.OPEN=1;window.WebSocket.CLOSING=2
         // scale 적용 상태에서 getBoundingClientRect를 재면 이미 축소된 값이 나와 배율이 누적 왜곡된다.
         // scrollWidth/Height(레이아웃 원본 크기)로 재야 한 번에 정확한 배율이 나온다.
         list.style.setProperty("--mg-fit", "1");
+        // 컨베이어는 카드를 넘겨 흐르는 게 정상, 카드형은 카드가 콘텐츠에 맞춰 늘어난다 → 둘 다 축소 불필요.
+        // 축소는 고정 크기 카드 안에 넣어야 하는 랭킹 리스트에만 적용한다.
+        const lay = mgLayout();
+        if (lay !== "list") return;
         const cw = card.clientWidth, ch = card.clientHeight;
         const lw = list.scrollWidth, lh = list.scrollHeight;
         if (!cw || !ch || !lw || !lh) return;
@@ -568,6 +860,7 @@ window.WebSocket.CONNECTING=0;window.WebSocket.OPEN=1;window.WebSocket.CLOSING=2
         currentTop = data;
         card.classList.toggle("multi-on", isMultiMode());
         if (isMultiMode()) { renderMulti(data.entries); playAnimation(); return; }
+        stopTransition(); // 멀티 → 단일 전환 시 순환 타이머 잔존 방지
         const uWave = !!(settings && settings.usernameWave === "wave");
         const uEffect = (settings && settings.usernameEffect) || "none";
         renderText(usernameEl, data.nickname || "—", uWave, uEffect, settings && settings.usernameColor, settings && settings.usernameGrad2);
@@ -629,6 +922,8 @@ window.WebSocket.CONNECTING=0;window.WebSocket.OPEN=1;window.WebSocket.CLOSING=2
           usernameEl.textContent = "—";
           counterEl.textContent = "0 " + ((settings && settings.coinsAlias) || "💎");
           giftImg.classList.remove("show");
+          stopTransition();
+          _mgRows = []; _mgIdx = 0;
           const ml = document.getElementById("multiList");
           if (ml) ml.innerHTML = "";
         }
@@ -675,7 +970,18 @@ window.WebSocket.CONNECTING=0;window.WebSocket.OPEN=1;window.WebSocket.CLOSING=2
       if (TEST) {
         // ?test=1&multi=1 로 멀티 모드 미리보기 (설정 push 없이 확인용)
         const wantMulti = params.get("multi") === "1";
-        applySettings(wantMulti ? { multiGift: true, multiGiftCount: 5 } : {});
+        // ?layout=list|vstack|hstack|conveyor-h|conveyor-v|transition, ?fx=fade|zoom|... 로 배치 확인
+        applySettings(wantMulti ? {
+          multiGift: true,
+          multiGiftCount: parseInt(params.get("count") || "5", 10),
+          multiGiftLayout: params.get("layout") || "list",
+          multiGiftTransition: params.get("fx") || "fade",
+          multiGiftTransitionMs: parseInt(params.get("iv") || "1200", 10),
+          multiGiftConveyorSpeed: parseInt(params.get("speed") || "50", 10),
+          multiGiftConveyorDirection: params.get("dir") || "normal",
+          multiGiftTitleMode: params.get("titleMode") || "first",
+          multiGiftShowRank: params.get("rank") === "1",
+        } : {});
         renderTop({ nickname: "테스트유저", totalCoins: 0, maxGiftCoins: 0, lastGiftPictureUrl: "", entries: TEST_ENTRIES });
       }
     })();
