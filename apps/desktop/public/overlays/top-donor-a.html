@@ -455,11 +455,11 @@ window.WebSocket.CONNECTING=0;window.WebSocket.OPEN=1;window.WebSocket.CLOSING=2
       const _tg = (emoji) => "data:image/svg+xml;utf8," + encodeURIComponent(
         `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><text x="50" y="72" font-size="72" text-anchor="middle">${emoji}</text></svg>`);
       const TEST_ENTRIES = [
-        { nickname: "펀펀서울", coins: 500, giftName: "Universe", giftPictureUrl: _tg("🎂"), count: 2 },
-        { nickname: "치즈냥이", coins: 199, giftName: "Lion",     giftPictureUrl: _tg("🩷"), count: 1 },
-        { nickname: "동아영양", coins: 30,  giftName: "Donut",    giftPictureUrl: _tg("🍩"), count: 3 },
-        { nickname: "네번째유저", coins: 20, giftName: "Rose",    giftPictureUrl: _tg("🌹"), count: 12 },
-        { nickname: "다섯번째",   coins: 10, giftName: "Heart",   giftPictureUrl: _tg("💗"), count: 5 },
+        { nickname: "테스트유저1", coins: 500, giftName: "Universe", giftPictureUrl: _tg("🎂"), count: 2 },
+        { nickname: "테스트유저2", coins: 199, giftName: "Lion",     giftPictureUrl: _tg("🩷"), count: 1 },
+        { nickname: "테스트유저3", coins: 30,  giftName: "Donut",    giftPictureUrl: _tg("🍩"), count: 3 },
+        { nickname: "테스트유저4", coins: 20,  giftName: "Rose",     giftPictureUrl: _tg("🌹"), count: 12 },
+        { nickname: "테스트유저5", coins: 10,  giftName: "Heart",    giftPictureUrl: _tg("💗"), count: 5 },
       ];
       const ROOM = params.get("room") || "";
       const SCALE = parseFloat(params.get("scale") || "1");
