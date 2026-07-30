@@ -156,9 +156,6 @@ html{--tkwm:"b240993dfc"}
 
 <script>
 // ── 설정 ──
-const SB_URL = "https://ihdubmvdpggiecnmhpsu.supabase.co";
-const SB_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImloZHVibXZkcGdnaWVjbm1ocHN1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzcyOTcyNjUsImV4cCI6MjA5Mjg3MzI2NX0._ub-ddK3VMOgDGIfFZxhi4KFwikFWzImvWXNI3J_wcc";
-const HEADERS = { apikey: SB_KEY, Authorization: `Bearer ${SB_KEY}` };
 
 const params = new URLSearchParams(location.search);
 const USERNAME = params.get("username") || "";
@@ -479,114 +476,31 @@ function startDemo() {
 }
 if (DEMO) startDemo();
 
-// ── Supabase fetch ──
+// ── 리그 상태 조회 ──
+// 조각/유지 판정은 서버(/league/anchor)가 한다 — 캐논 퍼센타일 표와 판정 우선순위를
+// 브라우저 소스에 두면 그대로 읽힌다. 여기서는 받은 값을 그리기만 한다.
 async function fetchBadge() {
   if (!USERNAME) return;
   try {
-    const today = new Date().toISOString().slice(0, 10);
-    const uid = encodeURIComponent(USERNAME);
-    const isNum = /^\d+$/.test(USERNAME);
-
-    // 1) user_league_data (앵커 본인 상태 — class_type/tier/score/공식 gap)
-    const lRes = await fetch(`${SB_URL}/rest/v1/user_league_data?unique_id=eq.${uid}&order=updated_at.desc&limit=1`, { headers: HEADERS });
-    const lRows = lRes.ok ? await lRes.json() : [];
-    const lr = lRows[0] || null;
-
-    // 2) broadcaster_rank_snapshots (오늘 점수 → 없으면 최근 fallback)
-    const rankFilter = isNum
-      ? `broadcaster_unique_id=eq.${uid}`
-      : `display_id=eq.${uid}`;
-    let rr = null;
-    const rRes = await fetch(`${SB_URL}/rest/v1/broadcaster_rank_snapshots?${rankFilter}&snapshot_date=eq.${today}&order=created_at.desc&limit=1`, { headers: HEADERS });
-    if (rRes.ok) rr = (await rRes.json())[0] || null;
-    if (!rr) {
-      const rf = await fetch(`${SB_URL}/rest/v1/broadcaster_rank_snapshots?${rankFilter}&order=snapshot_date.desc,created_at.desc&limit=1`, { headers: HEADERS });
-      if (rf.ok) rr = (await rf.json())[0] || null;
-    }
-
-    // 3) 오늘 컷오프 — 퍼센타일별 최신 행 (조각/유지 계산용)
-    let leagueTier = lr?.league_tier_id || null;
-    const classType = lr?.class_type ?? null;
-    // 점수 — rank snapshot vs user_league_data 중 더 최신 소스 채택
-    const rrTs = rr?.created_at ? new Date(rr.created_at).getTime() : 0;
-    const lrTs = lr?.updated_at ? new Date(lr.updated_at).getTime() : 0;
-    const effScore = (rr?.score != null && lr?.score != null)
-      ? (rrTs >= lrTs ? rr.score : lr.score)
-      : (rr?.score ?? lr?.score ?? null);
-    let latest = [];
-    if (classType != null && effScore != null) {
-      const cRes = await fetch(`${SB_URL}/rest/v1/league_cutoffs?class_type=eq.${classType}&league_date=eq.${today}&order=created_at.desc&limit=200`, { headers: HEADERS });
-      if (cRes.ok) {
-        const cutoffs = await cRes.json();
-        const seen = new Set();
-        for (const c of cutoffs) {
-          const k = String(c.percentile);
-          if (seen.has(k)) continue;
-          seen.add(k);
-          latest.push(c);
-        }
-        if (!leagueTier) leagueTier = latest.find(c => c.league_tier_id)?.league_tier_id || null;
-      }
-    }
-
-    if (lr || rr) {
-      // 조각 시스템 — 최하위(최대 %) 컷 = 유지컷, 나머지 = 조각컷(쉬운 % 순).
-      // league_cutoffs에는 수확기가 모은 앵커별 임의 % 행이 섞이므로(1~88 등)
-      // 그룹 캐논 퍼센타일만 사용 — 안 거르면 행 수만큼 젬이 그려짐.
-      // 여기서는 base만 구성하고 조각/갭/게이지는 recomputeLive()가 선물 실시간 가산과 함께 계산.
-      const CANON_PCTS = { A: [1, 10, 20, 60], B: [1, 10, 20, 70], C: [10, 20, 80], D: [10, 20] };
-      const grp = String(leagueTier || "").charAt(0).toUpperCase();
-      const canon = CANON_PCTS[grp]
-        || (classType >= 1800 ? CANON_PCTS.A : classType >= 1100 ? CANON_PCTS.B
-          : classType >= 600 ? CANON_PCTS.C : CANON_PCTS.D);
-      const keepPct = Math.max(...canon);
-      const byPct = new Map(latest.map(c => [Number(c.percentile), Number(c.cutoff_score)]));
-      const keepCut = byPct.has(keepPct) ? byPct.get(keepPct) : null;
-      // {pct, cut} — 갭 줄에 목표 %를 TTLS처럼 표시하기 위해 컷과 퍼센타일을 함께 유지
-      const pieceCuts = canon.filter(p => p !== keepPct).sort((a, b) => b - a)
-        .map(p => ({ pct: p, cut: byPct.get(p) })).filter(x => x.cut != null);
-      // 틱톡 공식 수치 — updated_at 15분 이내 fresh면 컷 계산 대신 우선 사용.
-      // current_percentile("Top N%") 있으면 그걸로 조각/유지 판정(가장 정확),
-      // 없으면 gap_percentile(다음 목표%)로 추론: 목표보다 쉬운(큰 %) 조각은 이미 획득.
-      let officialGap = null, piecesOfficial = null, keepSecured = false, curPctFresh = null;
-      const fresh = lr?.updated_at && Date.now() - new Date(lr.updated_at).getTime() < 15 * 60_000;
-      if (fresh) {
-        const canonPieces = canon.filter(p => p !== keepPct).sort((a, b) => b - a);
-        const curPct = lr?.current_percentile != null ? Number(lr.current_percentile) : null;
-        const gp = lr?.gap_percentile != null ? Number(lr.gap_percentile) : null;
-        curPctFresh = curPct; // TTLS "현재: 상위 N%" — fresh일 때만 표시
-        if (curPct != null) {
-          piecesOfficial = canonPieces.map(p => curPct <= p); // 상위 curPct% ≤ 조각% = 그 컷 통과
-          keepSecured = curPct <= keepPct;
-        } else if (gp != null) {
-          piecesOfficial = canonPieces.map(p => p > gp);
-          keepSecured = gp !== keepPct;
-        }
-        if (lr?.gap_amount != null && Number(lr.gap_amount) > 0 && gp != null) {
-          // TTLS 문구 그대로: 갭 + 목표 % + 도달 시 획득 조각 수(gap_fragments)
-          officialGap = {
-            amount: Number(lr.gap_amount), pct: gp, isKeep: gp === keepPct,
-            frag: lr?.gap_fragments != null ? Number(lr.gap_fragments) : null,
-          };
-        }
-      }
-      // 누적 보유 조각 → 젬 배열. 총 개수 = 공식 total_fragments, 없으면 캐논 조각 수.
-      let piecesOwned = null;
-      if (lr?.owned_fragments != null) {
-        const totalFrag = Number(lr?.total_fragments) > 0 ? Number(lr.total_fragments) : canon.length - 1;
-        const owned = Math.max(0, Math.min(totalFrag, Number(lr.owned_fragments)));
-        piecesOwned = Array.from({ length: totalFrag }, (_, i) => i < owned);
-      }
-      setLeagueBase({
-        tier: leagueTier || "",
-        score: effScore != null ? Number(effScore) : null,
-        updatedAtMs: lr?.updated_at ? new Date(lr.updated_at).getTime() : Date.now(),
-        keepCut, keepPct, pieceCuts, officialGap, piecesOfficial, piecesOwned, keepSecured,
-        curPct: curPctFresh,
-        roundEndAt: lr?.round_end_at || null,
-      });
-    }
-  } catch(e) {
+    const res = await fetch(`https://api.tikke.kr/league/anchor?u=${encodeURIComponent(USERNAME)}`);
+    if (!res.ok) return;
+    const b = await res.json();
+    if (!b || !b.ok || !b.found) return;
+    setLeagueBase({
+      tier: b.tier || "",
+      score: b.score,
+      updatedAtMs: b.updatedAtMs,
+      keepCut: b.keepCut,
+      keepPct: b.keepPct,
+      pieceCuts: b.pieceCuts || [],
+      officialGap: b.officialGap,
+      piecesOfficial: b.piecesOfficial,
+      piecesOwned: b.piecesOwned,
+      keepSecured: b.keepSecured,
+      curPct: b.curPct,
+      roundEndAt: b.roundEndAt,
+    });
+  } catch (e) {
     console.warn("anchor-badge fetch error:", e);
   }
 }

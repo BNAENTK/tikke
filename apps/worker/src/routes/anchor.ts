@@ -1,0 +1,164 @@
+// 앵커 리그 상태 계산 — 조각/유지 판정 규칙을 서버에 둔다.
+// 오버레이가 직접 계산하면 캐논 퍼센타일 표와 판정 우선순위가 브라우저 소스에 그대로 노출된다.
+// 오버레이는 이 결과를 받아 그리기만 한다.
+import type { Env } from "../lib/auth";
+
+const CANON_PCTS: Record<string, number[]> = {
+  A: [1, 10, 20, 60],
+  B: [1, 10, 20, 70],
+  C: [10, 20, 80],
+  D: [10, 20],
+};
+const FRESH_MS = 15 * 60_000; // 공식 수치가 이보다 오래되면 컷 계산으로 되돌린다
+
+const CORS = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "Content-Type",
+  "Access-Control-Allow-Methods": "GET,OPTIONS",
+};
+
+function json(body: unknown, status = 200, cacheSec = 0): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: {
+      "Content-Type": "application/json",
+      "Cache-Control": cacheSec ? `public, max-age=${cacheSec}` : "no-store",
+      ...CORS,
+    },
+  });
+}
+
+function sb(env: Env, path: string): Promise<Response> {
+  const key = (env.SUPABASE_ANON_KEY ?? "").replace(/^﻿/, "");
+  const base = (env.SUPABASE_URL ?? "").replace(/^﻿/, "").replace(/\/$/, "");
+  return fetch(`${base}/rest/v1/${path}`, {
+    headers: { apikey: key, Authorization: `Bearer ${key}` },
+  });
+}
+
+async function rows<T>(res: Response): Promise<T[]> {
+  if (!res.ok) return [];
+  try { return (await res.json()) as T[]; } catch { return []; }
+}
+
+interface LeagueRow {
+  class_type?: number; league_tier_id?: string; score?: number; updated_at?: string;
+  current_percentile?: number; gap_percentile?: number; gap_amount?: number; gap_fragments?: number;
+  owned_fragments?: number; total_fragments?: number; round_end_at?: string;
+}
+interface RankRow { score?: number; class_type?: number; league_tier_id?: string }
+interface CutRow { percentile?: number; cutoff_score?: number; league_tier_id?: string }
+
+export async function handleAnchorLeague(request: Request, env: Env): Promise<Response> {
+  if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
+  const url = new URL(request.url);
+  const username = (url.searchParams.get("u") ?? "").trim();
+  if (!username || username.length > 40 || /[^\w.\-]/.test(username)) {
+    return json({ ok: false, error: "bad_username" }, 400);
+  }
+
+  // 시크릿이 비어 있으면 fetch가 예외를 던져 500이 난다 — 원인이 드러나는 응답으로 바꾼다
+  if (!env.SUPABASE_URL || !env.SUPABASE_ANON_KEY) {
+    return json({ ok: false, error: "supabase_not_configured" }, 503);
+  }
+
+  const today = new Date().toISOString().slice(0, 10);
+  const uid = encodeURIComponent(username);
+  const isNum = /^\d+$/.test(username);
+
+  const lr = (await rows<LeagueRow>(
+    await sb(env, `user_league_data?unique_id=eq.${uid}&order=updated_at.desc&limit=1`),
+  ))[0] ?? null;
+
+  const rankFilter = isNum ? `broadcaster_unique_id=eq.${uid}` : `display_id=eq.${uid}`;
+  let rr = (await rows<RankRow>(
+    await sb(env, `broadcaster_rank_snapshots?${rankFilter}&snapshot_date=eq.${today}&order=created_at.desc&limit=1`),
+  ))[0] ?? null;
+  if (!rr) {
+    rr = (await rows<RankRow>(
+      await sb(env, `broadcaster_rank_snapshots?${rankFilter}&order=snapshot_date.desc,created_at.desc&limit=1`),
+    ))[0] ?? null;
+  }
+  if (!lr && !rr) return json({ ok: true, found: false }, 200, 30);
+
+  const classType = lr?.class_type ?? rr?.class_type ?? null;
+  let leagueTier = lr?.league_tier_id ?? rr?.league_tier_id ?? null;
+  const effScore = rr?.score ?? lr?.score ?? null;
+
+  // 같은 퍼센타일은 최신 1건만 — created_at desc라 처음 만난 것이 최신이다
+  let latest: CutRow[] = [];
+  if (classType != null && effScore != null) {
+    const cutoffs = await rows<CutRow>(
+      await sb(env, `league_cutoffs?class_type=eq.${classType}&league_date=eq.${today}&order=created_at.desc&limit=200`),
+    );
+    const seen = new Set<string>();
+    for (const c of cutoffs) {
+      const k = String(c.percentile);
+      if (seen.has(k)) continue;
+      seen.add(k);
+      latest.push(c);
+    }
+    if (!leagueTier) leagueTier = latest.find((c) => c.league_tier_id)?.league_tier_id ?? null;
+  }
+
+  // 조각 시스템 — 최하위(최대 %) 컷 = 유지컷, 나머지 = 조각컷(쉬운 % 순).
+  // 수확기가 모은 앵커별 임의 % 행이 섞이므로 그룹 캐논 퍼센타일만 쓴다.
+  const grp = String(leagueTier ?? "").charAt(0).toUpperCase();
+  const canon = CANON_PCTS[grp]
+    ?? (classType != null && classType >= 1800 ? CANON_PCTS.A
+      : classType != null && classType >= 1100 ? CANON_PCTS.B
+      : classType != null && classType >= 600 ? CANON_PCTS.C : CANON_PCTS.D);
+  const keepPct = Math.max(...canon);
+  const byPct = new Map(latest.map((c) => [Number(c.percentile), Number(c.cutoff_score)]));
+  const keepCut = byPct.has(keepPct) ? byPct.get(keepPct)! : null;
+  const pieceCuts = canon.filter((p) => p !== keepPct).sort((a, b) => b - a)
+    .map((p) => ({ pct: p, cut: byPct.get(p) }))
+    .filter((x): x is { pct: number; cut: number } => x.cut != null);
+
+  // 공식 수치가 fresh면 컷 계산보다 우선한다.
+  // current_percentile이 가장 정확하고, 없으면 gap_percentile로 추론한다
+  // (다음 목표보다 쉬운 = 큰 % 조각은 이미 획득한 것으로 본다).
+  let officialGap: { amount: number; pct: number; isKeep: boolean; frag: number | null } | null = null;
+  let piecesOfficial: boolean[] | null = null;
+  let keepSecured = false;
+  let curPctFresh: number | null = null;
+  const fresh = !!lr?.updated_at && Date.now() - new Date(lr.updated_at).getTime() < FRESH_MS;
+  if (fresh) {
+    const canonPieces = canon.filter((p) => p !== keepPct).sort((a, b) => b - a);
+    const curPct = lr?.current_percentile != null ? Number(lr.current_percentile) : null;
+    const gp = lr?.gap_percentile != null ? Number(lr.gap_percentile) : null;
+    curPctFresh = curPct;
+    if (curPct != null) {
+      piecesOfficial = canonPieces.map((p) => curPct <= p);
+      keepSecured = curPct <= keepPct;
+    } else if (gp != null) {
+      piecesOfficial = canonPieces.map((p) => p > gp);
+      keepSecured = gp !== keepPct;
+    }
+    if (lr?.gap_amount != null && Number(lr.gap_amount) > 0 && gp != null) {
+      officialGap = {
+        amount: Number(lr.gap_amount), pct: gp, isKeep: gp === keepPct,
+        frag: lr?.gap_fragments != null ? Number(lr.gap_fragments) : null,
+      };
+    }
+  }
+
+  // 누적 보유 조각 → 젬 배열. 총 개수는 공식 total_fragments 우선.
+  let piecesOwned: boolean[] | null = null;
+  if (lr?.owned_fragments != null) {
+    const totalFrag = Number(lr?.total_fragments) > 0 ? Number(lr.total_fragments) : canon.length - 1;
+    const owned = Math.max(0, Math.min(totalFrag, Number(lr.owned_fragments)));
+    piecesOwned = Array.from({ length: totalFrag }, (_, i) => i < owned);
+  }
+
+  return json({
+    ok: true,
+    found: true,
+    tier: leagueTier ?? "",
+    score: effScore != null ? Number(effScore) : null,
+    updatedAtMs: lr?.updated_at ? new Date(lr.updated_at).getTime() : Date.now(),
+    keepCut, keepPct, pieceCuts, officialGap, piecesOfficial, piecesOwned, keepSecured,
+    curPct: curPctFresh,
+    roundEndAt: lr?.round_end_at ?? null,
+  }, 200, 20); // 20초 캐시 — 오버레이가 자주 물어봐도 Supabase까지 가지 않는다
+}

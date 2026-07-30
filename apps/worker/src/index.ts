@@ -5,6 +5,7 @@ import { handleSettings } from "./routes/settings";
 import { handleContent } from "./routes/content";
 import { handleOverlayRooms } from "./routes/overlay";
 import { handleGameRooms } from "./routes/game";
+import { handleAnchorLeague } from "./routes/anchor";
 import { handleEventsIngest } from "./routes/events";
 import { handleDownload } from "./routes/download";
 import { handleLeagueCutoffs } from "./routes/cutoffs";
@@ -265,6 +266,7 @@ export default {
         const r = await pruneLeagueCutoffs(env, true);
         return new Response(JSON.stringify(r, null, 2), { headers: { "Content-Type": "application/json", ...CORS_HEADERS } });
       }
+      if (path === "/league/anchor") return handleAnchorLeague(request, env);
       if (path === "/league/cutoffs") return handleLeagueCutoffs();
       if (path === "/league/coverage") return handleCutoffCoverage(url);
       if (path === "/league/report-room" && request.method === "POST") {
