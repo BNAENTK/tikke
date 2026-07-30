@@ -452,14 +452,15 @@ window.WebSocket.CONNECTING=0;window.WebSocket.OPEN=1;window.WebSocket.CLOSING=2
       const params = new URLSearchParams(location.search);
       const TEST = params.get("test") === "1";
       // 멀티 모드 미리보기용 샘플 — 실제 순위와 동일한 형태(단일 선물 최고가 + ×N 콤보)
-      const _tg = (emoji) => "data:image/svg+xml;utf8," + encodeURIComponent(
-        `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><text x="50" y="72" font-size="72" text-anchor="middle">${emoji}</text></svg>`);
+      // 미리보기 샘플 — 실제 틱톡 선물 이미지 CDN URL을 쓴다(이모지 대체물 금지).
+      // 값은 각 선물의 실제 다이아 가격. gifts.json에서 가져온 대표 선물들.
+      const _GIFT_CDN = "https://p16-webcast.tiktokcdn.com/img/";
       const TEST_ENTRIES = [
-        { nickname: "테스트유저1", coins: 500, giftName: "Universe", giftPictureUrl: _tg("🎂"), count: 2 },
-        { nickname: "테스트유저2", coins: 199, giftName: "Lion",     giftPictureUrl: _tg("🩷"), count: 1 },
-        { nickname: "테스트유저3", coins: 30,  giftName: "Donut",    giftPictureUrl: _tg("🍩"), count: 3 },
-        { nickname: "테스트유저4", coins: 20,  giftName: "Rose",     giftPictureUrl: _tg("🌹"), count: 12 },
-        { nickname: "테스트유저5", coins: 10,  giftName: "Heart",    giftPictureUrl: _tg("💗"), count: 5 },
+        { nickname: "테스트유저1", coins: 500, giftName: "머니건",  giftPictureUrl: _GIFT_CDN + "maliva/webcast-va/e0589e95a2b41970f0f30f6202f5fce6~tplv-obj.webp", count: 2 },
+        { nickname: "테스트유저2", coins: 199, giftName: "하트",    giftPictureUrl: _GIFT_CDN + "maliva/webcast-va/934b5a10dee8376df5870a61d2ea5cb6.png~tplv-obj.webp", count: 1 },
+        { nickname: "테스트유저3", coins: 30,  giftName: "도넛",    giftPictureUrl: _GIFT_CDN + "maliva/webcast-va/4e7ad6bdf0a1d860c538f38026d4e812~tplv-obj.webp", count: 3 },
+        { nickname: "테스트유저4", coins: 20,  giftName: "꽃다발",  giftPictureUrl: _GIFT_CDN + "alisg/webcast-sg/resource/1e1f1b03b60c3d8c893bdf9aa119f5a1.png~tplv-obj.webp", count: 12 },
+        { nickname: "테스트유저5", coins: 10,  giftName: "로사",    giftPictureUrl: _GIFT_CDN + "maliva/webcast-va/eb77ead5c3abb6da6034d3cf6cfeb438~tplv-obj.webp", count: 5 },
       ];
       const ROOM = params.get("room") || "";
       const SCALE = parseFloat(params.get("scale") || "1");
@@ -812,10 +813,10 @@ window.WebSocket.CONNECTING=0;window.WebSocket.OPEN=1;window.WebSocket.CLOSING=2
 
       // titleMode: first(첫 카드만) | all(전부) | none(없음). 기본은 first — 참고 디자인과 동일.
       function wantTitle(i) {
-        const mode = (settings && settings.multiGiftTitleMode) || "first";
+        const mode = (settings && settings.multiGiftTitleMode) || "all";
         if (mode === "none") return false;
-        if (mode === "all") return true;
-        return i === 0;
+        if (mode === "first") return i === 0;
+        return true; // all (기본) — 모든 카드에 제목 표시
       }
 
       function showTransitionEntry(list) {
@@ -979,7 +980,7 @@ window.WebSocket.CONNECTING=0;window.WebSocket.OPEN=1;window.WebSocket.CLOSING=2
           multiGiftTransitionMs: parseInt(params.get("iv") || "1200", 10),
           multiGiftConveyorSpeed: parseInt(params.get("speed") || "50", 10),
           multiGiftConveyorDirection: params.get("dir") || "normal",
-          multiGiftTitleMode: params.get("titleMode") || "first",
+          multiGiftTitleMode: params.get("titleMode") || "all",
           multiGiftShowRank: params.get("rank") === "1",
         } : {});
         renderTop({ nickname: "테스트유저", totalCoins: 0, maxGiftCoins: 0, lastGiftPictureUrl: "", entries: TEST_ENTRIES });

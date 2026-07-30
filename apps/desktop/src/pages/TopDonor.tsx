@@ -213,7 +213,7 @@ function defaultsA(): DonorSettings {
     multiGiftConveyorSpeed: 50,
     multiGiftTransition: "fade",
     multiGiftTransitionMs: 3000,
-    multiGiftTitleMode: "first",
+    multiGiftTitleMode: "all",
     coinsAlias: "💕",
     giftEnabled: true,
     giftDisplayMode: "max_gift",
@@ -939,7 +939,7 @@ function SettingsPanel({ settings, update, type, tabKind, gifts, previewGiftId, 
                     </Row>
                     {settings.multiGiftLayout !== "list" && (
                       <Row label="제목 표시">
-                        <select value={settings.multiGiftTitleMode ?? "first"}
+                        <select value={settings.multiGiftTitleMode ?? "all"}
                           onChange={(e) => update({ multiGiftTitleMode: e.target.value as DonorSettings["multiGiftTitleMode"] })}
                           style={{ width: 168, background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: 5, padding: "5px 8px", color: "var(--text)", fontSize: 12 }}>
                           <option value="first">첫 항목만</option>
