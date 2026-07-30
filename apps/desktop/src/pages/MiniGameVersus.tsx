@@ -83,8 +83,12 @@ export function MiniGameVersus({ kind }: { kind: "apple" | "tiles" }): React.Rea
       rows, cols, total,
       players: players.slice(0, 8),
       meId: game.playerId,
+      // 시청자는 방송인의 판을 본다 — 셀 값은 0~9라 문자열 한 줄로 보내면 170자면 된다
+      board: game.board ? game.board.cells.join("") : "",
+      myScore: me?.score ?? 0,
+      myRank: myIdx >= 0 ? myIdx + 1 : 0,
     };
-  }, [game.room, game.ranking, game.code, game.playerId, kind, players, rows, cols, total]);
+  }, [game.room, game.ranking, game.code, game.playerId, kind, players, rows, cols, total, game.board, me, myIdx]);
 
   useEffect(() => {
     if (!overlayPayload) return;

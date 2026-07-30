@@ -1,56 +1,63 @@
 <!DOCTYPE html>
-<!-- Tikke 미니게임 룸 대전 — 참가자 점수 레이스 + 남은 시간 송출 (TTLS 브라우저 소스) -->
+<!-- Tikke 미니게임 룸 대전 — 방송인 보드 + 참가자 리더보드(보드 미니어처) 송출 (TTLS 브라우저 소스) -->
 <html lang="ko">
 <head>
 <meta charset="UTF-8"/>
 <meta name="viewport" content="width=device-width,initial-scale=1"/>
 <title>Tikke MiniGame Versus</title>
-<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@700;900&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@600;700;900&display=swap" rel="stylesheet">
 <style>
 html{--tkwm:"4defb3b718"}
 *{margin:0;padding:0;box-sizing:border-box}
-html,body{background:transparent;overflow:hidden;width:100%;height:100%;font-family:'Noto Sans KR',sans-serif;color:#fff}
-/* 권장 브라우저 소스 460×760 */
+/* 페이지 배경은 반드시 투명 — 카드 밖은 라이브 영상이 보여야 한다 */
+html,body{background:transparent;overflow:hidden;width:100%;height:100%;
+  font-family:'Noto Sans KR',sans-serif;color:#1F2937}
+/* 권장 브라우저 소스 960×830 (7명 기준 패널 910×786) */
 #wrap{position:fixed;inset:0;display:flex;align-items:center;justify-content:center}
-#panel{display:flex;flex-direction:column;gap:10px;padding:18px 20px;border-radius:22px;min-width:380px;
-  background:linear-gradient(160deg,rgba(12,16,38,.94) 0%,rgba(30,18,66,.94) 60%,rgba(56,16,72,.94) 100%);
-  box-shadow:0 8px 34px rgba(0,0,0,.5),inset 0 0 0 2px rgba(0,242,234,.18);
-  transform:scale(calc(var(--scale,1) * var(--fit,1)));transform-origin:center center;
+#panel{display:flex;gap:16px;padding:18px;border-radius:18px;background:#FDF6EC;
+  box-shadow:0 10px 40px rgba(0,0,0,.35);
+  transform:scale(var(--fit,1));transform-origin:center center;
   animation:panelIn .45s cubic-bezier(.2,.9,.3,1.2)}
-@keyframes panelIn{from{opacity:0;transform:scale(calc(var(--scale,1)*var(--fit,1)*.94)) translateY(-14px)}to{opacity:1}}
+@keyframes panelIn{from{opacity:0;transform:scale(calc(var(--fit,1)*.95)) translateY(-12px)}to{opacity:1}}
 .hidden{display:none !important}
 
-.head{display:flex;align-items:center;gap:10px}
-.title{font-size:17px;font-weight:900}
-.code{font-size:13px;font-weight:900;letter-spacing:3px;color:#0b0b14;background:linear-gradient(90deg,#00F2EA,#7cf5ef);
-  padding:3px 12px;border-radius:999px}
-.spacer{flex:1}
-.time{font-size:26px;font-weight:900;min-width:92px;text-align:right;text-shadow:0 2px 5px #000}
-.time.warn{color:#FF4D6D;animation:blink 1s steps(1,end) infinite}
-@keyframes blink{0%{opacity:1;transform:scale(1.12)}50%{opacity:.3;transform:scale(1)}100%{opacity:1;transform:scale(1)}}
-
-.rows{display:grid;grid-template-columns:repeat(var(--cols,1),minmax(0,1fr));gap:6px;align-items:start}
-.row{display:flex;flex-direction:column;gap:5px;position:relative;padding:8px 12px;border-radius:12px;
-  background:rgba(255,255,255,.05);overflow:hidden}
-.row.me{background:rgba(0,242,234,.10);box-shadow:inset 0 0 0 1px rgba(0,242,234,.35)}
-.line{display:flex;align-items:center;gap:10px}
-.rank{width:26px;font-size:16px;font-weight:900;color:#cdd6e4;text-align:center}
-.row.r1 .rank{color:#FFD700}
-.nick{flex:1;font-size:14px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
-  text-shadow:0 2px 5px rgba(0,0,0,.5)}
-.score{font-size:18px;font-weight:900;font-variant-numeric:tabular-nums;text-shadow:0 2px 5px #000}
-/* 보드 미니어처 — 참가자 전원. 남은 칸이 점으로 줄어드는 게 진행 상황이다 */
+/* 리더보드 */
+#lb{background:#fff;border:1px solid #E7E5E4;border-radius:12px;padding:12px;width:268px;flex-shrink:0}
+.lbhead{font-size:11px;font-weight:700;color:#9CA3AF;letter-spacing:.6px;margin-bottom:10px}
+.row{margin-bottom:12px;padding:8px;border-radius:10px;border:1px solid transparent}
+.row.compact{margin-bottom:2px;padding:5px 8px}
+.row.compact .line{margin-bottom:0}
+.row.me{background:#EAF6DE;border-color:#C7E3AE}
+.line{display:flex;align-items:center;gap:6px;margin-bottom:6px}
+.rank{font-size:12px;font-weight:700;color:#9CA3AF}
+.row.r1 .rank{color:#D9A400}
+.nick{flex:1;font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row.me .nick{font-weight:800}
+.score{min-width:34px;text-align:center;font-size:12px;font-weight:700;background:#F3F4F6;border-radius:6px;padding:2px 6px}
 .thumb{display:grid;gap:1px;line-height:0}
 .thumb i{display:block;border-radius:50%;background:transparent}
-.thumb i.on{background:#FF4D5E;box-shadow:0 0 2px rgba(255,77,94,.6)}
-.row.tiles .thumb i.on{background:#4DD4FF;box-shadow:0 0 2px rgba(77,212,255,.6)}
-.gain{position:absolute;right:12px;top:2px;font-size:13px;font-weight:900;color:#7CE577;opacity:0;pointer-events:none}
-.gain.pop{animation:gainPop .9s ease forwards}
-@keyframes gainPop{0%{opacity:0;transform:translateY(6px)}25%{opacity:1}100%{opacity:0;transform:translateY(-16px)}}
+.thumb i.on{background:#E8382B}
+.row.tiles .thumb i.on{background:#3BA3E0}
 
-.foot{font-size:11px;color:rgba(255,255,255,.55);text-align:center}
-.badge{display:inline-block;font-size:11px;font-weight:800;padding:2px 10px;border-radius:999px;
-  background:rgba(255,255,255,.12)}
+/* 오른쪽 — 상태 바 + 보드 */
+#right{display:flex;flex-direction:column;gap:12px}
+#bar{background:#EAF6DE;border-radius:12px;padding:14px 20px;display:flex;align-items:center;gap:20px}
+.pt{font-size:13px;color:#9CA3AF;font-weight:600}
+.pt b{font-size:22px;color:#1F2937}
+.code{font-size:12px;font-weight:800;letter-spacing:2px;color:#9CA3AF}
+.mid{flex:1;text-align:center;font-size:18px;font-weight:800}
+.mid span{font-size:13px;color:#9CA3AF;font-weight:600}
+.time{font-size:22px;font-weight:800}
+.time.warn{color:#E8382B;animation:blink 1s steps(1,end) infinite}
+@keyframes blink{0%{opacity:1}50%{opacity:.35}100%{opacity:1}}
+
+#boardBox{background:#E9F5DC;border-radius:12px;padding:16px;align-self:flex-start;
+  background-image:linear-gradient(#D5E8C0 1px,transparent 1px),linear-gradient(90deg,#D5E8C0 1px,transparent 1px);
+  background-size:12px 12px}
+#board{display:grid}
+#board .c{display:flex;align-items:center;justify-content:center;font-weight:800;color:#fff}
+#board .c.on{box-shadow:0 1px 2px rgba(0,0,0,.18)}
+.wait{font-size:14px;color:#9CA3AF;padding:40px 60px}
 </style>
 </head>
 <body>
@@ -67,14 +74,19 @@ html,body{background:transparent;overflow:hidden;width:100%;height:100%;font-fam
 
 <div id="wrap">
   <div id="panel" class="hidden">
-    <div class="head">
-      <span class="title" id="title">🍎 사과게임</span>
-      <span class="code" id="code">------</span>
-      <span class="spacer"></span>
-      <span class="time" id="time">0:00</span>
+    <aside id="lb">
+      <div class="lbhead" id="lbhead">LEADERBOARD (0)</div>
+      <div id="rows"></div>
+    </aside>
+    <div id="right">
+      <div id="bar">
+        <span class="pt">점수 <b id="myScore">0</b> / <span id="total">170</span></span>
+        <span class="code" id="code">------</span>
+        <span class="mid" id="rank">#-<span> /0</span></span>
+        <span class="time" id="time">0:00</span>
+      </div>
+      <div id="boardBox"><div id="board"></div></div>
     </div>
-    <div class="rows" id="rows"></div>
-    <div class="foot" id="foot"><span class="badge">대기 중</span></div>
   </div>
 </div>
 
@@ -86,18 +98,20 @@ html,body{background:transparent;overflow:hidden;width:100%;height:100%;font-fam
   var SCALE = parseFloat(params.get("scale") || "1");
   if (!isFinite(SCALE) || SCALE <= 0) SCALE = 1;
   SCALE = Math.max(0.2, Math.min(4, SCALE));
-  document.getElementById("panel").style.setProperty("--scale", String(SCALE));
 
   var panel = document.getElementById("panel");
   var rowsEl = document.getElementById("rows");
+  var lbheadEl = document.getElementById("lbhead");
+  var boardEl = document.getElementById("board");
   var timeEl = document.getElementById("time");
   var codeEl = document.getElementById("code");
-  var titleEl = document.getElementById("title");
-  var footEl = document.getElementById("foot");
+  var rankEl = document.getElementById("rank");
+  var myScoreEl = document.getElementById("myScore");
+  var totalEl = document.getElementById("total");
 
   var state = null;
-  var skew = 0;              // 서버 시계 - 내 시계
-  var lastScores = {};       // 점수 증가분(+N) 연출용
+  var skew = 0;
+  var TILE_COLORS = ["", "#E8382B", "#F2B705", "#3BA3E0", "#5BB85B", "#A46BD8", "#F2793D"];
 
   // 서버가 보낸 남은 칸 비트마스크(base64) → 0/1 배열. 비트 순서는 GameRoom.maskOf와 같아야 한다.
   function decodeMask(mask, len) {
@@ -106,8 +120,8 @@ html,body{background:transparent;overflow:hidden;width:100%;height:100%;font-fam
     var bin = "";
     try { bin = atob(mask); } catch (e) { return out; }
     for (var i = 0; i < len; i++) {
-      var byte = bin.charCodeAt(i >> 3);
-      if (!isNaN(byte)) out[i] = (byte >> (i & 7)) & 1;
+      var b = bin.charCodeAt(i >> 3);
+      if (!isNaN(b)) out[i] = (b >> (i & 7)) & 1;
     }
     return out;
   }
@@ -118,42 +132,72 @@ html,body{background:transparent;overflow:hidden;width:100%;height:100%;font-fam
     return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
   }
 
+  // 방송인 보드 — 셀 값은 0~9라 문자열 한 줄로 온다 (0 = 지워진 칸)
+  function renderBoard(rows, cols, cells, kind) {
+    var cell = kind === "tiles" ? 18 : 30;
+    var gap = Math.max(2, Math.round(cell * 0.1));
+    boardEl.style.gridTemplateColumns = "repeat(" + cols + ", " + cell + "px)";
+    boardEl.style.gap = gap + "px";
+    boardEl.innerHTML = "";
+    if (!cells) {
+      boardEl.style.display = "block";
+      boardEl.innerHTML = '<div class="wait">방장이 시작하면 보드가 나타납니다.</div>';
+      return;
+    }
+    boardEl.style.display = "grid";
+    var frag = document.createDocumentFragment();
+    for (var i = 0; i < rows * cols; i++) {
+      var v = parseInt(cells.charAt(i), 10) || 0;
+      var d = document.createElement("div");
+      d.className = "c" + (v > 0 ? " on" : "");
+      d.style.width = cell + "px"; d.style.height = cell + "px";
+      d.style.fontSize = Math.round(cell * 0.5) + "px";
+      d.style.borderRadius = kind === "apple" ? "50%" : "3px";
+      if (v > 0) {
+        d.style.background = kind === "apple" ? "#E8382B" : (TILE_COLORS[v] || "#888");
+        if (kind === "apple") d.textContent = String(v);
+      }
+      frag.appendChild(d);
+    }
+    boardEl.appendChild(frag);
+  }
+
   function render() {
     if (!state) { panel.classList.add("hidden"); return; }
     panel.classList.remove("hidden");
-    titleEl.textContent = state.kind === "tiles" ? "🧩 컬러 매치" : "🍏 사과게임";
-    codeEl.textContent = state.code || "------";
-
     var players = state.players || [];
     var rows = state.rows || (state.kind === "tiles" ? 20 : 10);
     var cols = state.cols || (state.kind === "tiles" ? 30 : 17);
-    // 5명 이상이면 2열로 접는다 — 한 줄로 쌓으면 세로가 소스 높이를 크게 넘는다
-    rowsEl.style.setProperty("--cols", players.length >= 5 ? "2" : "1");
+
+    codeEl.textContent = state.code || "------";
+    totalEl.textContent = state.total || (state.kind === "tiles" ? 200 : 170);
+    myScoreEl.textContent = state.myScore || 0;
+    rankEl.innerHTML = "#" + (state.myRank || "-") + "<span> /" + players.length + "</span>";
+    lbheadEl.textContent = "LEADERBOARD (" + players.length + ")";
+
+    renderBoard(rows, cols, state.board, state.kind);
+
     rowsEl.innerHTML = "";
     players.forEach(function (p, i) {
       var row = document.createElement("div");
-      row.className = "row" + (i === 0 ? " r1" : "") + (state.kind === "tiles" ? " tiles" : "")
-        + (p.id === state.meId ? " me" : "");
-
+      row.className = "row" + (i === 0 ? " r1" : "") + (i >= 3 ? " compact" : "")
+        + (state.kind === "tiles" ? " tiles" : "") + (p.id === state.meId ? " me" : "");
       var line = document.createElement("div");
       line.className = "line";
-      var rank = document.createElement("div");
-      rank.className = "rank";
-      rank.textContent = i === 0 ? "🥇" : i === 1 ? "🥈" : i === 2 ? "🥉" : String(i + 1);
-      var nick = document.createElement("div");
-      nick.className = "nick";
-      nick.textContent = p.name || "게스트";
-      var sc = document.createElement("div");
-      sc.className = "score";
-      sc.textContent = p.score;
+      var rank = document.createElement("span");
+      rank.className = "rank"; rank.textContent = "#" + (i + 1);
+      var nick = document.createElement("span");
+      nick.className = "nick"; nick.textContent = p.name || "게스트";
+      var sc = document.createElement("span");
+      sc.className = "score"; sc.textContent = p.score;
       line.appendChild(rank); line.appendChild(nick); line.appendChild(sc);
       row.appendChild(line);
 
-      // 참가자 전원 보드 미니어처. 넘치는 높이는 아래 fitPanel이 배율로 처리한다
-      if (p.mask) {
+      // 미니어처는 상위 3명만. 전원 그리면 리더보드가 보드보다 세 배 길어져
+      // 패널 전체가 절반 배율로 줄어든다(= 방송 화면에서 보드 숫자를 못 읽는다).
+      if (i < 3 && p.mask) {
         var bits = decodeMask(p.mask, rows * cols);
-        var target = players.length >= 5 ? 150 : 200;
-        var dot = Math.max(2, Math.floor((target - (cols - 1)) / cols));
+        var dot = Math.max(2, Math.floor((228 - (cols - 1)) / cols));
         var th = document.createElement("div");
         th.className = "thumb";
         th.style.gridTemplateColumns = "repeat(" + cols + ", " + dot + "px)";
@@ -167,45 +211,31 @@ html,body{background:transparent;overflow:hidden;width:100%;height:100%;font-fam
         th.appendChild(frag);
         row.appendChild(th);
       }
-
-      var prev = lastScores[p.id];
-      if (typeof prev === "number" && p.score > prev) {
-        var g = document.createElement("div");
-        g.className = "gain pop";
-        g.textContent = "+" + (p.score - prev);
-        row.appendChild(g);
-      }
-      lastScores[p.id] = p.score;
       rowsEl.appendChild(row);
     });
 
     fitPanel();
-
-    if (state.status === "ended") {
-      footEl.innerHTML = '<span class="badge">🏆 종료</span>';
-      timeEl.textContent = "0:00";
-      timeEl.classList.remove("warn");
-    } else if (state.status === "playing") {
-      footEl.innerHTML = '<span class="badge">진행 중 · ' + players.length + '명</span>';
-    } else {
-      footEl.innerHTML = '<span class="badge">대기 중 · 방코드 ' + (state.code || "") + '</span>';
-      timeEl.textContent = fmt((state.durationSec || 0) * 1000);
-    }
+    tick();
   }
 
   // 패널이 브라우저 소스보다 커지면 줄인다. 자리가 있으면 항상 1 — 이유 없이 작아지지 않게.
   function fitPanel() {
-    panel.style.setProperty("--fit", "1");
+    panel.style.setProperty("--fit", String(SCALE));
     // scale 적용 상태의 getBoundingClientRect는 이미 축소된 값이라 배율이 누적 왜곡된다 → 레이아웃 원본 크기로 잰다
     var w = panel.offsetWidth * SCALE, h = panel.offsetHeight * SCALE;
     if (!w || !h) return;
     var f = Math.min(1, window.innerWidth / w, window.innerHeight / h);
-    panel.style.setProperty("--fit", String(f > 0 && f < 1 ? f : 1));
+    panel.style.setProperty("--fit", String(SCALE * (f > 0 && f < 1 ? f : 1)));
   }
   window.addEventListener("resize", fitPanel);
 
   function tick() {
-    if (!state || state.status !== "playing") return;
+    if (!state) return;
+    if (state.status !== "playing") {
+      timeEl.classList.remove("warn");
+      timeEl.textContent = state.status === "ended" ? "0:00" : fmt((state.durationSec || 0) * 1000);
+      return;
+    }
     var left = state.endsAt - (Date.now() + skew);
     timeEl.textContent = fmt(left);
     timeEl.classList.toggle("warn", left <= 10000);
@@ -217,9 +247,8 @@ html,body{background:transparent;overflow:hidden;width:100%;height:100%;font-fam
     var p = ev.payload || ev.data;
     if (!p) return;
     if (typeof p.serverNow === "number") skew = p.serverNow - Date.now();
-    if (!state || state.code !== p.code) lastScores = {};   // 방이 바뀌면 증가분 기준을 버린다
     state = p;
-    render(); tick();
+    render();
   }
 
   // postMessage — 앱 미리보기/테스트 버튼용. 없으면 미리보기가 먹통이 된다.
@@ -267,32 +296,27 @@ html,body{background:transparent;overflow:hidden;width:100%;height:100%;font-fam
   if (TEST) {
     var tKind = params.get("kind") === "tiles" ? "tiles" : "apple";
     var tRows = tKind === "tiles" ? 20 : 10, tCols = tKind === "tiles" ? 30 : 17;
-    // 지운 칸 수만큼 앞에서부터 비운 가짜 마스크 — 미니어처가 실제로 줄어드는지 확인용
-    function fakeMask(removed) {
-      var n = tRows * tCols, bytes = new Uint8Array(Math.ceil(n / 8));
-      for (var i = removed; i < n; i++) bytes[i >> 3] |= 1 << (i & 7);
+    var n = Math.max(1, Math.min(8, parseInt(params.get("n") || "7", 10)));
+    var fakeMask = function (removed) {
+      var t = tRows * tCols, bytes = new Uint8Array(Math.ceil(t / 8));
+      for (var i = removed; i < t; i++) bytes[i >> 3] |= 1 << (i & 7);
       var s = "";
       for (var j = 0; j < bytes.length; j++) s += String.fromCharCode(bytes[j]);
       return btoa(s);
+    };
+    // 방송인 보드 — 군데군데 지워진 상태로 만든다
+    var cells = "";
+    for (var i = 0; i < tRows * tCols; i++) {
+      cells += (i % 23 === 3 || i % 31 === 7) ? "0" : String(1 + ((i * 7 + (i >> 2)) % 9));
     }
+    var scores = [42, 31, 18, 12, 9, 6, 3, 1];
+    var ps = [];
+    for (var k = 0; k < n; k++) ps.push({ id: "p" + k, name: "테스트유저" + (k + 1), score: scores[k], mask: fakeMask(scores[k]) });
     handleEvent({ type: "minigame_versus", payload: {
-      kind: tKind,
-      code: "K7M2QX",
-      status: params.get("status") || "playing",
-      endsAt: Date.now() + 95000,
-      serverNow: Date.now(),
-      durationSec: 120,
+      kind: tKind, code: "K7M2QX", status: params.get("status") || "playing",
+      endsAt: Date.now() + 267000, serverNow: Date.now(), durationSec: 300,
       rows: tRows, cols: tCols, total: tKind === "tiles" ? 200 : 170,
-      meId: "p2",
-      players: (function () {
-        var n = Math.max(1, Math.min(8, parseInt(params.get("n") || "7", 10)));
-        var scores = [42, 31, 18, 12, 9, 6, 3, 1];
-        var out = [];
-        for (var i = 0; i < n; i++) {
-          out.push({ id: "p" + i, name: "테스트유저" + (i + 1), score: scores[i], mask: fakeMask(scores[i]) });
-        }
-        return out;
-      })(),
+      meId: "p4", myScore: 9, myRank: 5, board: cells, players: ps,
     } });
   }
 })();
