@@ -17,6 +17,12 @@ interface CutoffRecord {
   league_date: string;
   created_at: string;
   history_yn: null;
+  // 진단용 원본 입력 — 과대값(예: A1에서 14%가 1%보다 큼)의 정체를 사후 특정하기 위해 함께 저장.
+  owner_score: number;
+  gap_amount: number;
+  gap_variant: string | null;  // gap_description의 i18n key — 어떤 변종이 이상값을 만드는지 식별
+  anchor_rank: number | null;
+  snapshot_at: string;
 }
 
 // 리그 날짜 = KST(UTC+9) 기준 날짜. 외부 미러 데이터와 동일 규칙.
@@ -60,6 +66,9 @@ export function parseCutoff(rankView: Record<string, unknown>): CutoffRecord | n
 
   const tier = (((((gap.gap_extra as Record<string, unknown>)?.class_rank_extra as Record<string, unknown>)?.class_title as Record<string, unknown>)?.class_label as Record<string, unknown>)?.tip_text) as string | undefined;
 
+  const gapVariant = ((gap.gap_description as Record<string, unknown>)?.key as string | undefined) ?? null;
+  const anchorRank = Number((ownerRank as Record<string, unknown>)?.rank);
+
   const now = new Date().toISOString();
   return {
     class_type: classType,
@@ -69,6 +78,11 @@ export function parseCutoff(rankView: Record<string, unknown>): CutoffRecord | n
     league_date: leagueDateKST(),
     created_at: now,
     history_yn: null,
+    owner_score: ownerScore,
+    gap_amount: diamondsNeeded,
+    gap_variant: gapVariant,
+    anchor_rank: Number.isFinite(anchorRank) ? anchorRank : null,
+    snapshot_at: now,
   };
 }
 

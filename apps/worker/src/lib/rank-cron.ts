@@ -203,7 +203,12 @@ export async function fetchClassRankRaw(sessionId: string, roomId: string, ancho
   return rankView;
 }
 
-function parseCutoffFromRankView(rankView: Record<string, unknown>): { class_type: number; percentile: number; cutoff_score: number; league_tier_id: string; league_date: string; created_at: string; source: string } | null {
+function parseCutoffFromRankView(rankView: Record<string, unknown>): {
+  class_type: number; percentile: number; cutoff_score: number; league_tier_id: string;
+  league_date: string; created_at: string; source: string;
+  owner_score: number; gap_amount: number; gap_variant: string | null;
+  anchor_rank: number | null; snapshot_at: string;
+} | null {
   const classExtra = ((rankView?.rank_extra_info as Record<string, unknown>)?.class_extra as Record<string, unknown> | undefined);
   const classType = classExtra?.class_type as number | undefined;
   if (typeof classType !== "number") return null;
@@ -230,9 +235,22 @@ function parseCutoffFromRankView(rankView: Record<string, unknown>): { class_typ
 
   const tierTip = ((((gap.gap_extra as Record<string, unknown>)?.class_rank_extra as Record<string, unknown>)?.class_title as Record<string, unknown>)?.class_label as Record<string, unknown>)?.tip_text as string | undefined;
 
+  // 원본 입력 동반 기록 — 과대값(A1에서 14%가 1%보다 큰 등)의 정체를 사후 특정하기 위한 진단 필드.
+  // gap_variant는 gap_description의 i18n key. 어떤 변종에서 이상값이 나오는지 식별하는 핵심 단서.
+  const gapVariant = ((gap.gap_description as Record<string, unknown>)?.key as string | undefined) ?? null;
+  const anchorRank = Number(ownerRank?.rank);
+
   const now = new Date().toISOString();
   const leagueDate = new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10);
-  return { class_type: classType, percentile: targetPercentile, cutoff_score: cutoffScore, league_tier_id: tierTip ?? "", league_date: leagueDate, created_at: now, source: "tikke" };
+  return {
+    class_type: classType, percentile: targetPercentile, cutoff_score: cutoffScore,
+    league_tier_id: tierTip ?? "", league_date: leagueDate, created_at: now, source: "tikke",
+    owner_score: ownerScore,
+    gap_amount: diamondsNeeded,
+    gap_variant: gapVariant,
+    anchor_rank: Number.isFinite(anchorRank) ? anchorRank : null,
+    snapshot_at: now,
+  };
 }
 
 async function upsertCutoff(rec: ReturnType<typeof parseCutoffFromRankView>, supabaseUrl: string, supabaseKey: string): Promise<boolean> {
