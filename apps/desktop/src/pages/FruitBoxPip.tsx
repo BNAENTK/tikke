@@ -170,16 +170,17 @@ export function FruitBoxPip(): React.ReactElement {
                 const sel = inRect(r, c);
                 return (
                   <span key={c}
+                    className={v > 0 ? "mg-apple" : undefined}
                     onMouseDown={(e) => { if (!running) return; e.preventDefault(); setDrag({ r1: r, c1: c, r2: r, c2: c }); }}
                     onMouseEnter={() => { if (dragRef.current) setDrag((d) => d && { ...d, r2: r, c2: c }); }}
                     style={{
                       height: cell, display: "flex", alignItems: "center", justifyContent: "center",
-                      fontSize: Math.max(11, Math.floor(cell * 0.5)), fontWeight: 700, borderRadius: Math.max(4, cell * 0.18),
+                      fontSize: Math.max(11, Math.floor(cell * 0.5)), fontWeight: 700,
                       cursor: running ? "crosshair" : "default",
-                      background: v > 0 ? "rgba(232,50,63,0.9)" : "rgba(255,255,255,0.05)",
                       color: v > 0 ? "#fff" : "transparent",
                       filter: sel ? "brightness(1.3)" : "none",
-                    }}>{v > 0 ? v : ""}</span>
+                      ...(v > 0 ? {} : { borderRadius: Math.max(4, cell * 0.18), background: "rgba(255,255,255,0.05)" }),
+                    }}>{v > 0 ? <span>{v}</span> : ""}</span>
                 );
               })}
             </div>

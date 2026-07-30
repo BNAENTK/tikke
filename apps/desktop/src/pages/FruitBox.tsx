@@ -378,14 +378,15 @@ export function FruitBox(): React.ReactElement {
                       <span key={c}
                         onMouseDown={(e) => { if (!running) return; e.preventDefault(); setDrag({ r1: r, c1: c, r2: r, c2: c }); }}
                         onMouseEnter={() => { if (dragRef.current) setDrag((d) => d && { ...d, r2: r, c2: c }); }}
+                        className={v > 0 ? "mg-apple" : undefined}
                         style={{
                           height: 24, display: "flex", alignItems: "center", justifyContent: "center",
-                          fontSize: 12, fontWeight: 700, borderRadius: 4,
+                          fontSize: 12, fontWeight: 700,
                           cursor: running ? "crosshair" : "default",
-                          background: v > 0 ? "rgba(232,50,63,0.85)" : "var(--surface-2)",
                           color: v > 0 ? "#fff" : "transparent",
                           filter: sel ? "brightness(1.3)" : "none",
-                        }}>{v > 0 ? v : ""}</span>
+                          ...(v > 0 ? {} : { borderRadius: 4, background: "var(--surface-2)" }),
+                        }}>{v > 0 ? <span>{v}</span> : ""}</span>
                     );
                   })}
                 </div>
