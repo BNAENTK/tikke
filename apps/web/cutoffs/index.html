@@ -105,6 +105,13 @@ const WORKER = "https://api.tikke.kr";
 const PW_B64 = "MzY5MzY5";
 const SESSION_KEY = "tikke_cutoffs_auth";
 
+// class_type → 리그 이름 고정 맵. API가 라벨을 못 채워도 숫자가 노출되지 않게 한다.
+const TIER_NAMES = {
+  2000:"A1", 1900:"A2", 1800:"A3",
+  1500:"B1", 1400:"B2", 1300:"B3", 1200:"B4", 1100:"B5",
+  1000:"C1", 900:"C2", 800:"C3", 700:"C4", 600:"C5",
+  500:"D1", 400:"D2", 300:"D3", 200:"D4", 100:"D5",
+};
 const GROUPS = [
   { name:"A리그", color:"#FFD700", bg:"rgba(255,215,0,0.06)",   border:"rgba(255,215,0,0.2)",   classTypes:[2000,1900,1800],           cols:[{p:1,label:"상위 1% (+3)",c:"#FFD700"},{p:10,label:"상위 10% (+2)",c:"#A78BFA"},{p:20,label:"상위 20% (+1)",c:"#60A5FA"},{p:60,label:"상위 60% (유지)",c:"#F97316"}] },
   { name:"B리그", color:"#A78BFA", bg:"rgba(167,139,250,0.06)", border:"rgba(167,139,250,0.2)", classTypes:[1500,1400,1300,1200,1100], cols:[{p:1,label:"상위 1% (+3)",c:"#FFD700"},{p:10,label:"상위 10% (+2)",c:"#A78BFA"},{p:20,label:"상위 20% (+1)",c:"#60A5FA"},{p:70,label:"상위 70% (유지)",c:"#F97316"}] },
@@ -169,7 +176,8 @@ function renderData(data) {
       const entry = data[String(ct)];
       if (!entry) continue;
       const {today, yesterday, yesterdaySameTime} = entry;
-      const tierId = today[0]?.league_tier_id ?? String(ct);
+      // 라벨은 고정 맵 우선 — 수집 라벨이 비면 예전엔 String(ct)로 떨어져 "500"이 노출됐다
+      const tierId = TIER_NAMES[ct] ?? entry.tier ?? today[0]?.league_tier_id ?? "";
       const isLast = i === g.classTypes.length - 1;
       html += `<div class="tier-row tier-data" style="grid-template-columns:${colW};border-bottom-color:var(--border)${isLast?";border-bottom:none":""};padding:12px 16px">`;
       html += `<div><span class="badge" style="background:${g.bg};border:1px solid ${g.border};color:${g.color}">${tierId}</span></div>`;

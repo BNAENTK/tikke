@@ -45,12 +45,24 @@ interface Entry {
   estimated?: boolean;
 }
 
-// 리그 그룹별 캐논 퍼센타일 (1600/1700은 존재하지 않음)
+// class_type → 리그 라벨. 수집된 league_tier_id가 비어 있어도 항상 정확한 이름을 내보내기 위한
+// 고정 맵. 이게 없으면 소비자(웹)가 `String(class_type)` 폴백으로 "500" 같은 숫자를 표시한다.
+const TIER_BY_CLASS: Record<number, string> = {
+  2000: "A1", 1900: "A2", 1800: "A3",
+  1500: "B1", 1400: "B2", 1300: "B3", 1200: "B4", 1100: "B5",
+  1000: "C1", 900: "C2", 800: "C3", 700: "C4", 600: "C5",
+  500: "D1", 400: "D2", 300: "D3", 200: "D4", 100: "D5",
+};
+
+// 리그 그룹별 캐논 퍼센타일 (1600/1700은 존재하지 않음).
+// D1(500)만 예외로 유지컷 80%을 가진다 — 실측 확인(D1은 80% 8건, D2~D5는 10/20만).
+// D 그룹 전체를 [10,20]으로 두면 D1 데이터가 통째로 걸러져 빈 리그로 나온다.
 const CANON_GROUPS: Array<{ min: number; max: number; pcts: number[] }> = [
   { min: 1800, max: 2000, pcts: [1, 10, 20, 60] },
   { min: 1100, max: 1500, pcts: [1, 10, 20, 70] },
   { min: 600, max: 1000, pcts: [10, 20, 80] },
-  { min: 100, max: 500, pcts: [10, 20] },
+  { min: 500, max: 500, pcts: [10, 20, 80] },
+  { min: 100, max: 400, pcts: [10, 20] },
 ];
 const canonOf = (ct: number): number[] =>
   CANON_GROUPS.find((g) => ct >= g.min && ct <= g.max)?.pcts ?? [];
@@ -185,7 +197,8 @@ function reconstruct(
   if (!canon.length) return null;
   const rows = todayRows.filter((r) => r.class_type === ct);
   if (!rows.length) return null;
-  const tier = rows.find((r) => r.league_tier_id)?.league_tier_id ?? "";
+  // 고정 맵 우선 — 수집 라벨은 변종/빈값이 섞인다
+  const tier = TIER_BY_CLASS[ct] ?? rows.find((r) => r.league_tier_id)?.league_tier_id ?? "";
   const shape = yestShape(ct, yestRows);
 
   // (1)(2)(4) 정규화 + 이상치 배제 + MAX 채택
@@ -258,7 +271,7 @@ function yesterdayFinal(ct: number, yestRows: Row[]): Entry[] {
   const canon = canonOf(ct);
   const shape = yestShape(ct, yestRows);
   if (!shape) return [];
-  const tier = yestRows.find((r) => r.class_type === ct && r.league_tier_id)?.league_tier_id ?? "";
+  const tier = TIER_BY_CLASS[ct] ?? yestRows.find((r) => r.class_type === ct && r.league_tier_id)?.league_tier_id ?? "";
   const out: Entry[] = [];
   for (const p of [...canon].sort((a, b) => a - b)) {
     const v = shape[p];
@@ -288,13 +301,15 @@ async function fetchFromSupabase(): Promise<string> {
   }
   const sameTime = yestRows.filter((r) => r.created_at === closestTs);
 
-  const classTypes = [...new Set([...todayRows, ...yestRows].map((r) => r.class_type))]
-    .filter((ct) => canonOf(ct).length > 0);
+  // 18리그를 항상 내보낸다 — 데이터가 없는 리그도 키와 tier를 주어야 소비자가
+  // 라벨을 숫자로 폴백하지 않는다(D1이 "500"으로 표시된 원인).
+  const classTypes = Object.keys(TIER_BY_CLASS).map(Number).sort((a, b) => b - a);
 
   const result: Record<string, unknown> = {};
   for (const ct of classTypes) {
     const canon = canonOf(ct);
     result[String(ct)] = {
+      tier: TIER_BY_CLASS[ct],
       today: reconstruct(ct, todayRows, yestRows, growth, nowMin) ?? [],
       yesterday: yesterdayFinal(ct, yestRows),
       yesterdaySameTime: sameTime
