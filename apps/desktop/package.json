@@ -1,6 +1,6 @@
 {
   "name": "@tikke/desktop",
-  "version": "1.8.194",
+  "version": "1.8.195",
   "private": true,
   "main": "./out/main/index.js",
   "scripts": {
