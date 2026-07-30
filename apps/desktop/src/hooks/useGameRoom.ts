@@ -4,7 +4,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 const API = "https://api.tikke.kr";
 
-export interface RoomPlayer { id: string; name: string; score: number }
+/** mask = 남은 칸 비트마스크(base64). 리더보드 미니어처용 — MiniBoardThumb.decodeMask로 편다. */
+export interface RoomPlayer { id: string; name: string; score: number; mask?: string }
 
 export interface RoomState {
   kind: "apple" | "tiles";
@@ -13,6 +14,9 @@ export interface RoomState {
   durationSec: number;
   endsAt: number;
   serverNow: number;
+  rows: number;
+  cols: number;
+  total: number;
   players: RoomPlayer[];
 }
 

@@ -197,13 +197,29 @@ export class GameRoom implements DurableObject {
     this.broadcast({ t: "ended", ranking: this.ranking() });
   }
 
-  private ranking(): Array<{ id: string; name: string; score: number }> {
+  /**
+   * 남은 칸을 1비트씩 담아 base64로 만든다. 리더보드가 상대 보드를 미니어처로 그리는 데 쓴다.
+   * 셀 값을 그대로 보내면 170~600칸 × 인원만큼 매 이동마다 오간다 — 비트마스크면 22~75바이트다.
+   */
+  private maskOf(b: MiniBoard | null): string {
+    if (!b) return "";
+    const bytes = new Uint8Array(Math.ceil(b.cells.length / 8));
+    for (let i = 0; i < b.cells.length; i++) if (b.cells[i] > 0) bytes[i >> 3] |= 1 << (i & 7);
+    let s = "";
+    for (let i = 0; i < bytes.length; i++) s += String.fromCharCode(bytes[i]);
+    return btoa(s);
+  }
+
+  private ranking(): Array<{ id: string; name: string; score: number; mask: string }> {
     return [...this.players.values()]
       .sort((a, b) => b.score - a.score || (a.finishedAt ?? Infinity) - (b.finishedAt ?? Infinity))
-      .map((p) => ({ id: p.id, name: p.name, score: p.score }));
+      .map((p) => ({ id: p.id, name: p.name, score: p.score, mask: this.maskOf(p.board) }));
   }
 
   private publicState() {
+    const geo = this.kind === "apple"
+      ? { rows: 10, cols: 17 }
+      : { rows: TILES_FULL.rows, cols: TILES_FULL.cols };
     return {
       kind: this.kind,
       status: this.status,
@@ -211,6 +227,8 @@ export class GameRoom implements DurableObject {
       durationSec: this.durationSec,
       endsAt: this.endsAt,
       serverNow: Date.now(), // 클라이언트 시계가 틀려도 남은 시간을 맞게 그리도록
+      ...geo,
+      total: this.kind === "apple" ? 170 : TILES_FULL.tiles,
       players: this.ranking(),
     };
   }
