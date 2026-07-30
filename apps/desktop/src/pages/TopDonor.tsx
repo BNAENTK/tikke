@@ -63,6 +63,7 @@ interface DonorSettings {
   multiGiftTransition?: "none" | "fade" | "slide_left" | "slide_right" | "slide_up" | "slide_down" | "glitch" | "flip" | "zoom";
   multiGiftTransitionMs?: number;    // 전환 주기 1000~10000
   multiGiftTitleMode?: "first" | "all" | "none"; // 제목을 첫 카드만/전부/없음 (카드형 배치)
+  multiGiftCardScale?: number;  // 카드 전체 배율 % (20~300). 글자·썸네일 실제 크기에 곱해진다
   coinsAlias: string;
   giftEnabled: boolean;
   giftDisplayMode: "max_gift";
@@ -214,6 +215,7 @@ function defaultsA(): DonorSettings {
     multiGiftTransition: "fade",
     multiGiftTransitionMs: 3000,
     multiGiftTitleMode: "all",
+    multiGiftCardScale: 100,
     coinsAlias: "💕",
     giftEnabled: true,
     giftDisplayMode: "max_gift",
@@ -937,6 +939,11 @@ function SettingsPanel({ settings, update, type, tabKind, gifts, previewGiftId, 
                     <Row label="순위 숫자">
                       <Toggle value={settings.multiGiftShowRank === true} onChange={(v) => update({ multiGiftShowRank: v })} />
                     </Row>
+                    {settings.multiGiftLayout !== "list" && (
+                      <Row label="카드 크기">
+                        <NumInput value={settings.multiGiftCardScale ?? 100} onChange={(v) => update({ multiGiftCardScale: v })} min={20} max={300} step={5} suffix="%" />
+                      </Row>
+                    )}
                     {settings.multiGiftLayout !== "list" && (
                       <Row label="제목 표시">
                         <select value={settings.multiGiftTitleMode ?? "all"}
