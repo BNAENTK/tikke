@@ -17,6 +17,7 @@ import { handleSounds } from "./routes/sounds";
 import { handleVip } from "./routes/vip";
 import { runRankCron, runCutoffCron, fetchClassRankRaw, registerRoom, updateActiveRoom } from "./lib/rank-cron";
 import { pruneLeagueCutoffs } from "./lib/cutoff-retention";
+import { runTheftWatch } from "./lib/theft-watch";
 import { handleVoices } from "./routes/voices";
 import { sendDiscordAlert } from "./lib/discord";
 import type { Env } from "./lib/auth";
@@ -31,6 +32,8 @@ export default {
       // 5분마다 컷오프 수집(풀 폴링 + 라이브 앵커 부족 리그 자체 발견).
       // 보존 정책은 내부에 하루 1회 가드가 있어 매 run 호출해도 안전.
       ctx.waitUntil(pruneLeagueCutoffs(env).then(() => undefined));
+      // 도용 감시 — 내부 12시간 가드가 있어 5분 cron에 얹어도 실제 실행은 하루 2회다
+      ctx.waitUntil(runTheftWatch(env).then(() => undefined));
     } else {
       ctx.waitUntil(runRankCron(env));
     }
@@ -246,6 +249,14 @@ export default {
         const beforeSummary = Object.fromEntries(Object.entries(before as Record<string, unknown[]>).map(([k, v]) => [k, v.length]));
         ctx.waitUntil(runCutoffCron(env));
         return new Response(JSON.stringify({ triggered: true, poolBefore: beforeSummary, note: "실행 중. ~2분 후 /league/coverage 또는 Supabase 확인" }, null, 2), { headers: { "Content-Type": "application/json", ...CORS_HEADERS } });
+      }
+      // 도용 감시 수동 실행 — 결과를 바로 확인할 때 쓴다
+      if (path === "/admin/theft-watch") {
+        if (!env.ADMIN_SECRET || request.headers.get("x-admin-secret") !== env.ADMIN_SECRET) {
+          return new Response("unauthorized", { status: 401 });
+        }
+        const r = await runTheftWatch(env, true);
+        return new Response(JSON.stringify(r), { headers: { ...CORS_HEADERS, "Content-Type": "application/json" } });
       }
       if (path === "/league/_prune") {
         // [관리자] 보존 정책 즉시 1회 실행 (하루 1회 가드 무시)

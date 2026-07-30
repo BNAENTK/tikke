@@ -19,6 +19,7 @@ export interface Env {
   TIKKE_LOGS?: R2Bucket;
   DISCORD_WEBHOOK?: string;
   DISCORD_WEBHOOK_SECURITY?: string;
+  THEFT_WATCH_TARGETS?: string;  // wrangler secret put THEFT_WATCH_TARGETS (줄바꿈 구분 URL)
   CLOVA_CLIENT_ID?: string;     // wrangler secret put CLOVA_CLIENT_ID
   CLOVA_CLIENT_SECRET?: string; // wrangler secret put CLOVA_CLIENT_SECRET
   TYPECAST_API_KEY?: string;    // wrangler secret put TYPECAST_API_KEY
