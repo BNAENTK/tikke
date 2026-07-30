@@ -9,16 +9,12 @@
 // league_date가 1716 등으로 손상된 행도 함께 정리한다(과거 파싱 사고 잔재).
 import type { Env } from "./auth";
 
-const RETAIN_DAYS = 8; // 오늘(D0) + 어제(D1) + 그 이전 7일(D2~D8)
+// 보존 기간(오늘+어제+이전 7일)은 DB 함수 prune_league_cutoffs() 안에 고정돼 있다.
 const KST_OFFSET = 9 * 3600 * 1000;
 const STAMP_KEY = "cutoff:last_prune";
 
 function kstToday(): string {
   return new Date(Date.now() + KST_OFFSET).toISOString().slice(0, 10);
-}
-
-function kstDateMinus(days: number): string {
-  return new Date(Date.now() + KST_OFFSET - days * 86400000).toISOString().slice(0, 10);
 }
 
 /**
@@ -36,32 +32,25 @@ export async function pruneLeagueCutoffs(env: Env, force = false): Promise<{ ran
   const supabaseKey = (env.SUPABASE_ANON_KEY ?? "").replace(/^﻿/, "");
   if (!supabaseKey) return { ran: false, error: "SUPABASE_ANON_KEY missing" };
 
-  const cutoff = kstDateMinus(RETAIN_DAYS);
-  const headers = {
-    apikey: supabaseKey,
-    Authorization: `Bearer ${supabaseKey}`,
-    Prefer: "count=exact",
-  };
-
   try {
-    // ① 보존 기간 초과 (카나리/미래 날짜 제외)
-    const oldRes = await fetch(
-      `${supabaseUrl}/rest/v1/league_cutoffs?league_date=lt.${cutoff}&league_date=gte.2026-01-01&source=neq.canary`,
-      { method: "DELETE", headers },
-    );
-    if (!oldRes.ok) return { ran: false, error: `delete old ${oldRes.status}` };
-    const oldCount = Number(oldRes.headers.get("content-range")?.split("/")?.[1] ?? 0);
-
-    // ② 손상 날짜 (2026 이전). 카나리는 2099라 여기 안 걸린다.
-    const badRes = await fetch(
-      `${supabaseUrl}/rest/v1/league_cutoffs?league_date=lt.2026-01-01&source=neq.canary`,
-      { method: "DELETE", headers },
-    );
-    const badCount = badRes.ok ? Number(badRes.headers.get("content-range")?.split("/")?.[1] ?? 0) : 0;
+    // RLS 활성화 이후 anon 키로는 DELETE가 불가(정책/GRANT 차단) —
+    // 삭제는 SECURITY DEFINER RPC prune_league_cutoffs()가 유일한 통로다.
+    // 함수 로직이 고정돼 있어(8일 초과 + 손상 날짜, 카나리 제외) 누가 호출해도
+    // 정해진 보존 정책 이상은 못 지운다.
+    const res = await fetch(`${supabaseUrl}/rest/v1/rpc/prune_league_cutoffs`, {
+      method: "POST",
+      headers: {
+        apikey: supabaseKey,
+        Authorization: `Bearer ${supabaseKey}`,
+        "Content-Type": "application/json",
+      },
+      body: "{}",
+    });
+    if (!res.ok) return { ran: false, error: `rpc ${res.status}: ${(await res.text()).slice(0, 150)}` };
+    const deleted = Number(await res.json()) || 0;
 
     await env.TIKKE_SETTINGS.put(STAMP_KEY, today);
-    const deleted = oldCount + badCount;
-    console.log(`[cutoff-retention] pruned ${deleted} rows (older than ${cutoff}, corrupt=${badCount})`);
+    console.log(`[cutoff-retention] pruned ${deleted} rows via rpc`);
     return { ran: true, deleted };
   } catch (err) {
     return { ran: false, error: err instanceof Error ? err.message : String(err) };
