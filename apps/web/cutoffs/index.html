@@ -130,7 +130,7 @@ function scoreCell(today, st, yd, color, isEst) {
   const ydDiff = yd !== null ? today - yd : null;
   let html = `<div style="display:flex;flex-direction:column;gap:2px">`;
   html += `<div style="display:flex;align-items:center;gap:5px">`;
-  html += `<span class="score-main" style="color:${color}" ${isEst ? 'title="근접 실측점 보간 추정치"' : ''}>${isEst ? '≈' : ''}${fmt(today)}</span>`;
+  html += `<span class="score-main" style="color:${color}" ${isEst ? 'title="추정치 — 이 구간은 실측이 없어 어제 곡선·리그 진행률로 계산했습니다. 실측값보다 오차가 큽니다."' : ''}>${isEst ? '≈' : ''}${fmt(today)}</span>`;
   if (stDiff !== null && stDiff !== 0) {
     const sc = stDiff > 0 ? "#f87171" : "#34D399";
     html += `<span class="score-diff" style="color:${sc}">${stDiff>0?"▲":"▼"}${fmt(Math.abs(stDiff))}</span>`;

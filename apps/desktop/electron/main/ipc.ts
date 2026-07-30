@@ -1562,99 +1562,18 @@ export function registerIpcHandlers(
 
   // ── League Cutoffs ────────────────────────────────────────────────────────
   ipcMain.handle("tikke:league:cutoffs", async () => {
-    // 리그 조각컷 데이터 — Tikke Supabase 직접 쿼리
-    const sbUrl = "https://ihdubmvdpggiecnmhpsu.supabase.co";
-    const sbKey = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImloZHVibXZkcGdnaWVjbm1ocHN1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzcyOTcyNjUsImV4cCI6MjA5Mjg3MzI2NX0._ub-ddK3VMOgDGIfFZxhi4KFwikFWzImvWXNI3J_wcc";
-
+    // 리그 조각컷 — 워커 /league/cutoffs 단일 출처.
+    // 예전엔 여기서 Supabase를 직접 쿼리하고 자체 정리(최신값 채택)를 했는데, 워커 serve와 로직이
+    // 갈라져 같은 데이터가 화면마다 다르게 보였다. 재구성 규칙(시간 정규화/에코 제거/이상치 배제/
+    // 단조 하한 리프트)은 worker routes/cutoffs.ts에만 두고 여기서는 결과를 그대로 받는다.
     try {
-      const headers = { "apikey": sbKey, "Authorization": `Bearer ${sbKey}` };
-      // 리그 날짜 = KST(UTC+9) 기준 — 수집기(league-cutoff-collector)가 KST로 저장하므로 조회도 KST.
-      // UTC로 조회하면 KST 00~09시 구간에 today가 KST 어제 데이터를 가리켜 "어제 것만" 보이는 버그.
-      const KST_OFFSET = 9 * 3600 * 1000;
-      const today = new Date(Date.now() + KST_OFFSET).toISOString().slice(0, 10);
-      const yesterday = new Date(Date.now() + KST_OFFSET - 86400000).toISOString().slice(0, 10);
-
-      type Row = { class_type: number; percentile: number; cutoff_score: number; league_tier_id: string; created_at: string };
-
-      // 필요한 class_type만 필터링 — DB에 특정 class_type이 수만 rows 쌓여 limit 초과 방지
-      const CT_FILTER = "class_type=in.(100,200,300,400,500,600,700,800,900,1000,1100,1200,1300,1400,1500,1800,1900,2000)";
-
-      // 오늘 전체 + 어제 최종 + 어제 intraday 병렬 조회
-      const [todayRes, yesterdayRes, samTimeRes] = await Promise.all([
-        // 오늘: 필요한 class_type만 필터, 각 조합 최신값 확보
-        browserFetch(`${sbUrl}/rest/v1/league_cutoffs?league_date=eq.${today}&${CT_FILTER}&order=created_at.desc&limit=1000`, { headers }),
-        browserFetch(`${sbUrl}/rest/v1/league_cutoffs?league_date=eq.${yesterday}&${CT_FILTER}&history_yn=eq.Y`, { headers }),
-        browserFetch(`${sbUrl}/rest/v1/league_cutoffs?league_date=eq.${yesterday}&${CT_FILTER}&history_yn=is.null&order=created_at.desc&limit=1000`, { headers }),
-      ]);
-
-      if (!todayRes.ok) return { error: `Supabase ${todayRes.status}` };
-      const allTodayRows = (await todayRes.json()) as Row[];
-
-      let usingFallback = false;
-      let effectiveTodayRows: Row[];
-
-      if (!Array.isArray(allTodayRows) || allTodayRows.length === 0) {
-        // 오늘 데이터 없음 → DB에서 가장 최근 league_date 자동 탐색 (history_yn 무관)
-        const recentRes = await browserFetch(
-          `${sbUrl}/rest/v1/league_cutoffs?select=league_date&${CT_FILTER}&order=league_date.desc,created_at.desc&limit=1`,
-          { headers }
-        );
-        const recentMeta = recentRes.ok ? (await recentRes.json()) as { league_date: string }[] : [];
-        const latestDate = recentMeta[0]?.league_date;
-        if (!latestDate) return { error: "데이터 없음" };
-
-        const fallbackRes = await browserFetch(
-          `${sbUrl}/rest/v1/league_cutoffs?league_date=eq.${latestDate}&${CT_FILTER}&order=created_at.desc&limit=2000`,
-          { headers }
-        );
-        const fallbackRows = fallbackRes.ok ? (await fallbackRes.json()) as Row[] : [];
-        if (!Array.isArray(fallbackRows) || fallbackRows.length === 0) {
-          return { error: "데이터 없음" };
-        }
-        effectiveTodayRows = fallbackRows;
-        usingFallback = true;
-      } else {
-        effectiveTodayRows = allTodayRows;
-      }
-
-      // class_type + percentile 조합별 최신(created_at 기준) 1개만 선택
-      const latestByKey = new Map<string, Row>();
-      for (const r of effectiveTodayRows) {
-        const k = `${r.class_type}_${r.percentile}`;
-        if (!latestByKey.has(k)) latestByKey.set(k, r);
-      }
-      const todayRows = Array.from(latestByKey.values());
-      const yestRaw = yesterdayRes.ok ? (await yesterdayRes.json()) : [];
-      const yestRows: Row[] = Array.isArray(yestRaw) ? yestRaw : [];
-      const samRaw = samTimeRes.ok ? (await samTimeRes.json()) : [];
-      const samTimeRows: Row[] = Array.isArray(samRaw) ? samRaw : [];
-
-      // 어제 동시간 = 현재 시각(UTC)에 가장 가까운 타임스탬프 그룹
-      const nowSec = new Date().getUTCHours() * 3600 + new Date().getUTCMinutes() * 60;
-      const stGroups = [...new Set(samTimeRows.map((r) => r.created_at))];
-      const closestTs = stGroups.reduce((best, ts) => {
-        const t = new Date(ts);
-        const sec = t.getUTCHours() * 3600 + t.getUTCMinutes() * 60;
-        const prev = new Date(best);
-        const prevSec = prev.getUTCHours() * 3600 + prev.getUTCMinutes() * 60;
-        return Math.abs(sec - nowSec) < Math.abs(prevSec - nowSec) ? ts : best;
-      }, stGroups[0] ?? "");
-      const samTimeFiltered = samTimeRows.filter((r) => r.created_at === closestTs);
-
-      // Record<classType, {today, yesterday, yesterdaySameTime}> 변환
-      const toEntry = (r: Row) => ({ class_type: r.class_type, percentile: r.percentile, cutoff_score: r.cutoff_score, league_tier_id: r.league_tier_id });
-      const result: Record<string, { today: ReturnType<typeof toEntry>[]; yesterday: ReturnType<typeof toEntry>[]; yesterdaySameTime: ReturnType<typeof toEntry>[] }> = {};
-
-      const classTypes = [...new Set([...todayRows, ...yestRows].map((r) => r.class_type))];
-      for (const ct of classTypes) {
-        result[String(ct)] = {
-          today: todayRows.filter((r) => r.class_type === ct).map(toEntry),
-          yesterday: yestRows.filter((r) => r.class_type === ct).map(toEntry),
-          yesterdaySameTime: samTimeFiltered.filter((r) => r.class_type === ct).map(toEntry),
-        };
-      }
-
-      return { data: result, usingFallback };
+      const res = await browserFetch("https://api.tikke.kr/league/cutoffs");
+      if (!res.ok) return { error: `워커 HTTP ${res.status}` };
+      const data = await res.json() as Record<string, unknown>;
+      if (!data || typeof data !== "object" || (data as { error?: unknown }).error)
+        return { error: String((data as { error?: unknown })?.error ?? "데이터 없음") };
+      if (Object.keys(data).length === 0) return { error: "데이터 없음" };
+      return { data, usingFallback: false };
     } catch (err) {
       return { error: err instanceof Error ? err.message : String(err) };
     }
