@@ -26,17 +26,17 @@ interface GiftHelp { nickname: string; sec: number; giftName: string }
 // 바운딩 박스로 만든다. 좌표 2개 = 두 모서리, 3개 이상 = 전부 감싸는 사각형.
 // 열은 A~Q 한 글자, 행은 1~10.
 const COORD_RE = /([A-Qa-q])\s*(10|[1-9])/g;
+const COORD_RE_ALT = /(10|[1-9])\s*([A-Qa-q])/g;
 
-export function parsePick(msg: string): { c1: number; r1: number; c2: number; r2: number } | null {
-  const s = String(msg ?? "");
+function collect(s: string, re: RegExp, letterFirst: boolean) {
   let n = 0;
   let c1 = Infinity, c2 = -Infinity, r1 = Infinity, r2 = -Infinity;
-  COORD_RE.lastIndex = 0;
+  re.lastIndex = 0;
   let m: RegExpExecArray | null;
   // 좌표 개수 제한 없음 — 몇 개를 찍든 전부 감싸는 사각형이 된다
-  while ((m = COORD_RE.exec(s)) !== null) {
-    const c = COL_LETTERS.indexOf(m[1].toUpperCase());
-    const r = Number(m[2]) - 1;
+  while ((m = re.exec(s)) !== null) {
+    const c = COL_LETTERS.indexOf((letterFirst ? m[1] : m[2]).toUpperCase());
+    const r = Number(letterFirst ? m[2] : m[1]) - 1;
     if (c < 0 || r < 0 || r >= ROWS) continue;
     n++;
     if (c < c1) c1 = c;
@@ -44,8 +44,18 @@ export function parsePick(msg: string): { c1: number; r1: number; c2: number; r2
     if (r < r1) r1 = r;
     if (r > r2) r2 = r;
   }
-  if (n < 2) return null;
-  return { c1, c2, r1, r2 };
+  return { n, c1, c2, r1, r2 };
+}
+
+export function parsePick(msg: string): { c1: number; r1: number; c2: number; r2: number } | null {
+  const s = String(msg ?? "");
+  let g = collect(s, COORD_RE, true);
+  if (g.n < 2) {
+    const alt = collect(s, COORD_RE_ALT, false);
+    if (alt.n >= 2) g = alt;
+  }
+  if (g.n < 2) return null;
+  return { c1: g.c1, c2: g.c2, r1: g.r1, r2: g.r2 };
 }
 
 class FruitBoxService {
