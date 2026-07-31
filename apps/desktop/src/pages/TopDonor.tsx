@@ -1568,7 +1568,8 @@ export function TopDonor(): React.ReactElement {
             slug={overlaySlug(tab)}
             // 멀티는 실제 오버레이 HTML을 그대로 띄운다 — 배율은 오버레이 자체 맞춤 축소에 맡긴다
             scale={multiPreview ? 1 : PREVIEW_FIT[tab]}
-            height={multiPreview ? 320 : undefined}
+            // 멀티는 카드가 세로로 쌓여 220px 안에서는 0.3배 아래로 줄어 글자를 못 읽는다
+            height={multiPreview ? 420 : undefined}
             settings={active}
             previewGiftUrl={previewGiftUrl}
             resetTick={previewResetTick}
@@ -1620,16 +1621,28 @@ function TopGiftPreview({ slug, scale, settings, previewGiftUrl, resetTick, heig
     if (!loadedTick) return;
     const win = iframeRef.current?.contentWindow;
     if (!win) return;
+    // 값이 0이면 미리보기가 "--- / 0 💎"로 떠서 설정을 바꿔도 결과를 가늠할 수 없다.
+    // 실제로 쓰일 자리마다 표본값을 넣어 글자 크기·자릿수까지 보이게 한다.
     const mockTop = {
       nickname: "테스트유저",
       uniqueId: "test_user",
       profilePictureUrl: "",
-      totalCoins: 0,
-      maxGiftCoins: 0,
-      maxGiftName: "",
+      totalCoins: 12345,
+      maxGiftCoins: 1999,
+      maxGiftName: "유니버스",
       maxGiftPictureUrl: previewGiftUrl || "",
-      lastGiftName: "",
+      topFreqGiftName: "장미",
+      topFreqGiftPictureUrl: previewGiftUrl || "",
+      lastGiftName: "장미",
       lastGiftPictureUrl: previewGiftUrl || "",
+      // 멀티 탑기프트 배치를 미리보기에서도 그대로 확인할 수 있게 한다
+      entries: [
+        { nickname: "테스트유저1", uniqueId: "t1", profilePictureUrl: "", coins: 1999, giftName: "유니버스", giftPictureUrl: previewGiftUrl || "", count: 1 },
+        { nickname: "테스트유저2", uniqueId: "t2", profilePictureUrl: "", coins: 500, giftName: "머니건", giftPictureUrl: previewGiftUrl || "", count: 2 },
+        { nickname: "테스트유저3", uniqueId: "t3", profilePictureUrl: "", coins: 99, giftName: "하트", giftPictureUrl: previewGiftUrl || "", count: 5 },
+        { nickname: "테스트유저4", uniqueId: "t4", profilePictureUrl: "", coins: 30, giftName: "도넛", giftPictureUrl: previewGiftUrl || "", count: 3 },
+        { nickname: "테스트유저5", uniqueId: "t5", profilePictureUrl: "", coins: 10, giftName: "로사", giftPictureUrl: previewGiftUrl || "", count: 7 },
+      ],
     };
     const t = setTimeout(() => {
       try { win.postMessage({ type: slug, action: "update", data: mockTop }, "*"); } catch {}
