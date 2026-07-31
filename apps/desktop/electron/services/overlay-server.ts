@@ -106,6 +106,7 @@ class OverlayServer {
   private messageHandlers: ((msg: unknown, sender: WebSocket) => void)[] = [];
   private overlayConnectHandlers: ((overlayId: string, connected: boolean) => void)[] = [];
   private namedClients = new Map<WebSocket, string>(); // ws → overlayId
+  private controlHandlers = new Map<string, () => void>();
 
   onOverlayClientChange(handler: (overlayId: string, connected: boolean) => void): void {
     this.overlayConnectHandlers.push(handler);
@@ -170,10 +171,32 @@ class OverlayServer {
     }
   }
 
+  /**
+   * 번역 창(외부 Chrome)이 앱에 동작을 요청하는 통로.
+   * 그 창은 Electron이 아니라 IPC가 없고, https 페이지지만 localhost는 브라우저가
+   * 신뢰 출처로 취급해 혼합 콘텐츠 차단에 걸리지 않는다.
+   */
+  onControl(action: string, handler: () => void): void {
+    this.controlHandlers.set(action, handler);
+  }
+
   private startHttp(): void {
     this.httpServer = createServer((req: IncomingMessage, res: ServerResponse) => {
       const url = new URL(req.url ?? "/", `http://localhost:${this.httpPort}`);
       if (url.pathname.startsWith("/media/gift-videos/")) { this.serveMedia(req, res, url.pathname); return; }
+      if (url.pathname.startsWith("/control/")) {
+        const action = url.pathname.replace("/control/", "").replace(/[^a-z-]/g, "");
+        const handler = this.controlHandlers.get(action);
+        res.writeHead(handler ? 200 : 404, {
+          "Content-Type": "application/json",
+          "Access-Control-Allow-Origin": "*",
+          "Cache-Control": "no-store",
+        });
+        res.end(JSON.stringify({ ok: !!handler }));
+        // 응답을 먼저 보낸다 — 핸들러가 이 창을 닫는 경우 응답이 유실되지 않게
+        if (handler) setTimeout(() => { try { handler(); } catch { /* 핸들러 실패가 서버를 죽이지 않게 */ } }, 50);
+        return;
+      }
       const path = url.pathname.replace(/^\/overlay\/?/, "") || "index";
 
       let filePath: string;

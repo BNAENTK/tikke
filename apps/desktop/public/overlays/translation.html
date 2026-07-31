@@ -65,6 +65,19 @@ html{--tkwm:"8c2d203bd5"}
       pointer-events: all;
     }
     #mic-prompt.hidden { display: none; }
+    #mic-bar {
+      position: fixed; left: 8px; right: 8px; bottom: 8px;
+      display: flex; align-items: center; gap: 8px;
+      background: rgba(6,6,12,0.82); border: 1px solid rgba(255,255,255,0.12);
+      border-radius: 10px; padding: 6px 10px; font-size: 12px; color: #cfd6e4;
+    }
+    #mic-bar.hidden { display: none; }
+    #mic-name { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    #mic-change {
+      flex-shrink: 0; padding: 4px 10px; border-radius: 6px; cursor: pointer;
+      font-size: 11px; font-weight: 700; color: #0b0b14;
+      background: linear-gradient(90deg,#00F2EA,#7cf5ef); border: none;
+    }
     #mic-prompt-msg { color: #f0f0f0; font-size: 16px; font-weight: 600; text-align: center; line-height: 1.6; }
     #mic-prompt-btn {
       padding: 12px 32px; border-radius: 10px; cursor: pointer; font-size: 15px; font-weight: 700;
@@ -78,6 +91,12 @@ html{--tkwm:"8c2d203bd5"}
 <body>
 <script>/* tikke-reload-patch */(function(){var _W=window.WebSocket;window.WebSocket=function(u){var ws=new _W(u);ws.addEventListener('message',function(e){try{var d=JSON.parse(e.data);var evts=d.type==='events'?d.events:[d];for(var i=0;i<evts.length;i++)if(evts[i]&&evts[i].type==='reload'){var _t=evts[i].target;if(!_t||(location.pathname.split('/').pop()||'').replace(/\.html$/,'')===_t){location.reload();return;}}}catch(x){}});return ws;};window.WebSocket.prototype=_W.prototype;window.WebSocket.CONNECTING=0;window.WebSocket.OPEN=1;window.WebSocket.CLOSING=2;window.WebSocket.CLOSED=3;window.addEventListener('message',function(e){try{var m=typeof e.data==='string'?JSON.parse(e.data):e.data;if(m&&m.type==='reload'&&(!m.target||(location.pathname.split('/').pop()||'').replace(/\.html$/,'')===m.target))location.reload();}catch(x){}});})();</script>
   <div id="stack"></div>
+
+  <!-- 현재 마이크 표시 + 변경 (앱이 띄운 송신 창에서만 보인다. Live Studio 자막 창엔 안 나온다) -->
+  <div id="mic-bar" class="hidden">
+    <span id="mic-name">🎤 마이크 확인 중…</span>
+    <button id="mic-change">바꾸기</button>
+  </div>
 
   <!-- 마이크 권한 프롬프트 (Chrome에서만 표시, Live Studio는 자동 무시) -->
   <div id="mic-prompt" class="hidden">
@@ -684,6 +703,32 @@ const _sc=parseFloat(new URLSearchParams(location.search).get('scale')||'1');if(
       micPrompt.classList.add('hidden');
     });
 
+    // 현재 잡히는 마이크 이름을 보여준다 — 기기가 잘못 잡혀도 지금은 알 방법이 없어
+    // 방송 내내 자막이 안 나오고 나서야 알게 된다. SpeechRecognition은 사용 중인 기기를
+    // 알려주지 않으므로 짧게 스트림을 열어 라벨만 읽고 바로 닫는다.
+    const micBar = document.getElementById('mic-bar');
+    const micName = document.getElementById('mic-name');
+    async function showMicName() {
+      if (!micBar) return;
+      micBar.classList.remove('hidden');
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        const label = (stream.getAudioTracks()[0] || {}).label || '';
+        stream.getTracks().forEach(t => t.stop());
+        micName.textContent = '🎤 ' + (label || '기본 마이크');
+      } catch {
+        micName.textContent = '🎤 마이크 권한 없음';
+      }
+    }
+    document.getElementById('mic-change').addEventListener('click', () => {
+      micName.textContent = '🎤 다시 여는 중…';
+      // 이 창은 Electron이 아니라 IPC가 없다. 앱의 로컬 서버로 요청하면 프로필을 비우고 다시 연다.
+      // https 페이지지만 localhost는 브라우저가 신뢰 출처로 봐서 혼합 콘텐츠 차단에 걸리지 않는다.
+      fetch('http://localhost:18181/control/mic-reset').catch(() => {
+        micName.textContent = '🎤 앱에 연결할 수 없습니다';
+      });
+    });
+
     // STT 시작은 ?autostart=1 쿼리 있을 때만. Tikke 앱이 "자막 시작" 버튼 누르면 그 쿼리 추가해서 Chrome 열음.
     // Live Studio / iframe 등 다른 컨텍스트에서는 자동 시작 안 함.
     if (AUTO_START && !IS_PREVIEW) {
@@ -692,6 +737,8 @@ const _sc=parseFloat(new URLSearchParams(location.search).get('scale')||'1');if(
           sttActive = true;
           startSTT();
         }
+        // 권한 창 응답 뒤에 읽어야 실제 기기 이름이 나온다 (허용 전에는 라벨이 비어 있다)
+        setTimeout(showMicName, 2500);
       }, 600);
     }
 

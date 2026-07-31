@@ -1934,30 +1934,29 @@ export function registerIpcHandlers(
     return null;
   }
 
-  ipcMain.handle("tikke:translation:startChrome", async (_e: IpcMainInvokeEvent, url: unknown) => {
-    if (typeof url !== "string" || !url) return { error: "URL 필요" };
+  let lastTranslationUrl = "";
+
+  // 번역 Chrome 실행 — IPC(시작 버튼)와 제어 요청(마이크 바꾸기)이 같은 경로를 쓴다
+  async function launchTranslationChrome(url: string, resetMic: boolean): Promise<{ ok?: boolean; error?: string; alreadyRunning?: boolean }> {
+    lastTranslationUrl = url;
     if (translationChromeProc && !translationChromeProc.killed) {
-      return { ok: true, alreadyRunning: true };
+      if (!resetMic) return { ok: true, alreadyRunning: true };
+      // 마이크를 바꾸려면 프로필을 비워야 하는데 Chrome이 잡고 있으면 못 지운다 → 먼저 닫는다
+      try { translationChromeProc.kill(); } catch { /* 이미 종료 */ }
+      translationChromeProc = null;
+      await new Promise((r) => setTimeout(r, 1200));
     }
     const chromePath = findChromePath();
     if (!chromePath) return { error: "Chrome 설치 안 됨. https://www.google.com/chrome 에서 설치" };
 
-    // 켤 때마다 마이크를 고르게 한다 — 프로필에 "항상 허용"이 남으면 다음부터 묻지 않아
-    // 마이크를 바꾼 사람이 이전 기기로 계속 잡힌다.
-    // 기존 폴더를 지우는 방식은 파일 잠금으로 실패하면 조용히 예전 동작으로 돌아가므로,
-    // 실행마다 새 폴더를 쓴다. 지난 폴더는 아래에서 정리한다.
+    // 프로필은 유지한다 — 매번 지우면 마이크를 바꾸지 않는 사람까지 켤 때마다 권한 창을 눌러야 하고
+    // Chrome도 매번 초기 상태로 뜬다. 기기를 바꿀 때만 프로필을 비우고 다시 연다.
     const fs = require("fs");
     const path = require("path");
-    const tmpRoot = require("os").tmpdir();
-    const PROFILE_PREFIX = "tikke-translation-chrome-";
-    try {
-      for (const name of fs.readdirSync(tmpRoot)) {
-        if (name.startsWith(PROFILE_PREFIX)) {
-          fs.rmSync(path.join(tmpRoot, name), { recursive: true, force: true });
-        }
-      }
-    } catch { /* 남은 폴더 정리 실패는 무해 — 다음 실행에서 다시 시도한다 */ }
-    const userDataDir = path.join(tmpRoot, PROFILE_PREFIX + Date.now().toString(36));
+    const userDataDir = path.join(require("os").tmpdir(), "tikke-translation-chrome-profile");
+    if (resetMic) {
+      try { fs.rmSync(userDataDir, { recursive: true, force: true }); } catch { /* 잠겨 있으면 권한 창이 안 뜬다 — 창을 닫고 다시 시도 */ }
+    }
     const { spawn } = require("child_process");
     // Tikke 앱 트리거 표시 — translation.html이 ?autostart=1 일 때만 STT 시작
     const finalUrl = url.includes("autostart=") ? url : url + (url.includes("?") ? "&" : "?") + "autostart=1";
@@ -1970,22 +1969,30 @@ export function registerIpcHandlers(
         "--no-first-run",
         "--no-default-browser-check",
         "--test-type",                         // unsupported flag 경고 배너 억제
-        "--window-size=420,260",
+        "--window-size=420,300",
         "--window-position=100,100",
       ], { detached: false, stdio: "ignore" });
       const proc = translationChromeProc;
-      const cleanupProfile = (): void => {
-        try { fs.rmSync(userDataDir, { recursive: true, force: true }); } catch { /* 다음 실행의 정리에 맡긴다 */ }
-      };
       if (proc) {
-        proc.on("exit", () => { translationChromeProc = null; cleanupProfile(); });
-        proc.on("error", () => { translationChromeProc = null; cleanupProfile(); });
+        proc.on("exit", () => { translationChromeProc = null; });
+        proc.on("error", () => { translationChromeProc = null; });
       }
       return { ok: true };
     } catch (err) {
       translationChromeProc = null;
       return { error: err instanceof Error ? err.message : String(err) };
     }
+  }
+
+  ipcMain.handle("tikke:translation:startChrome", async (_e: IpcMainInvokeEvent, url: unknown, opts?: unknown) => {
+    if (typeof url !== "string" || !url) return { error: "URL 필요" };
+    return launchTranslationChrome(url, !!(opts as { resetMic?: boolean } | undefined)?.resetMic);
+  });
+
+  // 번역 창의 "마이크 바꾸기" — 그 창은 Electron이 아니라 IPC가 없어 로컬 서버로 요청한다
+  overlayServer.onControl("mic-reset", () => {
+    if (!lastTranslationUrl) return;
+    void launchTranslationChrome(lastTranslationUrl, true);
   });
 
   ipcMain.handle("tikke:translation:stopChrome", () => {
