@@ -1942,7 +1942,22 @@ export function registerIpcHandlers(
     const chromePath = findChromePath();
     if (!chromePath) return { error: "Chrome 설치 안 됨. https://www.google.com/chrome 에서 설치" };
 
-    const userDataDir = require("path").join(require("os").tmpdir(), "tikke-translation-chrome-profile");
+    // 켤 때마다 마이크를 고르게 한다 — 프로필에 "항상 허용"이 남으면 다음부터 묻지 않아
+    // 마이크를 바꾼 사람이 이전 기기로 계속 잡힌다.
+    // 기존 폴더를 지우는 방식은 파일 잠금으로 실패하면 조용히 예전 동작으로 돌아가므로,
+    // 실행마다 새 폴더를 쓴다. 지난 폴더는 아래에서 정리한다.
+    const fs = require("fs");
+    const path = require("path");
+    const tmpRoot = require("os").tmpdir();
+    const PROFILE_PREFIX = "tikke-translation-chrome-";
+    try {
+      for (const name of fs.readdirSync(tmpRoot)) {
+        if (name.startsWith(PROFILE_PREFIX)) {
+          fs.rmSync(path.join(tmpRoot, name), { recursive: true, force: true });
+        }
+      }
+    } catch { /* 남은 폴더 정리 실패는 무해 — 다음 실행에서 다시 시도한다 */ }
+    const userDataDir = path.join(tmpRoot, PROFILE_PREFIX + Date.now().toString(36));
     const { spawn } = require("child_process");
     // Tikke 앱 트리거 표시 — translation.html이 ?autostart=1 일 때만 STT 시작
     const finalUrl = url.includes("autostart=") ? url : url + (url.includes("?") ? "&" : "?") + "autostart=1";
@@ -1950,7 +1965,8 @@ export function registerIpcHandlers(
       translationChromeProc = spawn(chromePath, [
         `--app=${finalUrl}`,
         `--user-data-dir=${userDataDir}`,
-        "--use-fake-ui-for-media-stream",      // 마이크 권한 자동 허용
+        // --use-fake-ui-for-media-stream 은 쓰지 않는다. 권한을 자동 수락해 버려서
+        // 기기 선택 드롭다운이 있는 Chrome 권한 창 자체가 뜨지 않는다.
         "--no-first-run",
         "--no-default-browser-check",
         "--test-type",                         // unsupported flag 경고 배너 억제
@@ -1958,9 +1974,12 @@ export function registerIpcHandlers(
         "--window-position=100,100",
       ], { detached: false, stdio: "ignore" });
       const proc = translationChromeProc;
+      const cleanupProfile = (): void => {
+        try { fs.rmSync(userDataDir, { recursive: true, force: true }); } catch { /* 다음 실행의 정리에 맡긴다 */ }
+      };
       if (proc) {
-        proc.on("exit", () => { translationChromeProc = null; });
-        proc.on("error", () => { translationChromeProc = null; });
+        proc.on("exit", () => { translationChromeProc = null; cleanupProfile(); });
+        proc.on("error", () => { translationChromeProc = null; cleanupProfile(); });
       }
       return { ok: true };
     } catch (err) {
