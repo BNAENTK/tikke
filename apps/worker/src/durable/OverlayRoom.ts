@@ -36,7 +36,8 @@ export class OverlayRoom implements DurableObject {
       const syncEvents: unknown[] = [];
       for (const [type, ev] of Object.entries(this.lastSyncStates)) {
         // 레벨업 상패 슬롯 설정(card-config-N/plaque-config-N)은 UI 설정값 — TTL 없이 항상 재전송
-        if (SYNC_ALWAYS.has(type) || /^(card|plaque|bar)-config-.+$/.test(type) || type.startsWith("overlay-config-")) {
+        if (SYNC_ALWAYS.has(type) || /^(card|plaque|bar)-config-.+$/.test(type) || type.startsWith("overlay-config-")
+            || type.endsWith(":settings")) {
           syncEvents.push(ev);
         } else {
           const ts = this.lastSyncTimestamps[type];
@@ -113,7 +114,12 @@ export class OverlayRoom implements DurableObject {
           this.lastSyncTimestamps[e.type] = Date.now();
           stateChanged = true;
         } else if (e.type && TOP_DONOR_TYPES.has(e.type)) {
-          if (e.action === "update") {
+          if (e.action === "settings") {
+            // 최고후원자 스타일 설정 — 저장 안 하면 새로 접속한 오버레이가 기본 모양으로 남는다.
+            // 앱의 재전송(onClientConnect)은 로컬 서버 전용이라 클라우드 오버레이는 여기서만 복원된다.
+            this.lastSyncStates[`${e.type}:settings`] = ev;
+            stateChanged = true;
+          } else if (e.action === "update") {
             // 최신 top-donor update 저장 — key = type (e.g. "top-donor-i")
             this.lastSyncStates[e.type] = ev;
             this.lastSyncTimestamps[e.type] = Date.now(); // TTL 갱신

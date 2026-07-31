@@ -623,6 +623,24 @@ app.whenReady().then(async () => {
     } catch {}
   });
 
+  // 최고후원자 설정을 클라우드 룸에도 한 번 올린다.
+  // 위 onClientConnect 재전송은 로컬 오버레이 서버 전용이라, 클라우드(TTLS 브라우저 소스)로 쓰는
+  // 오버레이는 새로고침하면 스타일 설정을 받을 길이 없어 기본 모양으로 남는다.
+  // 룸(DO)이 이 설정을 보관했다가 새 접속자에게 재전송한다.
+  setTimeout(() => {
+    try {
+      for (const overlayType of ["a", "b", "anim"] as const) {
+        const rawSettings = getSetting(`topDonor:${overlayType}:settings` as never);
+        if (rawSettings && typeof rawSettings === "string") {
+          const overlayKey = { a: "top-donor-a", b: "top-donor-b", anim: "top-gift" }[overlayType];
+          void cloudOverlayService.broadcastMessage({
+            type: overlayKey, action: "settings", data: JSON.parse(rawSettings),
+          } as Parameters<typeof cloudOverlayService.broadcastMessage>[0]);
+        }
+      }
+    } catch { /* 설정 시드 실패는 오버레이 기본 모양으로만 이어진다 */ }
+  }, 8000);
+
   // Sound events via EventBus
   eventBus.subscribe("*", (event) => {
     soundService.handleEvent(event);
