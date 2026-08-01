@@ -65,7 +65,6 @@ function fmtAgo(ts: number): string {
 export function RoomObserver(): React.ReactElement {
   const [rooms, setRooms] = useState<WatchedRoom[]>([]);
   const [snapshots, setSnapshots] = useState<Record<string, RoomSnapshot>>({});
-  const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [match, setMatch] = useState<MatchState | null>(null);
@@ -99,23 +98,6 @@ export function RoomObserver(): React.ReactElement {
     const h = setInterval(load, 60_000); // 1분마다 UI 갱신 (실제 페치는 5분 간격)
     return () => clearInterval(h);
   }, [load]);
-
-  async function handleAdd(): Promise<void> {
-    if (!api || !input.trim()) return;
-    setBusy(true);
-    setErr(null);
-    try {
-      const res = await api.add(input.trim());
-      if (res.error) setErr(res.error);
-      else {
-        setRooms(res.rooms ?? []);
-        setInput("");
-        setTimeout(load, 2000); // 첫 페치 결과 반영
-      }
-    } finally {
-      setBusy(false);
-    }
-  }
 
   async function handleRemove(uniqueId: string): Promise<void> {
     if (!api) return;
@@ -152,25 +134,8 @@ export function RoomObserver(): React.ReactElement {
     <div style={{ padding: 24, color: "var(--text)", maxWidth: 1100, margin: "0 auto", height: "100%", overflowY: "auto" }}>
       <h2 style={{ fontSize: 22, fontWeight: 800, marginBottom: 6 }}>👁️ PK옵저버</h2>
       <p style={{ fontSize: 12, color: "var(--text-muted)", marginBottom: 16 }}>
-        경쟁 라이버 모니터링 (수동 추가). 5분마다 자동 폴링 (시청자 수, 라이브 상태, 제목). 매치(PK) 상황은 진행 중일 때만 아래 매치 패널에 표시됩니다.
+        매치(PK)가 시작되면 자동으로 인식해 아래에 표시됩니다. 따로 설정할 것이 없습니다.
       </p>
-
-      {/* 추가 */}
-      <div style={{ display: "flex", gap: 8, marginBottom: 16, alignItems: "center" }}>
-        <input type="text" placeholder="TikTok uniqueId (@제외)"
-          value={input}
-          onChange={(e) => setInput(e.target.value)}
-          onKeyDown={(e) => { if (e.key === "Enter") void handleAdd(); }}
-          style={{ flex: 1, maxWidth: 320, padding: "8px 12px", fontSize: 13, background: "var(--surface)", border: "1px solid var(--border)", borderRadius: 6, color: "var(--text)", outline: "none" }} />
-        <button onClick={() => void handleAdd()} disabled={busy || !input.trim()}
-          style={{ padding: "8px 16px", fontSize: 12, fontWeight: 700, borderRadius: 6, background: "rgba(0,242,234,0.15)", border: "1px solid rgba(0,242,234,0.4)", color: "var(--primary)", cursor: busy ? "not-allowed" : "pointer", opacity: !input.trim() ? 0.5 : 1 }}>
-          + 추가
-        </button>
-        <button onClick={() => void handleRefetch()} disabled={busy}
-          style={{ padding: "8px 16px", fontSize: 12, borderRadius: 6, background: "var(--surface)", border: "1px solid var(--border)", color: "var(--text)", cursor: busy ? "wait" : "pointer" }}>
-          ↻ 지금 갱신
-        </button>
-      </div>
 
       {err && (
         <div style={{ padding: "8px 14px", marginBottom: 12, background: "rgba(255,0,80,0.1)", border: "1px solid rgba(255,0,80,0.3)", borderRadius: 6, fontSize: 12, color: "#FF0050" }}>
@@ -265,10 +230,21 @@ export function RoomObserver(): React.ReactElement {
       })()}
 
       {rooms.length === 0 ? (
-        <div style={{ padding: 36, fontSize: 13, color: "var(--text-muted)", textAlign: "center", background: "var(--surface)", borderRadius: 8, border: "1px solid var(--border)" }}>
-          관찰 중인 룸이 없습니다. 위에 TikTok uniqueId를 입력하면 추가됩니다.
-        </div>
+        (!match || Object.keys(match.hosts).length === 0) && (
+          <div style={{ padding: 48, fontSize: 13, color: "var(--text-muted)", textAlign: "center", background: "var(--surface)", borderRadius: 8, border: "1px solid var(--border)" }}>
+            ⚔️ 매치 대기 중 — 라이브 연결 상태에서 매치가 시작되면 자동으로 표시됩니다.
+          </div>
+        )
       ) : (
+        <>
+        {/* 과거 수동 관찰 룸 (레거시) — 새로 추가하는 입력은 제거됨, 남은 카드 확인/제거만 */}
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
+          <span style={{ fontSize: 12, fontWeight: 700, color: "var(--text-muted)" }}>관찰 중인 룸</span>
+          <button onClick={() => void handleRefetch()} disabled={busy}
+            style={{ padding: "5px 12px", fontSize: 11, borderRadius: 6, background: "var(--surface)", border: "1px solid var(--border)", color: "var(--text)", cursor: busy ? "wait" : "pointer" }}>
+            ↻ 지금 갱신
+          </button>
+        </div>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(280px, 1fr))", gap: 10 }}>
           {sorted.map((r) => {
             const s = snapshots[r.uniqueId];
@@ -345,11 +321,11 @@ export function RoomObserver(): React.ReactElement {
             );
           })}
         </div>
+        <div style={{ marginTop: 20, padding: 12, background: "var(--surface-2)", borderRadius: 8, fontSize: 11, color: "var(--text-muted)" }}>
+          ℹ️ 관찰 룸은 TikTok 라이브 페이지를 5분마다 폴링 (rate limit 500ms 간격).
+        </div>
+        </>
       )}
-
-      <div style={{ marginTop: 20, padding: 12, background: "var(--surface-2)", borderRadius: 8, fontSize: 11, color: "var(--text-muted)" }}>
-        ℹ️ TikTok 라이브 페이지를 5분마다 폴링. 추가 직후 첫 페치까지 1~2초 소요. 부하 줄이려 rate limit 적용 (500ms 간격).
-      </div>
     </div>
   );
 }
