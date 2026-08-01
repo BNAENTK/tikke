@@ -135,16 +135,34 @@ const isOffRoundRow = (r: Row): boolean => {
 
 // 컷은 퍼센타일이 커질수록(=쉬워질수록) 낮아져야 한다. 역전은 물리적으로 불가능하다.
 // 위반 행은 버린다 — 값을 만들어내는 게 아니라 불가능한 값을 빼는 것이므로 이 파일이 금지한
-// '추정'에 해당하지 않는다. 어려운 쪽(낮은 %)을 기준으로 삼고 그보다 높은 쉬운 쪽을 버린다.
+// '추정'에 해당하지 않는다.
+//
+// 낮은 %부터 그리디로 기준선을 잡으면 안 된다. 그 값이 낡았을 때 뒤의 정상값을 전부 날린다 —
+// 실측 2026-08-02 A2: 낡은 10%=3,313(00:16 수집)이 기준이 되어 같은 시각 갓 들어온
+// 20%=65,100·60%=16,061을 둘 다 죽였다. 그래서 서로 모순되지 않는 칸이 가장 많이 남는 조합
+// (최장 비증가 부분수열)을 고른다. 길이가 같으면 낮은 % 쪽을 남긴다.
 function dropInversions(entries: Entry[]): Entry[] {
-  const out: Entry[] = [];
-  let ceiling = Infinity;
-  for (const e of [...entries].sort((a, b) => a.percentile - b.percentile)) {
-    if (e.cutoff_score > ceiling) continue;
-    out.push(e);
-    ceiling = e.cutoff_score;
+  const sorted = [...entries].sort((a, b) => a.percentile - b.percentile);
+  const n = sorted.length;
+  if (n <= 1) return sorted;
+  const len = new Array<number>(n).fill(1);
+  const prev = new Array<number>(n).fill(-1);
+  for (let i = 1; i < n; i++) {
+    for (let j = 0; j < i; j++) {
+      if (sorted[j].cutoff_score >= sorted[i].cutoff_score && len[j] + 1 > len[i]) {
+        len[i] = len[j] + 1;
+        prev[i] = j;
+      }
+    }
   }
-  return out;
+  let end = 0;
+  for (let i = 1; i < n; i++) if (len[i] > len[end]) end = i;
+  const keep: Entry[] = [];
+  for (let i = end; i >= 0; i = prev[i]) {
+    keep.push(sorted[i]);
+    if (prev[i] < 0) break;
+  }
+  return keep.reverse();
 }
 
 const isRankTargetRow = (r: Row): boolean =>
