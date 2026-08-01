@@ -21,6 +21,68 @@ const CACHE_TTL = 180;
 
 const SB_HEADERS = { "apikey": SB_KEY, "Authorization": `Bearer ${SB_KEY}` };
 
+// ── 순위표 기반 컷 산출 ─────────────────────────────────────────────────────
+// 안내 문구 역산은 앵커 한 명당 구간 하나뿐이라 빈칸이 남는다. 순위표가 있으면
+// 백분위 위치의 점수가 곧 컷이므로 한 번의 관측으로 모든 구간을 채울 수 있다.
+interface RankRow { class_type: number | null; rank: number; score: number }
+
+async function fetchRankTable(day: string): Promise<Map<number, number[]>> {
+  const byClass = new Map<number, number[]>();
+  try {
+    for (let offset = 0; offset < 8000; offset += 1000) {
+      const res = await fetch(
+        `${SB_URL}/rest/v1/broadcaster_rank_snapshots?snapshot_date=eq.${day}&class_type=not.is.null&select=class_type,rank,score&order=class_type.asc,rank.asc&limit=1000&offset=${offset}`,
+        { headers: SB_HEADERS },
+      );
+      if (!res.ok) break;
+      const rows = (await res.json()) as RankRow[];
+      if (!Array.isArray(rows) || !rows.length) break;
+      for (const r of rows) {
+        const ct = Number(r.class_type);
+        const score = Number(r.score);
+        if (!Number.isFinite(ct) || !Number.isFinite(score) || score <= 0) continue;
+        const arr = byClass.get(ct) ?? [];
+        arr.push(score);
+        byClass.set(ct, arr);
+      }
+      if (rows.length < 1000) break;
+    }
+  } catch { /* 순위표 없으면 기존 방식만 쓴다 */ }
+  for (const arr of byClass.values()) arr.sort((a, b) => b - a); // 점수 내림차순
+  return byClass;
+}
+
+// TikTok은 순위표를 상위 99명까지만 준다. 리그 전체 인원(N)을 모르면 백분위 위치를 못 잡는다
+// (99명 기준으로 계산하면 실제의 2배쯤 높게 나온다). 그래서 실측 컷으로 N을 역산한다:
+// 어떤 실측이 "상위 P%의 컷 = C"라고 알려주면, 순위표에서 C의 위치가 곧 P%의 위치이므로
+// N ≈ 그 위치 ÷ (P/100). 여러 실측이 있으면 중위값을 쓴다.
+function estimateLeagueSize(scores: number[], measured: Map<number, { cut: number }>): number | null {
+  const sizes: number[] = [];
+  for (const [pct, v] of measured) {
+    if (!(v.cut > 0) || pct <= 0) continue;
+    // 내림차순 목록에서 컷 이상인 인원 수 = 그 컷의 순위 위치
+    let pos = 0;
+    while (pos < scores.length && scores[pos] >= v.cut) pos++;
+    if (pos <= 0 || pos >= scores.length) continue; // 목록 밖이면 위치를 못 믿는다
+    sizes.push(pos / (pct / 100));
+  }
+  if (!sizes.length) return null;
+  sizes.sort((a, b) => a - b);
+  const n = Math.round(sizes[Math.floor(sizes.length / 2)]);
+  return n >= scores.length ? n : null; // 전체가 목록보다 작을 수는 없다
+}
+
+// 상위 p%의 컷 = 내림차순 정렬에서 ceil(N × p/100)번째 점수.
+// 그 위치가 목록 밖이면(하위 구간) 계산하지 않는다 — 지어내지 않는다.
+function cutFromRanks(scores: number[] | undefined, pct: number, total?: number): number | null {
+  if (!scores?.length) return null;
+  const n = total && total > 0 ? total : scores.length;
+  const pos = Math.max(1, Math.ceil((n * pct) / 100));
+  if (pos > scores.length) return null;
+  const v = scores[pos - 1];
+  return Number.isFinite(v) && v > 0 ? v : null;
+}
+
 const KST_OFFSET = 9 * 3600 * 1000;
 const OUTLIER_X = 3;          // 어제 동일 % 대비 배수 상한
 const ECHO_MIN_COUNT = 4;     // 에코 판정: 동일 score가 몇 개 % 이상에 걸쳐야
@@ -256,11 +318,13 @@ function reconstruct(
   ct: number, todayRows: Row[], yestRows: Row[],
   growth: Map<string, Array<{ min: number; cut: number }>>, nowMin: number,
   prior: Record<string, Record<number, number>>,
+  rankTable: Map<number, number[]>,
 ): Entry[] | null {
   const canon = canonOf(ct);
   if (!canon.length) return null;
   const rows = todayRows.filter((r) => r.class_type === ct);
-  if (!rows.length) return null;
+  const ranks = rankTable.get(ct);
+  if (!rows.length && !ranks?.length) return null;
   // 고정 맵 우선 — 수집 라벨은 변종/빈값이 섞인다
   const tier = TIER_BY_CLASS[ct] ?? rows.find((r) => r.league_tier_id)?.league_tier_id ?? "";
   const shape = yestShape(ct, yestRows);
@@ -268,6 +332,7 @@ function reconstruct(
   // 실측만 채택한다. 값을 만들어내는 단계(시간 정규화·진행률 추정·곡선 보간·이웃 보간·단조 리프트)는
   // 전부 제거했다 — 추정은 라운드 초반에 실제의 1/50까지 벗어나 "틀린 숫자"가 됐다. 없으면 빈칸이 낫다.
   const best = new Map<number, { cut: number }>();
+
   for (const r of rows) {
     const pct = Number(r.percentile);
     const raw = cutOf(r);
@@ -294,6 +359,19 @@ function reconstruct(
       const minBase = Math.min(...implied.map((x) => x.base));
       for (const x of implied) {
         if (x.base > minBase * STALE_ROUND_X) best.delete(x.pct);
+      }
+    }
+  }
+
+  // 순위표로 빈 구간 채우기 — 실측 컷으로 리그 인원을 역산한 뒤 백분위 위치의 점수를 읽는다.
+  // 실측이 하나도 없으면 인원을 모르므로 계산하지 않는다(99명 기준으로 잡으면 2배쯤 부풀어진다).
+  if (ranks?.length) {
+    const total = estimateLeagueSize(ranks, best);
+    if (total) {
+      for (const p of canon) {
+        if (best.has(p)) continue;
+        const v = cutFromRanks(ranks, p, total);
+        if (v != null) best.set(p, { cut: v });
       }
     }
   }
@@ -334,6 +412,8 @@ async function fetchFromSupabase(): Promise<string> {
   const todayRows = dropAnchorEchoes(todayRaw.filter((r) => !isRankTargetRow(r) && !isPastRoundRow(r, now)));
   const yestRows = dropAnchorEchoes(yestRaw.filter((r) => !isRankTargetRow(r)));
 
+  // 순위표 — 있으면 컷 산출의 1순위 (백분위 위치 점수 = 컷)
+  const rankTable = await fetchRankTable(today);
   const prior = buildPrior([...todayRows, ...yestRows]);
   const growth = buildGrowth(yestRows);
   const nowMin = Math.floor(((now + KST_OFFSET) % 86400000) / 60000);
@@ -364,7 +444,7 @@ async function fetchFromSupabase(): Promise<string> {
     const canon = canonOf(ct);
     // 오늘 실측이 하나도 없으면 빈칸으로 둔다. 어제 값을 진행률로 깎아 채우면
     // 리셋 직후 어제 규모의 숫자가 '실시간'으로 표시된다(A1 1%에 463,709가 뜬 원인).
-    const today = reconstruct(ct, todayRows, yestRows, growth, nowMin, prior) ?? [];
+    const today = reconstruct(ct, todayRows, yestRows, growth, nowMin, prior, rankTable) ?? [];
     result[String(ct)] = {
       tier: TIER_BY_CLASS[ct],
       today,

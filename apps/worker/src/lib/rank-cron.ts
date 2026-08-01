@@ -390,7 +390,11 @@ export async function runCutoffCron(env: Env): Promise<void> {
   // 리그당 한 실행에 한 번만 순위표를 저장한다 — 같은 리그의 방을 여러 개 폴링해도 내용이 같다
   const ranksSaved = new Set<number>();
   let rankRows = 0;
-  const saveRanksOnce = async (rv: Record<string, unknown>, ct: number): Promise<void> => {
+  const saveRanksOnce = async (rv: Record<string, unknown>, fallbackCt: number): Promise<void> => {
+    // 리그는 반드시 응답에서 읽는다. 풀의 키를 쓰면 방송인이 승급·강등했을 때 옛 리그로 저장돼
+    // 서로 다른 리그 점수가 한 리그에 섞인다(실측: B3에 1.34M이 들어와 B2의 18배가 됐다).
+    const fromView = ((rv?.rank_extra_info as Record<string, unknown>)?.class_extra as { class_type?: number } | undefined)?.class_type;
+    const ct = Number.isFinite(fromView) ? Number(fromView) : fallbackCt;
     if (!Number.isFinite(ct) || ranksSaved.has(ct)) return;
     ranksSaved.add(ct);
     try { rankRows += await saveLeagueRanks(rv, ct, supabaseUrl, supabaseKey); }
