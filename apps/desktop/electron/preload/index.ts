@@ -129,6 +129,8 @@ contextBridge.exposeInMainWorld("tikke", {
       ipcRenderer.invoke("tikke:rooms:remove", uniqueId),
     refetch: (): Promise<{ rooms: Array<{ uniqueId: string; nickname?: string; addedAt: number; source?: "manual" | "pk" }>; snapshots: Array<{ uniqueId: string; nickname?: string; isLive: boolean; viewerCount: number; title?: string; roomId?: string; avatarUrl?: string; fetchedAt: number }> }> =>
       ipcRenderer.invoke("tikke:rooms:refetch"),
+    matchState: (): Promise<{ battleId: string; startTimeMs?: number; durationSec?: number; hosts: Record<string, { userId: string; displayId: string; nickname: string; avatarUrl?: string }>; armies: Record<string, { hostScore: number; supporters: Array<{ userId: string; nickname: string; avatarUrl?: string; score: number; diamondScore: number }> }>; teams: Array<{ teamId: string; totalScore: number; hostIds: string[] }>; updatedAt: number } | null> =>
+      ipcRenderer.invoke("tikke:rooms:matchState"),
   },
   interest: {
     snapshot: (): Promise<{ current: { ts: number; score: number; chatPerMin: number; diamondPerMin: number; viewers: number } | null; history: Array<{ ts: number; score: number; chatPerMin: number; diamondPerMin: number; viewers: number }> }> =>

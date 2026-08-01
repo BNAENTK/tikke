@@ -2263,6 +2263,10 @@ export function registerIpcHandlers(
     await refetchAll();
     return { rooms: listWatched(), snapshots: getSnapshots() };
   });
+  ipcMain.handle("tikke:rooms:matchState", async () => {
+    const { getMatchState } = await import("../services/match-observer");
+    return getMatchState();
+  });
 
   // ── 시청자 CRM ─────────────────────────────────────────────────────────────
   ipcMain.handle("tikke:crm:list", async (_e: IpcMainInvokeEvent, opts: unknown) => {

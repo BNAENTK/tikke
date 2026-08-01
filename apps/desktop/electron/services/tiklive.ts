@@ -15,6 +15,7 @@ import { collectRankSnapshot } from "./rank-collector";
 import { collectLeagueCutoff } from "./league-cutoff-collector";
 import { getSetting, setSetting } from "./settings";
 import { addPkOpponent } from "./room-observer";
+import { handleBattleMessage, handleArmiesMessage } from "./match-observer";
 import { overlayServer } from "./overlay-server";
 import { cloudOverlayService } from "./cloud-overlay";
 import { eventApiServer } from "./event-api-server";
@@ -544,7 +545,8 @@ class TikLiveService {
       }
       conn.on("disconnected", disconnectedHandler);
       conn.on("error", errorHandler);
-      conn.on("linkMicBattle", (data: unknown) => this.handlePkBattle(data)); // PK 상대 자동 감지 (별도 리스너)
+      conn.on("linkMicBattle", (data: unknown) => { this.handlePkBattle(data); handleBattleMessage(data); }); // PK 상대 자동 감지 + 매치 현황 집계
+      conn.on("linkMicArmies", (data: unknown) => handleArmiesMessage(data)); // 매치 점수/후원자 갱신
       conn.on("decodedData", (type: string, dec: unknown) => this.handleBarrage(type, dec)); // 멤버 레벨업(barrage) 감지
       conn.on("rawData", (type: string, payload: unknown) => this.cacheFansClubLevel(type, payload)); // 팀멤버 레벨 원본 디코딩
     };
