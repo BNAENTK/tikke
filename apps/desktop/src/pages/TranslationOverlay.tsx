@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { LATIN_FONTS, KOREAN_FONTS, CAFE24_FONTS, buildFontFamily, buildFontCssUrls, FONT_PREVIEW_TEXT } from "../config/fonts";
+import { SUBTITLE_FONTS, buildFontFamily, buildFontCssUrls, FONT_PREVIEW_TEXT } from "../config/fonts";
 import { FontSelect } from "../components/FontSelect";
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 import { useTranslationStore } from "../stores/translationStore";
@@ -511,8 +511,9 @@ function TranslationFontPicker({ saveSetting }: { saveSetting: (k:string,v:unkno
     }
   }, [fontCssKey]);
 
-  // 한국어+영어를 한 폰트로 — 영어/한글 양쪽에 같은 family를 넣는다
-  const combined = latin && latin === korean ? latin : "";
+  // 한국어+영어를 한 폰트로 — 영어/한글 양쪽에 같은 family를 넣는다.
+  // 영어/한글을 따로 고르던 시절 값이 남아 있으면 한글 쪽을 대표값으로 삼는다.
+  const combined = latin === korean ? latin : (korean || latin);
   const applyCombined = (v: string): void => {
     setLatin(v); setKorean(v);
     saveSetting("fontCaptionLatin", v);
@@ -530,21 +531,8 @@ function TranslationFontPicker({ saveSetting }: { saveSetting: (k:string,v:unkno
     <div style={{ display: "flex", flexDirection: "column", gap: 6, paddingBottom: 8, borderBottom: "1px solid var(--border)" }}>
       <span style={{ fontSize: 12, fontWeight: 700, color: "var(--text-muted)" }}>🔤 자막 폰트</span>
       <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
-        <span style={{ fontSize: 10, color: "var(--text-dim)" }}>한국어+영어 폰트 (카페24) — 고르면 아래 두 칸에 함께 적용됩니다</span>
-        <FontSelect value={combined} entries={CAFE24_FONTS} placeholder="(사용 안 함)"
-          onChange={applyCombined} />
-      </div>
-      <div style={{ display: "flex", gap: 8 }}>
-        <div style={{ flex: 1, display: "flex", flexDirection: "column", gap: 3 }}>
-          <span style={{ fontSize: 10, color: "var(--text-dim)" }}>영어 폰트</span>
-          <FontSelect value={latin} entries={LATIN_FONTS}
-            onChange={(v) => { setLatin(v); saveSetting("fontCaptionLatin", v); sendFontConfig(v, korean); }} />
-        </div>
-        <div style={{ flex: 1, display: "flex", flexDirection: "column", gap: 3 }}>
-          <span style={{ fontSize: 10, color: "var(--text-dim)" }}>한글 fallback</span>
-          <FontSelect value={korean} entries={KOREAN_FONTS}
-            onChange={(v) => { setKorean(v); saveSetting("fontCaptionKorean", v); sendFontConfig(latin, v); }} />
-        </div>
+        <span style={{ fontSize: 10, color: "var(--text-dim)" }}>한국어+영어 폰트 — 한글과 영어에 같이 적용됩니다</span>
+        <FontSelect value={combined} entries={SUBTITLE_FONTS} onChange={applyCombined} />
       </div>
       <div style={{ fontFamily, fontSize: 14, padding: "7px 10px", background: "rgba(0,0,0,0.25)", borderRadius: 6, color: "#fff", border: "1px solid rgba(255,255,255,0.06)" }}>
         {FONT_PREVIEW_TEXT}

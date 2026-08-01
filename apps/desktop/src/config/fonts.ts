@@ -150,6 +150,16 @@ export const CAFE24_FONTS: FontEntry[] = [
   ...CAFE24_EN,
 ];
 
+// 번역 자막 폰트 — 한글/영어를 한 폰트로 지정한다.
+// 한글 폰트는 라틴 글리프도 포함해 양쪽이 같이 바뀐다. 영문 전용 폰트는 한글이 안 바뀌어
+// 따로 라벨을 달아 맨 뒤에 둔다(라틴 전용 목록은 자막에서 제외).
+export const SUBTITLE_FONTS: FontEntry[] = [
+  { value: "", label: "(기본값)" },
+  ...CAFE24_KO,
+  ...KOREAN_FONTS.filter((f) => f.value),
+  ...CAFE24_EN,
+];
+
 // ── Font provider 추상화 (나중에 로컬 번들로 교체 가능) ──────────────────
 
 export interface FontProvider {

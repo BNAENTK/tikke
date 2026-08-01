@@ -137,9 +137,10 @@ const _sc=parseFloat(new URLSearchParams(location.search).get('scale')||'1');if(
       _ensureCss(_cafe24Css(_fl));
       _ensureCss(_cafe24Css(_fk));
       // Google Fonts에 없는 family가 섞이면 css2가 400을 내며 같이 요청한 폰트까지 실패한다
+      // 한국어+영어를 같은 폰트로 고르면 family가 두 번 들어간다 — 중복 제거
       var _families = [];
       if(_fl && !_cafe24Css(_fl)) _families.push(_fl.replace(/ /g,'+'));
-      if(_fk && !_cafe24Css(_fk)) _families.push(_fk.replace(/ /g,'+'));
+      if(_fk && _fk !== _fl && !_cafe24Css(_fk)) _families.push(_fk.replace(/ /g,'+'));
       if(!_families.length) return;
       var _href = 'https://fonts.googleapis.com/css2?family='+_families.join('&family=')+'&display=swap';
       var _link = document.getElementById('tk-font-link');
