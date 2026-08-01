@@ -1,4 +1,5 @@
-// league_cutoffs 보존 정책 — 오늘 포함 7일만 남기고 삭제.
+// DB 보존 정책 일괄 실행 — league_cutoffs / broadcaster_rank_snapshots는 오늘 포함 7일,
+// viewer_crm은 날짜가 아니라 '쓸모' 기준으로 정리한다(아래 3번째 블록 참고).
 //
 // 왜 필요한가: 과거에 UNIQUE 제약이 없어 merge-duplicates가 충돌 대상을 못 찾고 매번 INSERT →
 // 285만 행/533MB로 Supabase 무료 한도를 넘긴 사고가 있었다. 제약은 복구됐지만(하루 250~300행 수준),
@@ -62,6 +63,22 @@ export async function pruneLeagueCutoffs(env: Env, force = false): Promise<{ ran
       else console.error(`[cutoff-retention] rank prune ${r2.status}`);
     } catch (e) {
       console.error("[cutoff-retention] rank prune 실패:", String(e).slice(0, 120));
+    }
+
+    // viewer_crm도 같이 정리한다. DB에서 가장 큰 표라 방치하면 여기가 먼저 무료 한도를 깬다.
+    // 날짜로 자르지 않는 이유: 시청자별 누적 상태라 잘라내면 visit_count/tier가 리셋돼
+    // 레드카펫과 단골 등급이 깨진다. 대신 (1) 오래된 프로필 URL 비우기 (2) 뜨내기 행만 삭제한다.
+    // 상한 5만 행은 일일 증가분(약 7천 행)보다 넉넉해 하루 한 번으로 따라잡는다.
+    try {
+      const r3 = await fetch(`${supabaseUrl}/rest/v1/rpc/prune_viewer_crm`, {
+        method: "POST",
+        headers: { apikey: supabaseKey, Authorization: `Bearer ${supabaseKey}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ p_stale_days: 7, p_driveby_days: 14, p_max_rows: 50000 }),
+      });
+      if (r3.ok) console.log(`[cutoff-retention] viewer_crm pruned ${JSON.stringify(await r3.json())}`);
+      else console.error(`[cutoff-retention] crm prune ${r3.status}: ${(await r3.text()).slice(0, 150)}`);
+    } catch (e) {
+      console.error("[cutoff-retention] crm prune 실패:", String(e).slice(0, 120));
     }
 
     await env.TIKKE_SETTINGS.put(STAMP_KEY, today);
