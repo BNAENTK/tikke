@@ -46,7 +46,7 @@ type TikkeWindow = {
       add: (uniqueId: string, nickname?: string) => Promise<{ rooms?: WatchedRoom[]; error?: string }>;
       remove: (uniqueId: string) => Promise<{ rooms?: WatchedRoom[]; error?: string }>;
       refetch: () => Promise<{ rooms: WatchedRoom[]; snapshots: RoomSnapshot[] }>;
-      matchState?: () => Promise<{ current: MatchState | null; history: MatchState[] } | null>;
+      matchState?: () => Promise<{ current: MatchState | null; history: MatchState[]; diag?: string } | null>;
     };
   };
 };
@@ -90,7 +90,7 @@ function SupporterList({ supporters, label = "후원" }: { supporters: MatchSupp
   );
 }
 
-const EMPTY_INFO: { current: MatchState | null; history: MatchState[] } = { current: null, history: [] };
+const EMPTY_INFO: { current: MatchState | null; history: MatchState[]; diag?: string } = { current: null, history: [] };
 
 // IPC 응답 정규화 — 필드가 없거나 구버전 main이 MatchState를 그대로 주는 경우가 있다.
 // 렌더에서 undefined.length로 throw하면 ErrorBoundary가 없던 시절엔 앱 전체가 죽었다.
@@ -111,9 +111,9 @@ function normalizeMatch(m: unknown): MatchState | null {
   };
 }
 
-function normalizeInfo(res: unknown): { current: MatchState | null; history: MatchState[] } {
+function normalizeInfo(res: unknown): { current: MatchState | null; history: MatchState[]; diag?: string } {
   if (!res || typeof res !== "object") return EMPTY_INFO;
-  const r = res as { current?: unknown; history?: unknown; hosts?: unknown };
+  const r = res as { current?: unknown; history?: unknown; hosts?: unknown; diag?: unknown };
   // 구버전 main은 {current, history} 대신 MatchState를 그대로 반환한다
   if (r.hosts && !("current" in r)) return { current: normalizeMatch(res), history: [] };
   return {
@@ -121,6 +121,7 @@ function normalizeInfo(res: unknown): { current: MatchState | null; history: Mat
     history: Array.isArray(r.history)
       ? r.history.map(normalizeMatch).filter((x): x is MatchState => x !== null)
       : [],
+    diag: typeof r.diag === "string" ? r.diag : undefined,
   };
 }
 
@@ -218,7 +219,7 @@ export function RoomObserver(): React.ReactElement {
   const [snapshots, setSnapshots] = useState<Record<string, RoomSnapshot>>({});
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
-  const [matchInfo, setMatchInfo] = useState<{ current: MatchState | null; history: MatchState[] }>(EMPTY_INFO);
+  const [matchInfo, setMatchInfo] = useState<{ current: MatchState | null; history: MatchState[]; diag?: string }>(EMPTY_INFO);
 
   const api = (window as unknown as TikkeWindow).tikke?.rooms;
 
@@ -297,6 +298,17 @@ export function RoomObserver(): React.ReactElement {
       {/* 진행 중인 매치 — 본인 방 linkMic 이벤트 집계. 매치 중이 아니면 숨김 */}
       {matchInfo.current && Object.keys(matchInfo.current.hosts).length > 0 && (
         <MatchPanel m={matchInfo.current} live={true} />
+      )}
+
+      {/* 후원자가 안 붙었을 때만 원인 요약 표시 — main 로그는 앱에서 볼 수 없어 화면에 띄운다 */}
+      {matchInfo.diag && (
+        <div style={{ marginBottom: 14, padding: "8px 12px", background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: 8, fontSize: 10, color: "var(--text-dim)", wordBreak: "break-all" }}>
+          후원자 진단 — {matchInfo.diag}
+          <button
+            onClick={() => { void navigator.clipboard?.writeText(matchInfo.diag ?? ""); }}
+            style={{ marginLeft: 8, padding: "2px 8px", fontSize: 10, borderRadius: 4, background: "var(--surface)", border: "1px solid var(--border)", color: "var(--text-muted)", cursor: "pointer" }}
+          >복사</button>
+        </div>
       )}
 
       {/* 매치 대기 placeholder — 진행 중인 매치가 없을 때만 */}

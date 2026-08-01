@@ -273,10 +273,26 @@ export function handleArmiesMessage(data: unknown): void {
 // 렌더러 폴링용. 10분 무갱신이면 매치 종료로 보고 히스토리로 이관 (streamEnd 리셋은 일시중지 오탐 때문에 안 걺)
 const EXPIRE_MS = 10 * 60_000;
 
-export function getMatchInfo(): { current: MatchState | null; history: MatchState[] } {
+// 후원자가 비어 보일 때 원인을 화면에서 바로 확인하기 위한 요약 (main 로그는 앱에서 안 보인다)
+function buildDiag(s: MatchState): string | undefined {
+  const hostIds = Object.keys(s.hosts);
+  if (!hostIds.length) return undefined;
+  const withSup = hostIds.filter((h) => (s.armies[h]?.supporters.length ?? 0) > 0).length;
+  const teamPools = Object.values(s.teamSupporters).reduce((n, v) => n + v.length, 0);
+  if (withSup === hostIds.length || teamPools > 0) return undefined; // 정상 — 표시 안 함
+  return [
+    `호스트 ${hostIds.length}명`,
+    `후원자 붙은 호스트 ${withSup}명`,
+    `군단 키 ${Object.keys(s.armies).join(",") || "없음"}`,
+    `호스트 키 ${hostIds.join(",")}`,
+    `팀 단위 후원자 ${teamPools}명`,
+  ].join(" · ");
+}
+
+export function getMatchInfo(): { current: MatchState | null; history: MatchState[]; diag?: string } {
   if (state && Date.now() - state.updatedAt > EXPIRE_MS) {
     archiveMatch(state);
     state = null;
   }
-  return { current: state, history: getHistory() };
+  return { current: state, history: getHistory(), diag: state ? buildDiag(state) : undefined };
 }
