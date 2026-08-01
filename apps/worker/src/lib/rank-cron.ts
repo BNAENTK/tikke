@@ -285,7 +285,10 @@ async function upsertCutoff(rec: ReturnType<typeof parseCutoffFromRankView>, sup
 // miss = 살아 있지만 쓸 수 있는 컷을 못 준 연속 횟수.
 // 상위권 앵커는 "몇 위가 되려면" 안내만 받아 컷 계산에 못 쓰는데, 예전엔 살아 있기만 하면
 // 풀에 영원히 남아 5분마다 계속 폴링됐다(실측: 수집 422건 중 342건이 이 쓸모없는 응답).
-type RoomEntry = { room_id: string; anchor_id: string; miss?: number };
+// user = 앱이 직접 등록한 사용자 본인 방. 이 방은 컷을 못 주더라도 절대 퇴출하지 않는다 —
+// 앵커 리그 배지가 이 폴링으로 user_league_data를 갱신받기 때문에, 퇴출하면 앱을 꺼둔 사이
+// 그 사람 배지가 멈춘다. 퇴출은 자동 발견된 수집용 방(auto)에만 적용한다.
+type RoomEntry = { room_id: string; anchor_id: string; miss?: number; src?: "user" | "auto" };
 type RoomPool = Record<string, RoomEntry[]>; // class_type → rooms
 
 export async function registerRoom(env: Env, classType: number, roomId: string, anchorId: string): Promise<void> {
@@ -294,7 +297,7 @@ export async function registerRoom(env: Env, classType: number, roomId: string, 
   const ct = String(classType);
   const rooms = pool[ct] ?? [];
   if (!rooms.find(r => r.room_id === roomId)) {
-    rooms.unshift({ room_id: roomId, anchor_id: anchorId });
+    rooms.unshift({ room_id: roomId, anchor_id: anchorId, src: "user" });
     if (rooms.length > 8) rooms.pop();
     pool[ct] = rooms;
     await env.TIKKE_SETTINGS.put(key, JSON.stringify(pool));
@@ -360,7 +363,9 @@ export async function runCutoffCron(env: Env): Promise<void> {
       // 살아 있어도 쓸 수 있는 컷을 못 주면 miss 누적 → MAX_MISS 연속이면 퇴출.
       // 이 자리를 비워야 발견 단계가 퍼센타일 안내를 주는 앵커로 채울 수 있다.
       const miss = rec ? 0 : (r.miss ?? 0) + 1;
-      if (miss < MAX_MISS) survivors.push({ ...r, miss });
+      // 사용자 등록 방은 배지 갱신원이라 퇴출 대상에서 제외 (src 없는 옛 항목도 보수적으로 유지)
+      const evictable = r.src === "auto";
+      if (!evictable || miss < MAX_MISS) survivors.push({ ...r, miss });
       else console.log(`[cutoff-cron] 저수확 방 퇴출 ct=${ct} anchor=${r.anchor_id}`);
       // 쓸 수 있는 컷을 준 앵커만 "확보"로 센다. 살아 있다는 이유로 세면
       // 순위 안내만 주는 앵커가 자리를 차지해 발견 단계가 영영 안 돈다.
@@ -438,7 +443,7 @@ export async function runCutoffCron(env: Env): Promise<void> {
       // 첫 수집이 쓸 수 없는 응답(순위 안내)이면 풀에 넣지 않는다 — 넣으면 5분마다 계속 헛돈다
       if (!rec) continue;
       const arr = pool[ctStr] ?? [];
-      if (!arr.find((r) => r.anchor_id === anchorId)) { arr.unshift({ room_id: resolved.roomId, anchor_id: anchorId, miss: 0 }); if (arr.length > 8) arr.pop(); pool[ctStr] = arr; }
+      if (!arr.find((r) => r.anchor_id === anchorId)) { arr.unshift({ room_id: resolved.roomId, anchor_id: anchorId, miss: 0, src: "auto" }); if (arr.length > 8) arr.pop(); pool[ctStr] = arr; }
       liveCount++; discovered++;
     }
   }
