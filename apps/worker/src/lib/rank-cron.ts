@@ -18,6 +18,7 @@ interface RankEntry {
   score: number;
   snapshot_date: string;
   period_end: number;
+  class_type?: number; // 리그 구분 — 없으면 여러 리그가 섞여 백분위를 계산할 수 없다
 }
 
 function md5Hex(text: string): string {
@@ -128,6 +129,40 @@ async function fetchRankList(
   }
 
   return entries;
+}
+
+// 리그 순위표 저장 — 컷오프 수집이 이미 받아온 응답에서 뽑으므로 TikTok 추가 호출이 없다.
+// 이 목록이 있으면 컷오프를 "안내 문구 역산"이 아니라 백분위 위치의 점수로 직접 구할 수 있다.
+async function saveLeagueRanks(
+  rankView: Record<string, unknown>,
+  classType: number,
+  supabaseUrl: string,
+  supabaseKey: string,
+): Promise<number> {
+  const ranks = (rankView?.ranks as Record<string, unknown>[]) ?? [];
+  if (!Array.isArray(ranks) || !ranks.length) return 0;
+  const snapshotDate = new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10);
+  const periodEnd = Number(rankView?.next_period_time_stamp ?? 0) || 0;
+  const entries: RankEntry[] = [];
+  for (const r of ranks) {
+    const u = r?.user as Record<string, unknown> | undefined;
+    const id = String(u?.id_str ?? "");
+    const rank = Number(r?.rank ?? 0);
+    const score = Number(r?.score ?? 0);
+    if (!id || rank <= 0) continue; // rank=0/빈 유저 행은 순위표가 아니다
+    entries.push({
+      broadcaster_unique_id: id,
+      display_id: String(u?.display_id ?? ""),
+      nickname: String(u?.nickname ?? ""),
+      rank, score,
+      snapshot_date: snapshotDate,
+      period_end: periodEnd,
+      class_type: classType,
+    });
+  }
+  if (!entries.length) return 0;
+  await upsertToSupabase(entries, supabaseUrl, supabaseKey);
+  return entries.length;
 }
 
 async function upsertToSupabase(
@@ -352,6 +387,15 @@ export async function runCutoffCron(env: Env): Promise<void> {
   // class별 살아있는 방 수를 세어 자체 발견 필요 여부 판단. fetchClassRankRaw==null = 방 사망 → 풀에서 제거.
   const liveByClass = new Map<number, number>();
   let ok = 0, polled = 0;
+  // 리그당 한 실행에 한 번만 순위표를 저장한다 — 같은 리그의 방을 여러 개 폴링해도 내용이 같다
+  const ranksSaved = new Set<number>();
+  let rankRows = 0;
+  const saveRanksOnce = async (rv: Record<string, unknown>, ct: number): Promise<void> => {
+    if (!Number.isFinite(ct) || ranksSaved.has(ct)) return;
+    ranksSaved.add(ct);
+    try { rankRows += await saveLeagueRanks(rv, ct, supabaseUrl, supabaseKey); }
+    catch (e) { console.error(`[cutoff-cron] 순위표 저장 실패 ct=${ct}:`, String(e).slice(0, 120)); }
+  };
   for (const [ctStr, rooms] of Object.entries(pool)) {
     const ct = Number(ctStr);
     const survivors: RoomEntry[] = [];
@@ -375,6 +419,7 @@ export async function runCutoffCron(env: Env): Promise<void> {
       const did = resolveDisplayId(rankView, r.anchor_id);
       if (did) await upsertAnchorState(supabaseUrl, supabaseKey, did, rankView);
       await harvestRanksAsSeeds(supabaseUrl, supabaseKey, rankView, ct);
+      await saveRanksOnce(rankView, ct);
     }
     if (survivors.length) pool[ctStr] = survivors; else delete pool[ctStr];
   }
@@ -387,7 +432,10 @@ export async function runCutoffCron(env: Env): Promise<void> {
       const did = resolveDisplayId(rv, activeAnchorId);
       if (did) await upsertAnchorState(supabaseUrl, supabaseKey, did, rv);
       const ctInfo = ((rv?.rank_extra_info as Record<string, unknown>)?.class_extra as { class_type?: number } | undefined)?.class_type;
-      if (typeof ctInfo === "number") await harvestRanksAsSeeds(supabaseUrl, supabaseKey, rv, ctInfo);
+      if (typeof ctInfo === "number") {
+        await harvestRanksAsSeeds(supabaseUrl, supabaseKey, rv, ctInfo);
+        await saveRanksOnce(rv, ctInfo);
+      }
     }
   }
 
@@ -439,6 +487,7 @@ export async function runCutoffCron(env: Env): Promise<void> {
       // 발견 앵커: unique_id 이미 있음 → 앵커 상태 merge + 시드 수확 (서버사이드 상시)
       await upsertAnchorState(supabaseUrl, supabaseKey, s.unique_id, rankView);
       await harvestRanksAsSeeds(supabaseUrl, supabaseKey, rankView, ct);
+      await saveRanksOnce(rankView, ct);
       existing.add(anchorId);
       // 첫 수집이 쓸 수 없는 응답(순위 안내)이면 풀에 넣지 않는다 — 넣으면 5분마다 계속 헛돈다
       if (!rec) continue;
@@ -449,7 +498,7 @@ export async function runCutoffCron(env: Env): Promise<void> {
   }
 
   await env.TIKKE_SETTINGS.put("cutoff:rooms", JSON.stringify(pool));
-  console.log(`[cutoff-cron] polled=${polled} discovered=${discovered} upserted=${ok} classes=${Object.keys(pool).length}`);
+  console.log(`[cutoff-cron] polled=${polled} discovered=${discovered} upserted=${ok} classes=${Object.keys(pool).length} 순위표=${ranksSaved.size}리그/${rankRows}행`);
 
   // ── 3) 수집 지속 감시 — 성공 시각 KV 기록, 30분+ 정지 시 Discord 알림(재발 알림은 해소 후부터) ──
   // 과거 409 사태처럼 "cron은 돌지만 upsert가 조용히 전멸"하는 정지를 사람 개입 없이 잡는다.
