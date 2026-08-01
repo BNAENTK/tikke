@@ -122,6 +122,31 @@ interface Row {
 const isPastRoundRow = (r: Row, nowMs: number): boolean =>
   !!r.round_end_at && new Date(r.round_end_at).getTime() <= nowMs;
 
+// 리그 회차는 KST 자정에 끝난다. round_end_at이 자정이 아닌 행은 리그 회차가 아니라
+// 다른 랭킹 컨텍스트(이벤트/기간 한정 랭킹)에서 온 값이라 컷 곡선에 섞이면 안 된다.
+// 실측 2026-08-02 03시: 오늘 46행 중 8행이 비자정 회차였고, 그중 하나가 A1 20%에
+// 116,847을 올려 10%컷(59,656)보다 큰 역전을 만들었다. round_end_at이 없는 옛 행은 판단하지 않는다.
+const isOffRoundRow = (r: Row): boolean => {
+  if (!r.round_end_at) return false;
+  const t = new Date(r.round_end_at).getTime();
+  if (!Number.isFinite(t)) return false;
+  return (t + KST_OFFSET) % 86400000 !== 0;
+};
+
+// 컷은 퍼센타일이 커질수록(=쉬워질수록) 낮아져야 한다. 역전은 물리적으로 불가능하다.
+// 위반 행은 버린다 — 값을 만들어내는 게 아니라 불가능한 값을 빼는 것이므로 이 파일이 금지한
+// '추정'에 해당하지 않는다. 어려운 쪽(낮은 %)을 기준으로 삼고 그보다 높은 쉬운 쪽을 버린다.
+function dropInversions(entries: Entry[]): Entry[] {
+  const out: Entry[] = [];
+  let ceiling = Infinity;
+  for (const e of [...entries].sort((a, b) => a.percentile - b.percentile)) {
+    if (e.cutoff_score > ceiling) continue;
+    out.push(e);
+    ceiling = e.cutoff_score;
+  }
+  return out;
+}
+
 const isRankTargetRow = (r: Row): boolean =>
   (!!r.gap_variant && /beNumberX/i.test(r.gap_variant)) ||
   (r.gap_variant == null && r.anchor_rank != null && Number(r.percentile) === Number(r.anchor_rank) - 1);
@@ -458,8 +483,10 @@ async function fetchFromSupabase(): Promise<string> {
 
   const [todayRaw, yestRaw] = await Promise.all([fetchDay(today), fetchDay(yesterday)]);
   // 순위 목표 행 배제가 먼저다 — 이걸 남기면 어제 곡선과 진행률이 통째로 오염된다
-  const todayRows = dropAnchorEchoes(todayRaw.filter((r) => !isRankTargetRow(r) && !isPastRoundRow(r, now)));
-  const yestRows = dropAnchorEchoes(yestRaw.filter((r) => !isRankTargetRow(r)));
+  const todayRows = dropAnchorEchoes(
+    todayRaw.filter((r) => !isRankTargetRow(r) && !isPastRoundRow(r, now) && !isOffRoundRow(r)),
+  );
+  const yestRows = dropAnchorEchoes(yestRaw.filter((r) => !isRankTargetRow(r) && !isOffRoundRow(r)));
 
   // 순위표 — 오늘분은 최근 30분만, 어제분은 기준선 계산용이라 전체를 쓴다
   const [rankTable, yestRankTable] = await Promise.all([
@@ -499,9 +526,9 @@ async function fetchFromSupabase(): Promise<string> {
     const today = reconstruct(ct, todayRows, yestRows, growth, nowMin, prior, rankTable) ?? [];
     result[String(ct)] = {
       tier: TIER_BY_CLASS[ct],
-      today,
-      yesterday: yesterdayFinal(ct, yestRows, yestRankTable),
-      yesterdaySameTime: sameTimeOf(ct),
+      today: dropInversions(today),
+      yesterday: dropInversions(yesterdayFinal(ct, yestRows, yestRankTable)),
+      yesterdaySameTime: dropInversions(sameTimeOf(ct)),
     };
   }
   return JSON.stringify(result);
