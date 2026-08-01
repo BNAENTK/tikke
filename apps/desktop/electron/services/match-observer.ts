@@ -31,6 +31,8 @@ export interface MatchTeam {
 
 export interface MatchState {
   battleId: string;
+  // 앱 사용자에 해당하는 호스트 userId — 화면이 이 호스트를 1팀 맨 위로 올린다
+  selfHostId?: string;
   startTimeMs?: number;
   durationSec?: number;
   hosts: Record<string, MatchHost>;  // key = userId
@@ -59,6 +61,16 @@ function imgUrl(img: unknown): string | undefined {
 
 let state: MatchState | null = null;
 const rawLogged = new Set<string>();
+
+// 호스트 신원 캐시 — 매치 도중 앱을 연결하면 참가자 메시지(anchorInfo)를 놓쳐
+// 화면에 userId 숫자가 그대로 노출된다. 링크(게스트) 메시지에서 이름을 주워 채운다.
+const knownHosts = new Map<string, MatchHost>();
+
+// 본인 아이디 — 1팀 맨 위에 고정하려면 어느 호스트가 앱 사용자인지 알아야 한다
+let selfUniqueId = "";
+export function setSelfUniqueId(uniqueId: string): void {
+  selfUniqueId = (uniqueId ?? "").replace(/^@/, "").trim().toLowerCase();
+}
 
 // 매치 참가자가 새로 확인되면 알림 — 리그 컷오프 수집이 라이브 앵커로 활용한다.
 // 서비스 간 순환 import를 피하려고 콜백으로 받는다(등록은 tiklive).
@@ -245,6 +257,70 @@ function parseTeamArmies(teamArmies: unknown, into: MatchState): void {
   });
 }
 
+// 링크/게스트 계열 메시지(linkLayer, linkMessage)에서 사용자 정보를 주워 호스트 이름 캐시를 채운다.
+// 메시지 형태가 버전마다 달라 특정 경로를 고정하지 않고 얕게 훑는다.
+function scanUsers(node: unknown, depth: number, out: MatchHost[]): void {
+  if (!node || typeof node !== "object" || depth > 6) return;
+  if (Array.isArray(node)) {
+    for (const v of node) scanUsers(v, depth + 1, out);
+    return;
+  }
+  const o = node as Record<string, unknown>;
+  const id = String(o.idStr ?? o.userId ?? o.id ?? "");
+  const nickname = String(o.nickname ?? o.nickName ?? "");
+  // 앵커 ID는 긴 숫자다 — 짧은 인덱스 값이 사용자로 오인되지 않게 자릿수로 거른다
+  if (id.length >= 10 && /^\d+$/.test(id) && nickname) {
+    out.push({
+      userId: id,
+      displayId: String(o.displayId ?? o.uniqueId ?? ""),
+      nickname,
+      avatarUrl: imgUrl(o.avatarThumb) ?? imgUrl(o.avatarLarger),
+    });
+  }
+  for (const v of Object.values(o)) scanUsers(v, depth + 1, out);
+}
+
+export function handleLinkUsersMessage(data: unknown): void {
+  try {
+    const found: MatchHost[] = [];
+    scanUsers(data, 0, found);
+    if (!found.length) return;
+    for (const h of found) {
+      const prev = knownHosts.get(h.userId);
+      knownHosts.set(h.userId, {
+        userId: h.userId,
+        displayId: h.displayId || prev?.displayId || "",
+        nickname: h.nickname || prev?.nickname || "",
+        avatarUrl: h.avatarUrl ?? prev?.avatarUrl,
+      });
+    }
+    if (state) fillHostsFromCache(state);
+  } catch { /* 이름 보강 실패가 매치 표시를 막지 않게 */ }
+}
+
+// 팀 구성에는 있는데 참가자 정보가 없는 호스트를 캐시로 메운다
+function fillHostsFromCache(s: MatchState): void {
+  for (const t of s.teams) {
+    for (const id of t.hostIds) {
+      if (s.hosts[id]) continue;
+      const cached = knownHosts.get(id);
+      if (cached) s.hosts[id] = cached;
+    }
+  }
+  markSelfHost(s);
+}
+
+// 본인 호스트 식별 — displayId로 매칭한다(userId는 매치 데이터에 본인 것이 따로 표시되지 않음)
+function markSelfHost(s: MatchState): void {
+  if (!selfUniqueId || s.selfHostId) return;
+  for (const h of Object.values(s.hosts)) {
+    if (h.displayId && h.displayId.toLowerCase() === selfUniqueId) {
+      s.selfHostId = h.userId;
+      return;
+    }
+  }
+}
+
 // WebcastLinkMicBattle — 매치 시작/참가자 정보. tiklive linkMicBattle 리스너에서 호출
 export function handleBattleMessage(data: unknown): void {
   try {
@@ -287,6 +363,7 @@ export function handleBattleMessage(data: unknown): void {
     const teams = parseTeams(d?.teamArmies, s);
     if (teams.length) s.teams = teams;
     reconcileTeamKeyedArmies(s);
+    fillHostsFromCache(s);
     s.updatedAt = Date.now();
     logKeyMatchOnce(s);
     // 새로 확인된 참가자 알림 — 리그 컷오프 수집이 라이브 앵커로 쓴다
@@ -311,6 +388,7 @@ export function handleArmiesMessage(data: unknown): void {
     const teams = parseTeams(d?.teamArmies, s);
     if (teams.length) s.teams = teams;
     reconcileTeamKeyedArmies(s);
+    fillHostsFromCache(s);
     s.updatedAt = Date.now();
     logKeyMatchOnce(s);
   } catch (e) {

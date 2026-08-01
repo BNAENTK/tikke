@@ -29,6 +29,7 @@ interface MatchSupporter {
 
 interface MatchState {
   battleId: string;
+  selfHostId?: string;
   startTimeMs?: number;
   durationSec?: number;
   hosts: Record<string, { userId: string; displayId: string; nickname: string; avatarUrl?: string }>;
@@ -67,6 +68,11 @@ function fmtAgo(ts: number): string {
 
 const TEAM_COLOR = ["#00F2EA", "#FF0050", "#FFD166", "#7CFC9B"];
 
+// 이름을 아직 못 받은 호스트 — 긴 숫자 ID를 그대로 보여주지 않는다
+function hostLabel(userId: string): string {
+  return userId.length > 6 ? `호스트 …${userId.slice(-4)}` : `호스트 ${userId}`;
+}
+
 // 후원 순위 목록 — 상위 10명
 function SupporterList({ supporters, label = "후원" }: { supporters: MatchSupporter[]; label?: string }): React.ReactElement | null {
   if (!supporters.length) return null;
@@ -100,6 +106,7 @@ function normalizeMatch(m: unknown): MatchState | null {
   if (!o.hosts || typeof o.hosts !== "object") return null;
   return {
     battleId: String(o.battleId ?? ""),
+    selfHostId: typeof o.selfHostId === "string" ? o.selfHostId : undefined,
     startTimeMs: typeof o.startTimeMs === "number" ? o.startTimeMs : undefined,
     durationSec: typeof o.durationSec === "number" ? o.durationSec : undefined,
     hosts: o.hosts,
@@ -138,6 +145,17 @@ function MatchPanel({ m, live }: { m: MatchState; live: boolean }): React.ReactE
     ? m.teams.map((t) => ({ ...t, hostIds: Array.isArray(t.hostIds) ? t.hostIds : [] }))
     : hostIds.map((id) => ({ teamId: id, totalScore: 0, hostIds: [id] }))
   ).map((t) => ({ ...t, totalScore: t.totalScore || t.hostIds.reduce((sum, id) => sum + powerOf(id), 0) }));
+
+  // 표시 순서 고정 — 앱 사용자가 속한 팀이 1팀, 그 안에서 사용자가 맨 위. 나머지는 원래 순서 유지.
+  const selfId = m.selfHostId;
+  if (selfId) {
+    const myTeam = teams.findIndex((t) => t.hostIds.includes(selfId));
+    if (myTeam > 0) teams.unshift(...teams.splice(myTeam, 1));
+    if (myTeam >= 0) {
+      const t = teams[0];
+      teams[0] = { ...t, hostIds: [selfId, ...t.hostIds.filter((id) => id !== selfId)] };
+    }
+  }
   // 팀/호스트 어디에도 안 붙은 군단 — 키가 호스트 ID와 다르게 와도 화면에서 사라지지 않게
   // 팀 후원자로 이미 표시된 키는 제외 (팀 번호로 온 군단은 그쪽에서 나온다)
   const shownAsTeam = new Set(Object.keys(m.teamSupporters ?? {}));
@@ -195,7 +213,12 @@ function MatchPanel({ m, live }: { m: MatchState; live: boolean }): React.ReactE
                           {h?.avatarUrl ? <img src={h.avatarUrl} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} /> : (h?.nickname || "?").charAt(0)}
                         </div>
                         <div style={{ flex: 1, minWidth: 0 }}>
-                          <div style={{ fontSize: 13, fontWeight: 700, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{h?.nickname || hid}</div>
+                          <div style={{ fontSize: 13, fontWeight: 700, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", color: h?.nickname ? undefined : "var(--text-muted)" }}>
+                            {h?.nickname || hostLabel(hid)}
+                            {hid === m.selfHostId && (
+                              <span style={{ marginLeft: 5, fontSize: 9, fontWeight: 700, color: "var(--primary)", background: "rgba(0,242,234,0.12)", border: "1px solid rgba(0,242,234,0.35)", borderRadius: 4, padding: "1px 4px" }}>나</span>
+                            )}
+                          </div>
                           {h?.displayId && <div style={{ fontSize: 10, color: "var(--text-muted)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>@{h.displayId}</div>}
                         </div>
                         <div style={{ textAlign: "right", flexShrink: 0 }}>

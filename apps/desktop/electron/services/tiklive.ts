@@ -14,7 +14,7 @@ import { startSession, endSession, recordGift, recordLike, recordViewers } from 
 import { collectRankSnapshot } from "./rank-collector";
 import { collectLeagueCutoff } from "./league-cutoff-collector";
 import { getSetting, setSetting } from "./settings";
-import { handleBattleMessage, handleArmiesMessage, setOnMatchHostsSeen } from "./match-observer";
+import { handleBattleMessage, handleArmiesMessage, handleLinkUsersMessage, setOnMatchHostsSeen, setSelfUniqueId } from "./match-observer";
 import { collectFromMatchHosts } from "./league-cutoff-harvester";
 import { overlayServer } from "./overlay-server";
 import { cloudOverlayService } from "./cloud-overlay";
@@ -528,6 +528,7 @@ class TikLiveService {
       conn.on("error", errorHandler);
       // 매치 참가자 = 지금 확실히 라이브인 앵커 → 리그 컷오프 수집 시드로 넘긴다.
       // 본인 방은 연결 시 + 3분 주기로 이미 수집 중이라 제외한다.
+      setSelfUniqueId(this.connectedUsername ?? ""); // 1팀 맨 위 = 앱 사용자로 고정하기 위한 식별
       setOnMatchHostsSeen((hosts) => {
         const self = (this.connectedUsername ?? "").toLowerCase();
         const others = hosts.filter((h) => h.uniqueId.toLowerCase() !== self);
@@ -535,6 +536,9 @@ class TikLiveService {
       });
       conn.on("linkMicBattle", (data: unknown) => handleBattleMessage(data)); // 매치 현황 집계 (옵저버 목록에 안 쌓음 — 현재 매치 패널로만 표시)
       conn.on("linkMicArmies", (data: unknown) => handleArmiesMessage(data)); // 매치 점수/후원자 갱신
+      // 매치 도중 연결하면 참가자 메시지를 놓쳐 호스트가 숫자 ID로 보인다 — 링크 메시지에서 이름 보강
+      conn.on("linkLayer", (data: unknown) => handleLinkUsersMessage(data));
+      conn.on("linkMessage", (data: unknown) => handleLinkUsersMessage(data));
       conn.on("decodedData", (type: string, dec: unknown) => this.handleBarrage(type, dec)); // 멤버 레벨업(barrage) 감지
       conn.on("rawData", (type: string, payload: unknown) => this.cacheFansClubLevel(type, payload)); // 팀멤버 레벨 원본 디코딩
     };
