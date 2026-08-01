@@ -29,6 +29,7 @@ const KST_OFFSET = 9 * 3600 * 1000;
 const OUTLIER_X = 3;          // 어제 동일 % 대비 배수 상한
 const ECHO_MIN_COUNT = 4;     // 에코 판정: 동일 score가 몇 개 % 이상에 걸쳐야
 const ECHO_MIN_SPAN = 25;     // 에코 판정: 퍼센타일 스팬(%p)
+const STALE_ROUND_X = 8;      // 라운드 잔재 판정: 곡선 환산 기준값이 최솟값의 이 배수를 넘으면 버림
 
 interface Row {
   class_type: number;
@@ -304,6 +305,26 @@ function reconstruct(
     if (!cur || norm > cur.cut) best.set(pct, { cut: norm, estimated: lowTrust || (ratio != null && ratio > 1.01) });
   }
 
+  // (4-b) 라운드 잔재 제거 — 리그 리셋 직후에는 새 라운드 값(거의 0)과 이전 라운드 잔재(어제 규모)가
+  // 같은 시각 수집분에 섞인다. 최댓값을 쓰면 잔재가 실시간 값으로 둔갑한다.
+  // 컷은 라운드 안에서 상승만 하므로 잔재는 항상 위쪽에 있다 → 곡선 기준으로 환산한 값이
+  // 최솟값 대비 지나치게 큰 항목을 버린다. 정상적인 날은 항목 간 편차가 2배 안쪽이라 영향이 없다.
+  {
+    const gg = groupOf(ct);
+    const ratio = (p: number): number => (p === BASE_PCT ? 1 : prior[gg]?.[p] ?? 0);
+    const implied: Array<{ pct: number; base: number }> = [];
+    for (const [pct, v] of best) {
+      const rt = ratio(pct);
+      if (rt > 0 && v.cut > 0) implied.push({ pct, base: v.cut / rt });
+    }
+    if (implied.length >= 2) {
+      const minBase = Math.min(...implied.map((x) => x.base));
+      for (const x of implied) {
+        if (x.base > minBase * STALE_ROUND_X) best.delete(x.pct);
+      }
+    }
+  }
+
   // (5) 리그 진행률로 결측/부실 캐논 추정
   const ratios: number[] = [];
   for (const [pct, v] of best) {
@@ -416,51 +437,38 @@ async function fetchFromSupabase(): Promise<string> {
   const growth = buildGrowth(yestRows);
   const nowMin = Math.floor(((now + KST_OFFSET) % 86400000) / 60000);
 
-  // 어제 동시간 — 현재 시각에 가장 가까운 수집 묶음
-  const groups = [...new Set(yestRows.map((r) => r.created_at))];
-  let closestTs = groups[0] ?? "";
-  for (const ts of groups) {
-    if (Math.abs(kstMinuteOfDay(ts) - nowMin) < Math.abs(kstMinuteOfDay(closestTs) - nowMin)) closestTs = ts;
-  }
-  const sameTime = yestRows.filter((r) => r.created_at === closestTs);
+  // 어제 같은 시각 = 어제 곡선의 그 시각까지 누적 최대(컷은 하루 중 상승만 하므로 이게 곧 그 시점 값).
+  // 예전엔 "현재 시각과 가장 가까운 created_at 하나"를 골라 그 값과 정확히 일치하는 행만 추렸는데,
+  // 수집은 앵커마다 제각기 다른 순간에 한 건씩 쓰이므로 그 묶음에 사실상 한 행밖에 없었다.
+  // 결과적으로 18리그 전부 0칸이 되어 화면에서 '전날 동시간' 줄이 통째로 사라졌다.
+  const sameTimeOf = (ct: number): Entry[] => {
+    const out: Entry[] = [];
+    for (const p of canonOf(ct)) {
+      const arr = growth.get(`${ct}|${p}`);
+      if (!arr?.length) continue;
+      let v: number | null = null;
+      for (const pt of arr) { if (pt.min <= nowMin) v = pt.cut; else break; }
+      if (v == null || v <= 0) continue;
+      out.push({ class_type: ct, percentile: p, cutoff_score: v, league_tier_id: TIER_BY_CLASS[ct] ?? "" });
+    }
+    return out;
+  };
 
   // 18리그를 항상 내보낸다 — 데이터가 없는 리그도 키와 tier를 주어야 소비자가
   // 라벨을 숫자로 폴백하지 않는다(D1이 "500"으로 표시된 원인).
   const classTypes = Object.keys(TIER_BY_CLASS).map(Number).sort((a, b) => b - a);
 
-  // 오늘 실측이 하나도 없는 리그용 — 전 리그 공통 진행률(오늘/어제 같은 %의 중위 비율).
-  // 이게 없으면 그런 리그가 빈칸으로 나가 소비자 화면에 아무 값도 못 띄운다.
-  const globalRatios: number[] = [];
-  for (const ct of classTypes) {
-    const shape = yestShape(ct, yestRows);
-    if (!shape) continue;
-    for (const r of todayRows) {
-      if (r.class_type !== ct) continue;
-      const y = interpAt(shape, Number(r.percentile));
-      if (y && y > 0) globalRatios.push(cutOf(r) / y);
-    }
-  }
-  const globalProgress = globalRatios.length ? median(globalRatios) : 1;
-
   const result: Record<string, unknown> = {};
   for (const ct of classTypes) {
     const canon = canonOf(ct);
+    // 오늘 실측이 하나도 없으면 빈칸으로 둔다. 어제 값을 진행률로 깎아 채우면
+    // 리셋 직후 어제 규모의 숫자가 '실시간'으로 표시된다(A1 1%에 463,709가 뜬 원인).
     const today = reconstruct(ct, todayRows, yestRows, growth, nowMin, prior) ?? [];
-    // 오늘 실측이 없어 비는 캐논 칸은 어제 마감값 × 공통 진행률로 채운다.
-    // 빈칸으로 내보내면 웹/오버레이가 아무 값도 못 띄운다.
-    const have = new Set(today.map((e) => e.percentile));
-    for (const e of yesterdayFinal(ct, yestRows)) {
-      if (have.has(e.percentile)) continue;
-      today.push({ ...e, cutoff_score: Math.max(1, Math.round(e.cutoff_score * globalProgress)), estimated: true });
-    }
-    today.sort((a, b) => a.percentile - b.percentile);
     result[String(ct)] = {
       tier: TIER_BY_CLASS[ct],
       today,
       yesterday: yesterdayFinal(ct, yestRows),
-      yesterdaySameTime: sameTime
-        .filter((r) => r.class_type === ct && canon.includes(Number(r.percentile)))
-        .map((r) => ({ class_type: r.class_type, percentile: r.percentile, cutoff_score: cutOf(r), league_tier_id: r.league_tier_id })),
+      yesterdaySameTime: sameTimeOf(ct),
     };
   }
   return JSON.stringify(result);
