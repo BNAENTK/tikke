@@ -20,7 +20,7 @@ const SB_URL = "https://ihdubmvdpggiecnmhpsu.supabase.co";
 const SB_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImloZHVibXZkcGdnaWVjbm1ocHN1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzcyOTcyNjUsImV4cCI6MjA5Mjg3MzI2NX0._ub-ddK3VMOgDGIfFZxhi4KFwikFWzImvWXNI3J_wcc";
 // 응답 구조를 바꿀 때마다 v를 올릴 것 — 안 올리면 배포 후에도 이전 형태가 계속 서빙된다.
 // (v4→v5: 18리그 항상 출력 + class 레벨 tier 필드 추가)
-const CACHE_KEY = "https://tikke-worker.tikke.workers.dev/league/cutoffs?v=5";
+const CACHE_KEY = "https://tikke-worker.tikke.workers.dev/league/cutoffs?v=6";
 const CACHE_TTL = 180;
 
 const SB_HEADERS = { "apikey": SB_KEY, "Authorization": `Bearer ${SB_KEY}` };
@@ -29,7 +29,6 @@ const KST_OFFSET = 9 * 3600 * 1000;
 const OUTLIER_X = 3;          // 어제 동일 % 대비 배수 상한
 const ECHO_MIN_COUNT = 4;     // 에코 판정: 동일 score가 몇 개 % 이상에 걸쳐야
 const ECHO_MIN_SPAN = 25;     // 에코 판정: 퍼센타일 스팬(%p)
-const WEAK_RATIO = 0.25;      // 실측이 추정의 이 비율 미만이면 표본 부실로 보고 추정 채택
 
 interface Row {
   class_type: number;
@@ -38,7 +37,34 @@ interface Row {
   league_tier_id: string;
   created_at: string;
   source: string;
+  owner_score?: number | null;
+  gap_amount?: number | null;
+  gap_variant?: string | null;
+  anchor_rank?: number | null;
 }
+
+// gap_description i18n key가 beNumberX인 행은 "몇 위가 되려면"이라 두 번째 숫자가 목표 '순위'다.
+// 이미 그 순위 근처인 상위 앵커의 자기 점수가 컷으로 둔갑해 값이 폭등한다.
+// (실측 2026-08-01: 820행 중 728행이 이 변종이었고, 전부 percentile == anchor_rank - 1이었다.)
+// 수집 단계에서 막았지만 과거에 쌓인 행이 남아 있어 서빙에서도 배제한다.
+// 순위에 오르지 않은 앵커(anchor_rank=0)는 owner_rank.score가 0으로 내려온다.
+// 컷 = 점수 + 남은 다이아 이므로 점수가 0이면 컷이 통째로 과소평가된다.
+// (실측: A2 60% owner=0 → 12,200 / 외부 27,200. 순위가 정상인 A1 60%는 57,174 / 외부 53,100로 일치.)
+const isUnrankedAnchorRow = (r: Row): boolean =>
+  r.anchor_rank != null && Number(r.anchor_rank) <= 0;
+
+const isRankTargetRow = (r: Row): boolean =>
+  (!!r.gap_variant && /beNumberX/i.test(r.gap_variant)) ||
+  (r.gap_variant == null && r.anchor_rank != null && Number(r.percentile) === Number(r.anchor_rank) - 1);
+
+// 컷 = 앵커 점수 + 남은 다이아. 저장된 cutoff_score가 다른 시점 값으로 덮여 어긋난 행이 있어
+// (실측: 오늘 386행 중 69행 불일치, 최대 9배) 원자료로 다시 계산한다.
+const cutOf = (r: Row): number => {
+  const own = Number(r.owner_score);
+  const gap = Number(r.gap_amount);
+  if (Number.isFinite(own) && Number.isFinite(gap) && own >= 0 && gap >= 0) return own + gap;
+  return Number(r.cutoff_score);
+};
 interface Entry {
   class_type: number;
   percentile: number;
@@ -69,6 +95,62 @@ const CANON_GROUPS: Array<{ min: number; max: number; pcts: number[] }> = [
 const canonOf = (ct: number): number[] =>
   CANON_GROUPS.find((g) => ct >= g.min && ct <= g.max)?.pcts ?? [];
 
+const groupOf = (ct: number): string =>
+  ct >= 1800 ? "A" : ct >= 1100 ? "B" : ct >= 500 ? "C" : "D";
+// 곡선의 기준 퍼센타일 — 전 그룹에서 20%가 가장 자주 실측된다
+const BASE_PCT = 20;
+
+// 리그 곡선 비율(20% 대비). 결측 칸을 이웃 값으로 평평하게 복사하면 1%/10%가 20%와 같아져
+// 심하게 과소평가된다. 실측 한 칸만 있어도 곡선 형태로 나머지를 채우기 위한 사전.
+// 기본값은 최근 7일 자체 수집분에서 산출했고, 매 요청마다 당일/전일 실측으로 갱신한다.
+const PRIOR_FALLBACK: Record<string, Record<number, number>> = {
+  A: { 1: 4.55, 10: 1.99, 60: 0.33 },
+  B: { 1: 5.06, 10: 1.47, 70: 0.17 },
+  C: { 10: 1.74, 80: 0.12 },
+  D: { 10: 2.62 },
+};
+const PRIOR_MIN_SAMPLES = 5;
+
+const median = (a: number[]): number => {
+  const s = [...a].sort((x, y) => x - y);
+  return s[Math.floor(s.length / 2)];
+};
+
+// 실측 캐논 값들에서 그룹별 비율을 재산출 (표본이 적으면 기본값 유지)
+function buildPrior(rows: Row[]): Record<string, Record<number, number>> {
+  const perLeagueDay = new Map<string, Map<number, number>>();
+  for (const r of rows) {
+    const canon = canonOf(r.class_type);
+    const p = Number(r.percentile);
+    if (!canon.includes(p)) continue;
+    const k = `${r.class_type}|${kstDate(new Date(r.created_at).getTime())}`;
+    let m = perLeagueDay.get(k);
+    if (!m) { m = new Map(); perLeagueDay.set(k, m); }
+    m.set(p, Math.max(m.get(p) ?? 0, cutOf(r)));
+  }
+  const samples = new Map<string, number[]>();
+  for (const [k, m] of perLeagueDay) {
+    const ct = Number(k.split("|")[0]);
+    const base = m.get(BASE_PCT);
+    if (!base || base <= 0) continue;
+    for (const p of canonOf(ct)) {
+      const v = m.get(p);
+      if (p === BASE_PCT || !v) continue;
+      const key = `${groupOf(ct)}|${p}`;
+      const arr = samples.get(key) ?? [];
+      arr.push(v / base);
+      samples.set(key, arr);
+    }
+  }
+  const out: Record<string, Record<number, number>> = JSON.parse(JSON.stringify(PRIOR_FALLBACK));
+  for (const [key, arr] of samples) {
+    if (arr.length < PRIOR_MIN_SAMPLES) continue;
+    const [g, p] = key.split("|");
+    (out[g] ??= {})[Number(p)] = median(arr);
+  }
+  return out;
+}
+
 const kstDate = (ms: number): string => new Date(ms + KST_OFFSET).toISOString().slice(0, 10);
 const kstMinuteOfDay = (iso: string): number =>
   Math.floor(((new Date(iso).getTime() + KST_OFFSET) % 86400000) / 60000);
@@ -93,7 +175,7 @@ async function fetchDay(day: string, extra = ""): Promise<Row[]> {
 function dropAnchorEchoes(rows: Row[]): Row[] {
   const spread = new Map<string, Set<number>>();
   for (const r of rows) {
-    const k = `${r.class_type}|${r.cutoff_score}`;
+    const k = `${r.class_type}|${cutOf(r)}`;
     let s = spread.get(k);
     if (!s) { s = new Set(); spread.set(k, s); }
     s.add(Number(r.percentile));
@@ -104,7 +186,7 @@ function dropAnchorEchoes(rows: Row[]): Row[] {
     const arr = [...set];
     if (Math.max(...arr) - Math.min(...arr) >= ECHO_MIN_SPAN) echo.add(k);
   }
-  return rows.filter((r) => !echo.has(`${r.class_type}|${r.cutoff_score}`));
+  return rows.filter((r) => !echo.has(`${r.class_type}|${cutOf(r)}`));
 }
 
 // 어제 intraday 성장곡선 (ct|pct → 시각순 누적최대)
@@ -114,7 +196,7 @@ function buildGrowth(yestRows: Row[]): Map<string, Array<{ min: number; cut: num
     const k = `${r.class_type}|${r.percentile}`;
     let arr = m.get(k);
     if (!arr) { arr = []; m.set(k, arr); }
-    arr.push({ min: kstMinuteOfDay(r.created_at), cut: Number(r.cutoff_score) });
+    arr.push({ min: kstMinuteOfDay(r.created_at), cut: cutOf(r) });
   }
   for (const arr of m.values()) {
     arr.sort((a, b) => a.min - b.min);
@@ -148,7 +230,7 @@ function yestShape(ct: number, yestRows: Row[]): Record<number, number> | null {
   const byP = new Map<number, number>();
   for (const r of yestRows) {
     if (r.class_type !== ct) continue;
-    const p = Number(r.percentile), c = Number(r.cutoff_score);
+    const p = Number(r.percentile), c = cutOf(r);
     if (!Number.isFinite(c) || c <= 0) continue;
     byP.set(p, Math.max(byP.get(p) ?? 0, c));
   }
@@ -194,6 +276,7 @@ function interpAt(shape: Record<number, number> | null, pct: number): number | n
 function reconstruct(
   ct: number, todayRows: Row[], yestRows: Row[],
   growth: Map<string, Array<{ min: number; cut: number }>>, nowMin: number,
+  prior: Record<string, Record<number, number>>,
 ): Entry[] | null {
   const canon = canonOf(ct);
   if (!canon.length) return null;
@@ -207,15 +290,18 @@ function reconstruct(
   const best = new Map<number, { cut: number; estimated: boolean }>();
   for (const r of rows) {
     const pct = Number(r.percentile);
-    const raw = Number(r.cutoff_score);
+    const raw = cutOf(r);
     if (!Number.isFinite(raw) || raw <= 0) continue;
     const cap = interpAt(shape, pct);
     if (cap != null && raw > cap * OUTLIER_X) continue;
     const ratio = growthRatio(growth, ct, pct, kstMinuteOfDay(r.created_at), nowMin);
     let norm = ratio ? Math.round(raw * ratio) : raw;
     if (cap != null && norm > cap * OUTLIER_X) norm = raw;
+    // 순위 미등재 앵커 행은 값은 남기되 저신뢰로 표시 — 곡선 비율이 교정할 수 있게 한다.
+    // 버리면 D 리그처럼 이 행이 유일한 실측인 곳이 통째로 빈다(D5 20%=24는 외부와 정확히 일치).
+    const lowTrust = isUnrankedAnchorRow(r);
     const cur = best.get(pct);
-    if (!cur || norm > cur.cut) best.set(pct, { cut: norm, estimated: ratio != null && ratio > 1.01 });
+    if (!cur || norm > cur.cut) best.set(pct, { cut: norm, estimated: lowTrust || (ratio != null && ratio > 1.01) });
   }
 
   // (5) 리그 진행률로 결측/부실 캐논 추정
@@ -232,9 +318,42 @@ function reconstruct(
       if (!y) continue;
       const est = Math.round(y * progress);
       if (est <= 0) continue;
+      // 실측이 있으면 절대 덮지 않는다. 예전엔 "부실 표본"으로 판정해 추정으로 교체했는데,
+      // 어제 곡선이 오염되면 정확한 실측(A1 10% 224,560 = 외부 대조 일치)이 998,559로 둔갑했다.
+      if (!best.has(p)) best.set(p, { cut: est, estimated: true });
+    }
+  }
+
+  // (5-b) 리그 곡선 비율로 결측 캐논 채우기 — 실측 한 칸만 있어도 나머지를 형태에 맞게 복원한다.
+  // 이게 없으면 마지막 단조 리프트가 결측 칸을 이웃 값 그대로 복사해 1%/10%가 20%와 같아진다.
+  const g = groupOf(ct);
+  const ratioAt = (p: number): number => (p === BASE_PCT ? 1 : prior[g]?.[p] ?? 0);
+  // 기준은 20% 실측을 그대로 쓴다. 다른 퍼센타일에서 비율로 역산하면 그 비율의 오차가
+  // 기준값에 그대로 증폭돼(유지컷 비율이 특히 취약) 나머지 칸이 통째로 부풀었다.
+  const solid = (p: number): number | null => {
+    const v = best.get(p);
+    return v && !v.estimated && v.cut > 0 ? v.cut : null;
+  };
+  let base = solid(BASE_PCT);
+  if (base == null) {
+    const implied: number[] = [];
+    for (const p of canon) {
+      const v = solid(p);
+      const rt = ratioAt(p);
+      if (v != null && rt > 0) implied.push(v / rt);
+    }
+    base = implied.length ? median(implied) : null;
+  }
+  if (base != null) {
+    for (const p of canon) {
+      const rt = ratioAt(p);
+      if (rt <= 0) continue;
+      const est = Math.round(base * rt);
+      if (est <= 0) continue;
       const cur = best.get(p);
+      // 실측은 건드리지 않는다. 결측이거나 추정치일 때만 곡선 비율로 채운다.
       if (!cur) best.set(p, { cut: est, estimated: true });
-      else if (cur.cut < est * WEAK_RATIO) best.set(p, { cut: est, estimated: true });
+      else if (cur.estimated) best.set(p, { cut: est, estimated: true });
     }
   }
 
@@ -289,9 +408,11 @@ async function fetchFromSupabase(): Promise<string> {
   const yesterday = kstDate(now - 86400000);
 
   const [todayRaw, yestRaw] = await Promise.all([fetchDay(today), fetchDay(yesterday)]);
-  const todayRows = dropAnchorEchoes(todayRaw);
-  const yestRows = dropAnchorEchoes(yestRaw);
+  // 순위 목표 행 배제가 먼저다 — 이걸 남기면 어제 곡선과 진행률이 통째로 오염된다
+  const todayRows = dropAnchorEchoes(todayRaw.filter((r) => !isRankTargetRow(r)));
+  const yestRows = dropAnchorEchoes(yestRaw.filter((r) => !isRankTargetRow(r)));
 
+  const prior = buildPrior([...todayRows, ...yestRows]);
   const growth = buildGrowth(yestRows);
   const nowMin = Math.floor(((now + KST_OFFSET) % 86400000) / 60000);
 
@@ -307,16 +428,39 @@ async function fetchFromSupabase(): Promise<string> {
   // 라벨을 숫자로 폴백하지 않는다(D1이 "500"으로 표시된 원인).
   const classTypes = Object.keys(TIER_BY_CLASS).map(Number).sort((a, b) => b - a);
 
+  // 오늘 실측이 하나도 없는 리그용 — 전 리그 공통 진행률(오늘/어제 같은 %의 중위 비율).
+  // 이게 없으면 그런 리그가 빈칸으로 나가 소비자 화면에 아무 값도 못 띄운다.
+  const globalRatios: number[] = [];
+  for (const ct of classTypes) {
+    const shape = yestShape(ct, yestRows);
+    if (!shape) continue;
+    for (const r of todayRows) {
+      if (r.class_type !== ct) continue;
+      const y = interpAt(shape, Number(r.percentile));
+      if (y && y > 0) globalRatios.push(cutOf(r) / y);
+    }
+  }
+  const globalProgress = globalRatios.length ? median(globalRatios) : 1;
+
   const result: Record<string, unknown> = {};
   for (const ct of classTypes) {
     const canon = canonOf(ct);
+    const today = reconstruct(ct, todayRows, yestRows, growth, nowMin, prior) ?? [];
+    // 오늘 실측이 없어 비는 캐논 칸은 어제 마감값 × 공통 진행률로 채운다.
+    // 빈칸으로 내보내면 웹/오버레이가 아무 값도 못 띄운다.
+    const have = new Set(today.map((e) => e.percentile));
+    for (const e of yesterdayFinal(ct, yestRows)) {
+      if (have.has(e.percentile)) continue;
+      today.push({ ...e, cutoff_score: Math.max(1, Math.round(e.cutoff_score * globalProgress)), estimated: true });
+    }
+    today.sort((a, b) => a.percentile - b.percentile);
     result[String(ct)] = {
       tier: TIER_BY_CLASS[ct],
-      today: reconstruct(ct, todayRows, yestRows, growth, nowMin) ?? [],
+      today,
       yesterday: yesterdayFinal(ct, yestRows),
       yesterdaySameTime: sameTime
         .filter((r) => r.class_type === ct && canon.includes(Number(r.percentile)))
-        .map((r) => ({ class_type: r.class_type, percentile: r.percentile, cutoff_score: r.cutoff_score, league_tier_id: r.league_tier_id })),
+        .map((r) => ({ class_type: r.class_type, percentile: r.percentile, cutoff_score: cutOf(r), league_tier_id: r.league_tier_id })),
     };
   }
   return JSON.stringify(result);

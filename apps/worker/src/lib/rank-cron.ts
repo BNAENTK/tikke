@@ -217,6 +217,11 @@ function parseCutoffFromRankView(rankView: Record<string, unknown>): {
   const gap = ownerRank?.gap as Record<string, unknown> | undefined;
   if (!gap) { console.log(`[cutoff-cron] no gap (owner already at top?) ct=${classType}`); return null; }
 
+  // beNumberX = "몇 위가 되려면" — 두 번째 숫자가 목표 '순위'다(항상 앵커순위-1).
+  // 퍼센타일로 저장하면 상위 앵커의 자기 점수가 컷으로 둔갑한다(실측: 수집분의 89%가 이 변종).
+  const variantKey = ((gap.gap_description as Record<string, unknown>)?.key as string | undefined) ?? null;
+  if (variantKey && /beNumberX/i.test(variantKey)) return null;
+
   const pieces = ((gap.gap_description as Record<string, unknown>)?.pieces as Array<{ string_value?: string }>) ?? [];
   // TikTok 표시 숫자 — "66.2K"/"1.2M" 축약, "49,365" 콤마 모두 처리 (parseInt만 쓰면 49/66으로 오염)
   const nums = pieces.map((p) => {
@@ -233,11 +238,12 @@ function parseCutoffFromRankView(rankView: Record<string, unknown>): {
   const ownerScore = Number(ownerRank?.score ?? 0) || 0;
   const cutoffScore = ownerScore + diamondsNeeded;
 
+
   const tierTip = ((((gap.gap_extra as Record<string, unknown>)?.class_rank_extra as Record<string, unknown>)?.class_title as Record<string, unknown>)?.class_label as Record<string, unknown>)?.tip_text as string | undefined;
 
   // 원본 입력 동반 기록 — 과대값(A1에서 14%가 1%보다 큰 등)의 정체를 사후 특정하기 위한 진단 필드.
   // gap_variant는 gap_description의 i18n key. 어떤 변종에서 이상값이 나오는지 식별하는 핵심 단서.
-  const gapVariant = ((gap.gap_description as Record<string, unknown>)?.key as string | undefined) ?? null;
+  const gapVariant = variantKey;
   const anchorRank = Number(ownerRank?.rank);
 
   const now = new Date().toISOString();

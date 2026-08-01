@@ -54,6 +54,12 @@ export function parseCutoff(rankView: Record<string, unknown>): CutoffRecord | n
   const gap = ownerRank?.gap as Record<string, unknown> | undefined;
   if (!gap) return null;
 
+  const gapVariantKey = ((gap.gap_description as Record<string, unknown>)?.key as string | undefined) ?? null;
+  // beNumberX = "몇 위가 되려면" — 두 번째 숫자가 목표 '순위'다(항상 앵커순위-1).
+  // 이걸 퍼센타일로 저장하면 상위 앵커의 자기 점수가 컷으로 둔갑해 값이 폭등한다.
+  // 실측: 전체 수집분의 89%가 이 변종이었고 컷오프 표시를 통째로 망가뜨렸다.
+  if (gapVariantKey && /beNumberX/i.test(gapVariantKey)) return null;
+
   // gap_description: "{0} more Diamonds needed to make the top {1}% ..." → pieces[0]=다이아, pieces[1]=목표%
   const nums = pieceInts(gap.gap_description);
   const diamondsNeeded = nums[0];
@@ -64,9 +70,10 @@ export function parseCutoff(rankView: Record<string, unknown>): CutoffRecord | n
   const ownerScore = Number(ownerRank?.score ?? 0) || 0;
   const cutoffScore = ownerScore + diamondsNeeded;
 
+
   const tier = (((((gap.gap_extra as Record<string, unknown>)?.class_rank_extra as Record<string, unknown>)?.class_title as Record<string, unknown>)?.class_label as Record<string, unknown>)?.tip_text) as string | undefined;
 
-  const gapVariant = ((gap.gap_description as Record<string, unknown>)?.key as string | undefined) ?? null;
+  const gapVariant = gapVariantKey;
   const anchorRank = Number((ownerRank as Record<string, unknown>)?.rank);
 
   const now = new Date().toISOString();
