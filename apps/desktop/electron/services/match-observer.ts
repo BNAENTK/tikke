@@ -49,10 +49,12 @@ function num(v: unknown): number {
   return Number.isFinite(n) ? n : 0;
 }
 
-type Img = { urlList?: string[] };
+// proto Image — 실측 페이로드는 url 배열로 오고, 일부 경로는 urlList로 온다
+type Img = { url?: string[]; urlList?: string[] };
 
 function imgUrl(img: unknown): string | undefined {
-  return (img as Img | undefined)?.urlList?.[0];
+  const i = img as Img | undefined;
+  return i?.url?.[0] ?? i?.urlList?.[0];
 }
 
 let state: MatchState | null = null;
