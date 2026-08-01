@@ -370,11 +370,32 @@ function reconstruct(
   // 위치가 목록 밖으로 밀려나 역산이 실패하고, 그 리그 전체가 빈칸으로 남았다.
   const freshBest = new Map<number, { cut: number }>();
   const freshFrom = Date.now() - RANK_FRESH_MS;
+
+  // 이상치 상한 — 어제 곡선이 그 퍼센타일을 감싸는 구간에서만 값을 그대로 쓴다.
+  // interpAt은 곡선 바깥을 평평하게 클램프하는데, 그러면 10%를 어제 20% 값과 직접 비교하게 된다.
+  // 10%는 20%보다 원래 몇 배 높으므로 정상값이 이상치로 걸린다 —
+  // 실측 2026-08-02 D5: 어제 곡선이 {20%:24}뿐이라 10% 상한이 24(허용 72)로 잡혀
+  // 오늘 실측 116이 버려졌고, 순위표가 독립적으로 계산한 10% 컷은 123이었다(116이 맞다는 방증).
+  // 바깥 구간은 그룹 곡선 비율로 환산해 같은 퍼센타일 기준으로 맞춘 뒤 비교한다.
+  const capGroup = groupOf(ct);
+  const capRatio = (p: number): number => (p === BASE_PCT ? 1 : prior[capGroup]?.[p] ?? 0);
+  const shapePts = shape ? Object.keys(shape).map(Number).sort((a, b) => a - b) : [];
+  const capAt = (pct: number): number | null => {
+    if (!shape || !shapePts.length) return null;
+    if (pct >= shapePts[0] && pct <= shapePts[shapePts.length - 1]) return interpAt(shape, pct);
+    const anchor = pct < shapePts[0] ? shapePts[0] : shapePts[shapePts.length - 1];
+    const rA = capRatio(anchor);
+    const rP = capRatio(pct);
+    // 환산 비율을 모르면 상한을 걸지 않는다 — 틀린 상한으로 정상값을 버리는 쪽이 더 나쁘다
+    if (!(rA > 0) || !(rP > 0)) return null;
+    return shape[anchor] * (rP / rA);
+  };
+
   for (const r of rows) {
     const pct = Number(r.percentile);
     const raw = cutOf(r);
     if (!Number.isFinite(raw) || raw <= 0) continue;
-    const cap = interpAt(shape, pct);
+    const cap = capAt(pct);
     if (cap != null && raw > cap * OUTLIER_X) continue;
     const cur = best.get(pct);
     if (!cur || raw > cur.cut) best.set(pct, { cut: raw });
