@@ -38,6 +38,8 @@ function loadAllFonts(entries: FontEntry[]): void {
     if (document.getElementById(safeId)) continue;
 
     if (entry.cdnUrl) {
+      // 카페24처럼 CSS 하나가 여러 폰트를 선언하는 경우 — 같은 URL은 한 번만 주입
+      if (document.querySelector(`link[href="${entry.cdnUrl}"]`)) continue;
       const link = document.createElement("link");
       link.id = safeId;
       link.rel = "stylesheet";

@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { LATIN_FONTS, KOREAN_FONTS, buildFontFamily, buildGoogleFontsUrl, FONT_PREVIEW_TEXT } from "../config/fonts";
+import { LATIN_FONTS, KOREAN_FONTS, CAFE24_FONTS, buildFontFamily, buildFontCssUrls, FONT_PREVIEW_TEXT } from "../config/fonts";
 import { FontSelect } from "../components/FontSelect";
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 import { useTranslationStore } from "../stores/translationStore";
@@ -497,16 +497,28 @@ function TranslationFontPicker({ saveSetting }: { saveSetting: (k:string,v:unkno
   }, []);
 
   const fontFamily = buildFontFamily(latin, korean);
-  const fontsUrl   = buildGoogleFontsUrl(latin, korean);
+  // 미리보기용 스타일시트 — Google Fonts + 전용 CDN(카페24 등) 모두
+  const fontCssUrls = buildFontCssUrls(latin, korean);
+  const fontCssKey  = fontCssUrls.join("|");
 
   useEffect(() => {
-    if (!fontsUrl) return;
-    const id = "gf-caption";
-    if (document.getElementById(id)) { document.getElementById(id)!.setAttribute("href", fontsUrl); return; }
-    const link = document.createElement("link");
-    link.id = id; link.rel = "stylesheet"; link.href = fontsUrl;
-    document.head.appendChild(link);
-  }, [fontsUrl]);
+    for (const url of fontCssKey ? fontCssKey.split("|") : []) {
+      if (document.querySelector(`link[href="${url}"]`)) continue;
+      const link = document.createElement("link");
+      link.rel = "stylesheet";
+      link.href = url;
+      document.head.appendChild(link);
+    }
+  }, [fontCssKey]);
+
+  // 한국어+영어를 한 폰트로 — 영어/한글 양쪽에 같은 family를 넣는다
+  const combined = latin && latin === korean ? latin : "";
+  const applyCombined = (v: string): void => {
+    setLatin(v); setKorean(v);
+    saveSetting("fontCaptionLatin", v);
+    saveSetting("fontCaptionKorean", v);
+    sendFontConfig(v, v);
+  };
 
   const sel: React.CSSProperties = {
     background: "var(--surface)", border: "1px solid var(--border)",
@@ -517,6 +529,11 @@ function TranslationFontPicker({ saveSetting }: { saveSetting: (k:string,v:unkno
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 6, paddingBottom: 8, borderBottom: "1px solid var(--border)" }}>
       <span style={{ fontSize: 12, fontWeight: 700, color: "var(--text-muted)" }}>🔤 자막 폰트</span>
+      <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
+        <span style={{ fontSize: 10, color: "var(--text-dim)" }}>한국어+영어 폰트 (카페24) — 고르면 아래 두 칸에 함께 적용됩니다</span>
+        <FontSelect value={combined} entries={CAFE24_FONTS} placeholder="(사용 안 함)"
+          onChange={applyCombined} />
+      </div>
       <div style={{ display: "flex", gap: 8 }}>
         <div style={{ flex: 1, display: "flex", flexDirection: "column", gap: 3 }}>
           <span style={{ fontSize: 10, color: "var(--text-dim)" }}>영어 폰트</span>

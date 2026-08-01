@@ -108,16 +108,38 @@ html{--tkwm:"8c2d203bd5"}
   <script>
 const _sc=parseFloat(new URLSearchParams(location.search).get('scale')||'1');if(_sc!==1)document.documentElement.style.zoom=String(_sc);
     const params = new URLSearchParams(location.search);
-    // ── Google Fonts 폰트 선택 파라미터 ─────────────────────────────────────
+    // ── 폰트 선택 파라미터 ──────────────────────────────────────────────────
     // URL 파라미터로 1회, 이후 앱에서 폰트를 바꾸면 translation_config로 다시 호출된다
+    // 카페24 폰트는 Google Fonts에 없다 — 공식 CSS 2개가 전 폰트를 선언하므로 그것을 주입한다.
+    var CAFE24_CSS_KO = 'https://img.cafe24.com/csdstatic/freefonts/data/1.0/fonts_ko.css';
+    var CAFE24_CSS_EN = 'https://img.cafe24.com/csdstatic/freefonts/data/1.0/fonts_en.css';
+    var CAFE24_KO = ['cafe24Ssurround','cafe24SsurroundAir','cafe24Ohsquare','cafe24OhsquareAir','cafe24Classictype','cafe24SupermagicRegular','cafe24SupermagicBold','cafe24Moyamoya','cafe24MoyamoyaFace','Cafe24ProSlimAir','Cafe24ProSlimFit','Cafe24ProSlimMax','cafe24Proup','cafe24Dongdong','cafe24DongdongLight','cafe24Ssukssuk','cafe24SsukssukLight','cafe24Syongsyong','cafe24Shiningstar','cafe24Oneprettynight','cafe24Dangdanghae','Cafe24Danjunghae','cafe24Simplehae'];
+    var CAFE24_EN = ['cafe24Angbanana','cafe24Behappy','cafe24NyangiB','cafe24NyangiW','cafe24MeongiB','cafe24MeongiW','cafe24Decobox','cafe24Decoline','cafe24Decomilk','cafe24Decoschool','cafe24Decoshadow','cafe24Decozoo','cafe24Lovingu'];
+    function _cafe24Css(name){
+      if(!name) return '';
+      if(CAFE24_KO.indexOf(name) >= 0) return CAFE24_CSS_KO;
+      if(CAFE24_EN.indexOf(name) >= 0) return CAFE24_CSS_EN;
+      return '';
+    }
+    function _ensureCss(href){
+      if(!href || document.querySelector('link[href="'+href+'"]')) return;
+      var l = document.createElement('link');
+      l.rel = 'stylesheet';
+      l.href = href;
+      document.head.appendChild(l);
+    }
     function applyFont(latin, korean){
       var _fl = latin || '';
       var _fk = korean || 'Noto Sans KR';
-      var _ff = [_fl && ('"'+_fl+'"'), '"'+_fk+'"', 'sans-serif'].filter(Boolean).join(', ');
+      // 한국어+영어를 같은 폰트로 고르면 이름이 두 번 들어가므로 중복 제거
+      var _ff = [_fl && ('"'+_fl+'"'), _fk !== _fl && ('"'+_fk+'"'), 'sans-serif'].filter(Boolean).join(', ');
       document.documentElement.style.setProperty('--overlay-font', _ff);
+      _ensureCss(_cafe24Css(_fl));
+      _ensureCss(_cafe24Css(_fk));
+      // Google Fonts에 없는 family가 섞이면 css2가 400을 내며 같이 요청한 폰트까지 실패한다
       var _families = [];
-      if(_fl) _families.push(_fl.replace(/ /g,'+'));
-      if(_fk) _families.push(_fk.replace(/ /g,'+'));
+      if(_fl && !_cafe24Css(_fl)) _families.push(_fl.replace(/ /g,'+'));
+      if(_fk && !_cafe24Css(_fk)) _families.push(_fk.replace(/ /g,'+'));
       if(!_families.length) return;
       var _href = 'https://fonts.googleapis.com/css2?family='+_families.join('&family=')+'&display=swap';
       var _link = document.getElementById('tk-font-link');

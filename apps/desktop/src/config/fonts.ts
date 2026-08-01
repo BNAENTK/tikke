@@ -68,9 +68,7 @@ export const KOREAN_FONTS: FontEntry[] = [
   { value: "Nanum Pen Script",     label: "Nanum Pen Script" },
   { value: "Nanum Brush Script",   label: "Nanum Brush Script" },
   { value: "Bagel Fat One",        label: "Bagel Fat One" },
-  // 카페24
-  { value: "Cafe24 Dongdong",      label: "카페24 동동체" },
-  { value: "Cafe24 Surround",      label: "카페24 서라운드" },
+  // 카페24 전체 목록은 CAFE24_FONTS 참고 (한국어+영어 폰트 선택기)
   // KCC
   { value: "KCC-Ganpan",           label: "KCC 간판체",
     cdnUrl: `${CDN}/noonfonts_2107@1.1/KCCGanpanChe.css` },
@@ -93,6 +91,63 @@ export const KOREAN_FONTS: FontEntry[] = [
     cdnUrl: `${CDN}/noonfonts_2107@1.1/BM-GIGYEO.css` },
   { value: "BM-YEONSUNG",         label: "배민 연성",
     cdnUrl: `${CDN}/noonfonts_2107@1.1/BM-YEONSUNG.css` },
+];
+
+// ── 카페24 무료 폰트 (fonts.cafe24.com 전체폰트) ─────────────────────────
+// 공식 웹폰트 CSS 2개가 전 폰트를 선언한다. 한글 폰트는 라틴 글리프도 포함해
+// "한국어+영어" 한 벌로 쓸 수 있다. 라이선스 SIL OFL 1.1 (상업적 사용 가능).
+export const CAFE24_CSS_KO = "https://img.cafe24.com/csdstatic/freefonts/data/1.0/fonts_ko.css";
+export const CAFE24_CSS_EN = "https://img.cafe24.com/csdstatic/freefonts/data/1.0/fonts_en.css";
+
+// 한글+영문 모두 지원 (본문용으로 이것을 우선 노출)
+const CAFE24_KO: FontEntry[] = [
+  { value: "cafe24Ssurround",        label: "카페24 써라운드" },
+  { value: "cafe24SsurroundAir",     label: "카페24 써라운드 에어" },
+  { value: "cafe24Ohsquare",         label: "카페24 아네모네" },
+  { value: "cafe24OhsquareAir",      label: "카페24 아네모네 에어" },
+  { value: "cafe24Classictype",      label: "카페24 클래식타입" },
+  { value: "cafe24SupermagicRegular", label: "카페24 슈퍼매직" },
+  { value: "cafe24SupermagicBold",   label: "카페24 슈퍼매직 Bold" },
+  { value: "cafe24Moyamoya",         label: "카페24 모야모야" },
+  { value: "cafe24MoyamoyaFace",     label: "카페24 모야모야 Face" },
+  { value: "Cafe24ProSlimAir",       label: "카페24 PRO Slim Air" },
+  { value: "Cafe24ProSlimFit",       label: "카페24 PRO Slim Fit" },
+  { value: "Cafe24ProSlimMax",       label: "카페24 PRO Slim Max" },
+  { value: "cafe24Proup",            label: "카페24 PRO UP" },
+  { value: "cafe24Dongdong",         label: "카페24 동동" },
+  { value: "cafe24DongdongLight",    label: "카페24 동동 라이트" },
+  { value: "cafe24Ssukssuk",         label: "카페24 쑥쑥" },
+  { value: "cafe24SsukssukLight",    label: "카페24 쑥쑥 라이트" },
+  { value: "cafe24Syongsyong",       label: "카페24 숑숑" },
+  { value: "cafe24Shiningstar",      label: "카페24 빛나는별" },
+  { value: "cafe24Oneprettynight",   label: "카페24 고운밤" },
+  { value: "cafe24Dangdanghae",      label: "카페24 당당해" },
+  { value: "Cafe24Danjunghae",       label: "카페24 단정해" },
+  { value: "cafe24Simplehae",        label: "카페24 심플해" },
+].map((f) => ({ ...f, cdnUrl: CAFE24_CSS_KO }));
+
+// 영문 전용 장식체 — 한글은 기본 폰트로 대체된다
+const CAFE24_EN: FontEntry[] = [
+  { value: "cafe24Angbanana",  label: "카페24 앙바나나 (영문)" },
+  { value: "cafe24Behappy",    label: "카페24 비해피 (영문)" },
+  { value: "cafe24NyangiB",    label: "카페24 냥이 Black (영문)" },
+  { value: "cafe24NyangiW",    label: "카페24 냥이 White (영문)" },
+  { value: "cafe24MeongiB",    label: "카페24 먼기 Black (영문)" },
+  { value: "cafe24MeongiW",    label: "카페24 먼기 White (영문)" },
+  { value: "cafe24Decobox",    label: "카페24 데코박스 (영문)" },
+  { value: "cafe24Decoline",   label: "카페24 데코라인 (영문)" },
+  { value: "cafe24Decomilk",   label: "카페24 데코밀크 (영문)" },
+  { value: "cafe24Decoschool", label: "카페24 데코스쿨 (영문)" },
+  { value: "cafe24Decoshadow", label: "카페24 데코섀도우 (영문)" },
+  { value: "cafe24Decozoo",    label: "카페24 데코주 (영문)" },
+  { value: "cafe24Lovingu",    label: "카페24 러빙유 (영문)" },
+].map((f) => ({ ...f, cdnUrl: CAFE24_CSS_EN }));
+
+// 한국어+영어를 한 폰트로 지정하는 선택기용 목록
+export const CAFE24_FONTS: FontEntry[] = [
+  { value: "", label: "(사용 안 함)" },
+  ...CAFE24_KO,
+  ...CAFE24_EN,
 ];
 
 // ── Font provider 추상화 (나중에 로컬 번들로 교체 가능) ──────────────────
@@ -127,12 +182,37 @@ export function buildFontFamily(latin: string, korean: string): string {
   return parts.join(", ");
 }
 
+// 폰트명 → 전용 CSS URL. Google Fonts에 없는 폰트를 가려내는 기준이기도 하다.
+const CDN_BY_FONT: Record<string, string> = Object.fromEntries(
+  [...LATIN_FONTS, ...KOREAN_FONTS, ...CAFE24_FONTS]
+    .filter((f) => f.value && f.cdnUrl)
+    .map((f) => [f.value, f.cdnUrl as string]),
+);
+
+export function fontCdnUrl(name: string): string | undefined {
+  return name ? CDN_BY_FONT[name] : undefined;
+}
+
 export function buildGoogleFontsUrl(latin: string, korean: string): string {
   const families: string[] = [];
   if (latin) families.push(latin);
   const ko = korean || "Noto Sans KR";
   if (ko) families.push(ko);
-  return defaultFontProvider.getUrl(families);
+  // 전용 CDN 폰트는 제외 — css2는 모르는 family가 하나라도 있으면 400을 내며,
+  // 그러면 같이 요청한 정상 폰트까지 통째로 로드되지 않는다.
+  return defaultFontProvider.getUrl(families.filter((f) => !fontCdnUrl(f)));
+}
+
+// 선택된 폰트를 표시하는 데 필요한 스타일시트 URL 전부 (Google + 전용 CDN)
+export function buildFontCssUrls(latin: string, korean: string): string[] {
+  const urls: string[] = [];
+  const google = buildGoogleFontsUrl(latin, korean);
+  if (google) urls.push(google);
+  for (const name of [latin, korean]) {
+    const cdn = fontCdnUrl(name);
+    if (cdn && !urls.includes(cdn)) urls.push(cdn);
+  }
+  return urls;
 }
 
 export const FONT_PREVIEW_TEXT = "Hello Tikke! 안녕하세요 틱케입니다! 1234567890";
