@@ -282,7 +282,10 @@ async function upsertCutoff(rec: ReturnType<typeof parseCutoffFromRankView>, sup
   return res.ok;
 }
 
-type RoomEntry = { room_id: string; anchor_id: string };
+// miss = 살아 있지만 쓸 수 있는 컷을 못 준 연속 횟수.
+// 상위권 앵커는 "몇 위가 되려면" 안내만 받아 컷 계산에 못 쓰는데, 예전엔 살아 있기만 하면
+// 풀에 영원히 남아 5분마다 계속 폴링됐다(실측: 수집 422건 중 342건이 이 쓸모없는 응답).
+type RoomEntry = { room_id: string; anchor_id: string; miss?: number };
 type RoomPool = Record<string, RoomEntry[]>; // class_type → rooms
 
 export async function registerRoom(env: Env, classType: number, roomId: string, anchorId: string): Promise<void> {
@@ -322,6 +325,7 @@ async function fetchTodayMeasured(supabaseUrl: string, supabaseKey: string): Pro
 const TARGET_ANCHORS_PER_CLASS = 4;
 const SEEDS_PER_CLASS = 12;          // 시드 후보(분산 샘플)
 const DISCOVERY_BUDGET = 45;         // run당 resolveRoomId 호출 상한 (5분 주기 — 오프피크 과호출/IP플래그 방지, 발견은 run 분산)
+const MAX_MISS = 3;                  // 쓸 수 있는 컷을 연속 이만큼 못 주면 풀에서 퇴출
 const CALL_SPACING_MS = 350;         // 발견 호출 간격
 const sleepMs = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
@@ -352,9 +356,15 @@ export async function runCutoffCron(env: Env): Promise<void> {
       polled++;
       const rankView = await fetchClassRankRaw(sessionId, r.room_id, r.anchor_id);
       if (!rankView) continue; // 방 사망 → 퇴출(survivors에 미포함)
-      survivors.push(r);       // 살아있음 → 유지
-      liveByClass.set(ct, (liveByClass.get(ct) ?? 0) + 1);
       const rec = parseCutoffFromRankView(rankView);
+      // 살아 있어도 쓸 수 있는 컷을 못 주면 miss 누적 → MAX_MISS 연속이면 퇴출.
+      // 이 자리를 비워야 발견 단계가 퍼센타일 안내를 주는 앵커로 채울 수 있다.
+      const miss = rec ? 0 : (r.miss ?? 0) + 1;
+      if (miss < MAX_MISS) survivors.push({ ...r, miss });
+      else console.log(`[cutoff-cron] 저수확 방 퇴출 ct=${ct} anchor=${r.anchor_id}`);
+      // 쓸 수 있는 컷을 준 앵커만 "확보"로 센다. 살아 있다는 이유로 세면
+      // 순위 안내만 주는 앵커가 자리를 차지해 발견 단계가 영영 안 돈다.
+      if (rec) liveByClass.set(ct, (liveByClass.get(ct) ?? 0) + 1);
       if (rec && await upsertCutoff(rec, supabaseUrl, supabaseKey)) ok++;
       // 앵커 상태(배지)도 서버사이드 상시 갱신 + 시드 자가치유 (같은 rankView, 추가 호출 없음)
       const did = resolveDisplayId(rankView, r.anchor_id);
@@ -424,10 +434,11 @@ export async function runCutoffCron(env: Env): Promise<void> {
       // 발견 앵커: unique_id 이미 있음 → 앵커 상태 merge + 시드 수확 (서버사이드 상시)
       await upsertAnchorState(supabaseUrl, supabaseKey, s.unique_id, rankView);
       await harvestRanksAsSeeds(supabaseUrl, supabaseKey, rankView, ct);
-      // 풀에 등록(다음 run 폴링 대상)
-      const arr = pool[ctStr] ?? [];
-      if (!arr.find((r) => r.anchor_id === anchorId)) { arr.unshift({ room_id: resolved.roomId, anchor_id: anchorId }); if (arr.length > 8) arr.pop(); pool[ctStr] = arr; }
       existing.add(anchorId);
+      // 첫 수집이 쓸 수 없는 응답(순위 안내)이면 풀에 넣지 않는다 — 넣으면 5분마다 계속 헛돈다
+      if (!rec) continue;
+      const arr = pool[ctStr] ?? [];
+      if (!arr.find((r) => r.anchor_id === anchorId)) { arr.unshift({ room_id: resolved.roomId, anchor_id: anchorId, miss: 0 }); if (arr.length > 8) arr.pop(); pool[ctStr] = arr; }
       liveCount++; discovered++;
     }
   }
