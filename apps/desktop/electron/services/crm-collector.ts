@@ -43,7 +43,11 @@ interface VisitDelta {
   last_gift_at?: string;
 }
 
-const visitSeenThisSession = new Set<string>();
+// 방문 중복 방지 — "언제 마지막으로 방문 집계했는가"를 기록한다.
+// 예전엔 Set이었고 연결이 끊길 때마다 비웠는데, TikTok은 방송 일시중지에도 끊김을 보내므로
+// 재접속할 때마다 같은 시청자가 다시 집계돼 방문 횟수가 부풀었다. 끊김과 무관하게 시간으로 판단한다.
+const visitSeenAt = new Map<string, number>();
+const VISIT_WINDOW_MS = 3 * 60 * 60 * 1000; // 이 안에 다시 오면 같은 방송으로 본다
 const pendingDeltas = new Map<string, VisitDelta>();
 const cardCache = new Map<string, CrmCard>();
 let flushTimer: ReturnType<typeof setTimeout> | null = null;
@@ -210,8 +214,9 @@ export async function recordVisit(
   opts: { userId?: string; nickname?: string; profilePicUrl?: string } = {},
 ): Promise<CrmCard | null> {
   if (!uniqueId || !_broadcasterId) return null;
-  const isFirstInSession = !visitSeenThisSession.has(uniqueId);
-  if (isFirstInSession) visitSeenThisSession.add(uniqueId);
+  const seenAt = visitSeenAt.get(uniqueId);
+  const isFirstInSession = seenAt == null || Date.now() - seenAt > VISIT_WINDOW_MS;
+  visitSeenAt.set(uniqueId, Date.now());
 
   const now = new Date().toISOString();
   const existing = pendingDeltas.get(uniqueId) ?? {
@@ -231,7 +236,7 @@ export async function recordVisit(
   pendingDeltas.set(uniqueId, existing);
   scheduleFlush();
 
-  return cardCache.get(uniqueId) ?? (await fetchCard(uniqueId));
+  return withPending(cardCache.get(uniqueId) ?? (await fetchCard(uniqueId)), uniqueId);
 }
 
 export async function recordGift(
@@ -262,9 +267,30 @@ export async function recordGift(
   scheduleFlush();
 }
 
+// 아직 flush되지 않은 증분을 얹어서 돌려준다.
+// 증분은 3초 뒤에 DB로 나가는데, 방문 기록 직후 카드를 읽는 곳(레드카펫 판정, 단골 카드 화면)이
+// 그 전에 조회하므로 예전엔 항상 "이번 방문이 빠진" 숫자와 갱신 전 등급이 나왔다.
+// 그래서 이번 방문으로 단골이 된 시청자는 레드카펫이 아예 안 떴다.
+function withPending(card: CrmCard | null, uniqueId: string): CrmCard | null {
+  const d = pendingDeltas.get(uniqueId);
+  if (!d) return card;
+  if (!card) return null; // DB 행이 아직 없는 신규 — flush 후에 생긴다
+  const totalDiamond = (card.total_diamond ?? 0) + d.diamond_delta;
+  const visitCount = (card.visit_count ?? 0) + d.visit_delta;
+  const giftCount = (card.gift_count ?? 0) + d.gift_delta;
+  return {
+    ...card,
+    total_diamond: totalDiamond,
+    visit_count: visitCount,
+    gift_count: giftCount,
+    last_seen: d.last_seen > (card.last_seen ?? "") ? d.last_seen : card.last_seen,
+    tier: computeTier(totalDiamond, visitCount),
+  };
+}
+
 export async function getCard(uniqueId: string): Promise<CrmCard | null> {
   if (!uniqueId) return null;
-  return cardCache.get(uniqueId) ?? (await fetchCard(uniqueId));
+  return withPending(cardCache.get(uniqueId) ?? (await fetchCard(uniqueId)), uniqueId);
 }
 
 export async function listCards(opts: {
@@ -289,7 +315,9 @@ export async function listCards(opts: {
     }
     const res = await sbFetch(`/rest/v1/viewer_crm?broadcaster_id=eq.${bid}&${params.toString()}`, { method: "GET" });
     if (!res.ok) return [];
-    return (await res.json()) as CrmCard[];
+    const rows = (await res.json()) as CrmCard[];
+    // 목록도 미반영 증분을 얹는다 — 방송 중 화면이 3초 뒤처져 보이던 원인
+    return rows.map((r) => withPending(r, r.unique_id) ?? r);
   } catch {
     return [];
   }
@@ -364,12 +392,14 @@ export async function updateCard(
   }
 }
 
+// 연결이 끊길 때 호출된다. 예전엔 여기서 pendingDeltas를 그냥 버려서, 끊기기 직전 3초 안에 들어온
+// 방문·선물 증분이 영구히 사라졌다(일시중지에도 끊김이 오므로 방송마다 반복됐다).
+// 이제는 남은 증분을 먼저 저장하고, 중복 방지 기록은 시간 기준이라 지우지 않는다.
 export function resetSession(): void {
-  visitSeenThisSession.clear();
-  cardCache.clear();
-  pendingDeltas.clear();
   if (flushTimer) {
     clearTimeout(flushTimer);
     flushTimer = null;
   }
+  void flushDeltas();
+  cardCache.clear();
 }
