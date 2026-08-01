@@ -27,6 +27,9 @@ export interface MatchTeam {
   teamId: string;
   totalScore: number;
   hostIds: string[];
+  // 그 팀의 후원자. 팀 객체에 직접 붙인다 — 예전엔 teamId로 따로 조회했는데,
+  // teamId가 빈 문자열로 오는 매치에서는 두 팀이 같은 목록을 집어 1팀·2팀 후원자가 뒤바뀌었다.
+  supporters: MatchSupporter[];
 }
 
 export interface MatchState {
@@ -39,8 +42,6 @@ export interface MatchState {
   armies: Record<string, MatchArmy>; // key = 호스트 userId
   // 호스트별 점수(teamUsers[].score) — armies 키가 호스트와 안 맞을 때의 정확한 출처
   hostScores: Record<string, number>;
-  // 팀 단위 후원자 (key = teamId) — 2대2에서는 군단이 호스트가 아니라 팀에 묶여 온다
-  teamSupporters: Record<string, MatchSupporter[]>;
   teams: MatchTeam[];
   updatedAt: number;
 }
@@ -120,25 +121,13 @@ function logRawOnce(kind: string, data: unknown): void {
   } catch { /* 순환 참조 등 — 무시 */ }
 }
 
-// battleItems가 호스트가 아니라 팀 번호("1","2")로 오는 매치가 있다.
-// 그 경우 군단이 호스트에도 팀 목록에도 안 붙어 화면에서 사라진다 — 팀 후원자로 연결한다.
-function reconcileTeamKeyedArmies(s: MatchState): void {
-  for (const t of s.teams) {
-    if (!t.teamId) continue;
-    const army = s.armies[t.teamId];
-    if (!army?.supporters.length) continue;
-    if ((s.teamSupporters[t.teamId]?.length ?? 0) > 0) continue;
-    s.teamSupporters[t.teamId] = army.supporters;
-  }
-}
-
 // 후원자가 안 보이는 원인을 바로 특정하기 위한 매치당 1회 요약 로그
 function logKeyMatchOnce(s: MatchState): void {
   const hostIds = Object.keys(s.hosts);
   const armyIds = Object.keys(s.armies);
   if (hostIds.length === 0) return;
   const hostsWithSupporters = hostIds.filter((h) => (s.armies[h]?.supporters.length ?? 0) > 0).length;
-  const teamPools = Object.entries(s.teamSupporters).map(([k, v]) => `${k}:${v.length}`);
+  const teamPools = s.teams.map((t) => `${t.teamId}:${t.supporters.length}`);
   if (hostsWithSupporters === hostIds.length) return; // 전원 정상 — 로그 불필요
   const tag = `keys:${s.battleId}`;
   if (rawLogged.has(tag)) return;
@@ -166,7 +155,6 @@ function ensureState(battleId: string, canStartNew: boolean): MatchState {
       hosts: {},
       armies: carry?.armies ?? {},
       hostScores: carry?.hostScores ?? {},
-      teamSupporters: carry?.teamSupporters ?? {},
       teams: carry?.teams ?? [],
       updatedAt: Date.now(),
     };
@@ -179,7 +167,11 @@ function ensureState(battleId: string, canStartNew: boolean): MatchState {
 function parseTeams(teamArmies: unknown, into: MatchState): MatchTeam[] {
   if (!Array.isArray(teamArmies)) return [];
   const teams: MatchTeam[] = [];
-  for (const t of teamArmies as Array<{ teamId?: unknown; teamTotalScore?: unknown; teamUsers?: Array<{ userIdStr?: unknown; userId?: unknown; score?: unknown }> }>) {
+  const list = teamArmies as Array<{
+    teamId?: unknown; teamTotalScore?: unknown; userArmies?: unknown;
+    teamUsers?: Array<{ userIdStr?: unknown; userId?: unknown; score?: unknown }>;
+  }>;
+  list.forEach((t, i) => {
     const users = Array.isArray(t?.teamUsers) ? t.teamUsers : [];
     const hostIds: string[] = [];
     for (const u of users) {
@@ -189,9 +181,33 @@ function parseTeams(teamArmies: unknown, into: MatchState): MatchTeam[] {
       const sc = num(u?.score);
       if (sc > 0 || into.hostScores[id] === undefined) into.hostScores[id] = sc;
     }
-    if (!hostIds.length) continue;
-    teams.push({ teamId: String(t?.teamId ?? ""), totalScore: num(t?.teamTotalScore), hostIds });
-  }
+    if (!hostIds.length) return;
+
+    // 후원자를 같은 자리에서 뽑아 팀에 바로 붙인다 — 나중에 키로 다시 찾지 않으므로 뒤바뀔 수 없다.
+    // anchorIdStr이 실제 호스트 ID면 호스트별 군단으로도 넣는다(1대1 등).
+    const supporters: MatchSupporter[] = [];
+    const ua = t?.userArmies;
+    if (ua && typeof ua === "object") {
+      const armies: RawArmies[] = Array.isArray(ua) ? (ua as RawArmies[]) : [ua as RawArmies];
+      for (const one of armies) {
+        if (!one || typeof one !== "object") continue;
+        const anchorId = String(one.anchorIdStr ?? "");
+        if (anchorId && into.hosts[anchorId]) putArmy(one, "", into);
+        supporters.push(...parseSupporters(one));
+      }
+    }
+    supporters.sort((a, b) => b.score - a.score);
+
+    // 빈 갱신이 기존 목록을 지우지 못하게 — 같은 팀의 이전 후원자를 이어받는다
+    const teamId = String(t?.teamId ?? "") || String(i);
+    const prev = into.teams.find((x) => x.teamId === teamId) ?? into.teams[i];
+    teams.push({
+      teamId,
+      totalScore: num(t?.teamTotalScore),
+      hostIds,
+      supporters: supporters.length ? supporters : (prev?.supporters ?? []),
+    });
+  });
   return teams;
 }
 
@@ -234,27 +250,13 @@ function parseArmies(items: unknown, into: MatchState): void {
   }
 }
 
-// teamArmies[].userArmies — 2대2 팀전은 군단이 호스트가 아니라 팀에 묶여 온다.
-// anchorIdStr이 있으면 호스트별로, 없으면 팀 단위로 보관한다(예전엔 키가 없다고 버려서
-// 상대 팀 후원자가 통째로 사라졌다).
-function parseTeamArmies(teamArmies: unknown, into: MatchState): void {
-  if (!Array.isArray(teamArmies)) return;
-  const list = teamArmies as Array<{ teamId?: unknown; userArmies?: unknown }>;
-  list.forEach((t, i) => {
-    const ua = t?.userArmies;
-    if (!ua || typeof ua !== "object") return;
-    const teamKey = String(t?.teamId ?? "") || String(i);
-    const armies: RawArmies[] = Array.isArray(ua) ? (ua as RawArmies[]) : [ua as RawArmies];
-    const teamPool: MatchSupporter[] = [];
-    for (const one of armies) {
-      if (!one || typeof one !== "object") continue;
-      if (String(one.anchorIdStr ?? "")) { putArmy(one, "", into); continue; }
-      teamPool.push(...parseSupporters(one));
-    }
-    // 빈 갱신이 기존 목록을 지우지 못하게 — 내용이 있을 때만 교체
-    if (!teamPool.length) return;
-    into.teamSupporters[teamKey] = teamPool.sort((a, b) => b.score - a.score);
-  });
+// battleItems가 호스트가 아니라 팀 번호("1","2")로 오는 매치가 있다 → 해당 팀에 직접 붙인다.
+function attachTeamKeyedArmies(s: MatchState): void {
+  for (const t of s.teams) {
+    if (t.supporters.length || !t.teamId) continue;
+    const army = s.armies[t.teamId];
+    if (army?.supporters.length) t.supporters = army.supporters;
+  }
 }
 
 // 링크/게스트 계열 메시지(linkLayer, linkMessage)에서 사용자 정보를 주워 호스트 이름 캐시를 채운다.
@@ -359,10 +361,9 @@ export function handleBattleMessage(data: unknown): void {
       }
     }
     parseArmies(d?.armies, s);
-    parseTeamArmies(d?.teamArmies, s);
     const teams = parseTeams(d?.teamArmies, s);
     if (teams.length) s.teams = teams;
-    reconcileTeamKeyedArmies(s);
+    attachTeamKeyedArmies(s);
     fillHostsFromCache(s);
     s.updatedAt = Date.now();
     logKeyMatchOnce(s);
@@ -384,10 +385,9 @@ export function handleArmiesMessage(data: unknown): void {
     // 통째로 비우지 않는다 — battleItems가 일부 호스트만 담아 오면 상대 팀 정보가 매번 사라진다.
     // stale 항목은 battleId가 바뀔 때 state 자체가 리셋되며 정리된다.
     parseArmies(d?.battleItems, s);
-    parseTeamArmies(d?.teamArmies, s);
     const teams = parseTeams(d?.teamArmies, s);
     if (teams.length) s.teams = teams;
-    reconcileTeamKeyedArmies(s);
+    attachTeamKeyedArmies(s);
     fillHostsFromCache(s);
     s.updatedAt = Date.now();
     logKeyMatchOnce(s);
@@ -404,7 +404,7 @@ function buildDiag(s: MatchState): string | undefined {
   const hostIds = Object.keys(s.hosts);
   if (!hostIds.length) return undefined;
   const withSup = hostIds.filter((h) => (s.armies[h]?.supporters.length ?? 0) > 0).length;
-  const teamPools = Object.values(s.teamSupporters).reduce((n, v) => n + v.length, 0);
+  const teamPools = s.teams.reduce((n, t) => n + t.supporters.length, 0);
   if (withSup === hostIds.length || teamPools > 0) return undefined; // 정상 — 표시 안 함
   return [
     `호스트 ${hostIds.length}명`,

@@ -35,8 +35,7 @@ interface MatchState {
   hosts: Record<string, { userId: string; displayId: string; nickname: string; avatarUrl?: string }>;
   armies: Record<string, { hostScore: number; supporters: MatchSupporter[] }>;
   hostScores: Record<string, number>;
-  teamSupporters: Record<string, MatchSupporter[]>;
-  teams: Array<{ teamId: string; totalScore: number; hostIds: string[] }>;
+  teams: Array<{ teamId: string; totalScore: number; hostIds: string[]; supporters: MatchSupporter[] }>;
   updatedAt: number;
 }
 
@@ -100,6 +99,27 @@ const EMPTY_INFO: { current: MatchState | null; history: MatchState[]; diag?: st
 
 // IPC 응답 정규화 — 필드가 없거나 구버전 main이 MatchState를 그대로 주는 경우가 있다.
 // 렌더에서 undefined.length로 throw하면 ErrorBoundary가 없던 시절엔 앱 전체가 죽었다.
+// 팀 목록 정규화 + 구버전 마이그레이션.
+// 예전 저장분은 후원자를 teamSupporters(키=teamId, 없으면 순번) 맵에 따로 두었는데,
+// teamId가 빈 문자열이면 두 팀이 같은 항목을 집어 1팀·2팀 후원자가 뒤바뀌었다.
+function normalizeTeams(raw: unknown, legacyMap: unknown): MatchState["teams"] {
+  if (!Array.isArray(raw)) return [];
+  const legacy = (legacyMap && typeof legacyMap === "object") ? legacyMap as Record<string, MatchSupporter[]> : null;
+  return raw.map((t, i) => {
+    const o = (t ?? {}) as Partial<MatchState["teams"][number]>;
+    const teamId = String(o.teamId ?? "");
+    const own = Array.isArray(o.supporters) ? o.supporters : null;
+    // 구버전은 teamId로 먼저 찾고, 비어 있으면 순번으로 찾는다(저장 당시 키 규칙과 동일)
+    const migrated = legacy ? (legacy[teamId] ?? legacy[String(i)] ?? []) : [];
+    return {
+      teamId,
+      totalScore: Number(o.totalScore) || 0,
+      hostIds: Array.isArray(o.hostIds) ? o.hostIds : [],
+      supporters: own ?? migrated,
+    };
+  });
+}
+
 function normalizeMatch(m: unknown): MatchState | null {
   if (!m || typeof m !== "object") return null;
   const o = m as Partial<MatchState>;
@@ -112,8 +132,8 @@ function normalizeMatch(m: unknown): MatchState | null {
     hosts: o.hosts,
     armies: (o.armies && typeof o.armies === "object") ? o.armies : {},
     hostScores: (o.hostScores && typeof o.hostScores === "object") ? o.hostScores : {},
-    teamSupporters: (o.teamSupporters && typeof o.teamSupporters === "object") ? o.teamSupporters : {},
-    teams: Array.isArray(o.teams) ? o.teams : [],
+    // 구버전 저장분은 후원자를 teamSupporters 맵에 두었다 — 팀 객체로 옮겨 담는다
+    teams: normalizeTeams(o.teams, (m as { teamSupporters?: unknown }).teamSupporters),
     updatedAt: typeof o.updatedAt === "number" ? o.updatedAt : Date.now(),
   };
 }
@@ -142,8 +162,18 @@ function MatchPanel({ m, live }: { m: MatchState; live: boolean }): React.ReactE
   // 팀 점수는 원본 teamTotalScore 우선. 없을 때만 소속 호스트 합으로 대체한다
   // (호스트 합만 쓰면 키가 안 맞는 순간 양 팀 모두 0으로 표시된다)
   const teams = (m.teams.length >= 2
-    ? m.teams.map((t) => ({ ...t, hostIds: Array.isArray(t.hostIds) ? t.hostIds : [] }))
-    : hostIds.map((id) => ({ teamId: id, totalScore: 0, hostIds: [id] }))
+    ? m.teams.map((t) => ({
+        ...t,
+        hostIds: Array.isArray(t.hostIds) ? t.hostIds : [],
+        supporters: Array.isArray(t.supporters) ? t.supporters : [],
+      }))
+    // teamArmies 없는 1:1 PK — 호스트 하나가 한 팀. 후원자는 그 호스트의 군단에서 가져온다
+    : hostIds.map((id) => ({
+        teamId: id,
+        totalScore: 0,
+        hostIds: [id],
+        supporters: Array.isArray(m.armies[id]?.supporters) ? m.armies[id].supporters : [],
+      }))
   ).map((t) => ({ ...t, totalScore: t.totalScore || t.hostIds.reduce((sum, id) => sum + powerOf(id), 0) }));
 
   // 표시 순서 고정 — 앱 사용자가 속한 팀이 1팀, 그 안에서 사용자가 맨 위. 나머지는 원래 순서 유지.
@@ -156,21 +186,13 @@ function MatchPanel({ m, live }: { m: MatchState; live: boolean }): React.ReactE
       teams[0] = { ...t, hostIds: [selfId, ...t.hostIds.filter((id) => id !== selfId)] };
     }
   }
-  // 팀/호스트 어디에도 안 붙은 군단 — 키가 호스트 ID와 다르게 와도 화면에서 사라지지 않게
-  // 팀 후원자로 이미 표시된 키는 제외 (팀 번호로 온 군단은 그쪽에서 나온다)
-  const shownAsTeam = new Set(Object.keys(m.teamSupporters ?? {}));
+  // 팀/호스트 어디에도 안 붙은 군단 — 키가 호스트 ID와 다르게 와도 화면에서 사라지지 않게.
+  // 팀에 이미 붙은 군단 키는 제외한다.
+  const shownAsTeam = new Set(teams.map((t) => t.teamId).filter(Boolean));
   const unmatched = Object.entries(m.armies)
     .filter(([k]) => !m.hosts[k] && !shownAsTeam.has(k))
     .flatMap(([, v]) => (Array.isArray(v?.supporters) ? v.supporters : []))
     .sort((a, b) => b.score - a.score);
-
-  // 팀 단위 후원자는 teamId로 저장되며, teamId가 비어 있으면 순번을 키로 쓴다
-  const teamSupportersOf = (t: { teamId: string }): MatchSupporter[] => {
-    const byId = m.teamSupporters?.[t.teamId];
-    if (byId?.length) return byId;
-    const idx = m.teams.findIndex((x) => x.teamId === t.teamId);
-    return (idx >= 0 ? m.teamSupporters?.[String(idx)] : undefined) ?? [];
-  };
   const remainSec = live && m.startTimeMs && m.durationSec
     ? Math.max(0, Math.floor((m.startTimeMs + m.durationSec * 1000 - Date.now()) / 1000))
     : null;
@@ -232,9 +254,9 @@ function MatchPanel({ m, live }: { m: MatchState; live: boolean }): React.ReactE
                 })}
               </div>
               {/* 2대2는 후원자가 팀 단위로 온다. 숨기는 조건을 두지 않는다 — 있으면 무조건 보여준다 */}
-              {teamSupportersOf(t).length > 0 && (
+              {t.supporters.length > 0 && (
                 <div style={{ borderTop: "1px solid var(--border)", marginTop: 10, paddingTop: 8 }}>
-                  <SupporterList supporters={teamSupportersOf(t)} label="팀 후원" />
+                  <SupporterList supporters={t.supporters} label="팀 후원" />
                 </div>
               )}
             </div>
