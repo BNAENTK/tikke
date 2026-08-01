@@ -60,6 +60,14 @@ function imgUrl(img: unknown): string | undefined {
 let state: MatchState | null = null;
 const rawLogged = new Set<string>();
 
+// 매치 참가자가 새로 확인되면 알림 — 리그 컷오프 수집이 라이브 앵커로 활용한다.
+// 서비스 간 순환 import를 피하려고 콜백으로 받는다(등록은 tiklive).
+type HostsHandler = (hosts: Array<{ anchorId: string; uniqueId: string }>) => void;
+let onHostsSeen: HostsHandler | null = null;
+export function setOnMatchHostsSeen(cb: HostsHandler | null): void {
+  onHostsSeen = cb;
+}
+
 // ── 매치 히스토리 — 최근 3개만 저장 ──────────────────────────────────────────
 const HISTORY_MAX = 3;
 
@@ -258,14 +266,17 @@ export function handleBattleMessage(data: unknown): void {
       // duration 단위 미확정 방어 — 매치는 수 분 단위, 10000 초과면 ms로 보고 초로 환산
       if (dur > 0) s.durationSec = dur > 10_000 ? Math.round(dur / 1000) : dur;
     }
+    const freshHosts: Array<{ anchorId: string; uniqueId: string }> = [];
     if (d?.anchorInfo && typeof d.anchorInfo === "object") {
       for (const entry of Object.values(d.anchorInfo)) {
         const u = entry?.user;
         const userId = String(u?.userId ?? "");
         if (!userId) continue;
+        const displayId = String(u?.displayId ?? "");
+        if (!s.hosts[userId] && displayId) freshHosts.push({ anchorId: userId, uniqueId: displayId });
         s.hosts[userId] = {
           userId,
-          displayId: String(u?.displayId ?? ""),
+          displayId,
           nickname: String(u?.nickName ?? ""),
           avatarUrl: imgUrl(u?.avatarThumb),
         };
@@ -278,6 +289,10 @@ export function handleBattleMessage(data: unknown): void {
     reconcileTeamKeyedArmies(s);
     s.updatedAt = Date.now();
     logKeyMatchOnce(s);
+    // 새로 확인된 참가자 알림 — 리그 컷오프 수집이 라이브 앵커로 쓴다
+    if (freshHosts.length && onHostsSeen) {
+      try { onHostsSeen(freshHosts); } catch { /* 수집 실패가 매치 표시를 막지 않게 */ }
+    }
   } catch (e) {
     console.warn("[match-observer] linkMicBattle 파싱 실패:", String(e).slice(0, 100));
   }

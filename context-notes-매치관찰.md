@@ -26,6 +26,24 @@ tikdo 스크린샷처럼 매치(PK/멀티 게스트) 진행 중 상황 표시 �
 - 과거 자동 등록으로 쌓인 `source:"pk"` 룸은 폴링 시 `purgePkRooms()`가 전부 정리 (수동 등록 유지).
 - `source` 타입의 `"pk"` 리터럴은 저장 데이터 하위호환(정리 전 로드) 때문에 남김.
 
+## 실측으로 확정된 페이로드 구조 (2026-08-01)
+- 2대2에서 `battleItems`는 **빈 객체**. 후원자는 `teamArmies[].userArmies.userArmy`에 **팀 단위**로 온다.
+- 그 `userArmies.anchorIdStr`은 호스트 ID가 아니라 **팀 번호("1","2")**. 그래서 armies 키가 팀 번호가 되며,
+  `reconcileTeamKeyedArmies()`가 이를 팀 후원자 목록으로 연결한다.
+- `BattleUserArmy`에는 **수신 호스트를 가리키는 필드가 없다** → 2대2에서 호스트 개인별 후원 분리는 원본상 불가능.
+  팀별 분리까지가 한계. 1대1처럼 armies가 호스트 키로 오면 호스트별 표시가 그대로 동작한다.
+- 아바타는 `avatarThumb.url` 배열 (`urlList` 아님).
+- `linkMicArmies`의 `battleId`는 `linkMicBattle`과 **다른 체계**. 점수 메시지로 매치를 새로 시작하면 안 된다
+  (참가자 없는 상태가 만들어져 "대기 중"으로 표시됨) → `ensureState(battleId, canStartNew)`.
+
+## 매치 참가자 → 리그 컷오프 수집 (2026-08-01)
+- 매치 참가자는 "지금 확실히 라이브"인 앵커라 harvester의 발견 단계를 건너뛴다.
+- `match-observer.setOnMatchHostsSeen()` 콜백 → tiklive가 본인 제외 후
+  `league-cutoff-harvester.collectFromMatchHosts()` 호출 → `fetchRoomSnapshot`으로 roomId 확보 → `collectLeagueCutoff`.
+- 같은 상대 재수집 최소 간격 4분, 호출 간격은 harvester와 동일한 700ms.
+- 부수효과: `collectLeagueCutoff`가 `user_league_data`에 앵커 상태를 남겨 시드 풀이 스스로 늘어난다.
+- 한계: 매치는 비슷한 티어끼리 잡혀 사용자 주변 리그만 두터워진다. 18리그 전체 커버는 기존 harvester 몫.
+
 ## 미확정/위험
 - 1:1 PK는 teamArmies 없이 battleItems만 올 수 있음 → 팀 없으면 호스트별 단독 컬럼 폴백.
 - 실전 매치에서 필드 검증 전 — raw 로그로 확인 후 필요 시 파싱 보정.

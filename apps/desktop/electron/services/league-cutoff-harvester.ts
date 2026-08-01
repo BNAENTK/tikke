@@ -112,6 +112,43 @@ async function runPoll(): Promise<void> {
   }
 }
 
+// ── 매치 상대 수집 ────────────────────────────────────────────────────────
+// 매치 참가자는 "지금 확실히 라이브"인 앵커라 발견 단계가 통째로 필요 없다.
+// 수집이 성공하면 collectLeagueCutoff가 user_league_data에 앵커 상태도 남겨
+// 다음 회차 시드 풀이 스스로 늘어난다.
+const matchSeen = new Map<string, number>();     // uniqueId → 마지막 수집 시각
+const MATCH_RECOLLECT_MS = 4 * 60 * 1000;        // 같은 상대 재수집 최소 간격
+let matchBusy = false;
+
+export async function collectFromMatchHosts(
+  hosts: Array<{ anchorId: string; uniqueId: string }>,
+): Promise<void> {
+  const sid = sessionId || String(getSetting("tiktokSessionId") ?? "");
+  if (!sid || matchBusy) return;
+  const now = Date.now();
+  const targets = hosts.filter((h) =>
+    h.anchorId && h.uniqueId && now - (matchSeen.get(h.uniqueId) ?? 0) > MATCH_RECOLLECT_MS);
+  if (!targets.length) return;
+
+  matchBusy = true;
+  try {
+    for (const h of targets) {
+      matchSeen.set(h.uniqueId, Date.now());
+      // 매치 참가자는 라이브가 보장되지만 roomId는 따로 얻어야 한다
+      const snap = await fetchRoomSnapshot(h.uniqueId);
+      await sleep(CALL_SPACING_MS);
+      if (!snap?.isLive || !snap.roomId) continue;
+      const ok = await collectLeagueCutoff(sid, snap.roomId, h.anchorId, h.uniqueId);
+      console.log(`[harvester] 매치 상대 수집 @${h.uniqueId} → ${ok ? "성공" : "실패"}`);
+      await sleep(CALL_SPACING_MS);
+    }
+  } catch (e) {
+    console.warn("[harvester] 매치 상대 수집 실패:", String(e).slice(0, 120));
+  } finally {
+    matchBusy = false;
+  }
+}
+
 export function startCutoffHarvester(): void {
   if (running) return;
   sessionId = String(getSetting("tiktokSessionId") ?? "");
