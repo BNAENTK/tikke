@@ -344,13 +344,20 @@ export async function registerRoom(env: Env, classType: number, roomId: string, 
 }
 
 // 오늘 이미 실측된 캐논 퍼센타일 — 빈 구간만 노리기 위한 목록.
-async function fetchTodayMeasured(supabaseUrl: string, supabaseKey: string): Promise<Map<number, Set<number>>> {
+// sinceMs를 주면 "그 시각 이후에 측정된 구간"만 돌려준다.
+// 컷은 하루 종일 오르므로 새벽 값은 지금 기준으로 이미 틀렸다. 그런데 예전엔 "오늘 측정됨"이면
+// 무조건 커버된 것으로 보고 재관측 대상에서 빼, 낡은 값이 하루 종일 그대로 남았다
+// (A2 10%가 새벽 3,313인 채 외부의 1/10로 유지됐다).
+async function fetchTodayMeasured(
+  supabaseUrl: string, supabaseKey: string, sinceMs?: number,
+): Promise<Map<number, Set<number>>> {
   const KST = 9 * 3600 * 1000;
   const today = new Date(Date.now() + KST).toISOString().slice(0, 10);
   const out = new Map<number, Set<number>>();
   try {
+    const freshFilter = sinceMs ? `&created_at=gte.${new Date(sinceMs).toISOString()}` : "";
     const res = await fetch(
-      `${supabaseUrl}/rest/v1/league_cutoffs?league_date=eq.${today}&source=neq.canary&select=class_type,percentile&limit=2000`,
+      `${supabaseUrl}/rest/v1/league_cutoffs?league_date=eq.${today}&source=neq.canary${freshFilter}&select=class_type,percentile&limit=2000`,
       { headers: { apikey: supabaseKey, Authorization: `Bearer ${supabaseKey}` } },
     );
     if (!res.ok) return out;
@@ -368,7 +375,9 @@ const TARGET_ANCHORS_PER_CLASS = 4;
 const SEEDS_PER_CLASS = 12;          // 시드 후보(분산 샘플)
 const DISCOVERY_BUDGET = 45;         // run당 resolveRoomId 호출 상한 (5분 주기 — 오프피크 과호출/IP플래그 방지, 발견은 run 분산)
 const MAX_MISS = 3;                  // 쓸 수 있는 컷을 연속 이만큼 못 주면 풀에서 퇴출
-const RANK_PROBE_BUDGET = 24;        // run당 순위표 직접 관측 상한 (호출량 억제)
+// 18리그가 각자 낡은 구간을 갱신하려면 리그당 2회는 돌아야 한다. 방 찾기 호출이 없어져
+// 그만큼 여유가 생긴 자리를 여기에 쓴다(발견 단계는 대상이 줄어 예산을 다 쓰지 않는다).
+const RANK_PROBE_BUDGET = 40;        // run당 순위표 직접 관측 상한
 const RANK_PROBE_PER_CLASS = 3;      // 리그당 관측할 위치 수
 
 interface ProbeTarget { broadcaster_unique_id: string; display_id: string; room_id: string; rank: number }
@@ -495,7 +504,8 @@ export async function runCutoffCron(env: Env): Promise<void> {
   // 앵커는 자기 위치에 맞는 목표(상위 N%)를 안내받으므로, 순위표를 위에서 아래로 흩어 관측하면
   // 한 리그의 여러 구간이 한 번에 채워진다. 예전엔 시드에서 방을 찾느라(resolveRoomId) 예산을
   // 다 썼고 그마저 대부분 이미 방송이 끝난 사람이었다.
-  const measuredNow = await fetchTodayMeasured(supabaseUrl, supabaseKey);
+  // 최근 30분 내 측정된 구간만 "커버됨"으로 본다 — 낡은 값이 재관측을 막지 못하게 한다
+  const measuredNow = await fetchTodayMeasured(supabaseUrl, supabaseKey, Date.now() - 30 * 60 * 1000);
   let rankProbed = 0;
   for (const [ct, rows] of await fetchRankProbeTargets(supabaseUrl, supabaseKey)) {
     const missing = canonPctsOf(ct).filter((p) => !(measuredNow.get(ct)?.has(p)));
