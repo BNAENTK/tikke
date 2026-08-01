@@ -173,9 +173,11 @@ function putArmy(v: RawArmies, mapKey: string, into: MatchState): void {
   const supporters = parseSupporters(v);
   const hostScore = num(v?.hostScore);
   const prev = into.armies[key];
-  // 부분 스냅샷 방어 — 빈 갱신이 이미 받은 상대 팀 정보를 지우지 못하게 한다
-  if (prev && hostScore === 0 && supporters.length === 0) return;
-  into.armies[key] = { hostScore, supporters };
+  // 갱신은 덮어쓰기가 아니라 병합 — 점수만 담긴 메시지가 이미 받아둔 후원자 목록을 지우면 안 된다
+  into.armies[key] = {
+    hostScore: hostScore || prev?.hostScore || 0,
+    supporters: supporters.length ? supporters : (prev?.supporters ?? []),
+  };
 }
 
 // battleItems{key→BattleUserArmies} / armies{key→BattleUserArmies} → 호스트별 군단
@@ -203,10 +205,9 @@ function parseTeamArmies(teamArmies: unknown, into: MatchState): void {
       if (String(one.anchorIdStr ?? "")) { putArmy(one, "", into); continue; }
       teamPool.push(...parseSupporters(one));
     }
-    if (!teamPool.length) return;
-    const merged = teamPool.sort((a, b) => b.score - a.score);
     // 빈 갱신이 기존 목록을 지우지 못하게 — 내용이 있을 때만 교체
-    into.teamSupporters[teamKey] = merged;
+    if (!teamPool.length) return;
+    into.teamSupporters[teamKey] = teamPool.sort((a, b) => b.score - a.score);
   });
 }
 

@@ -138,6 +138,13 @@ function MatchPanel({ m, live }: { m: MatchState; live: boolean }): React.ReactE
     ? m.teams.map((t) => ({ ...t, hostIds: Array.isArray(t.hostIds) ? t.hostIds : [] }))
     : hostIds.map((id) => ({ teamId: id, totalScore: 0, hostIds: [id] }))
   ).map((t) => ({ ...t, totalScore: t.totalScore || t.hostIds.reduce((sum, id) => sum + powerOf(id), 0) }));
+  // 팀/호스트 어디에도 안 붙은 군단 — 키가 호스트 ID와 다르게 와도 화면에서 사라지지 않게
+  const shownTeamIds = new Set(teams.map((t) => t.teamId));
+  const unmatched = Object.entries(m.armies)
+    .filter(([k]) => !m.hosts[k] && !shownTeamIds.has(k))
+    .flatMap(([, v]) => (Array.isArray(v?.supporters) ? v.supporters : []))
+    .sort((a, b) => b.score - a.score);
+
   // 팀 단위 후원자는 teamId로 저장되며, teamId가 비어 있으면 순번을 키로 쓴다
   const teamSupportersOf = (t: { teamId: string }): MatchSupporter[] => {
     const byId = m.teamSupporters?.[t.teamId];
@@ -200,8 +207,8 @@ function MatchPanel({ m, live }: { m: MatchState; live: boolean }): React.ReactE
                   );
                 })}
               </div>
-              {/* 2대2는 후원자가 팀 단위로 온다 — 호스트별 목록이 없을 때만 팀 목록을 보여준다 */}
-              {teamSupportersOf(t).length > 0 && !t.hostIds.some((hid) => (m.armies[hid]?.supporters ?? []).length > 0) && (
+              {/* 2대2는 후원자가 팀 단위로 온다. 숨기는 조건을 두지 않는다 — 있으면 무조건 보여준다 */}
+              {teamSupportersOf(t).length > 0 && (
                 <div style={{ borderTop: "1px solid var(--border)", marginTop: 10, paddingTop: 8 }}>
                   <SupporterList supporters={teamSupportersOf(t)} label="팀 후원" />
                 </div>
@@ -210,6 +217,12 @@ function MatchPanel({ m, live }: { m: MatchState; live: boolean }): React.ReactE
           );
         })}
       </div>
+      {/* 어느 호스트에도 매칭되지 않은 후원 — 조용히 사라지는 것보다 낫다 */}
+      {unmatched.length > 0 && (
+        <div style={{ marginTop: 10, paddingTop: 8, borderTop: "1px solid var(--border)" }}>
+          <SupporterList supporters={unmatched} label="기타 후원" />
+        </div>
+      )}
     </div>
   );
 }
