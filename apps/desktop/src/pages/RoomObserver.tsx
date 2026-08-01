@@ -152,7 +152,7 @@ export function RoomObserver(): React.ReactElement {
     <div style={{ padding: 24, color: "var(--text)", maxWidth: 1100, margin: "0 auto", height: "100%", overflowY: "auto" }}>
       <h2 style={{ fontSize: 22, fontWeight: 800, marginBottom: 6 }}>👁️ 다중 룸 관찰</h2>
       <p style={{ fontSize: 12, color: "var(--text-muted)", marginBottom: 16 }}>
-        PK 상대 사전 정찰 / 경쟁 라이버 모니터링. 5분마다 자동 폴링 (시청자 수, 라이브 상태, 제목). TikTok 라이브 페이지 직접 스크래핑 — 부담 줄이려 간격 5분 고정.
+        경쟁 라이버 모니터링 (수동 추가). 5분마다 자동 폴링 (시청자 수, 라이브 상태, 제목). 매치(PK) 상황은 진행 중일 때만 아래 매치 패널에 표시됩니다.
       </p>
 
       {/* 추가 */}
@@ -310,12 +310,7 @@ export function RoomObserver(): React.ReactElement {
                     <div style={{ fontSize: 14, fontWeight: 700, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
                       {s?.nickname ?? r.nickname ?? r.uniqueId}
                     </div>
-                    <div style={{ fontSize: 11, color: "var(--text-muted)", display: "flex", alignItems: "center", gap: 4 }}>
-                      <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>@{r.uniqueId}</span>
-                      {r.source === "pk" && (
-                        <span style={{ flexShrink: 0, fontSize: 9, fontWeight: 700, color: "#FF0050", background: "rgba(255,0,80,0.12)", border: "1px solid rgba(255,0,80,0.35)", borderRadius: 4, padding: "1px 4px" }}>⚔️ PK</span>
-                      )}
-                    </div>
+                    <div style={{ fontSize: 11, color: "var(--text-muted)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>@{r.uniqueId}</div>
                   </div>
                 </div>
 

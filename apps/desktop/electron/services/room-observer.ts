@@ -17,7 +17,7 @@ export interface WatchedRoom {
   uniqueId: string;
   nickname?: string;
   addedAt: number;
-  source?: "manual" | "pk"; // pk = linkMicBattle 자동 감지. 없으면 수동(하위호환).
+  source?: "manual" | "pk"; // pk = 과거 자동 등록 잔재(폴링 시 정리됨). 없으면 수동(하위호환).
 }
 
 export interface RoomSnapshot {
@@ -32,7 +32,6 @@ export interface RoomSnapshot {
 }
 
 const POLL_INTERVAL_MS = 5 * 60 * 1000; // 5분
-const PK_ROOM_TTL_MS = 24 * 60 * 60 * 1000; // PK 자동 등록 룸 만료 — 무한 누적 → 폴링 폭주/봇차단 방지
 const snapshots = new Map<string, RoomSnapshot>();
 let pollTimer: ReturnType<typeof setInterval> | null = null;
 // 에러 로그 dedupe — 같은 계정 반복 실패는 1회만 출력, 성공하면 리셋
@@ -63,20 +62,6 @@ export function addRoom(uniqueId: string, nickname?: string): WatchedRoom[] {
   saveList(next);
   void fetchRoomSnapshot(clean); // 즉시 한 번 페치
   return next;
-}
-
-// PK 배틀(linkMicBattle)에서 감지된 상대 자동 등록. 비파괴: 이미 있으면 source 안 덮고 스냅샷만 갱신.
-export function addPkOpponent(uniqueId: string, nickname?: string): void {
-  const clean = uniqueId.replace(/^@/, "").trim();
-  if (!clean) return;
-  const list = loadList();
-  if (list.find((r) => r.uniqueId === clean)) {
-    void fetchRoomSnapshot(clean); // 이미 관찰 중 — 최신화만
-    return;
-  }
-  saveList([...list, { uniqueId: clean, nickname, addedAt: Date.now(), source: "pk" }]);
-  void fetchRoomSnapshot(clean);
-  console.log("[room-observer] PK 상대 자동 등록:", clean);
 }
 
 export function removeRoom(uniqueId: string): WatchedRoom[] {
@@ -156,27 +141,27 @@ export async function fetchRoomSnapshot(uniqueId: string): Promise<RoomSnapshot 
   }
 }
 
-// PK 자동 등록 룸 만료 정리 — 24시간 지난 것 제거 (수동 등록은 유지)
-function prunePkRooms(): WatchedRoom[] {
+// PK 자동 등록 기능 제거됨 — 매치는 현재 진행분만 매치 패널(match-observer)로 표시.
+// 과거 자동 등록으로 쌓인 pk 룸은 여기서 전부 정리 (수동 등록은 유지).
+function purgePkRooms(): WatchedRoom[] {
   const list = loadList();
-  const now = Date.now();
-  const kept = list.filter((r) => r.source !== "pk" || now - r.addedAt < PK_ROOM_TTL_MS);
+  const kept = list.filter((r) => r.source !== "pk");
   if (kept.length !== list.length) {
     for (const r of list) {
-      if (!kept.includes(r)) {
+      if (r.source === "pk") {
         snapshots.delete(r.uniqueId);
         loggedErrors.delete(`fetch:${r.uniqueId}`);
         loggedErrors.delete(`info:${r.uniqueId}`);
       }
     }
     saveList(kept);
-    console.log(`[room-observer] PK 룸 ${list.length - kept.length}개 만료 정리 (24시간 경과)`);
+    console.log(`[room-observer] PK 자동 등록 룸 ${list.length - kept.length}개 정리`);
   }
   return kept;
 }
 
 async function tickAll(): Promise<void> {
-  const list = prunePkRooms();
+  const list = purgePkRooms();
   for (const r of list) {
     await fetchRoomSnapshot(r.uniqueId);
     await new Promise((r) => setTimeout(r, 500)); // rate limit 간격

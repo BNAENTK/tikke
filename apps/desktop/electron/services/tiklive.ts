@@ -14,7 +14,6 @@ import { startSession, endSession, recordGift, recordLike, recordViewers } from 
 import { collectRankSnapshot } from "./rank-collector";
 import { collectLeagueCutoff } from "./league-cutoff-collector";
 import { getSetting, setSetting } from "./settings";
-import { addPkOpponent } from "./room-observer";
 import { handleBattleMessage, handleArmiesMessage } from "./match-observer";
 import { overlayServer } from "./overlay-server";
 import { cloudOverlayService } from "./cloud-overlay";
@@ -230,25 +229,6 @@ class TikLiveService {
   private emitEvent(event: TikkeEvent): void {
     for (const h of this.eventHandlers) {
       try { h(event); } catch {}
-    }
-  }
-
-  // PK 배틀(linkMicBattle) 상대 자동 감지 → room-observer 등록.
-  // anchorInfo 맵 각 항목의 user.displayId(=uniqueId)에서 내 아이디 제외한 나머지 = PK 상대.
-  private handlePkBattle(data: unknown): void {
-    try {
-      const anchorInfo = (data as { anchorInfo?: Record<string, { user?: { displayId?: string; nickName?: string } }> })?.anchorInfo;
-      if (!anchorInfo || typeof anchorInfo !== "object") return;
-      const self = (this.connectedUsername ?? "").toLowerCase();
-      for (const entry of Object.values(anchorInfo)) {
-        const u = entry?.user;
-        const displayId = (u?.displayId ?? "").trim();
-        if (!displayId) continue;
-        if (displayId.toLowerCase() === self) continue; // 자기 자신 제외
-        addPkOpponent(displayId, u?.nickName);
-      }
-    } catch (e) {
-      console.warn("[tiklive] PK 상대 감지 실패:", String(e).slice(0, 100));
     }
   }
 
@@ -545,7 +525,7 @@ class TikLiveService {
       }
       conn.on("disconnected", disconnectedHandler);
       conn.on("error", errorHandler);
-      conn.on("linkMicBattle", (data: unknown) => { this.handlePkBattle(data); handleBattleMessage(data); }); // PK 상대 자동 감지 + 매치 현황 집계
+      conn.on("linkMicBattle", (data: unknown) => handleBattleMessage(data)); // 매치 현황 집계 (옵저버 목록에 안 쌓음 — 현재 매치 패널로만 표시)
       conn.on("linkMicArmies", (data: unknown) => handleArmiesMessage(data)); // 매치 점수/후원자 갱신
       conn.on("decodedData", (type: string, dec: unknown) => this.handleBarrage(type, dec)); // 멤버 레벨업(barrage) 감지
       conn.on("rawData", (type: string, payload: unknown) => this.cacheFansClubLevel(type, payload)); // 팀멤버 레벨 원본 디코딩
