@@ -207,7 +207,7 @@ function parseCutoffFromRankView(rankView: Record<string, unknown>): {
   class_type: number; percentile: number; cutoff_score: number; league_tier_id: string;
   league_date: string; created_at: string; source: string;
   owner_score: number; gap_amount: number; gap_variant: string | null;
-  anchor_rank: number | null; snapshot_at: string;
+  anchor_rank: number | null; snapshot_at: string; round_end_at: string | null;
 } | null {
   const classExtra = ((rankView?.rank_extra_info as Record<string, unknown>)?.class_extra as Record<string, unknown> | undefined);
   const classType = classExtra?.class_type as number | undefined;
@@ -256,6 +256,11 @@ function parseCutoffFromRankView(rankView: Record<string, unknown>): {
     gap_variant: gapVariant,
     anchor_rank: Number.isFinite(anchorRank) ? anchorRank : null,
     snapshot_at: now,
+    // 라운드 종료 시각 — 지난 회차 행을 걸러내는 기준
+    round_end_at: (() => {
+      const np = Number((rankView as Record<string, unknown>)?.next_period_time_stamp);
+      return Number.isFinite(np) && np > 0 ? new Date(np * 1000).toISOString() : null;
+    })(),
   };
 }
 

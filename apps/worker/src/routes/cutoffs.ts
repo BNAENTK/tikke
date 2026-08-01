@@ -1,19 +1,15 @@
 // 리그 조각컷 API — Tikke Supabase 직접 쿼리 (Cloudflare Cache 적용)
 //
-// 재구성 원칙 (2026-07-30 재설계, 실데이터 검증 기반):
-//  1) 컷은 하루 중 상승만 한다 → 퍼센타일별 MAX 채택.
-//  2) 퍼센타일마다 측정 시각이 다르다(리그당 앵커가 적어 한 번에 한 % 밖에 못 읽음).
-//     이른 시각 측정값은 "지금" 기준 과소평가 → 어제 같은 %의 intraday 성장곡선으로 정규화.
-//  3) 앵커 에코 제거 — 동일 cutoff_score가 넓은 퍼센타일 범위(스팬 25%p+, 4개+)에 복제된 것은
+// 재구성 원칙 (실데이터 검증 기반):
+//  1) 실측만 낸다. 추정 단계(시간 정규화·진행률 추정·곡선 보간·단조 리프트)는 전부 없앴다 —
+//     라운드 초반에 실제의 1/50까지 벗어나 "틀린 숫자"가 됐다. 값이 없으면 빈칸이 낫다.
+//  2) 지난 회차 행 배제 — round_end_at이 지금보다 과거면 그 행은 이미 끝난 회차 값이다.
+//  3) 순위 목표 행(beNumberX 변종) 배제 — 상위 앵커의 자기 점수가 컷으로 둔갑해 값이 폭등한다.
+//  4) 컷은 owner_score + gap_amount로 다시 계산한다. 저장된 cutoff_score는 다른 시점 값으로 덮인 행이 있다.
+//  5) 앵커 에코 제거 — 동일 컷이 넓은 퍼센타일 범위(스팬 25%p+, 4개+)에 복제된 것은
 //     곡선 위의 점이 아니라 한 앵커의 점수가 라벨만 바뀌며 반복 기록된 것.
-//  4) 이상치 배제 — 어제 동일 % 대비 3배 초과는 버린다.
-//  5) 결측/부실 캐논은 리그 진행률(신뢰 실측들의 오늘/어제마감 중위값)로 추정하고 estimated 표시.
-//  6) 마지막에 단조 하한 리프트(높은%→낮은% 누적최대). cutoff(낮은%) >= cutoff(높은%)는 정의상 성립하므로
-//     stale로 낮게 남은 값을 하한까지 끌어올린다. **행을 삭제하지 않는다** — 구버전의 탐욕 절단은
-//     자정 직후 찍힌 1% 값(거의 0)을 앵커로 삼아 정상값 전부를 버려서 `1%=1089` 한 줄만 남겼다.
-//
-// estimated=true는 "실측이 아닌 추정"이다. 실측(유지컷 등)은 외부 대조 1.0~1.2x로 정확하지만
-// 추정은 오차가 크므로 소비자(웹/오버레이)는 반드시 구분 표시할 것.
+//  6) 컷은 하루 중 상승만 하므로 퍼센타일별 MAX 채택. 어제 동일 % 대비 3배 초과는 이상치로 버리고,
+//     리셋 직후 섞여 들어오는 이전 라운드 잔재도 버린다.
 import { CORS_HEADERS } from "../lib/cors";
 
 const SB_URL = "https://ihdubmvdpggiecnmhpsu.supabase.co";
@@ -42,17 +38,18 @@ interface Row {
   gap_amount?: number | null;
   gap_variant?: string | null;
   anchor_rank?: number | null;
+  round_end_at?: string | null;
 }
 
 // gap_description i18n key가 beNumberX인 행은 "몇 위가 되려면"이라 두 번째 숫자가 목표 '순위'다.
 // 이미 그 순위 근처인 상위 앵커의 자기 점수가 컷으로 둔갑해 값이 폭등한다.
 // (실측 2026-08-01: 820행 중 728행이 이 변종이었고, 전부 percentile == anchor_rank - 1이었다.)
 // 수집 단계에서 막았지만 과거에 쌓인 행이 남아 있어 서빙에서도 배제한다.
-// 순위에 오르지 않은 앵커(anchor_rank=0)는 owner_rank.score가 0으로 내려온다.
-// 컷 = 점수 + 남은 다이아 이므로 점수가 0이면 컷이 통째로 과소평가된다.
-// (실측: A2 60% owner=0 → 12,200 / 외부 27,200. 순위가 정상인 A1 60%는 57,174 / 외부 53,100로 일치.)
-const isUnrankedAnchorRow = (r: Row): boolean =>
-  r.anchor_rank != null && Number(r.anchor_rank) <= 0;
+// 이미 끝난 회차의 행. 리셋 직후엔 같은 시각 수집분에 두 회차가 섞여 들어오는데
+// (A1 60%는 새 회차 owner=0, 10%/20%는 직전 회차 owner=111,456이었다), 회차 종료 시각이
+// 지금보다 과거면 그 행은 지난 회차 값이다. round_end_at이 없는 옛 행은 판단하지 않는다.
+const isPastRoundRow = (r: Row, nowMs: number): boolean =>
+  !!r.round_end_at && new Date(r.round_end_at).getTime() <= nowMs;
 
 const isRankTargetRow = (r: Row): boolean =>
   (!!r.gap_variant && /beNumberX/i.test(r.gap_variant)) ||
@@ -71,7 +68,6 @@ interface Entry {
   percentile: number;
   cutoff_score: number;
   league_tier_id: string;
-  estimated?: boolean;
 }
 
 // class_type → 리그 라벨. 수집된 league_tier_id가 비어 있어도 항상 정확한 이름을 내보내기 위한
@@ -207,24 +203,6 @@ function buildGrowth(yestRows: Row[]): Map<string, Array<{ min: number; cut: num
   return m;
 }
 
-function growthRatio(
-  growth: Map<string, Array<{ min: number; cut: number }>>,
-  ct: number, pct: number, fromMin: number, toMin: number,
-): number | null {
-  const arr = growth.get(`${ct}|${pct}`);
-  if (!arr || arr.length < 2) return null;
-  const at = (min: number): number | null => {
-    let v: number | null = null;
-    for (const p of arr) { if (p.min <= min) v = p.cut; else break; }
-    return v;
-  };
-  const a = at(fromMin), b = at(toMin);
-  if (a == null || b == null || a <= 0) return null;
-  const ratio = b / a;
-  if (!Number.isFinite(ratio) || ratio < 1) return 1;
-  return Math.min(ratio, 50);
-}
-
 // 어제 곡선 형태 — 캐논 MAX + 비캐논 이웃 보간 + 단조 강제
 function yestShape(ct: number, yestRows: Row[]): Record<number, number> | null {
   const canon = canonOf(ct);
@@ -287,22 +265,17 @@ function reconstruct(
   const tier = TIER_BY_CLASS[ct] ?? rows.find((r) => r.league_tier_id)?.league_tier_id ?? "";
   const shape = yestShape(ct, yestRows);
 
-  // (1)(2)(4) 정규화 + 이상치 배제 + MAX 채택
-  const best = new Map<number, { cut: number; estimated: boolean }>();
+  // 실측만 채택한다. 값을 만들어내는 단계(시간 정규화·진행률 추정·곡선 보간·이웃 보간·단조 리프트)는
+  // 전부 제거했다 — 추정은 라운드 초반에 실제의 1/50까지 벗어나 "틀린 숫자"가 됐다. 없으면 빈칸이 낫다.
+  const best = new Map<number, { cut: number }>();
   for (const r of rows) {
     const pct = Number(r.percentile);
     const raw = cutOf(r);
     if (!Number.isFinite(raw) || raw <= 0) continue;
     const cap = interpAt(shape, pct);
     if (cap != null && raw > cap * OUTLIER_X) continue;
-    const ratio = growthRatio(growth, ct, pct, kstMinuteOfDay(r.created_at), nowMin);
-    let norm = ratio ? Math.round(raw * ratio) : raw;
-    if (cap != null && norm > cap * OUTLIER_X) norm = raw;
-    // 순위 미등재 앵커 행은 값은 남기되 저신뢰로 표시 — 곡선 비율이 교정할 수 있게 한다.
-    // 버리면 D 리그처럼 이 행이 유일한 실측인 곳이 통째로 빈다(D5 20%=24는 외부와 정확히 일치).
-    const lowTrust = isUnrankedAnchorRow(r);
     const cur = best.get(pct);
-    if (!cur || norm > cur.cut) best.set(pct, { cut: norm, estimated: lowTrust || (ratio != null && ratio > 1.01) });
+    if (!cur || raw > cur.cut) best.set(pct, { cut: raw });
   }
 
   // (4-b) 라운드 잔재 제거 — 리그 리셋 직후에는 새 라운드 값(거의 0)과 이전 라운드 잔재(어제 규모)가
@@ -325,99 +298,11 @@ function reconstruct(
     }
   }
 
-  // (5) 리그 진행률로 결측/부실 캐논 추정
-  const ratios: number[] = [];
-  for (const [pct, v] of best) {
-    const y = interpAt(shape, pct);
-    if (y && y > 0) ratios.push(v.cut / y);
-  }
-  ratios.sort((a, b) => a - b);
-  const progress = ratios.length ? ratios[Math.floor(ratios.length / 2)] : null;
-  if (progress != null) {
-    for (const p of canon) {
-      const y = interpAt(shape, p);
-      if (!y) continue;
-      const est = Math.round(y * progress);
-      if (est <= 0) continue;
-      // 실측이 있으면 절대 덮지 않는다. 예전엔 "부실 표본"으로 판정해 추정으로 교체했는데,
-      // 어제 곡선이 오염되면 정확한 실측(A1 10% 224,560 = 외부 대조 일치)이 998,559로 둔갑했다.
-      if (!best.has(p)) best.set(p, { cut: est, estimated: true });
-    }
-  }
-
-  // (5-b) 리그 곡선 비율로 결측 캐논 채우기 — 실측 한 칸만 있어도 나머지를 형태에 맞게 복원한다.
-  // 이게 없으면 마지막 단조 리프트가 결측 칸을 이웃 값 그대로 복사해 1%/10%가 20%와 같아진다.
-  // 곡선 비율은 "어제 같은 시각"의 형태를 우선한다. 하루 전체 평균 비율은 라운드 초반에 맞지 않는다
-  // (리셋 직후엔 상위 컷만 빠르게 오르고 유지컷은 0 근처라, 전체 평균을 쓰면 상위 컷이 1/50로 나온다).
-  const g = groupOf(ct);
-  const sameMinShape: Record<number, number> = {};
-  for (const p of canon) {
-    const arr = growth.get(`${ct}|${p}`);
-    if (!arr?.length) continue;
-    let v: number | null = null;
-    for (const pt of arr) { if (pt.min <= nowMin) v = pt.cut; else break; }
-    if (v != null && v > 0) sameMinShape[p] = v;
-  }
-  const sameMinBase = sameMinShape[BASE_PCT];
-  // 시각이 맞는 형태가 없으면 채우지 않는다(0 반환). 모르는 구간을 하루 평균으로 메우면
-  // 라운드 초반에 상위 컷이 실제의 1/50로 나가 "완전히 틀린 숫자"가 된다. 빈칸이 낫다.
-  const ratioAt = (p: number): number => {
-    if (p === BASE_PCT) return 1;
-    if (sameMinBase && sameMinShape[p]) return sameMinShape[p] / sameMinBase;
-    return 0;
-  };
-  // 기준은 20% 실측을 그대로 쓴다. 다른 퍼센타일에서 비율로 역산하면 그 비율의 오차가
-  // 기준값에 그대로 증폭돼(유지컷 비율이 특히 취약) 나머지 칸이 통째로 부풀었다.
-  const solid = (p: number): number | null => {
-    const v = best.get(p);
-    return v && !v.estimated && v.cut > 0 ? v.cut : null;
-  };
-  let base = solid(BASE_PCT);
-  if (base == null) {
-    const implied: number[] = [];
-    for (const p of canon) {
-      const v = solid(p);
-      const rt = ratioAt(p);
-      if (v != null && rt > 0) implied.push(v / rt);
-    }
-    base = implied.length ? median(implied) : null;
-  }
-  if (base != null) {
-    for (const p of canon) {
-      const rt = ratioAt(p);
-      if (rt <= 0) continue;
-      const est = Math.round(base * rt);
-      if (est <= 0) continue;
-      const cur = best.get(p);
-      // 실측은 건드리지 않는다. 결측이거나 추정치일 때만 곡선 비율로 채운다.
-      if (!cur) best.set(p, { cut: est, estimated: true });
-      else if (cur.estimated) best.set(p, { cut: est, estimated: true });
-    }
-  }
-
-  // 캐논 결측 → 비캐논 이웃 보간 (±12%p)
-  const pts = [...best].map(([pct, v]) => ({ pct, ...v })).sort((a, b) => a.pct - b.pct);
-  for (const p of canon) {
-    if (best.has(p)) continue;
-    const lo = pts.filter((x) => x.pct < p && p - x.pct <= 12).sort((a, b) => b.pct - a.pct)[0];
-    const hi = pts.filter((x) => x.pct > p && x.pct - p <= 12).sort((a, b) => a.pct - b.pct)[0];
-    if (!lo || !hi) continue;
-    const t = (p - lo.pct) / (hi.pct - lo.pct);
-    best.set(p, { cut: Math.round(lo.cut + t * (hi.cut - lo.cut)), estimated: true });
-  }
-
-  // (6) 단조 하한 리프트
   const out: Entry[] = [];
-  let run = 0;
-  for (const p of [...canon].sort((a, b) => b - a)) {
+  for (const p of canon) {
     const v = best.get(p);
-    // 값이 없는 칸은 만들어내지 않는다. 예전엔 아래 구간 값을 그대로 복사해 하한을 채웠는데,
-    // 라운드 초반엔 유지컷(28)이 상위 컷(32.3K) 자리에 그대로 찍혀 완전히 틀린 숫자가 됐다.
     if (!v) continue;
-    const lifted = Math.max(v.cut, run);
-    run = lifted;
-    const est = v.estimated || lifted > v.cut;
-    out.push({ class_type: ct, percentile: p, cutoff_score: lifted, league_tier_id: tier, ...(est ? { estimated: true } : {}) });
+    out.push({ class_type: ct, percentile: p, cutoff_score: v.cut, league_tier_id: tier });
   }
   return out.sort((a, b) => a.percentile - b.percentile);
 }
@@ -446,7 +331,7 @@ async function fetchFromSupabase(): Promise<string> {
 
   const [todayRaw, yestRaw] = await Promise.all([fetchDay(today), fetchDay(yesterday)]);
   // 순위 목표 행 배제가 먼저다 — 이걸 남기면 어제 곡선과 진행률이 통째로 오염된다
-  const todayRows = dropAnchorEchoes(todayRaw.filter((r) => !isRankTargetRow(r)));
+  const todayRows = dropAnchorEchoes(todayRaw.filter((r) => !isRankTargetRow(r) && !isPastRoundRow(r, now)));
   const yestRows = dropAnchorEchoes(yestRaw.filter((r) => !isRankTargetRow(r)));
 
   const prior = buildPrior([...todayRows, ...yestRows]);

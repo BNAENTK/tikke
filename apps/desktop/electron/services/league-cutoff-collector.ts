@@ -23,6 +23,9 @@ interface CutoffRecord {
   gap_variant: string | null;  // gap_description의 i18n key — 어떤 변종이 이상값을 만드는지 식별
   anchor_rank: number | null;
   snapshot_at: string;
+  // 라운드 종료 시각 — 리셋 직후 이전 회차 잔재를 구분하는 유일한 단서.
+  // 이게 없던 시절엔 같은 시각 수집분에 두 회차가 섞여 어제 값이 실시간으로 표시됐다.
+  round_end_at: string | null;
 }
 
 // 리그 날짜 = KST(UTC+9) 기준 날짜. 외부 미러 데이터와 동일 규칙.
@@ -76,6 +79,12 @@ export function parseCutoff(rankView: Record<string, unknown>): CutoffRecord | n
   const gapVariant = gapVariantKey;
   const anchorRank = Number((ownerRank as Record<string, unknown>)?.rank);
 
+  // 라운드 종료 시각 — 최상위 next_period_time_stamp(절대 epoch초)
+  const nextPeriod = Number(rankView?.next_period_time_stamp);
+  const roundEndAt = Number.isFinite(nextPeriod) && nextPeriod > 0
+    ? new Date(nextPeriod * 1000).toISOString()
+    : null;
+
   const now = new Date().toISOString();
   return {
     class_type: classType,
@@ -90,6 +99,7 @@ export function parseCutoff(rankView: Record<string, unknown>): CutoffRecord | n
     gap_variant: gapVariant,
     anchor_rank: Number.isFinite(anchorRank) ? anchorRank : null,
     snapshot_at: now,
+    round_end_at: roundEndAt,
   };
 }
 
