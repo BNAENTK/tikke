@@ -1,4 +1,4 @@
-// 다중 룸 관찰 (P2) — PK 상대 사전 정찰. TikTok 라이브 5분 폴링
+// PK옵저버 — 진행 중인 매치 현황 + 경쟁 라이버 수동 관찰. TikTok 라이브 5분 폴링
 import React, { useCallback, useEffect, useState } from "react";
 
 interface WatchedRoom {
@@ -150,7 +150,7 @@ export function RoomObserver(): React.ReactElement {
 
   return (
     <div style={{ padding: 24, color: "var(--text)", maxWidth: 1100, margin: "0 auto", height: "100%", overflowY: "auto" }}>
-      <h2 style={{ fontSize: 22, fontWeight: 800, marginBottom: 6 }}>👁️ 다중 룸 관찰</h2>
+      <h2 style={{ fontSize: 22, fontWeight: 800, marginBottom: 6 }}>👁️ PK옵저버</h2>
       <p style={{ fontSize: 12, color: "var(--text-muted)", marginBottom: 16 }}>
         경쟁 라이버 모니터링 (수동 추가). 5분마다 자동 폴링 (시청자 수, 라이브 상태, 제목). 매치(PK) 상황은 진행 중일 때만 아래 매치 패널에 표시됩니다.
       </p>

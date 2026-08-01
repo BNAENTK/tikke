@@ -65,6 +65,7 @@ const NAV_SECTIONS: NavSection[] = [
   {
     items: [
       { id: "dashboard", label: "대시보드", icon: "📊" },
+      { id: "roomobserver", label: "PK옵저버", icon: "👁️" },
       { id: "whatsnew", label: "새 기능 둘러보기", icon: "✨" },
     ],
   },
@@ -130,7 +131,6 @@ const NAV_SECTIONS: NavSection[] = [
         ],
       },
       { id: "leaguecutoffs", label: "리그 조각컷 🔒", icon: "🏆", locked: true },
-      { id: "roomobserver", label: "룸 관찰", icon: "👁️" },
     ],
   },
   ...(import.meta.env.DEV ? [{
