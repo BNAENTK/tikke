@@ -44,6 +44,7 @@ import { BroadcastHistory } from "../pages/BroadcastHistory";
 import { GiftFx } from "../pages/GiftFx";
 import { EventOverlay } from "../pages/EventOverlay";
 import { LATEST_UPDATE } from "../pages/WhatsNew";
+import { PageErrorBoundary } from "../components/PageErrorBoundary";
 import { Login } from "../pages/Login";
 import { useEventStore } from "../stores/eventStore";
 import { useAuthStore } from "../stores/authStore";
@@ -689,7 +690,7 @@ export function App(): React.ReactElement {
       <div style={{ display: "flex", flex: 1, minHeight: 0, overflow: "hidden" }}>
         <Sidebar current={page} onNavigate={handleSidebarNavigate} hasUpdate={hasUpdate} />
         <main key={presetKey} style={{ flex: 1, minHeight: 0, overflow: "hidden", display: "flex" }}>
-          {renderPage()}
+          <PageErrorBoundary pageKey={page}>{renderPage()}</PageErrorBoundary>
         </main>
         <EventFeed />
       </div>

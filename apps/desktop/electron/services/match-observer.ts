@@ -64,13 +64,20 @@ function loadHistory(): MatchState[] {
   } catch { return []; }
 }
 
-let history: MatchState[] = loadHistory();
+// 지연 로드 — 이 모듈은 tiklive가 정적 import하므로 initDb() 전에 평가된다.
+// 모듈 최상위에서 읽으면 InMemoryFallback을 읽어 히스토리가 항상 비게 된다.
+let history: MatchState[] | null = null;
+function getHistory(): MatchState[] {
+  if (history === null) history = loadHistory();
+  return history;
+}
 
 // 종료된 매치를 히스토리 맨 앞에 저장. 참가자 없는 빈 상태/중복 battleId는 버림.
 function archiveMatch(s: MatchState): void {
   if (Object.keys(s.hosts).length === 0) return;
-  if (history.some((h) => h.battleId && h.battleId === s.battleId)) return;
-  history = [s, ...history].slice(0, HISTORY_MAX);
+  const prev = getHistory();
+  if (prev.some((h) => h.battleId && h.battleId === s.battleId)) return;
+  history = [s, ...prev].slice(0, HISTORY_MAX);
   try {
     setSetting("matchHistory" as never, JSON.stringify(history) as never);
   } catch (e) {
@@ -195,5 +202,5 @@ export function getMatchInfo(): { current: MatchState | null; history: MatchStat
     archiveMatch(state);
     state = null;
   }
-  return { current: state, history };
+  return { current: state, history: getHistory() };
 }

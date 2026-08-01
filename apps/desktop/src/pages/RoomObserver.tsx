@@ -65,13 +65,45 @@ function fmtAgo(ts: number): string {
 
 const TEAM_COLOR = ["#00F2EA", "#FF0050", "#FFD166", "#7CFC9B"];
 
+const EMPTY_INFO: { current: MatchState | null; history: MatchState[] } = { current: null, history: [] };
+
+// IPC 응답 정규화 — 필드가 없거나 구버전 main이 MatchState를 그대로 주는 경우가 있다.
+// 렌더에서 undefined.length로 throw하면 ErrorBoundary가 없던 시절엔 앱 전체가 죽었다.
+function normalizeMatch(m: unknown): MatchState | null {
+  if (!m || typeof m !== "object") return null;
+  const o = m as Partial<MatchState>;
+  if (!o.hosts || typeof o.hosts !== "object") return null;
+  return {
+    battleId: String(o.battleId ?? ""),
+    startTimeMs: typeof o.startTimeMs === "number" ? o.startTimeMs : undefined,
+    durationSec: typeof o.durationSec === "number" ? o.durationSec : undefined,
+    hosts: o.hosts,
+    armies: (o.armies && typeof o.armies === "object") ? o.armies : {},
+    teams: Array.isArray(o.teams) ? o.teams : [],
+    updatedAt: typeof o.updatedAt === "number" ? o.updatedAt : Date.now(),
+  };
+}
+
+function normalizeInfo(res: unknown): { current: MatchState | null; history: MatchState[] } {
+  if (!res || typeof res !== "object") return EMPTY_INFO;
+  const r = res as { current?: unknown; history?: unknown; hosts?: unknown };
+  // 구버전 main은 {current, history} 대신 MatchState를 그대로 반환한다
+  if (r.hosts && !("current" in r)) return { current: normalizeMatch(res), history: [] };
+  return {
+    current: normalizeMatch(r.current),
+    history: Array.isArray(r.history)
+      ? r.history.map(normalizeMatch).filter((x): x is MatchState => x !== null)
+      : [],
+  };
+}
+
 // 매치 1건 렌더 — live=진행 중(타이머/수신 상태), false=히스토리(종료 시각 표시)
 function MatchPanel({ m, live }: { m: MatchState; live: boolean }): React.ReactElement {
   const stale = live && Date.now() - m.updatedAt > 90_000;
   const hostIds = Object.keys(m.hosts);
   // teamArmies 없는 1:1 PK — 호스트별 단독 팀 폴백
   const teams = m.teams.length >= 2
-    ? m.teams
+    ? m.teams.map((t) => ({ ...t, hostIds: Array.isArray(t.hostIds) ? t.hostIds : [] }))
     : hostIds.map((id) => ({ teamId: id, totalScore: m.armies[id]?.hostScore ?? 0, hostIds: [id] }));
   const remainSec = live && m.startTimeMs && m.durationSec
     ? Math.max(0, Math.floor((m.startTimeMs + m.durationSec * 1000 - Date.now()) / 1000))
@@ -107,7 +139,7 @@ function MatchPanel({ m, live }: { m: MatchState; live: boolean }): React.ReactE
                 {t.hostIds.map((hid) => {
                   const h = m.hosts[hid];
                   const army = m.armies[hid];
-                  const supporters = army?.supporters ?? [];
+                  const supporters = Array.isArray(army?.supporters) ? army.supporters : [];
                   return (
                     <div key={hid} style={{ borderTop: "1px solid var(--border)", paddingTop: 8 }}>
                       <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 6 }}>
@@ -158,14 +190,14 @@ export function RoomObserver(): React.ReactElement {
   const [snapshots, setSnapshots] = useState<Record<string, RoomSnapshot>>({});
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
-  const [matchInfo, setMatchInfo] = useState<{ current: MatchState | null; history: MatchState[] }>({ current: null, history: [] });
+  const [matchInfo, setMatchInfo] = useState<{ current: MatchState | null; history: MatchState[] }>(EMPTY_INFO);
 
   const api = (window as unknown as TikkeWindow).tikke?.rooms;
 
   // 매치 현황 폴링 — 마운트 중에만 3초 간격 (본인 방 webcast linkMic 이벤트 집계)
   useEffect(() => {
     if (!api?.matchState) return;
-    const poll = () => { void api.matchState?.().then((r) => setMatchInfo(r ?? { current: null, history: [] })).catch(() => {}); };
+    const poll = () => { void api.matchState?.().then((r) => setMatchInfo(normalizeInfo(r))).catch(() => {}); };
     poll();
     const h = setInterval(poll, 3_000);
     return () => clearInterval(h);
