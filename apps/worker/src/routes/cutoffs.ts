@@ -363,16 +363,29 @@ function reconstruct(
     }
   }
 
-  // 순위표로 빈 구간 채우기 — 실측 컷으로 리그 인원을 역산한 뒤 백분위 위치의 점수를 읽는다.
-  // 실측이 하나도 없으면 인원을 모르므로 계산하지 않는다(99명 기준으로 잡으면 2배쯤 부풀어진다).
+  // 순위표 값이 우선이다. 5분마다 갱신되는 현재 순위의 실제 점수라, 몇 시간 전 안내문구에서
+  // 역산한 값보다 신선하다.
+  // 실측은 리그 인원 역산과, 순위표가 닿지 않는 하위 구간에만 쓴다.
   if (ranks?.length) {
     const total = estimateLeagueSize(ranks, best);
     if (total) {
       for (const p of canon) {
-        if (best.has(p)) continue;
         const v = cutFromRanks(ranks, p, total);
         if (v != null) best.set(p, { cut: v });
       }
+    }
+  }
+
+  // 순위표 밖 구간(유지컷) 상한 검사 — 그 위치는 99위보다 아래이므로 컷이 99위 점수를 넘을 수 없다.
+  // 넘는 값은 이전 회차 잔재다(B1 70%가 3,971로 남아 외부의 18배였다).
+  if (ranks?.length) {
+    const lastScore = ranks[ranks.length - 1];
+    const total = estimateLeagueSize(ranks, best);
+    for (const p of canon) {
+      const v = best.get(p);
+      if (!v) continue;
+      const pos = total ? Math.ceil((total * p) / 100) : 0;
+      if (pos > ranks.length && v.cut > lastScore) best.delete(p);
     }
   }
 
