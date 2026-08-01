@@ -339,7 +339,10 @@ function reconstruct(
   // 실측만 채택한다. 값을 만들어내는 단계(시간 정규화·진행률 추정·곡선 보간·이웃 보간·단조 리프트)는
   // 전부 제거했다 — 추정은 라운드 초반에 실제의 1/50까지 벗어나 "틀린 숫자"가 됐다. 없으면 빈칸이 낫다.
   const best = new Map<number, { cut: number }>();
-
+  // 인원 역산 전용 — 최근 실측만 모은다. 몇 시간 전 컷은 그 사이 컷이 올라 순위표에서의
+  // 위치가 목록 밖으로 밀려나 역산이 실패하고, 그 리그 전체가 빈칸으로 남았다.
+  const freshBest = new Map<number, { cut: number }>();
+  const freshFrom = Date.now() - RANK_FRESH_MS;
   for (const r of rows) {
     const pct = Number(r.percentile);
     const raw = cutOf(r);
@@ -348,6 +351,10 @@ function reconstruct(
     if (cap != null && raw > cap * OUTLIER_X) continue;
     const cur = best.get(pct);
     if (!cur || raw > cur.cut) best.set(pct, { cut: raw });
+    if (new Date(r.created_at).getTime() >= freshFrom) {
+      const f = freshBest.get(pct);
+      if (!f || raw > f.cut) freshBest.set(pct, { cut: raw });
+    }
   }
 
   // (4-b) 라운드 잔재 제거 — 리그 리셋 직후에는 새 라운드 값(거의 0)과 이전 라운드 잔재(어제 규모)가
@@ -374,7 +381,7 @@ function reconstruct(
   // 역산한 값보다 신선하다.
   // 실측은 리그 인원 역산과, 순위표가 닿지 않는 하위 구간에만 쓴다.
   if (ranks?.length) {
-    const total = estimateLeagueSize(ranks, best);
+    const total = estimateLeagueSize(ranks, freshBest.size ? freshBest : best);
     if (total) {
       for (const p of canon) {
         const v = cutFromRanks(ranks, p, total);
