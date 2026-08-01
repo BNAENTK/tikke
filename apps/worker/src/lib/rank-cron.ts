@@ -20,6 +20,7 @@ interface RankEntry {
   period_end: number;
   class_type?: number; // 리그 구분 — 없으면 여러 리그가 섞여 백분위를 계산할 수 없다
   updated_at?: string; // 갱신 시각 — 옛 라벨로 남은 행을 소비 단계에서 배제하는 기준
+  room_id?: string;    // 이 방송인을 바로 폴링하기 위한 방 ID (방 찾기 호출이 불필요해진다)
 }
 
 function md5Hex(text: string): string {
@@ -160,6 +161,7 @@ async function saveLeagueRanks(
       period_end: periodEnd,
       class_type: classType,
       updated_at: new Date().toISOString(),
+      room_id: String(r?.room_id_str ?? r?.room_id ?? ""),
     });
   }
   if (!entries.length) return 0;
@@ -366,6 +368,50 @@ const TARGET_ANCHORS_PER_CLASS = 4;
 const SEEDS_PER_CLASS = 12;          // 시드 후보(분산 샘플)
 const DISCOVERY_BUDGET = 45;         // run당 resolveRoomId 호출 상한 (5분 주기 — 오프피크 과호출/IP플래그 방지, 발견은 run 분산)
 const MAX_MISS = 3;                  // 쓸 수 있는 컷을 연속 이만큼 못 주면 풀에서 퇴출
+const RANK_PROBE_BUDGET = 24;        // run당 순위표 직접 관측 상한 (호출량 억제)
+const RANK_PROBE_PER_CLASS = 3;      // 리그당 관측할 위치 수
+
+interface ProbeTarget { broadcaster_unique_id: string; display_id: string; room_id: string; rank: number }
+
+// 최근 순위표에서 리그별 관측 후보를 가져온다 (방 ID 포함 = 방 찾기 불필요)
+async function fetchRankProbeTargets(
+  supabaseUrl: string, supabaseKey: string,
+): Promise<Map<number, ProbeTarget[]>> {
+  const out = new Map<number, ProbeTarget[]>();
+  const since = new Date(Date.now() - 30 * 60 * 1000).toISOString();
+  const day = new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10);
+  try {
+    for (let offset = 0; offset < 4000; offset += 1000) {
+      const res = await fetch(
+        `${supabaseUrl}/rest/v1/broadcaster_rank_snapshots?snapshot_date=eq.${day}&updated_at=gte.${since}&room_id=not.is.null&select=class_type,rank,room_id,display_id,broadcaster_unique_id&order=class_type.asc,rank.asc&limit=1000&offset=${offset}`,
+        { headers: { apikey: supabaseKey, Authorization: `Bearer ${supabaseKey}` } },
+      );
+      if (!res.ok) break;
+      const rows = (await res.json()) as Array<ProbeTarget & { class_type: number }>;
+      if (!Array.isArray(rows) || !rows.length) break;
+      for (const r of rows) {
+        const ct = Number(r.class_type);
+        if (!Number.isFinite(ct) || !r.room_id) continue;
+        const arr = out.get(ct) ?? [];
+        arr.push({ broadcaster_unique_id: r.broadcaster_unique_id, display_id: r.display_id, room_id: r.room_id, rank: Number(r.rank) });
+        out.set(ct, arr);
+      }
+      if (rows.length < 1000) break;
+    }
+  } catch (e) {
+    console.error("[cutoff-cron] 순위표 관측 후보 조회 실패:", String(e).slice(0, 120));
+  }
+  for (const arr of out.values()) arr.sort((a, b) => a.rank - b.rank);
+  return out;
+}
+
+// 목록 전체에 고르게 흩뿌려 n개 고른다 — 서로 다른 순위대 = 서로 다른 퍼센타일 안내
+function spreadPick<T>(arr: T[], n: number): T[] {
+  if (arr.length <= n) return arr;
+  const out: T[] = [];
+  for (let i = 0; i < n; i++) out.push(arr[Math.round((i / Math.max(1, n - 1)) * (arr.length - 1))]);
+  return [...new Set(out)];
+}
 const CALL_SPACING_MS = 350;         // 발견 호출 간격
 const sleepMs = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
@@ -442,6 +488,31 @@ export async function runCutoffCron(env: Env): Promise<void> {
         await harvestRanksAsSeeds(supabaseUrl, supabaseKey, rv, ctInfo);
         await saveRanksOnce(rv, ctInfo);
       }
+    }
+  }
+
+  // ── 1-b) 순위표 직접 관측 — 방 ID가 순위표에 함께 오므로 방 찾기 호출 없이 바로 폴링한다.
+  // 앵커는 자기 위치에 맞는 목표(상위 N%)를 안내받으므로, 순위표를 위에서 아래로 흩어 관측하면
+  // 한 리그의 여러 구간이 한 번에 채워진다. 예전엔 시드에서 방을 찾느라(resolveRoomId) 예산을
+  // 다 썼고 그마저 대부분 이미 방송이 끝난 사람이었다.
+  const measuredNow = await fetchTodayMeasured(supabaseUrl, supabaseKey);
+  let rankProbed = 0;
+  for (const [ct, rows] of await fetchRankProbeTargets(supabaseUrl, supabaseKey)) {
+    const missing = canonPctsOf(ct).filter((p) => !(measuredNow.get(ct)?.has(p)));
+    if (!missing.length) continue;              // 그 리그는 오늘 캐논 구간이 이미 다 찼다
+    if (rankProbed >= RANK_PROBE_BUDGET) break;
+    // 순위표 전체에 고르게 흩뿌린 위치 — 서로 다른 구간의 안내를 받게 된다
+    const picks = spreadPick(rows, Math.min(RANK_PROBE_PER_CLASS, missing.length + 1));
+    for (const t of picks) {
+      if (rankProbed >= RANK_PROBE_BUDGET) break;
+      if (!t.room_id || !t.broadcaster_unique_id) continue;
+      rankProbed++;
+      const rv = await fetchClassRankRaw(sessionId, t.room_id, t.broadcaster_unique_id);
+      await sleepMs(CALL_SPACING_MS);
+      if (!rv) continue;                        // 방송 종료 — 다음 대상으로
+      const rec = parseCutoffFromRankView(rv);
+      if (rec && await upsertCutoff(rec, supabaseUrl, supabaseKey)) ok++;
+      if (t.display_id) await upsertAnchorState(supabaseUrl, supabaseKey, t.display_id, rv);
     }
   }
 
