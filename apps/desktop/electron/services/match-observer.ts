@@ -94,6 +94,18 @@ function logRawOnce(kind: string, data: unknown): void {
   } catch { /* 순환 참조 등 — 무시 */ }
 }
 
+// 호스트 키와 군단 키가 어긋나면 상대 팀이 0으로 보인다 — 매치당 1회만 대조 로그
+function logKeyMatchOnce(s: MatchState): void {
+  const hostIds = Object.keys(s.hosts);
+  const armyIds = Object.keys(s.armies);
+  if (hostIds.length === 0 || armyIds.length === 0) return;
+  if (hostIds.every((h) => armyIds.includes(h))) return;
+  const tag = `keys:${s.battleId}`;
+  if (rawLogged.has(tag)) return;
+  rawLogged.add(tag);
+  console.warn("[match-observer] 호스트/군단 키 불일치 — hosts:", hostIds.join(","), "armies:", armyIds.join(","));
+}
+
 function ensureState(battleId: string): MatchState {
   if (!state || (battleId && state.battleId !== battleId)) {
     if (state) archiveMatch(state); // 새 매치 시작 — 직전 매치 히스토리로
@@ -115,22 +127,50 @@ function parseTeams(teamArmies: unknown): MatchTeam[] {
   return teams;
 }
 
-// battleItems{anchorId→BattleUserArmies} → 호스트별 군단
+type RawArmies = { hostScore?: unknown; anchorIdStr?: unknown; userArmy?: unknown[] };
+
+// BattleUserArmies 하나 → armies에 반영. 키는 값 안의 anchorIdStr 우선 —
+// 맵 키가 호스트 userId가 아닌 경우가 있어 상대 팀이 매칭되지 않았다(매치 파워 0으로 보임).
+function putArmy(v: RawArmies, mapKey: string, into: MatchState): void {
+  const key = String(v?.anchorIdStr ?? "") || mapKey;
+  if (!key) return;
+  const userArmy = Array.isArray(v?.userArmy) ? v.userArmy : [];
+  const supporters: MatchSupporter[] = (userArmy as Array<{ userIdStr?: unknown; userId?: unknown; nickname?: unknown; avatarThumb?: unknown; score?: unknown; diamondScore?: unknown }>)
+    .map((u) => ({
+      userId: String(u?.userIdStr ?? u?.userId ?? ""),
+      nickname: String(u?.nickname ?? ""),
+      avatarUrl: imgUrl(u?.avatarThumb),
+      score: num(u?.score),
+      diamondScore: num(u?.diamondScore),
+    }))
+    .filter((s) => s.nickname || s.userId)
+    .sort((a, b) => b.score - a.score);
+  const hostScore = num(v?.hostScore);
+  const prev = into.armies[key];
+  // 부분 스냅샷 방어 — 빈 갱신이 이미 받은 상대 팀 정보를 지우지 못하게 한다
+  if (prev && hostScore === 0 && supporters.length === 0) return;
+  into.armies[key] = { hostScore, supporters };
+}
+
+// battleItems{key→BattleUserArmies} / armies{key→BattleUserArmies} → 호스트별 군단
 function parseArmies(items: unknown, into: MatchState): void {
   if (!items || typeof items !== "object") return;
-  for (const [anchorId, v] of Object.entries(items as Record<string, { hostScore?: unknown; userArmy?: unknown[] }>)) {
-    const userArmy = Array.isArray(v?.userArmy) ? v.userArmy : [];
-    const supporters: MatchSupporter[] = (userArmy as Array<{ userIdStr?: unknown; userId?: unknown; nickname?: unknown; avatarThumb?: unknown; score?: unknown; diamondScore?: unknown }>)
-      .map((u) => ({
-        userId: String(u?.userIdStr ?? u?.userId ?? ""),
-        nickname: String(u?.nickname ?? ""),
-        avatarUrl: imgUrl(u?.avatarThumb),
-        score: num(u?.score),
-        diamondScore: num(u?.diamondScore),
-      }))
-      .filter((s) => s.nickname || s.userId)
-      .sort((a, b) => b.score - a.score);
-    into.armies[anchorId] = { hostScore: num(v?.hostScore), supporters };
+  for (const [k, v] of Object.entries(items as Record<string, RawArmies>)) {
+    if (v && typeof v === "object") putArmy(v, k, into);
+  }
+}
+
+// teamArmies[].userArmies — 팀 단위 메시지에만 상대 팀 군단이 실려 오는 경우가 있다
+function parseTeamArmies(teamArmies: unknown, into: MatchState): void {
+  if (!Array.isArray(teamArmies)) return;
+  for (const t of teamArmies as Array<{ userArmies?: unknown }>) {
+    const ua = t?.userArmies;
+    if (!ua || typeof ua !== "object") continue;
+    if (Array.isArray(ua)) {
+      for (const one of ua as RawArmies[]) putArmy(one, "", into);
+    } else {
+      putArmy(ua as RawArmies, "", into);
+    }
   }
 }
 
@@ -167,9 +207,11 @@ export function handleBattleMessage(data: unknown): void {
       }
     }
     parseArmies(d?.armies, s);
+    parseTeamArmies(d?.teamArmies, s);
     const teams = parseTeams(d?.teamArmies);
     if (teams.length) s.teams = teams;
     s.updatedAt = Date.now();
+    logKeyMatchOnce(s);
   } catch (e) {
     console.warn("[match-observer] linkMicBattle 파싱 실패:", String(e).slice(0, 100));
   }
@@ -181,14 +223,14 @@ export function handleArmiesMessage(data: unknown): void {
     logRawOnce("linkMicArmies", data);
     const d = data as { battleId?: unknown; battleItems?: unknown; teamArmies?: unknown };
     const s = ensureState(String(d?.battleId ?? ""));
-    // armies 메시지는 전체 호스트 스냅샷 — 이탈한 호스트의 stale 항목이 남지 않게 갈아끼움
-    if (d?.battleItems && typeof d.battleItems === "object" && Object.keys(d.battleItems as object).length > 0) {
-      s.armies = {};
-    }
+    // 통째로 비우지 않는다 — battleItems가 일부 호스트만 담아 오면 상대 팀 정보가 매번 사라진다.
+    // stale 항목은 battleId가 바뀔 때 state 자체가 리셋되며 정리된다.
     parseArmies(d?.battleItems, s);
+    parseTeamArmies(d?.teamArmies, s);
     const teams = parseTeams(d?.teamArmies);
     if (teams.length) s.teams = teams;
     s.updatedAt = Date.now();
+    logKeyMatchOnce(s);
   } catch (e) {
     console.warn("[match-observer] linkMicArmies 파싱 실패:", String(e).slice(0, 100));
   }

@@ -102,9 +102,11 @@ function MatchPanel({ m, live }: { m: MatchState; live: boolean }): React.ReactE
   const stale = live && Date.now() - m.updatedAt > 90_000;
   const hostIds = Object.keys(m.hosts);
   // teamArmies 없는 1:1 PK — 호스트별 단독 팀 폴백
-  const teams = m.teams.length >= 2
+  // 팀 점수는 teamTotalScore 대신 소속 호스트 매치 파워 합 — 원본 총점이 호스트 합과 어긋나 표시가 맞지 않았다
+  const teams = (m.teams.length >= 2
     ? m.teams.map((t) => ({ ...t, hostIds: Array.isArray(t.hostIds) ? t.hostIds : [] }))
-    : hostIds.map((id) => ({ teamId: id, totalScore: m.armies[id]?.hostScore ?? 0, hostIds: [id] }));
+    : hostIds.map((id) => ({ teamId: id, totalScore: 0, hostIds: [id] }))
+  ).map((t) => ({ ...t, totalScore: t.hostIds.reduce((sum, id) => sum + (m.armies[id]?.hostScore ?? 0), 0) }));
   const remainSec = live && m.startTimeMs && m.durationSec
     ? Math.max(0, Math.floor((m.startTimeMs + m.durationSec * 1000 - Date.now()) / 1000))
     : null;
