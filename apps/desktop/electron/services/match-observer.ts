@@ -1,5 +1,7 @@
-// 진행 중인 PK/매치 상태 집계 — linkMicBattle(참가자/팀)과 linkMicArmies(점수/후원자)를 모아 룸 관찰 페이지에 제공
-// 본인 방 webcast 연결로 양 팀 전체 데이터가 들어온다. 매치 중이 아니면 state = null.
+// 진행 중인 PK/매치 상태 집계 — linkMicBattle(참가자/팀)과 linkMicArmies(점수/후원자)를 모아 매치정보 페이지에 제공
+// 본인 방 webcast 연결로 양 팀 전체 데이터가 들어온다. 매치 중이 아니면 current = null.
+// 종료된 매치는 최근 3개까지 설정(matchHistory)에 저장.
+import { getSetting, setSetting } from "./settings";
 
 export interface MatchHost {
   userId: string;
@@ -52,6 +54,30 @@ function imgUrl(img: unknown): string | undefined {
 let state: MatchState | null = null;
 const rawLogged = new Set<string>();
 
+// ── 매치 히스토리 — 최근 3개만 저장 ──────────────────────────────────────────
+const HISTORY_MAX = 3;
+
+function loadHistory(): MatchState[] {
+  try {
+    const arr = JSON.parse(String(getSetting("matchHistory" as never) ?? "[]")) as MatchState[];
+    return Array.isArray(arr) ? arr.slice(0, HISTORY_MAX) : [];
+  } catch { return []; }
+}
+
+let history: MatchState[] = loadHistory();
+
+// 종료된 매치를 히스토리 맨 앞에 저장. 참가자 없는 빈 상태/중복 battleId는 버림.
+function archiveMatch(s: MatchState): void {
+  if (Object.keys(s.hosts).length === 0) return;
+  if (history.some((h) => h.battleId && h.battleId === s.battleId)) return;
+  history = [s, ...history].slice(0, HISTORY_MAX);
+  try {
+    setSetting("matchHistory" as never, JSON.stringify(history) as never);
+  } catch (e) {
+    console.warn("[match-observer] 히스토리 저장 실패:", String(e).slice(0, 100));
+  }
+}
+
 // 실전 필드 구조 검증용 1회 raw 로그 (subEventLogged 패턴)
 function logRawOnce(kind: string, data: unknown): void {
   if (rawLogged.has(kind)) return;
@@ -63,6 +89,7 @@ function logRawOnce(kind: string, data: unknown): void {
 
 function ensureState(battleId: string): MatchState {
   if (!state || (battleId && state.battleId !== battleId)) {
+    if (state) archiveMatch(state); // 새 매치 시작 — 직전 매치 히스토리로
     state = { battleId, hosts: {}, armies: {}, teams: [], updatedAt: Date.now() };
   }
   return state;
@@ -160,14 +187,13 @@ export function handleArmiesMessage(data: unknown): void {
   }
 }
 
-// 렌더러 폴링용. 10분 무갱신이면 매치 종료로 보고 null (streamEnd 리셋은 일시중지 오탐 때문에 안 걺)
+// 렌더러 폴링용. 10분 무갱신이면 매치 종료로 보고 히스토리로 이관 (streamEnd 리셋은 일시중지 오탐 때문에 안 걺)
 const EXPIRE_MS = 10 * 60_000;
 
-export function getMatchState(): MatchState | null {
-  if (!state) return null;
-  if (Date.now() - state.updatedAt > EXPIRE_MS) {
+export function getMatchInfo(): { current: MatchState | null; history: MatchState[] } {
+  if (state && Date.now() - state.updatedAt > EXPIRE_MS) {
+    archiveMatch(state);
     state = null;
-    return null;
   }
-  return state;
+  return { current: state, history };
 }

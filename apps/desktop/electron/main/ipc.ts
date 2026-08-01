@@ -2264,8 +2264,8 @@ export function registerIpcHandlers(
     return { rooms: listWatched(), snapshots: getSnapshots() };
   });
   ipcMain.handle("tikke:rooms:matchState", async () => {
-    const { getMatchState } = await import("../services/match-observer");
-    return getMatchState();
+    const { getMatchInfo } = await import("../services/match-observer");
+    return getMatchInfo();
   });
 
   // ── 시청자 CRM ─────────────────────────────────────────────────────────────

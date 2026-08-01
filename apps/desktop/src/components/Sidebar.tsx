@@ -65,7 +65,7 @@ const NAV_SECTIONS: NavSection[] = [
   {
     items: [
       { id: "dashboard", label: "대시보드", icon: "📊" },
-      { id: "roomobserver", label: "PK옵저버", icon: "👁️" },
+      { id: "roomobserver", label: "매치정보", icon: "⚔️" },
       { id: "whatsnew", label: "새 기능 둘러보기", icon: "✨" },
     ],
   },
