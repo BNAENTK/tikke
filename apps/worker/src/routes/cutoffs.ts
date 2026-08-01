@@ -377,13 +377,15 @@ function reconstruct(
     }
   }
 
-  // 순위표 값이 우선이다. 5분마다 갱신되는 현재 순위의 실제 점수라, 몇 시간 전 안내문구에서
-  // 역산한 값보다 신선하다.
-  // 실측은 리그 인원 역산과, 순위표가 닿지 않는 하위 구간에만 쓴다.
+  // 순위표는 실측이 없는 칸을 메우는 보조 수단이다 — 실측을 덮지 않는다.
+  // 외부 대조로 확인: 그쪽 컷은 순위표 99명 안에 존재하지 않는다(B1 10%·20% 모두 목록 밖).
+  // 즉 컷은 순위표에서 읽는 값이 아니라 안내 문구에서 나오는 독립 측정값이고,
+  // 순위표 기반 값은 리그 인원 역산이 어긋나면 그대로 틀린다(실측: 최대 3.7배).
   if (ranks?.length) {
     const total = estimateLeagueSize(ranks, freshBest.size ? freshBest : best);
     if (total) {
       for (const p of canon) {
+        if (best.has(p)) continue;
         const v = cutFromRanks(ranks, p, total);
         if (v != null) best.set(p, { cut: v });
       }
