@@ -115,7 +115,11 @@ function ScoreCell({
   const stDiff = sameTimeScore !== null ? todayScore - sameTimeScore : null;
   const finDiff = finalScore !== null ? todayScore - finalScore : null;
 
-  const subLabel: React.CSSProperties = { fontSize: 10, color: "rgba(255,255,255,0.3)", minWidth: 52 };
+  // "전날 동시간"이 6글자라 52px에서는 줄바꿈된다 — 폭을 늘리고 한 줄 고정
+  const subLabel: React.CSSProperties = {
+    fontSize: 10, color: "rgba(255,255,255,0.3)",
+    minWidth: 62, whiteSpace: "nowrap", flexShrink: 0,
+  };
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
       {/* 실시간 + 전날 동시간 대비 차이(▲▼) */}
