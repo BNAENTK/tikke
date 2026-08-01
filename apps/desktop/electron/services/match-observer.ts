@@ -35,6 +35,8 @@ export interface MatchState {
   durationSec?: number;
   hosts: Record<string, MatchHost>;  // key = userId
   armies: Record<string, MatchArmy>; // key = 호스트 userId
+  // 호스트별 점수(teamUsers[].score) — armies 키가 호스트와 안 맞을 때의 정확한 출처
+  hostScores: Record<string, number>;
   teams: MatchTeam[];
   updatedAt: number;
 }
@@ -109,18 +111,26 @@ function logKeyMatchOnce(s: MatchState): void {
 function ensureState(battleId: string): MatchState {
   if (!state || (battleId && state.battleId !== battleId)) {
     if (state) archiveMatch(state); // 새 매치 시작 — 직전 매치 히스토리로
-    state = { battleId, hosts: {}, armies: {}, teams: [], updatedAt: Date.now() };
+    state = { battleId, hosts: {}, armies: {}, hostScores: {}, teams: [], updatedAt: Date.now() };
   }
   return state;
 }
 
 // teamArmies[] → 팀 목록 (1:1 PK는 teamArmies 없이 올 수 있음 → 빈 배열 유지, 렌더러가 호스트 단독 컬럼 폴백)
-function parseTeams(teamArmies: unknown): MatchTeam[] {
+// teamUsers[].score = 호스트 개별 점수. 틱톡 화면에 뜨는 값과 같아 armies보다 신뢰도가 높다.
+function parseTeams(teamArmies: unknown, into: MatchState): MatchTeam[] {
   if (!Array.isArray(teamArmies)) return [];
   const teams: MatchTeam[] = [];
-  for (const t of teamArmies as Array<{ teamId?: unknown; teamTotalScore?: unknown; teamUsers?: Array<{ userIdStr?: unknown; userId?: unknown }> }>) {
-    const hostIds = (Array.isArray(t?.teamUsers) ? t.teamUsers : [])
-      .map((u) => String(u?.userIdStr ?? u?.userId ?? "")).filter(Boolean);
+  for (const t of teamArmies as Array<{ teamId?: unknown; teamTotalScore?: unknown; teamUsers?: Array<{ userIdStr?: unknown; userId?: unknown; score?: unknown }> }>) {
+    const users = Array.isArray(t?.teamUsers) ? t.teamUsers : [];
+    const hostIds: string[] = [];
+    for (const u of users) {
+      const id = String(u?.userIdStr ?? u?.userId ?? "");
+      if (!id) continue;
+      hostIds.push(id);
+      const sc = num(u?.score);
+      if (sc > 0 || into.hostScores[id] === undefined) into.hostScores[id] = sc;
+    }
     if (!hostIds.length) continue;
     teams.push({ teamId: String(t?.teamId ?? ""), totalScore: num(t?.teamTotalScore), hostIds });
   }
@@ -208,7 +218,7 @@ export function handleBattleMessage(data: unknown): void {
     }
     parseArmies(d?.armies, s);
     parseTeamArmies(d?.teamArmies, s);
-    const teams = parseTeams(d?.teamArmies);
+    const teams = parseTeams(d?.teamArmies, s);
     if (teams.length) s.teams = teams;
     s.updatedAt = Date.now();
     logKeyMatchOnce(s);
@@ -227,7 +237,7 @@ export function handleArmiesMessage(data: unknown): void {
     // stale 항목은 battleId가 바뀔 때 state 자체가 리셋되며 정리된다.
     parseArmies(d?.battleItems, s);
     parseTeamArmies(d?.teamArmies, s);
-    const teams = parseTeams(d?.teamArmies);
+    const teams = parseTeams(d?.teamArmies, s);
     if (teams.length) s.teams = teams;
     s.updatedAt = Date.now();
     logKeyMatchOnce(s);

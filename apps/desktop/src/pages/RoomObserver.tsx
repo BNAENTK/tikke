@@ -33,6 +33,7 @@ interface MatchState {
   durationSec?: number;
   hosts: Record<string, { userId: string; displayId: string; nickname: string; avatarUrl?: string }>;
   armies: Record<string, { hostScore: number; supporters: MatchSupporter[] }>;
+  hostScores: Record<string, number>;
   teams: Array<{ teamId: string; totalScore: number; hostIds: string[] }>;
   updatedAt: number;
 }
@@ -79,6 +80,7 @@ function normalizeMatch(m: unknown): MatchState | null {
     durationSec: typeof o.durationSec === "number" ? o.durationSec : undefined,
     hosts: o.hosts,
     armies: (o.armies && typeof o.armies === "object") ? o.armies : {},
+    hostScores: (o.hostScores && typeof o.hostScores === "object") ? o.hostScores : {},
     teams: Array.isArray(o.teams) ? o.teams : [],
     updatedAt: typeof o.updatedAt === "number" ? o.updatedAt : Date.now(),
   };
@@ -102,11 +104,14 @@ function MatchPanel({ m, live }: { m: MatchState; live: boolean }): React.ReactE
   const stale = live && Date.now() - m.updatedAt > 90_000;
   const hostIds = Object.keys(m.hosts);
   // teamArmies 없는 1:1 PK — 호스트별 단독 팀 폴백
-  // 팀 점수는 teamTotalScore 대신 소속 호스트 매치 파워 합 — 원본 총점이 호스트 합과 어긋나 표시가 맞지 않았다
+  // 호스트 매치 파워 — teamUsers[].score(틱톡 표시값)가 가장 정확하고, 없으면 군단 점수로 폴백
+  const powerOf = (id: string): number => m.hostScores?.[id] || m.armies[id]?.hostScore || 0;
+  // 팀 점수는 원본 teamTotalScore 우선. 없을 때만 소속 호스트 합으로 대체한다
+  // (호스트 합만 쓰면 키가 안 맞는 순간 양 팀 모두 0으로 표시된다)
   const teams = (m.teams.length >= 2
     ? m.teams.map((t) => ({ ...t, hostIds: Array.isArray(t.hostIds) ? t.hostIds : [] }))
     : hostIds.map((id) => ({ teamId: id, totalScore: 0, hostIds: [id] }))
-  ).map((t) => ({ ...t, totalScore: t.hostIds.reduce((sum, id) => sum + (m.armies[id]?.hostScore ?? 0), 0) }));
+  ).map((t) => ({ ...t, totalScore: t.totalScore || t.hostIds.reduce((sum, id) => sum + powerOf(id), 0) }));
   const remainSec = live && m.startTimeMs && m.durationSec
     ? Math.max(0, Math.floor((m.startTimeMs + m.durationSec * 1000 - Date.now()) / 1000))
     : null;
@@ -154,7 +159,7 @@ function MatchPanel({ m, live }: { m: MatchState; live: boolean }): React.ReactE
                         </div>
                         <div style={{ textAlign: "right", flexShrink: 0 }}>
                           <div style={{ fontSize: 9, color: "var(--text-muted)" }}>매치 파워</div>
-                          <div style={{ fontSize: 16, fontWeight: 800, color, fontFamily: "'Bebas Neue', sans-serif" }}>{fmtNum(army?.hostScore ?? 0)}</div>
+                          <div style={{ fontSize: 16, fontWeight: 800, color, fontFamily: "'Bebas Neue', sans-serif" }}>{fmtNum(powerOf(hid))}</div>
                         </div>
                       </div>
                       {supporters.length > 0 && (
