@@ -120,10 +120,24 @@ function logKeyMatchOnce(s: MatchState): void {
   );
 }
 
-function ensureState(battleId: string): MatchState {
+// canStartNew=true는 참가자 정보(anchorInfo)를 담은 linkMicBattle에만 준다.
+// 점수 갱신(linkMicArmies)은 battleId 체계가 달라 이걸 허용하면 매 갱신마다 매치를
+// 새로 시작해버린다 — 호스트가 0명이 되어 진행 중인 매치가 "대기 중"으로 보였다.
+function ensureState(battleId: string, canStartNew: boolean): MatchState {
+  if (state && !canStartNew) return state;
   if (!state || (battleId && state.battleId !== battleId)) {
-    if (state) archiveMatch(state); // 새 매치 시작 — 직전 매치 히스토리로
-    state = { battleId, hosts: {}, armies: {}, hostScores: {}, teamSupporters: {}, teams: [], updatedAt: Date.now() };
+    // 참가자 없이 점수만 모아둔 상태였다면 그건 같은 매치의 선행 데이터 — 버리지 않고 이어받는다
+    const carry = state && Object.keys(state.hosts).length === 0 ? state : null;
+    if (state && !carry) archiveMatch(state); // 새 매치 시작 — 직전 매치 히스토리로
+    state = {
+      battleId,
+      hosts: {},
+      armies: carry?.armies ?? {},
+      hostScores: carry?.hostScores ?? {},
+      teamSupporters: carry?.teamSupporters ?? {},
+      teams: carry?.teams ?? [],
+      updatedAt: Date.now(),
+    };
   }
   return state;
 }
@@ -222,7 +236,9 @@ export function handleBattleMessage(data: unknown): void {
       armies?: unknown;
       teamArmies?: unknown;
     };
-    const s = ensureState(String(d?.battleId ?? ""));
+    // 참가자 정보가 실려 있을 때만 새 매치로 인정 — 빈 메시지가 진행 중인 매치를 밀어내지 않게
+    const hasAnchors = !!d?.anchorInfo && Object.keys(d.anchorInfo).length > 0;
+    const s = ensureState(String(d?.battleId ?? ""), hasAnchors);
     if (d?.battleSetting) {
       const start = num(d.battleSetting.startTimeMs);
       const dur = num(d.battleSetting.duration);
@@ -259,7 +275,7 @@ export function handleArmiesMessage(data: unknown): void {
   try {
     logRawOnce("linkMicArmies", data);
     const d = data as { battleId?: unknown; battleItems?: unknown; teamArmies?: unknown };
-    const s = ensureState(String(d?.battleId ?? ""));
+    const s = ensureState(String(d?.battleId ?? ""), false);
     // 통째로 비우지 않는다 — battleItems가 일부 호스트만 담아 오면 상대 팀 정보가 매번 사라진다.
     // stale 항목은 battleId가 바뀔 때 state 자체가 리셋되며 정리된다.
     parseArmies(d?.battleItems, s);

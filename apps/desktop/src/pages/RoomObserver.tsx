@@ -285,6 +285,15 @@ export function RoomObserver(): React.ReactElement {
     }
   }
 
+  // 매치로 인정하는 조건 — 참가자뿐 아니라 팀/점수만 들어와도 표시한다
+  // (호스트 정보만 기준으로 삼으면 참가자 메시지를 놓쳤을 때 진행 중인 매치가 "대기 중"으로 보인다)
+  const cur = matchInfo.current;
+  const hasLiveMatch = !!cur && (
+    Object.keys(cur.hosts).length > 0 ||
+    cur.teams.length > 0 ||
+    Object.keys(cur.armies).length > 0
+  );
+
   // 정렬: 라이브 중 + 시청자 많은 순
   const sorted = [...rooms].sort((a, b) => {
     const sa = snapshots[a.uniqueId];
@@ -309,7 +318,7 @@ export function RoomObserver(): React.ReactElement {
       )}
 
       {/* 진행 중인 매치 — 본인 방 linkMic 이벤트 집계. 매치 중이 아니면 숨김 */}
-      {matchInfo.current && Object.keys(matchInfo.current.hosts).length > 0 && (
+      {hasLiveMatch && matchInfo.current && (
         <MatchPanel m={matchInfo.current} live={true} />
       )}
 
@@ -325,7 +334,7 @@ export function RoomObserver(): React.ReactElement {
       )}
 
       {/* 매치 대기 placeholder — 진행 중인 매치가 없을 때만 */}
-      {(!matchInfo.current || Object.keys(matchInfo.current.hosts).length === 0) && (
+      {!hasLiveMatch && (
         <div style={{ padding: 36, marginBottom: 14, fontSize: 13, color: "var(--text-muted)", textAlign: "center", background: "var(--surface)", borderRadius: 8, border: "1px solid var(--border)" }}>
           ⚔️ 매치 대기 중 — 라이브 연결 상태에서 매치가 시작되면 자동으로 표시됩니다.
         </div>
