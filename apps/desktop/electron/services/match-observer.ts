@@ -37,6 +37,8 @@ export interface MatchState {
   armies: Record<string, MatchArmy>; // key = 호스트 userId
   // 호스트별 점수(teamUsers[].score) — armies 키가 호스트와 안 맞을 때의 정확한 출처
   hostScores: Record<string, number>;
+  // 팀 단위 후원자 (key = teamId) — 2대2에서는 군단이 호스트가 아니라 팀에 묶여 온다
+  teamSupporters: Record<string, MatchSupporter[]>;
   teams: MatchTeam[];
   updatedAt: number;
 }
@@ -96,22 +98,30 @@ function logRawOnce(kind: string, data: unknown): void {
   } catch { /* 순환 참조 등 — 무시 */ }
 }
 
-// 호스트 키와 군단 키가 어긋나면 상대 팀이 0으로 보인다 — 매치당 1회만 대조 로그
+// 후원자가 안 보이는 원인을 바로 특정하기 위한 매치당 1회 요약 로그
 function logKeyMatchOnce(s: MatchState): void {
   const hostIds = Object.keys(s.hosts);
   const armyIds = Object.keys(s.armies);
-  if (hostIds.length === 0 || armyIds.length === 0) return;
-  if (hostIds.every((h) => armyIds.includes(h))) return;
+  if (hostIds.length === 0) return;
+  const hostsWithSupporters = hostIds.filter((h) => (s.armies[h]?.supporters.length ?? 0) > 0).length;
+  const teamPools = Object.entries(s.teamSupporters).map(([k, v]) => `${k}:${v.length}`);
+  if (hostsWithSupporters === hostIds.length) return; // 전원 정상 — 로그 불필요
   const tag = `keys:${s.battleId}`;
   if (rawLogged.has(tag)) return;
   rawLogged.add(tag);
-  console.warn("[match-observer] 호스트/군단 키 불일치 — hosts:", hostIds.join(","), "armies:", armyIds.join(","));
+  console.warn(
+    "[match-observer] 후원자 매칭 요약 —",
+    `hosts=${hostIds.join(",")}`,
+    `armies=${armyIds.join(",") || "(없음)"}`,
+    `후원자있는호스트=${hostsWithSupporters}/${hostIds.length}`,
+    `팀단위후원자=${teamPools.join(",") || "(없음)"}`,
+  );
 }
 
 function ensureState(battleId: string): MatchState {
   if (!state || (battleId && state.battleId !== battleId)) {
     if (state) archiveMatch(state); // 새 매치 시작 — 직전 매치 히스토리로
-    state = { battleId, hosts: {}, armies: {}, hostScores: {}, teams: [], updatedAt: Date.now() };
+    state = { battleId, hosts: {}, armies: {}, hostScores: {}, teamSupporters: {}, teams: [], updatedAt: Date.now() };
   }
   return state;
 }
@@ -139,13 +149,9 @@ function parseTeams(teamArmies: unknown, into: MatchState): MatchTeam[] {
 
 type RawArmies = { hostScore?: unknown; anchorIdStr?: unknown; userArmy?: unknown[] };
 
-// BattleUserArmies 하나 → armies에 반영. 키는 값 안의 anchorIdStr 우선 —
-// 맵 키가 호스트 userId가 아닌 경우가 있어 상대 팀이 매칭되지 않았다(매치 파워 0으로 보임).
-function putArmy(v: RawArmies, mapKey: string, into: MatchState): void {
-  const key = String(v?.anchorIdStr ?? "") || mapKey;
-  if (!key) return;
+function parseSupporters(v: RawArmies): MatchSupporter[] {
   const userArmy = Array.isArray(v?.userArmy) ? v.userArmy : [];
-  const supporters: MatchSupporter[] = (userArmy as Array<{ userIdStr?: unknown; userId?: unknown; nickname?: unknown; avatarThumb?: unknown; score?: unknown; diamondScore?: unknown }>)
+  return (userArmy as Array<{ userIdStr?: unknown; userId?: unknown; nickname?: unknown; avatarThumb?: unknown; score?: unknown; diamondScore?: unknown }>)
     .map((u) => ({
       userId: String(u?.userIdStr ?? u?.userId ?? ""),
       nickname: String(u?.nickname ?? ""),
@@ -155,6 +161,14 @@ function putArmy(v: RawArmies, mapKey: string, into: MatchState): void {
     }))
     .filter((s) => s.nickname || s.userId)
     .sort((a, b) => b.score - a.score);
+}
+
+// BattleUserArmies 하나 → armies에 반영. 키는 값 안의 anchorIdStr 우선 —
+// 맵 키가 호스트 userId가 아닌 경우가 있어 상대 팀이 매칭되지 않았다(매치 파워 0으로 보임).
+function putArmy(v: RawArmies, mapKey: string, into: MatchState): void {
+  const key = String(v?.anchorIdStr ?? "") || mapKey;
+  if (!key) return;
+  const supporters = parseSupporters(v);
   const hostScore = num(v?.hostScore);
   const prev = into.armies[key];
   // 부분 스냅샷 방어 — 빈 갱신이 이미 받은 상대 팀 정보를 지우지 못하게 한다
@@ -170,18 +184,28 @@ function parseArmies(items: unknown, into: MatchState): void {
   }
 }
 
-// teamArmies[].userArmies — 팀 단위 메시지에만 상대 팀 군단이 실려 오는 경우가 있다
+// teamArmies[].userArmies — 2대2 팀전은 군단이 호스트가 아니라 팀에 묶여 온다.
+// anchorIdStr이 있으면 호스트별로, 없으면 팀 단위로 보관한다(예전엔 키가 없다고 버려서
+// 상대 팀 후원자가 통째로 사라졌다).
 function parseTeamArmies(teamArmies: unknown, into: MatchState): void {
   if (!Array.isArray(teamArmies)) return;
-  for (const t of teamArmies as Array<{ userArmies?: unknown }>) {
+  const list = teamArmies as Array<{ teamId?: unknown; userArmies?: unknown }>;
+  list.forEach((t, i) => {
     const ua = t?.userArmies;
-    if (!ua || typeof ua !== "object") continue;
-    if (Array.isArray(ua)) {
-      for (const one of ua as RawArmies[]) putArmy(one, "", into);
-    } else {
-      putArmy(ua as RawArmies, "", into);
+    if (!ua || typeof ua !== "object") return;
+    const teamKey = String(t?.teamId ?? "") || String(i);
+    const armies: RawArmies[] = Array.isArray(ua) ? (ua as RawArmies[]) : [ua as RawArmies];
+    const teamPool: MatchSupporter[] = [];
+    for (const one of armies) {
+      if (!one || typeof one !== "object") continue;
+      if (String(one.anchorIdStr ?? "")) { putArmy(one, "", into); continue; }
+      teamPool.push(...parseSupporters(one));
     }
-  }
+    if (!teamPool.length) return;
+    const merged = teamPool.sort((a, b) => b.score - a.score);
+    // 빈 갱신이 기존 목록을 지우지 못하게 — 내용이 있을 때만 교체
+    into.teamSupporters[teamKey] = merged;
+  });
 }
 
 // WebcastLinkMicBattle — 매치 시작/참가자 정보. tiklive linkMicBattle 리스너에서 호출

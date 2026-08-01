@@ -34,6 +34,7 @@ interface MatchState {
   hosts: Record<string, { userId: string; displayId: string; nickname: string; avatarUrl?: string }>;
   armies: Record<string, { hostScore: number; supporters: MatchSupporter[] }>;
   hostScores: Record<string, number>;
+  teamSupporters: Record<string, MatchSupporter[]>;
   teams: Array<{ teamId: string; totalScore: number; hostIds: string[] }>;
   updatedAt: number;
 }
@@ -66,6 +67,29 @@ function fmtAgo(ts: number): string {
 
 const TEAM_COLOR = ["#00F2EA", "#FF0050", "#FFD166", "#7CFC9B"];
 
+// 후원 순위 목록 — 상위 10명
+function SupporterList({ supporters, label = "후원" }: { supporters: MatchSupporter[]; label?: string }): React.ReactElement | null {
+  if (!supporters.length) return null;
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
+      <div style={{ fontSize: 10, color: "var(--text-muted)" }}>{label} ({supporters.length}명)</div>
+      {supporters.slice(0, 10).map((sp, si) => (
+        <div key={sp.userId || si} style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 11 }}>
+          <span style={{ width: 14, textAlign: "center", fontWeight: 700, color: si < 3 ? "#FFD166" : "var(--text-dim)", flexShrink: 0 }}>{si + 1}</span>
+          {sp.avatarUrl && (
+            <img src={sp.avatarUrl} alt="" style={{ width: 16, height: 16, borderRadius: 8, objectFit: "cover", flexShrink: 0 }} />
+          )}
+          <span style={{ flex: 1, minWidth: 0, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", color: "var(--text)" }}>{sp.nickname}</span>
+          <span style={{ fontWeight: 700, color: "var(--text)", flexShrink: 0 }}>{fmtNum(sp.score)}</span>
+          {sp.diamondScore > 0 && (
+            <span style={{ fontSize: 10, color: "var(--text-muted)", flexShrink: 0 }}>💎{fmtNum(sp.diamondScore)}</span>
+          )}
+        </div>
+      ))}
+    </div>
+  );
+}
+
 const EMPTY_INFO: { current: MatchState | null; history: MatchState[] } = { current: null, history: [] };
 
 // IPC 응답 정규화 — 필드가 없거나 구버전 main이 MatchState를 그대로 주는 경우가 있다.
@@ -81,6 +105,7 @@ function normalizeMatch(m: unknown): MatchState | null {
     hosts: o.hosts,
     armies: (o.armies && typeof o.armies === "object") ? o.armies : {},
     hostScores: (o.hostScores && typeof o.hostScores === "object") ? o.hostScores : {},
+    teamSupporters: (o.teamSupporters && typeof o.teamSupporters === "object") ? o.teamSupporters : {},
     teams: Array.isArray(o.teams) ? o.teams : [],
     updatedAt: typeof o.updatedAt === "number" ? o.updatedAt : Date.now(),
   };
@@ -112,6 +137,13 @@ function MatchPanel({ m, live }: { m: MatchState; live: boolean }): React.ReactE
     ? m.teams.map((t) => ({ ...t, hostIds: Array.isArray(t.hostIds) ? t.hostIds : [] }))
     : hostIds.map((id) => ({ teamId: id, totalScore: 0, hostIds: [id] }))
   ).map((t) => ({ ...t, totalScore: t.totalScore || t.hostIds.reduce((sum, id) => sum + powerOf(id), 0) }));
+  // 팀 단위 후원자는 teamId로 저장되며, teamId가 비어 있으면 순번을 키로 쓴다
+  const teamSupportersOf = (t: { teamId: string }): MatchSupporter[] => {
+    const byId = m.teamSupporters?.[t.teamId];
+    if (byId?.length) return byId;
+    const idx = m.teams.findIndex((x) => x.teamId === t.teamId);
+    return (idx >= 0 ? m.teamSupporters?.[String(idx)] : undefined) ?? [];
+  };
   const remainSec = live && m.startTimeMs && m.durationSec
     ? Math.max(0, Math.floor((m.startTimeMs + m.durationSec * 1000 - Date.now()) / 1000))
     : null;
@@ -162,28 +194,17 @@ function MatchPanel({ m, live }: { m: MatchState; live: boolean }): React.ReactE
                           <div style={{ fontSize: 16, fontWeight: 800, color, fontFamily: "'Bebas Neue', sans-serif" }}>{fmtNum(powerOf(hid))}</div>
                         </div>
                       </div>
-                      {supporters.length > 0 && (
-                        <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
-                          <div style={{ fontSize: 10, color: "var(--text-muted)" }}>후원 ({supporters.length}명)</div>
-                          {supporters.slice(0, 5).map((sp, si) => (
-                            <div key={sp.userId || si} style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 11 }}>
-                              <span style={{ width: 14, textAlign: "center", fontWeight: 700, color: si < 3 ? "#FFD166" : "var(--text-dim)", flexShrink: 0 }}>{si + 1}</span>
-                              {sp.avatarUrl && (
-                                <img src={sp.avatarUrl} alt="" style={{ width: 16, height: 16, borderRadius: 8, objectFit: "cover", flexShrink: 0 }} />
-                              )}
-                              <span style={{ flex: 1, minWidth: 0, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", color: "var(--text)" }}>{sp.nickname}</span>
-                              <span style={{ fontWeight: 700, color: "var(--text)", flexShrink: 0 }}>{fmtNum(sp.score)}</span>
-                              {sp.diamondScore > 0 && (
-                                <span style={{ fontSize: 10, color: "var(--text-muted)", flexShrink: 0 }}>💎{fmtNum(sp.diamondScore)}</span>
-                              )}
-                            </div>
-                          ))}
-                        </div>
-                      )}
+                      <SupporterList supporters={supporters} />
                     </div>
                   );
                 })}
               </div>
+              {/* 2대2는 후원자가 팀 단위로 온다 — 호스트별 목록이 없을 때만 팀 목록을 보여준다 */}
+              {teamSupportersOf(t).length > 0 && !t.hostIds.some((hid) => (m.armies[hid]?.supporters ?? []).length > 0) && (
+                <div style={{ borderTop: "1px solid var(--border)", marginTop: 10, paddingTop: 8 }}>
+                  <SupporterList supporters={teamSupportersOf(t)} label="팀 후원" />
+                </div>
+              )}
             </div>
           );
         })}
