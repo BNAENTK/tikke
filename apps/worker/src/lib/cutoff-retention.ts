@@ -1,4 +1,4 @@
-// league_cutoffs 보존 정책 — 오늘+어제는 전량, 그 이전 7일만 남기고 삭제.
+// league_cutoffs 보존 정책 — 오늘 포함 7일만 남기고 삭제.
 //
 // 왜 필요한가: 과거에 UNIQUE 제약이 없어 merge-duplicates가 충돌 대상을 못 찾고 매번 INSERT →
 // 285만 행/533MB로 Supabase 무료 한도를 넘긴 사고가 있었다. 제약은 복구됐지만(하루 250~300행 수준),
@@ -9,7 +9,8 @@
 // league_date가 1716 등으로 손상된 행도 함께 정리한다(과거 파싱 사고 잔재).
 import type { Env } from "./auth";
 
-// 보존 기간(오늘+어제+이전 7일)은 DB 함수 prune_league_cutoffs() 안에 고정돼 있다.
+// 보존 기간(오늘 포함 7일)은 DB 함수 prune_league_cutoffs() 안에 고정돼 있다.
+// 7일이어도 어제 데이터는 항상 남으므로 '전날 동시간'/'어제 최종' 기준선 계산에 영향 없다.
 const KST_OFFSET = 9 * 3600 * 1000;
 const STAMP_KEY = "cutoff:last_prune";
 
@@ -35,7 +36,7 @@ export async function pruneLeagueCutoffs(env: Env, force = false): Promise<{ ran
   try {
     // RLS 활성화 이후 anon 키로는 DELETE가 불가(정책/GRANT 차단) —
     // 삭제는 SECURITY DEFINER RPC prune_league_cutoffs()가 유일한 통로다.
-    // 함수 로직이 고정돼 있어(8일 초과 + 손상 날짜, 카나리 제외) 누가 호출해도
+    // 함수 로직이 고정돼 있어(7일 초과 + 손상 날짜, 카나리 제외) 누가 호출해도
     // 정해진 보존 정책 이상은 못 지운다.
     const res = await fetch(`${supabaseUrl}/rest/v1/rpc/prune_league_cutoffs`, {
       method: "POST",
@@ -49,8 +50,8 @@ export async function pruneLeagueCutoffs(env: Env, force = false): Promise<{ ran
     if (!res.ok) return { ran: false, error: `rpc ${res.status}: ${(await res.text()).slice(0, 150)}` };
     const deleted = Number(await res.json()) || 0;
 
-    // 순위 스냅샷도 같은 주기로 정리한다. 하루 1,782행(18리그×99명)씩 쌓이므로
-    // 방치하면 league_cutoffs가 무료 한도를 넘겼던 것과 같은 일이 반복된다.
+    // 순위 스냅샷도 같은 7일 정책으로 정리한다. 하루 2,200행(18리그×99명 + 재측정)씩 쌓인다.
+    // 지금 크기는 4MB로 한도와 무관하지만, 날짜가 무한정 누적되는 구조 자체를 막아둔다.
     try {
       const r2 = await fetch(`${supabaseUrl}/rest/v1/rpc/prune_rank_snapshots`, {
         method: "POST",
