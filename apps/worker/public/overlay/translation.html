@@ -437,19 +437,37 @@ const _sc=parseFloat(new URLSearchParams(location.search).get('scale')||'1');if(
       } catch { return ''; }
     }
 
+    // 확정 번역 전체 상한 — gtx(5s)+MyMemory(5s)가 직렬로 물리면 10초 넘게 승격이 지연된다.
+    // 넘으면 그때까지 도착한 번역으로 확정. 늦게 온 응답은 이미 확정된 카드라 무시된다.
+    const FINAL_TRANSLATE_MAX_MS = 8000;
+
     async function onRecognized(original, promoteEl) {
       if (!original.trim()) return;
-      // 활성화된 모든 언어로 번역
-      const targets = LANG_ORDER.filter(k => currentStyle.enabledLangs[k]);
       const translations = {};
-      if (targets.length > 0) {
-        await Promise.all(targets.map(async lang => {
-          const t = await gtrans(original, lang);
-          if (t) translations[lang] = t;
-        }));
+      try {
+        // 활성화된 모든 언어로 번역
+        const targets = LANG_ORDER.filter(k => currentStyle.enabledLangs?.[k]);
+        if (targets.length > 0) {
+          // 한 언어가 실패해도 나머지를 막지 않게 개별 catch + 전체 타임아웃
+          const jobs = targets.map(async lang => {
+            try {
+              const t = await gtrans(original, lang);
+              if (t) translations[lang] = t;
+            } catch {}
+          });
+          await Promise.race([
+            Promise.all(jobs),
+            new Promise(res => setTimeout(res, FINAL_TRANSLATE_MAX_MS)),
+          ]);
+        }
+      } catch {}
+      // 번역 성패와 무관하게 반드시 확정 렌더. 여기 도달 못 하면 승격 카드가 "인식중"인 채로
+      // 영구 잔존한다(releaseInterim이 stale 타이머를 이미 껐다) — 실패해도 원문만이라도 확정.
+      try {
+        render({ subtitle: { original, translations } }, promoteEl);
+      } catch {
+        if (promoteEl && promoteEl.parentNode) promoteEl.parentNode.removeChild(promoteEl);
       }
-      // 로컬 즉시 표시 (promoteEl 있으면 interim 카드 그대로 승격 → 끊김 없음)
-      render({ subtitle: { original, translations } }, promoteEl);
       // WS로 broadcast → Live Studio에도 표시
       if (mainWs && mainWs.readyState === 1) {
         try {
