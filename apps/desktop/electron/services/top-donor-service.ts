@@ -14,6 +14,9 @@ interface DonorEntry {
   maxSingleCoins: number;
   maxSingleGiftName: string;
   maxSingleGiftPictureUrl: string;
+  // giftFreq 조회용 키. giftFreq는 선물 ID로 집계하는데 예전엔 이름으로 찾아
+  // 항상 못 맞혀 ×N 콤보가 늘 1로 표시됐다. 구버전 저장 데이터엔 없어 optional.
+  maxSingleGiftKey?: string;
   topFreqGiftName: string;
   topFreqGiftPictureUrl: string;
   giftFreq: Record<string, { count: number; name: string; pictureUrl: string }>;
@@ -57,6 +60,20 @@ interface MultiGiftEntry {
 }
 
 const STORE_KEY = "topDonorAggregator";
+
+// 최고가 선물을 몇 번 보냈는지. giftFreq는 선물 ID로 집계하므로 저장해둔 키로 찾고,
+// 그 키가 없는 구버전 데이터는 선물 이름이 같은 항목으로 폴백한다.
+function maxGiftCount(e: DonorEntry): number {
+  const freq = e.giftFreq ?? {};
+  const byKey = e.maxSingleGiftKey ? freq[e.maxSingleGiftKey]?.count : undefined;
+  if (byKey) return byKey;
+  const name = e.maxSingleGiftName;
+  if (name) {
+    const hit = Object.values(freq).find((f) => f.name === name);
+    if (hit?.count) return hit.count;
+  }
+  return 1;
+}
 
 function todayKey(): string {
   // 한국 시간(KST, UTC+9) 기준 날짜 — 방송인 PC 로컬 시간과 무관하게 KST 자정 경계
@@ -219,6 +236,7 @@ class TopDonorService {
           totalCoins: existing.totalCoins + addedDiamonds,
           maxSingleCoins: isNewMax ? diamonds : existing.maxSingleCoins,
           maxSingleGiftName: isNewMax ? (gift.giftName || existing.maxSingleGiftName) : existing.maxSingleGiftName,
+          maxSingleGiftKey: isNewMax ? giftKey : existing.maxSingleGiftKey,
           // isNewMax 시 새 picture 우선. 비-최고 선물 picture로는 덮지 않음 (최고선물 사진만 유지)
           maxSingleGiftPictureUrl: isNewMax
             ? (gift.giftPictureUrl || existing.maxSingleGiftPictureUrl)
@@ -238,6 +256,7 @@ class TopDonorService {
           totalCoins: addedDiamonds,
           maxSingleCoins: diamonds,
           maxSingleGiftName: gift.giftName || "",
+          maxSingleGiftKey: giftKey,
           maxSingleGiftPictureUrl: gift.giftPictureUrl || "",
           topFreqGiftName: gift.giftName || "",
           topFreqGiftPictureUrl: gift.giftPictureUrl || "",
@@ -368,8 +387,8 @@ class TopDonorService {
         coins: e.maxSingleCoins ?? 0,
         giftName: e.maxSingleGiftName,
         giftPictureUrl: e.maxSingleGiftPictureUrl,
-        // ×N 콤보 — 최고가 선물을 몇 번 보냈는지. giftFreq는 선물 이름 기준 집계.
-        count: e.giftFreq?.[e.maxSingleGiftName]?.count ?? 1,
+        // ×N 콤보 — 최고가 선물을 몇 번 보냈는지
+        count: maxGiftCount(e),
       }));
   }
 
