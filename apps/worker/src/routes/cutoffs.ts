@@ -26,12 +26,17 @@ const SB_HEADERS = { "apikey": SB_KEY, "Authorization": `Bearer ${SB_KEY}` };
 // 백분위 위치의 점수가 곧 컷이므로 한 번의 관측으로 모든 구간을 채울 수 있다.
 interface RankRow { class_type: number | null; rank: number; score: number }
 
+// 최근 갱신분만 쓴다. 옛 행은 리그 라벨이 풀 키로 잘못 붙던 시절 것이 섞여 있고
+// (A1 목록에 203명이 잡혀 백분위가 통째로 어긋났다), 순위 자체도 오래되면 의미가 없다.
+const RANK_FRESH_MS = 30 * 60 * 1000;
+
 async function fetchRankTable(day: string): Promise<Map<number, number[]>> {
   const byClass = new Map<number, number[]>();
+  const since = new Date(Date.now() - RANK_FRESH_MS).toISOString();
   try {
     for (let offset = 0; offset < 8000; offset += 1000) {
       const res = await fetch(
-        `${SB_URL}/rest/v1/broadcaster_rank_snapshots?snapshot_date=eq.${day}&class_type=not.is.null&select=class_type,rank,score&order=class_type.asc,rank.asc&limit=1000&offset=${offset}`,
+        `${SB_URL}/rest/v1/broadcaster_rank_snapshots?snapshot_date=eq.${day}&class_type=not.is.null&updated_at=gte.${since}&select=class_type,rank,score&order=class_type.asc,rank.asc&limit=1000&offset=${offset}`,
         { headers: SB_HEADERS },
       );
       if (!res.ok) break;
@@ -59,7 +64,9 @@ async function fetchRankTable(day: string): Promise<Map<number, number[]>> {
 function estimateLeagueSize(scores: number[], measured: Map<number, { cut: number }>): number | null {
   const sizes: number[] = [];
   for (const [pct, v] of measured) {
-    if (!(v.cut > 0) || pct <= 0) continue;
+    // 1% 구간은 위치가 1~2위라 인원이 조금만 달라도 역산이 수천까지 튄다 — 재료로 쓰지 않는다.
+    // (실측: 같은 리그에서 10%·20%는 N≈140으로 일치하는데 1%만 N≈4600이 나왔다.)
+    if (!(v.cut > 0) || pct < 10) continue;
     // 내림차순 목록에서 컷 이상인 인원 수 = 그 컷의 순위 위치
     let pos = 0;
     while (pos < scores.length && scores[pos] >= v.cut) pos++;

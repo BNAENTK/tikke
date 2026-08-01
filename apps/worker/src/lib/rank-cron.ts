@@ -19,6 +19,7 @@ interface RankEntry {
   snapshot_date: string;
   period_end: number;
   class_type?: number; // 리그 구분 — 없으면 여러 리그가 섞여 백분위를 계산할 수 없다
+  updated_at?: string; // 갱신 시각 — 옛 라벨로 남은 행을 소비 단계에서 배제하는 기준
 }
 
 function md5Hex(text: string): string {
@@ -158,6 +159,7 @@ async function saveLeagueRanks(
       snapshot_date: snapshotDate,
       period_end: periodEnd,
       class_type: classType,
+      updated_at: new Date().toISOString(),
     });
   }
   if (!entries.length) return 0;
