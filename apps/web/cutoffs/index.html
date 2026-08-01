@@ -37,11 +37,14 @@ h1{font-size:28px;font-weight:900;letter-spacing:-1px;margin-bottom:4px}
 .tier-data{border-bottom-width:1px;border-bottom-style:solid}
 .tier-data:last-child{border-bottom:none!important}
 .badge{display:inline-block;padding:3px 10px;border-radius:6px;font-weight:800;font-size:13px}
-.score-main{font-weight:700;font-size:14px}
-.score-diff{font-size:11px;font-weight:600}
-.score-yd{font-size:10px;color:rgba(255,255,255,0.4)}
-.score-yd span{color:rgba(255,255,255,0.45)}
-.score-yd small{font-size:9px}
+/* 앱 ScoreCell과 동일한 치수 — 본값 13px, 보조줄 10px, 라벨 폭 52px 고정 */
+.score-main{font-weight:700;font-size:13px}
+.score-diff{font-size:10px;font-weight:600}
+.score-sub{display:flex;align-items:center;gap:3px}
+.score-sub-label{font-size:10px;color:rgba(255,255,255,0.3);min-width:52px}
+.score-sub-val{font-size:10px;color:rgba(255,255,255,0.45)}
+.score-sub small{font-size:9px}
+.score-est{font-size:9px;font-weight:700;color:rgba(255,255,255,0.45);background:rgba(255,255,255,0.08);border:1px solid rgba(255,255,255,0.12);border-radius:4px;padding:0 4px;line-height:14px;flex-shrink:0;cursor:help}
 .footer-note{font-size:11px;color:var(--muted);text-align:center;padding-bottom:16px}
 
 /* password gate */
@@ -119,11 +122,12 @@ const GROUPS = [
   { name:"D리그", color:"#34D399", bg:"rgba(52,211,153,0.06)",  border:"rgba(52,211,153,0.2)",  classTypes:[500,400,300,200,100],      cols:[{p:10,label:"상위 10% (+2)",c:"#A78BFA"},{p:20,label:"상위 20% (+1)",c:"#60A5FA"}] },
 ];
 
+// 앱(LeagueCutoffs.tsx formatScore)과 동일 — 1000 미만은 구분자 없이 그대로 쓴다
 function fmt(score) {
   if (score === null || score === undefined) return "—";
   if (score >= 1000000) return (score/1000000).toFixed(1)+"M";
   if (score >= 1000) return (score/1000).toFixed(1)+"K";
-  return score.toLocaleString();
+  return String(score);
 }
 function getEntry(entries, p) {
   return entries.find(e => e.percentile === p) ?? null;
@@ -131,23 +135,29 @@ function getEntry(entries, p) {
 function getScore(entries, p) {
   return getEntry(entries, p)?.cutoff_score ?? null;
 }
+// 앱(LeagueCutoffs.tsx ScoreCell)과 동일한 3단 구성:
+// 실시간 + 전날 동시간 대비 ▲▼ / 전날 동시간 절대값 / 어제 최종 절대값 + 차이
 function scoreCell(today, st, yd, color, isEst) {
-  if (today === null) return `<div style="color:rgba(255,255,255,0.3);font-size:13px">—</div>`;
+  if (today === null) return `<div style="color:rgba(255,255,255,0.3);font-size:12px">—</div>`;
   const stDiff = st !== null ? today - st : null;
   const ydDiff = yd !== null ? today - yd : null;
   let html = `<div style="display:flex;flex-direction:column;gap:2px">`;
-  html += `<div style="display:flex;align-items:center;gap:5px">`;
-  html += `<span class="score-main" style="color:${color}" ${isEst ? 'title="추정치 — 이 구간은 실측이 없어 어제 곡선·리그 진행률로 계산했습니다. 실측값보다 오차가 큽니다."' : ''}>${isEst ? '≈' : ''}${fmt(today)}</span>`;
+  html += `<div style="display:flex;align-items:center;gap:4px">`;
+  html += `<span class="score-main" style="color:${color}">${fmt(today)}</span>`;
+  if (isEst) html += `<span class="score-est" title="실측이 없어 어제 곡선과 리그 진행률로 계산한 값입니다. 실측값보다 오차가 큽니다.">추정</span>`;
   if (stDiff !== null && stDiff !== 0) {
     const sc = stDiff > 0 ? "#f87171" : "#34D399";
     html += `<span class="score-diff" style="color:${sc}">${stDiff>0?"▲":"▼"}${fmt(Math.abs(stDiff))}</span>`;
   }
   html += `</div>`;
+  if (st !== null) {
+    html += `<div class="score-sub"><span class="score-sub-label">전날 동시간</span><span class="score-sub-val">${fmt(st)}</span></div>`;
+  }
   if (yd !== null) {
-    html += `<div class="score-yd"><span>어제 </span><span>${fmt(yd)}</span>`;
+    html += `<div class="score-sub"><span class="score-sub-label">어제 최종</span><span class="score-sub-val">${fmt(yd)}</span>`;
     if (ydDiff !== null && ydDiff !== 0) {
       const sc = ydDiff > 0 ? "#f87171" : "#34D399";
-      html += `<small style="color:${sc}"> (${ydDiff>0?"+":""}${fmt(ydDiff)})</small>`;
+      html += `<small style="color:${sc}">(${ydDiff>0?"+":"-"}${fmt(Math.abs(ydDiff))})</small>`;
     }
     html += `</div>`;
   }

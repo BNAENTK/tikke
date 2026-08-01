@@ -6,6 +6,8 @@ interface CutoffEntry {
   percentile: number;
   cutoff_score: number;
   league_tier_id: string;
+  /** 실측이 없어 어제 곡선·리그 진행률로 계산한 값 — 화면에 ≈로 구분 표시 */
+  estimated?: boolean;
 }
 
 interface LeagueCutoffData {
@@ -79,6 +81,10 @@ const TIER_GROUPS: TierGroup[] = [
   },
 ];
 
+function getEstimated(entries: CutoffEntry[], percentile: number): boolean {
+  return !!entries.find((e) => e.percentile === percentile)?.estimated;
+}
+
 function getScore(entries: CutoffEntry[], percentile: number): number | null {
   return entries.find((e) => e.percentile === percentile)?.cutoff_score ?? null;
 }
@@ -95,12 +101,13 @@ function diffColor(diff: number): string {
 }
 
 function ScoreCell({
-  todayScore, sameTimeScore, finalScore, color,
+  todayScore, sameTimeScore, finalScore, color, estimated,
 }: {
   todayScore: number | null;
   sameTimeScore: number | null;
   finalScore: number | null;
   color: string;
+  estimated?: boolean;
 }): React.ReactElement {
   if (todayScore === null) {
     return <div style={{ color: "var(--text-muted)", fontSize: 12 }}>—</div>;
@@ -114,6 +121,16 @@ function ScoreCell({
       {/* 실시간 + 전날 동시간 대비 차이(▲▼) */}
       <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
         <span style={{ fontWeight: 700, color, fontSize: 13 }}>{formatScore(todayScore)}</span>
+        {estimated && (
+          <span
+            title="실측이 없어 어제 곡선과 리그 진행률로 계산한 값입니다. 실측값보다 오차가 큽니다."
+            style={{
+              fontSize: 9, fontWeight: 700, color: "rgba(255,255,255,0.45)",
+              background: "rgba(255,255,255,0.08)", border: "1px solid rgba(255,255,255,0.12)",
+              borderRadius: 4, padding: "0 4px", lineHeight: "14px", flexShrink: 0,
+            }}
+          >추정</span>
+        )}
         {stDiff !== null && stDiff !== 0 && (
           <span style={{ fontSize: 10, fontWeight: 600, color: diffColor(stDiff) }}>
             {stDiff > 0 ? "▲" : "▼"}{formatScore(Math.abs(stDiff))}
@@ -212,6 +229,7 @@ function LeagueGroup({ group, data, myClassType }: { group: TierGroup; data: Cut
                   sameTimeScore={getScore(yesterdaySameTime, col.percentile)}
                   finalScore={getScore(yesterday, col.percentile)}
                   color={col.color}
+                  estimated={getEstimated(today, col.percentile)}
                 />
               ))}
             </div>
