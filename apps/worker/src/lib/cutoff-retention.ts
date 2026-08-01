@@ -49,6 +49,20 @@ export async function pruneLeagueCutoffs(env: Env, force = false): Promise<{ ran
     if (!res.ok) return { ran: false, error: `rpc ${res.status}: ${(await res.text()).slice(0, 150)}` };
     const deleted = Number(await res.json()) || 0;
 
+    // 순위 스냅샷도 같은 주기로 정리한다. 하루 1,782행(18리그×99명)씩 쌓이므로
+    // 방치하면 league_cutoffs가 무료 한도를 넘겼던 것과 같은 일이 반복된다.
+    try {
+      const r2 = await fetch(`${supabaseUrl}/rest/v1/rpc/prune_rank_snapshots`, {
+        method: "POST",
+        headers: { apikey: supabaseKey, Authorization: `Bearer ${supabaseKey}`, "Content-Type": "application/json" },
+        body: "{}",
+      });
+      if (r2.ok) console.log(`[cutoff-retention] rank snapshots pruned ${Number(await r2.json()) || 0} rows`);
+      else console.error(`[cutoff-retention] rank prune ${r2.status}`);
+    } catch (e) {
+      console.error("[cutoff-retention] rank prune 실패:", String(e).slice(0, 120));
+    }
+
     await env.TIKKE_SETTINGS.put(STAMP_KEY, today);
     console.log(`[cutoff-retention] pruned ${deleted} rows via rpc`);
     return { ran: true, deleted };

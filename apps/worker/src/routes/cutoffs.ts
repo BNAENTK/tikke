@@ -30,13 +30,15 @@ interface RankRow { class_type: number | null; rank: number; score: number }
 // (A1 목록에 203명이 잡혀 백분위가 통째로 어긋났다), 순위 자체도 오래되면 의미가 없다.
 const RANK_FRESH_MS = 30 * 60 * 1000;
 
-async function fetchRankTable(day: string): Promise<Map<number, number[]>> {
+// freshOnly=false는 어제 기준값용 — 어제 순위표는 당연히 30분 밖이므로 신선도를 걸면 안 된다.
+async function fetchRankTable(day: string, freshOnly = true): Promise<Map<number, number[]>> {
   const byClass = new Map<number, number[]>();
   const since = new Date(Date.now() - RANK_FRESH_MS).toISOString();
+  const freshFilter = freshOnly ? `&updated_at=gte.${since}` : "";
   try {
     for (let offset = 0; offset < 8000; offset += 1000) {
       const res = await fetch(
-        `${SB_URL}/rest/v1/broadcaster_rank_snapshots?snapshot_date=eq.${day}&class_type=not.is.null&updated_at=gte.${since}&select=class_type,rank,score&order=class_type.asc,rank.asc&limit=1000&offset=${offset}`,
+        `${SB_URL}/rest/v1/broadcaster_rank_snapshots?snapshot_date=eq.${day}&class_type=not.is.null${freshFilter}&select=class_type,rank,score&order=class_type.asc,rank.asc&limit=1000&offset=${offset}`,
         { headers: SB_HEADERS },
       );
       if (!res.ok) break;
@@ -417,18 +419,36 @@ function reconstruct(
 // 어제 마감값 = intraday MAX + 단조.
 // history_yn='Y' 스냅샷은 외부 미러 동기화 산물이고 2026-06-28에 끊겨(상류 키 만료) 이후 전부 0행 →
 // 그 경로에 의존하면 "어제" 칸이 영구 공백이 된다. intraday 최대가 곧 마감값이므로 그걸 쓴다.
-function yesterdayFinal(ct: number, yestRows: Row[]): Entry[] {
+function yesterdayFinal(ct: number, yestRows: Row[], yestRanks?: Map<number, number[]>): Entry[] {
   const canon = canonOf(ct);
   const shape = yestShape(ct, yestRows);
-  if (!shape) return [];
   const tier = TIER_BY_CLASS[ct] ?? yestRows.find((r) => r.class_type === ct && r.league_tier_id)?.league_tier_id ?? "";
-  const out: Entry[] = [];
-  for (const p of [...canon].sort((a, b) => a - b)) {
-    const v = shape[p];
-    if (v == null) continue;
-    out.push({ class_type: ct, percentile: p, cutoff_score: v, league_tier_id: tier });
+  const best = new Map<number, number>();
+  if (shape) {
+    for (const p of canon) {
+      const v = shape[p];
+      if (v != null) best.set(p, v);
+    }
   }
-  return out;
+  // 어제 순위표로 빈 구간 보강 — 오늘 화면에 보이던 값이 내일 "어제 기준"에서 사라지지 않게 한다.
+  // 순위표 기반 값은 league_cutoffs에 저장되지 않고 조회 시점에 계산되므로, 어제분도 같은 방식으로
+  // 다시 계산해 줘야 기준선이 오늘 보던 것과 어긋나지 않는다.
+  const ranks = yestRanks?.get(ct);
+  if (ranks?.length) {
+    const measured = new Map([...best].map(([p, cut]) => [p, { cut }]));
+    const total = estimateLeagueSize(ranks, measured);
+    if (total) {
+      for (const p of canon) {
+        if (best.has(p)) continue;
+        const v = cutFromRanks(ranks, p, total);
+        if (v != null) best.set(p, v);
+      }
+    }
+  }
+  if (!best.size) return [];
+  return [...canon].sort((a, b) => a - b)
+    .filter((p) => best.has(p))
+    .map((p) => ({ class_type: ct, percentile: p, cutoff_score: best.get(p) as number, league_tier_id: tier }));
 }
 
 async function fetchFromSupabase(): Promise<string> {
@@ -441,8 +461,11 @@ async function fetchFromSupabase(): Promise<string> {
   const todayRows = dropAnchorEchoes(todayRaw.filter((r) => !isRankTargetRow(r) && !isPastRoundRow(r, now)));
   const yestRows = dropAnchorEchoes(yestRaw.filter((r) => !isRankTargetRow(r)));
 
-  // 순위표 — 있으면 컷 산출의 1순위 (백분위 위치 점수 = 컷)
-  const rankTable = await fetchRankTable(today);
+  // 순위표 — 오늘분은 최근 30분만, 어제분은 기준선 계산용이라 전체를 쓴다
+  const [rankTable, yestRankTable] = await Promise.all([
+    fetchRankTable(today),
+    fetchRankTable(yesterday, false),
+  ]);
   const prior = buildPrior([...todayRows, ...yestRows]);
   const growth = buildGrowth(yestRows);
   const nowMin = Math.floor(((now + KST_OFFSET) % 86400000) / 60000);
@@ -477,7 +500,7 @@ async function fetchFromSupabase(): Promise<string> {
     result[String(ct)] = {
       tier: TIER_BY_CLASS[ct],
       today,
-      yesterday: yesterdayFinal(ct, yestRows),
+      yesterday: yesterdayFinal(ct, yestRows, yestRankTable),
       yesterdaySameTime: sameTimeOf(ct),
     };
   }
