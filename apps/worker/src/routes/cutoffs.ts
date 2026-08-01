@@ -347,8 +347,25 @@ function reconstruct(
 
   // (5-b) 리그 곡선 비율로 결측 캐논 채우기 — 실측 한 칸만 있어도 나머지를 형태에 맞게 복원한다.
   // 이게 없으면 마지막 단조 리프트가 결측 칸을 이웃 값 그대로 복사해 1%/10%가 20%와 같아진다.
+  // 곡선 비율은 "어제 같은 시각"의 형태를 우선한다. 하루 전체 평균 비율은 라운드 초반에 맞지 않는다
+  // (리셋 직후엔 상위 컷만 빠르게 오르고 유지컷은 0 근처라, 전체 평균을 쓰면 상위 컷이 1/50로 나온다).
   const g = groupOf(ct);
-  const ratioAt = (p: number): number => (p === BASE_PCT ? 1 : prior[g]?.[p] ?? 0);
+  const sameMinShape: Record<number, number> = {};
+  for (const p of canon) {
+    const arr = growth.get(`${ct}|${p}`);
+    if (!arr?.length) continue;
+    let v: number | null = null;
+    for (const pt of arr) { if (pt.min <= nowMin) v = pt.cut; else break; }
+    if (v != null && v > 0) sameMinShape[p] = v;
+  }
+  const sameMinBase = sameMinShape[BASE_PCT];
+  // 시각이 맞는 형태가 없으면 채우지 않는다(0 반환). 모르는 구간을 하루 평균으로 메우면
+  // 라운드 초반에 상위 컷이 실제의 1/50로 나가 "완전히 틀린 숫자"가 된다. 빈칸이 낫다.
+  const ratioAt = (p: number): number => {
+    if (p === BASE_PCT) return 1;
+    if (sameMinBase && sameMinShape[p]) return sameMinShape[p] / sameMinBase;
+    return 0;
+  };
   // 기준은 20% 실측을 그대로 쓴다. 다른 퍼센타일에서 비율로 역산하면 그 비율의 오차가
   // 기준값에 그대로 증폭돼(유지컷 비율이 특히 취약) 나머지 칸이 통째로 부풀었다.
   const solid = (p: number): number | null => {
@@ -394,10 +411,9 @@ function reconstruct(
   let run = 0;
   for (const p of [...canon].sort((a, b) => b - a)) {
     const v = best.get(p);
-    if (!v) {
-      if (run > 0) out.push({ class_type: ct, percentile: p, cutoff_score: run, league_tier_id: tier, estimated: true });
-      continue;
-    }
+    // 값이 없는 칸은 만들어내지 않는다. 예전엔 아래 구간 값을 그대로 복사해 하한을 채웠는데,
+    // 라운드 초반엔 유지컷(28)이 상위 컷(32.3K) 자리에 그대로 찍혀 완전히 틀린 숫자가 됐다.
+    if (!v) continue;
     const lifted = Math.max(v.cut, run);
     run = lifted;
     const est = v.estimated || lifted > v.cut;
