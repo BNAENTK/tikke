@@ -100,6 +100,18 @@ function logRawOnce(kind: string, data: unknown): void {
   } catch { /* 순환 참조 등 — 무시 */ }
 }
 
+// battleItems가 호스트가 아니라 팀 번호("1","2")로 오는 매치가 있다.
+// 그 경우 군단이 호스트에도 팀 목록에도 안 붙어 화면에서 사라진다 — 팀 후원자로 연결한다.
+function reconcileTeamKeyedArmies(s: MatchState): void {
+  for (const t of s.teams) {
+    if (!t.teamId) continue;
+    const army = s.armies[t.teamId];
+    if (!army?.supporters.length) continue;
+    if ((s.teamSupporters[t.teamId]?.length ?? 0) > 0) continue;
+    s.teamSupporters[t.teamId] = army.supporters;
+  }
+}
+
 // 후원자가 안 보이는 원인을 바로 특정하기 위한 매치당 1회 요약 로그
 function logKeyMatchOnce(s: MatchState): void {
   const hostIds = Object.keys(s.hosts);
@@ -263,6 +275,7 @@ export function handleBattleMessage(data: unknown): void {
     parseTeamArmies(d?.teamArmies, s);
     const teams = parseTeams(d?.teamArmies, s);
     if (teams.length) s.teams = teams;
+    reconcileTeamKeyedArmies(s);
     s.updatedAt = Date.now();
     logKeyMatchOnce(s);
   } catch (e) {
@@ -282,6 +295,7 @@ export function handleArmiesMessage(data: unknown): void {
     parseTeamArmies(d?.teamArmies, s);
     const teams = parseTeams(d?.teamArmies, s);
     if (teams.length) s.teams = teams;
+    reconcileTeamKeyedArmies(s);
     s.updatedAt = Date.now();
     logKeyMatchOnce(s);
   } catch (e) {

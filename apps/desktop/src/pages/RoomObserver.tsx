@@ -139,9 +139,10 @@ function MatchPanel({ m, live }: { m: MatchState; live: boolean }): React.ReactE
     : hostIds.map((id) => ({ teamId: id, totalScore: 0, hostIds: [id] }))
   ).map((t) => ({ ...t, totalScore: t.totalScore || t.hostIds.reduce((sum, id) => sum + powerOf(id), 0) }));
   // 팀/호스트 어디에도 안 붙은 군단 — 키가 호스트 ID와 다르게 와도 화면에서 사라지지 않게
-  const shownTeamIds = new Set(teams.map((t) => t.teamId));
+  // 팀 후원자로 이미 표시된 키는 제외 (팀 번호로 온 군단은 그쪽에서 나온다)
+  const shownAsTeam = new Set(Object.keys(m.teamSupporters ?? {}));
   const unmatched = Object.entries(m.armies)
-    .filter(([k]) => !m.hosts[k] && !shownTeamIds.has(k))
+    .filter(([k]) => !m.hosts[k] && !shownAsTeam.has(k))
     .flatMap(([, v]) => (Array.isArray(v?.supporters) ? v.supporters : []))
     .sort((a, b) => b.score - a.score);
 
