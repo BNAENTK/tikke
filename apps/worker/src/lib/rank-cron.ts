@@ -42,12 +42,12 @@ interface RankEntry {
 // A1: 000819_=연꿍💡, hu0o0oh, rjslr23=L엘🎈, koreano767=☘️KEN☘️
 // A2: ryuperto=Ryuperb🦸🏻‍♂️
 // B2: nineone2828=🕺☀️GUWON☀️
-// A3: like_hajihyo=🪇지효 Jihyo🪇, bbois1004, dbwjddlek_=✎유정YUJEONG
+// A3: like_hajihyo=🪇지효 Jihyo🪇, bbois1004, dbwjddlek_=✎유정YUJEONG, gkgkaos09=🐯Soo🐯
 //     (유정님은 우리 A2 한국 명단에도 있다 — 리그는 라이브 응답에서 읽으므로 어느 쪽이든 무해)
 // rjslr23·ryuperto는 보존된 한국 순위표에 region='kr'로 실재함(각 A1 4위·A2 2위) — 대조 완료.
 // 리그는 여기 적힌 값이 아니라 라이브 응답의 class_extra.class_type에서 읽으므로 승급·강등해도 안전하다
 // (user_league_data의 리그 값은 한 달씩 정체돼 있어 믿을 수 없다).
-const KR_BOOTSTRAP_HOSTS = ["000819_", "hu0o0oh", "rjslr23", "koreano767", "ryuperto", "like_hajihyo", "bbois1004", "nineone2828", "dbwjddlek_"];
+const KR_BOOTSTRAP_HOSTS = ["000819_", "hu0o0oh", "rjslr23", "koreano767", "ryuperto", "like_hajihyo", "bbois1004", "nineone2828", "dbwjddlek_", "gkgkaos09"];
 // 리그별로 자동 후보를 몇 명까지 시도할지. 대부분 방송 중이 아니라 여러 명 필요하다.
 const KR_SEED_TRIES_PER_LEAGUE = 8;
 // 부트스트랩 전체 시도 상한 — 1명당 방찾기+순위조회 2콜이라 크론 예산을 지킨다.
@@ -619,10 +619,14 @@ export async function runCutoffCron(env: Env): Promise<void> {
   let skippedForeign = 0;
 
   // canEstablish = 그 리그에 아직 한국 기준선이 없을 때 최초 목록을 세울 자격.
-  // 기준선이 없으면 명단·점수 가드가 비교할 대상이 없어 먼저 도착한 목록이 그대로 진실이 된다
-  // (실측 2026-08-02: 신뢰 초기화 후 A3·B2를 해외 프로브가 선점했다).
-  // 그래서 최초 수립은 명시적 신뢰 출처만 허용한다 — 부트스트랩 계정과 사용자 등록 방(src='user').
-  // src='auto'(해외 목록에서 수확된 방)는 기존 기준선과 대조를 통과할 때만 갱신할 수 있다.
+  // 기준선이 없으면 명단·점수 가드가 비교할 대상이 없어 먼저 도착한 목록이 그대로 진실이 된다.
+  //
+  // 처음엔 사용자 등록 방(src='user')과 데스크탑 연결 방에도 수립 자격을 줬는데, A3가 세 번 연속
+  // 서로 다른 해외 목록에 선점당했다(Zainab 계열 → Jin Gates 계열 → Maria 계열).
+  // 그 경로들은 매 크론마다 폴링되는 반면 부트스트랩 계정은 방송을 쉬는 때가 많아 경주에서 진다.
+  // 그래서 최초 수립은 **K가 확인해 준 부트스트랩 계정만** 할 수 있다.
+  // 나머지 경로는 이미 있는 기준선을 명단·점수 대조로 통과할 때만 갱신한다.
+  // 대가: 부트스트랩 계정이 없는 리그는 계정이 확보될 때까지 빈칸으로 남는다. 틀린 값보다 낫다.
   const saveRanksOnce = async (rv: Record<string, unknown>, fallbackCt: number, canEstablish = false): Promise<void> => {
     // 리그는 반드시 응답에서 읽는다. 풀의 키를 쓰면 방송인이 승급·강등했을 때 옛 리그로 저장돼
     // 서로 다른 리그 점수가 한 리그에 섞인다(실측: B3에 1.34M이 들어와 B2의 18배가 됐다).
@@ -742,7 +746,7 @@ export async function runCutoffCron(env: Env): Promise<void> {
       // 고리가 다시 이어진다(실측: 정리 12분 만에 A1·A3 재오염, 두 번 반복).
       if (trusted) {
         await harvestRanksAsSeeds(supabaseUrl, supabaseKey, rankView, ct);
-        await saveRanksOnce(rankView, ct, r.src === "user");
+        await saveRanksOnce(rankView, ct);
       }
     }
     if (survivors.length) pool[ctStr] = survivors; else delete pool[ctStr];
@@ -758,8 +762,7 @@ export async function runCutoffCron(env: Env): Promise<void> {
       const ctInfo = ((rv?.rank_extra_info as Record<string, unknown>)?.class_extra as { class_type?: number } | undefined)?.class_type;
       if (typeof ctInfo === "number") {
         await harvestRanksAsSeeds(supabaseUrl, supabaseKey, rv, ctInfo);
-        // 데스크탑 연결 방 = Tikke 사용자 본인이라 기준선 수립 자격이 있다
-        await saveRanksOnce(rv, ctInfo, true);
+        await saveRanksOnce(rv, ctInfo);
       }
     }
   }
