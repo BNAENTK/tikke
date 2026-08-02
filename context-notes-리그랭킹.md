@@ -20,3 +20,25 @@ A1 1위가 Tyler River 2,197,445로 찍힌 사고가 있었다(상세: context-n
 ## 라이브 확인
 `room-observer.fetchRoomSnapshot(uniqueId)` 재사용. 이미 `isLive`·`roomId`를 돌려주고
 `net.fetch` 스크래핑이 아닌 정식 경로다. 클릭한 한 명만 조회한다.
+
+## 구현 중 확인한 것
+
+**페이지는 이미 있었다.** `LeagueRankings.tsx` + 사이드바 `leagueranking`이 이미 연결돼 있었고
+리그 선택·100행·조각 구간까지 나왔다. 없던 건 상세 팝업뿐이라 그것만 추가했다.
+
+**`fetchRoomSnapshot`은 실패해도 null을 안 준다.** 네트워크/서명 실패 시 `isLive:false`인
+offline 객체를 돌려준다. 그대로 쓰면 방송 중인 사람이 조회만 실패해도
+"현재 방송 중이 아닙니다"로 단정 표시된다. 반환분에만 `fetchFailed`를 붙여 구분했다 —
+`snapshots` 맵에 담기는 값은 건드리지 않아 폴링(room-observer/harvester) 동작은 그대로다.
+
+**아바타는 이니셜 위에 이미지를 덮는다.** TikTok CDN 아바타 403 전례가 있어
+`onError`로 이미지만 지우면 이니셜이 남는다. [[feedback_no_app_freeze]] 계열의 같은 처방.
+
+**이니셜은 `[...str][0]`.** `slice(0,1)`은 닉네임 첫 글자가 이모지일 때 서로게이트 페어를
+쪼개 `�`가 나온다. 한국 리그 닉네임은 대부분 이모지로 시작해 거의 항상 터진다.
+
+## 남은 사항
+- 이 페이지는 사이드바에서 `locked: true`다. `useHasLockAccess()`가 admin/vip만 통과시키므로
+  일반 등급은 메뉴를 눌러도 안 열린다. 기존 설정이라 건드리지 않았다 — 공개하려면 K 판단 필요.
+- 목록의 조각 라벨은 라운드 초반에 전원 최대 조각으로 보인다. 그 시각 컷 자체가 낮게
+  관측돼서다(이 작업과 무관, 기존 동작). 낮 시간대에는 정상.
