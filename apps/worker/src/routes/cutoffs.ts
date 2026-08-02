@@ -374,6 +374,7 @@ function reconstruct(
   prior: Record<string, Record<number, number>>,
   rankTable: Map<number, number[]>,
   wideRankTable?: Map<number, number[]>,
+  yestRankTable?: Map<number, number[]>,
 ): Entry[] | null {
   const canon = canonOf(ct);
   if (!canon.length) return null;
@@ -464,6 +465,24 @@ function reconstruct(
         total = estimateLeagueSize(wide, freshBest.size ? freshBest : best);
         coarse = total != null;
       }
+    }
+    // 그래도 못 잡으면 어제 인원을 이어받는다. 리그 인원은 하루 사이 거의 변하지 않는데,
+    // 오늘 실측이 하나뿐이고 그마저 순위표 아래로 벗어나면(실측 2026-08-02 D4: 유일한 실측
+    // 20%=51이 목록 최저 54보다 낮았다) 오늘 데이터만으로는 영영 못 잡는다.
+    // 어제는 하루치가 쌓여 있어 목록 안에 드는 실측이 있을 확률이 높다.
+    if (!total && yestRankTable?.get(ct)?.length) {
+      const yRanks = yestRankTable.get(ct)!;
+      const yMeasured = new Map<number, { cut: number }>();
+      for (const r of yestRows) {
+        if (r.class_type !== ct) continue;
+        const pct = Number(r.percentile);
+        const c = cutOf(r);
+        if (!Number.isFinite(c) || c <= 0) continue;
+        const cur = yMeasured.get(pct);
+        if (!cur || c > cur.cut) yMeasured.set(pct, { cut: c });
+      }
+      total = estimateLeagueSize(yRanks, yMeasured);
+      coarse = total != null;
     }
     if (total) {
       for (const p of canon) {
@@ -584,7 +603,7 @@ async function fetchFromSupabase(): Promise<string> {
     const canon = canonOf(ct);
     // 오늘 실측이 하나도 없으면 빈칸으로 둔다. 어제 값을 진행률로 깎아 채우면
     // 리셋 직후 어제 규모의 숫자가 '실시간'으로 표시된다(A1 1%에 463,709가 뜬 원인).
-    const today = reconstruct(ct, todayRows, yestRows, growth, nowMin, prior, rankTable, wideRankTable) ?? [];
+    const today = reconstruct(ct, todayRows, yestRows, growth, nowMin, prior, rankTable, wideRankTable, yestRankTable) ?? [];
     result[String(ct)] = {
       tier: TIER_BY_CLASS[ct],
       today: dropInversions(today),
