@@ -103,3 +103,49 @@ D2 10%=222·20%=113은 D3(300/109)·D4(184/46)와 일관된 정상값인데 함�
 → 코드 문제 아님. 오전 10시부터 자연히 채워진다. 순위표로 대체하려면 시각별 이력이 필요한데
 `broadcaster_rank_snapshots`는 `UNIQUE (broadcaster_unique_id, snapshot_date)`로 하루 한 행 덮어쓰기라 불가.
 **이력 테이블은 만들지 않기로 함** — 채울 수 있는 값이 전부 순위표 역산(=추정)이라 "추정은 안 됨" 지시에 어긋난다.
+
+## 진행 메모 (2026-08-02 오전) — 한국 리그 오염 원인 규명 및 차단
+
+배포: v1.8.216 ~ v1.8.219. 대상: `apps/worker/src/lib/rank-cron.ts`, `routes/cutoffs.ts`.
+
+### 근본 원인 — 리그 순위표·컷은 지역(국가)별로 갈린다
+해외 앵커를 프로브하면 그 지역 순위표와 그 지역 컷이 한국 리그 것으로 저장된다. 게다가 되먹임 고리가 있다.
+```
+fetchRankProbeTargets (broadcaster_rank_snapshots에서 대상 선정)
+   → fetchClassRankRaw (그 사람 지역 순위표)
+   → saveLeagueRanks (같은 테이블에 저장) ──┐
+   └───────── 다음 사이클의 프로브 대상 ←──┘
+```
+`harvestRanksAsSeeds`도 같은 고리를 `user_league_data`에 먹인다. **해외 1명 유입 = 몇 사이클 만에 리그 전체 전환.**
+
+**확정 증거(K 스크린샷 대조)**: 우리 A1 1위 Tyler River 2,197,445 vs 실제 한국 A1 1위 585,100.
+A1 컷 1% = 842,769 — 실제 1위 점수보다 높은 불가능한 값이었다.
+B·C·D는 Tikke 사용자가 방송해 한국 유지(히소·마이규미·융데·당여원·시블리·문찌).
+**한국 사용자가 0인 A리그만 넘어갔다.**
+
+### 진단 요령 (재발 시)
+`updated_at`이 같은 행 = 한 프로브의 순위표 = 한 지역. 크론 1회당 리그별 첫 프로브의 99명만 저장되므로
+(`ranksSaved` 가드) **그 첫 프로브의 국적이 리그 전체를 결정한다.** 배치별 상위 닉네임만 훑으면 즉시 보인다.
+`updated_at` 유무로는 못 가른다 — A1은 신선분이 해외/옛행이 한국, A2는 정반대였다.
+
+### 해결
+- `broadcaster_rank_snapshots.region` 추가. **`region='kr'`만 저장·프로브·서빙.**
+- 신뢰 시작점: Tikke 사용자 등록 방(`src='user'`) + 데스크탑 연결 방. 한국 앵커의 순위표 99명 전원 kr 전파.
+- `isKr()` 게이트를 upsertCutoff / saveLeagueRanks / harvestRanksAsSeeds 3곳에 적용.
+- `KR_BOOTSTRAP_HOSTS` — 신뢰는 기존 한국 앵커에서만 번지므로 한국 앵커 0인 리그는 영영 못 산다.
+  K가 방송 확인해 준 계정을 명시적 시작점으로 둔다. A1: 000819_(연꿍💡), hu0o0oh, rjslr23(L엘🎈),
+  koreano767(☘️KEN☘️) / A2: ryuperto(Ryuperb) / A3: like_hajihyo(🪇지효). **K 확인 없이 추가 금지.**
+  리그는 라이브 응답 `class_extra.class_type`에서 읽는다 — `user_league_data`의 리그 값은 한 달씩 정체돼 있다
+  (연꿍 A1인데 B1로, ryuperto A2인데 B3로, like_hajihyo A3인데 B2로 기록돼 있었다).
+
+### 실수 1건 — backfill 범위 (v1.8.218에서 수정)
+최초 backfill을 `snapshot_date >= today-1`로 걸어 **어제의 미검증 해외 행까지 kr로 표시**했다.
+`fetchKrAnchors`가 2일을 조회해 그 해외 앵커가 신뢰 집합에 들어갔고, 한 사이클 만에 A1·A3가 다시 뒤집혔다.
+→ `fetchKrAnchors`를 **당일만** 조회하도록 좁히고 과거 날짜 region을 회수했다.
+날짜가 바뀌어 당일 kr이 비면 신뢰는 부트스트랩 호스트와 `src='user'` 방에서 다시 시작한다(의도된 경로).
+
+### 정리한 데이터
+순위표 705 + 201행, A1·A3 오늘 컷오프 8건 삭제. 과거 날짜 region 회수.
+
+### 남은 확인
+- 데스크탑 `league-cutoff-harvester.ts`도 같은 시드에서 수집한다 — 동일 게이트 필요 여부 미검토.
