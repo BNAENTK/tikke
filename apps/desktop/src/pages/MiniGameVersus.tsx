@@ -1,7 +1,7 @@
 // 미니게임 룸 대전 화면 — 방 만들기/참가, 보드 플레이(사과=드래그, 컬러=클릭), 리더보드(상대 보드 미니어처), 오버레이 송출
 // 사과·컬러 두 메뉴가 이 컴포넌트를 kind만 바꿔 재사용한다. 규칙 차이는 보드 렌더와 입력뿐이다.
 import React, { useEffect, useMemo, useState } from "react";
-import { useGameRoom, type RoomPlayer } from "../hooks/useGameRoom";
+import { useGameRoom, type RoomPlayer, setSfxVolume, loadSfxVolume, SFX_VOLUME_KEY } from "../hooks/useGameRoom";
 import { MiniBoardThumb } from "../components/MiniBoardThumb";
 import { GameBoard } from "../components/GameBoard";
 
@@ -51,6 +51,14 @@ export function MiniGameVersus({ kind }: { kind: "apple" | "tiles" }): React.Rea
 
   useEffect(() => {
     try { setName(localStorage.getItem("tikke.minigame.name") ?? ""); } catch { /* 저장소 차단 */ }
+  }, []);
+
+  // 효과음 볼륨 — 모듈 상태라 화면이 다시 마운트돼도 유지된다
+  const [sfxVolume, setSfxVolumeState] = useState<number>(50);
+  useEffect(() => {
+    const v = loadSfxVolume();
+    setSfxVolumeState(v);
+    setSfxVolume(v);
   }, []);
   useEffect(() => {
     try { localStorage.setItem("tikke.minigame.name", name); } catch { /* 무시 */ }
@@ -206,6 +214,19 @@ export function MiniGameVersus({ kind }: { kind: "apple" | "tiles" }): React.Rea
               <div style={{ flex: 1, textAlign: "center", fontSize: 18, fontWeight: 800, color: C.ink }}>
                 #{myIdx >= 0 ? myIdx + 1 : "-"}<span style={{ fontSize: 13, color: C.dim, fontWeight: 600 }}> /{players.length}</span>
               </div>
+              <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12, color: C.dim }} title="사과·타일이 지워질 때 나는 효과음 크기">
+                <span>{sfxVolume === 0 ? "🔇" : "🔊"}</span>
+                <input
+                  type="range" min={0} max={100} step={5} value={sfxVolume}
+                  onChange={(e) => {
+                    const v = Number(e.target.value);
+                    setSfxVolumeState(v);
+                    setSfxVolume(v);
+                    try { localStorage.setItem(SFX_VOLUME_KEY, String(v)); } catch { /* 저장소 차단 시 이번 세션만 적용 */ }
+                  }}
+                  style={{ width: 84, accentColor: C.apple }}
+                />
+              </label>
               <div style={{ fontSize: 22, fontWeight: 800, color: left < 15000 && playing ? "#E8382B" : C.ink }}>
                 🕐 {mm}:{String(ss).padStart(2, "0")}
               </div>

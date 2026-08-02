@@ -34,6 +34,55 @@ function myPlayerId(): string {
   return v;
 }
 
+// 사과·타일이 지워질 때 나는 짧은 효과음.
+// 오디오 파일을 두지 않고 합성한다 — 에셋을 넣으면 데스크탑·워커 양쪽에 배포해야 하고
+// 로딩 실패 경로가 하나 더 생긴다. 이 소리는 짧고 단순해서 합성으로 충분하다.
+let _sfxCtx: AudioContext | null = null;
+// 0 이면 무음. 사용자가 조절한 값을 모듈에 들고 있어 훅 인스턴스가 여러 개여도 하나로 유지된다.
+let _sfxVolume = 0.22;
+
+export const SFX_VOLUME_KEY = "tikke.minigame.sfxVolume";
+
+/** 0~100 을 받아 저장한다. 범위를 벗어난 값은 잘라낸다. */
+export function setSfxVolume(percent: number): void {
+  const v = Math.max(0, Math.min(100, Number(percent) || 0));
+  _sfxVolume = (v / 100) * 0.45; // 0.45 = 귀가 아프지 않은 상한
+}
+
+export function loadSfxVolume(): number {
+  try {
+    const raw = localStorage.getItem(SFX_VOLUME_KEY);
+    if (raw == null) return 50;
+    return Math.max(0, Math.min(100, Number(raw) || 0));
+  } catch { return 50; }
+}
+
+function sfxClear(count: number): void {
+  if (_sfxVolume <= 0) return; // 음소거 — 컨텍스트를 열 필요도 없다
+  try {
+    if (!_sfxCtx) _sfxCtx = new AudioContext();
+    // 백그라운드에서 만들어진 컨텍스트는 suspended로 시작해 소리가 안 난다(이 저장소에서 반복된 함정)
+    if (_sfxCtx.state === "suspended") void _sfxCtx.resume();
+    const ctx = _sfxCtx;
+    const t = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    // 한 번에 많이 지울수록 높은 음 — 크게 터뜨린 보람이 들리게
+    const base = 520 + Math.min(count, 8) * 45;
+    osc.type = "triangle";
+    osc.frequency.setValueAtTime(base, t);
+    osc.frequency.exponentialRampToValueAtTime(base * 1.6, t + 0.09);
+    gain.gain.setValueAtTime(0.0001, t);
+    gain.gain.exponentialRampToValueAtTime(_sfxVolume, t + 0.012);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.18);
+    osc.connect(gain).connect(ctx.destination);
+    osc.start(t);
+    osc.stop(t + 0.2);
+  } catch {
+    /* 오디오를 못 쓰는 환경 — 게임 진행에는 영향 없다 */
+  }
+}
+
 export function useGameRoom(kind: "apple" | "tiles") {
   const [code, setCode] = useState("");
   const [connected, setConnected] = useState(false);
@@ -82,6 +131,8 @@ export function useGameRoom(kind: "apple" | "tiles") {
         // 서버가 수락한 칸만 지운다 — 낙관적 갱신을 하면 거부된 이동에서 화면이 어긋난다
         if (m.ok) {
           const removed = m.removed as number[];
+          // 이 메시지는 서버가 움직인 본인에게만 보낸다 — 남의 이동에는 소리가 안 난다
+          if (removed.length > 0) sfxClear(removed.length);
           setBoard((b) => {
             if (!b) return b;
             const cells = b.cells.slice();
