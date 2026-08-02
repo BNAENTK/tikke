@@ -163,11 +163,20 @@ const _sc=parseFloat(new URLSearchParams(location.search).get('scale')||'1');if(
     const FADE_MS = 1200;
     // 쌓기 끄면 확정 자막을 1장만 남긴다
     function maxCards() { return currentStyle.stackLines === false ? 1 : MAX_CARDS; }
-    // 개수 제한은 확정 카드만 센다 — 진행 중(interim) 카드는 말하는 도중 표시라 제외
+    // 개수 제한은 확정 카드만 센다 — 진행 중(interim) 카드는 말하는 도중 표시라 제외.
+    // 사라지는 중(fading)인 카드도 제외한다 — 이미 나가는 중인데 세면 제한이 헐거워진다.
     function trimStack() {
       const limit = maxCards();
-      const finals = Array.from(stack.children).filter(c => c !== interimCard);
-      while (finals.length > limit) removeCard(finals.shift());
+      const finals = Array.from(stack.children)
+        .filter(c => c !== interimCard && !c.classList.contains('fading'));
+      while (finals.length > limit) {
+        const old = finals.shift();
+        // 쌓기를 끈 상태(limit 1)에서는 즉시 걷어낸다.
+        // removeCard는 1.2초 페이드 동안 카드를 DOM에 남기는데, 그 사이 자리를 계속 차지해
+        // "한 줄만 표시"인데도 두 줄로 겹쳐 보인다(말이 이어지면 계속 쌓인 것처럼 보임).
+        if (limit === 1) { if (old.parentNode) old.parentNode.removeChild(old); }
+        else removeCard(old);
+      }
     }
 
     const DEFAULT_STYLE = {
