@@ -115,6 +115,29 @@ async function fetchKrSeedsByLeague(
 // 리그에 아직 한국 명단이 없으면(첫 부트스트랩) 비교 대상이 없으므로 통과시킨다.
 const MIN_LEADERBOARD_OVERLAP = 15;
 
+// 그 리그 한국 순위표의 최고 점수. 지역이 다르면 점수 규모 자체가 다르므로
+// 명단 비교와 독립적인 판별 근거가 된다(실측 2026-08-02 A3: 한국 89,094 vs 해외 581,981 = 6.5배).
+// 명단 비교만으로는 샜다 — 해외 앵커를 프로브할 때마다 자기 행이 하나씩 kr로 쌓여
+// 나중에 그 해외 목록이 자기들끼리 겹쳐 통과해 버린다.
+const LEADERBOARD_TOP_RATIO = 3;
+
+async function fetchLeagueKrTopScore(
+  supabaseUrl: string, supabaseKey: string, classType: number,
+): Promise<number | null> {
+  const today = new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10);
+  try {
+    const res = await fetch(
+      `${supabaseUrl}/rest/v1/broadcaster_rank_snapshots?snapshot_date=eq.${today}&region=eq.kr` +
+      `&class_type=eq.${classType}&select=score&order=score.desc&limit=1`,
+      { headers: { apikey: supabaseKey, Authorization: `Bearer ${supabaseKey}` } },
+    );
+    if (!res.ok) return null;
+    const rows = (await res.json()) as Array<{ score: number }>;
+    const v = Number(rows?.[0]?.score);
+    return Number.isFinite(v) && v > 0 ? v : null;
+  } catch { return null; }
+}
+
 async function fetchLeagueKrMembers(
   supabaseUrl: string, supabaseKey: string, classType: number,
 ): Promise<Set<string>> {
@@ -608,7 +631,19 @@ export async function runCutoffCron(env: Env): Promise<void> {
       const overlap = incoming.filter((id) => known.has(id)).length;
       if (overlap < MIN_LEADERBOARD_OVERLAP) {
         skippedForeign++;
-        console.log(`[cutoff-cron] 다른 지역 순위표로 판단해 폐기 ct=${ct} 겹침=${overlap}/${incoming.length}`);
+        console.log(`[cutoff-cron] 다른 지역 순위표(명단 불일치) 폐기 ct=${ct} 겹침=${overlap}/${incoming.length}`);
+        return;
+      }
+    }
+    // 점수 규모 비교 — 명단 검사를 통과해도 규모가 어긋나면 다른 지역이다.
+    const knownTop = await fetchLeagueKrTopScore(supabaseUrl, supabaseKey, ct);
+    const incomingTop = Math.max(0, ...((rv?.ranks as Array<Record<string, unknown>>) ?? [])
+      .map((r) => Number(r?.score ?? 0)).filter((n) => Number.isFinite(n)));
+    if (knownTop && incomingTop > 0) {
+      const ratio = incomingTop > knownTop ? incomingTop / knownTop : knownTop / incomingTop;
+      if (ratio > LEADERBOARD_TOP_RATIO) {
+        skippedForeign++;
+        console.log(`[cutoff-cron] 다른 지역 순위표(점수 규모) 폐기 ct=${ct} 최고 ${incomingTop} vs 기존 ${knownTop}`);
         return;
       }
     }
