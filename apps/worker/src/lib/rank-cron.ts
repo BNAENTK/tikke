@@ -606,8 +606,11 @@ export async function runCutoffCron(env: Env): Promise<void> {
       //  - 자기 컷 기록: 사용자가 직접 등록한 방(src='user')도 허용. Tikke 사용자는 한국 방송인이고,
       //    리그 100위 밖이면 순위표에 안 잡혀 kr 인증을 영영 못 받는다. 그들을 막으면
       //    정작 우리 사용자 데이터를 버리게 된다(실측: 커버리지 51칸 → 46칸).
-      const trusted = isKr(r.anchor_id);
-      if (!trusted && r.src !== "user") { skippedForeign++; survivors.push(r); continue; }
+      // 오염은 전부 src='auto'(해외 순위표에서 수확된 방)에서 들어왔다. 사용자가 앱에서 직접 등록한
+      // src='user' 방은 출처가 다르므로 순위표 저장까지 허용한다 — 막아 두면 그 리그에 순위표가
+      // 아예 안 쌓여 빈 구간을 못 채운다(실측: C4·C5·D3·D4의 10%가 통째로 비었다).
+      const trusted = isKr(r.anchor_id) || r.src === "user";
+      if (!trusted) { skippedForeign++; survivors.push(r); continue; }
       const rec = parseCutoffFromRankView(rankView);
       // 살아 있어도 쓸 수 있는 컷을 못 주면 miss 누적 → MAX_MISS 연속이면 퇴출.
       // 이 자리를 비워야 발견 단계가 퍼센타일 안내를 주는 앵커로 채울 수 있다.
@@ -623,7 +626,7 @@ export async function runCutoffCron(env: Env): Promise<void> {
       // 앵커 상태(배지)도 서버사이드 상시 갱신 + 시드 자가치유 (같은 rankView, 추가 호출 없음)
       const did = resolveDisplayId(rankView, r.anchor_id);
       if (did) await upsertAnchorState(supabaseUrl, supabaseKey, did, rankView);
-      // 순위표·시드는 kr 확인 앵커에서만 — 미확인 방의 목록이 들어오면 그 99명이 신뢰 집합에 편입돼
+      // 순위표·시드는 신뢰된 방에서만 — 미확인 방의 목록이 들어오면 그 99명이 신뢰 집합에 편입돼
       // 고리가 다시 이어진다(실측: 정리 12분 만에 A1·A3 재오염, 두 번 반복).
       if (trusted) {
         await harvestRanksAsSeeds(supabaseUrl, supabaseKey, rankView, ct);
