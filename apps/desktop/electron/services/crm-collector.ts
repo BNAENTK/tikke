@@ -43,11 +43,24 @@ interface VisitDelta {
   last_gift_at?: string;
 }
 
-// 방문 중복 방지 — "언제 마지막으로 방문 집계했는가"를 기록한다.
-// 예전엔 Set이었고 연결이 끊길 때마다 비웠는데, TikTok은 방송 일시중지에도 끊김을 보내므로
-// 재접속할 때마다 같은 시청자가 다시 집계돼 방문 횟수가 부풀었다. 끊김과 무관하게 시간으로 판단한다.
-const visitSeenAt = new Map<string, number>();
-const VISIT_WINDOW_MS = 3 * 60 * 60 * 1000; // 이 안에 다시 오면 같은 방송으로 본다
+// 방문 집계 단위 = KST 하루. 자정을 넘겨 다시 오면 +1이고, 같은 날 몇 번을 드나들어도 1회다.
+// 예전엔 3시간 창이었는데 두 가지가 어긋났다:
+//  - 같은 날이라도 3시간 넘게 비우고 돌아오면 또 세어 하루에 2~3회가 붙었다
+//  - 판정 기준이 메모리에만 있어 앱을 재시작하면 같은 날 사람도 다시 세었다
+// 그래서 메모리(같은 세션 중복 방지)와 카드의 last_seen(재시작 후에도 남는 근거)을 함께 본다.
+const visitDayKey = new Map<string, string>();
+
+function kstDayKey(ms: number): string {
+  return new Date(ms + 9 * 3600 * 1000).toISOString().slice(0, 10);
+}
+
+// 오늘(KST) 이미 방문을 센 시청자인가
+function countedToday(uniqueId: string, card: CrmCard | null): boolean {
+  const today = kstDayKey(Date.now());
+  if (visitDayKey.get(uniqueId) === today) return true;
+  const seen = card?.last_seen ? Date.parse(card.last_seen) : NaN;
+  return Number.isFinite(seen) && kstDayKey(seen) === today;
+}
 const pendingDeltas = new Map<string, VisitDelta>();
 const cardCache = new Map<string, CrmCard>();
 let flushTimer: ReturnType<typeof setTimeout> | null = null;
@@ -214,9 +227,10 @@ export async function recordVisit(
   opts: { userId?: string; nickname?: string; profilePicUrl?: string } = {},
 ): Promise<CrmCard | null> {
   if (!uniqueId || !_broadcasterId) return null;
-  const seenAt = visitSeenAt.get(uniqueId);
-  const isFirstInSession = seenAt == null || Date.now() - seenAt > VISIT_WINDOW_MS;
-  visitSeenAt.set(uniqueId, Date.now());
+  // 판정은 last_seen을 덮어쓰기 전에 해야 한다 — 덮어쓰면 항상 "오늘 이미 셌음"이 된다
+  const known = cardCache.get(uniqueId) ?? (await fetchCard(uniqueId));
+  const isFirstToday = !countedToday(uniqueId, known);
+  visitDayKey.set(uniqueId, kstDayKey(Date.now()));
 
   const now = new Date().toISOString();
   const existing = pendingDeltas.get(uniqueId) ?? {
@@ -227,7 +241,7 @@ export async function recordVisit(
     last_seen: now,
   };
 
-  if (isFirstInSession) existing.visit_delta += 1;
+  if (isFirstToday) existing.visit_delta += 1;
   existing.last_seen = now;
   if (opts.userId) existing.user_id = opts.userId;
   if (opts.nickname) existing.nickname = opts.nickname;
@@ -236,7 +250,7 @@ export async function recordVisit(
   pendingDeltas.set(uniqueId, existing);
   scheduleFlush();
 
-  return withPending(cardCache.get(uniqueId) ?? (await fetchCard(uniqueId)), uniqueId);
+  return withPending(known ?? cardCache.get(uniqueId) ?? null, uniqueId);
 }
 
 export async function recordGift(
@@ -246,6 +260,13 @@ export async function recordGift(
 ): Promise<void> {
   if (!uniqueId || diamondCount <= 0 || !_broadcasterId) return;
 
+  // 입장 이벤트 없이 선물이 먼저 오는 시청자가 있다. 그대로 두면 4일 내내 와서 선물까지 준 사람이
+  // 방문 0회로 남는다(실측 ssony223: 방문 0회 11명 전원이 선물 이력 보유).
+  // 선물은 방문의 명백한 증거이므로 같은 날 기준으로 한 번 세어 준다.
+  const known = cardCache.get(uniqueId) ?? (await fetchCard(uniqueId));
+  const isFirstToday = !countedToday(uniqueId, known);
+  visitDayKey.set(uniqueId, kstDayKey(Date.now()));
+
   const now = new Date().toISOString();
   const existing = pendingDeltas.get(uniqueId) ?? {
     unique_id: uniqueId,
@@ -255,6 +276,7 @@ export async function recordGift(
     last_seen: now,
   };
 
+  if (isFirstToday) existing.visit_delta += 1;
   existing.diamond_delta += diamondCount;
   existing.gift_delta += 1;
   existing.last_gift_at = now;
