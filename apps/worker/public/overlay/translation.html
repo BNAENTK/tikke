@@ -167,9 +167,14 @@ const _sc=parseFloat(new URLSearchParams(location.search).get('scale')||'1');if(
     // 사라지는 중(fading)인 카드도 제외한다 — 이미 나가는 중인데 세면 제한이 헐거워진다.
     function trimStack() {
       const limit = maxCards();
+      // 쌓기를 끄면 화면에 한 줄만 남아야 한다. 진행 중(interim) 카드가 떠 있으면 그게 현재 줄이므로
+      // 확정 카드는 0장이어야 한다 — 아니면 확정 1장 + 진행중 1장으로 계속 두 줄이 된다.
+      // (진행 중 카드는 발화가 끝나면 그 자리에서 확정으로 승격되므로 줄이 사라지지 않는다.)
+      const hasInterim = !!(interimCard && interimCard.parentNode === stack);
+      const finalLimit = (limit === 1 && hasInterim) ? 0 : limit;
       const finals = Array.from(stack.children)
         .filter(c => c !== interimCard && !c.classList.contains('fading'));
-      while (finals.length > limit) {
+      while (finals.length > finalLimit) {
         const old = finals.shift();
         // 쌓기를 끈 상태(limit 1)에서는 즉시 걷어낸다.
         // removeCard는 1.2초 페이드 동안 카드를 DOM에 남기는데, 그 사이 자리를 계속 차지해
