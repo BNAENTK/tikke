@@ -31,9 +31,11 @@ interface RankEntry {
 // 실측 2026-08-02: A1 목록 1위가 Tyler River 2,197,445였으나 실제 한국 A1 1위는 585,100이었다.
 // Tikke 사용자가 몰린 B·C·D는 한국으로 유지됐고, 한국 사용자가 없는 A리그만 넘어갔다.
 //
-// 신뢰 시작점은 Tikke 사용자가 등록한 방(src='user')과 데스크탑 연결 방 — 전부 한국 사용자다.
-// 거기서 받은 순위표에 등장한 방송인은 같은 한국 리그 소속이므로 region='kr'로 저장하고,
-// 이후 그 사람만 프로브 대상·수집 대상이 된다.
+// 신뢰 근거는 두 가지뿐이다: 이미 region='kr'로 확인된 앵커, 그리고 아래 부트스트랩 계정.
+// 사용자 등록 방(src='user')과 데스크탑 연결 방을 무조건 신뢰하던 것은 폐기했다 —
+// 검증 없이 통과하는 경로가 하나만 있어도 그리로 해외 순위표가 들어오고, 그것이 kr로 저장되는
+// 순간 신뢰 집합에 편입돼 고리가 다시 이어진다(실측: 정리 12분 만에 A1·A3 재오염).
+// 한국 앵커의 순위표에 등장한 99명은 같은 한국 리그이므로 kr로 저장되어 신뢰가 번진다.
 // 한국 리그 신뢰의 명시적 시작점. 한국 앵커가 하나도 없는 리그(A리그)를 되살리는 용도라
 // 고리그 위주로 둔다. K가 방송 중인 것을 직접 확인해 준 계정만 넣을 것 — 여기가 오염되면
 // 아래 신뢰 전파가 통째로 오염된다.
@@ -86,7 +88,7 @@ async function fetchKrAnchors(supabaseUrl: string, supabaseKey: string): Promise
   const out = new Set<string>();
   // 당일만 본다. 과거 날짜까지 넓히면 그 시절 오염 행이 신뢰 집합에 섞여 게이트가 무력화된다 —
   // 실제로 2일 조회일 때 어제의 해외 앵커가 kr로 잡혀 A1·A3가 다시 해외로 뒤집혔다.
-  // 날짜가 바뀌어 당일 kr이 비면 신뢰는 KR_BOOTSTRAP_HOSTS와 src='user' 방에서 다시 시작한다.
+  // 날짜가 바뀌어 당일 kr이 비면 신뢰는 KR_BOOTSTRAP_HOSTS에서 다시 시작한다.
   const today = new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10);
   try {
     for (let offset = 0; offset < 20000; offset += 1000) {
@@ -535,7 +537,11 @@ export async function runCutoffCron(env: Env): Promise<void> {
   let rankRows = 0;
   // 한국 앵커 집합 — 이 집합 밖의 앵커에서 온 컷·순위표는 다른 지역 것이라 버린다
   const krAnchors = await fetchKrAnchors(supabaseUrl, supabaseKey);
-  const isKr = (anchorId: string, src?: string): boolean => src === "user" || krAnchors.has(String(anchorId));
+  // src='user'(사용자 등록 방)와 activeRoom을 무조건 신뢰하던 것을 없앴다.
+  // 검증 없이 통과하는 경로가 하나라도 있으면 그리로 해외 순위표가 들어오고, 그게 region='kr'로
+  // 저장되는 순간 신뢰 집합에 편입돼 고리가 다시 이어진다(실측: 정리 12분 만에 A1·A3 재오염).
+  // 신뢰 근거는 두 가지뿐 — 이미 kr로 확인된 앵커, 그리고 K가 확인해 준 부트스트랩 계정.
+  const isKr = (anchorId: string): boolean => krAnchors.has(String(anchorId));
   let skippedForeign = 0;
 
   const saveRanksOnce = async (rv: Record<string, unknown>, fallbackCt: number): Promise<void> => {
@@ -548,51 +554,6 @@ export async function runCutoffCron(env: Env): Promise<void> {
     try { rankRows += await saveLeagueRanks(rv, ct, supabaseUrl, supabaseKey); }
     catch (e) { console.error(`[cutoff-cron] 순위표 저장 실패 ct=${ct}:`, String(e).slice(0, 120)); }
   };
-  for (const [ctStr, rooms] of Object.entries(pool)) {
-    const ct = Number(ctStr);
-    const survivors: RoomEntry[] = [];
-    for (const r of rooms.slice(0, 8)) {
-      polled++;
-      const rankView = await fetchClassRankRaw(sessionId, r.room_id, r.anchor_id);
-      if (!rankView) continue; // 방 사망 → 퇴출(survivors에 미포함)
-      // 한국 앵커가 아니면 살아 있어도 아무것도 저장하지 않는다 — 방은 유지(퇴출 판정과 무관)
-      if (!isKr(r.anchor_id, r.src)) { skippedForeign++; survivors.push(r); continue; }
-      const rec = parseCutoffFromRankView(rankView);
-      // 살아 있어도 쓸 수 있는 컷을 못 주면 miss 누적 → MAX_MISS 연속이면 퇴출.
-      // 이 자리를 비워야 발견 단계가 퍼센타일 안내를 주는 앵커로 채울 수 있다.
-      const miss = rec ? 0 : (r.miss ?? 0) + 1;
-      // 사용자 등록 방은 배지 갱신원이라 퇴출 대상에서 제외 (src 없는 옛 항목도 보수적으로 유지)
-      const evictable = r.src === "auto";
-      if (!evictable || miss < MAX_MISS) survivors.push({ ...r, miss });
-      else console.log(`[cutoff-cron] 저수확 방 퇴출 ct=${ct} anchor=${r.anchor_id}`);
-      // 쓸 수 있는 컷을 준 앵커만 "확보"로 센다. 살아 있다는 이유로 세면
-      // 순위 안내만 주는 앵커가 자리를 차지해 발견 단계가 영영 안 돈다.
-      if (rec) liveByClass.set(ct, (liveByClass.get(ct) ?? 0) + 1);
-      if (rec && await upsertCutoff(rec, supabaseUrl, supabaseKey)) ok++;
-      // 앵커 상태(배지)도 서버사이드 상시 갱신 + 시드 자가치유 (같은 rankView, 추가 호출 없음)
-      const did = resolveDisplayId(rankView, r.anchor_id);
-      if (did) await upsertAnchorState(supabaseUrl, supabaseKey, did, rankView);
-      await harvestRanksAsSeeds(supabaseUrl, supabaseKey, rankView, ct);
-      await saveRanksOnce(rankView, ct);
-    }
-    if (survivors.length) pool[ctStr] = survivors; else delete pool[ctStr];
-  }
-  // active room(데스크탑 연결) 단발 처리
-  if (activeRoomId && activeAnchorId) {
-    const rv = await fetchClassRankRaw(sessionId, activeRoomId, activeAnchorId);
-    if (rv) {
-      const rec = parseCutoffFromRankView(rv);
-      if (rec) { if (await upsertCutoff(rec, supabaseUrl, supabaseKey)) ok++; liveByClass.set(rec.class_type, (liveByClass.get(rec.class_type) ?? 0) + 1); }
-      const did = resolveDisplayId(rv, activeAnchorId);
-      if (did) await upsertAnchorState(supabaseUrl, supabaseKey, did, rv);
-      const ctInfo = ((rv?.rank_extra_info as Record<string, unknown>)?.class_extra as { class_type?: number } | undefined)?.class_type;
-      if (typeof ctInfo === "number") {
-        await harvestRanksAsSeeds(supabaseUrl, supabaseKey, rv, ctInfo);
-        await saveRanksOnce(rv, ctInfo);
-      }
-    }
-  }
-
   // ── 1-a2) 한국 부트스트랩 — 신뢰 집합이 빈 리그를 되살린다.
   // 신뢰는 "이미 한국으로 확인된 앵커"에서만 번지므로, 한 리그에 한국 앵커가 하나도 없으면
   // 그 리그는 영원히 비어 있게 된다. 실제로 A리그가 그렇게 해외로 넘어갔다(B·C·D는 Tikke
@@ -630,6 +591,51 @@ export async function runCutoffCron(env: Env): Promise<void> {
       }
     } catch (e) {
       console.error(`[cutoff-cron] 부트스트랩 실패 ${seed}:`, String(e).slice(0, 120));
+    }
+  }
+
+  for (const [ctStr, rooms] of Object.entries(pool)) {
+    const ct = Number(ctStr);
+    const survivors: RoomEntry[] = [];
+    for (const r of rooms.slice(0, 8)) {
+      polled++;
+      const rankView = await fetchClassRankRaw(sessionId, r.room_id, r.anchor_id);
+      if (!rankView) continue; // 방 사망 → 퇴출(survivors에 미포함)
+      // 한국 앵커가 아니면 살아 있어도 아무것도 저장하지 않는다 — 방은 유지(퇴출 판정과 무관)
+      if (!isKr(r.anchor_id)) { skippedForeign++; survivors.push(r); continue; }
+      const rec = parseCutoffFromRankView(rankView);
+      // 살아 있어도 쓸 수 있는 컷을 못 주면 miss 누적 → MAX_MISS 연속이면 퇴출.
+      // 이 자리를 비워야 발견 단계가 퍼센타일 안내를 주는 앵커로 채울 수 있다.
+      const miss = rec ? 0 : (r.miss ?? 0) + 1;
+      // 사용자 등록 방은 배지 갱신원이라 퇴출 대상에서 제외 (src 없는 옛 항목도 보수적으로 유지)
+      const evictable = r.src === "auto";
+      if (!evictable || miss < MAX_MISS) survivors.push({ ...r, miss });
+      else console.log(`[cutoff-cron] 저수확 방 퇴출 ct=${ct} anchor=${r.anchor_id}`);
+      // 쓸 수 있는 컷을 준 앵커만 "확보"로 센다. 살아 있다는 이유로 세면
+      // 순위 안내만 주는 앵커가 자리를 차지해 발견 단계가 영영 안 돈다.
+      if (rec) liveByClass.set(ct, (liveByClass.get(ct) ?? 0) + 1);
+      if (rec && await upsertCutoff(rec, supabaseUrl, supabaseKey)) ok++;
+      // 앵커 상태(배지)도 서버사이드 상시 갱신 + 시드 자가치유 (같은 rankView, 추가 호출 없음)
+      const did = resolveDisplayId(rankView, r.anchor_id);
+      if (did) await upsertAnchorState(supabaseUrl, supabaseKey, did, rankView);
+      await harvestRanksAsSeeds(supabaseUrl, supabaseKey, rankView, ct);
+      await saveRanksOnce(rankView, ct);
+    }
+    if (survivors.length) pool[ctStr] = survivors; else delete pool[ctStr];
+  }
+  // active room(데스크탑 연결) 단발 처리
+  if (activeRoomId && activeAnchorId && isKr(activeAnchorId)) {
+    const rv = await fetchClassRankRaw(sessionId, activeRoomId, activeAnchorId);
+    if (rv) {
+      const rec = parseCutoffFromRankView(rv);
+      if (rec) { if (await upsertCutoff(rec, supabaseUrl, supabaseKey)) ok++; liveByClass.set(rec.class_type, (liveByClass.get(rec.class_type) ?? 0) + 1); }
+      const did = resolveDisplayId(rv, activeAnchorId);
+      if (did) await upsertAnchorState(supabaseUrl, supabaseKey, did, rv);
+      const ctInfo = ((rv?.rank_extra_info as Record<string, unknown>)?.class_extra as { class_type?: number } | undefined)?.class_type;
+      if (typeof ctInfo === "number") {
+        await harvestRanksAsSeeds(supabaseUrl, supabaseKey, rv, ctInfo);
+        await saveRanksOnce(rv, ctInfo);
+      }
     }
   }
 
