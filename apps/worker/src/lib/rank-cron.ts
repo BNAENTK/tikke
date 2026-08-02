@@ -63,11 +63,18 @@ const KR_BOOTSTRAP_HOSTS = [
   "seohee_555",                                     // C5 서희신당
   "wonyyy233",                                      // D2 원희
   "rock.0902", "sori.ppp", "mooa_world",            // D5 sweet-voice·지유·Mooa
+  // 틱두 랭킹 대조로 우리 명단이 한국임을 확인한 리그의 상위권 (닉네임 일치 → display_id 역인덱스)
+  "kazu_o99", "kongdury_sue", "myhomechuru", "yooxoexooe",   // C1 kazu·콩이댁·추르·당여원
+  "moonzzi0808", "dalbi.ary", "tonypony97",                  // D1 문찌·달비·TONY
+  "minyoohyun_", "daha127_",                                 // D2 민유현·다하
+  "jinokim_tv", "ruibin_kr", "seolmin_0719",                 // D3 지노킴·ruibin·강설민
+  "tak44792", "w_.woo._w", "tkdgus1001",                     // D4 Tak·우푸푸·어싱크루현이
+  "kingjin.official", "98_0.0_", "katusamin77",              // D5 KINGJIN·이안·rokamin
 ];
 // 리그별로 자동 후보를 몇 명까지 시도할지. 대부분 방송 중이 아니라 여러 명 필요하다.
 const KR_SEED_TRIES_PER_LEAGUE = 8;
 // 부트스트랩 전체 시도 상한 — 1명당 방찾기+순위조회 2콜이라 크론 예산을 지킨다.
-const KR_BOOTSTRAP_BUDGET = 40;
+const KR_BOOTSTRAP_BUDGET = 45;
 // 부트스트랩은 "순위표가 낡은 리그"를 대상으로 한다. 처음엔 A리그만 봤는데, 서빙은 30분 이내
 // 순위표만 쓰므로 어느 리그든 갱신이 끊기면 그 리그의 빈 구간을 못 채운다
 // (실측 2026-08-02: C4·C5·D3·D4가 09:45 이후 갱신이 끊겨 10% 칸이 통째로 비었다).
