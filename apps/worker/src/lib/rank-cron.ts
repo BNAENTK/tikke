@@ -44,11 +44,14 @@ const KR_BOOTSTRAP_HOSTS = ["000819_", "hu0o0oh", "rjslr23", "koreano767", "ryup
 
 async function fetchKrAnchors(supabaseUrl: string, supabaseKey: string): Promise<Set<string>> {
   const out = new Set<string>();
-  const since = new Date(Date.now() + 9 * 3600 * 1000 - 2 * 86400000).toISOString().slice(0, 10);
+  // 당일만 본다. 과거 날짜까지 넓히면 그 시절 오염 행이 신뢰 집합에 섞여 게이트가 무력화된다 —
+  // 실제로 2일 조회일 때 어제의 해외 앵커가 kr로 잡혀 A1·A3가 다시 해외로 뒤집혔다.
+  // 날짜가 바뀌어 당일 kr이 비면 신뢰는 KR_BOOTSTRAP_HOSTS와 src='user' 방에서 다시 시작한다.
+  const today = new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10);
   try {
     for (let offset = 0; offset < 20000; offset += 1000) {
       const res = await fetch(
-        `${supabaseUrl}/rest/v1/broadcaster_rank_snapshots?snapshot_date=gte.${since}&region=eq.kr&select=broadcaster_unique_id&limit=1000&offset=${offset}`,
+        `${supabaseUrl}/rest/v1/broadcaster_rank_snapshots?snapshot_date=eq.${today}&region=eq.kr&select=broadcaster_unique_id&limit=1000&offset=${offset}`,
         { headers: { apikey: supabaseKey, Authorization: `Bearer ${supabaseKey}` } },
       );
       if (!res.ok) break;
