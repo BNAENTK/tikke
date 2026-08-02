@@ -49,9 +49,33 @@ const KR_BOOTSTRAP_HOSTS = ["000819_", "hu0o0oh", "rjslr23", "koreano767", "ryup
 // 리그별로 자동 후보를 몇 명까지 시도할지. 대부분 방송 중이 아니라 여러 명 필요하다.
 const KR_SEED_TRIES_PER_LEAGUE = 8;
 // 부트스트랩 전체 시도 상한 — 1명당 방찾기+순위조회 2콜이라 크론 예산을 지킨다.
-const KR_BOOTSTRAP_BUDGET = 24;
-// 자동 후보를 채울 리그. 신뢰가 끊기기 쉬운 고리그만 — B·C·D는 Tikke 사용자가 있어 스스로 유지된다.
-const KR_BOOTSTRAP_CLASSES = [2000, 1900, 1800];
+const KR_BOOTSTRAP_BUDGET = 30;
+// 부트스트랩은 "순위표가 낡은 리그"를 대상으로 한다. 처음엔 A리그만 봤는데, 서빙은 30분 이내
+// 순위표만 쓰므로 어느 리그든 갱신이 끊기면 그 리그의 빈 구간을 못 채운다
+// (실측 2026-08-02: C4·C5·D3·D4가 09:45 이후 갱신이 끊겨 10% 칸이 통째로 비었다).
+const ALL_CLASSES = [2000, 1900, 1800, 1500, 1400, 1300, 1200, 1100, 1000, 900, 800, 700, 600, 500, 400, 300, 200, 100];
+// 이 시간 안에 갱신된 순위표가 있으면 그 리그는 건너뛴다(서빙의 신선도 기준과 같게 맞춘다).
+const RANK_STALE_MS = 30 * 60 * 1000;
+
+// 최근 갱신된 순위표가 있는 리그 목록 — 나머지가 부트스트랩 대상이다.
+async function fetchFreshRankClasses(supabaseUrl: string, supabaseKey: string): Promise<Set<number>> {
+  const out = new Set<number>();
+  const today = new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10);
+  const since = new Date(Date.now() - RANK_STALE_MS).toISOString();
+  try {
+    const res = await fetch(
+      `${supabaseUrl}/rest/v1/broadcaster_rank_snapshots?snapshot_date=eq.${today}&region=eq.kr` +
+      `&updated_at=gte.${since}&select=class_type&limit=5000`,
+      { headers: { apikey: supabaseKey, Authorization: `Bearer ${supabaseKey}` } },
+    );
+    if (!res.ok) return out;
+    const rows = (await res.json()) as Array<{ class_type: number }>;
+    for (const r of rows) if (Number.isFinite(Number(r.class_type))) out.add(Number(r.class_type));
+  } catch (e) {
+    console.error("[cutoff-cron] 신선 순위표 리그 조회 실패:", String(e).slice(0, 120));
+  }
+  return out;
+}
 
 // 리그별 한국 앵커 후보 — 이미 region='kr'로 확인된 사람들 중 상위권 순으로 뽑는다.
 // 하드코딩 목록만으로는 그들이 방송을 쉬면 리그가 통째로 비므로, 검증된 목록에서 후보를 넓힌다.
@@ -81,6 +105,31 @@ async function fetchKrSeedsByLeague(
   } catch (e) {
     console.error("[cutoff-cron] 한국 시드 조회 실패:", String(e).slice(0, 120));
   }
+  return out;
+}
+
+// 새 순위표가 그 리그의 기존 한국 명단과 얼마나 겹치는지 본다.
+// 같은 리그의 순위표는 시각이 달라도 명단이 크게 겹치지만, 다른 지역 목록은 거의 안 겹친다.
+// 앵커 신뢰만으로는 부족했다 — 과거에 잘못 kr로 표시된 앵커가 남아 있으면 그 사람을 통해
+// 해외 목록이 다시 들어온다(실측 2026-08-02 D5: 게이트 배포 후에도 해외 99명이 저장됐다).
+// 리그에 아직 한국 명단이 없으면(첫 부트스트랩) 비교 대상이 없으므로 통과시킨다.
+const MIN_LEADERBOARD_OVERLAP = 15;
+
+async function fetchLeagueKrMembers(
+  supabaseUrl: string, supabaseKey: string, classType: number,
+): Promise<Set<string>> {
+  const out = new Set<string>();
+  const today = new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10);
+  try {
+    const res = await fetch(
+      `${supabaseUrl}/rest/v1/broadcaster_rank_snapshots?snapshot_date=eq.${today}&region=eq.kr` +
+      `&class_type=eq.${classType}&select=broadcaster_unique_id&limit=1000`,
+      { headers: { apikey: supabaseKey, Authorization: `Bearer ${supabaseKey}` } },
+    );
+    if (!res.ok) return out;
+    const rows = (await res.json()) as Array<{ broadcaster_unique_id: string }>;
+    for (const r of rows) if (r.broadcaster_unique_id) out.add(String(r.broadcaster_unique_id));
+  } catch { /* 조회 실패 시 비교 없이 진행 */ }
   return out;
 }
 
@@ -550,6 +599,19 @@ export async function runCutoffCron(env: Env): Promise<void> {
     const fromView = ((rv?.rank_extra_info as Record<string, unknown>)?.class_extra as { class_type?: number } | undefined)?.class_type;
     const ct = Number.isFinite(fromView) ? Number(fromView) : fallbackCt;
     if (!Number.isFinite(ct) || ranksSaved.has(ct)) return;
+    // 기존 한국 명단과 겹치는지 확인 — 겹치지 않으면 다른 지역 목록이다
+    const incoming = ((rv?.ranks as Array<Record<string, unknown>>) ?? [])
+      .map((r) => String(((r?.user as Record<string, unknown>)?.id_str) ?? ""))
+      .filter(Boolean);
+    const known = await fetchLeagueKrMembers(supabaseUrl, supabaseKey, ct);
+    if (known.size >= MIN_LEADERBOARD_OVERLAP && incoming.length) {
+      const overlap = incoming.filter((id) => known.has(id)).length;
+      if (overlap < MIN_LEADERBOARD_OVERLAP) {
+        skippedForeign++;
+        console.log(`[cutoff-cron] 다른 지역 순위표로 판단해 폐기 ct=${ct} 겹침=${overlap}/${incoming.length}`);
+        return;
+      }
+    }
     ranksSaved.add(ct);
     try { rankRows += await saveLeagueRanks(rv, ct, supabaseUrl, supabaseKey); }
     catch (e) { console.error(`[cutoff-cron] 순위표 저장 실패 ct=${ct}:`, String(e).slice(0, 120)); }
@@ -561,18 +623,21 @@ export async function runCutoffCron(env: Env): Promise<void> {
   // 한 번이라도 이들의 순위표가 저장되면 그 목록 99명이 전부 한국 앵커가 되어 이후는 자동이다.
   // 하드코딩 목록이 먼저(가장 확실한 시작점), 그 다음 이미 kr로 확인된 앵커를 리그별로 자동 보충한다.
   // 이번 실행에서 이미 순위표를 저장한 리그는 saveRanksOnce가 걸러내므로 남는 시도는 낭비되지 않는다.
-  const krSeeds = await fetchKrSeedsByLeague(supabaseUrl, supabaseKey, KR_BOOTSTRAP_CLASSES);
+  const freshClasses = await fetchFreshRankClasses(supabaseUrl, supabaseKey);
+  const staleClasses = ALL_CLASSES.filter((ct) => !freshClasses.has(ct));
+  const krSeeds = await fetchKrSeedsByLeague(supabaseUrl, supabaseKey, staleClasses);
   const bootstrapTargets: string[] = [];
   const seen = new Set<string>();
   for (const s of KR_BOOTSTRAP_HOSTS) if (!seen.has(s)) { seen.add(s); bootstrapTargets.push(s); }
-  for (const ct of KR_BOOTSTRAP_CLASSES) {
+  for (const ct of staleClasses) {
     for (const s of krSeeds.get(ct) ?? []) if (!seen.has(s)) { seen.add(s); bootstrapTargets.push(s); }
   }
+  if (staleClasses.length) console.log(`[cutoff-cron] 순위표 낡은 리그 ${staleClasses.join(",")}`);
   let bootstrapTried = 0;
   for (const seed of bootstrapTargets) {
     if (bootstrapTried >= KR_BOOTSTRAP_BUDGET) break;
-    // 세 리그 모두 이번 실행에서 채워졌으면 더 볼 필요가 없다
-    if (KR_BOOTSTRAP_CLASSES.every((ct) => ranksSaved.has(ct))) break;
+    // 낡았던 리그가 이번 실행에서 전부 채워졌으면 더 볼 필요가 없다
+    if (staleClasses.length && staleClasses.every((ct) => ranksSaved.has(ct))) break;
     bootstrapTried++;
     try {
       const resolved = await resolveRoomId(seed);
