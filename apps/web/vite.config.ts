@@ -34,5 +34,10 @@ export default defineConfig(({ mode }) => ({
   },
   build: {
     outDir: "dist",
+    rollupOptions: {
+      // three 는 index.html 의 importmap(unpkg CDN)으로 런타임 로드된다.
+      // 번들 대상이 아니므로 external 처리 — 안 하면 rollup 이 bare import "three" 해결 실패로 빌드가 깨진다.
+      external: (id: string) => id === "three" || id.startsWith("three/addons/"),
+    },
   },
 }));

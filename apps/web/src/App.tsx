@@ -1,6 +1,7 @@
 // Tikke 랜딩페이지 앱 루트 — 디자인 시스템 전면 적용
 import React, { useState, useEffect, useRef, useCallback } from "react";
 import { LeagueCutoffs } from "./pages/LeagueCutoffs";
+import { LeagueRankings } from "./pages/LeagueRankings";
 import { VoiceClone } from "./pages/VoiceClone";
 
 function AuthCallback(): React.ReactElement {
@@ -1411,6 +1412,10 @@ export function App(): React.ReactElement {
 
   if (path === "/cutoffs") {
     return <LeagueCutoffs />;
+  }
+
+  if (path === "/ranking" || path === "/rankings") {
+    return <LeagueRankings />;
   }
 
   if (path === "/voice-clone" || path === "/voice-clone/") {

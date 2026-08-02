@@ -46,6 +46,7 @@ export type SidebarPage =
   | "minigame-tiles"
   | "giftfx"
   | "trollgift"
+  | "leagueranking"
   | "videorules"
   | "ytmp3";
 
@@ -133,6 +134,7 @@ const NAV_SECTIONS: NavSection[] = [
         ],
       },
       { id: "leaguecutoffs", label: "리그 조각컷 🔒", icon: "🏆", locked: true },
+      { id: "leagueranking", label: "리그 순위 🔒", icon: "🏆", locked: true },
     ],
   },
   ...(import.meta.env.DEV ? [{

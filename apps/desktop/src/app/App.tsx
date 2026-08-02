@@ -36,6 +36,7 @@ import { useDbMeter } from "../hooks/useDbMeter";
 import { Integrations } from "../pages/Integrations";
 import { Gta5 } from "../pages/Gta5";
 import { LeagueCutoffs } from "../pages/LeagueCutoffs";
+import { LeagueRankings } from "../pages/LeagueRankings";
 import { ViewerCRM } from "../pages/ViewerCRM";
 import { CohostSettings } from "../pages/CohostSettings";
 import { VoiceCommandSettings } from "../pages/VoiceCommandSettings";
@@ -475,6 +476,7 @@ export function App(): React.ReactElement {
       case "settings": return <AppSettings />;
       case "buildinfo": return <BuildInfo />;
       case "leaguecutoffs": return <LeagueCutoffs />;
+      case "leagueranking": return <LeagueRankings />;
       case "viewercrm": return <ViewerCRM />;
       case "cohost": return <CohostSettings />;
       case "voicecmd": return <VoiceCommandSettings />;

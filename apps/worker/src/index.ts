@@ -10,6 +10,7 @@ import { handleWords } from "./routes/words";
 import { handleEventsIngest } from "./routes/events";
 import { handleDownload } from "./routes/download";
 import { handleLeagueCutoffs } from "./routes/cutoffs";
+import { handleLeagueRankings } from "./routes/rankings";
 import { handleCutoffCoverage } from "./routes/coverage";
 import { handleTTS } from "./routes/tts";
 import { handleClovaTTS, handleTypecastTTS, handleTypecastVoices } from "./routes/tts-premium";
@@ -269,6 +270,7 @@ export default {
       }
       if (path === "/league/anchor") return handleAnchorLeague(request, env);
       if (path === "/league/cutoffs") return handleLeagueCutoffs();
+      if (path === "/league/rankings") return handleLeagueRankings();
       if (path === "/league/coverage") return handleCutoffCoverage(url);
       if (path === "/league/report-room" && request.method === "POST") {
         try {
