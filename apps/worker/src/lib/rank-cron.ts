@@ -146,6 +146,31 @@ const MIN_LEADERBOARD_OVERLAP = 15;
 // 나중에 그 해외 목록이 자기들끼리 겹쳐 통과해 버린다.
 const LEADERBOARD_TOP_RATIO = 3;
 
+// establish 윈도우(오늘 kr 기준선이 아직 없는 KST 새 날 시작)에서 쓰는 절대 상한 배수.
+// 오늘 max 가 없어 LEADERBOARD_TOP_RATIO 가드가 죽는 구멍을 막는다 — 어제 kr 중앙값 기준.
+// 중앙값은 소수 오염(상위 클러스터)에 강건하고, 해외 보드는 스케일 10배+ 라 걸린다
+// (실측: A1 어제 중앙값 149K × 12 = 1.79M < 해외 2.48M; 정상 한국 top 585K 는 통과).
+const ESTABLISH_MEDIAN_RATIO = 12;
+
+// 어제 그 리그 한국 순위표의 중앙 점수. establish 윈도우에서 오늘 max 대신 쓰는 절대 기준.
+async function fetchLeagueKrMedianScore(
+  supabaseUrl: string, supabaseKey: string, classType: number,
+): Promise<number | null> {
+  const yesterday = new Date(Date.now() + 9 * 3600 * 1000 - 86400 * 1000).toISOString().slice(0, 10);
+  try {
+    const res = await fetch(
+      `${supabaseUrl}/rest/v1/broadcaster_rank_snapshots?snapshot_date=eq.${yesterday}&region=eq.kr` +
+      `&class_type=eq.${classType}&select=score&order=score.desc&limit=500`,
+      { headers: { apikey: supabaseKey, Authorization: `Bearer ${supabaseKey}` } },
+    );
+    if (!res.ok) return null;
+    const rows = (await res.json()) as Array<{ score: number }>;
+    const scores = rows.map((r) => Number(r.score)).filter((n) => Number.isFinite(n) && n > 0);
+    if (scores.length < MIN_LEADERBOARD_OVERLAP) return null;
+    return scores[Math.floor(scores.length / 2)]; // desc 정렬이므로 중앙 인덱스 = 중앙값
+  } catch { return null; }
+}
+
 async function fetchLeagueKrTopScore(
   supabaseUrl: string, supabaseKey: string, classType: number,
 ): Promise<number | null> {
@@ -675,14 +700,22 @@ export async function runCutoffCron(env: Env): Promise<void> {
       }
     }
     // 점수 규모 비교 — 명단 검사를 통과해도 규모가 어긋나면 다른 지역이다.
-    const knownTop = await fetchLeagueKrTopScore(supabaseUrl, supabaseKey, ct);
+    // 오늘 기준선(max)이 있으면 그 대비 3배, 없으면(establish 윈도우 = KST 새 날 시작)
+    // 어제 중앙값 대비 12배를 절대 상한으로 쓴다. 이 폴백이 없으면 establish 시 knownTop 이
+    // null 이라 점수 가드가 통째로 죽어, 검증 0으로 해외 보드가 그날 기준선이 된다(실측 오염 원인).
+    let knownTop = await fetchLeagueKrTopScore(supabaseUrl, supabaseKey, ct);
+    let scaleRatio = LEADERBOARD_TOP_RATIO;
+    if (knownTop == null) {
+      knownTop = await fetchLeagueKrMedianScore(supabaseUrl, supabaseKey, ct);
+      scaleRatio = ESTABLISH_MEDIAN_RATIO;
+    }
     const incomingTop = Math.max(0, ...((rv?.ranks as Array<Record<string, unknown>>) ?? [])
       .map((r) => Number(r?.score ?? 0)).filter((n) => Number.isFinite(n)));
     if (knownTop && incomingTop > 0) {
       const ratio = incomingTop > knownTop ? incomingTop / knownTop : knownTop / incomingTop;
-      if (ratio > LEADERBOARD_TOP_RATIO) {
+      if (ratio > scaleRatio) {
         skippedForeign++;
-        console.log(`[cutoff-cron] 다른 지역 순위표(점수 규모) 폐기 ct=${ct} 최고 ${incomingTop} vs 기존 ${knownTop}`);
+        console.log(`[cutoff-cron] 다른 지역 순위표(점수 규모) 폐기 ct=${ct} 최고 ${incomingTop} vs 기준 ${knownTop} (배수 ${scaleRatio})`);
         return;
       }
     }

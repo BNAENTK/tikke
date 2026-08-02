@@ -45,3 +45,28 @@ league_cutoffs에 미래날짜(2099-12-31) 3행 = 카나리 트랩([[reference-c
 - tikdo API 직접 연동 안 함(K 지시: 자체 수집). 남 서버 의존 회피.
 - 수집 커버리지 한계: 신뢰 KR 앵커가 cron 시 라이브인 리그만 채워짐(rank-cron 문서화된 한계). sparse 리그는 어제 폴백으로 완화.
 - **배포 안 함**(K 지시). 라우트/UI 로컬 준비 후 K "배포해" 시.
+
+## 순위 오염 근본 원인 + 가드 수정 (2026-08-03)
+
+### 증상
+tikke A1 컷이 tikdo 대비 10%=4.3배, 20%=3.8배, 60%=8배 부풀림(1%만 일치). 순위 1위 2,479,492 vs tikdo 158K. 전 리그 max/p90 5~18배(정상 ~2.2).
+
+### 근본 원인 (에이전트 진단, 실데이터 검증)
+`broadcaster_rank_snapshots`에 **해외 지역 순위표(rank_type=16)가 region=kr로 저장**됨. A1 오염 46명은 한국 189명과 ID 겹침 0(별개 방송인, 해외 A1). `saveLeagueRanks`가 `region:"kr"` 무조건 하드코딩, `saveRanksOnce`의 명단·점수 가드가 "오늘 그 리그 kr 베이스라인"에 의존 → **KST 새 날 시작(establish 윈도우)엔 베이스라인이 비어 가드 무력화**. `canEstablish=true` 부트스트랩 앵커가 반환한 해외 보드가 검증 0으로 그날 기준선이 됨. `fetchLeagueKrTopScore`가 today만 봐서 establish 시 null → 점수 가드 통째로 죽음.
+
+### 수정 (rank-cron.ts)
+- `fetchLeagueKrMedianScore()` 신규 — 어제 kr 순위표 중앙값(소수 오염에 강건).
+- `saveRanksOnce` 점수 가드: `knownTop`(오늘 max)이 null이면 어제 중앙값 × `ESTABLISH_MEDIAN_RATIO`(12)를 절대 상한으로 폴백. establish 윈도우 구멍을 막음. 실측: A1 어제 중앙값 149K × 12 = 1.79M < 해외 2.48M(걸림), 정상 585K 통과.
+- worker typecheck 통과.
+
+### 기존 오염 청소 — 강행 안 함 (의도적)
+사후 청소 시도 전부 실패/위험:
+- score 상한: 오염(312K~2.48M)과 정상(255K~585K) **겹쳐** 완전 분리 불가.
+- 배치 median: 리그·날짜별 분포 변동 + 오염 배치 median이 리그 median의 4배 정도라 경계 모호.
+- 명단 코어 대조: 정상인데 그날 1회만 수집된 배치까지 "겹침 0"으로 오탐 → 대량 오삭제 위험.
+- median×12 청소: Supabase current_date(UTC) vs snapshot_date(KST) 불일치 + 8/1 오염 median 높음.
+→ **잘못된 삭제 리스크 > 청소 이득.** 가드로 앞으로 차단 + 내일 KST 자정 정상 수집이 새 snapshot_date로 교체. 순위/컷 완전 정확은 내일부터.
+
+### 남은 위험
+- 오늘/어제 순위 페이지는 잔여 오염으로 일부 부정확(특히 A리그 상위). 내일 정상화.
+- 부트스트랩 앵커가 해외 보드를 반환하는 근본(왜 한국 앵커 room에서 해외 A1이 오나)은 미규명 — 가드가 결과는 막지만 유입 자체는 별도 조사 대상.
