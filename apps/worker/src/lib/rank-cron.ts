@@ -39,19 +39,35 @@ interface RankEntry {
 // 한국 리그 신뢰의 명시적 시작점. 한국 앵커가 하나도 없는 리그(A리그)를 되살리는 용도라
 // 고리그 위주로 둔다. K가 방송 중인 것을 직접 확인해 준 계정만 넣을 것 — 여기가 오염되면
 // 아래 신뢰 전파가 통째로 오염된다.
-// A1: 000819_=연꿍💡, hu0o0oh, rjslr23=L엘🎈, koreano767=☘️KEN☘️
-// A2: ryuperto=Ryuperb🦸🏻‍♂️
-// B2: nineone2828=🕺☀️GUWON☀️
-// A3: like_hajihyo=🪇지효 Jihyo🪇, bbois1004, dbwjddlek_=✎유정YUJEONG, gkgkaos09=🐯Soo🐯
-//     (유정님은 우리 A2 한국 명단에도 있다 — 리그는 라이브 응답에서 읽으므로 어느 쪽이든 무해)
-// rjslr23·ryuperto는 보존된 한국 순위표에 region='kr'로 실재함(각 A1 4위·A2 2위) — 대조 완료.
-// 리그는 여기 적힌 값이 아니라 라이브 응답의 class_extra.class_type에서 읽으므로 승급·강등해도 안전하다
-// (user_league_data의 리그 값은 한 달씩 정체돼 있어 믿을 수 없다).
-const KR_BOOTSTRAP_HOSTS = ["000819_", "hu0o0oh", "rjslr23", "koreano767", "ryuperto", "like_hajihyo", "bbois1004", "nineone2828", "dbwjddlek_", "gkgkaos09"];
+// K가 방송 확인해 준 계정 + tiktok.com/live 한국 라이브 목록에서 확인한 계정.
+// 리그 주석은 참고용이다 — 부트스트랩은 라이브 응답 class_extra.class_type에서 리그를 읽으므로
+// 승급·강등이나 주석 오류와 무관하게 동작한다(user_league_data의 리그 값은 정체돼 믿을 수 없다).
+// **여기가 오염되면 신뢰 전파 전체가 오염된다.** 한국 계정임이 확인된 것만 넣을 것.
+const KR_BOOTSTRAP_HOSTS = [
+  // K 확인
+  "000819_", "hu0o0oh", "rjslr23", "koreano767",   // A1 연꿍·L엘·KEN
+  "ryuperto",                                       // A2 Ryuperb
+  "like_hajihyo", "bbois1004", "dbwjddlek_", "gkgkaos09", // A3 지효·유정·Soo
+  "nineone2828",                                    // B2 GUWON
+  // tiktok.com/live 한국 라이브에서 확인 (다수가 이미 kr 명단에 실재)
+  "worldhera",                                      // A1 Hera
+  "roosia._.ovo", "ee_jjj",                         // A2 루시아·유키
+  "eon__ji",                                        // A3 언지
+  ".joraeng",                                       // B1 잼잼이
+  "taeri1122",                                      // B4 Taeri
+  "ssony223", "lua43794",                           // B3 SSONY·ʟᴜᴀ
+  "tttttttk__",                                     // B5 사랑 SaRang
+  "zzangyoni", "bongsun__",                         // C2 YONI·봉순이
+  "bug920725",                                      // C3 장춘식
+  ".soo255", "chl8379",                             // C4 수soo·백샤벨
+  "seohee_555",                                     // C5 서희신당
+  "wonyyy233",                                      // D2 원희
+  "rock.0902", "sori.ppp", "mooa_world",            // D5 sweet-voice·지유·Mooa
+];
 // 리그별로 자동 후보를 몇 명까지 시도할지. 대부분 방송 중이 아니라 여러 명 필요하다.
 const KR_SEED_TRIES_PER_LEAGUE = 8;
 // 부트스트랩 전체 시도 상한 — 1명당 방찾기+순위조회 2콜이라 크론 예산을 지킨다.
-const KR_BOOTSTRAP_BUDGET = 30;
+const KR_BOOTSTRAP_BUDGET = 40;
 // 부트스트랩은 "순위표가 낡은 리그"를 대상으로 한다. 처음엔 A리그만 봤는데, 서빙은 30분 이내
 // 순위표만 쓰므로 어느 리그든 갱신이 끊기면 그 리그의 빈 구간을 못 채운다
 // (실측 2026-08-02: C4·C5·D3·D4가 09:45 이후 갱신이 끊겨 10% 칸이 통째로 비었다).
