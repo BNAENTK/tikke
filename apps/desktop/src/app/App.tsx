@@ -59,6 +59,11 @@ import type { Session, TikkeProfile } from "../../electron/services/supabase";
 import type { TikLiveStatus } from "../stores/liveStore";
 import type { UpdaterState } from "../../electron/services/updater";
 
+// 설치 파일 직접 내려받는 주소. updater.ts에도 같은 값이 있지만 그쪽은 electron-updater를 import하므로
+// 렌더러에서 값으로 가져오면 번들에 끌려들어가 화면이 죽는다(과거 @tikke/shared에서 겪은 그 문제).
+const MANUAL_DOWNLOAD_URL =
+  "https://github.com/BNAENTK/tikke-download/releases/latest/download/Tikke-Setup.exe";
+
 function UpdateModal({ state, onDownload, onInstall, onDismiss }: {
   state: UpdaterState;
   onDownload: () => void;
@@ -112,6 +117,9 @@ function UpdateModal({ state, onDownload, onInstall, onDismiss }: {
             <div style={{ fontSize: 12, color: "var(--text-muted)", marginTop: 6 }}>
               다운로드 중... {state.percent ?? 0}%
             </div>
+            <div style={{ fontSize: 11, color: "var(--text-dim)", marginTop: 4 }}>
+              오래 걸리면 창을 닫고 나중에 다시 시도해도 됩니다.
+            </div>
           </div>
         )}
 
@@ -121,15 +129,25 @@ function UpdateModal({ state, onDownload, onInstall, onDismiss }: {
           </div>
         )}
 
-        <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
-          {(state.status === "available" || state.status === "error") && (
+        <div style={{ display: "flex", gap: 8, justifyContent: "flex-end", flexWrap: "wrap" }}>
+          {state.status === "error" && (
+            <button onClick={() => {
+              const tikke = (window as unknown as { tikke?: { shell?: { openExternal: (u: string) => Promise<void> } } }).tikke;
+              void tikke?.shell?.openExternal(MANUAL_DOWNLOAD_URL);
+            }} style={{
+              padding: "8px 18px", borderRadius: 7, border: "none",
+              background: "var(--primary)", color: "#000",
+              cursor: "pointer", fontSize: 13, fontWeight: 700,
+            }}>설치 파일 직접 받기</button>
+          )}
+          {(state.status === "available" || state.status === "error" || state.status === "downloading") && (
             <button onClick={onDismiss} style={{
               padding: "8px 18px", borderRadius: 7,
               background: "transparent", border: "1px solid var(--border)",
               color: "var(--text-muted)", cursor: "pointer", fontSize: 13, fontWeight: 600,
             }}>나중에</button>
           )}
-          {state.status === "available" && (
+          {(state.status === "available" || state.status === "error") && (
             <button onClick={onDownload} style={{
               padding: "8px 20px", borderRadius: 7, border: "none",
               background: "var(--primary)", color: "#000",

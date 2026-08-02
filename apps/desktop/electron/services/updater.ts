@@ -18,10 +18,36 @@ export interface UpdaterState {
   error?: string;
 }
 
+// 설치 파일 직접 내려받는 주소 — 업데이트가 막힌 사용자의 탈출구.
+// 공개 저장소(tikke-download)라 로그인 없이 받아진다.
+export const MANUAL_DOWNLOAD_URL =
+  "https://github.com/BNAENTK/tikke-download/releases/latest/download/Tikke-Setup.exe";
+
+// 이 시간 동안 진행률이 한 번도 안 오면 멈춘 것으로 보고 오류로 전환한다.
+// 진행 표시줄만 얼어붙은 채 방치되면 사용자는 앱을 강제 종료하는 수밖에 없다.
+const STALL_MS = 90_000;
+
 let win: BrowserWindow | null = null;
+let stallTimer: NodeJS.Timeout | null = null;
 
 function push(state: UpdaterState): void {
   win?.webContents.send("tikke:updater:status", state);
+}
+
+function clearStallTimer(): void {
+  if (stallTimer) { clearTimeout(stallTimer); stallTimer = null; }
+}
+
+// 진행률이 올 때마다 다시 건다. 시간 안에 다음 진행률이 안 오면 멈춘 것이다.
+function armStallTimer(): void {
+  clearStallTimer();
+  stallTimer = setTimeout(() => {
+    stallTimer = null;
+    push({
+      status: "error",
+      error: "다운로드가 진행되지 않습니다. 아래 버튼으로 설치 파일을 직접 받아 실행해 주세요. 설정은 그대로 유지됩니다.",
+    });
+  }, STALL_MS);
 }
 
 export function initUpdater(mainWindow: BrowserWindow): void {
@@ -29,6 +55,10 @@ export function initUpdater(mainWindow: BrowserWindow): void {
 
   autoUpdater.autoDownload = false;
   autoUpdater.autoInstallOnAppQuit = true;
+  // 차등 다운로드(blockmap 기반 부분 전송)를 끈다.
+  // 설치 파일이 210MB라 바뀐 조각이 잘게 흩어지면 range 요청이 수천 건이 되고,
+  // CDN이 이를 조이면 진행률이 멈춘 것처럼 보인다. 전체 내려받기는 실측 6MB/s로 35초면 끝난다.
+  autoUpdater.disableDifferentialDownload = true;
 
   autoUpdater.on("checking-for-update", () => {
     push({ status: "checking" });
@@ -43,14 +73,17 @@ export function initUpdater(mainWindow: BrowserWindow): void {
   });
 
   autoUpdater.on("download-progress", (progress) => {
+    armStallTimer();
     push({ status: "downloading", percent: Math.round(progress.percent) });
   });
 
   autoUpdater.on("update-downloaded", (info) => {
+    clearStallTimer();
     push({ status: "downloaded", version: info.version });
   });
 
   autoUpdater.on("error", (err) => {
+    clearStallTimer();
     push({ status: "error", error: err.message });
   });
 }
@@ -60,7 +93,12 @@ export function checkForUpdates(): void {
 }
 
 export function downloadUpdate(): void {
-  void autoUpdater.downloadUpdate();
+  // 첫 진행률이 오기 전에 막히는 경우도 있어 시작 시점부터 감시한다
+  armStallTimer();
+  void autoUpdater.downloadUpdate().catch((err: unknown) => {
+    clearStallTimer();
+    push({ status: "error", error: err instanceof Error ? err.message : String(err) });
+  });
 }
 
 export function installUpdate(): void {
