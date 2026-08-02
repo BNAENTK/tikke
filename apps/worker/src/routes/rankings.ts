@@ -59,49 +59,44 @@ async function fetchSnapshots(day: string): Promise<SnapRow[]> {
   return rows;
 }
 
-// class_type 별로 **가장 최근 배치(순위표 1개)** 만 쓴다.
-// broadcaster dedup 방식은 여러 배치를 섞어 과거 오염 배치(해외 순위표)가 상위에 남았다.
-// rank-cron 가드 배포 후 최신 배치는 정상이고, 오염은 항상 과거 특정 시각이므로
-// 최신 updated_at 배치만 취하면 오염이 자동 제외된다(tikdo 도 최신 순위표를 보여준다).
-function buildLeagues(rows: SnapRow[], day: string): Record<number, LeagueBlock> {
-  const byClass = new Map<number, SnapRow[]>();
-  for (const r of rows) {
-    if (r.class_type == null) continue;
-    const arr = byClass.get(r.class_type);
-    if (arr) arr.push(r); else byClass.set(r.class_type, [r]);
-  }
-  const out: Record<number, LeagueBlock> = {};
-  for (const ct of ALL_CLASS_TYPES) {
-    const list = byClass.get(ct) ?? [];
-    let rows2: RankEntry[] = [];
-    if (list.length) {
-      // 최신 배치 = 최대 updated_at 을 가진 행들. 그 배치 하나가 곧 순위표 99명.
-      let latest = "";
-      for (const r of list) if (r.updated_at > latest) latest = r.updated_at;
-      rows2 = list
-        .filter((r) => r.updated_at === latest)
-        .sort((a, b) => a.rank - b.rank || b.score - a.score)
-        .slice(0, TOP_N)
-        .map((r) => ({ rank: r.rank, score: r.score, nickname: r.nickname ?? "", display_id: r.display_id ?? "" }));
-    }
-    out[ct] = { tier: TIER_BY_CLASS[ct], date: day, rows: rows2 };
-  }
-  return out;
+// 한 리그의 스냅샷에서 **가장 최근 배치(순위표 1개)** 만 골라 정렬한다.
+// broadcaster dedup 은 여러 배치를 섞어 과거 오염 배치(해외 순위표)를 상위에 남겼다.
+// 오염은 항상 특정 과거 배치이고, rank-cron 가드 배포 후 최신 배치는 정상이므로
+// updated_at 최신 배치 하나만 취하면 과거 오염이 자동 제외된다.
+// (점수 기반 배치 검증은 순위표가 top-heavy 라 정상 상위 배치까지 걸러 못 쓴다. 오염-정상은
+//  한국/해외 정체 차이라 score 로는 완전 분리 불가 → 최신 배치 선택 + 가드가 근본 방어.)
+function pickLeagueRows(list: SnapRow[]): RankEntry[] {
+  if (!list.length) return [];
+  let latest = "";
+  for (const r of list) if (r.updated_at > latest) latest = r.updated_at;
+  return list
+    .filter((r) => r.updated_at === latest)
+    .sort((a, b) => a.rank - b.rank || b.score - a.score)
+    .slice(0, TOP_N)
+    .map((r) => ({ rank: r.rank, score: r.score, nickname: r.nickname ?? "", display_id: r.display_id ?? "" }));
+}
+
+function groupByClass(rows: SnapRow[]): Map<number, SnapRow[]> {
+  const m = new Map<number, SnapRow[]>();
+  for (const r of rows) { if (r.class_type == null) continue; const a = m.get(r.class_type); if (a) a.push(r); else m.set(r.class_type, [r]); }
+  return m;
 }
 
 async function fetchRankingsBody(): Promise<string> {
   const today = kstDate(0);
   const yesterday = kstDate(-1);
-  let rows = await fetchSnapshots(today);
-  // 오늘 수집이 아직 비어있는 리그가 많으면 어제 스냅샷으로 폴백해 빈 페이지를 피한다
-  const todayLeagues = new Set(rows.filter((r) => r.class_type != null).map((r) => r.class_type));
-  let usedDay = today;
-  if (todayLeagues.size < 6) {
-    rows = await fetchSnapshots(yesterday);
-    usedDay = yesterday;
+  const [todayRows, yRows] = await Promise.all([fetchSnapshots(today), fetchSnapshots(yesterday)]);
+  const todayByClass = groupByClass(todayRows);
+  const yByClass = groupByClass(yRows);
+  const out: Record<number, LeagueBlock> = {};
+  for (const ct of ALL_CLASS_TYPES) {
+    // 리그별로 오늘 데이터가 있으면 오늘, 없으면 어제로 폴백 (전체 폴백 아님 — 리그마다 개별)
+    const todayRowsCt = pickLeagueRows(todayByClass.get(ct) ?? []);
+    if (todayRowsCt.length) { out[ct] = { tier: TIER_BY_CLASS[ct], date: today, rows: todayRowsCt }; continue; }
+    const yRowsCt = pickLeagueRows(yByClass.get(ct) ?? []);
+    out[ct] = { tier: TIER_BY_CLASS[ct], date: yRowsCt.length ? yesterday : today, rows: yRowsCt };
   }
-  const leagues = buildLeagues(rows, usedDay);
-  return JSON.stringify(leagues);
+  return JSON.stringify(out);
 }
 
 export async function handleLeagueRankings(): Promise<Response> {
