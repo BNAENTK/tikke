@@ -3,7 +3,7 @@ import React, { useState, useEffect, useCallback } from "react";
 
 const WORKER = "https://api.tikke.kr";
 
-interface LiveSnap { isLive: boolean; viewerCount: number; title?: string; avatarUrl?: string }
+interface LiveSnap { isLive: boolean; viewerCount: number; title?: string; avatarUrl?: string; fetchFailed?: boolean }
 interface TikkeWindow {
   tikke?: {
     rooms?: { check?: (uniqueId: string) => Promise<{ snapshot?: LiveSnap | null; error?: string }> };
@@ -55,22 +55,34 @@ function scoreToFrag(score: number, bands: FragBand[], cuts: CutoffEntry[]): num
   return Math.min(...bands.map((b) => b.frag));
 }
 
+// 라이브 조회 결과 캐시. 서명 API 익명 쿼터가 분당 5회라 같은 사람을 다시 열거나
+// 여러 명을 빠르게 훑을 때 매번 조회하면 본방 연결까지 429를 맞는다.
+const liveCache = new Map<string, { snap: LiveSnap | null; at: number }>();
+const LIVE_TTL_MS = 60 * 1000;
+
 // 행 클릭 시 뜨는 상세 — 아이디는 바로 보여주고, 라이브 여부만 열릴 때 1회 조회한다.
-// 목록 전체를 조회하지 않는 이유는 서명 API 익명 쿼터(분당 5회)를 태우기 때문.
+// 목록 전체를 조회하지 않는 이유도 같은 쿼터 문제.
 function DetailModal({ row, tier, color, frag, onClose }: {
   row: RankRow; tier: string; color: string; frag: number | null; onClose: () => void;
 }): React.ReactElement {
   const [snap, setSnap] = useState<LiveSnap | null>(null);
   const [checking, setChecking] = useState(true);
+  const [avatarOk, setAvatarOk] = useState(true);
   const id = row.display_id;
 
   useEffect(() => {
     let alive = true;
+    setAvatarOk(true);
+    const hit = liveCache.get(id);
+    if (hit && Date.now() - hit.at < LIVE_TTL_MS) { setSnap(hit.snap); setChecking(false); return; }
     setSnap(null); setChecking(true);
     const api = (window as unknown as TikkeWindow).tikke?.rooms?.check;
     if (!api) { setChecking(false); return; }
-    void api(id).then((r) => { if (alive) { setSnap(r.snapshot ?? null); setChecking(false); } })
-      .catch(() => { if (alive) setChecking(false); });
+    void api(id).then((r) => {
+      const s = r.snapshot ?? null;
+      liveCache.set(id, { snap: s, at: Date.now() });
+      if (alive) { setSnap(s); setChecking(false); }
+    }).catch(() => { if (alive) setChecking(false); });
     return () => { alive = false; };
   }, [id]);
 
@@ -86,13 +98,14 @@ function DetailModal({ row, tier, color, frag, onClose }: {
       <div onClick={(e) => e.stopPropagation()}
         style={{ width: 320, background: "var(--surface)", border: "1px solid var(--border)", borderRadius: 16, padding: 20, textAlign: "center" }}>
         <div style={{ position: "relative", width: 84, height: 84, margin: "0 auto 10px" }}>
-          {snap?.avatarUrl ? (
-            <img src={snap.avatarUrl} alt="" style={{ width: 84, height: 84, borderRadius: "50%", objectFit: "cover", border: `2px solid ${color}` }} />
-          ) : (
-            <div style={{ width: 84, height: 84, borderRadius: "50%", border: `2px solid ${color}`, background: "var(--surface-2)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 30, fontWeight: 800, color }}>
-              {/* 닉네임 첫 글자가 이모지면 slice(0,1)이 서로게이트 페어를 쪼개 깨진다 */}
-              {([...(row.nickname || id)][0] ?? "?").toUpperCase()}
-            </div>
+          {/* 이니셜을 먼저 깔고 이미지를 덮는다 — TikTok CDN 아바타는 403이 나기도 한다 */}
+          <div style={{ width: 84, height: 84, borderRadius: "50%", border: `2px solid ${color}`, background: "var(--surface-2)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 30, fontWeight: 800, color }}>
+            {/* 닉네임 첫 글자가 이모지면 slice(0,1)이 서로게이트 페어를 쪼개 깨진다 */}
+            {([...(row.nickname || id)][0] ?? "?").toUpperCase()}
+          </div>
+          {snap?.avatarUrl && avatarOk && (
+            <img src={snap.avatarUrl} alt="" onError={() => setAvatarOk(false)}
+              style={{ position: "absolute", inset: 0, width: 84, height: 84, borderRadius: "50%", objectFit: "cover", border: `2px solid ${color}` }} />
           )}
           {snap?.isLive && (
             <div style={{ position: "absolute", bottom: -4, left: "50%", transform: "translateX(-50%)", padding: "2px 9px", borderRadius: 999, background: "#FF0050", color: "#fff", fontSize: 10, fontWeight: 900, letterSpacing: 0.5 }}>LIVE</div>
@@ -118,7 +131,8 @@ function DetailModal({ row, tier, color, frag, onClose }: {
         <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 12 }}>
           {checking ? "라이브 확인 중..."
             : snap?.isLive ? `시청자 ${snap.viewerCount.toLocaleString()}명${snap.title ? ` · ${snap.title}` : ""}`
-              : snap ? "현재 방송 중이 아닙니다." : "라이브 정보를 가져오지 못했습니다."}
+              : snap && !snap.fetchFailed ? "현재 방송 중이 아닙니다."
+                : "라이브 여부를 확인하지 못했습니다."}
           {frag != null && <span style={{ color: fragColor(frag), fontWeight: 700 }}>{` · ${fragLabel(frag)}`}</span>}
         </div>
 

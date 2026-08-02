@@ -29,6 +29,8 @@ export interface RoomSnapshot {
   roomId?: string;
   avatarUrl?: string;
   fetchedAt: number;
+  /** 조회 자체가 실패했다는 표시. isLive=false가 "진짜 오프라인"인지 "확인 실패"인지 구분용 */
+  fetchFailed?: boolean;
 }
 
 const POLL_INTERVAL_MS = 5 * 60 * 1000; // 5분
@@ -137,7 +139,9 @@ export async function fetchRoomSnapshot(uniqueId: string): Promise<RoomSnapshot 
       console.warn("[room-observer] fetch error:", uniqueId, String(err).slice(0, 120));
     }
     if (!snapshots.has(uniqueId)) snapshots.set(uniqueId, offline);
-    return snapshots.get(uniqueId) ?? null;
+    // snapshots에 담기는 값은 그대로 두고(기존 폴링 동작 유지), 반환분에만 실패 표시를 붙인다.
+    const cached = snapshots.get(uniqueId);
+    return cached ? { ...cached, fetchFailed: true } : null;
   }
 }
 
