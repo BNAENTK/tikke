@@ -9,7 +9,7 @@ import { CORS_HEADERS } from "../lib/cors";
 const SB_URL = "https://ihdubmvdpggiecnmhpsu.supabase.co";
 const SB_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImloZHVibXZkcGdnaWVjbm1ocHN1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzcyOTcyNjUsImV4cCI6MjA5Mjg3MzI2NX0._ub-ddK3VMOgDGIfFZxhi4KFwikFWzImvWXNI3J_wcc";
 // 응답 구조 변경 시마다 v 를 올릴 것 — 안 올리면 배포 후에도 이전 형태가 계속 서빙된다.
-const CACHE_KEY = "https://tikke-worker.tikke.workers.dev/league/rankings?v=2"; // v2: broadcaster dedup → 최신 배치 선택(오염 제외)
+const CACHE_KEY = "https://tikke-worker.tikke.workers.dev/league/rankings?v=3"; // v3: 리그별 어제 폴백 + 최신 배치
 const CACHE_TTL = 120; // tikdo 배치 갱신에 맞춰 2분 (rank-cron */5 근본 주기 안에서 최신 근접)
 const SB_HEADERS = { apikey: SB_KEY, Authorization: `Bearer ${SB_KEY}` };
 
