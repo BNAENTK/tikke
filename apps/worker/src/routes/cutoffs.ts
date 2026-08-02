@@ -373,6 +373,7 @@ function reconstruct(
   growth: Map<string, Array<{ min: number; cut: number }>>, nowMin: number,
   prior: Record<string, Record<number, number>>,
   rankTable: Map<number, number[]>,
+  wideRankTable?: Map<number, number[]>,
 ): Entry[] | null {
   const canon = canonOf(ct);
   if (!canon.length) return null;
@@ -450,10 +451,28 @@ function reconstruct(
   // 즉 컷은 순위표에서 읽는 값이 아니라 안내 문구에서 나오는 독립 측정값이고,
   // 순위표 기반 값은 리그 인원 역산이 어긋나면 그대로 틀린다(실측: 최대 3.7배).
   if (ranks?.length) {
-    const total = estimateLeagueSize(ranks, freshBest.size ? freshBest : best);
+    let total = estimateLeagueSize(ranks, freshBest.size ? freshBest : best);
+    // 인원 역산은 "실측 컷이 순위표 안에 있어야" 성립한다. 상위권 리그는 신선 목록(최근 30분)이
+    // 상위 100명뿐이라 20% 컷조차 목록 아래로 내려가 역산이 통째로 실패한다
+    // (실측 2026-08-02 A1: 신선 103행 최저 102,211인데 20%컷은 78,956).
+    // 그럴 때만 오늘 수집분 전체(같은 리그·같은 명단, 행이 더 많음)로 위치를 찾아 인원을 잡는다.
+    // 값 자체는 여전히 신선 목록에서 읽는다 — 옛 점수를 컷으로 내보내지 않기 위해서다.
+    let coarse = false;
+    if (!total) {
+      const wide = wideRankTable?.get(ct);
+      if (wide?.length) {
+        total = estimateLeagueSize(wide, freshBest.size ? freshBest : best);
+        coarse = total != null;
+      }
+    }
     if (total) {
       for (const p of canon) {
         if (best.has(p)) continue;
+        // 넓은 목록으로 잡은 인원은 오차가 몇 %쯤 된다. 10%·20%는 그 정도를 견디지만
+        // 1% 구간은 인원이 1%만 어긋나도 순위 한 칸이 밀려 값이 10% 넘게 튄다
+        // (실측: N=600이면 536,250으로 외부와 1 차이, N=615면 481,882로 10% 어긋났다).
+        // 정확한 인원을 못 잡은 상태에서 1%를 내보내느니 빈칸이 낫다.
+        if (coarse && p < 10) continue;
         const v = cutFromRanks(ranks, p, total);
         if (v != null) best.set(p, { cut: v });
       }
@@ -530,8 +549,9 @@ async function fetchFromSupabase(): Promise<string> {
   const yestRows = dropAnchorEchoes(yestRaw.filter((r) => !isRankTargetRow(r) && !isOffRoundRow(r)));
 
   // 순위표 — 오늘분은 최근 30분만, 어제분은 기준선 계산용이라 전체를 쓴다
-  const [rankTable, yestRankTable] = await Promise.all([
+  const [rankTable, wideRankTable, yestRankTable] = await Promise.all([
     fetchRankTable(today),
+    fetchRankTable(today, false),   // 인원 역산 전용 — 값 산출에는 쓰지 않는다
     fetchRankTable(yesterday, false),
   ]);
   const prior = buildPrior([...todayRows, ...yestRows]);
@@ -564,7 +584,7 @@ async function fetchFromSupabase(): Promise<string> {
     const canon = canonOf(ct);
     // 오늘 실측이 하나도 없으면 빈칸으로 둔다. 어제 값을 진행률로 깎아 채우면
     // 리셋 직후 어제 규모의 숫자가 '실시간'으로 표시된다(A1 1%에 463,709가 뜬 원인).
-    const today = reconstruct(ct, todayRows, yestRows, growth, nowMin, prior, rankTable) ?? [];
+    const today = reconstruct(ct, todayRows, yestRows, growth, nowMin, prior, rankTable, wideRankTable) ?? [];
     result[String(ct)] = {
       tier: TIER_BY_CLASS[ct],
       today: dropInversions(today),
