@@ -310,15 +310,19 @@ export function ViewerCRM(): React.ReactElement {
                 onMouseLeave={(e) => { (e.currentTarget as HTMLElement).style.transform = "translateY(0)"; }}
               >
                 <div style={{
+                  position: "relative",
                   width: 48, height: 48, borderRadius: "50%", flexShrink: 0,
                   background: `linear-gradient(135deg, ${meta.color}, var(--surface-2))`,
                   display: "flex", alignItems: "center", justifyContent: "center",
                   fontSize: 18, fontWeight: 800, color: "#fff", overflow: "hidden",
                   border: `2px solid ${meta.color}`,
                 }}>
-                  {c.profile_pic_url
-                    ? <img src={c.profile_pic_url} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} />
-                    : (c.nickname?.[0] ?? "?").toUpperCase()}
+                  {(c.nickname?.[0] ?? "?").toUpperCase()}
+                  {c.profile_pic_url && (
+                    <img src={c.profile_pic_url} alt=""
+                      onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = "none"; }}
+                      style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover" }} />
+                  )}
                 </div>
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 2 }}>
@@ -463,15 +467,19 @@ export function ViewerCRM(): React.ReactElement {
             >
               <div style={{ display: "flex", gap: 14, alignItems: "center", marginBottom: 16 }}>
                 <div style={{
+                  position: "relative",
                   width: 72, height: 72, borderRadius: "50%",
                   background: `linear-gradient(135deg, ${meta.color}, var(--surface-2))`,
                   display: "flex", alignItems: "center", justifyContent: "center",
                   fontSize: 28, fontWeight: 800, color: "#fff", overflow: "hidden",
                   border: `3px solid ${meta.color}`,
                 }}>
-                  {selected.profile_pic_url
-                    ? <img src={selected.profile_pic_url} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} />
-                    : (selected.nickname?.[0] ?? "?").toUpperCase()}
+                  {(selected.nickname?.[0] ?? "?").toUpperCase()}
+                  {selected.profile_pic_url && (
+                    <img src={selected.profile_pic_url} alt=""
+                      onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = "none"; }}
+                      style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover" }} />
+                  )}
                 </div>
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 4 }}>

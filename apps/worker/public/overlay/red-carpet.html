@@ -61,14 +61,17 @@ html{--tkwm:"c105960ff8"}
   .scene.tier-legend .avatar-ring{
     background:linear-gradient(135deg,#FF2D6F,#7C5CFF,#2DE2D5);
   }
+  /* 만료된 프로필 사진 대비 — 이니셜을 깔고 사진을 그 위에 덮는다.
+     틱톡 CDN 아바타 URL은 서명 만료가 있어 시간이 지나면 403이 되고, 그때 img가 제거되며 이니셜이 드러난다. */
   .avatar{
+    position:relative;
     width:100%;height:100%;border-radius:50%;
     background:rgba(255,255,255,0.06);
     display:flex;align-items:center;justify-content:center;
     font-size:24px;font-weight:700;color:rgba(255,255,255,0.85);
     overflow:hidden;
   }
-  .avatar img{width:100%;height:100%;object-fit:cover}
+  .avatar img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 
   /* 본문 */
   .body{display:flex;flex-direction:column;gap:5px;min-width:0;flex:1}
@@ -208,7 +211,7 @@ function buildScene(p){
     <div class="card">
       <div class="avatar-wrap">
         <div class="avatar-ring"></div>
-        <div class="avatar">${profile ? `<img src="${escapeHtml(profile)}" alt="">` : escapeHtml(initial)}</div>
+        <div class="avatar">${escapeHtml(initial)}${profile ? `<img src="${escapeHtml(profile)}" alt="" onerror="this.remove()">` : ''}</div>
       </div>
       <div class="body">
         <div class="tier-row"><span class="tier-label">${TIER_LABEL[tier] || 'Guest'}</span><span class="tier-line"></span></div>
