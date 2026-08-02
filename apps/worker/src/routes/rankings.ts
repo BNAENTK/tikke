@@ -9,7 +9,7 @@ import { CORS_HEADERS } from "../lib/cors";
 const SB_URL = "https://ihdubmvdpggiecnmhpsu.supabase.co";
 const SB_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImloZHVibXZkcGdnaWVjbm1ocHN1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzcyOTcyNjUsImV4cCI6MjA5Mjg3MzI2NX0._ub-ddK3VMOgDGIfFZxhi4KFwikFWzImvWXNI3J_wcc";
 // 응답 구조 변경 시마다 v 를 올릴 것 — 안 올리면 배포 후에도 이전 형태가 계속 서빙된다.
-const CACHE_KEY = "https://tikke-worker.tikke.workers.dev/league/rankings?v=1";
+const CACHE_KEY = "https://tikke-worker.tikke.workers.dev/league/rankings?v=2"; // v2: broadcaster dedup → 최신 배치 선택(오염 제외)
 const CACHE_TTL = 120; // tikdo 배치 갱신에 맞춰 2분 (rank-cron */5 근본 주기 안에서 최신 근접)
 const SB_HEADERS = { apikey: SB_KEY, Authorization: `Bearer ${SB_KEY}` };
 
@@ -59,28 +59,31 @@ async function fetchSnapshots(day: string): Promise<SnapRow[]> {
   return rows;
 }
 
-// class_type 별로 broadcaster 최신 1행 dedup → rank asc, score desc 정렬 → 상위 TOP_N
+// class_type 별로 **가장 최근 배치(순위표 1개)** 만 쓴다.
+// broadcaster dedup 방식은 여러 배치를 섞어 과거 오염 배치(해외 순위표)가 상위에 남았다.
+// rank-cron 가드 배포 후 최신 배치는 정상이고, 오염은 항상 과거 특정 시각이므로
+// 최신 updated_at 배치만 취하면 오염이 자동 제외된다(tikdo 도 최신 순위표를 보여준다).
 function buildLeagues(rows: SnapRow[], day: string): Record<number, LeagueBlock> {
-  const byClass = new Map<number, Map<string, SnapRow>>();
+  const byClass = new Map<number, SnapRow[]>();
   for (const r of rows) {
     if (r.class_type == null) continue;
-    let m = byClass.get(r.class_type);
-    if (!m) { m = new Map(); byClass.set(r.class_type, m); }
-    const prev = m.get(r.broadcaster_unique_id);
-    // 같은 방송인 여러 행이면 updated_at 최신 우선, 동률이면 rank 낮은(=순위 높은) 것
-    if (!prev || r.updated_at > prev.updated_at || (r.updated_at === prev.updated_at && r.rank < prev.rank)) {
-      m.set(r.broadcaster_unique_id, r);
-    }
+    const arr = byClass.get(r.class_type);
+    if (arr) arr.push(r); else byClass.set(r.class_type, [r]);
   }
   const out: Record<number, LeagueBlock> = {};
   for (const ct of ALL_CLASS_TYPES) {
-    const m = byClass.get(ct);
-    const rows2: RankEntry[] = m
-      ? [...m.values()]
-          .sort((a, b) => a.rank - b.rank || b.score - a.score)
-          .slice(0, TOP_N)
-          .map((r) => ({ rank: r.rank, score: r.score, nickname: r.nickname ?? "", display_id: r.display_id ?? "" }))
-      : [];
+    const list = byClass.get(ct) ?? [];
+    let rows2: RankEntry[] = [];
+    if (list.length) {
+      // 최신 배치 = 최대 updated_at 을 가진 행들. 그 배치 하나가 곧 순위표 99명.
+      let latest = "";
+      for (const r of list) if (r.updated_at > latest) latest = r.updated_at;
+      rows2 = list
+        .filter((r) => r.updated_at === latest)
+        .sort((a, b) => a.rank - b.rank || b.score - a.score)
+        .slice(0, TOP_N)
+        .map((r) => ({ rank: r.rank, score: r.score, nickname: r.nickname ?? "", display_id: r.display_id ?? "" }));
+    }
     out[ct] = { tier: TIER_BY_CLASS[ct], date: day, rows: rows2 };
   }
   return out;
