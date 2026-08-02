@@ -735,6 +735,21 @@ export async function runCutoffCron(env: Env): Promise<void> {
   }
 
   await env.TIKKE_SETTINGS.put("cutoff:rooms", JSON.stringify(pool));
+  // 순위표에서 소속 리그를 되돌려 써 user_league_data 신선도를 유지한다.
+  // 이 표는 앵커가 실제 프로브될 때만 갱신돼 프로브 풀 밖 사람은 영원히 낡는다(실측 80%가 7일 이상 정체).
+  // 발견 경로가 여기 class_type으로 리그를 고르므로 낡으면 엉뚱한 리그를 찌른다.
+  try {
+    const r = await fetch(`${supabaseUrl}/rest/v1/rpc/sync_user_league_from_ranks`, {
+      method: "POST",
+      headers: { apikey: supabaseKey, Authorization: `Bearer ${supabaseKey}`, "Content-Type": "application/json" },
+      body: "{}",
+    });
+    if (r.ok) console.log(`[cutoff-cron] 리그 동기화 ${JSON.stringify(await r.json())}`);
+    else console.error(`[cutoff-cron] 리그 동기화 ${r.status}: ${(await r.text()).slice(0, 150)}`);
+  } catch (e) {
+    console.error("[cutoff-cron] 리그 동기화 실패:", String(e).slice(0, 120));
+  }
+
   console.log(`[cutoff-cron] polled=${polled} discovered=${discovered} upserted=${ok} classes=${Object.keys(pool).length} 순위표=${ranksSaved.size}리그/${rankRows}행 해외제외=${skippedForeign} 한국앵커=${krAnchors.size} 부트스트랩=${bootstrapTried}/${bootstrapTargets.length}`);
 
   // ── 3) 수집 지속 감시 — 성공 시각 KV 기록, 30분+ 정지 시 Discord 알림(재발 알림은 해소 후부터) ──
