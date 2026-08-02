@@ -2273,6 +2273,13 @@ export function registerIpcHandlers(
     await refetchAll();
     return { rooms: listWatched(), snapshots: getSnapshots() };
   });
+  // 리그 순위에서 한 명만 라이브 확인 (목록 전체 조회는 서명 쿼터를 태움)
+  ipcMain.handle("tikke:rooms:check", async (_e: IpcMainInvokeEvent, uniqueId: unknown) => {
+    if (typeof uniqueId !== "string" || !uniqueId) return { error: "invalid uniqueId" };
+    const { fetchRoomSnapshot } = await import("../services/room-observer");
+    const snap = await fetchRoomSnapshot(uniqueId);
+    return { snapshot: snap };
+  });
   ipcMain.handle("tikke:rooms:matchState", async () => {
     const { getMatchInfo } = await import("../services/match-observer");
     return getMatchInfo();

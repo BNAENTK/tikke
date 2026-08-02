@@ -129,6 +129,8 @@ contextBridge.exposeInMainWorld("tikke", {
       ipcRenderer.invoke("tikke:rooms:remove", uniqueId),
     refetch: (): Promise<{ rooms: Array<{ uniqueId: string; nickname?: string; addedAt: number; source?: "manual" | "pk" }>; snapshots: Array<{ uniqueId: string; nickname?: string; isLive: boolean; viewerCount: number; title?: string; roomId?: string; avatarUrl?: string; fetchedAt: number }> }> =>
       ipcRenderer.invoke("tikke:rooms:refetch"),
+    check: (uniqueId: string): Promise<{ snapshot?: { uniqueId: string; nickname?: string; isLive: boolean; viewerCount: number; title?: string; roomId?: string; avatarUrl?: string; fetchedAt: number } | null; error?: string }> =>
+      ipcRenderer.invoke("tikke:rooms:check", uniqueId),
     matchState: (): Promise<{ current: { battleId: string; startTimeMs?: number; durationSec?: number; hosts: Record<string, { userId: string; displayId: string; nickname: string; avatarUrl?: string }>; armies: Record<string, { hostScore: number; supporters: Array<{ userId: string; nickname: string; avatarUrl?: string; score: number; diamondScore: number }> }>; teams: Array<{ teamId: string; totalScore: number; hostIds: string[] }>; updatedAt: number } | null; history: Array<{ battleId: string; startTimeMs?: number; durationSec?: number; hosts: Record<string, { userId: string; displayId: string; nickname: string; avatarUrl?: string }>; armies: Record<string, { hostScore: number; supporters: Array<{ userId: string; nickname: string; avatarUrl?: string; score: number; diamondScore: number }> }>; teams: Array<{ teamId: string; totalScore: number; hostIds: string[] }>; updatedAt: number }>; diag?: string }> =>
       ipcRenderer.invoke("tikke:rooms:matchState"),
   },

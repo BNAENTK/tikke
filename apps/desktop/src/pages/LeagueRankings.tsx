@@ -3,6 +3,14 @@ import React, { useState, useEffect, useCallback } from "react";
 
 const WORKER = "https://api.tikke.kr";
 
+interface LiveSnap { isLive: boolean; viewerCount: number; title?: string; avatarUrl?: string }
+interface TikkeWindow {
+  tikke?: {
+    rooms?: { check?: (uniqueId: string) => Promise<{ snapshot?: LiveSnap | null; error?: string }> };
+    openExternal?: (url: string) => Promise<void>;
+  };
+}
+
 interface RankRow { rank: number; score: number; nickname: string; display_id: string }
 interface LeagueBlock { tier: string; date: string; rows: RankRow[] }
 type RankResponse = Record<string, LeagueBlock>;
@@ -47,6 +55,86 @@ function scoreToFrag(score: number, bands: FragBand[], cuts: CutoffEntry[]): num
   return Math.min(...bands.map((b) => b.frag));
 }
 
+// 행 클릭 시 뜨는 상세 — 아이디는 바로 보여주고, 라이브 여부만 열릴 때 1회 조회한다.
+// 목록 전체를 조회하지 않는 이유는 서명 API 익명 쿼터(분당 5회)를 태우기 때문.
+function DetailModal({ row, tier, color, frag, onClose }: {
+  row: RankRow; tier: string; color: string; frag: number | null; onClose: () => void;
+}): React.ReactElement {
+  const [snap, setSnap] = useState<LiveSnap | null>(null);
+  const [checking, setChecking] = useState(true);
+  const id = row.display_id;
+
+  useEffect(() => {
+    let alive = true;
+    setSnap(null); setChecking(true);
+    const api = (window as unknown as TikkeWindow).tikke?.rooms?.check;
+    if (!api) { setChecking(false); return; }
+    void api(id).then((r) => { if (alive) { setSnap(r.snapshot ?? null); setChecking(false); } })
+      .catch(() => { if (alive) setChecking(false); });
+    return () => { alive = false; };
+  }, [id]);
+
+  const open = (url: string): void => { void (window as unknown as TikkeWindow).tikke?.openExternal?.(url); };
+  const btn = (bg: string, bd: string, fg: string): React.CSSProperties => ({
+    flex: 1, padding: "9px 0", borderRadius: 9, fontSize: 13, fontWeight: 700,
+    cursor: "pointer", background: bg, border: `1px solid ${bd}`, color: fg,
+  });
+
+  return (
+    <div onClick={onClose}
+      style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.6)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 1000 }}>
+      <div onClick={(e) => e.stopPropagation()}
+        style={{ width: 320, background: "var(--surface)", border: "1px solid var(--border)", borderRadius: 16, padding: 20, textAlign: "center" }}>
+        <div style={{ position: "relative", width: 84, height: 84, margin: "0 auto 10px" }}>
+          {snap?.avatarUrl ? (
+            <img src={snap.avatarUrl} alt="" style={{ width: 84, height: 84, borderRadius: "50%", objectFit: "cover", border: `2px solid ${color}` }} />
+          ) : (
+            <div style={{ width: 84, height: 84, borderRadius: "50%", border: `2px solid ${color}`, background: "var(--surface-2)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 30, fontWeight: 800, color }}>
+              {/* 닉네임 첫 글자가 이모지면 slice(0,1)이 서로게이트 페어를 쪼개 깨진다 */}
+              {([...(row.nickname || id)][0] ?? "?").toUpperCase()}
+            </div>
+          )}
+          {snap?.isLive && (
+            <div style={{ position: "absolute", bottom: -4, left: "50%", transform: "translateX(-50%)", padding: "2px 9px", borderRadius: 999, background: "#FF0050", color: "#fff", fontSize: 10, fontWeight: 900, letterSpacing: 0.5 }}>LIVE</div>
+          )}
+        </div>
+
+        <div style={{ fontSize: 15, fontWeight: 800, marginBottom: 2, wordBreak: "break-all" }}>{row.nickname || id}</div>
+        <div style={{ fontSize: 13, color: "var(--text-muted)", marginBottom: 10, userSelect: "text" }}>@{id}</div>
+
+        <div style={{ display: "flex", gap: 8, marginBottom: 14 }}>
+          {[
+            { k: "리그", v: tier, c: color },
+            { k: "순위", v: `${row.rank}위`, c: "var(--text)" },
+            { k: "점수", v: fmt(row.score), c: color },
+          ].map((s) => (
+            <div key={s.k} style={{ flex: 1, padding: "7px 4px", borderRadius: 8, background: "var(--surface-2)" }}>
+              <div style={{ fontSize: 10, color: "var(--text-muted)" }}>{s.k}</div>
+              <div style={{ fontSize: 13, fontWeight: 800, color: s.c }}>{s.v}</div>
+            </div>
+          ))}
+        </div>
+
+        <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 12 }}>
+          {checking ? "라이브 확인 중..."
+            : snap?.isLive ? `시청자 ${snap.viewerCount.toLocaleString()}명${snap.title ? ` · ${snap.title}` : ""}`
+              : snap ? "현재 방송 중이 아닙니다." : "라이브 정보를 가져오지 못했습니다."}
+          {frag != null && <span style={{ color: fragColor(frag), fontWeight: 700 }}>{` · ${fragLabel(frag)}`}</span>}
+        </div>
+
+        <div style={{ display: "flex", gap: 8 }}>
+          <button onClick={() => open(`https://www.tiktok.com/@${id}/live`)}
+            style={btn("rgba(255,0,80,0.12)", "rgba(255,0,80,0.35)", "#FF0050")}>라이브 바로가기</button>
+          <button onClick={() => open(`https://www.tiktok.com/@${id}`)}
+            style={btn("var(--surface-2)", "var(--border)", "var(--text)")}>프로필 바로가기</button>
+        </div>
+        <button onClick={onClose}
+          style={{ marginTop: 8, width: "100%", padding: "7px 0", borderRadius: 9, fontSize: 12, background: "transparent", border: "none", color: "var(--text-muted)", cursor: "pointer" }}>닫기</button>
+      </div>
+    </div>
+  );
+}
+
 export function LeagueRankings(): React.ReactElement {
   const [ranks, setRanks] = useState<RankResponse | null>(null);
   const [cutoffs, setCutoffs] = useState<CutoffResponse | null>(null);
@@ -54,6 +142,7 @@ export function LeagueRankings(): React.ReactElement {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [updated, setUpdated] = useState<Date | null>(null);
+  const [sel, setSel] = useState<{ row: RankRow; frag: number | null } | null>(null);
 
   const fetchData = useCallback(async () => {
     try {
@@ -127,7 +216,8 @@ export function LeagueRankings(): React.ReactElement {
             const frag = cuts.length ? scoreToFrag(row.score, bands, cuts) : null;
             const medal = row.rank === 1 ? "👑" : row.rank === 2 ? "🥈" : row.rank === 3 ? "🥉" : null;
             return (
-              <div key={row.display_id + row.rank} style={{ display: "flex", alignItems: "center", gap: 10, padding: "9px 12px", background: "var(--surface)", border: "1px solid var(--border)", borderRadius: 10 }}>
+              <div key={row.display_id + row.rank} onClick={() => setSel({ row, frag })} title={`@${row.display_id}`}
+                style={{ display: "flex", alignItems: "center", gap: 10, padding: "9px 12px", background: "var(--surface)", border: "1px solid var(--border)", borderRadius: 10, cursor: "pointer" }}>
                 <div style={{ width: 32, textAlign: "center", fontWeight: 800, fontSize: 15, color: row.rank <= 3 ? color : "var(--text-muted)" }}>{medal ?? row.rank}</div>
                 <div style={{ flex: 1, minWidth: 0, fontSize: 14, fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{row.nickname || row.display_id}</div>
                 {frag != null && <div style={{ fontSize: 11, fontWeight: 700, color: fragColor(frag), flexShrink: 0 }}>{fragLabel(frag)}</div>}
@@ -139,8 +229,10 @@ export function LeagueRankings(): React.ReactElement {
       ) : (!loading && <div style={{ textAlign: "center", padding: 40, color: "var(--text-muted)", fontSize: 13 }}>이 리그의 순위 데이터가 아직 없습니다.</div>)}
 
       <div style={{ fontSize: 11, color: "var(--text-muted)", textAlign: "center", padding: "16px 0" }}>
-        {block?.date ? `${block.date} 기준 · ` : ""}5분마다 자동 갱신
+        {block?.date ? `${block.date} 기준 · ` : ""}5분마다 자동 갱신 · 순위를 누르면 아이디와 라이브 여부를 볼 수 있습니다.
       </div>
+
+      {sel && <DetailModal row={sel.row} frag={sel.frag} tier={TIER_BY_CLASS[ct]} color={color} onClose={() => setSel(null)} />}
     </div>
   );
 }
