@@ -616,7 +616,12 @@ export async function runCutoffCron(env: Env): Promise<void> {
   const isKr = (anchorId: string): boolean => krAnchors.has(String(anchorId));
   let skippedForeign = 0;
 
-  const saveRanksOnce = async (rv: Record<string, unknown>, fallbackCt: number): Promise<void> => {
+  // canEstablish = 그 리그에 아직 한국 기준선이 없을 때 최초 목록을 세울 자격.
+  // 기준선이 없으면 명단·점수 가드가 비교할 대상이 없어 먼저 도착한 목록이 그대로 진실이 된다
+  // (실측 2026-08-02: 신뢰 초기화 후 A3·B2를 해외 프로브가 선점했다).
+  // 그래서 최초 수립은 명시적 신뢰 출처만 허용한다 — 부트스트랩 계정과 사용자 등록 방(src='user').
+  // src='auto'(해외 목록에서 수확된 방)는 기존 기준선과 대조를 통과할 때만 갱신할 수 있다.
+  const saveRanksOnce = async (rv: Record<string, unknown>, fallbackCt: number, canEstablish = false): Promise<void> => {
     // 리그는 반드시 응답에서 읽는다. 풀의 키를 쓰면 방송인이 승급·강등했을 때 옛 리그로 저장돼
     // 서로 다른 리그 점수가 한 리그에 섞인다(실측: B3에 1.34M이 들어와 B2의 18배가 됐다).
     const fromView = ((rv?.rank_extra_info as Record<string, unknown>)?.class_extra as { class_type?: number } | undefined)?.class_type;
@@ -627,6 +632,11 @@ export async function runCutoffCron(env: Env): Promise<void> {
       .map((r) => String(((r?.user as Record<string, unknown>)?.id_str) ?? ""))
       .filter(Boolean);
     const known = await fetchLeagueKrMembers(supabaseUrl, supabaseKey, ct);
+    if (known.size < MIN_LEADERBOARD_OVERLAP && !canEstablish) {
+      skippedForeign++;
+      console.log(`[cutoff-cron] 기준선 없는 리그는 신뢰 출처만 수립 가능 — 폐기 ct=${ct}`);
+      return;
+    }
     if (known.size >= MIN_LEADERBOARD_OVERLAP && incoming.length) {
       const overlap = incoming.filter((id) => known.has(id)).length;
       if (overlap < MIN_LEADERBOARD_OVERLAP) {
@@ -686,7 +696,7 @@ export async function runCutoffCron(env: Env): Promise<void> {
       await upsertAnchorState(supabaseUrl, supabaseKey, seed, rv);
       if (typeof ctInfo === "number") {
         await harvestRanksAsSeeds(supabaseUrl, supabaseKey, rv, ctInfo);
-        await saveRanksOnce(rv, ctInfo);
+        await saveRanksOnce(rv, ctInfo, true);
         console.log(`[cutoff-cron] 한국 부트스트랩 ${seed} ct=${ctInfo}`);
       }
     } catch (e) {
@@ -730,7 +740,7 @@ export async function runCutoffCron(env: Env): Promise<void> {
       // 고리가 다시 이어진다(실측: 정리 12분 만에 A1·A3 재오염, 두 번 반복).
       if (trusted) {
         await harvestRanksAsSeeds(supabaseUrl, supabaseKey, rankView, ct);
-        await saveRanksOnce(rankView, ct);
+        await saveRanksOnce(rankView, ct, r.src === "user");
       }
     }
     if (survivors.length) pool[ctStr] = survivors; else delete pool[ctStr];
@@ -746,7 +756,8 @@ export async function runCutoffCron(env: Env): Promise<void> {
       const ctInfo = ((rv?.rank_extra_info as Record<string, unknown>)?.class_extra as { class_type?: number } | undefined)?.class_type;
       if (typeof ctInfo === "number") {
         await harvestRanksAsSeeds(supabaseUrl, supabaseKey, rv, ctInfo);
-        await saveRanksOnce(rv, ctInfo);
+        // 데스크탑 연결 방 = Tikke 사용자 본인이라 기준선 수립 자격이 있다
+        await saveRanksOnce(rv, ctInfo, true);
       }
     }
   }
