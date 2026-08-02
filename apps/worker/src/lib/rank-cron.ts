@@ -44,6 +44,43 @@ interface RankEntry {
 // 리그는 여기 적힌 값이 아니라 라이브 응답의 class_extra.class_type에서 읽으므로 승급·강등해도 안전하다
 // (user_league_data의 리그 값은 한 달씩 정체돼 있어 믿을 수 없다).
 const KR_BOOTSTRAP_HOSTS = ["000819_", "hu0o0oh", "rjslr23", "koreano767", "ryuperto", "like_hajihyo"];
+// 리그별로 자동 후보를 몇 명까지 시도할지. 대부분 방송 중이 아니라 여러 명 필요하다.
+const KR_SEED_TRIES_PER_LEAGUE = 8;
+// 부트스트랩 전체 시도 상한 — 1명당 방찾기+순위조회 2콜이라 크론 예산을 지킨다.
+const KR_BOOTSTRAP_BUDGET = 24;
+// 자동 후보를 채울 리그. 신뢰가 끊기기 쉬운 고리그만 — B·C·D는 Tikke 사용자가 있어 스스로 유지된다.
+const KR_BOOTSTRAP_CLASSES = [2000, 1900, 1800];
+
+// 리그별 한국 앵커 후보 — 이미 region='kr'로 확인된 사람들 중 상위권 순으로 뽑는다.
+// 하드코딩 목록만으로는 그들이 방송을 쉬면 리그가 통째로 비므로, 검증된 목록에서 후보를 넓힌다.
+// **반드시 region='kr'만 본다** — 오염된 목록에서 뽑으면 오염을 스스로 퍼뜨리게 된다.
+// display_id로 방을 찾으므로 room_id가 없는 옛 행(신선도 밖이라 일반 프로브 경로가 건너뛰는 행)도 쓸 수 있다.
+async function fetchKrSeedsByLeague(
+  supabaseUrl: string, supabaseKey: string, classTypes: number[],
+): Promise<Map<number, string[]>> {
+  const out = new Map<number, string[]>();
+  const today = new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10);
+  try {
+    const res = await fetch(
+      `${supabaseUrl}/rest/v1/broadcaster_rank_snapshots?snapshot_date=eq.${today}&region=eq.kr` +
+      `&class_type=in.(${classTypes.join(",")})&display_id=neq.&select=class_type,display_id,rank` +
+      `&order=class_type.asc,rank.asc&limit=600`,
+      { headers: { apikey: supabaseKey, Authorization: `Bearer ${supabaseKey}` } },
+    );
+    if (!res.ok) return out;
+    const rows = (await res.json()) as Array<{ class_type: number; display_id: string }>;
+    for (const r of rows) {
+      const ct = Number(r.class_type);
+      if (!Number.isFinite(ct) || !r.display_id) continue;
+      const arr = out.get(ct) ?? [];
+      if (arr.length < KR_SEED_TRIES_PER_LEAGUE) arr.push(r.display_id);
+      out.set(ct, arr);
+    }
+  } catch (e) {
+    console.error("[cutoff-cron] 한국 시드 조회 실패:", String(e).slice(0, 120));
+  }
+  return out;
+}
 
 async function fetchKrAnchors(supabaseUrl: string, supabaseKey: string): Promise<Set<string>> {
   const out = new Set<string>();
@@ -561,7 +598,21 @@ export async function runCutoffCron(env: Env): Promise<void> {
   // 그 리그는 영원히 비어 있게 된다. 실제로 A리그가 그렇게 해외로 넘어갔다(B·C·D는 Tikke
   // 사용자가 있어 유지됐다). 그래서 K가 확인해 준 한국 호스트를 명시적 시작점으로 둔다.
   // 한 번이라도 이들의 순위표가 저장되면 그 목록 99명이 전부 한국 앵커가 되어 이후는 자동이다.
-  for (const seed of KR_BOOTSTRAP_HOSTS) {
+  // 하드코딩 목록이 먼저(가장 확실한 시작점), 그 다음 이미 kr로 확인된 앵커를 리그별로 자동 보충한다.
+  // 이번 실행에서 이미 순위표를 저장한 리그는 saveRanksOnce가 걸러내므로 남는 시도는 낭비되지 않는다.
+  const krSeeds = await fetchKrSeedsByLeague(supabaseUrl, supabaseKey, KR_BOOTSTRAP_CLASSES);
+  const bootstrapTargets: string[] = [];
+  const seen = new Set<string>();
+  for (const s of KR_BOOTSTRAP_HOSTS) if (!seen.has(s)) { seen.add(s); bootstrapTargets.push(s); }
+  for (const ct of KR_BOOTSTRAP_CLASSES) {
+    for (const s of krSeeds.get(ct) ?? []) if (!seen.has(s)) { seen.add(s); bootstrapTargets.push(s); }
+  }
+  let bootstrapTried = 0;
+  for (const seed of bootstrapTargets) {
+    if (bootstrapTried >= KR_BOOTSTRAP_BUDGET) break;
+    // 세 리그 모두 이번 실행에서 채워졌으면 더 볼 필요가 없다
+    if (KR_BOOTSTRAP_CLASSES.every((ct) => ranksSaved.has(ct))) break;
+    bootstrapTried++;
     try {
       const resolved = await resolveRoomId(seed);
       await sleepMs(CALL_SPACING_MS);
@@ -669,7 +720,7 @@ export async function runCutoffCron(env: Env): Promise<void> {
   }
 
   await env.TIKKE_SETTINGS.put("cutoff:rooms", JSON.stringify(pool));
-  console.log(`[cutoff-cron] polled=${polled} discovered=${discovered} upserted=${ok} classes=${Object.keys(pool).length} 순위표=${ranksSaved.size}리그/${rankRows}행 해외제외=${skippedForeign} 한국앵커=${krAnchors.size}`);
+  console.log(`[cutoff-cron] polled=${polled} discovered=${discovered} upserted=${ok} classes=${Object.keys(pool).length} 순위표=${ranksSaved.size}리그/${rankRows}행 해외제외=${skippedForeign} 한국앵커=${krAnchors.size} 부트스트랩=${bootstrapTried}/${bootstrapTargets.length}`);
 
   // ── 3) 수집 지속 감시 — 성공 시각 KV 기록, 30분+ 정지 시 Discord 알림(재발 알림은 해소 후부터) ──
   // 과거 409 사태처럼 "cron은 돌지만 upsert가 조용히 전멸"하는 정지를 사람 개입 없이 잡는다.
