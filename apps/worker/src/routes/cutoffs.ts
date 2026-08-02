@@ -38,7 +38,9 @@ async function fetchRankTable(day: string, freshOnly = true): Promise<Map<number
   try {
     for (let offset = 0; offset < 8000; offset += 1000) {
       const res = await fetch(
-        `${SB_URL}/rest/v1/broadcaster_rank_snapshots?snapshot_date=eq.${day}&class_type=not.is.null${freshFilter}&select=class_type,rank,score&order=class_type.asc,rank.asc&limit=1000&offset=${offset}`,
+        // region=kr만 — 리그 순위표는 지역별로 갈리는데 해외 앵커를 프로브하면 그 지역 목록이
+        // 한국 리그로 저장돼 있었다(2026-08-02 A1 1위가 2,197,445, 실제 한국 1위는 585,100).
+        `${SB_URL}/rest/v1/broadcaster_rank_snapshots?snapshot_date=eq.${day}&class_type=not.is.null&region=eq.kr${freshFilter}&select=class_type,rank,score&order=class_type.asc,rank.asc&limit=1000&offset=${offset}`,
         { headers: SB_HEADERS },
       );
       if (!res.ok) break;

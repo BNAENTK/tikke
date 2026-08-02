@@ -21,6 +21,43 @@ interface RankEntry {
   class_type?: number; // 리그 구분 — 없으면 여러 리그가 섞여 백분위를 계산할 수 없다
   updated_at?: string; // 갱신 시각 — 옛 라벨로 남은 행을 소비 단계에서 배제하는 기준
   room_id?: string;    // 이 방송인을 바로 폴링하기 위한 방 ID (방 찾기 호출이 불필요해진다)
+  region?: string;     // 'kr'만 쓴다 — 아래 KR_ONLY 주석 참고
+}
+
+// ── 한국 리그만 수집 ────────────────────────────────────────────────────────
+// TikTok 리그 순위표는 지역별로 갈린다. 해외 앵커를 프로브하면 그 지역 목록과 그 지역 컷이
+// 한국 리그 것으로 저장되고, 저장된 목록이 다시 프로브 대상이 되어(순위표 → 대상 → 순위표)
+// 리그 하나가 통째로 해외로 뒤집힌다.
+// 실측 2026-08-02: A1 목록 1위가 Tyler River 2,197,445였으나 실제 한국 A1 1위는 585,100이었다.
+// Tikke 사용자가 몰린 B·C·D는 한국으로 유지됐고, 한국 사용자가 없는 A리그만 넘어갔다.
+//
+// 신뢰 시작점은 Tikke 사용자가 등록한 방(src='user')과 데스크탑 연결 방 — 전부 한국 사용자다.
+// 거기서 받은 순위표에 등장한 방송인은 같은 한국 리그 소속이므로 region='kr'로 저장하고,
+// 이후 그 사람만 프로브 대상·수집 대상이 된다.
+// 한국 리그 신뢰의 명시적 시작점. 한국 앵커가 하나도 없는 리그(A리그)를 되살리는 용도라
+// 고리그 위주로 둔다. K가 방송 중인 것을 직접 확인해 준 계정만 넣을 것 — 여기가 오염되면
+// 아래 신뢰 전파가 통째로 오염된다.
+const KR_BOOTSTRAP_HOSTS = ["000819_", "hu0o0oh"];
+
+async function fetchKrAnchors(supabaseUrl: string, supabaseKey: string): Promise<Set<string>> {
+  const out = new Set<string>();
+  const since = new Date(Date.now() + 9 * 3600 * 1000 - 2 * 86400000).toISOString().slice(0, 10);
+  try {
+    for (let offset = 0; offset < 20000; offset += 1000) {
+      const res = await fetch(
+        `${supabaseUrl}/rest/v1/broadcaster_rank_snapshots?snapshot_date=gte.${since}&region=eq.kr&select=broadcaster_unique_id&limit=1000&offset=${offset}`,
+        { headers: { apikey: supabaseKey, Authorization: `Bearer ${supabaseKey}` } },
+      );
+      if (!res.ok) break;
+      const rows = (await res.json()) as Array<{ broadcaster_unique_id: string }>;
+      if (!Array.isArray(rows) || !rows.length) break;
+      for (const r of rows) if (r.broadcaster_unique_id) out.add(String(r.broadcaster_unique_id));
+      if (rows.length < 1000) break;
+    }
+  } catch (e) {
+    console.error("[cutoff-cron] 한국 앵커 집합 조회 실패:", String(e).slice(0, 120));
+  }
+  return out;
 }
 
 function md5Hex(text: string): string {
@@ -162,6 +199,8 @@ async function saveLeagueRanks(
       class_type: classType,
       updated_at: new Date().toISOString(),
       room_id: String(r?.room_id_str ?? r?.room_id ?? ""),
+      // 신뢰된 한국 앵커의 응답에서만 저장하므로(호출부에서 게이트) 목록 전원이 한국 리그다
+      region: "kr",
     });
   }
   if (!entries.length) return 0;
@@ -392,7 +431,8 @@ async function fetchRankProbeTargets(
   try {
     for (let offset = 0; offset < 4000; offset += 1000) {
       const res = await fetch(
-        `${supabaseUrl}/rest/v1/broadcaster_rank_snapshots?snapshot_date=eq.${day}&updated_at=gte.${since}&room_id=not.is.null&select=class_type,rank,room_id,display_id,broadcaster_unique_id&order=class_type.asc,rank.asc&limit=1000&offset=${offset}`,
+        // region=kr만 — 해외 방송인이 프로브 대상이 되면 그 지역 컷과 목록이 다시 들어와 고리가 이어진다
+        `${supabaseUrl}/rest/v1/broadcaster_rank_snapshots?snapshot_date=eq.${day}&updated_at=gte.${since}&room_id=not.is.null&region=eq.kr&select=class_type,rank,room_id,display_id,broadcaster_unique_id&order=class_type.asc,rank.asc&limit=1000&offset=${offset}`,
         { headers: { apikey: supabaseKey, Authorization: `Bearer ${supabaseKey}` } },
       );
       if (!res.ok) break;
@@ -447,6 +487,11 @@ export async function runCutoffCron(env: Env): Promise<void> {
   // 리그당 한 실행에 한 번만 순위표를 저장한다 — 같은 리그의 방을 여러 개 폴링해도 내용이 같다
   const ranksSaved = new Set<number>();
   let rankRows = 0;
+  // 한국 앵커 집합 — 이 집합 밖의 앵커에서 온 컷·순위표는 다른 지역 것이라 버린다
+  const krAnchors = await fetchKrAnchors(supabaseUrl, supabaseKey);
+  const isKr = (anchorId: string, src?: string): boolean => src === "user" || krAnchors.has(String(anchorId));
+  let skippedForeign = 0;
+
   const saveRanksOnce = async (rv: Record<string, unknown>, fallbackCt: number): Promise<void> => {
     // 리그는 반드시 응답에서 읽는다. 풀의 키를 쓰면 방송인이 승급·강등했을 때 옛 리그로 저장돼
     // 서로 다른 리그 점수가 한 리그에 섞인다(실측: B3에 1.34M이 들어와 B2의 18배가 됐다).
@@ -464,6 +509,8 @@ export async function runCutoffCron(env: Env): Promise<void> {
       polled++;
       const rankView = await fetchClassRankRaw(sessionId, r.room_id, r.anchor_id);
       if (!rankView) continue; // 방 사망 → 퇴출(survivors에 미포함)
+      // 한국 앵커가 아니면 살아 있어도 아무것도 저장하지 않는다 — 방은 유지(퇴출 판정과 무관)
+      if (!isKr(r.anchor_id, r.src)) { skippedForeign++; survivors.push(r); continue; }
       const rec = parseCutoffFromRankView(rankView);
       // 살아 있어도 쓸 수 있는 컷을 못 주면 miss 누적 → MAX_MISS 연속이면 퇴출.
       // 이 자리를 비워야 발견 단계가 퍼센타일 안내를 주는 앵커로 채울 수 있다.
@@ -497,6 +544,32 @@ export async function runCutoffCron(env: Env): Promise<void> {
         await harvestRanksAsSeeds(supabaseUrl, supabaseKey, rv, ctInfo);
         await saveRanksOnce(rv, ctInfo);
       }
+    }
+  }
+
+  // ── 1-a2) 한국 부트스트랩 — 신뢰 집합이 빈 리그를 되살린다.
+  // 신뢰는 "이미 한국으로 확인된 앵커"에서만 번지므로, 한 리그에 한국 앵커가 하나도 없으면
+  // 그 리그는 영원히 비어 있게 된다. 실제로 A리그가 그렇게 해외로 넘어갔다(B·C·D는 Tikke
+  // 사용자가 있어 유지됐다). 그래서 K가 확인해 준 한국 호스트를 명시적 시작점으로 둔다.
+  // 한 번이라도 이들의 순위표가 저장되면 그 목록 99명이 전부 한국 앵커가 되어 이후는 자동이다.
+  for (const seed of KR_BOOTSTRAP_HOSTS) {
+    try {
+      const resolved = await resolveRoomId(seed);
+      await sleepMs(CALL_SPACING_MS);
+      if (!resolved.isLive || !resolved.roomId || !resolved.anchorId) continue;
+      const rv = await fetchClassRankRaw(sessionId, resolved.roomId, resolved.anchorId);
+      if (!rv) continue;
+      const ctInfo = ((rv?.rank_extra_info as Record<string, unknown>)?.class_extra as { class_type?: number } | undefined)?.class_type;
+      const rec = parseCutoffFromRankView(rv);
+      if (rec && await upsertCutoff(rec, supabaseUrl, supabaseKey)) ok++;
+      await upsertAnchorState(supabaseUrl, supabaseKey, seed, rv);
+      if (typeof ctInfo === "number") {
+        await harvestRanksAsSeeds(supabaseUrl, supabaseKey, rv, ctInfo);
+        await saveRanksOnce(rv, ctInfo);
+        console.log(`[cutoff-cron] 한국 부트스트랩 ${seed} ct=${ctInfo}`);
+      }
+    } catch (e) {
+      console.error(`[cutoff-cron] 부트스트랩 실패 ${seed}:`, String(e).slice(0, 120));
     }
   }
 
@@ -569,6 +642,8 @@ export async function runCutoffCron(env: Env): Promise<void> {
       // 즉시 수집
       const rankView = await fetchClassRankRaw(sessionId, resolved.roomId, anchorId);
       if (!rankView) continue;
+      // 시드 목록에는 아직 해외 앵커가 남아 있다(과거 수확분). 한국 앵커가 아니면 저장하지 않는다.
+      if (!isKr(anchorId)) { skippedForeign++; continue; }
       const rec = parseCutoffFromRankView(rankView);
       if (rec && await upsertCutoff(rec, supabaseUrl, supabaseKey)) ok++;
       // 발견 앵커: unique_id 이미 있음 → 앵커 상태 merge + 시드 수확 (서버사이드 상시)
@@ -585,7 +660,7 @@ export async function runCutoffCron(env: Env): Promise<void> {
   }
 
   await env.TIKKE_SETTINGS.put("cutoff:rooms", JSON.stringify(pool));
-  console.log(`[cutoff-cron] polled=${polled} discovered=${discovered} upserted=${ok} classes=${Object.keys(pool).length} 순위표=${ranksSaved.size}리그/${rankRows}행`);
+  console.log(`[cutoff-cron] polled=${polled} discovered=${discovered} upserted=${ok} classes=${Object.keys(pool).length} 순위표=${ranksSaved.size}리그/${rankRows}행 해외제외=${skippedForeign} 한국앵커=${krAnchors.size}`);
 
   // ── 3) 수집 지속 감시 — 성공 시각 KV 기록, 30분+ 정지 시 Discord 알림(재발 알림은 해소 후부터) ──
   // 과거 409 사태처럼 "cron은 돌지만 upsert가 조용히 전멸"하는 정지를 사람 개입 없이 잡는다.
