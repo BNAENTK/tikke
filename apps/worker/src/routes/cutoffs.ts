@@ -17,7 +17,7 @@ const SB_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJ
 // 응답 구조를 바꿀 때마다 v를 올릴 것 — 안 올리면 배포 후에도 이전 형태가 계속 서빙된다.
 // (v4→v5: 18리그 항상 출력 + class 레벨 tier 필드 추가)
 const CACHE_KEY = "https://tikke-worker.tikke.workers.dev/league/cutoffs?v=6";
-const CACHE_TTL = 180;
+const CACHE_TTL = 120; // tikdo 배치 갱신에 맞춰 2분
 
 const SB_HEADERS = { "apikey": SB_KEY, "Authorization": `Bearer ${SB_KEY}` };
 

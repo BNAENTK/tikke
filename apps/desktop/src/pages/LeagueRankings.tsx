@@ -171,7 +171,9 @@ export function LeagueRankings(): React.ReactElement {
 
   useEffect(() => {
     void fetchData();
-    const t = setInterval(() => void fetchData(), 5 * 60 * 1000);
+    // tikdo 는 전 리그를 서버 cron 으로 배치 갱신한다. tikke 도 rank-cron */5(5분) 배치라
+    // 근본 주기는 같고, 배치 직후 바로 반영되도록 폴링을 2분으로 좁힌다(serve 캐시 2분과 정렬).
+    const t = setInterval(() => void fetchData(), 2 * 60 * 1000);
     return () => clearInterval(t);
   }, [fetchData]);
 

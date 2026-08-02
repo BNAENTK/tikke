@@ -92,7 +92,7 @@ function RankingsContent(): React.ReactElement {
 
   useEffect(() => {
     void fetchData();
-    const t = setInterval(() => void fetchData(), 5 * 60 * 1000);
+    const t = setInterval(() => void fetchData(), 2 * 60 * 1000); // tikdo 배치 갱신 근접용 (serve 캐시 2분과 정렬)
     return () => clearInterval(t);
   }, [fetchData]);
 
