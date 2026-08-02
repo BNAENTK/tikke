@@ -41,10 +41,42 @@ function stratifiedSample(sorted: Seed[], n: number): Seed[] {
   return [...picked.values()];
 }
 
+// 한국 방송인 집합 — broadcaster_rank_snapshots에서 region='kr'로 확인된 사람만.
+// 리그 순위표·컷은 지역별로 갈리는데 user_league_data 시드에는 과거 수확분으로 해외 앵커가 섞여 있다.
+// 해외 앵커를 찌르면 그 지역 컷이 한국 컷으로 league_cutoffs에 들어간다(워커에서 실제 발생,
+// A1 1%에 실제 1위 점수보다 높은 842,769가 저장됐다). 그래서 시드를 kr 확인분으로 거른다.
+async function fetchKrDisplayIds(): Promise<Set<string>> {
+  const out = new Set<string>();
+  const today = new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10);
+  try {
+    for (let offset = 0; offset < 8000; offset += 1000) {
+      const res = await net.fetch(
+        `${SB_URL}/rest/v1/broadcaster_rank_snapshots?snapshot_date=gte.${today}&region=eq.kr&display_id=neq.&select=display_id&limit=1000&offset=${offset}`,
+        { headers: { apikey: SB_KEY, Authorization: `Bearer ${SB_KEY}` } },
+      );
+      if (!res.ok) break;
+      const rows = (await res.json()) as Array<{ display_id: string }>;
+      if (!Array.isArray(rows) || rows.length === 0) break;
+      for (const r of rows) if (r.display_id) out.add(r.display_id);
+      if (rows.length < 1000) break;
+    }
+  } catch (e) {
+    console.warn("[harvester] 한국 앵커 조회 실패:", String(e).slice(0, 120));
+  }
+  return out;
+}
+
 // user_league_data에서 리그별 시드를 가져옴. class별 점수 분포 전체에서 분산 샘플(top 편중 방지).
 async function fetchSeeds(): Promise<Map<number, Seed[]>> {
   const byClass = new Map<number, Seed[]>();
   try {
+    const krIds = await fetchKrDisplayIds();
+    // kr 목록을 못 받았으면(네트워크 실패 등) 수집을 건너뛴다 — 거르지 않고 진행하면
+    // 해외 컷이 그대로 들어간다. 값을 못 채우는 쪽이 틀린 값을 채우는 쪽보다 낫다.
+    if (krIds.size === 0) {
+      console.warn("[harvester] 한국 앵커 집합이 비어 시드 수집을 건너뜀");
+      return byClass;
+    }
     const res = await net.fetch(
       `${SB_URL}/rest/v1/user_league_data?select=unique_id,user_id,class_type,score&class_type=not.is.null&order=score.desc&limit=4000`,
       { headers: { apikey: SB_KEY, Authorization: `Bearer ${SB_KEY}` } },
@@ -55,6 +87,7 @@ async function fetchSeeds(): Promise<Map<number, Seed[]>> {
     const full = new Map<number, Seed[]>();
     for (const r of rows) {
       if (typeof r.class_type !== "number" || !r.unique_id || !r.user_id) continue;
+      if (!krIds.has(r.unique_id)) continue; // 한국 확인 안 된 앵커는 시드로 쓰지 않는다
       const arr = full.get(r.class_type) ?? [];
       arr.push(r); full.set(r.class_type, arr);
     }
