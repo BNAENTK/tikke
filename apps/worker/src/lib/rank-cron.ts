@@ -37,8 +37,10 @@ interface RankEntry {
 // 한국 리그 신뢰의 명시적 시작점. 한국 앵커가 하나도 없는 리그(A리그)를 되살리는 용도라
 // 고리그 위주로 둔다. K가 방송 중인 것을 직접 확인해 준 계정만 넣을 것 — 여기가 오염되면
 // 아래 신뢰 전파가 통째로 오염된다.
-// 000819_=연꿍💡, hu0o0oh, rjslr23=L엘🎈(A1 순위표 실물 대조 확인), koreano767=☘️KEN☘️
-const KR_BOOTSTRAP_HOSTS = ["000819_", "hu0o0oh", "rjslr23", "koreano767"];
+// A1: 000819_=연꿍💡, hu0o0oh, rjslr23=L엘🎈, koreano767=☘️KEN☘️
+// A2: ryuperto=Ryuperb🦸🏻‍♂️
+// rjslr23·ryuperto는 보존된 한국 순위표에 region='kr'로 실재함(각 A1 4위·A2 2위) — 대조 완료.
+const KR_BOOTSTRAP_HOSTS = ["000819_", "hu0o0oh", "rjslr23", "koreano767", "ryuperto"];
 
 async function fetchKrAnchors(supabaseUrl: string, supabaseKey: string): Promise<Set<string>> {
   const out = new Set<string>();
