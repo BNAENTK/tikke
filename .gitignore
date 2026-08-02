@@ -26,3 +26,6 @@ tikke.zip
 __pycache__/
 **/__pycache__/
 *.pyc
+
+# TIK SCAN 유료 콘텐츠 (로컬 전용, 재배포 금지)
+apps/desktop/resources/effect-videos/

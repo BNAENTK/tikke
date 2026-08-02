@@ -1,0 +1,328 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8"/>
+<title>Tikke Block Stream Overlay</title>
+<link href="https://fonts.googleapis.com/css2?family=Exo+2:wght@500;700;800&display=swap" rel="stylesheet"/>
+<style>
+html{--tkwm:"5f1c9a4e21"}
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{background:transparent;overflow:hidden;width:100%;height:100%;font-family:'Exo 2','Segoe UI',sans-serif}
+
+#layer-canvas{position:fixed;inset:0;z-index:1;width:100vw;height:100vh;overflow:hidden}
+#layer-canvas canvas{display:block;width:100%!important;height:100%!important}
+
+/* metal 프레임 이미지 (선물 위에 덮여 테두리 밖으로 안 삐져나옴) */
+#frame-img{position:fixed;z-index:5;pointer-events:none;user-select:none}
+
+/* 좌우 세로 브랜드 각인 — 원본 TIKSCAN 위를 레일색으로 덮고 TIKKE 를 얹음 */
+.brand{position:fixed;z-index:6;pointer-events:none;display:flex;align-items:center;justify-content:center}
+.brand .cover{position:absolute;inset:0;border-radius:2px;
+  background:linear-gradient(90deg,#33373d 0%,#6d727a 20%,#a9aeb5 50%,#6d727a 80%,#33373d 100%);
+  box-shadow:inset 0 0 6px rgba(0,0,0,.5);
+}
+.brand .txt{position:relative;writing-mode:vertical-rl;text-orientation:mixed;
+  font-family:'Exo 2','Segoe UI',sans-serif;font-weight:800;letter-spacing:.14em;
+  color:#c2c7cd;
+  text-shadow:0 1px 0 rgba(255,255,255,.5), 0 -1px 1px rgba(0,0,0,.6), 1px 0 1px rgba(0,0,0,.45);
+}
+
+/* 채우기 상태 배지 */
+#status{
+  position:fixed;z-index:3;pointer-events:none;
+  left:50%;transform:translateX(-50%);
+  display:flex;flex-direction:column;align-items:center;gap:6px;color:#fff;
+}
+#fill-badge{
+  background:rgba(10,12,20,.82);padding:7px 16px;border-radius:22px;
+  border:1px solid rgba(0,242,234,.4);
+  font-weight:800;font-size:20px;color:#00F2EA;
+  display:flex;align-items:center;gap:8px;
+  text-shadow:0 2px 8px rgba(0,0,0,.6);
+}
+#fill-fill{transition:color .3s}
+#state-text{
+  font-weight:700;font-size:15px;letter-spacing:.5px;
+  opacity:0;transition:opacity .35s;
+  color:#FFD200;text-shadow:0 2px 8px rgba(0,0,0,.7);
+}
+#state-text.on{opacity:1}
+
+/* 폭발 플래시 */
+#flash{position:fixed;inset:0;z-index:4;pointer-events:none;background:radial-gradient(circle at center,rgba(255,80,80,.55),transparent 60%);opacity:0;transition:opacity .12s}
+#flash.on{opacity:1}
+</style>
+</head>
+<body>
+<script>/* tikke-reload-patch */(function(){var _W=window.WebSocket;window.WebSocket=function(u){var ws=new _W(u);ws.addEventListener('message',function(e){try{var d=JSON.parse(e.data);var evts=d.type==='events'?d.events:[d];for(var i=0;i<evts.length;i++)if(evts[i]&&evts[i].type==='reload'){var _t=evts[i].target;if(!_t||(location.pathname.split('/').pop()||'').replace(/\.html$/,'')===_t){location.reload();return;}}}catch(x){}});return ws;};window.WebSocket.prototype=_W.prototype;window.WebSocket.CONNECTING=0;window.WebSocket.OPEN=1;window.WebSocket.CLOSING=2;window.WebSocket.CLOSED=3;window.addEventListener('message',function(e){try{var m=typeof e.data==='string'?JSON.parse(e.data):e.data;if(m&&m.type==='reload'&&(!m.target||(location.pathname.split('/').pop()||'').replace(/\.html$/,'')===m.target))location.reload();}catch(x){}});})();</script>
+
+<div id="layer-canvas"></div>
+<img id="frame-img" src="/overlay/assets/block-stream-frame.webp" alt=""/>
+<div class="brand" id="brand-l"><div class="cover"></div><div class="txt">TIKKE</div></div>
+<div class="brand" id="brand-r"><div class="cover"></div><div class="txt">TIKKE</div></div>
+<div id="status">
+  <div id="fill-badge">🧱 <span id="fill-fill">0%</span></div>
+  <div id="state-text"></div>
+</div>
+<div id="flash"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/matter-js/0.19.0/matter.min.js"></script>
+<script>
+// 선물이 세로 벽에 벽돌처럼 쌓이고, 지정 "폭탄 선물"이 오면 벽 상위 %가 무너지는 오버레이
+const { Engine, Render, Runner, Bodies, Body, World } = Matter;
+
+const params = new URLSearchParams(location.search);
+const room   = params.get('room') || '';
+const scale  = parseFloat(params.get('scale') || '1');
+const isTest  = params.get('test') === '1';
+
+// 설정 (overlay-config 로 라이브 갱신)
+let cfg = {
+  active: true,
+  triggerMode: 'all',      // 'all' | 'specific'
+  triggerGiftIds: [],      // specific 일 때 쌓을 선물 id
+  bombs: [],               // [{giftId, pct, name}]  pct: 0.15 등
+};
+
+let engine, render, runner;
+let walls = [];
+let W = 0, H = 0, cxV = 0, halfW = 0, topY = 0, floorY = 0, containerH = 0, wt = 0;
+
+// 프레임 원본(1536×2688) 비율 + 안쪽 투명 영역 여백(측정값). 프레임을 세로 꽉 채우고 물리 well 을 안쪽에 맞춤
+const FRAME_AR = 1536 / 2688;
+const INNER = { left: 0.115, right: 0.115, top: 0.075, bottom: 0.035 }; // 안쪽 투명부 여백(프레임 크기 대비)
+// 좌우 브랜드 각인 위치(프레임 크기 대비, 원본 TIKSCAN 세로 범위에 맞춤)
+const BRAND = { w: 0.090, top: 0.360, h: 0.335, sideInset: 0.016 };
+
+function fitFrame() {
+  // 프레임을 화면 높이에 맞춰(세로 소스) 중앙 배치, 원본 비율 유지
+  let fh = H, fw = fh * FRAME_AR;
+  if (fw > W) { fw = W; fh = fw / FRAME_AR; }
+  const fx = (W - fw) / 2, fy = (H - fh) / 2;
+  const img = document.getElementById('frame-img');
+  img.style.left = fx + 'px'; img.style.top = fy + 'px';
+  img.style.width = fw + 'px'; img.style.height = fh + 'px';
+  return { fx, fy, fw, fh };
+}
+
+function layout() {
+  W = window.innerWidth; H = window.innerHeight;
+  const { fx, fy, fw, fh } = fitFrame();
+  cxV = fx + fw / 2;
+  const innerLeft = fx + fw * INNER.left;
+  const innerRight = fx + fw * (1 - INNER.right);
+  halfW = (innerRight - innerLeft) / 2;
+  topY = fy + fh * INNER.top;
+  floorY = fy + fh * (1 - INNER.bottom);
+  containerH = floorY - topY;
+  wt = 16 * scale;
+
+  // 좌우 브랜드 각인 배치
+  const bw = fw * BRAND.w, bh = fh * BRAND.h;
+  const bl = document.getElementById('brand-l'), br = document.getElementById('brand-r');
+  const bTop = fy + fh * BRAND.top;
+  const fontPx = bw * 0.52;
+  for (const [el, side] of [[bl, 'l'], [br, 'r']]) {
+    el.style.top = bTop + 'px'; el.style.width = bw + 'px'; el.style.height = bh + 'px';
+    el.style.left = (side === 'l' ? fx + fw * BRAND.sideInset : fx + fw * (1 - BRAND.sideInset) - bw) + 'px';
+    el.querySelector('.txt').style.fontSize = fontPx + 'px';
+  }
+
+  const st = document.getElementById('status');
+  st.style.top = (floorY + 10) + 'px';
+}
+
+function staticOpts() { return { isStatic: true, render: { fillStyle: 'transparent' } }; }
+function createWalls() {
+  const midY = (topY + floorY) / 2;
+  return [
+    Bodies.rectangle(cxV - halfW, midY, wt, containerH, staticOpts()),  // 좌
+    Bodies.rectangle(cxV + halfW, midY, wt, containerH, staticOpts()),  // 우
+    Bodies.rectangle(cxV, floorY, halfW * 2, wt, staticOpts()),          // 바닥
+  ];
+}
+
+// 다이아 → 블록 반지름 (coinjar 동일 스케일)
+function blockRadius(diamonds) {
+  const S = (diamonds - 1) / 99999;
+  const I = Math.pow(Math.max(0, S), 0.6);
+  return (14 + 70 * Math.tanh(I * 8)) * scale;
+}
+
+const imgCache = new Map();
+function preloadImg(src) {
+  if (imgCache.has(src)) return Promise.resolve(imgCache.get(src));
+  return new Promise((res, rej) => {
+    const img = new Image(); img.src = src;
+    img.onload = () => { const d = { w: img.naturalWidth }; imgCache.set(src, d); res(d); };
+    img.onerror = rej;
+  });
+}
+
+function spawnBlock(textureUrl, diamonds) {
+  const radius = blockRadius(diamonds);
+  const pad = radius + 6;
+  const spawnX = (cxV - halfW + pad) + Math.random() * Math.max(0, (halfW * 2) - pad * 2);
+  const spawnY = topY - radius - 10;
+  const body = Bodies.circle(spawnX, spawnY, radius, {
+    restitution: 0.15, friction: 0.25, frictionStatic: 1, density: 0.0015, sleepThreshold: 45,
+    render: { sprite: { texture: textureUrl, xScale: 1, yScale: 1 } }
+  });
+  preloadImg(textureUrl).then(({ w }) => {
+    const sc = radius * 2.5 / w; body.render.sprite.xScale = sc; body.render.sprite.yScale = sc;
+  }).catch(() => {});
+  World.add(engine.world, body);
+}
+
+function dynamicBodies() { return engine.world.bodies.filter(b => !b.isStatic); }
+
+// 채우기 % — 최상단 블록 높이 기준
+function fillPct() {
+  const bs = dynamicBodies();
+  if (!bs.length) return 0;
+  const top = Math.min(...bs.map(b => b.position.y));
+  return Math.max(0, Math.min(100, (floorY - top) / containerH * 100));
+}
+function renderFill() {
+  const pct = Math.round(fillPct());
+  const el = document.getElementById('fill-fill');
+  el.textContent = pct + '%';
+  el.style.color = pct >= 85 ? '#FF5050' : pct >= 60 ? '#FFD200' : '#00F2EA';
+  const st = document.getElementById('state-text');
+  if (pct >= 85) { st.textContent = '벽 가득 참 임박'; st.classList.add('on'); }
+  else st.classList.remove('on');
+}
+
+function flash() {
+  const f = document.getElementById('flash');
+  f.classList.add('on');
+  setTimeout(() => f.classList.remove('on'), 130);
+}
+
+// 폭탄 — 벽 상위 pct 높이의 블록 제거 (위로 튕겨낸 뒤 삭제)
+function detonate(pct) {
+  const bs = dynamicBodies();
+  if (!bs.length) { flash(); return; }
+  const top = Math.min(...bs.map(b => b.position.y));
+  const filledH = floorY - top;
+  const cutY = top + filledH * Math.max(0, Math.min(1, pct)); // 이 위(작은 Y) 제거
+  const doomed = bs.filter(b => b.position.y <= cutY);
+  doomed.forEach(b => Body.applyForce(b, b.position, { x: (Math.random() - 0.5) * 0.28 * b.mass, y: -0.14 * b.mass }));
+  flash();
+  setTimeout(() => { World.remove(engine.world, doomed); renderFill(); }, 220);
+}
+
+function resetWall() {
+  World.remove(engine.world, dynamicBodies());
+  renderFill();
+}
+
+function initPhysics() {
+  layout();
+  engine = Engine.create({ gravity: { x: 0, y: 1, scale: 0.001 }, enableSleeping: true });
+  render = Render.create({
+    element: document.getElementById('layer-canvas'), engine,
+    options: { width: W, height: H, background: 'transparent', wireframes: false, showSleeping: false }
+  });
+  runner = Runner.create();
+  Runner.run(runner, engine);
+  Render.run(render);
+  render.canvas.style.background = 'transparent';
+  walls = createWalls();
+  World.add(engine.world, walls);
+  setInterval(renderFill, 400);
+}
+
+function handleResize() {
+  render.canvas.width = window.innerWidth; render.canvas.height = window.innerHeight;
+  render.options.width = window.innerWidth; render.options.height = window.innerHeight;
+  World.remove(engine.world, walls);
+  layout();
+  walls = createWalls();
+  World.add(engine.world, walls);
+}
+
+// 기프트 큐
+const giftQueue = [];
+const _seenIds = new Set();
+let processing = false;
+function enqueueGift(ev) {
+  const eid = ev.id || ev.timestamp;
+  if (eid && _seenIds.has(eid)) return;
+  if (eid) { _seenIds.add(eid); if (_seenIds.size > 200) _seenIds.delete(_seenIds.values().next().value); }
+  giftQueue.push(ev);
+  if (!processing) processQueue();
+}
+function processQueue() {
+  if (!giftQueue.length) { processing = false; return; }
+  processing = true;
+  const ev = giftQueue.shift();
+  const diamonds = (ev.diamondCount || ev.value || 1) * (ev.repeatCount || 1);
+  const texture = ev.giftPictureUrl || 'https://assets.tikfinity.com/widget/coin-match/images/coin.png';
+  const count = Math.min(ev.repeatCount || 1, 30);
+  for (let i = 0; i < count; i++) setTimeout(() => spawnBlock(texture, diamonds), i * 80);
+  setTimeout(processQueue, count * 80 + 180);
+}
+
+function applyConfig(c) {
+  if (!c || typeof c !== 'object') return;
+  if (typeof c.active === 'boolean') cfg.active = c.active;
+  if (c.triggerMode) cfg.triggerMode = c.triggerMode;
+  if (Array.isArray(c.triggerGiftIds)) cfg.triggerGiftIds = c.triggerGiftIds.map(Number);
+  if (Array.isArray(c.bombs)) cfg.bombs = c.bombs.map(b => ({ giftId: Number(b.giftId), pct: Number(b.pct), name: b.name }));
+}
+
+function handleEvent(ev) {
+  if (!ev || !ev.type) return;
+  const d = ev.payload || ev;
+  if (ev.type === 'overlay-config' && ev.target === 'block-stream') { applyConfig(ev.config); return; }
+  if (ev.type === 'reset' || d.type === 'reset') { const rt = ev.type === 'reset' ? ev : d; if (!rt.target || rt.target === 'block-stream') resetWall(); return; }
+  if (ev.type === 'block-stream-bomb') { detonate(Number(ev.pct) || 0); return; } // 미리보기 폭발 테스트
+  if ((ev.type === 'gift' || d.type === 'gift') && d.isStreakEnd !== false) {
+    const gid = Number(d.giftId);
+    const bomb = cfg.bombs.find(b => b.giftId === gid);
+    if (bomb) { detonate(bomb.pct); return; }          // 폭탄 선물 — 벽에 안 쌓이고 폭발만
+    if (!cfg.active) return;
+    if (cfg.triggerMode === 'specific' && !cfg.triggerGiftIds.includes(gid)) return;
+    enqueueGift(d);
+    return;
+  }
+}
+
+// WebSocket (cloud)
+const WORKER = 'wss://api.tikke.kr';
+let ws, pingTimer;
+function connect() {
+  if (!room) return;
+  ws = new WebSocket(`${WORKER}/overlay/rooms/${room}/ws`);
+  ws.onopen = () => { clearInterval(pingTimer); pingTimer = setInterval(() => { if (ws.readyState === 1) ws.send('{"type":"ping"}'); }, 25000); };
+  ws.onmessage = e => { try { const d = JSON.parse(e.data); if (d.type === 'events') d.events.forEach(handleEvent); else handleEvent(d); } catch {} };
+  ws.onclose = () => { clearInterval(pingTimer); setTimeout(connect, 3000); };
+  ws.onerror = () => ws.close();
+}
+
+window.addEventListener('message', e => {
+  try { const m = typeof e.data === 'string' ? JSON.parse(e.data) : e.data; handleEvent(m); } catch {}
+});
+
+// test=1 — 미리보기 자동 시연 (쌓기 → 폭탄)
+if (isTest) {
+  const ROSE = 'https://p19-webcast.tiktokcdn.com/img/maliva/webcast-va/eba3a9bb85c33e017f3648eaf88d7189~tplv-obj.png';
+  const HEART = 'https://p19-webcast.tiktokcdn.com/img/maliva/webcast-va/6cd022271dc4669d182cad856384870f~tplv-obj.png';
+  const seq = [
+    [800,  { type:'gift', giftPictureUrl:ROSE, diamondCount:1, repeatCount:14, giftName:'Rose' }],
+    [3500, { type:'gift', giftPictureUrl:HEART, diamondCount:100, repeatCount:5, giftName:'Hand Hearts' }],
+    [6500, { type:'gift', giftPictureUrl:ROSE, diamondCount:1, repeatCount:16, giftName:'Rose' }],
+    [10000,{ type:'block-stream-bomb', pct:0.5 }],
+    [12000,{ type:'gift', giftPictureUrl:HEART, diamondCount:100, repeatCount:8, giftName:'Hand Hearts' }],
+  ];
+  seq.forEach(([t, ev]) => setTimeout(() => handleEvent(ev), t));
+}
+
+window.addEventListener('resize', handleResize);
+initPhysics();
+connect();
+</script>
+<!--tkwm:5f1c9a4e21-->
+</body>
+</html>

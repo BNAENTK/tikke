@@ -1138,10 +1138,10 @@ export function registerIpcHandlers(
     if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
     return dir;
   };
-  const readGiftVideos = (): Array<{ id: string; name: string; file: string }> => {
+  const readGiftVideos = (): Array<{ id: string; name: string; file: string; category?: string }> => {
     try {
       const list = JSON.parse(String(getSetting("giftVideoFiles") || "[]")) as unknown;
-      return Array.isArray(list) ? list as Array<{ id: string; name: string; file: string }> : [];
+      return Array.isArray(list) ? list as Array<{ id: string; name: string; file: string; category?: string }> : [];
     } catch { return []; }
   };
 
@@ -1152,21 +1152,31 @@ export function registerIpcHandlers(
     const result = await dialog.showOpenDialog(win ?? BrowserWindow.getAllWindows()[0], {
       title: "영상 파일 선택",
       filters: [{ name: "영상 파일", extensions: ["mp4", "webm"] }],
-      properties: ["openFile"],
+      properties: ["openFile", "multiSelections"],
     });
-    if (result.canceled || !result.filePaths[0]) return { canceled: true };
-    const src = result.filePaths[0];
+    if (result.canceled || result.filePaths.length === 0) return { canceled: true };
     const fs = require("fs") as typeof import("fs");
     const path = require("path") as typeof import("path");
-    const stat = fs.statSync(src);
-    if (stat.size > 200 * 1024 * 1024) return { error: "200MB 이하 영상만 등록 가능합니다." };
-    const id = randomUUID();
-    const file = `${id}${path.extname(src).toLowerCase()}`;
-    fs.copyFileSync(src, path.join(giftVideoDir(), file));
-    const entry = { id, name: path.basename(src), file };
-    const next = [...readGiftVideos(), entry];
+    const dir = giftVideoDir();
+    const entries: Array<{ id: string; name: string; file: string; category?: string }> = [];
+    const skipped: string[] = [];
+    for (const src of result.filePaths) {
+      if (fs.statSync(src).size > 200 * 1024 * 1024) { skipped.push(path.basename(src)); continue; }
+      const id = randomUUID();
+      const file = `${id}${path.extname(src).toLowerCase()}`;
+      fs.copyFileSync(src, path.join(dir, file));
+      entries.push({ id, name: path.basename(src), file });
+    }
+    if (entries.length === 0) return { error: "200MB 이하 영상만 등록 가능합니다." };
+    setSetting("giftVideoFiles", JSON.stringify([...readGiftVideos(), ...entries]));
+    return { entry: entries[0], entries, skipped };
+  });
+
+  ipcMain.handle("tikke:videoFx:setCategory", (_e: IpcMainInvokeEvent, id: unknown, category: unknown) => {
+    if (typeof id !== "string") return;
+    const cat = String(category ?? "").trim().slice(0, 30);
+    const next = readGiftVideos().map((v) => (v.id === id ? { ...v, category: cat } : v));
     setSetting("giftVideoFiles", JSON.stringify(next));
-    return { entry };
   });
 
   ipcMain.handle("tikke:videoFx:delete", (_e: IpcMainInvokeEvent, id: unknown) => {

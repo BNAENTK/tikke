@@ -115,6 +115,7 @@ class CloudOverlayService {
       "폭발 항아리":  `${base}/coinjar-explode?room=${key}`,
       "시험관":       `${base}/coinjar-tube?room=${key}`,
       "깔때기":       `${base}/coinjar-funnel?room=${key}`,
+      "블록 스트림":   `${base}/block-stream?room=${key}`,
       "목표 달성 바":      `${base}/goal-bar?room=${key}`,
       "빅 스펜더":         `${base}/big-spender?room=${key}`,
       "환영 배너":         `${base}/welcome-banner?room=${key}`,

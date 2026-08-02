@@ -45,6 +45,7 @@ export type SidebarPage =
   | "minigame-apple"
   | "minigame-tiles"
   | "giftfx"
+  | "trollgift"
   | "videorules"
   | "ytmp3";
 
@@ -80,6 +81,7 @@ const NAV_SECTIONS: NavSection[] = [
       { id: "timer", label: "타이머", icon: "⏱️" },
       { id: "giphybrowser", label: "GIF 브라우저", icon: "🎞" },
       { id: "videorules", label: "영상 재생", icon: "🎬" },
+      { id: "trollgift", label: "선물 낚시 🔒", icon: "🎬", locked: true },
     ],
   },
   {

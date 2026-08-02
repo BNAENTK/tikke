@@ -1,7 +1,9 @@
 // 영상 재생 — 선물/시청자 조건으로 사용자 업로드 영상을 오버레이에 재생하는 규칙 관리 페이지
 import React, { useState, useEffect, useCallback } from "react";
 
-interface VideoFxEntry { id: string; name: string; file: string }
+interface VideoFxEntry { id: string; name: string; file: string; category?: string }
+
+const UNCATEGORIZED = "기타";
 
 interface VideoRule {
   id: string;
@@ -34,8 +36,9 @@ type TikkeWindow = {
     };
     videoFx?: {
       list: () => Promise<VideoFxEntry[]>;
-      add: () => Promise<{ canceled?: boolean; error?: string; entry?: VideoFxEntry }>;
+      add: () => Promise<{ canceled?: boolean; error?: string; entry?: VideoFxEntry; entries?: VideoFxEntry[]; skipped?: string[] }>;
       delete: (id: string) => Promise<void>;
+      setCategory: (id: string, category: string) => Promise<void>;
     };
   };
 };
@@ -47,6 +50,7 @@ const labelStyle: React.CSSProperties = { fontSize: 11, color: "var(--text-muted
 
 export function VideoRules(): React.ReactElement {
   const [videos, setVideos] = useState<VideoFxEntry[]>([]);
+  const [activeCat, setActiveCat] = useState<string>("all");
   const [rules, setRules] = useState<VideoRule[]>([]);
   const [cloudUrl, setCloudUrl] = useState("");
   const [copied, setCopied] = useState(false);
@@ -76,7 +80,25 @@ export function VideoRules(): React.ReactElement {
     if (!api) return;
     const r = await api.add();
     if (r.error) { alert(r.error); return; }
-    if (r.entry) { setVideos((prev) => [...prev, r.entry as VideoFxEntry]); if (!videoId) setVideoId(r.entry.id); }
+    const added = r.entries ?? (r.entry ? [r.entry] : []);
+    if (added.length === 0) return;
+    // 등록 직후 현재 보고 있는 카테고리로 자동 분류 — 탭을 열어둔 채 몰아넣는 흐름을 위해
+    if (activeCat !== "all" && activeCat !== UNCATEGORIZED) {
+      await Promise.all(added.map((v) => api.setCategory(v.id, activeCat)));
+      added.forEach((v) => { v.category = activeCat; });
+    }
+    setVideos((prev) => [...prev, ...added]);
+    if (!videoId) setVideoId(added[0].id);
+    if (r.skipped?.length) alert(`200MB를 넘어 제외된 영상 ${r.skipped.length}개:\n${r.skipped.join("\n")}`);
+  }
+
+  async function handleSetCategory(id: string): Promise<void> {
+    const cur = videos.find((v) => v.id === id)?.category ?? "";
+    const next = prompt("카테고리 이름 (비우면 기타)", cur);
+    if (next === null) return;
+    const cat = next.trim().slice(0, 30);
+    await getTikke()?.videoFx?.setCategory(id, cat);
+    setVideos((prev) => prev.map((v) => (v.id === id ? { ...v, category: cat } : v)));
   }
 
   async function handleDeleteVideo(id: string): Promise<void> {
@@ -164,16 +186,49 @@ export function VideoRules(): React.ReactElement {
           <div style={{ fontSize: 13, fontWeight: 700, color: "var(--text)", flex: 1 }}>2️⃣ 영상 등록 (mp4/webm, 200MB 이하)</div>
           <button onClick={() => void handleUpload()} style={{ padding: "5px 14px", background: "var(--primary)", color: "#000", border: "none", borderRadius: 5, cursor: "pointer", fontSize: 12, fontWeight: 700 }}>+ 영상 업로드</button>
         </div>
-        {videos.length === 0 && <div style={{ fontSize: 12, color: "var(--text-muted)", textAlign: "center", padding: "10px 0" }}>등록된 영상이 없습니다.</div>}
-        {videos.map((v) => (
-          <div key={v.id} style={{ display: "flex", alignItems: "center", gap: 8, padding: "7px 10px", background: "var(--surface)", border: "1px solid var(--border)", borderRadius: 6 }}>
-            <span style={{ fontSize: 12, color: "var(--text)", flex: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>🎞 {v.name}</span>
-            <button onClick={() => void handleTest(v.file)} style={{ padding: "3px 10px", background: "rgba(0,242,234,0.08)", border: "1px solid rgba(0,242,234,0.25)", borderRadius: 4, color: "var(--primary)", cursor: "pointer", fontSize: 11 }}>
-              {testingId === v.file ? "재생 중..." : "▶ 테스트"}
-            </button>
-            <button onClick={() => void handleDeleteVideo(v.id)} style={{ padding: "3px 8px", background: "rgba(255,0,80,0.08)", border: "1px solid rgba(255,0,80,0.2)", borderRadius: 4, color: "var(--secondary)", cursor: "pointer", fontSize: 11 }}>✕</button>
-          </div>
-        ))}
+        {videos.length === 0 && <div style={{ fontSize: 12, color: "var(--text-muted)", textAlign: "center", padding: "10px 0" }}>등록된 영상이 없습니다. 여러 개를 한 번에 선택할 수 있습니다.</div>}
+
+        {videos.length > 0 && (() => {
+          const cats = Array.from(new Set(videos.map((v) => v.category?.trim() || UNCATEGORIZED))).sort();
+          const shown = activeCat === "all" ? videos : videos.filter((v) => (v.category?.trim() || UNCATEGORIZED) === activeCat);
+          return (
+            <>
+              <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                {["all", ...cats].map((c) => (
+                  <button key={c} onClick={() => setActiveCat(c)}
+                    style={{
+                      padding: "3px 12px", borderRadius: 999, fontSize: 11, cursor: "pointer",
+                      background: activeCat === c ? "var(--primary)" : "var(--surface)",
+                      color: activeCat === c ? "#000" : "var(--text-muted)",
+                      border: `1px solid ${activeCat === c ? "var(--primary)" : "var(--border)"}`,
+                      fontWeight: activeCat === c ? 700 : 400,
+                    }}>
+                    {c === "all" ? `전체 ${videos.length}` : `${c} ${videos.filter((v) => (v.category?.trim() || UNCATEGORIZED) === c).length}`}
+                  </button>
+                ))}
+              </div>
+
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(150px, 1fr))", gap: 8 }}>
+                {shown.map((v) => (
+                  <div key={v.id} style={{ padding: 10, background: "var(--surface)", border: "1px solid var(--border)", borderRadius: 6, display: "flex", flexDirection: "column", gap: 6 }}>
+                    <div style={{ fontSize: 24, textAlign: "center" }}>🎞</div>
+                    <div title={v.name} style={{ fontSize: 11, color: "var(--text)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", textAlign: "center" }}>{v.name}</div>
+                    <button onClick={() => void handleSetCategory(v.id)}
+                      style={{ fontSize: 10, padding: "2px 6px", borderRadius: 999, background: "transparent", border: "1px dashed var(--border)", color: "var(--text-muted)", cursor: "pointer" }}>
+                      {v.category?.trim() || "＋ 분류"}
+                    </button>
+                    <div style={{ display: "flex", gap: 4 }}>
+                      <button onClick={() => void handleTest(v.file)} style={{ flex: 1, padding: "3px 0", background: "rgba(0,242,234,0.08)", border: "1px solid rgba(0,242,234,0.25)", borderRadius: 4, color: "var(--primary)", cursor: "pointer", fontSize: 10 }}>
+                        {testingId === v.file ? "재생 중" : "▶ 테스트"}
+                      </button>
+                      <button onClick={() => void handleDeleteVideo(v.id)} style={{ padding: "3px 8px", background: "rgba(255,0,80,0.08)", border: "1px solid rgba(255,0,80,0.2)", borderRadius: 4, color: "var(--secondary)", cursor: "pointer", fontSize: 10 }}>✕</button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </>
+          );
+        })()}
       </div>
 
       {/* 규칙 */}

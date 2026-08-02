@@ -34,6 +34,8 @@ export function GiftFx(): React.ReactElement {
   const [playing, setPlaying] = useState<number | null>(null);
   const [volume, setVolume] = useState(1);
   const [flashId, setFlashId] = useState<number | null>(null);
+  const [trollNick, setTrollNick] = useState("");
+  const [trollCount, setTrollCount] = useState(1);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const audioQueueRef = useRef<Array<{ giftId: number; zipUrl: string }>>([]);
   const audioPlayingRef = useRef(false);
@@ -101,12 +103,14 @@ export function GiftFx(): React.ReactElement {
   }, []);
 
   function play(gift: CachedGiftAsset): void {
+    const nickname = trollNick.trim() || "테스터";
+    const repeatCount = Math.min(999, Math.max(1, Math.floor(trollCount) || 1));
     const send = {
       type: "gift",
-      user: { nickname: "테스터" },
+      user: { nickname },
       giftName: gift.name,
       giftId: gift.giftId,
-      repeatCount: 1,
+      repeatCount,
       diamondCount: gift.diamond,
       giftPictureUrl: gift.picUrl ?? "",
       giftEffectZipUrl: gift.zipUrl ?? "",
@@ -220,6 +224,30 @@ export function GiftFx(): React.ReactElement {
             style={{ width: 80, cursor: "pointer" }}
           />
           <span style={{ fontSize: 11, color: "var(--text-muted)", minWidth: 28 }}>{Math.round(volume * 100)}%</span>
+        </div>
+      </div>
+
+      <div style={{ marginBottom: 12, padding: 12, background: "var(--surface)", border: "1px solid var(--border)", borderRadius: 6 }}>
+        <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 6 }}>
+          가짜 선물 연출 — 아래 선물을 클릭하면 이 이름/수량으로 오버레이에 뜹니다
+        </div>
+        <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
+          <input
+            value={trollNick}
+            onChange={(e) => setTrollNick(e.target.value)}
+            placeholder="보낸 사람 (비우면 테스터)"
+            style={{ flex: 1, padding: 6, fontSize: 12, background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: 4, color: "var(--text)" }}
+          />
+          <span style={{ fontSize: 12, color: "var(--text-muted)" }}>×</span>
+          <input
+            type="number" min={1} max={999}
+            value={trollCount}
+            onChange={(e) => setTrollCount(parseInt(e.target.value, 10) || 1)}
+            style={{ width: 64, padding: 6, fontSize: 12, background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: 4, color: "var(--text)" }}
+          />
+        </div>
+        <div style={{ fontSize: 10, color: "var(--text-muted)", marginTop: 6, lineHeight: 1.5 }}>
+          후원 랭킹·통계에는 기록되지 않습니다. 단 방송 중이라면 목표바 진행률이 올라가고, 선물 추첨 오버레이를 쓰는 중이면 이 이름이 추첨 대상에 들어갑니다.
         </div>
       </div>
 

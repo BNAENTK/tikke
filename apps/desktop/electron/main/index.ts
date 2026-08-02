@@ -504,14 +504,16 @@ app.whenReady().then(async () => {
   // 최고 후원자 Type A 기본값 1회 마이그레이션 — 업데이트하는 모든 사용자에게 새 기본값을 1회만 강제 적용.
   // 플래그가 없을 때만 실행하고 즉시 세워 재실행 방지(이후 사용자가 다시 바꾸면 그대로 유지).
   try {
-    const MIG_KEY = "migration:topDonorA_default_v1";
+    // v2 — 기본값을 다시 손봤으므로(외곽 두께 0.5, 선물 가로 위치 0) 모든 사용자에게 한 번 더 적용한다.
+    // 키를 올리면 기존 사용자도 1회 재적용된다. 이후 사용자가 바꾼 값은 그대로 유지된다.
+    const MIG_KEY = "migration:topDonorA_default_v2";
     if (!getDb().getSettings(MIG_KEY)) {
       getDb().setSettings("topDonor:a:settings", JSON.stringify(TOP_DONOR_A_DEFAULTS));
       getDb().setSettings(MIG_KEY, "1");
-      console.log("[migration] topDonorA_default_v1 applied");
+      console.log("[migration] topDonorA_default_v2 applied");
     }
   } catch (err) {
-    console.warn("[migration] topDonorA_default_v1 failed:", err);
+    console.warn("[migration] topDonorA_default_v2 failed:", err);
   }
 
   // Restore persisted cloud overlay room key
@@ -621,6 +623,13 @@ app.whenReady().then(async () => {
     try {
       send({ type: "semantle" as const, action: "update" as const, data: semantleService.getState() } as Parameters<typeof send>[0]);
     } catch {}
+    // 블록 스트림 설정 재전송 (트리거/폭탄) — 앱 재시작 후 로컬 오버레이 복원
+    try {
+      const rawBs = getSetting("blockStreamConfig");
+      if (typeof rawBs === "string" && rawBs) {
+        send({ type: "overlay-config" as const, target: "block-stream", config: JSON.parse(rawBs) } as Parameters<typeof send>[0]);
+      }
+    } catch {}
   });
 
   // 최고후원자 설정을 클라우드 룸에도 한 번 올린다.
@@ -637,6 +646,13 @@ app.whenReady().then(async () => {
             type: overlayKey, action: "settings", data: JSON.parse(rawSettings),
           } as Parameters<typeof cloudOverlayService.broadcastMessage>[0]);
         }
+      }
+      // 블록 스트림 설정도 클라우드 룸(DO)에 시드 — TTLS 브라우저 소스 새로고침 시 복원
+      const rawBs = getSetting("blockStreamConfig");
+      if (typeof rawBs === "string" && rawBs) {
+        void cloudOverlayService.broadcastMessage({
+          type: "overlay-config", target: "block-stream", config: JSON.parse(rawBs),
+        } as Parameters<typeof cloudOverlayService.broadcastMessage>[0]);
       }
     } catch { /* 설정 시드 실패는 오버레이 기본 모양으로만 이어진다 */ }
   }, 8000);

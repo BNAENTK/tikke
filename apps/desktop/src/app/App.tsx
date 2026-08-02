@@ -42,6 +42,7 @@ import { VoiceCommandSettings } from "../pages/VoiceCommandSettings";
 import { RoomObserver } from "../pages/RoomObserver";
 import { BroadcastHistory } from "../pages/BroadcastHistory";
 import { GiftFx } from "../pages/GiftFx";
+import { TrollGift } from "../pages/TrollGift";
 import { EventOverlay } from "../pages/EventOverlay";
 import { LATEST_UPDATE } from "../pages/WhatsNew";
 import { PageErrorBoundary } from "../components/PageErrorBoundary";
@@ -480,6 +481,7 @@ export function App(): React.ReactElement {
       case "roomobserver": return <RoomObserver />;
       case "broadcasthistory": return import.meta.env.DEV ? <BroadcastHistory /> : <Dashboard />;
       case "giftfx": return import.meta.env.DEV ? <GiftFx /> : <Dashboard />;
+      case "trollgift": return <TrollGift />;
       default: return <Dashboard />;
     }
   }

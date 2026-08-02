@@ -260,6 +260,10 @@ export interface AppSettings {
   watchedRooms: string; // JSON WatchedRoom[]
   // GiftFx
   giftFxVolume: number;
+  // 선물 낚시(트롤) — 20개 링크 이름 JSON 배열
+  trollGiftLinkNames: string;
+  // 블록 스트림 — {active, triggerMode, triggerGiftIds, bombs:[{giftId,pct,name}]} JSON
+  blockStreamConfig: string;
   // 진화 펫 다이아 임계값
   petDiamond1: number; // 부화
   petDiamond2: number; // 새끼
@@ -539,6 +543,8 @@ const DEFAULTS: AppSettings = {
   voiceCommandList: "",
   watchedRooms: "[]",
   giftFxVolume: 1,
+  trollGiftLinkNames: "",
+  blockStreamConfig: "",
   petDiamond1: 100,
   petDiamond2: 500,
   petDiamond3: 2000,

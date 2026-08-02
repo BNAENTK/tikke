@@ -58,6 +58,7 @@ interface OverlayCard {
 // 카드 id → 카테고리 매핑 (각 카드의 category prop 미지정 시 사용)
 const CATEGORY_MAP: Record<string, OverlayCategory> = {
   "coinjar": "gift",
+  "block-stream": "gift",
   "gift": "gift",
   "fireworks": "gift",
   "gift-tornado": "gift",
@@ -188,6 +189,7 @@ const RECOMMENDED_SIZE: Record<string, string> = {
   "coinjar-explode": "1920 × 1080",
   "coinjar-tube":    "1920 × 1080",
   "coinjar-funnel":      "1920 × 1080",
+  "block-stream":        "1080 × 1920",
   "goal-bar":            "1280 × 100",
   "goal-bar-circular":   "400 × 400",
   "big-spender":         "1080 × 1920",
@@ -352,6 +354,19 @@ const OVERLAYS: OverlayCard[] = [
       { id: "coinjar-explode", label: "💥 폭발",          path: "/overlay/coinjar-explode", testQuery: "?scale=0.38&test=1", testActions: [{ label: "Rose ×10", color: "#FF6600", send: { type: "gift", giftPictureUrl: "https://p19-webcast.tiktokcdn.com/img/maliva/webcast-va/eba3a9bb85c33e017f3648eaf88d7189~tplv-obj.png", diamondCount: 1, repeatCount: 10, giftName: "Rose", user: { nickname: "테스터" } } }, { label: "초기화", color: "#94A3B8", send: { type: "reset" } }] },
       { id: "coinjar-tube",    label: "🧪 시험관",        path: "/overlay/coinjar-tube",    testQuery: "?scale=0.38&test=1", testActions: [{ label: "Rose ×10", color: "#80cfff", send: { type: "gift", giftPictureUrl: "https://p19-webcast.tiktokcdn.com/img/maliva/webcast-va/eba3a9bb85c33e017f3648eaf88d7189~tplv-obj.png", diamondCount: 1, repeatCount: 10, giftName: "Rose", user: { nickname: "테스터" } } }, { label: "초기화", color: "#94A3B8", send: { type: "reset" } }] },
       { id: "coinjar-funnel",  label: "🌀 깔때기",        path: "/overlay/coinjar-funnel",  testQuery: "?scale=0.38&test=1", testActions: [{ label: "Rose ×10", color: "#80cfff", send: { type: "gift", giftPictureUrl: "https://p19-webcast.tiktokcdn.com/img/maliva/webcast-va/eba3a9bb85c33e017f3648eaf88d7189~tplv-obj.png", diamondCount: 1, repeatCount: 10, giftName: "Rose", user: { nickname: "테스터" } } }, { label: "초기화", color: "#94A3B8", send: { type: "reset" } }] },
+    ],
+  },
+  {
+    id: "block-stream",
+    name: "🧱 블록 스트림",
+    description: "선물 이미지가 세로 벽에 물리로 쌓이고, 지정한 폭탄 선물이 오면 벽이 %만큼 무너집니다. 세로 1080×1920.",
+    path: "/overlay/block-stream",
+    testQuery: "?scale=0.34&test=1",
+    tags: ["선물", "효과"],
+    testActions: [
+      { label: "Rose ×14 투척", color: "#00F2EA", send: { type: "gift", giftPictureUrl: "https://p19-webcast.tiktokcdn.com/img/maliva/webcast-va/eba3a9bb85c33e017f3648eaf88d7189~tplv-obj.png", diamondCount: 1, repeatCount: 14, giftName: "Rose", user: { nickname: "테스터" } } },
+      { label: "💥 폭탄 -50%", color: "#FF5050", send: { type: "block-stream-bomb", pct: 0.5 } },
+      { label: "초기화", color: "#94A3B8", send: { type: "reset" } },
     ],
   },
   // TOP GIFT 애니메이션/카드형 = 최고 후원자 탭으로 이동됨
@@ -782,6 +797,7 @@ export function EventOverlay({ category, onNavigatePage }: { category?: OverlayC
     "top-gift-ani": "TOP GIFT",
     "roulette": "벌칙 머신",
     "coinjar": "코인 항아리",
+    "block-stream":    "블록 스트림",
     "coinjar-bounce":  "탄성 항아리",
     "coinjar-neon":    "네온 항아리",
     "coinjar-loop":    "루프 항아리",
@@ -1259,6 +1275,99 @@ export function EventOverlay({ category, onNavigatePage }: { category?: OverlayC
             {card.id === "chat" && <span style={{ fontSize: 10, color: "var(--text-dim)" }}>0 = 자동 숨김 없음</span>}
           </div>
         )}
+
+        {/* 블록 스트림 설정 — 트리거 모드 + 폭탄 5종 */}
+        {card.id === "block-stream" && (() => {
+          const bs = (() => { try { const p = JSON.parse(String(config.blockStreamConfig ?? "")); return (p && typeof p === "object") ? p as Record<string, unknown> : {}; } catch { return {} as Record<string, unknown>; } })();
+          const bsActive = bs.active !== false;
+          const bsMode = (bs.triggerMode === "specific" ? "specific" : "all") as "all" | "specific";
+          const bsTriggers = (Array.isArray(bs.triggerGiftIds) ? bs.triggerGiftIds : []) as Array<{ giftId: number; name?: string }>;
+          const bsBombs = (Array.isArray(bs.bombs) ? bs.bombs : []) as Array<{ giftId: number; pct: number; name?: string }>;
+          const BOMB_SLOTS: Array<{ pct: number; name: string; color: string }> = [
+            { pct: 0.15, name: "임팩트", color: "#FCD34D" },
+            { pct: 0.30, name: "파열", color: "#FB923C" },
+            { pct: 0.50, name: "폭파", color: "#F87171" },
+            { pct: 0.75, name: "붕괴", color: "#EF4444" },
+            { pct: 1.00, name: "전체 폭발", color: "#DC2626" },
+          ];
+          const updateBs = (patch: Record<string, unknown>): void => {
+            const next = { active: bsActive, triggerMode: bsMode, triggerGiftIds: bsTriggers, bombs: bsBombs, ...patch };
+            const json = JSON.stringify(next);
+            setConfig((p) => ({ ...p, blockStreamConfig: json }));
+            void saveSetting("blockStreamConfig", json);
+            pushCfg("block-stream", next);
+          };
+          const setBomb = (pct: number, g?: GiftRef): void => {
+            const others = bsBombs.filter((b) => b.pct !== pct);
+            const next = g ? [...others, { giftId: g.giftId, pct, name: g.giftName }] : others;
+            updateBs({ bombs: next });
+          };
+          const addTrigger = (g?: GiftRef): void => {
+            if (!g || bsTriggers.some((t) => t.giftId === g.giftId)) return;
+            updateBs({ triggerGiftIds: [...bsTriggers, { giftId: g.giftId, name: g.giftName }] });
+          };
+          const bsInput: React.CSSProperties = { background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: 5, padding: "5px 8px", color: "var(--text)", fontSize: 12 };
+          return (
+            <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+              {/* 활성화 */}
+              <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, cursor: "pointer" }}>
+                <input type="checkbox" checked={bsActive} onChange={(e) => updateBs({ active: e.target.checked })} />
+                블록 스트림 활성화 (선물이 벽에 쌓임)
+              </label>
+
+              {/* 트리거 모드 */}
+              <div>
+                <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 6 }}>선물 트리거</div>
+                <div style={{ display: "flex", gap: 8 }}>
+                  <label style={{ display: "flex", alignItems: "center", gap: 5, fontSize: 12, cursor: "pointer" }}>
+                    <input type="radio" name="bs-mode" checked={bsMode === "all"} onChange={() => updateBs({ triggerMode: "all" })} /> 모든 선물
+                  </label>
+                  <label style={{ display: "flex", alignItems: "center", gap: 5, fontSize: 12, cursor: "pointer" }}>
+                    <input type="radio" name="bs-mode" checked={bsMode === "specific"} onChange={() => updateBs({ triggerMode: "specific" })} /> 특정 선물만
+                  </label>
+                </div>
+                {bsMode === "specific" && (
+                  <div style={{ marginTop: 8, display: "flex", flexDirection: "column", gap: 6 }}>
+                    <GiftPicker label="쌓을 선물 추가" value={null} onChange={addTrigger} placeholder="선물 선택..." />
+                    <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+                      {bsTriggers.map((t) => (
+                        <span key={t.giftId} style={{ ...bsInput, display: "inline-flex", alignItems: "center", gap: 6 }}>
+                          {t.name ?? t.giftId}
+                          <button onClick={() => updateBs({ triggerGiftIds: bsTriggers.filter((x) => x.giftId !== t.giftId) })} style={{ background: "none", border: "none", color: "var(--secondary)", cursor: "pointer", padding: 0 }}>✕</button>
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* 폭탄 5종 */}
+              <div>
+                <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 2 }}>선물 폭탄</div>
+                <div style={{ fontSize: 10, color: "var(--text-dim)", marginBottom: 8 }}>선물을 지정하면 그 선물이 올 때 벽이 %만큼 무너집니다. 폭탄 선물은 벽에 쌓이지 않습니다.</div>
+                <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                  {BOMB_SLOTS.map((slot) => {
+                    const cur = bsBombs.find((b) => b.pct === slot.pct);
+                    const curRef: GiftRef | null = cur ? { giftId: cur.giftId, giftName: cur.name ?? String(cur.giftId) } : null;
+                    return (
+                      <div key={slot.pct} style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                        <span style={{ width: 84, flexShrink: 0, fontSize: 12, fontWeight: 700, color: slot.color }}>{slot.name}</span>
+                        <span style={{ width: 48, flexShrink: 0, fontSize: 12, color: slot.color }}>−{Math.round(slot.pct * 100)}%</span>
+                        <div style={{ flex: 1 }}>
+                          <GiftPicker label="" value={curRef} onChange={(g) => setBomb(slot.pct, g)} placeholder="+ 선물 지정" />
+                        </div>
+                        {cur && (
+                          <button onClick={() => { const t = (window as unknown as TikkeWindow).tikke; void t?.overlay?.send({ type: "block-stream-bomb", pct: slot.pct } as Parameters<NonNullable<NonNullable<TikkeWindow["tikke"]>["overlay"]>["send"]>[0]); iframeRefs.current[card.id]?.contentWindow?.postMessage({ type: "block-stream-bomb", pct: slot.pct }, "*"); }}
+                            style={{ ...bsInput, cursor: "pointer", color: slot.color, flexShrink: 0 }}>테스트</button>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          );
+        })()}
 
         {/* 자막 롤 설정 */}
         {card.id === "marquee" && (
