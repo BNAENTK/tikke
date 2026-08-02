@@ -39,8 +39,11 @@ interface RankEntry {
 // 아래 신뢰 전파가 통째로 오염된다.
 // A1: 000819_=연꿍💡, hu0o0oh, rjslr23=L엘🎈, koreano767=☘️KEN☘️
 // A2: ryuperto=Ryuperb🦸🏻‍♂️
+// A3: like_hajihyo=🪇지효 Jihyo🪇
 // rjslr23·ryuperto는 보존된 한국 순위표에 region='kr'로 실재함(각 A1 4위·A2 2위) — 대조 완료.
-const KR_BOOTSTRAP_HOSTS = ["000819_", "hu0o0oh", "rjslr23", "koreano767", "ryuperto"];
+// 리그는 여기 적힌 값이 아니라 라이브 응답의 class_extra.class_type에서 읽으므로 승급·강등해도 안전하다
+// (user_league_data의 리그 값은 한 달씩 정체돼 있어 믿을 수 없다).
+const KR_BOOTSTRAP_HOSTS = ["000819_", "hu0o0oh", "rjslr23", "koreano767", "ryuperto", "like_hajihyo"];
 
 async function fetchKrAnchors(supabaseUrl: string, supabaseKey: string): Promise<Set<string>> {
   const out = new Set<string>();
