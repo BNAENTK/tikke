@@ -14,6 +14,8 @@ const LOCAL_BASE = "http://localhost:18181";
 
 type DonorType = "a" | "b";
 type TabKind = "a" | "b" | "anim" | "card" | "c" | "d" | "e" | "f" | "g" | "h" | "i" | "j";
+// 저장된 탭 값을 검증할 때 쓴다 (타입만으로는 런타임 확인이 안 된다)
+const TAB_KINDS: TabKind[] = ["a", "b", "anim", "card", "c", "d", "e", "f", "g", "h", "i", "j"];
 type AllSettingsKey = TabKind;
 
 // 미리보기 박스에 맞추는 고정 배율 — 실제 오버레이 크기(settings.scale)와 곱해져 미리보기에 표시됨
@@ -1012,7 +1014,18 @@ function SettingsPanel({ settings, update, type, tabKind, gifts, previewGiftId, 
 // ── Main Page ────────────────────────────────────────────────────────────────
 
 export function TopDonor(): React.ReactElement {
-  const [tab, setTab] = useState<TabKind>("a");
+  // 선택한 탭을 기억한다. 예전엔 항상 "a"로 돌아가서, 애니메이션 탭에서 멀티 탑기프트를 켜고
+  // 다른 메뉴에 다녀오면 기본형 탭이 열리고 그 탭의 멀티는 꺼져 있어 "설정이 풀렸다"로 보였다
+  // (오버레이는 애니 설정대로 멀티로 잘 나오는데 앱 토글만 off로 보이던 증상).
+  const [tab, setTab] = useState<TabKind>(() => {
+    try {
+      const saved = localStorage.getItem("tikke.topDonor.tab");
+      return saved && TAB_KINDS.includes(saved as TabKind) ? (saved as TabKind) : "a";
+    } catch { return "a"; }
+  });
+  useEffect(() => {
+    try { localStorage.setItem("tikke.topDonor.tab", tab); } catch { /* 저장소 차단 시 무시 */ }
+  }, [tab]);
   const type: DonorType = tab === "a" || tab === "b" ? tab : "a";
   const isDonorTab = tab === "a" || tab === "b";
   const [settingsA, setSettingsA] = useState<DonorSettings>(defaultsTypeA());

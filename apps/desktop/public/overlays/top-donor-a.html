@@ -32,6 +32,7 @@ html{--tkwm:"80e238652d"}
       --td-coins-alias: "💎";
       --td-border-color: #1f2937;
       --td-gift-opacity: 1;
+      --td-gift-x: 0px;
       --td-gift-y: 30px;
       --td-title-glow: 0;
       --td-username-glow: 0;
@@ -137,7 +138,7 @@ html{--tkwm:"80e238652d"}
       width: var(--mg-thumb, 150px); height: var(--mg-thumb, 150px);
       display: flex; align-items: center; justify-content: center;
     }
-    .mg-thumb img { width: 100%; height: 100%; object-fit: contain; filter: drop-shadow(0 3px 8px rgba(0,0,0,0.45)); }
+    .mg-thumb img { width: 100%; height: 100%; object-fit: contain; filter: drop-shadow(0 3px 8px rgba(0,0,0,0.45)); transform: translateX(var(--td-gift-x, 0px)); }
     /* 선물 이미지가 없을 때도 레이아웃이 무너지지 않게 자리를 지키는 대체 표시 */
     .mg-thumb.empty::after {
       content: "🎁"; font-size: calc(var(--mg-thumb, 150px) * 0.55); opacity: 0.5;
@@ -259,7 +260,8 @@ html{--tkwm:"80e238652d"}
       -webkit-text-stroke: var(--td-username-stroke-width) var(--td-username-stroke-color);
       flex-shrink: 0;
     }
-    .mg-gift { width: calc(var(--td-username-size) * 1.15); height: calc(var(--td-username-size) * 1.15); object-fit: contain; flex-shrink: 0; }
+    /* 멀티에서도 같은 설정이 먹도록 가로 오프셋을 함께 적용한다 */
+    .mg-gift { width: calc(var(--td-username-size) * 1.15); height: calc(var(--td-username-size) * 1.15); object-fit: contain; flex-shrink: 0; transform: translateX(var(--td-gift-x, 0px)); }
     .mg-name {
       font-size: var(--td-username-size);
       color: var(--td-username-color);
@@ -329,8 +331,14 @@ html{--tkwm:"80e238652d"}
     }
 
     #giftImg {
-      position: absolute; left: 50%;
-      transform: translateX(-50%);
+      position: absolute;
+      /* 중앙 정렬을 transform으로 하면 안 된다 — 모션 애니메이션이 transform을 통째로 덮어써
+         translateX(-50%)가 사라지고 이미지가 자기 폭의 절반만큼 오른쪽으로 밀린다.
+         (실측: 폭 95px일 때 정확히 +48px) 그래서 left/margin으로 위치를 잡고 transform은 비워
+         애니메이션이 마음대로 써도 위치가 흔들리지 않게 한다.
+         가로 오프셋도 여기서 함께 먹인다 — 예전엔 --td-gift-x 자체가 없어 슬라이더가 무반응이었다. */
+      left: calc(50% + var(--td-gift-x, 0px));
+      margin-left: calc(-28px * var(--td-gift-size, 1));
       bottom: var(--td-gift-y);
       width: calc(56px * var(--td-gift-size, 1));
       height: calc(56px * var(--td-gift-size, 1));
@@ -422,8 +430,51 @@ var DUR={bounce:600,spin:700,pulse:600,shake:500,zoom:1200,flip3d:700,glitch:500
 var ANIM_CLASSES=['anim-bounce','anim-pulse','anim-zoom','anim-shake','anim-glitch','anim-flip3d','anim-spin'];
 var _tuple='';
 function waapiCancel(el){el.getAnimations().forEach(function(a){if(!('animationName' in a)&&!('transitionProperty' in a))a.cancel();});}
-function run(el,kind,speed){if(kind&&kind!=='none'&&KFS[kind])el.animate(KFS[kind],{duration:Math.round(DUR[kind]/speed),iterations:Infinity,easing:'ease-in-out'});}
+// 제목/닉네임/카운터는 폭이 글자에 따라 변해 transform으로만 중앙 정렬이 가능하다.
+// 그래서 모션 키프레임 앞에 그 기준 이동을 붙여 준다 — 안 붙이면 애니메이션이 덮어써
+// 요소가 자기 폭의 절반만큼 오른쪽으로 튄다(선물 이미지에서 실제로 발생한 증상).
+function baseTx(el){
+  var id=el&&el.id;
+  if(id==='title')   return 'translateX(calc(-50% + var(--td-title-x, 0px))) ';
+  if(id==='username')return 'translateX(calc(-50% + var(--td-username-x, 0px))) ';
+  if(id==='counter') return 'translateX(calc(-50% + var(--td-counter-x, 0px))) ';
+  return '';
+}
+function run(el,kind,speed){
+  if(!kind||kind==='none'||!KFS[kind])return;
+  var pre=baseTx(el);
+  var kfs=KFS[kind];
+  if(pre){
+    kfs=kfs.map(function(f){
+      var o={};for(var k in f)o[k]=f[k];
+      if(o.transform)o.transform=pre+o.transform;
+      return o;
+    });
+  }
+  el.animate(kfs,{duration:Math.round(DUR[kind]/speed),iterations:Infinity,easing:'ease-in-out'});
+}
+// 선물 이미지는 단일 모드의 #giftImg 하나가 아니다. 멀티에서는 리스트의 .mg-gift와
+// 카드형의 .mg-thumb img가 실제로 보이는 선물 이미지이고, 예전엔 이들이 모션 대상에서 빠져
+// "선물 이미지 모션"을 켜도 멀티에서는 아무 일도 일어나지 않았다.
+function giftEls(){
+  var out=[];
+  var g=document.getElementById('giftImg');
+  if(g)out.push(g);
+  [].slice.call(document.querySelectorAll('#multiList .mg-gift, #multiList .mg-thumb img'))
+    .forEach(function(e){out.push(e);});
+  return out;
+}
+var _lastMotionSettings=null;
+// 멀티 리스트는 갱신할 때마다 요소를 새로 만든다 → 새 요소엔 애니메이션이 없다.
+// 그래서 리스트를 다시 그린 뒤 이 함수를 불러 모션을 다시 건다(중복 판정 캐시도 함께 비운다).
+window.__tdReapplyGiftMotion=function(){
+  if(!_lastMotionSettings)return;
+  _tuple='';
+  try{apply(_lastMotionSettings);}catch(e){}
+};
 function apply(s){
+  _lastMotionSettings=s;
+  var gs_all=giftEls();
   var g=document.getElementById('giftImg');
   var card=document.getElementById('card');
   var gk=s.giftMotionAnimation,gs=(typeof s.giftMotionSpeed==='number'&&s.giftMotionSpeed>0)?s.giftMotionSpeed:1;
@@ -435,7 +486,11 @@ function apply(s){
   var tuple=[gk,gs,mk,ms,dual].join('|');
   if(tuple===_tuple)return;
   _tuple=tuple;
-  if(g&&g.getAnimations){waapiCancel(g);if(giftOn)run(g,gk,gs);}
+  gs_all.forEach(function(el){
+    if(!el.getAnimations)return;
+    waapiCancel(el);
+    if(giftOn)run(el,gk,gs);
+  });
   if(!card)return;
   var kids=[].slice.call(card.children).filter(function(c){return c.tagName!=='SCRIPT'&&!(g&&(c===g||c.contains(g)));});
   kids.forEach(waapiCancel);
@@ -580,6 +635,7 @@ window.WebSocket.CONNECTING=0;window.WebSocket.OPEN=1;window.WebSocket.CLOSING=2
         card.classList.toggle("border-on", !!s.enableBorder);
 
         setVar("--td-gift-opacity", (s.giftOpacity ?? 100) / 100);
+        setVar("--td-gift-x", s.giftXOffset, "px");
         setVar("--td-gift-y", s.giftYOffset, "px");
         setVar("--td-gift-size", (s.giftSize ?? 100) / 100);
 
@@ -675,7 +731,17 @@ window.WebSocket.CONNECTING=0;window.WebSocket.OPEN=1;window.WebSocket.CLOSING=2
         if (showTitle) {
           const t = document.createElement("div");
           t.className = "mg-card-title";
-          t.textContent = (settings && settings.titleText) || titleEl.textContent || "TOP GIFT";
+          // textContent로만 넣던 시절엔 웨이브·그라디언트 같은 타이틀 효과가 멀티 카드에만 안 걸렸다.
+          // 단일 모드 제목과 같은 경로(renderText)를 쓴다.
+          renderText(
+            t,
+            (settings && settings.titleText) || titleEl.textContent || "TOP GIFT",
+            !!(settings && settings.titleWave === "wave"),
+            (settings && settings.titleEffect) || "none",
+            settings && settings.titleColor,
+            settings && settings.titleGrad2,
+          );
+          if (settings && settings.titleGlow) t.classList.add("glow-on");
           el.appendChild(t);
         }
         if (showRank && rank != null) {
@@ -818,6 +884,7 @@ window.WebSocket.CONNECTING=0;window.WebSocket.OPEN=1;window.WebSocket.CLOSING=2
             list.style.setProperty("--mg-conv-dur", dur + "s");
           });
           fitMultiList(list);
+          if (window.__tdReapplyGiftMotion) window.__tdReapplyGiftMotion();
           return;
         }
 
@@ -834,6 +901,7 @@ window.WebSocket.CONNECTING=0;window.WebSocket.OPEN=1;window.WebSocket.CLOSING=2
             }, iv);
           }
           fitMultiList(list);
+          if (window.__tdReapplyGiftMotion) window.__tdReapplyGiftMotion();
           return;
         }
 
@@ -841,6 +909,8 @@ window.WebSocket.CONNECTING=0;window.WebSocket.OPEN=1;window.WebSocket.CLOSING=2
         if (isCards) rows.forEach((r, i) => list.appendChild(buildCard(r, i + 1, wantTitle(i))));
         else rows.forEach((r, i) => list.appendChild(buildRow(r, i + 1)));
         fitMultiList(list);
+        // 방금 만든 선물 이미지에는 애니메이션이 없다 — 모션을 다시 건다
+        if (window.__tdReapplyGiftMotion) window.__tdReapplyGiftMotion();
       }
 
       // titleMode: first(첫 카드만) | all(전부) | none(없음). 기본은 first — 참고 디자인과 동일.
@@ -864,6 +934,7 @@ window.WebSocket.CONNECTING=0;window.WebSocket.OPEN=1;window.WebSocket.CLOSING=2
         }
         list.appendChild(row);
         fitMultiList(list);
+        if (window.__tdReapplyGiftMotion) window.__tdReapplyGiftMotion();
       }
 
       // 행이 늘어나면 카드(고정 380×280)를 넘친다 → 넘칠 때만 축소해 안에 맞춘다.
