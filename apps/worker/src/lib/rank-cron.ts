@@ -731,7 +731,12 @@ export async function runCutoffCron(env: Env): Promise<void> {
   // 그래서 최초 수립은 **K가 확인해 준 부트스트랩 계정만** 할 수 있다.
   // 나머지 경로는 이미 있는 기준선을 명단·점수 대조로 통과할 때만 갱신한다.
   // 대가: 부트스트랩 계정이 없는 리그는 계정이 확보될 때까지 빈칸으로 남는다. 틀린 값보다 낫다.
-  const saveRanksOnce = async (rv: Record<string, unknown>, fallbackCt: number, canEstablish = false): Promise<void> => {
+  // establish 등급:
+  //  - "trusted": 부트스트랩 계정·오늘 kr로 확인된 앵커. 어제 명단이 없어도(진짜 첫 수립) 점수 가드만으로 수립 가능.
+  //  - "roster": src='user'(사용자 등록·데스크탑 harvester가 등록한 방). **어제 명단 대조를 통과할 때만** 수립.
+  //    과거 A3 3회 선점 오염이 이 경로였으므로 무조건 수립은 절대 금지 — 대조 가능할 때만 연다.
+  //  - false: 수립 불가.
+  const saveRanksOnce = async (rv: Record<string, unknown>, fallbackCt: number, canEstablish: false | "trusted" | "roster" = false): Promise<void> => {
     // 리그는 반드시 응답에서 읽는다. 풀의 키를 쓰면 방송인이 승급·강등했을 때 옛 리그로 저장돼
     // 서로 다른 리그 점수가 한 리그에 섞인다(실측: B3에 1.34M이 들어와 B2의 18배가 됐다).
     const fromView = ((rv?.rank_extra_info as Record<string, unknown>)?.class_extra as { class_type?: number } | undefined)?.class_type;
@@ -743,41 +748,37 @@ export async function runCutoffCron(env: Env): Promise<void> {
       .filter(Boolean);
     // 순위표가 비어 있으면 판정할 것도 저장할 것도 없다. 여기서 끊어야 뒤의 조회들을 헛돌리지 않는다.
     if (!incoming.length) return;
-    const known = await fetchLeagueKrMembers(supabaseUrl, supabaseKey, ct);
-    if (known.size < MIN_LEADERBOARD_OVERLAP && !canEstablish) {
+    const knownToday = await fetchLeagueKrMembers(supabaseUrl, supabaseKey, ct);
+    if (knownToday.size < MIN_LEADERBOARD_OVERLAP && !canEstablish) {
       skippedForeign++;
       console.log(`[cutoff-cron] 기준선 없는 리그는 신뢰 출처만 수립 가능 — 폐기 ct=${ct}`);
       return;
     }
-    // 수립(오늘 기준선 없음)일 때는 어제 명단과 대조한다. 오늘 비교 대상이 없다는 이유로
-    // 무검증 통과시키면 먼저 도착한 목록이 그날 진실이 되고, 그게 과거 A3 오염의 경로였다.
-    // 어제 명단이 없는 리그(진짜 첫 수립)만 점수 규모 가드에 맡긴다.
-    if (known.size < MIN_LEADERBOARD_OVERLAP && incoming.length) {
-      const yesterdayKnown = await fetchLeagueKrMembersYesterday(supabaseUrl, supabaseKey, ct);
-      if (yesterdayKnown.size >= MIN_LEADERBOARD_OVERLAP) {
-        const overlapY = incoming.filter((id) => yesterdayKnown.has(id)).length;
-        const needY = Math.min(MIN_LEADERBOARD_OVERLAP, Math.ceil(incoming.length * 0.6));
-        if (overlapY < needY) {
-          skippedForeign++;
-          console.log(`[cutoff-cron] 수립 거부(어제 명단 불일치) ct=${ct} 겹침=${overlapY}/${incoming.length} 필요=${needY}`);
-          return;
-        }
-      }
-    }
-    if (known.size >= MIN_LEADERBOARD_OVERLAP && incoming.length) {
+    const yesterdayKnown = await fetchLeagueKrMembersYesterday(supabaseUrl, supabaseKey, ct);
+    // 겹침 대조는 **오늘∪어제** 명단으로 한다. 오늘 명단만 쓰면 래칫에 잠긴다 —
+    // 수집이 아침에 한 번 멈추면 명단이 새벽 방송인들로 얼어붙고, 저녁 순위표는 그날 처음
+    // 올라온 딴 사람들이라 겹침 미달로 "다른 지역" 오판 → 영구 거부된다
+    // (2026-08-03 실측: 04:40에 멈춘 A1이 저녁 내내 안 살아남. 하루 종일 수집이 돌던
+    //  A3·B3·C1·C3만 명단이 같이 자라 통과). 어제 명단은 하루 전체 누적이라 저녁 인원도 안다.
+    // 해외 목록은 어느 쪽과도 겹침이 0이라 판별력은 그대로다.
+    const known = new Set([...knownToday, ...yesterdayKnown]);
+    if (known.size >= MIN_LEADERBOARD_OVERLAP) {
       const overlap = incoming.filter((id) => known.has(id)).length;
       // 임계를 절대값 15로 두면 15명보다 작은 관측은 내용이 옳아도 절대 통과 못 한다.
-      // 앵커가 주는 ranks는 자기 주변 구간이라 하위권 앵커일수록 1~5행짜리가 흔하다
-      // (실측: A1 하루 43배치 중 절반이 3행 이하). 그 관측을 전부 버리면 상위권 앵커가
-      // 방송을 끄는 순간 그 리그는 하루 종일 갱신이 멈춘다.
-      // 그래서 작은 관측에는 "대부분이 아는 사람"을 요구한다 — 해외 목록은 겹침이 0이라
-      // 비율 기준으로도 그대로 걸린다.
+      // 앵커가 주는 ranks는 자기 주변 구간이라 하위권 앵커일수록 1~5행짜리가 흔하다.
+      // 작은 관측에는 "대부분이 아는 사람"을 요구한다 — 해외 목록은 겹침 0이라 그대로 걸린다.
       const need = Math.min(MIN_LEADERBOARD_OVERLAP, Math.ceil(incoming.length * 0.6));
       if (overlap < need) {
         skippedForeign++;
         console.log(`[cutoff-cron] 다른 지역 순위표(명단 불일치) 폐기 ct=${ct} 겹침=${overlap}/${incoming.length} 필요=${need}`);
         return;
       }
+    } else if (canEstablish === "roster") {
+      // 대조할 명단 자체가 없는 리그는 roster 등급으로는 수립 불가 — 무검증 수립이
+      // 과거 A3 3회 선점 오염의 경로였다. trusted(부트스트랩·kr 확인 앵커)만 점수 가드로 진행.
+      skippedForeign++;
+      console.log(`[cutoff-cron] 수립 거부(대조 명단 없음, roster 등급) ct=${ct}`);
+      return;
     }
     // 점수 규모 비교 — 명단 검사를 통과해도 규모가 어긋나면 다른 지역이다.
     // 오늘 기준선(max)이 있으면 그 대비 3배, 없으면(establish 윈도우 = KST 새 날 시작)
@@ -858,7 +859,7 @@ export async function runCutoffCron(env: Env): Promise<void> {
       await upsertAnchorState(supabaseUrl, supabaseKey, seed, rv);
       if (typeof ctInfo === "number") {
         await harvestRanksAsSeeds(supabaseUrl, supabaseKey, rv, ctInfo);
-        await saveRanksOnce(rv, ctInfo, true);
+        await saveRanksOnce(rv, ctInfo, "trusted");
         console.log(`[cutoff-cron] 한국 부트스트랩 ${seed} ct=${ctInfo}`);
       }
     } catch (e) {
@@ -908,7 +909,7 @@ export async function runCutoffCron(env: Env): Promise<void> {
         // **오늘 kr로 확인된 앵커**에 한해 수립을 허용한다 — 부트스트랩 계정과 신뢰 근거가 같다.
         // src='user'는 제외한다. 과거 오염은 전부 그 경로로 들어왔다(A3가 세 번 선점당했다).
         // 점수 규모 가드(어제 중앙값 대비 12배)는 그대로 걸리므로 두 겹으로 막힌다.
-        await saveRanksOnce(rankView, ct, isKr(r.anchor_id));
+        await saveRanksOnce(rankView, ct, isKr(r.anchor_id) ? "trusted" : (r.src === "user" ? "roster" : false));
       }
     }
     if (survivors.length) pool[ctStr] = survivors; else delete pool[ctStr];
@@ -924,7 +925,7 @@ export async function runCutoffCron(env: Env): Promise<void> {
       const ctInfo = ((rv?.rank_extra_info as Record<string, unknown>)?.class_extra as { class_type?: number } | undefined)?.class_type;
       if (typeof ctInfo === "number") {
         await harvestRanksAsSeeds(supabaseUrl, supabaseKey, rv, ctInfo);
-        await saveRanksOnce(rv, ctInfo);
+        await saveRanksOnce(rv, ctInfo, "trusted");
       }
     }
   }
@@ -1005,7 +1006,7 @@ export async function runCutoffCron(env: Env): Promise<void> {
       // 발견 앵커: unique_id 이미 있음 → 앵커 상태 merge + 시드 수확 (서버사이드 상시)
       await upsertAnchorState(supabaseUrl, supabaseKey, s.unique_id, rankView);
       await harvestRanksAsSeeds(supabaseUrl, supabaseKey, rankView, ct);
-      await saveRanksOnce(rankView, ct);
+      await saveRanksOnce(rankView, ct, "trusted");
       existing.add(anchorId);
       // 첫 수집이 쓸 수 없는 응답(순위 안내)이면 풀에 넣지 않는다 — 넣으면 5분마다 계속 헛돈다
       if (!rec) continue;
