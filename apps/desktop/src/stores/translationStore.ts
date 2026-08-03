@@ -12,7 +12,8 @@ export interface TranslationConfig {
   provider: TranslationProviderName;
   showOriginal: boolean;
   showFlags: boolean;
-  stackLines: boolean;   // false = 최신 자막 한 줄만 (쌓지 않음)
+  stackLines: boolean;   // 구 설정 (하위호환)
+  maxLines: number;      // 쌓을 줄 수: 1=안쌓기 / 2 / 3
   langEn: boolean;
   langJa: boolean;
   langZhCN: boolean;
@@ -70,6 +71,7 @@ export const DEFAULT_CONFIG: TranslationConfig = {
   showOriginal: true,
   showFlags: true,
   stackLines: true,
+  maxLines: 3,
   langEn: true,
   langJa: true,
   langZhCN: true,

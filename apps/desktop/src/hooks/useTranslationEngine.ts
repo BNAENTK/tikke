@@ -44,6 +44,8 @@ export function useTranslationEngine(): {
         showOriginal: Boolean(all.translationShowOriginal ?? true),
         showFlags: Boolean(all.translationShowFlags ?? true),
         stackLines: Boolean(all.translationStackLines ?? true),
+        // 구 stackLines 만 있던 사용자: 끄면 1줄, 켜면 3줄로 승계
+        maxLines: Number(all.translationMaxLines ?? (all.translationStackLines === false ? 1 : 3)),
         langEn: Boolean(all.translationLangEn ?? true),
         langJa: Boolean(all.translationLangJa ?? true),
         langZhCN: Boolean(all.translationLangZhCN ?? true),

@@ -57,6 +57,7 @@ function sendStyleConfig(config: ReturnType<typeof useTranslationStore.getState>
     showOriginal: config.showOriginal,
     showFlags: config.showFlags,
     stackLines: config.stackLines,
+    maxLines: config.maxLines,
     enabledLangs: {
       en: config.langEn, ja: config.langJa,
       "zh-CN": config.langZhCN, "zh-TW": config.langZhTW,
@@ -366,10 +367,20 @@ export function TranslationOverlay(): React.ReactElement {
               <input type="checkbox" checked={config.showFlags} onChange={(e) => updateConfig({ showFlags: e.target.checked })} style={{ accentColor: "var(--primary)", flexShrink: 0 }} />
               <span>언어 표시(국기) 보이기 — 자막 앞 🇰🇷🇺🇸🇯🇵 아이콘</span>
             </label>
-            <label style={{ display: "flex", alignItems: "center", gap: 8, cursor: "pointer", fontSize: 13, color: "var(--text-muted)", whiteSpace: "nowrap", marginBottom: 4 }}>
-              <input type="checkbox" checked={config.stackLines} onChange={(e) => updateConfig({ stackLines: e.target.checked })} style={{ accentColor: "var(--primary)", flexShrink: 0 }} />
-              <span>자막 쌓기 — 끄면 최신 자막 한 줄만 표시</span>
-            </label>
+            <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, color: "var(--text-muted)", marginBottom: 4 }}>
+              <span style={{ whiteSpace: "nowrap" }}>자막 줄 쌓기</span>
+              <div style={{ display: "flex", gap: 4 }}>
+                {([[1, "안 쌓기"], [2, "2줄"], [3, "3줄"]] as const).map(([n, label]) => (
+                  <button key={n} onClick={() => updateConfig({ maxLines: n, stackLines: n > 1 })}
+                    style={{ padding: "4px 12px", borderRadius: 6, fontSize: 12, fontWeight: 600, cursor: "pointer",
+                      border: `1px solid ${config.maxLines === n ? "var(--primary)" : "var(--border)"}`,
+                      background: config.maxLines === n ? "var(--primary)" : "var(--surface)",
+                      color: config.maxLines === n ? "#000" : "var(--text-muted)" }}>
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "4px 12px" }}>
               <label style={{ display: "flex", alignItems: "center", gap: 8, cursor: "pointer", fontSize: 13, color: "var(--text-muted)", whiteSpace: "nowrap" }}>
                 <input type="checkbox" checked={config.showOriginal} onChange={(e) => updateConfig({ showOriginal: e.target.checked })} style={{ accentColor: "var(--primary)", flexShrink: 0 }} />

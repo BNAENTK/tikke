@@ -161,8 +161,12 @@ const _sc=parseFloat(new URLSearchParams(location.search).get('scale')||'1');if(
     const LANG_ORDER = ['en','ja','zh-CN','zh-TW','fr','ar','th','de','es','pt','ru','vi','id'];
     const MAX_CARDS = 8;
     const FADE_MS = 1200;
-    // 쌓기 끄면 확정 자막을 1장만 남긴다
-    function maxCards() { return currentStyle.stackLines === false ? 1 : MAX_CARDS; }
+    // 쌓을 줄 수 — maxLines(1=안쌓기/2/3) 우선, 없으면 구 stackLines(boolean) 하위호환
+    function maxCards() {
+      var ml = Number(currentStyle.maxLines);
+      if (ml === 1 || ml === 2 || ml === 3) return ml;
+      return currentStyle.stackLines === false ? 1 : 3; // 구 설정: 끄면 1줄, 켜면 3줄
+    }
     // 개수 제한은 확정 카드만 센다 — 진행 중(interim) 카드는 말하는 도중 표시라 제외.
     // 사라지는 중(fading)인 카드도 제외한다 — 이미 나가는 중인데 세면 제한이 헐거워진다.
     function trimStack() {
@@ -192,7 +196,8 @@ const _sc=parseFloat(new URLSearchParams(location.search).get('scale')||'1');if(
       colors: { ko:'#FFFFFF', en:'#A7F3D0', ja:'#BAE6FD', 'zh-CN':'#FDE68A', 'zh-TW':'#FCD34D', fr:'#C4B5FD', ar:'#FCA5A5', th:'#86EFAC', de:'#FDE68A', es:'#FCA5A5', pt:'#86EFAC', ru:'#C4B5FD', vi:'#BAE6FD', id:'#A7F3D0' },
       strokeWidth:2, shadowBlur:6, shadowColor:'#000',
       bgOpacity:50, interimOpacity:55, displayTimeoutMs:defaultDuration, textAlign:'left',
-      stackLines: true,   // false = 최신 자막 한 줄만 표시 (쌓지 않음)
+      stackLines: true,   // 구 설정(하위호환)
+      maxLines: 3,        // 쌓을 줄 수: 1=안쌓기 / 2 / 3
       fontLatin: params.get('fontLatin') || '',
       fontKorean: params.get('fontKorean') || '',
     };
@@ -319,6 +324,7 @@ const _sc=parseFloat(new URLSearchParams(location.search).get('scale')||'1');if(
         if (s.displayTimeoutMs !== undefined) currentStyle.displayTimeoutMs = s.displayTimeoutMs;
         if (s.textAlign !== undefined) currentStyle.textAlign = s.textAlign;
         if (s.stackLines !== undefined) { currentStyle.stackLines = s.stackLines; trimStack(); }
+        if (s.maxLines !== undefined) { currentStyle.maxLines = Number(s.maxLines); trimStack(); }
         if (s.fontLatin !== undefined || s.fontKorean !== undefined) {
           currentStyle.fontLatin = s.fontLatin ?? currentStyle.fontLatin;
           currentStyle.fontKorean = s.fontKorean ?? currentStyle.fontKorean;
@@ -683,6 +689,7 @@ const _sc=parseFloat(new URLSearchParams(location.search).get('scale')||'1');if(
     let sttActive = false;
     let sttRetryTimer = null;
     let lastSttEvent = 0;        // 워치독용 — STT 이벤트 마지막 수신 시각
+    let sttFailStreak = 0;       // start() 연속 실패 횟수 (재시도 백오프용)
     const STT_STALE_MS = 45000;  // continuous 침묵 중엔 이벤트 없음이 정상이라 보수적으로
 
     function startSTT() {
@@ -716,10 +723,18 @@ const _sc=parseFloat(new URLSearchParams(location.search).get('scale')||'1');if(
         if (interim.trim()) { renderInterim(interim); scheduleInterimTranslate(interim); broadcastInterim(); }
       };
       recog.onerror = ev => {
-        lastSttEvent = Date.now();
+        // lastSttEvent 를 여기서 갱신하면 안 된다 — 에러는 "살아있음"의 증거가 아닌데
+        // 갱신하면 워치독(45초 무이벤트 감지)이 영원히 발동하지 않아 조용히 죽는다.
         if (ev.error === 'not-allowed' || ev.error === 'permission-denied') {
           sttActive = false;
           micPrompt.classList.remove('hidden');
+          return;
+        }
+        // audio-capture = 마이크 장치가 잠깐 빠짐(USB 재연결/드라이버 리셋/타 앱 점유).
+        // 장치가 돌아오기 전에 즉시 재시작하면 start()가 계속 실패하므로 조금 쉬었다 붙는다.
+        if (ev.error === 'audio-capture' || ev.error === 'network') {
+          if (sttActive) { clearTimeout(sttRetryTimer); sttRetryTimer = setTimeout(startSTT, 1500); }
+          return;
         }
         // no-speech, aborted → 무시 (onend에서 재시작)
       };
@@ -733,9 +748,13 @@ const _sc=parseFloat(new URLSearchParams(location.search).get('scale')||'1');if(
         recog.start();
         sttActive = true;
         lastSttEvent = Date.now();
+        sttFailStreak = 0;           // 성공했으니 백오프 리셋
       } catch {
-        // start() 실패를 삼키면 STT 영구 사망 + "계속 인식중" 고착 → 재시도
-        if (sttActive) sttRetryTimer = setTimeout(startSTT, 500);
+        // start() 실패를 삼키면 STT 영구 사망 + "계속 인식중" 고착 → 백오프 재시도.
+        // 고정 500ms 로 무한 재시도하면 장치가 오래 빠졌을 때 실패만 반복하므로 점증시킨다.
+        sttFailStreak++;
+        const wait = Math.min(500 * sttFailStreak, 5000);
+        if (sttActive) { clearTimeout(sttRetryTimer); sttRetryTimer = setTimeout(startSTT, wait); }
       }
     }
 
