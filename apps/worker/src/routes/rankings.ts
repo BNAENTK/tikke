@@ -73,6 +73,36 @@ async function fetchSnapshots(day: string): Promise<SnapRow[]> {
 //
 // 행은 방송인당 하루 1행(upsert)이라 중복은 없다. 다만 관측 시각이 제각각이라 rank 값끼리
 // 어긋날 수 있으므로(같은 순위가 둘) 점수 내림차순으로 다시 세워 순위를 매긴다.
+// 한 리그에 서로 다른 보드가 섞였는지 본다.
+// 같은 순위표라면 순위가 내려갈수록 점수가 낮아야 한다. 다른 지역 보드가 섞이면 이 관계가
+// 깨진다(2026-08-03 실측 A1: 95~99위가 5만점인데 26위가 500점 — 불가능한 조합).
+// 순위 오름차순으로 놓고 점수가 비증가인 가장 긴 부분수열을 남긴다. 소수파 보드가 떨어져 나간다.
+function keepCoherent(rows: SnapRow[]): SnapRow[] {
+  if (rows.length < 2) return rows;
+  const a = [...rows].sort((x, y) => x.rank - y.rank || y.score - x.score);
+  // tails[k] = 길이 k+1인 비증가 수열의 마지막 점수 중 가장 큰 값 (그리디 + 이진탐색)
+  const tails: number[] = [];
+  const tailIdx: number[] = [];
+  const prev: number[] = new Array(a.length).fill(-1);
+  for (let i = 0; i < a.length; i++) {
+    const v = a[i].score;
+    // v 이상인 마지막 자리를 찾는다 → 비증가 유지
+    let lo = 0, hi = tails.length;
+    while (lo < hi) { const mid = (lo + hi) >> 1; if (tails[mid] >= v) lo = mid + 1; else hi = mid; }
+    tails[lo] = v;
+    tailIdx[lo] = i;
+    prev[i] = lo > 0 ? tailIdx[lo - 1] : -1;
+  }
+  const out: SnapRow[] = [];
+  for (let i = tailIdx[tails.length - 1]; i >= 0; i = prev[i]) out.push(a[i]);
+  return out.reverse();
+}
+
+// 하루치를 방송인 단위로 합쳐 순위표를 만든다. 관측 시각이 제각각이라 rank 값끼리 어긋날 수
+// 있으므로 점수 내림차순으로 다시 세운다. 다만 합치기 전에 일관성 검사를 통과해야 한다 —
+// 섞인 보드를 점수순으로 세우면 남의 리그 상위권이 우리 1위로 올라온다(실측 사고).
+const COHERENT_MIN_RATIO = 0.6;
+
 function pickLeagueRows(list: SnapRow[]): RankEntry[] {
   if (!list.length) return [];
   const byBroadcaster = new Map<string, SnapRow>();
@@ -80,8 +110,13 @@ function pickLeagueRows(list: SnapRow[]): RankEntry[] {
     const prev = byBroadcaster.get(r.broadcaster_unique_id);
     if (!prev || r.updated_at > prev.updated_at) byBroadcaster.set(r.broadcaster_unique_id, r);
   }
-  return Array.from(byBroadcaster.values())
-    .filter((r) => Number(r.score) > 0)
+  const uniq = Array.from(byBroadcaster.values()).filter((r) => Number(r.score) > 0);
+  if (!uniq.length) return [];
+  const coherent = keepCoherent(uniq);
+  // 남은 비율이 너무 낮으면 어느 쪽이 진짜인지 판단할 근거가 없다. 틀린 값을 그럴듯하게
+  // 보여주느니 비워 둔다 — 조각 계산까지 이 표를 쓰므로 오염이 그대로 번진다.
+  if (coherent.length < uniq.length * COHERENT_MIN_RATIO) return [];
+  return coherent
     .sort((a, b) => b.score - a.score || a.rank - b.rank)
     .slice(0, TOP_N)
     .map((r, i) => ({ rank: i + 1, score: r.score, nickname: r.nickname ?? "", display_id: r.display_id ?? "" }));
