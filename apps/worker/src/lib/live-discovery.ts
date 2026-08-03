@@ -138,8 +138,17 @@ export async function runLiveDiscovery(env: Env): Promise<DiscoveredRoom[]> {
   }
 
   // 핸들 → room_id·anchor_id 변환은 무서명 api-live로 된다(브라우저 불필요, 실측 10/10).
+  // 페이지는 100개 넘게 주는데(실측 132개) 한 번에 다 훑으면 api-live 호출이 과해진다.
+  // 실행마다 다른 구간을 잡아 시간이 지나면 전체를 덮는다. 목록 순서는 인기순이라
+  // 앞쪽만 계속 쓰면 같은 사람만 반복해서 찌르게 된다.
+  const offset = handles.length > MAX_HANDLES
+    ? (Math.floor(now / RUN_INTERVAL_MS) * MAX_HANDLES) % handles.length
+    : 0;
+  const window = handles.length > MAX_HANDLES
+    ? Array.from({ length: MAX_HANDLES }, (_, i) => handles[(offset + i) % handles.length])
+    : handles;
   const rooms: DiscoveredRoom[] = [];
-  for (const h of handles.slice(0, MAX_HANDLES)) {
+  for (const h of window) {
     try {
       const r = await resolveRoomId(h);
       if (r.isLive && r.roomId && r.anchorId) rooms.push({ uniqueId: h, roomId: r.roomId, anchorId: r.anchorId });
