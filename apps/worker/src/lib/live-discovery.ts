@@ -25,6 +25,8 @@ const MONTHLY_BUDGET_SEC = 8 * 3600;         // 포함량 10시간 중 8시간�
 const PAGE_TIMEOUT_MS = 30_000;
 const MAX_HANDLES = 30;                      // 한 번에 처리할 방 수 — resolveRoomId 호출량 상한
 const STATE_KEY = "live-discovery:state";
+// 실측 실패로 비활성 (아래 runLiveDiscovery 주석 참고)
+const ENABLE_LIVE_DISCOVERY = false;
 
 interface DiscoveryState {
   lastRunMs: number;
@@ -61,6 +63,11 @@ async function loadState(env: Env): Promise<DiscoveryState> {
  * 주기·예산 가드를 내부에 두므로 매 cron에서 호출해도 안전하다.
  */
 export async function runLiveDiscovery(env: Env): Promise<DiscoveredRoom[]> {
+  // 2026-08-04 실측으로 끔. 비로그인·로그인 양쪽 다 핸들 0개였고 에러도 없었다 —
+  // 페이지는 뜨는데 목록 XHR이 빈 채로 온다. 데이터센터 IP라 TikTok이 막는 것으로 보인다.
+  // 브라우저 시간만 축내므로 기본 비활성. 앵커 공급은 api-live 훑기로 대체했다(rank-cron).
+  // 나중에 다시 시험하려면 이 줄만 지우면 된다.
+  if (!ENABLE_LIVE_DISCOVERY) return [];
   if (!env.MYBROWSER) { console.warn("[live-discovery] MYBROWSER 바인딩 없음"); return []; }
 
   const state = await loadState(env);

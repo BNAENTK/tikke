@@ -75,12 +75,17 @@ const KR_BOOTSTRAP_HOSTS = [
   "kingjin.official", "98_0.0_", "katusamin77",              // D5 KINGJIN·이안·rokamin
 ];
 // 리그별로 자동 후보를 몇 명까지 시도할지. 대부분 방송 중이 아니라 여러 명 필요하다.
-const KR_SEED_TRIES_PER_LEAGUE = 8;
+const KR_SEED_TRIES_PER_LEAGUE = 10;
 // 리그별로 후보를 이만큼 받아 두고 실행마다 8명씩 돌려 쓴다. 상위 몇 명은 고정으로 남긴다.
-const KR_SEED_POOL = 60;
+const KR_SEED_POOL = 150;
+// 시드 폴백 최대 소급 일수 — 스냅샷 보존 기간과 맞춘다
+const SEED_LOOKBACK_DAYS = 7;
 const KR_SEED_KEEP_TOP = 2;
 // 부트스트랩 전체 시도 상한 — 1명당 방찾기+순위조회 2콜이라 크론 예산을 지킨다.
-const KR_BOOTSTRAP_BUDGET = 45;
+// 앵커 확보가 전체 정확도의 병목이다. 브라우저 라이브 목록 경로가 막혀(데이터센터 IP)
+// 이 훑기가 유일한 공급원이 됐다. resolveRoomId는 무서명 api-live 한 번이라 싸다 —
+// 120회 × 350ms ≈ 42초로 5분 크론 안에 충분히 들어간다.
+const KR_BOOTSTRAP_BUDGET = 120;
 // 공개 라이브 목록에서 발견한 방을 처리할 별도 예산 — 시드 예산을 잠식하지 않게 분리한다.
 const LIVE_LIST_BUDGET = 20;
 // 부트스트랩은 "순위표가 낡은 리그"를 대상으로 한다. 처음엔 A리그만 봤는데, 서빙은 30분 이내
@@ -164,7 +169,16 @@ async function fetchKrSeedsByLeague(
   for (const ct of classTypes) {
     try {
       let list = await pick(ct, today);
-      if (!list.length) { emptyToday.add(ct); list = await pick(ct, yesterday); }
+      if (!list.length) {
+        emptyToday.add(ct);
+        // 어제 하루만 보면 물림이 매일 깊어진다. 하루 놓치면 다음 날 "어제"도 비고,
+        // 그 리그는 영영 후보가 0명이 된다(2026-08-04 실측: A2·B4·C5·D4·D5 후보 0명).
+        // 보존 기간(7일)까지 거슬러 가장 최근에 명단이 있던 날을 쓴다.
+        for (let back = 1; back <= SEED_LOOKBACK_DAYS && !list.length; back++) {
+          const day = new Date(Date.now() + 9 * 3600 * 1000 - back * 86400000).toISOString().slice(0, 10);
+          list = await pick(ct, day);
+        }
+      }
       if (list.length) seeds.set(ct, rotate(list));
     } catch (e) {
       console.error(`[cutoff-cron] 한국 시드 조회 실패 ct=${ct}:`, String(e).slice(0, 120));
