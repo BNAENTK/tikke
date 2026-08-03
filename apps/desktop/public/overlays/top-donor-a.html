@@ -190,6 +190,11 @@ html{--tkwm:"80e238652d"}
     #card.multi-on.mg-cards {
       justify-content: center; padding-top: 0;
       width: auto; height: auto; min-width: 200px;
+      /* --mg-fit 을 #multiList 에만 걸면 목록만 줄고 카드 박스는 원래 높이로 남아 뷰포트를 넘어
+         잘린다(실측: 380x600 소스, 세로 3명 → 위아래 각 100px). 카드도 같은 배율로 줄인다.
+         단 transform 으로 걸면 모션 애니메이션의 transform 이 덮어써 축소가 무효가 된다
+         (실측: 펄스 시 카드가 959px 로 그대로 커짐). zoom 은 애니메이션과 충돌하지 않는다. */
+      zoom: var(--mg-card-fit, 1);
     }
     #card.multi-on.mg-cards #multiList {
       position: static;
@@ -943,6 +948,7 @@ window.WebSocket.CONNECTING=0;window.WebSocket.OPEN=1;window.WebSocket.CLOSING=2
         // scale 적용 상태에서 getBoundingClientRect를 재면 이미 축소된 값이 나와 배율이 누적 왜곡된다.
         // scrollWidth/Height(레이아웃 원본 크기)로 재야 한 번에 정확한 배율이 나온다.
         list.style.setProperty("--mg-fit", "1");
+        card.style.removeProperty("--mg-card-fit");   // 레이아웃 전환 시 이전 배율 잔류 방지
         const lay = mgLayout();
         // 컨베이어는 뷰포트를 넘겨 흐르는 게 정상 → 축소하지 않는다.
         if (lay === "conveyor-h" || lay === "conveyor-v") return;
@@ -955,8 +961,25 @@ window.WebSocket.CONNECTING=0;window.WebSocket.OPEN=1;window.WebSocket.CLOSING=2
           // #card는 이미 --td-scale(크기 슬라이더)로 축소돼 있다 → 화면에 보이는 크기는 lh * ts.
           // 이걸 빼먹으면 축소가 두 번 겹쳐 미리보기에서 카드가 손톱만큼 작아진다.
           const ts = parseFloat(getComputedStyle(root).getPropertyValue("--td-scale")) || 1;
-          const f = Math.min(1, innerHeight / (lh * ts), innerWidth / (lw * ts));
-          list.style.setProperty("--mg-fit", String(f > 0 && f < 1 ? f : 1));
+          // 모션이 카드를 키우거나(펄스/줌/바운스) 회전시키면(스핀/플립) 실제 차지 면적이 커진다.
+          // 뷰포트에 "딱 맞게" 줄이면 모션 순간 넘쳐 잘리므로 필요한 여유를 미리 확보한다.
+          // 회전은 대각선이 최대이므로 세로로 긴 카드일수록 여유가 크게 필요하다.
+          const motion = (settings && settings.motionAnimation) || "none";
+          // keyframes 실측값: tdPulse 1.2, tdBounce 1.15(+translateY 12px), tdZoom 1.14.
+          // 여기 숫자가 keyframes 보다 작으면 그 차이만큼 잘린다(실측 pulse 21px, zoom 38px).
+          const grow = { pulse: 1.2, zoom: 1.2, bounce: 1.15 }[motion] || 1;
+          const rotates = motion === "spin" || motion === "flip3d";
+          // 회전 시 필요한 폭/높이 = 대각선 길이 (가장 불리한 각도 기준)
+          const diag = rotates ? Math.sqrt(lw * lw + lh * lh) : 0;
+          const needW = Math.max(lw * grow, diag) * ts;
+          const needH = Math.max(lh * grow, diag) * ts;
+          // shake/glitch 는 최대 8px 이동 → 여유로 흡수
+          // bounce 는 위로 12px 튀고, shake/glitch 는 좌우로 최대 8px 흔들린다 → 여유로 흡수
+          const shift = motion === "bounce" ? 28 : (motion === "shake" || motion === "glitch") ? 16 : 8;
+          const f = Math.min(1, (innerHeight - shift) / needH, (innerWidth - shift) / needW);
+          // 카드형은 박스가 콘텐츠를 따라가므로 축소를 박스에 건다(목록에 걸면 박스만 남아 잘림).
+          list.style.setProperty("--mg-fit", "1");
+          card.style.setProperty("--mg-card-fit", String(f > 0 && f < 1 ? f : 1));
           return;
         }
         const cw = card.clientWidth, ch = card.clientHeight;
@@ -1005,6 +1028,10 @@ window.WebSocket.CONNECTING=0;window.WebSocket.OPEN=1;window.WebSocket.CLOSING=2
         card.classList.remove(
           "anim-bounce","anim-spin","anim-glitch","anim-flip3d","anim-pulse","anim-shake","anim-zoom"
         );
+        // 모션이 바뀌면 필요한 여유도 달라진다 → 축소 배율 재계산
+        // (안 하면 모션 켠 뒤 이전 배율이 남아 커진 만큼 잘린다).
+        const mgList2 = document.getElementById("multiList");
+        if (mgList2 && card.classList.contains("multi-on")) fitMultiList(mgList2);
         if (!anim || anim === "none") return;
         void card.offsetWidth; // reflow → 새 애니메이션 즉시 시작
         card.classList.add("anim-" + anim);
