@@ -6,6 +6,7 @@ import type { Env } from "./auth";
 import { resolveRoomId, upsertAnchorState, harvestRanksAsSeeds, resolveDisplayId,
          fetchCanonThresholds, fetchTargetedSeeds, canonPctsOf } from "./league-discovery";
 import { sendDiscordAlert } from "./discord";
+import { runLiveDiscovery } from "./live-discovery";
 
 const STUDIO_DEVICE_ID = "7554000689589044756";
 const STUDIO_INSTALL_ID = "7554001404097169173";
@@ -78,6 +79,8 @@ const KR_SEED_POOL = 60;
 const KR_SEED_KEEP_TOP = 2;
 // 부트스트랩 전체 시도 상한 — 1명당 방찾기+순위조회 2콜이라 크론 예산을 지킨다.
 const KR_BOOTSTRAP_BUDGET = 45;
+// 공개 라이브 목록에서 발견한 방을 처리할 별도 예산 — 시드 예산을 잠식하지 않게 분리한다.
+const LIVE_LIST_BUDGET = 20;
 // 부트스트랩은 "순위표가 낡은 리그"를 대상으로 한다. 처음엔 A리그만 봤는데, 서빙은 30분 이내
 // 순위표만 쓰므로 어느 리그든 갱신이 끊기면 그 리그의 빈 구간을 못 채운다
 // (실측 2026-08-02: C4·C5·D3·D4가 09:45 이후 갱신이 끊겨 10% 칸이 통째로 비었다).
@@ -865,6 +868,40 @@ export async function runCutoffCron(env: Env): Promise<void> {
     } catch (e) {
       console.error(`[cutoff-cron] 부트스트랩 실패 ${seed}:`, String(e).slice(0, 120));
     }
+  }
+
+  // ── 1-a3) 공개 라이브 목록 발견 — 우리 사용자·시드와 무관한 앵커 공급원.
+  // 기존 두 공급원(사용자 등록 방, 과거 순위표 시드)은 전부 우리 사용자 수에 묶여 있어
+  // 그 사람들이 방송을 쉬면 리그가 통째로 멈춘다. 공개 목록은 그와 독립이다.
+  // 내부에 30분 주기·월 예산 가드가 있어 매 실행 호출해도 브라우저를 낭비하지 않는다.
+  //
+  // 발견된 앵커는 kr 확인 전이므로 순위표 수립은 "roster" 등급 — 어제 명단 대조를 통과할
+  // 때만 세운다. 무검증 수립은 과거 A3 3회 선점 오염의 경로였다.
+  try {
+    const discovered = await runLiveDiscovery(env);
+    for (const d of discovered) {
+      if (bootstrapTried >= KR_BOOTSTRAP_BUDGET + LIVE_LIST_BUDGET) break;
+      bootstrapTried++;
+      try {
+        const rv = await fetchClassRankRaw(sessionId, d.roomId, d.anchorId);
+        await sleepMs(CALL_SPACING_MS);
+        if (!rv) continue;
+        const ctInfo = ((rv?.rank_extra_info as Record<string, unknown>)?.class_extra as { class_type?: number } | undefined)?.class_type;
+        const rec = parseCutoffFromRankView(rv);
+        if (rec && await upsertCutoff(rec, supabaseUrl, supabaseKey)) ok++;
+        await upsertAnchorState(supabaseUrl, supabaseKey, d.uniqueId, rv);
+        if (typeof ctInfo === "number") {
+          await harvestRanksAsSeeds(supabaseUrl, supabaseKey, rv, ctInfo);
+          await saveRanksOnce(rv, ctInfo, isKr(d.anchorId) ? "trusted" : "roster");
+          // 살아 있는 방이므로 풀에 넣어 이후 5분 폴링이 이어받게 한다(브라우저 재사용 없음).
+          await registerRoom(env, ctInfo, d.roomId, d.anchorId);
+        }
+      } catch (e) {
+        console.error(`[cutoff-cron] 발견 방 처리 실패 ${d.uniqueId}:`, String(e).slice(0, 120));
+      }
+    }
+  } catch (e) {
+    console.error("[cutoff-cron] 라이브 발견 실패:", String(e).slice(0, 160));
   }
 
   for (const [ctStr, rooms] of Object.entries(pool)) {

@@ -1,0 +1,120 @@
+// 공개 라이브 목록에서 방송 중인 방을 찾아 컷오프 폴링 풀에 넣는다 (Browser Rendering)
+//
+// 왜 브라우저가 필요한가: 라이브 목록 API(webcast/feed)는 X-Bogus·msToken 서명을 요구한다.
+// 무서명 호출은 HTTP 200에 0바이트, HTML만 받아도 목록이 클라이언트 렌더라 비어 있다(실측).
+// 헤드리스 크롬으로 페이지를 실제 로드하면 TikTok JS가 서명을 만들어 목록을 채우므로,
+// 우리는 렌더된 DOM에서 @핸들만 긁으면 된다 — 서명을 재현할 필요가 없다.
+//
+// 왜 필요한가: 기존 앵커 공급원은 (a) 사용자가 등록한 방 (b) 과거 순위표에서 수확한 시드뿐이라
+// 둘 다 우리 사용자 수에 묶여 있다. 그 사람들이 자면 그 리그는 하루 종일 멈춘다
+// (2026-08-03 실측: A1 시드 8명 전원 오프라인, 18리그 중 4개만 갱신). 공개 목록은 그와 무관하다.
+//
+// 비용: Workers Paid는 브라우저 사용 월 10시간 포함, 초과분 시간당 $0.09.
+// 30분 주기 × 1회 로드면 월 약 1,440회다. 로드가 10초면 4시간(포함량의 40%)이라 추가 요금이 없다.
+// 로드 시간은 실측 전이므로 아래 예산 가드로 상한을 건다.
+import puppeteer from "@cloudflare/puppeteer";
+import type { Env } from "./auth";
+import { resolveRoomId } from "./league-discovery";
+
+export interface DiscoveredRoom { uniqueId: string; roomId: string; anchorId: string }
+
+const RUN_INTERVAL_MS = 30 * 60 * 1000;      // 발견 주기. 방은 몇 시간 살아 있어 자주 볼 이유가 없다
+const MONTHLY_BUDGET_SEC = 8 * 3600;         // 포함량 10시간 중 8시간까지만 쓴다 (안전 여유 2시간)
+const PAGE_TIMEOUT_MS = 30_000;
+const MAX_HANDLES = 30;                      // 한 번에 처리할 방 수 — resolveRoomId 호출량 상한
+const STATE_KEY = "live-discovery:state";
+
+interface DiscoveryState {
+  lastRunMs: number;
+  monthKey: string;   // "2026-08" — 달이 바뀌면 사용량을 리셋한다
+  usedSec: number;
+}
+
+async function loadState(env: Env): Promise<DiscoveryState> {
+  const monthKey = new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 7);
+  const empty: DiscoveryState = { lastRunMs: 0, monthKey, usedSec: 0 };
+  try {
+    const raw = await env.TIKKE_SETTINGS.get(STATE_KEY);
+    if (!raw) return empty;
+    const s = JSON.parse(raw) as Partial<DiscoveryState>;
+    // 달이 바뀌면 사용량만 리셋 — lastRunMs는 유지해야 주기가 안 흐트러진다
+    if (s.monthKey !== monthKey) return { lastRunMs: Number(s.lastRunMs) || 0, monthKey, usedSec: 0 };
+    return { lastRunMs: Number(s.lastRunMs) || 0, monthKey, usedSec: Number(s.usedSec) || 0 };
+  } catch {
+    return empty; // KV 손상 시 cron이 죽지 않게
+  }
+}
+
+/**
+ * 공개 라이브 목록에서 방송 중인 방을 찾아 돌려준다.
+ * 리그 판정·컷 수집·풀 등록은 호출한 쪽(runCutoffCron)이 기존 파이프라인으로 처리한다 —
+ * 여기서 리그를 알 방법이 없고(랭킹 응답을 봐야 안다), 로직을 둘로 나누면 가드가 갈라진다.
+ * 주기·예산 가드를 내부에 두므로 매 cron에서 호출해도 안전하다.
+ */
+export async function runLiveDiscovery(env: Env): Promise<DiscoveredRoom[]> {
+  if (!env.MYBROWSER) { console.warn("[live-discovery] MYBROWSER 바인딩 없음"); return []; }
+
+  const state = await loadState(env);
+  const now = Date.now();
+  if (now - state.lastRunMs < RUN_INTERVAL_MS) return [];
+  if (state.usedSec >= MONTHLY_BUDGET_SEC) {
+    console.warn(`[live-discovery] 이번 달 브라우저 예산 소진 ${Math.round(state.usedSec / 60)}분 — 건너뜀`);
+    return [];
+  }
+
+  // 주기 기록을 먼저 남긴다. 아래에서 던져도 다음 cron이 곧바로 재시도해 예산을 태우지 않는다.
+  await env.TIKKE_SETTINGS.put(STATE_KEY, JSON.stringify({ ...state, lastRunMs: now }));
+
+  const startedAt = Date.now();
+  let browser: Awaited<ReturnType<typeof puppeteer.launch>> | null = null;
+  let handles: string[] = [];
+  try {
+    browser = await puppeteer.launch(env.MYBROWSER);
+    const page = await browser.newPage();
+    // 비로그인 세션이라 지역이 우리 뜻대로 안 잡힐 수 있다. 언어·지역 힌트를 최대한 준다.
+    await page.setExtraHTTPHeaders({ "Accept-Language": "ko-KR,ko;q=0.9" });
+    await page.goto("https://www.tiktok.com/live?lang=ko-KR", {
+      waitUntil: "domcontentloaded", timeout: PAGE_TIMEOUT_MS,
+    });
+    // 목록은 서명 붙은 XHR로 채워지므로 DOM 완료 뒤에도 잠깐 기다려야 한다.
+    await new Promise((r) => setTimeout(r, 6000));
+    // 워커 타입에는 DOM이 없어 페이지 안 코드는 문자열로 넘긴다(브라우저 쪽에서 평가된다).
+    handles = (await page.evaluate(`(() => {
+      const out = new Set();
+      for (const a of Array.from(document.querySelectorAll('a[href]'))) {
+        const m = (a.getAttribute('href') || '').match(/^\/@([A-Za-z0-9._]{2,30})\/live/);
+        if (m) out.add(m[1]);
+      }
+      return Array.from(out);
+    })()`)) as string[];
+  } catch (e) {
+    console.error("[live-discovery] 페이지 로드 실패:", String(e).slice(0, 160));
+  } finally {
+    if (browser) { try { await browser.close(); } catch { /* ignore */ } }
+  }
+
+  // 브라우저를 닫은 뒤 사용 시간을 적는다 — 실패해도 쓴 시간은 청구되므로 반드시 기록한다.
+  const spentSec = Math.round((Date.now() - startedAt) / 1000);
+  const after = await loadState(env);
+  await env.TIKKE_SETTINGS.put(STATE_KEY, JSON.stringify({
+    lastRunMs: now, monthKey: after.monthKey, usedSec: after.usedSec + spentSec,
+  }));
+
+  if (!handles.length) {
+    console.warn(`[live-discovery] 핸들 0개 (브라우저 ${spentSec}초 사용) — 비로그인 지역/렌더 확인 필요`);
+    return [];
+  }
+
+  // 핸들 → room_id·anchor_id 변환은 무서명 api-live로 된다(브라우저 불필요, 실측 10/10).
+  const rooms: DiscoveredRoom[] = [];
+  for (const h of handles.slice(0, MAX_HANDLES)) {
+    try {
+      const r = await resolveRoomId(h);
+      if (r.isLive && r.roomId && r.anchorId) rooms.push({ uniqueId: h, roomId: r.roomId, anchorId: r.anchorId });
+    } catch { /* 개별 실패는 넘어간다 */ }
+    // 연달아 때리면 api-live가 빈 응답을 주기 시작한다(실측: 무간격 수십 회 후 응답 없음).
+    await new Promise((r) => setTimeout(r, 300));
+  }
+  console.log(`[live-discovery] 핸들 ${handles.length}개 → 라이브 ${rooms.length}개 (브라우저 ${spentSec}초, 이번 달 누적 ${Math.round((after.usedSec + spentSec) / 60)}분)`);
+  return rooms;
+}
