@@ -7,6 +7,7 @@ import { resolveRoomId, upsertAnchorState, harvestRanksAsSeeds, resolveDisplayId
          fetchCanonThresholds, fetchTargetedSeeds, canonPctsOf } from "./league-discovery";
 import { sendDiscordAlert } from "./discord";
 import { runLiveDiscovery } from "./live-discovery";
+import { loadVerifiedAnchors, addVerifiedAnchors } from "./kr-anchors";
 
 const STUDIO_DEVICE_ID = "7554000689589044756";
 const STUDIO_INSTALL_ID = "7554001404097169173";
@@ -724,6 +725,12 @@ export async function runCutoffCron(env: Env): Promise<void> {
   // 저장되는 순간 신뢰 집합에 편입돼 고리가 다시 이어진다(실측: 정리 12분 만에 A1·A3 재오염).
   // 신뢰 근거는 두 가지뿐 — 이미 kr로 확인된 앵커, 그리고 K가 확인해 준 부트스트랩 계정.
   const isKr = (anchorId: string): boolean => krAnchors.has(String(anchorId));
+  // 수립(기준선 생성) 자격은 별도 인증 집합에서만 나온다. krAnchors는 우리가 찍은
+  // region='kr' 도장을 되읽은 값이라 순환이고, 그 순환으로 A1이 해외 보드에 넘어갔다.
+  // 갱신 판정에는 계속 krAnchors를 쓴다 — 여기까지 인증으로 조이면 인증이 쌓이기 전에
+  // 잘 도는 리그가 통째로 멈춘다.
+  const verified = await loadVerifiedAnchors(env);
+  const isVerifiedKr = (anchorId: string): boolean => Object.prototype.hasOwnProperty.call(verified.ids, String(anchorId));
   let skippedForeign = 0;
 
   // canEstablish = 그 리그에 아직 한국 기준선이 없을 때 최초 목록을 세울 자격.
@@ -862,6 +869,9 @@ export async function runCutoffCron(env: Env): Promise<void> {
       if (rec && await upsertCutoff(rec, supabaseUrl, supabaseKey)) ok++;
       await upsertAnchorState(supabaseUrl, supabaseKey, seed, rv);
       if (typeof ctInfo === "number") {
+        // 인증 경로 (a) — K가 확인한 계정. 이 앵커 자신만 인증하고 목록 99명은 인증하지 않는다.
+        await addVerifiedAnchors(env, [resolved.anchorId]);
+        verified.ids[String(resolved.anchorId)] = Date.now();
         await harvestRanksAsSeeds(supabaseUrl, supabaseKey, rv, ctInfo);
         await saveRanksOnce(rv, ctInfo, "trusted");
         console.log(`[cutoff-cron] 한국 부트스트랩 ${seed} ct=${ctInfo}`);
@@ -880,6 +890,13 @@ export async function runCutoffCron(env: Env): Promise<void> {
   // 때만 세운다. 무검증 수립은 과거 A3 3회 선점 오염의 경로였다.
   try {
     const discovered = await runLiveDiscovery(env);
+    // 인증 경로 (b) — TikTok이 한국 지역으로 골라 준 방이므로 그 앵커는 한국인이다.
+    // 같은 목록에 실린 다른 사람은 인증하지 않는다(그게 순환의 고리였다).
+    if (discovered.length) {
+      const n = await addVerifiedAnchors(env, discovered.map((x) => x.anchorId));
+      for (const x of discovered) verified.ids[String(x.anchorId)] = Date.now();
+      console.log(`[cutoff-cron] 라이브 발견 인증 +${n} (인증 총 ${Object.keys(verified.ids).length})`);
+    }
     for (const d of discovered) {
       if (bootstrapTried >= KR_BOOTSTRAP_BUDGET + LIVE_LIST_BUDGET) break;
       bootstrapTried++;
@@ -893,7 +910,7 @@ export async function runCutoffCron(env: Env): Promise<void> {
         await upsertAnchorState(supabaseUrl, supabaseKey, d.uniqueId, rv);
         if (typeof ctInfo === "number") {
           await harvestRanksAsSeeds(supabaseUrl, supabaseKey, rv, ctInfo);
-          await saveRanksOnce(rv, ctInfo, isKr(d.anchorId) ? "trusted" : "roster");
+          await saveRanksOnce(rv, ctInfo, isVerifiedKr(d.anchorId) ? "trusted" : "roster");
           // 살아 있는 방이므로 풀에 넣어 이후 5분 폴링이 이어받게 한다(브라우저 재사용 없음).
           await registerRoom(env, ctInfo, d.roomId, d.anchorId);
         }
@@ -947,7 +964,7 @@ export async function runCutoffCron(env: Env): Promise<void> {
         // **오늘 kr로 확인된 앵커**에 한해 수립을 허용한다 — 부트스트랩 계정과 신뢰 근거가 같다.
         // src='user'는 제외한다. 과거 오염은 전부 그 경로로 들어왔다(A3가 세 번 선점당했다).
         // 점수 규모 가드(어제 중앙값 대비 12배)는 그대로 걸리므로 두 겹으로 막힌다.
-        await saveRanksOnce(rankView, ct, isKr(r.anchor_id) ? "trusted" : (r.src === "user" ? "roster" : false));
+        await saveRanksOnce(rankView, ct, isVerifiedKr(r.anchor_id) ? "trusted" : ((isKr(r.anchor_id) || r.src === "user") ? "roster" : false));
       }
     }
     if (survivors.length) pool[ctStr] = survivors; else delete pool[ctStr];
@@ -963,7 +980,7 @@ export async function runCutoffCron(env: Env): Promise<void> {
       const ctInfo = ((rv?.rank_extra_info as Record<string, unknown>)?.class_extra as { class_type?: number } | undefined)?.class_type;
       if (typeof ctInfo === "number") {
         await harvestRanksAsSeeds(supabaseUrl, supabaseKey, rv, ctInfo);
-        await saveRanksOnce(rv, ctInfo, "trusted");
+        await saveRanksOnce(rv, ctInfo, isVerifiedKr(activeAnchorId) ? "trusted" : "roster");
       }
     }
   }
@@ -1044,7 +1061,7 @@ export async function runCutoffCron(env: Env): Promise<void> {
       // 발견 앵커: unique_id 이미 있음 → 앵커 상태 merge + 시드 수확 (서버사이드 상시)
       await upsertAnchorState(supabaseUrl, supabaseKey, s.unique_id, rankView);
       await harvestRanksAsSeeds(supabaseUrl, supabaseKey, rankView, ct);
-      await saveRanksOnce(rankView, ct, "trusted");
+      await saveRanksOnce(rankView, ct, isVerifiedKr(anchorId) ? "trusted" : "roster");
       existing.add(anchorId);
       // 첫 수집이 쓸 수 없는 응답(순위 안내)이면 풀에 넣지 않는다 — 넣으면 5분마다 계속 헛돈다
       if (!rec) continue;
