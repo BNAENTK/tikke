@@ -734,6 +734,8 @@ export async function runCutoffCron(env: Env): Promise<void> {
     const incoming = ((rv?.ranks as Array<Record<string, unknown>>) ?? [])
       .map((r) => String(((r?.user as Record<string, unknown>)?.id_str) ?? ""))
       .filter(Boolean);
+    // 순위표가 비어 있으면 판정할 것도 저장할 것도 없다. 여기서 끊어야 뒤의 조회들을 헛돌리지 않는다.
+    if (!incoming.length) return;
     const known = await fetchLeagueKrMembers(supabaseUrl, supabaseKey, ct);
     if (known.size < MIN_LEADERBOARD_OVERLAP && !canEstablish) {
       skippedForeign++;
@@ -790,9 +792,16 @@ export async function runCutoffCron(env: Env): Promise<void> {
         return;
       }
     }
-    ranksSaved.add(ct);
-    try { rankRows += await saveLeagueRanks(rv, ct, supabaseUrl, supabaseKey); }
-    catch (e) { console.error(`[cutoff-cron] 순위표 저장 실패 ct=${ct}:`, String(e).slice(0, 120)); }
+    // "이 실행에서 처리 완료" 표시는 **실제로 행이 써졌을 때만** 한다.
+    // 예전엔 저장 시도 직전에 무조건 표시해서, 첫 프로브가 빈 순위표를 주면(방금 방송을 시작한
+    // 하위권 앵커는 ranks가 비어 있다) 0행을 쓰고도 그 리그가 처리됨으로 잠겨 같은 실행의
+    // 나머지 프로브가 전부 건너뛰어졌다. 매 실행 같은 앵커가 먼저 걸리면 그 리그는 영원히
+    // 순위표가 안 쌓인다(2026-08-03 A1: 부트스트랩 호스트 000819_ 점수 20이 매번 선점).
+    try {
+      const saved = await saveLeagueRanks(rv, ct, supabaseUrl, supabaseKey);
+      rankRows += saved;
+      if (saved > 0) ranksSaved.add(ct);
+    } catch (e) { console.error(`[cutoff-cron] 순위표 저장 실패 ct=${ct}:`, String(e).slice(0, 120)); }
   };
   // ── 1-a2) 한국 부트스트랩 — 신뢰 집합이 빈 리그를 되살린다.
   // 신뢰는 "이미 한국으로 확인된 앵커"에서만 번지므로, 한 리그에 한국 앵커가 하나도 없으면
