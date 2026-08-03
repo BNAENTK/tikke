@@ -12,7 +12,8 @@ const SB_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJ
 // v4: 최신 배치 하나만 쓰던 것을 하루치 병합으로 바꿨다. 키를 올려야 :stale(24시간) 폴백에
 // 남아 있는 옛 2행짜리 응답이 안 나간다.
 // v5: 행에 보유 조각(owned) 추가.
-const CACHE_KEY = "https://tikke-worker.tikke.workers.dev/league/rankings?v=5";
+// v6: 일관성 미달 시 신선 창(6h) 재검사 — 낡은 자정 관측이 옳은 보드를 가리던 것 해제.
+const CACHE_KEY = "https://tikke-worker.tikke.workers.dev/league/rankings?v=6";
 const CACHE_TTL = 120; // tikdo 배치 갱신에 맞춰 2분 (rank-cron */5 근본 주기 안에서 최신 근접)
 const SB_HEADERS = { apikey: SB_KEY, Authorization: `Bearer ${SB_KEY}` };
 
@@ -140,6 +141,24 @@ function keepCoherent(rows: SnapRow[]): SnapRow[] {
 // 있으므로 점수 내림차순으로 다시 세운다. 다만 합치기 전에 일관성 검사를 통과해야 한다 —
 // 섞인 보드를 점수순으로 세우면 남의 리그 상위권이 우리 1위로 올라온다(실측 사고).
 const COHERENT_MIN_RATIO = 0.6;
+// 비율 미달 시 재검사에 쓰는 신선 창(넓은 것부터). 최신 배치 기준 이 시간 안의 관측만 남긴다.
+// 하나로 고정하면 안 된다 — 새벽엔 자정 배치와 최신 배치가 4.5시간 차라 6h 창이 못 거르고,
+// 저녁엔 낮 관측이 전부 유효라 좁은 창이 멀쩡한 행을 버린다. 넓은 창부터 통과하는 것을 쓴다.
+const FRESH_RETRY_WINDOWS_MS = [6, 3, 1, 0.25].map((h) => h * 3600 * 1000);
+// 재검사로 살린 보드의 최소 인원. 2~3명짜리 "순위표"는 없느니만 못하다
+// (과거 v4 이전에 A1 이 2행만 나가던 사고의 재현 방지). 미달이면 보류를 유지한다.
+const FRESH_RETRY_MIN_ROWS = 10;
+
+function toRows(coherent: SnapRow[], owned: Map<string, number>): RankEntry[] {
+  return coherent
+    .sort((a, b) => b.score - a.score || a.rank - b.rank)
+    .slice(0, TOP_N)
+    .map((r, i) => ({
+      rank: i + 1, score: r.score,
+      nickname: r.nickname ?? "", display_id: r.display_id ?? "",
+      owned: owned.get(r.display_id ?? "") ?? null,
+    }));
+}
 
 function pickLeagueRows(list: SnapRow[], owned: Map<string, number>): { rows: RankEntry[]; suppressed: boolean } {
   if (!list.length) return { rows: [], suppressed: false };
@@ -151,19 +170,27 @@ function pickLeagueRows(list: SnapRow[], owned: Map<string, number>): { rows: Ra
   const uniq = Array.from(byBroadcaster.values()).filter((r) => Number(r.score) > 0);
   if (!uniq.length) return { rows: [], suppressed: false };
   const coherent = keepCoherent(uniq);
+  if (coherent.length >= uniq.length * COHERENT_MIN_RATIO) {
+    return { rows: toRows(coherent, owned), suppressed: false };
+  }
+  // 비율 미달의 두 원인: (a) 해외 보드가 섞임, (b) 리셋 직후의 낡은 관측이 섞임.
+  // A1 실측(2026-08-04): 자정 00:02 관측 ~117명이 점수 수백~수천으로 남아 있고
+  // 새벽 최신 배치가 진짜 보드(1위 111만)를 갖고 있어 51.7%로 미달 — 옳은 보드까지 숨겨졌다.
+  // 낡은 관측은 최신 배치보다 시각이 한참 뒤처지므로, 신선한 행만 남겨 다시 검사한다.
+  // 해외 오염은 최근에 저장된 행이라 이 재검사로는 살아나지 않는다(쓰기 쪽 가드가 1차 방어).
+  const maxT = Math.max(...uniq.map((r) => Date.parse(r.updated_at)));
+  for (const win of FRESH_RETRY_WINDOWS_MS) {
+    const fresh = uniq.filter((r) => maxT - Date.parse(r.updated_at) <= win);
+    if (fresh.length < 2 || fresh.length >= uniq.length) continue; // 안 걸러졌으면 다음 창
+    const cohFresh = keepCoherent(fresh);
+    if (cohFresh.length >= fresh.length * COHERENT_MIN_RATIO && cohFresh.length >= FRESH_RETRY_MIN_ROWS) {
+      return { rows: toRows(cohFresh, owned), suppressed: false };
+    }
+  }
   // 남은 비율이 너무 낮으면 어느 쪽이 진짜인지 판단할 근거가 없다. 틀린 값을 그럴듯하게
   // 보여주느니 비워 둔다 — 조각 계산까지 이 표를 쓰므로 오염이 그대로 번진다.
   // 이때는 suppressed 로 알린다. 화면에서 "데이터 없음"과 같아 보이면 고장으로 읽힌다.
-  if (coherent.length < uniq.length * COHERENT_MIN_RATIO) return { rows: [], suppressed: true };
-  const rows = coherent
-    .sort((a, b) => b.score - a.score || a.rank - b.rank)
-    .slice(0, TOP_N)
-    .map((r, i) => ({
-      rank: i + 1, score: r.score,
-      nickname: r.nickname ?? "", display_id: r.display_id ?? "",
-      owned: owned.get(r.display_id ?? "") ?? null,
-    }));
-  return { rows, suppressed: false };
+  return { rows: [], suppressed: true };
 }
 
 function groupByClass(rows: SnapRow[]): Map<number, SnapRow[]> {
