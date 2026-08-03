@@ -73,6 +73,9 @@ const KR_BOOTSTRAP_HOSTS = [
 ];
 // 리그별로 자동 후보를 몇 명까지 시도할지. 대부분 방송 중이 아니라 여러 명 필요하다.
 const KR_SEED_TRIES_PER_LEAGUE = 8;
+// 리그별로 후보를 이만큼 받아 두고 실행마다 8명씩 돌려 쓴다. 상위 몇 명은 고정으로 남긴다.
+const KR_SEED_POOL = 60;
+const KR_SEED_KEEP_TOP = 2;
 // 부트스트랩 전체 시도 상한 — 1명당 방찾기+순위조회 2콜이라 크론 예산을 지킨다.
 const KR_BOOTSTRAP_BUDGET = 45;
 // 부트스트랩은 "순위표가 낡은 리그"를 대상으로 한다. 처음엔 A리그만 봤는데, 서빙은 30분 이내
@@ -125,18 +128,32 @@ async function fetchKrSeedsByLeague(
   const pick = async (ct: number, day: string): Promise<string[]> => {
     const res = await fetch(
       `${supabaseUrl}/rest/v1/broadcaster_rank_snapshots?snapshot_date=eq.${day}&region=eq.kr` +
-      `&class_type=eq.${ct}&display_id=neq.&select=display_id&order=rank.asc&limit=${KR_SEED_TRIES_PER_LEAGUE}`,
+      `&class_type=eq.${ct}&display_id=neq.&select=display_id&order=rank.asc&limit=${KR_SEED_POOL}`,
       { headers },
     );
     if (!res.ok) return [];
     const rows = (await res.json()) as Array<{ display_id: string }>;
     return rows.map((r) => r.display_id).filter(Boolean);
   };
+  // 후보를 실행마다 돌려 쓴다. 예전엔 순위 상위 8명 고정이라, 그 8명이 자는 시간대엔
+  // 리그에 검증된 한국인이 100명 넘게 있어도 찌를 대상이 없어 하루 종일 멈췄다
+  // (2026-08-03 18:30 실측: A1 시드 8명 전원 오프라인).
+  // 상위 2명은 항상 남긴다 — 순위표 윗부분을 주는 앵커라 한 번 잡히면 수확이 크다.
+  const slot = Math.floor(Date.now() / (5 * 60 * 1000)); // 5분 크론 슬롯
+  const rotate = (list: string[]): string[] => {
+    if (list.length <= KR_SEED_TRIES_PER_LEAGUE) return list;
+    const keep = list.slice(0, KR_SEED_KEEP_TOP);
+    const rest = list.slice(KR_SEED_KEEP_TOP);
+    const take = KR_SEED_TRIES_PER_LEAGUE - KR_SEED_KEEP_TOP;
+    const start = (slot * take) % rest.length;
+    for (let i = 0; i < take && i < rest.length; i++) keep.push(rest[(start + i) % rest.length]);
+    return keep;
+  };
   for (const ct of classTypes) {
     try {
       let list = await pick(ct, today);
       if (!list.length) { emptyToday.add(ct); list = await pick(ct, yesterday); }
-      if (list.length) seeds.set(ct, list);
+      if (list.length) seeds.set(ct, rotate(list));
     } catch (e) {
       console.error(`[cutoff-cron] 한국 시드 조회 실패 ct=${ct}:`, String(e).slice(0, 120));
     }
