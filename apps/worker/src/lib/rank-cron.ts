@@ -47,6 +47,7 @@ interface RankEntry {
 const KR_BOOTSTRAP_HOSTS = [
   // K 확인
   "000819_", "hu0o0oh", "rjslr23", "koreano767",   // A1 연꿍·L엘·KEN
+  "choi_wooon",                                     // A1 (2026-08-03 K 확인, 당일 순위표 88위 실재)
   "ryuperto",                                       // A2 Ryuperb
   "like_hajihyo", "bbois1004", "dbwjddlek_", "gkgkaos09", // A3 지효·유정·Soo
   "nineone2828",                                    // B2 GUWON
