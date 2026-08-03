@@ -8,6 +8,7 @@ import { resolveRoomId, upsertAnchorState, harvestRanksAsSeeds, resolveDisplayId
 import { sendDiscordAlert } from "./discord";
 import { runLiveDiscovery } from "./live-discovery";
 import { loadVerifiedAnchors, addVerifiedAnchors } from "./kr-anchors";
+import { KR_LEAGUE_SEEDS } from "./kr-league-seeds";
 
 const STUDIO_DEVICE_ID = "7554000689589044756";
 const STUDIO_INSTALL_ID = "7554001404097169173";
@@ -76,6 +77,8 @@ const KR_BOOTSTRAP_HOSTS = [
 ];
 // 리그별로 자동 후보를 몇 명까지 시도할지. 대부분 방송 중이 아니라 여러 명 필요하다.
 const KR_SEED_TRIES_PER_LEAGUE = 10;
+// 외부 부트스트랩 목록에서 리그당 시도할 수. 우리 시드 뒤에 오는 보충분이라 작게 잡는다.
+const KR_EXT_SEED_TRIES = 4;
 // 리그별로 후보를 이만큼 받아 두고 실행마다 8명씩 돌려 쓴다. 상위 몇 명은 고정으로 남긴다.
 const KR_SEED_POOL = 150;
 // 시드 폴백 최대 소급 일수 — 스냅샷 보존 기간과 맞춘다
@@ -242,24 +245,38 @@ async function fetchLeagueKrTopScore(
   } catch { return null; }
 }
 
-// 어제 그 리그의 한국 명단. 오늘 기준선이 없는 리그를 수립할 때 대조용으로 쓴다 —
+// 대조 명단을 거슬러 볼 기간(일). 시드 폴백과 같은 창을 쓴다.
+const KR_MEMBER_LOOKBACK_DAYS = 7;
+
+// 최근 그 리그의 한국 명단. 오늘 기준선이 없는 리그를 수립할 때 대조용으로 쓴다 —
 // 오늘 비교 대상이 없다고 무검증으로 통과시키면 먼저 도착한 목록이 그날 진실이 된다.
-// 리그 구성원은 하루 만에 통째로 바뀌지 않으므로 어제 명단과 겹치는지가 유효한 근거다.
-async function fetchLeagueKrMembersYesterday(
+//
+// 예전엔 **어제 하루치**만 봤다. 그게 리그가 매일 하나씩 죽는 래칫이었다.
+// KST 자정에 전 리그가 0으로 리셋되는데, 어제 비었던 리그는 대조할 명단이 없어
+// roster 등급 수립이 거부되고(:801) → 오늘도 비고 → 내일은 "어제"가 비어 또 거부된다.
+// 한 번 놓치면 부트스트랩 계정이 있는 리그 말고는 영원히 못 돌아온다
+// (2026-08-04 실측: 08-02 18개 전부 → 08-03 12개 → 08-04 6개로 감소).
+//
+// 보존 기간까지 거슬러 가장 최근 명단을 쓴다. 겹침 임계(15명 또는 유입의 60%)는 그대로라
+// 해외 목록은 여전히 겹침 0으로 걸린다 — 느슨해지는 건 "언제 것과 대조하냐"뿐이다.
+async function fetchLeagueKrMembersRecent(
   supabaseUrl: string, supabaseKey: string, classType: number,
 ): Promise<Set<string>> {
   const out = new Set<string>();
-  const day = new Date(Date.now() + 9 * 3600 * 1000 - 86400000).toISOString().slice(0, 10);
+  const kstNow = Date.now() + 9 * 3600 * 1000;
+  const today = new Date(kstNow).toISOString().slice(0, 10);
+  const from = new Date(kstNow - KR_MEMBER_LOOKBACK_DAYS * 86400000).toISOString().slice(0, 10);
   try {
     const res = await fetch(
-      `${supabaseUrl}/rest/v1/broadcaster_rank_snapshots?snapshot_date=eq.${day}&region=eq.kr` +
-      `&class_type=eq.${classType}&select=broadcaster_unique_id&limit=1000`,
+      `${supabaseUrl}/rest/v1/broadcaster_rank_snapshots?snapshot_date=gte.${from}&snapshot_date=lt.${today}` +
+      `&region=eq.kr&class_type=eq.${classType}&select=broadcaster_unique_id` +
+      `&order=snapshot_date.desc&limit=1000`,
       { headers: { apikey: supabaseKey, Authorization: `Bearer ${supabaseKey}` } },
     );
     if (!res.ok) return out;
     const rows = (await res.json()) as Array<{ broadcaster_unique_id: string }>;
     for (const r of rows) if (r.broadcaster_unique_id) out.add(String(r.broadcaster_unique_id));
-  } catch { /* 없으면 빈 집합 — 호출부가 어제 명단 없음으로 처리한다 */ }
+  } catch { /* 없으면 빈 집합 — 호출부가 대조 명단 없음으로 처리한다 */ }
   return out;
 }
 
@@ -779,14 +796,14 @@ export async function runCutoffCron(env: Env): Promise<void> {
       console.log(`[cutoff-cron] 기준선 없는 리그는 신뢰 출처만 수립 가능 — 폐기 ct=${ct}`);
       return;
     }
-    const yesterdayKnown = await fetchLeagueKrMembersYesterday(supabaseUrl, supabaseKey, ct);
-    // 겹침 대조는 **오늘∪어제** 명단으로 한다. 오늘 명단만 쓰면 래칫에 잠긴다 —
+    const recentKnown = await fetchLeagueKrMembersRecent(supabaseUrl, supabaseKey, ct);
+    // 겹침 대조는 **오늘 ∪ 최근 7일** 명단으로 한다. 오늘 명단만 쓰면 래칫에 잠긴다 —
     // 수집이 아침에 한 번 멈추면 명단이 새벽 방송인들로 얼어붙고, 저녁 순위표는 그날 처음
     // 올라온 딴 사람들이라 겹침 미달로 "다른 지역" 오판 → 영구 거부된다
     // (2026-08-03 실측: 04:40에 멈춘 A1이 저녁 내내 안 살아남. 하루 종일 수집이 돌던
-    //  A3·B3·C1·C3만 명단이 같이 자라 통과). 어제 명단은 하루 전체 누적이라 저녁 인원도 안다.
+    //  A3·B3·C1·C3만 명단이 같이 자라 통과). 과거 명단은 하루 전체 누적이라 저녁 인원도 안다.
     // 해외 목록은 어느 쪽과도 겹침이 0이라 판별력은 그대로다.
-    const known = new Set([...knownToday, ...yesterdayKnown]);
+    const known = new Set([...knownToday, ...recentKnown]);
     if (known.size >= MIN_LEADERBOARD_OVERLAP) {
       const overlap = incoming.filter((id) => known.has(id)).length;
       // 임계를 절대값 15로 두면 15명보다 작은 관측은 내용이 옳아도 절대 통과 못 한다.
@@ -858,9 +875,28 @@ export async function runCutoffCron(env: Env): Promise<void> {
     ...staleClasses.filter((ct) => !emptyToday.has(ct))];
   const bootstrapTargets: string[] = [];
   const seen = new Set<string>();
+  // 외부 출처 시드는 인증(trusted) 대상이 아니다. 어느 아이디가 외부에서 왔는지 기억해 둔다.
+  const externalSeeds = new Set<string>();
   const push = (s: string): void => { if (s && !seen.has(s)) { seen.add(s); bootstrapTargets.push(s); } };
+  // 외부 부트스트랩 목록 — 우리 시드가 전부 오프라인일 때를 위한 보충.
+  // 우리 스냅샷 시드는 그 리그가 한 번은 수집돼 있어야 생기고, 낡으면 후보 전원이 자고 있다.
+  //
+  // **뒤에 몰아 붙이면 안 된다.** 예산(120)은 우리 시드 라운드로빈(리그 18개 × 10회 = 180)에서
+  // 이미 동나므로, 목록 끝에 두면 한 번도 시도되지 않는다. 같은 라운드 안에 끼워 넣는다.
+  const extSlot = Math.floor(Date.now() / (5 * 60 * 1000)); // 5분 크론 슬롯 — 실행마다 다른 사람을 본다
+  const extPick = (ct: number, i: number): string => {
+    const pool = KR_LEAGUE_SEEDS[ct];
+    if (!pool?.length) return "";
+    return pool[(extSlot * KR_EXT_SEED_TRIES + i) % pool.length];
+  };
   for (let i = 0; i < KR_SEED_TRIES_PER_LEAGUE; i++) {
-    for (const ct of seedOrderClasses) push((krSeeds.get(ct) ?? [])[i] ?? "");
+    for (const ct of seedOrderClasses) {
+      push((krSeeds.get(ct) ?? [])[i] ?? "");
+      if (i >= KR_EXT_SEED_TRIES) continue;
+      const id = extPick(ct, i);
+      if (id && !seen.has(id)) externalSeeds.add(id);
+      push(id);
+    }
   }
   // 부트스트랩 계정은 맨 끝 — 수립이 일반 kr 앵커로도 가능해진 뒤(v1.8.249)로는 최후 보루다.
   // 1라운드 뒤에 넣었더니 예산 45 중 10을 매 실행 선점해 리그별 회전분이 라운드 2에서 잘렸다.
@@ -883,12 +919,18 @@ export async function runCutoffCron(env: Env): Promise<void> {
       if (rec && await upsertCutoff(rec, supabaseUrl, supabaseKey)) ok++;
       await upsertAnchorState(supabaseUrl, supabaseKey, seed, rv);
       if (typeof ctInfo === "number") {
-        // 인증 경로 (a) — K가 확인한 계정. 이 앵커 자신만 인증하고 목록 99명은 인증하지 않는다.
-        await addVerifiedAnchors(env, [resolved.anchorId]);
-        verified.ids[String(resolved.anchorId)] = Date.now();
+        // 외부 목록에서 온 아이디는 인증하지 않고 roster 등급으로만 쓴다 —
+        // 명단 대조·점수 규모 가드를 통과해야 저장된다. 무검증 수립 권한을 주면
+        // 과거 A3 3회 선점 오염(해외 목록이 그날 기준선이 됨)이 그대로 재현된다.
+        const external = externalSeeds.has(seed);
+        if (!external) {
+          // 인증 경로 (a) — K가 확인한 계정. 이 앵커 자신만 인증하고 목록 99명은 인증하지 않는다.
+          await addVerifiedAnchors(env, [resolved.anchorId]);
+          verified.ids[String(resolved.anchorId)] = Date.now();
+        }
         await harvestRanksAsSeeds(supabaseUrl, supabaseKey, rv, ctInfo);
-        await saveRanksOnce(rv, ctInfo, "trusted");
-        console.log(`[cutoff-cron] 한국 부트스트랩 ${seed} ct=${ctInfo}`);
+        await saveRanksOnce(rv, ctInfo, external ? "roster" : "trusted");
+        console.log(`[cutoff-cron] 한국 부트스트랩 ${seed} ct=${ctInfo}${external ? " (외부시드/roster)" : ""}`);
       }
     } catch (e) {
       console.error(`[cutoff-cron] 부트스트랩 실패 ${seed}:`, String(e).slice(0, 120));
