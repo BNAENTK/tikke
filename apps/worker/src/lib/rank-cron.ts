@@ -216,6 +216,27 @@ async function fetchLeagueKrTopScore(
   } catch { return null; }
 }
 
+// 어제 그 리그의 한국 명단. 오늘 기준선이 없는 리그를 수립할 때 대조용으로 쓴다 —
+// 오늘 비교 대상이 없다고 무검증으로 통과시키면 먼저 도착한 목록이 그날 진실이 된다.
+// 리그 구성원은 하루 만에 통째로 바뀌지 않으므로 어제 명단과 겹치는지가 유효한 근거다.
+async function fetchLeagueKrMembersYesterday(
+  supabaseUrl: string, supabaseKey: string, classType: number,
+): Promise<Set<string>> {
+  const out = new Set<string>();
+  const day = new Date(Date.now() + 9 * 3600 * 1000 - 86400000).toISOString().slice(0, 10);
+  try {
+    const res = await fetch(
+      `${supabaseUrl}/rest/v1/broadcaster_rank_snapshots?snapshot_date=eq.${day}&region=eq.kr` +
+      `&class_type=eq.${classType}&select=broadcaster_unique_id&limit=1000`,
+      { headers: { apikey: supabaseKey, Authorization: `Bearer ${supabaseKey}` } },
+    );
+    if (!res.ok) return out;
+    const rows = (await res.json()) as Array<{ broadcaster_unique_id: string }>;
+    for (const r of rows) if (r.broadcaster_unique_id) out.add(String(r.broadcaster_unique_id));
+  } catch { /* 없으면 빈 집합 — 호출부가 어제 명단 없음으로 처리한다 */ }
+  return out;
+}
+
 async function fetchLeagueKrMembers(
   supabaseUrl: string, supabaseKey: string, classType: number,
 ): Promise<Set<string>> {
@@ -719,6 +740,21 @@ export async function runCutoffCron(env: Env): Promise<void> {
       console.log(`[cutoff-cron] 기준선 없는 리그는 신뢰 출처만 수립 가능 — 폐기 ct=${ct}`);
       return;
     }
+    // 수립(오늘 기준선 없음)일 때는 어제 명단과 대조한다. 오늘 비교 대상이 없다는 이유로
+    // 무검증 통과시키면 먼저 도착한 목록이 그날 진실이 되고, 그게 과거 A3 오염의 경로였다.
+    // 어제 명단이 없는 리그(진짜 첫 수립)만 점수 규모 가드에 맡긴다.
+    if (known.size < MIN_LEADERBOARD_OVERLAP && incoming.length) {
+      const yesterdayKnown = await fetchLeagueKrMembersYesterday(supabaseUrl, supabaseKey, ct);
+      if (yesterdayKnown.size >= MIN_LEADERBOARD_OVERLAP) {
+        const overlapY = incoming.filter((id) => yesterdayKnown.has(id)).length;
+        const needY = Math.min(MIN_LEADERBOARD_OVERLAP, Math.ceil(incoming.length * 0.6));
+        if (overlapY < needY) {
+          skippedForeign++;
+          console.log(`[cutoff-cron] 수립 거부(어제 명단 불일치) ct=${ct} 겹침=${overlapY}/${incoming.length} 필요=${needY}`);
+          return;
+        }
+      }
+    }
     if (known.size >= MIN_LEADERBOARD_OVERLAP && incoming.length) {
       const overlap = incoming.filter((id) => known.has(id)).length;
       // 임계를 절대값 15로 두면 15명보다 작은 관측은 내용이 옳아도 절대 통과 못 한다.
@@ -850,7 +886,13 @@ export async function runCutoffCron(env: Env): Promise<void> {
       // 고리가 다시 이어진다(실측: 정리 12분 만에 A1·A3 재오염, 두 번 반복).
       if (trusted) {
         await harvestRanksAsSeeds(supabaseUrl, supabaseKey, rankView, ct);
-        await saveRanksOnce(rankView, ct);
+        // 오늘 기준선이 없는 리그는 수립 자격이 부트스트랩 루프에만 있었다. 그런데 그 리그의 방이
+        // 풀에 있으면 매 실행 여기서 먼저 폴링돼 컷은 들어오는데 순위표만 계속 폐기된다
+        // (2026-08-03 실측: A2·B1·B4는 컷이 3분 전인데 순위표는 하루 종일 0행).
+        // **오늘 kr로 확인된 앵커**에 한해 수립을 허용한다 — 부트스트랩 계정과 신뢰 근거가 같다.
+        // src='user'는 제외한다. 과거 오염은 전부 그 경로로 들어왔다(A3가 세 번 선점당했다).
+        // 점수 규모 가드(어제 중앙값 대비 12배)는 그대로 걸리므로 두 겹으로 막힌다.
+        await saveRanksOnce(rankView, ct, isKr(r.anchor_id));
       }
     }
     if (survivors.length) pool[ctStr] = survivors; else delete pool[ctStr];
