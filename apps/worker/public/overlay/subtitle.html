@@ -48,7 +48,10 @@ html{--tkwm:"7873c7186b"}
     -webkit-text-stroke:var(--stroke, 0 transparent);
   }
 
-  .static .text-box { display:inline-block; }
+  /* 고정(static) 모드는 흐르지 않으므로 nowrap 이면 긴 문장이 좌우로 잘린다
+     (실측 800x600: 28자 한국어가 1338px → 양쪽 269px씩 사라짐).
+     흐르는 스크롤 모드의 nowrap 은 마퀴 동작에 필요하므로 건드리지 않는다. */
+  .static .text-box { display:inline-block; max-width:100%; white-space:normal; }
 
   .scroll-h { display:flex; width:100%; overflow:hidden; }
   .scroll-h .track {

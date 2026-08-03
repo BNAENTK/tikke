@@ -91,6 +91,10 @@ function handleEvent(ev) {
   }
 }
 
+// isLocal 선언이 없어 connect() 첫 줄에서 ReferenceError 가 났고, 그 뒤에 등록되는
+// postMessage 리스너까지 통째로 실행되지 않아 영상 오버레이가 WS·미리보기 모두 먹통이었다.
+const isLocal = location.hostname === 'localhost' || location.hostname === '127.0.0.1';
+
 function connect() {
   let ws;
   if(isLocal){

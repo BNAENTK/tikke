@@ -64,14 +64,16 @@ function applyStyle(p){
   if(p.speed!==undefined){speed=parseFloat(p.speed)||80; if(anim&&loop)restartLoop();}
 }
 
+// 이 선언이 applyStyle 호출보다 아래 있으면 params.get('speed') 가 null(≠undefined)이라
+// applyStyle 의 speed 분기가 초기화 전 anim 을 참조 → TDZ ReferenceError 로 초기화 전체가
+// 죽는다(자막 롤 영구 빈 화면). 선언을 호출보다 먼저 둔다.
+const track=document.getElementById('marquee-track');
+let anim=null,texts=[];
 applyStyle({
   font:params.get('font'),fontSize:params.get('fontSize'),
   color:params.get('color'),shadow:params.get('shadow'),
   stroke:params.get('stroke'),speed:params.get('speed'),
 });
-
-const track=document.getElementById('marquee-track');
-let anim=null,texts=[];let _ht;
 
 
 const isLocal=location.hostname==='localhost'||location.hostname==='127.0.0.1';

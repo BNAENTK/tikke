@@ -236,6 +236,11 @@ function playTick(sec){
 }
 
 function buildHead(){
+  // 셀 34px 고정이면 10행 기준 판이 645px 이라 TTLS 기본 소스(800x600)에서 위아래가 잘린다
+  // (실측: 위 22px, 아래 23px). 화면 높이에 맞춰 셀을 줄이되, 여유가 있으면 34px 그대로 둔다.
+  // 290 = 상단 상태줄 + 열/행 머리글 + 하단 선물 범례 + 패딩의 합(실측).
+  const fit=Math.floor((window.innerHeight-290)/rows)-2;
+  document.documentElement.style.setProperty('--cell', Math.max(14, Math.min(34, fit))+'px');
   $('colHead').style.gridTemplateColumns=`repeat(${cols}, var(--cell))`;
   $('rowHead').style.gridTemplateRows=`repeat(${rows}, var(--cell))`;
   $('board').style.gridTemplateColumns=`repeat(${cols}, var(--cell))`;

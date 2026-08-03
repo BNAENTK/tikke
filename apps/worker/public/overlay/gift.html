@@ -31,7 +31,8 @@ if(_sc!==1){document.addEventListener('DOMContentLoaded',function(){const _g=doc
 const params=new URLSearchParams(location.search);
 const room=params.get('room')||'';
 const timeoutMs=parseInt(params.get('duration')||params.get('timeout')||'0',10);
-const WORKER='wss://api.tikke.kr';let _ht;
+const WORKER='wss://api.tikke.kr';
+let _ht;
 
 
 let ws,pingTimer;
@@ -58,7 +59,14 @@ function showGift(nick,name,count){
   const el=document.createElement('div');
   el.className='gift';
   el.innerHTML=`<div class="gift-icon">🎁</div><div class="gift-info"><div class="gift-nick">${esc(nick)}</div><div class="gift-name">${esc(name)}</div>${count>1?`<div class="gift-count">×${count}</div>`:''}</div>`;
-  document.getElementById('gifts').appendChild(el);
+  const box=document.getElementById('gifts');
+  box.appendChild(el);
+  // 자동 사라짐은 ?duration= 을 줬을 때만 동작하는데 기본값이 0이라 카드가 무한히 쌓여
+  // 화면 밖으로 밀려났다(실측 800x600: 9개 중 5번째부터 잘리고 6~8번째는 아예 안 보임).
+  // 화면 높이에 들어갈 만큼만 남기고 오래된 것부터 걷어낸다.
+  while(box.children.length>1 && box.getBoundingClientRect().bottom > window.innerHeight - 8){
+    box.firstElementChild.remove();
+  }
   if(timeoutMs>0)setTimeout(()=>{el.classList.add('fade-out');setTimeout(()=>el.remove(),400)},timeoutMs);
 
   // GSAP — 선물명 텍스트 강조 입장 (카드 CSS popIn 유지)

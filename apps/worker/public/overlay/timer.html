@@ -93,7 +93,9 @@ const _sc=parseFloat(new URLSearchParams(location.search).get('scale')||'1');if(
       // 제목 — 비어 있으면 숨김. 크기는 타이머 폰트에 비례
       const title = state.title || '';
       titleEl.textContent = title;
-      titleEl.style.display = title ? '' : 'none';
+      // '' 로 지우면 CSS 의 #timer-title{display:none} 이 다시 이겨 제목이 영영 안 보인다.
+      // 표시할 땐 명시적으로 block 을 넣어야 한다.
+      titleEl.style.display = title ? 'block' : 'none';
       titleEl.style.color = state.color;
       titleEl.style.fontSize = Math.max(14, Math.round(state.fontSize * 0.35)) + 'px';
 

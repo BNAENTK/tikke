@@ -186,6 +186,19 @@ const _sc=parseFloat(new URLSearchParams(location.search).get('scale')||'1');if(
         if (limit === 1) { if (old.parentNode) old.parentNode.removeChild(old); }
         else removeCard(old);
       }
+      // 장수만 제한하면 카드가 길 때(원문+번역 여러 줄) 총 높이가 스택을 넘어 가장 오래된
+      // 카드가 위에서 글자 중간이 잘린다(실측 800x600: 3장 736px → top -187px).
+      // 스택 위로 삐져나간 카드는 즉시 걷어낸다(바텀 앵커라 최신 줄은 항상 온전히 남는다).
+      const stackTop = stack.getBoundingClientRect().top;
+      let guard = 0;
+      while (guard++ < 20) {
+        const live = Array.from(stack.children)
+          .filter(c => c !== interimCard && !c.classList.contains('fading'));
+        if (live.length <= 1) break;
+        const oldest = live[0];
+        if (oldest.getBoundingClientRect().top >= stackTop - 1) break;
+        if (oldest.parentNode) oldest.parentNode.removeChild(oldest);
+      }
     }
 
     const DEFAULT_STYLE = {
