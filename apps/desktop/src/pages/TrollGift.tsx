@@ -35,9 +35,17 @@ type TikkeSettings = {
   getAll: () => Promise<Record<string, unknown>>;
   set: (key: string, value: unknown) => Promise<void>;
 };
+// 내 로컬 영상(직접 올린 mp4/webm) — 선물 애니메이션과 별개로 낚시에 쓸 수 있다
+type VideoFxEntry = { id: string; name: string; file: string; category?: string };
+type TikkeVideoFx = {
+  list: () => Promise<VideoFxEntry[]>;
+  add: () => Promise<{ canceled?: boolean; error?: string; entries?: VideoFxEntry[]; entry?: VideoFxEntry; skipped?: string[] }>;
+  delete: (id: string) => Promise<void>;
+};
+type TikkeOverlay = { getStatus: () => Promise<{ httpPort: number }> };
 
 const getTikke = () => (window as unknown as {
-  tikke?: { gifts?: TikkeGifts; cloudOverlay?: CloudOverlay; settings?: TikkeSettings; clipboard?: { write: (t: string) => Promise<void> } };
+  tikke?: { gifts?: TikkeGifts; cloudOverlay?: CloudOverlay; settings?: TikkeSettings; videoFx?: TikkeVideoFx; overlay?: TikkeOverlay; clipboard?: { write: (t: string) => Promise<void> } };
 }).tikke;
 
 const OVERLAY_BASE = "https://api.tikke.kr/overlay/gift-fx";
@@ -49,7 +57,10 @@ const labelStyle: React.CSSProperties = { fontSize: 11, color: "var(--text-muted
 
 export function TrollGift(): React.ReactElement {
   const [assets, setAssets] = useState<CachedGiftAsset[]>([]);
-  const [tab, setTab] = useState<"gifts" | "links">("gifts");
+  const [videos, setVideos] = useState<VideoFxEntry[]>([]);
+  const [httpPort, setHttpPort] = useState(18181);
+  const [firingVideo, setFiringVideo] = useState<string | null>(null);
+  const [tab, setTab] = useState<"gifts" | "videos" | "links">("gifts");
   const [editing, setEditing] = useState<number | null>(null);
   const [firing, setFiring] = useState<number | null>(null);
   const [edits, setEdits] = useState<Record<number, CardEdit>>({});
@@ -71,7 +82,17 @@ export function TrollGift(): React.ReactElement {
     setAssets(list.filter((a) => a.videoUrl)); // 재생 가능한 것만
   }, []);
 
-  useEffect(() => { void refresh(); }, [refresh]);
+  // 내가 올린 영상 목록 — 선물 애니메이션과 같은 화면에서 낚시에 쓸 수 있게 한다
+  const refreshVideos = useCallback(async () => {
+    const list = await getTikke()?.videoFx?.list() ?? [];
+    setVideos(list);
+  }, []);
+
+  useEffect(() => { void refresh(); void refreshVideos(); }, [refresh, refreshVideos]);
+  useEffect(() => {
+    // 영상은 로컬 오버레이 서버가 서빙한다 — 실제 포트를 받아 URL 을 만든다
+    void getTikke()?.overlay?.getStatus().then((s) => { if (s?.httpPort) setHttpPort(s.httpPort); }).catch(() => {});
+  }, []);
   useEffect(() => {
     void getTikke()?.cloudOverlay?.getRoomKey?.().then((k) => setRoom(k ?? ""));
   }, []);
@@ -172,6 +193,30 @@ export function TrollGift(): React.ReactElement {
     setTimeout(() => setFiring((c) => (c === g.giftId ? null : c)), 1200);
   }
 
+  // 내 영상 발사 — video 오버레이로 보낸다(선물 애니메이션과 별개 경로).
+  // 영상은 로컬에만 있으므로 localhost 로 서빙하고, TTLS 가 같은 PC 라 그대로 로드된다.
+  function fireVideo(v: VideoFxEntry): void {
+    const url = `http://localhost:${httpPort}/media/gift-videos/${v.file}`;
+    void getTikke()?.cloudOverlay?.broadcast({ type: "video", url, durationMs: 0 });
+    setFiringVideo(v.id);
+    setTimeout(() => setFiringVideo((c) => (c === v.id ? null : c)), 1200);
+  }
+
+  async function addVideos(): Promise<void> {
+    const api = getTikke()?.videoFx;
+    if (!api) return;
+    const r = await api.add();
+    if (r.error) { alert(r.error); return; }
+    if (r.skipped?.length) alert(`200MB 를 넘어 제외됨:\n${r.skipped.join("\n")}`);
+    await refreshVideos();
+  }
+
+  async function removeVideo(id: string): Promise<void> {
+    if (!confirm("이 영상을 목록에서 지울까요? (원본 파일도 삭제됩니다)")) return;
+    await getTikke()?.videoFx?.delete(id);
+    await refreshVideos();
+  }
+
   function pickAvatar(giftId: number): void {
     avatarTargetRef.current = giftId;
     fileInputRef.current?.click();
@@ -235,13 +280,56 @@ export function TrollGift(): React.ReactElement {
           style={{ padding: "7px 16px", borderRadius: 8, fontSize: 13, fontWeight: 600, cursor: "pointer", border: `1px solid ${tab === "gifts" ? "var(--primary)" : "var(--border)"}`, background: tab === "gifts" ? "var(--primary)" : "var(--surface)", color: tab === "gifts" ? "#000" : "var(--text-muted)" }}>
           🎁 선물
         </button>
+        <button onClick={() => setTab("videos")}
+          style={{ padding: "7px 16px", borderRadius: 8, fontSize: 13, fontWeight: 600, cursor: "pointer", border: `1px solid ${tab === "videos" ? "var(--primary)" : "var(--border)"}`, background: tab === "videos" ? "var(--primary)" : "var(--surface)", color: tab === "videos" ? "#000" : "var(--text-muted)" }}>
+          🎬 내 영상{videos.length ? ` (${videos.length})` : ""}
+        </button>
         <button onClick={() => setTab("links")}
           style={{ padding: "7px 16px", borderRadius: 8, fontSize: 13, fontWeight: 600, cursor: "pointer", border: `1px solid ${tab === "links" ? "var(--primary)" : "var(--border)"}`, background: tab === "links" ? "var(--primary)" : "var(--surface)", color: tab === "links" ? "#000" : "var(--text-muted)" }}>
           🔗 맞춤 링크
         </button>
       </div>
 
-      {tab === "links" ? (
+      {tab === "videos" ? (
+        <div>
+          <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 12 }}>
+            <div style={{ fontSize: 12, color: "var(--text-muted)", flex: 1, lineHeight: 1.5 }}>
+              내가 올린 영상(mp4·webm)을 낚시로 띄웁니다. 영상 오버레이가 재생하며, 선물 애니메이션과는 별개입니다.
+            </div>
+            <button onClick={() => void addVideos()}
+              style={{ padding: "7px 16px", borderRadius: 8, border: "none", background: "var(--primary)", color: "#000", fontWeight: 700, fontSize: 13, cursor: "pointer", flexShrink: 0 }}>
+              + 영상 추가
+            </button>
+          </div>
+          {videos.length === 0 ? (
+            <div style={{ padding: 28, fontSize: 13, color: "var(--text-muted)", background: "var(--surface)", borderRadius: 10, border: "1px solid var(--border)", textAlign: "center", lineHeight: 1.7 }}>
+              등록된 영상이 없습니다. “+ 영상 추가”로 올리면 여기에 카드로 뜹니다.<br />
+              <span style={{ fontSize: 12, opacity: 0.8 }}>여러 개를 한 번에 선택할 수 있습니다.</span>
+            </div>
+          ) : (
+            <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+              {videos.map((v) => (
+                <div key={v.id} style={{ display: "flex", alignItems: "center", gap: 12, background: "var(--surface)", border: "1px solid var(--border)", borderRadius: 10, padding: 14 }}>
+                  <div style={{ width: 44, height: 44, borderRadius: 10, background: "var(--surface-2)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 22, flexShrink: 0 }}>🎬</div>
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ fontSize: 14, fontWeight: 700, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{v.name}</div>
+                    <div style={{ fontSize: 12, color: "var(--text-muted)" }}>{v.category?.trim() || "내 영상"}</div>
+                  </div>
+                  <button onClick={() => void removeVideo(v.id)}
+                    style={{ padding: "7px 12px", borderRadius: 7, border: "1px solid var(--border)", background: "var(--surface-2)", color: "var(--text-muted)", fontSize: 12, cursor: "pointer", flexShrink: 0 }}>삭제</button>
+                  <button onClick={() => fireVideo(v)}
+                    style={{ display: "flex", alignItems: "center", gap: 5, padding: "7px 18px", borderRadius: 7, border: "none", background: firingVideo === v.id ? "#16A34A" : "#22C55E", color: "#fff", fontSize: 13, fontWeight: 700, cursor: "pointer", flexShrink: 0 }}>
+                    ▶ {firingVideo === v.id ? "발사됨" : "PLAY"}
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+          <div style={{ marginTop: 14, padding: 12, background: "var(--surface-2)", borderRadius: 8, fontSize: 12, color: "var(--text-muted)", lineHeight: 1.6 }}>
+            영상은 이 PC에만 저장되며 앱 배포본에는 포함되지 않습니다. 재생하려면 “영상” 오버레이가 방송 프로그램에 올라가 있어야 합니다.
+          </div>
+        </div>
+      ) : tab === "links" ? (
         <div style={{ background: "var(--surface)", border: "1px solid var(--border)", borderRadius: 10, padding: 16 }}>
           <div style={{ fontSize: 14, fontWeight: 700, marginBottom: 4 }}>링크 오버레이 (TikTok LIVE Studio 브라우저 소스 1080×1920)</div>
           <div style={{ fontSize: 12, color: "var(--text-muted)", marginBottom: 12, lineHeight: 1.6 }}>
