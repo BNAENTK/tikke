@@ -28,6 +28,10 @@ interface DiscoveryState {
   lastRunMs: number;
   monthKey: string;   // "2026-08" — 달이 바뀌면 사용량을 리셋한다
   usedSec: number;
+  /** 진단용 — 워커 로그를 볼 수단이 없어 마지막 실행 결과를 여기에 남긴다 */
+  lastHandles?: number;
+  lastRooms?: number;
+  lastError?: string;
 }
 
 async function loadState(env: Env): Promise<DiscoveryState> {
@@ -39,7 +43,8 @@ async function loadState(env: Env): Promise<DiscoveryState> {
     const s = JSON.parse(raw) as Partial<DiscoveryState>;
     // 달이 바뀌면 사용량만 리셋 — lastRunMs는 유지해야 주기가 안 흐트러진다
     if (s.monthKey !== monthKey) return { lastRunMs: Number(s.lastRunMs) || 0, monthKey, usedSec: 0 };
-    return { lastRunMs: Number(s.lastRunMs) || 0, monthKey, usedSec: Number(s.usedSec) || 0 };
+    return { lastRunMs: Number(s.lastRunMs) || 0, monthKey, usedSec: Number(s.usedSec) || 0,
+      lastHandles: s.lastHandles, lastRooms: s.lastRooms, lastError: s.lastError };
   } catch {
     return empty; // KV 손상 시 cron이 죽지 않게
   }
@@ -68,6 +73,7 @@ export async function runLiveDiscovery(env: Env): Promise<DiscoveredRoom[]> {
   const startedAt = Date.now();
   let browser: Awaited<ReturnType<typeof puppeteer.launch>> | null = null;
   let handles: string[] = [];
+  let lastError = "";
   try {
     browser = await puppeteer.launch(env.MYBROWSER);
     const page = await browser.newPage();
@@ -88,7 +94,8 @@ export async function runLiveDiscovery(env: Env): Promise<DiscoveredRoom[]> {
       return Array.from(out);
     })()`)) as string[];
   } catch (e) {
-    console.error("[live-discovery] 페이지 로드 실패:", String(e).slice(0, 160));
+    lastError = String(e).slice(0, 160);
+    console.error("[live-discovery] 페이지 로드 실패:", lastError);
   } finally {
     if (browser) { try { await browser.close(); } catch { /* ignore */ } }
   }
@@ -96,9 +103,13 @@ export async function runLiveDiscovery(env: Env): Promise<DiscoveredRoom[]> {
   // 브라우저를 닫은 뒤 사용 시간을 적는다 — 실패해도 쓴 시간은 청구되므로 반드시 기록한다.
   const spentSec = Math.round((Date.now() - startedAt) / 1000);
   const after = await loadState(env);
-  await env.TIKKE_SETTINGS.put(STATE_KEY, JSON.stringify({
-    lastRunMs: now, monthKey: after.monthKey, usedSec: after.usedSec + spentSec,
-  }));
+  const writeState = async (rooms: number): Promise<void> => {
+    await env.TIKKE_SETTINGS.put(STATE_KEY, JSON.stringify({
+      lastRunMs: now, monthKey: after.monthKey, usedSec: after.usedSec + spentSec,
+      lastHandles: handles.length, lastRooms: rooms, lastError: lastError || undefined,
+    }));
+  };
+  await writeState(0);
 
   if (!handles.length) {
     console.warn(`[live-discovery] 핸들 0개 (브라우저 ${spentSec}초 사용) — 비로그인 지역/렌더 확인 필요`);
@@ -115,6 +126,7 @@ export async function runLiveDiscovery(env: Env): Promise<DiscoveredRoom[]> {
     // 연달아 때리면 api-live가 빈 응답을 주기 시작한다(실측: 무간격 수십 회 후 응답 없음).
     await new Promise((r) => setTimeout(r, 300));
   }
+  await writeState(rooms.length);
   console.log(`[live-discovery] 핸들 ${handles.length}개 → 라이브 ${rooms.length}개 (브라우저 ${spentSec}초, 이번 달 누적 ${Math.round((after.usedSec + spentSec) / 60)}분)`);
   return rooms;
 }
