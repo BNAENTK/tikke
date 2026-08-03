@@ -11,7 +11,8 @@ const SB_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJ
 // 응답 구조 변경 시마다 v 를 올릴 것 — 안 올리면 배포 후에도 이전 형태가 계속 서빙된다.
 // v4: 최신 배치 하나만 쓰던 것을 하루치 병합으로 바꿨다. 키를 올려야 :stale(24시간) 폴백에
 // 남아 있는 옛 2행짜리 응답이 안 나간다.
-const CACHE_KEY = "https://tikke-worker.tikke.workers.dev/league/rankings?v=4"; // v4: 리그별 어제 폴백 + 하루치 병합
+// v5: 행에 보유 조각(owned) 추가.
+const CACHE_KEY = "https://tikke-worker.tikke.workers.dev/league/rankings?v=5";
 const CACHE_TTL = 120; // tikdo 배치 갱신에 맞춰 2분 (rank-cron */5 근본 주기 안에서 최신 근접)
 const SB_HEADERS = { apikey: SB_KEY, Authorization: `Bearer ${SB_KEY}` };
 
@@ -35,8 +36,16 @@ interface SnapRow {
   region: string | null;
   updated_at: string;
 }
-interface RankEntry { rank: number; score: number; nickname: string; display_id: string }
-interface LeagueBlock { tier: string; date: string; rows: RankEntry[] }
+interface RankEntry {
+  rank: number; score: number; nickname: string; display_id: string;
+  /** 누적 보유 조각. 없으면 null — 점수로 계산되는 값이 아니라 TikTok 이 준 것만 쓴다 */
+  owned: number | null;
+}
+interface LeagueBlock {
+  tier: string; date: string; rows: RankEntry[];
+  /** 관측이 서로 어긋나 표시를 보류한 리그. rows 가 비는 이유가 "데이터 없음"과 다르다 */
+  suppressed?: boolean;
+}
 
 function kstDate(offsetDays = 0): string {
   const kst = new Date(Date.now() + 9 * 3600 * 1000 + offsetDays * 86400 * 1000);
@@ -59,6 +68,35 @@ async function fetchSnapshots(day: string): Promise<SnapRow[]> {
     if (batch.length < 1000) break;
   }
   return rows;
+}
+
+// display_id → 누적 보유 조각. 틱두가 행마다 보여 주는 "조각: N" 과 같은 값이다.
+//
+// 이건 순위표 점수로 계산할 수 없다 — 이번 라운드에 딴 조각(score vs 컷)과 달리 누적 보유량이라
+// TikTok 이 준 것만 쓸 수 있다. 앵커 자신의 rank_view 에서만 나오므로 커버리지가 낮다
+// (2026-08-04 실측: 오늘치 1,531행 중 54행). 값이 있는 행만 표시하고 없으면 숨긴다.
+//
+// 이 조회가 실패해도 순위표 자체는 나가야 한다. 조각은 부가 정보다.
+async function fetchOwnedFragments(): Promise<Map<string, number>> {
+  const m = new Map<string, number>();
+  try {
+    for (let offset = 0; offset < 20000; offset += 1000) {
+      const res = await fetch(
+        `${SB_URL}/rest/v1/user_league_data?owned_fragments=not.is.null` +
+          `&select=unique_id,owned_fragments&limit=1000&offset=${offset}`,
+        { headers: SB_HEADERS },
+      );
+      if (!res.ok) break;
+      const batch = (await res.json()) as { unique_id: string | null; owned_fragments: number | null }[];
+      for (const r of batch) {
+        if (r.unique_id && typeof r.owned_fragments === "number") m.set(r.unique_id, r.owned_fragments);
+      }
+      if (batch.length < 1000) break;
+    }
+  } catch (e) {
+    console.error("[rankings] 보유 조각 조회 실패:", String(e).slice(0, 120));
+  }
+  return m;
 }
 
 // 한 리그의 하루치 관측을 전부 합쳐 순위표를 만든다.
@@ -103,23 +141,29 @@ function keepCoherent(rows: SnapRow[]): SnapRow[] {
 // 섞인 보드를 점수순으로 세우면 남의 리그 상위권이 우리 1위로 올라온다(실측 사고).
 const COHERENT_MIN_RATIO = 0.6;
 
-function pickLeagueRows(list: SnapRow[]): RankEntry[] {
-  if (!list.length) return [];
+function pickLeagueRows(list: SnapRow[], owned: Map<string, number>): { rows: RankEntry[]; suppressed: boolean } {
+  if (!list.length) return { rows: [], suppressed: false };
   const byBroadcaster = new Map<string, SnapRow>();
   for (const r of list) {
     const prev = byBroadcaster.get(r.broadcaster_unique_id);
     if (!prev || r.updated_at > prev.updated_at) byBroadcaster.set(r.broadcaster_unique_id, r);
   }
   const uniq = Array.from(byBroadcaster.values()).filter((r) => Number(r.score) > 0);
-  if (!uniq.length) return [];
+  if (!uniq.length) return { rows: [], suppressed: false };
   const coherent = keepCoherent(uniq);
   // 남은 비율이 너무 낮으면 어느 쪽이 진짜인지 판단할 근거가 없다. 틀린 값을 그럴듯하게
   // 보여주느니 비워 둔다 — 조각 계산까지 이 표를 쓰므로 오염이 그대로 번진다.
-  if (coherent.length < uniq.length * COHERENT_MIN_RATIO) return [];
-  return coherent
+  // 이때는 suppressed 로 알린다. 화면에서 "데이터 없음"과 같아 보이면 고장으로 읽힌다.
+  if (coherent.length < uniq.length * COHERENT_MIN_RATIO) return { rows: [], suppressed: true };
+  const rows = coherent
     .sort((a, b) => b.score - a.score || a.rank - b.rank)
     .slice(0, TOP_N)
-    .map((r, i) => ({ rank: i + 1, score: r.score, nickname: r.nickname ?? "", display_id: r.display_id ?? "" }));
+    .map((r, i) => ({
+      rank: i + 1, score: r.score,
+      nickname: r.nickname ?? "", display_id: r.display_id ?? "",
+      owned: owned.get(r.display_id ?? "") ?? null,
+    }));
+  return { rows, suppressed: false };
 }
 
 function groupByClass(rows: SnapRow[]): Map<number, SnapRow[]> {
@@ -131,16 +175,22 @@ function groupByClass(rows: SnapRow[]): Map<number, SnapRow[]> {
 async function fetchRankingsBody(): Promise<string> {
   const today = kstDate(0);
   const yesterday = kstDate(-1);
-  const [todayRows, yRows] = await Promise.all([fetchSnapshots(today), fetchSnapshots(yesterday)]);
+  const [todayRows, yRows, owned] = await Promise.all([
+    fetchSnapshots(today), fetchSnapshots(yesterday), fetchOwnedFragments(),
+  ]);
   const todayByClass = groupByClass(todayRows);
   const yByClass = groupByClass(yRows);
   const out: Record<number, LeagueBlock> = {};
   for (const ct of ALL_CLASS_TYPES) {
     // 리그별로 오늘 데이터가 있으면 오늘, 없으면 어제로 폴백 (전체 폴백 아님 — 리그마다 개별)
-    const todayRowsCt = pickLeagueRows(todayByClass.get(ct) ?? []);
-    if (todayRowsCt.length) { out[ct] = { tier: TIER_BY_CLASS[ct], date: today, rows: todayRowsCt }; continue; }
-    const yRowsCt = pickLeagueRows(yByClass.get(ct) ?? []);
-    out[ct] = { tier: TIER_BY_CLASS[ct], date: yRowsCt.length ? yesterday : today, rows: yRowsCt };
+    const t = pickLeagueRows(todayByClass.get(ct) ?? [], owned);
+    if (t.rows.length) { out[ct] = { tier: TIER_BY_CLASS[ct], date: today, rows: t.rows }; continue; }
+    const y = pickLeagueRows(yByClass.get(ct) ?? [], owned);
+    out[ct] = {
+      tier: TIER_BY_CLASS[ct], date: y.rows.length ? yesterday : today, rows: y.rows,
+      // 오늘·어제 중 한 번이라도 보류가 걸렸으면 알린다
+      suppressed: t.suppressed || y.suppressed,
+    };
   }
   return JSON.stringify(out);
 }
