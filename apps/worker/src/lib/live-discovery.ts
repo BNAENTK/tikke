@@ -10,15 +10,17 @@
 // (2026-08-03 실측: A1 시드 8명 전원 오프라인, 18리그 중 4개만 갱신). 공개 목록은 그와 무관하다.
 //
 // 비용: Workers Paid는 브라우저 사용 월 10시간 포함, 초과분 시간당 $0.09.
-// 30분 주기 × 1회 로드면 월 약 1,440회다. 로드가 10초면 4시간(포함량의 40%)이라 추가 요금이 없다.
-// 로드 시간은 실측 전이므로 아래 예산 가드로 상한을 건다.
+// 실측 로드가 27~33초였다(추정 10초보다 훨씬 길었다). 60분 주기면 월 720회 × 30초 = 약 6시간으로
+// 포함량 안에 든다. 이미지·폰트를 막아 로드를 더 줄인다. 그래도 월 8시간에서 자동 중단한다.
 import puppeteer from "@cloudflare/puppeteer";
 import type { Env } from "./auth";
 import { resolveRoomId } from "./league-discovery";
 
 export interface DiscoveredRoom { uniqueId: string; roomId: string; anchorId: string }
 
-const RUN_INTERVAL_MS = 30 * 60 * 1000;      // 발견 주기. 방은 몇 시간 살아 있어 자주 볼 이유가 없다
+// 발견 주기. 방은 몇 시간 살아 있어 자주 볼 이유가 없다.
+// 실측 로드가 27~33초라 30분 주기면 월 13시간으로 포함량(10시간)을 넘는다. 60분이면 약 6.6시간.
+const RUN_INTERVAL_MS = 60 * 60 * 1000;
 const MONTHLY_BUDGET_SEC = 8 * 3600;         // 포함량 10시간 중 8시간까지만 쓴다 (안전 여유 2시간)
 const PAGE_TIMEOUT_MS = 30_000;
 const MAX_HANDLES = 30;                      // 한 번에 처리할 방 수 — resolveRoomId 호출량 상한
@@ -77,6 +79,16 @@ export async function runLiveDiscovery(env: Env): Promise<DiscoveredRoom[]> {
   try {
     browser = await puppeteer.launch(env.MYBROWSER);
     const page = await browser.newPage();
+    // 이미지·폰트·미디어를 막는다. 우리는 링크만 필요한데 라이브 목록은 썸네일이 무거워
+    // 로드가 30초씩 걸렸고 그게 브라우저 요금의 대부분이었다.
+    try {
+      await page.setRequestInterception(true);
+      page.on("request", (req) => {
+        const t = req.resourceType();
+        if (t === "image" || t === "media" || t === "font") { void req.abort(); return; }
+        void req.continue();
+      });
+    } catch { /* 인터셉트 미지원이면 그냥 진행 */ }
     // 비로그인 세션이라 지역이 우리 뜻대로 안 잡힐 수 있다. 언어·지역 힌트를 최대한 준다.
     await page.setExtraHTTPHeaders({ "Accept-Language": "ko-KR,ko;q=0.9" });
     await page.goto("https://www.tiktok.com/live?lang=ko-KR", {
@@ -85,13 +97,22 @@ export async function runLiveDiscovery(env: Env): Promise<DiscoveredRoom[]> {
     // 목록은 서명 붙은 XHR로 채워지므로 DOM 완료 뒤에도 잠깐 기다려야 한다.
     await new Promise((r) => setTimeout(r, 6000));
     // 워커 타입에는 DOM이 없어 페이지 안 코드는 문자열로 넘긴다(브라우저 쪽에서 평가된다).
+    // **정규식을 쓰지 않는다** — 템플릿 리터럴 안에서 `\/`가 `/`로 죽어 깨진 정규식이 되고,
+    // 그러면 evaluate가 SyntaxError로 통째로 실패한다(실측: 핸들 0개로 이틀 허비).
     handles = (await page.evaluate(`(() => {
-      const out = new Set();
-      for (const a of Array.from(document.querySelectorAll('a[href]'))) {
-        const m = (a.getAttribute('href') || '').match(/^\/@([A-Za-z0-9._]{2,30})\/live/);
-        if (m) out.add(m[1]);
+      var out = [];
+      var seen = {};
+      var links = document.querySelectorAll('a[href]');
+      for (var i = 0; i < links.length; i++) {
+        var h = links[i].getAttribute('href') || '';
+        if (h.charAt(0) !== '/' || h.charAt(1) !== '@') continue;
+        var k = h.indexOf('/live');
+        if (k < 3) continue;
+        var id = h.slice(2, k);
+        if (!id || id.length < 2 || id.length > 30) continue;
+        if (!seen[id]) { seen[id] = 1; out.push(id); }
       }
-      return Array.from(out);
+      return out;
     })()`)) as string[];
   } catch (e) {
     lastError = String(e).slice(0, 160);
