@@ -34,6 +34,8 @@ interface DiscoveryState {
   lastHandles?: number;
   lastRooms?: number;
   lastError?: string;
+  /** 비로그인으로 목록을 못 받으면 다음 실행부터 세션 쿠키를 쓴다 */
+  useLogin?: boolean;
 }
 
 async function loadState(env: Env): Promise<DiscoveryState> {
@@ -46,7 +48,7 @@ async function loadState(env: Env): Promise<DiscoveryState> {
     // 달이 바뀌면 사용량만 리셋 — lastRunMs는 유지해야 주기가 안 흐트러진다
     if (s.monthKey !== monthKey) return { lastRunMs: Number(s.lastRunMs) || 0, monthKey, usedSec: 0 };
     return { lastRunMs: Number(s.lastRunMs) || 0, monthKey, usedSec: Number(s.usedSec) || 0,
-      lastHandles: s.lastHandles, lastRooms: s.lastRooms, lastError: s.lastError };
+      lastHandles: s.lastHandles, lastRooms: s.lastRooms, lastError: s.lastError, useLogin: s.useLogin };
   } catch {
     return empty; // KV 손상 시 cron이 죽지 않게
   }
@@ -72,6 +74,9 @@ export async function runLiveDiscovery(env: Env): Promise<DiscoveredRoom[]> {
   // 주기 기록을 먼저 남긴다. 아래에서 던져도 다음 cron이 곧바로 재시도해 예산을 태우지 않는다.
   await env.TIKKE_SETTINGS.put(STATE_KEY, JSON.stringify({ ...state, lastRunMs: now }));
 
+  // 세션 값은 로그에 절대 남기지 않는다. 존재 여부만 판단에 쓴다.
+  const sessionId = (env.TIKTOK_SESSION_ID ?? "").replace(/^﻿/, "");
+  const useLogin = state.useLogin === true;
   const startedAt = Date.now();
   let browser: Awaited<ReturnType<typeof puppeteer.launch>> | null = null;
   let handles: string[] = [];
@@ -89,7 +94,15 @@ export async function runLiveDiscovery(env: Env): Promise<DiscoveredRoom[]> {
         void req.continue();
       });
     } catch { /* 인터셉트 미지원이면 그냥 진행 */ }
-    // 비로그인 세션이라 지역이 우리 뜻대로 안 잡힐 수 있다. 언어·지역 힌트를 최대한 준다.
+    // 기본은 비로그인이다. 자동화된 브라우저로 상시 로그인하면 계정이 제한될 위험이 있고,
+    // 로그인 피드는 개인화돼 지역 전체가 아니라 팔로우 위주로 나올 수 있다.
+    // 비로그인으로 목록을 못 받았을 때만(useLogin) 세션 쿠키를 쓴다 — 필요한 만큼만 노출한다.
+    if (useLogin && sessionId) {
+      const cookies = ["sessionid", "sessionid_ss", "sid_tt"].map((name) => ({
+        name, value: sessionId, domain: ".tiktok.com", path: "/", httpOnly: true, secure: true,
+      }));
+      try { await page.setCookie(...cookies); } catch { /* 실패해도 비로그인으로 진행 */ }
+    }
     await page.setExtraHTTPHeaders({ "Accept-Language": "ko-KR,ko;q=0.9" });
     await page.goto("https://www.tiktok.com/live?lang=ko-KR", {
       waitUntil: "domcontentloaded", timeout: PAGE_TIMEOUT_MS,
@@ -128,6 +141,9 @@ export async function runLiveDiscovery(env: Env): Promise<DiscoveredRoom[]> {
     await env.TIKKE_SETTINGS.put(STATE_KEY, JSON.stringify({
       lastRunMs: now, monthKey: after.monthKey, usedSec: after.usedSec + spentSec,
       lastHandles: handles.length, lastRooms: rooms, lastError: lastError || undefined,
+      // 비로그인으로 한 명도 못 건졌으면 다음 실행은 로그인으로 시도한다.
+      // 로그인으로도 0이면 계속 로그인 상태로 두고 원인을 따로 본다(무한 왕복 방지).
+      useLogin: useLogin || (handles.length === 0 && !lastError && !!sessionId),
     }));
   };
   await writeState(0);

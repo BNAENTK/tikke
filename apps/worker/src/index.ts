@@ -284,6 +284,9 @@ export default {
           마지막실행: lastRunMs ? new Date(lastRunMs + 9 * 3600 * 1000).toISOString().slice(0, 19) + " KST" : "없음",
           경과분: lastRunMs ? Math.round((Date.now() - lastRunMs) / 60000) : null,
           브라우저바인딩: !!env.MYBROWSER,
+          // 세션 값 자체는 노출하지 않는다. 설정 여부와 사용 여부만 본다.
+          세션설정됨: !!(env.TIKTOK_SESSION_ID ?? ""),
+          로그인사용: st?.useLogin === true,
         }, null, 2), { headers: { "Content-Type": "application/json", ...CORS_HEADERS } });
       }
       if (path === "/league/report-room" && request.method === "POST") {
