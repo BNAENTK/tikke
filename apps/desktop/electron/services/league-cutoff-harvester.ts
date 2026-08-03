@@ -158,9 +158,16 @@ export async function collectFromMatchHosts(
 ): Promise<void> {
   const sid = sessionId || String(getSetting("tiktokSessionId") ?? "");
   if (!sid || matchBusy) return;
+  // 매치 상대엔 외국인이 섞인다(한국 방송인이 해외 방송인과 PK). 외국 상대 room 을 찌르면
+  // 그 지역 순위표(스케일 10배+)가 league_cutoffs / broadcaster_rank_snapshots 에 kr 로 저장돼
+  // 오염된다(실측 원인). 시드 경로와 동일하게 한국 확인 앵커(krIds)만 수집한다.
+  // 신규 한국 방송인은 자기 방송이 순위표에 잡혀 krIds 에 오르면 이후 매치부터 수집된다.
+  const krIds = await fetchKrDisplayIds();
+  if (krIds.size === 0) return; // kr 집합을 못 받으면 수집 스킵 — 틀린 값을 채우는 것보다 빈 편이 낫다
   const now = Date.now();
   const targets = hosts.filter((h) =>
-    h.anchorId && h.uniqueId && now - (matchSeen.get(h.uniqueId) ?? 0) > MATCH_RECOLLECT_MS);
+    h.anchorId && h.uniqueId && krIds.has(h.uniqueId) &&
+    now - (matchSeen.get(h.uniqueId) ?? 0) > MATCH_RECOLLECT_MS);
   if (!targets.length) return;
 
   matchBusy = true;
