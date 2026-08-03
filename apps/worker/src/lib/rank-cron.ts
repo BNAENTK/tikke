@@ -88,7 +88,9 @@ const KR_SEED_KEEP_TOP = 2;
 // 앵커 확보가 전체 정확도의 병목이다. 브라우저 라이브 목록 경로가 막혀(데이터센터 IP)
 // 이 훑기가 유일한 공급원이 됐다. resolveRoomId는 무서명 api-live 한 번이라 싸다 —
 // 120회 × 350ms ≈ 42초로 5분 크론 안에 충분히 들어간다.
-const KR_BOOTSTRAP_BUDGET = 120;
+// 간격을 1.3s 로 늘렸으므로 예산도 줄인다 — 40 × 1.3s ≈ 52s. 시드는 5분 슬롯마다
+// 회전하므로 실행당 적게 봐도 하루 단위로는 풀 전체를 훑는다.
+const KR_BOOTSTRAP_BUDGET = 40;
 // 공개 라이브 목록에서 발견한 방을 처리할 별도 예산 — 시드 예산을 잠식하지 않게 분리한다.
 const LIVE_LIST_BUDGET = 20;
 // 부트스트랩은 "순위표가 낡은 리그"를 대상으로 한다. 처음엔 A리그만 봤는데, 서빙은 30분 이내
@@ -674,7 +676,7 @@ async function fetchTodayMeasured(
 // 리그당 유지 목표 라이브 앵커 수 (다른 순위 = 다른 퍼센타일). 자체 발견/폴링 공용.
 const TARGET_ANCHORS_PER_CLASS = 4;
 const SEEDS_PER_CLASS = 12;          // 시드 후보(분산 샘플)
-const DISCOVERY_BUDGET = 45;         // run당 resolveRoomId 호출 상한 (5분 주기 — 오프피크 과호출/IP플래그 방지, 발견은 run 분산)
+const DISCOVERY_BUDGET = 20;         // run당 resolveRoomId 호출 상한 (간격 1.3s 와 함께 하향 — IP 차단 방지)
 const MAX_MISS = 3;                  // 쓸 수 있는 컷을 연속 이만큼 못 주면 풀에서 퇴출
 // 18리그가 각자 낡은 구간을 갱신하려면 리그당 2회는 돌아야 한다. 방 찾기 호출이 없어져
 // 그만큼 여유가 생긴 자리를 여기에 쓴다(발견 단계는 대상이 줄어 예산을 다 쓰지 않는다).
@@ -723,7 +725,11 @@ function spreadPick<T>(arr: T[], n: number): T[] {
   for (let i = 0; i < n; i++) out.push(arr[Math.round((i / Math.max(1, n - 1)) * (arr.length - 1))]);
   return [...new Set(out)];
 }
-const CALL_SPACING_MS = 350;         // 발견 호출 간격
+// api-live 호출 간격. 350ms 로 5분마다 200회씩 연사했더니 TikTok 이 워커 IP 를 차단해
+// 부트스트랩이 10/205 에서 전멸했다(2026-08-04 tail 실측: 첫 호출부터 전부 HTML 챌린지).
+// 로컬 실측 통과값(2.5s)에 가깝게 늦추고, 대신 예산을 줄여 실행 시간을 지킨다.
+// 발견은 원래 run 분산 설계라 느려져도 하루 단위 커버리지는 유지된다.
+const CALL_SPACING_MS = 1300;
 const sleepMs = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
 export async function runCutoffCron(env: Env): Promise<void> {
