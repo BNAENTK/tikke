@@ -138,16 +138,23 @@ async function fetchKrSeedsByLeague(
   // 후보를 실행마다 돌려 쓴다. 예전엔 순위 상위 8명 고정이라, 그 8명이 자는 시간대엔
   // 리그에 검증된 한국인이 100명 넘게 있어도 찌를 대상이 없어 하루 종일 멈췄다
   // (2026-08-03 18:30 실측: A1 시드 8명 전원 오프라인).
-  // 상위 2명은 항상 남긴다 — 순위표 윗부분을 주는 앵커라 한 번 잡히면 수확이 크다.
+  //
+  // **회전분이 목록 앞에 온다.** 순회는 라운드로빈 × 예산 45라 낡은 리그가 14개면 리그당
+  // 앞 2~3명만 실제로 시도된다. 처음엔 상위 2명을 앞에 고정했더니 그 2명이 라운드 0·1을
+  // 전부 차지해 회전분이 사실상 한 번도 안 불렸고, 수집은 그대로 죽어 있었다
+  // (2026-08-03 21:00 실측: 배포 후 7크론 동안 변화 없음. A1 고정 2명은 계속 오프라인).
+  // 고정 상위는 뒤로 보낸다 — 예산이 남는 실행에서만 시도되는 보너스로 강등.
   const slot = Math.floor(Date.now() / (5 * 60 * 1000)); // 5분 크론 슬롯
   const rotate = (list: string[]): string[] => {
     if (list.length <= KR_SEED_TRIES_PER_LEAGUE) return list;
-    const keep = list.slice(0, KR_SEED_KEEP_TOP);
+    const top = list.slice(0, KR_SEED_KEEP_TOP);
     const rest = list.slice(KR_SEED_KEEP_TOP);
     const take = KR_SEED_TRIES_PER_LEAGUE - KR_SEED_KEEP_TOP;
     const start = (slot * take) % rest.length;
-    for (let i = 0; i < take && i < rest.length; i++) keep.push(rest[(start + i) % rest.length]);
-    return keep;
+    const out: string[] = [];
+    for (let i = 0; i < take && i < rest.length; i++) out.push(rest[(start + i) % rest.length]);
+    out.push(...top);
+    return out;
   };
   for (const ct of classTypes) {
     try {
@@ -828,10 +835,10 @@ export async function runCutoffCron(env: Env): Promise<void> {
   const push = (s: string): void => { if (s && !seen.has(s)) { seen.add(s); bootstrapTargets.push(s); } };
   for (let i = 0; i < KR_SEED_TRIES_PER_LEAGUE; i++) {
     for (const ct of seedOrderClasses) push((krSeeds.get(ct) ?? [])[i] ?? "");
-    // 부트스트랩 계정은 1라운드 뒤에 넣는다. 앞에 두면 이들이 방송을 쉬는 동안에도
-    // 매 실행 예산 10을 먼저 먹어 정작 리그별 시드가 밀린다.
-    if (i === 0) for (const s of KR_BOOTSTRAP_HOSTS) push(s);
   }
+  // 부트스트랩 계정은 맨 끝 — 수립이 일반 kr 앵커로도 가능해진 뒤(v1.8.249)로는 최후 보루다.
+  // 1라운드 뒤에 넣었더니 예산 45 중 10을 매 실행 선점해 리그별 회전분이 라운드 2에서 잘렸다.
+  for (const s of KR_BOOTSTRAP_HOSTS) push(s);
   if (staleClasses.length) console.log(`[cutoff-cron] 순위표 낡은 리그 ${staleClasses.join(",")}`);
   let bootstrapTried = 0;
   for (const seed of bootstrapTargets) {
