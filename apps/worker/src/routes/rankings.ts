@@ -59,21 +59,30 @@ async function fetchSnapshots(day: string): Promise<SnapRow[]> {
   return rows;
 }
 
-// 한 리그의 스냅샷에서 **가장 최근 배치(순위표 1개)** 만 골라 정렬한다.
-// broadcaster dedup 은 여러 배치를 섞어 과거 오염 배치(해외 순위표)를 상위에 남겼다.
-// 오염은 항상 특정 과거 배치이고, rank-cron 가드 배포 후 최신 배치는 정상이므로
-// updated_at 최신 배치 하나만 취하면 과거 오염이 자동 제외된다.
-// (점수 기반 배치 검증은 순위표가 top-heavy 라 정상 상위 배치까지 걸러 못 쓴다. 오염-정상은
-//  한국/해외 정체 차이라 score 로는 완전 분리 불가 → 최신 배치 선택 + 가드가 근본 방어.)
+// 한 리그의 하루치 관측을 전부 합쳐 순위표를 만든다.
+//
+// 예전엔 updated_at 이 가장 최신인 배치 하나만 취했다. 과거 오염 배치(해외 순위표)를 피하려던
+// 것인데, 앵커 한 명이 주는 rank_view.ranks 는 순위표 전체가 아니라 자기 주변 구간이라
+// 배치 하나가 1~40행짜리다. 그래서 A1 은 하루 184행을 모아 놓고도 2행만 나갔다
+// (2026-08-03 실측: 184행이 43배치로 흩어짐, 최신 배치 2행 = 순위 98·99).
+//
+// 오염 방어는 쓰기 쪽(rank-cron 의 앵커 신뢰·명단 겹침·점수 규모 가드)이 맡는다. 읽기 쪽에서
+// 배치를 버리는 건 오염 대신 데이터를 버리는 짓이었다. region='kr' 필터도 그대로 걸려 있다.
+//
+// 행은 방송인당 하루 1행(upsert)이라 중복은 없다. 다만 관측 시각이 제각각이라 rank 값끼리
+// 어긋날 수 있으므로(같은 순위가 둘) 점수 내림차순으로 다시 세워 순위를 매긴다.
 function pickLeagueRows(list: SnapRow[]): RankEntry[] {
   if (!list.length) return [];
-  let latest = "";
-  for (const r of list) if (r.updated_at > latest) latest = r.updated_at;
-  return list
-    .filter((r) => r.updated_at === latest)
-    .sort((a, b) => a.rank - b.rank || b.score - a.score)
+  const byBroadcaster = new Map<string, SnapRow>();
+  for (const r of list) {
+    const prev = byBroadcaster.get(r.broadcaster_unique_id);
+    if (!prev || r.updated_at > prev.updated_at) byBroadcaster.set(r.broadcaster_unique_id, r);
+  }
+  return Array.from(byBroadcaster.values())
+    .filter((r) => Number(r.score) > 0)
+    .sort((a, b) => b.score - a.score || a.rank - b.rank)
     .slice(0, TOP_N)
-    .map((r) => ({ rank: r.rank, score: r.score, nickname: r.nickname ?? "", display_id: r.display_id ?? "" }));
+    .map((r, i) => ({ rank: i + 1, score: r.score, nickname: r.nickname ?? "", display_id: r.display_id ?? "" }));
 }
 
 function groupByClass(rows: SnapRow[]): Map<number, SnapRow[]> {

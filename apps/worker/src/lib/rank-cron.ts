@@ -106,31 +106,42 @@ async function fetchFreshRankClasses(supabaseUrl: string, supabaseKey: string): 
 // 하드코딩 목록만으로는 그들이 방송을 쉬면 리그가 통째로 비므로, 검증된 목록에서 후보를 넓힌다.
 // **반드시 region='kr'만 본다** — 오염된 목록에서 뽑으면 오염을 스스로 퍼뜨리게 된다.
 // display_id로 방을 찾으므로 room_id가 없는 옛 행(신선도 밖이라 일반 프로브 경로가 건너뛰는 행)도 쓸 수 있다.
+// 리그마다 따로 조회한다. 예전엔 class_type=in.(...) 한 방에 limit=600 이었는데, 그 쿼터를
+// class_type 오름차순으로 앞 리그가 먼저 먹어 뒤 리그가 잘릴 수 있었다.
+//
+// 오늘 행이 없으면 **어제** 명단에서 시드를 가져온다. 이게 없으면 구조가 물린다 —
+// 시드가 있어야 순위표가 생기고 순위표가 있어야 시드가 생기는데, 자정에 오늘 명단이 비면
+// 그 리그는 하루 종일 스스로 복구할 수 없다(2026-08-03 실측: A2·B1·B4·C5·D4·D5가 시드 0개).
+// 어제 kr로 확인된 사람은 오늘도 같은 사람이므로 신뢰는 신원으로 이어진다. 그들의 순위표가
+// 한 번 저장되면 그 명단이 오늘의 기준선이 되어 이후는 평소 경로로 돈다.
 async function fetchKrSeedsByLeague(
   supabaseUrl: string, supabaseKey: string, classTypes: number[],
-): Promise<Map<number, string[]>> {
-  const out = new Map<number, string[]>();
+): Promise<{ seeds: Map<number, string[]>; emptyToday: Set<number> }> {
+  const seeds = new Map<number, string[]>();
+  const emptyToday = new Set<number>();
   const today = new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10);
-  try {
+  const yesterday = new Date(Date.now() + 9 * 3600 * 1000 - 86400000).toISOString().slice(0, 10);
+  const headers = { apikey: supabaseKey, Authorization: `Bearer ${supabaseKey}` };
+  const pick = async (ct: number, day: string): Promise<string[]> => {
     const res = await fetch(
-      `${supabaseUrl}/rest/v1/broadcaster_rank_snapshots?snapshot_date=eq.${today}&region=eq.kr` +
-      `&class_type=in.(${classTypes.join(",")})&display_id=neq.&select=class_type,display_id,rank` +
-      `&order=class_type.asc,rank.asc&limit=600`,
-      { headers: { apikey: supabaseKey, Authorization: `Bearer ${supabaseKey}` } },
+      `${supabaseUrl}/rest/v1/broadcaster_rank_snapshots?snapshot_date=eq.${day}&region=eq.kr` +
+      `&class_type=eq.${ct}&display_id=neq.&select=display_id&order=rank.asc&limit=${KR_SEED_TRIES_PER_LEAGUE}`,
+      { headers },
     );
-    if (!res.ok) return out;
-    const rows = (await res.json()) as Array<{ class_type: number; display_id: string }>;
-    for (const r of rows) {
-      const ct = Number(r.class_type);
-      if (!Number.isFinite(ct) || !r.display_id) continue;
-      const arr = out.get(ct) ?? [];
-      if (arr.length < KR_SEED_TRIES_PER_LEAGUE) arr.push(r.display_id);
-      out.set(ct, arr);
+    if (!res.ok) return [];
+    const rows = (await res.json()) as Array<{ display_id: string }>;
+    return rows.map((r) => r.display_id).filter(Boolean);
+  };
+  for (const ct of classTypes) {
+    try {
+      let list = await pick(ct, today);
+      if (!list.length) { emptyToday.add(ct); list = await pick(ct, yesterday); }
+      if (list.length) seeds.set(ct, list);
+    } catch (e) {
+      console.error(`[cutoff-cron] 한국 시드 조회 실패 ct=${ct}:`, String(e).slice(0, 120));
     }
-  } catch (e) {
-    console.error("[cutoff-cron] 한국 시드 조회 실패:", String(e).slice(0, 120));
   }
-  return out;
+  return { seeds, emptyToday };
 }
 
 // 새 순위표가 그 리그의 기존 한국 명단과 얼마나 겹치는지 본다.
@@ -693,9 +704,16 @@ export async function runCutoffCron(env: Env): Promise<void> {
     }
     if (known.size >= MIN_LEADERBOARD_OVERLAP && incoming.length) {
       const overlap = incoming.filter((id) => known.has(id)).length;
-      if (overlap < MIN_LEADERBOARD_OVERLAP) {
+      // 임계를 절대값 15로 두면 15명보다 작은 관측은 내용이 옳아도 절대 통과 못 한다.
+      // 앵커가 주는 ranks는 자기 주변 구간이라 하위권 앵커일수록 1~5행짜리가 흔하다
+      // (실측: A1 하루 43배치 중 절반이 3행 이하). 그 관측을 전부 버리면 상위권 앵커가
+      // 방송을 끄는 순간 그 리그는 하루 종일 갱신이 멈춘다.
+      // 그래서 작은 관측에는 "대부분이 아는 사람"을 요구한다 — 해외 목록은 겹침이 0이라
+      // 비율 기준으로도 그대로 걸린다.
+      const need = Math.min(MIN_LEADERBOARD_OVERLAP, Math.ceil(incoming.length * 0.6));
+      if (overlap < need) {
         skippedForeign++;
-        console.log(`[cutoff-cron] 다른 지역 순위표(명단 불일치) 폐기 ct=${ct} 겹침=${overlap}/${incoming.length}`);
+        console.log(`[cutoff-cron] 다른 지역 순위표(명단 불일치) 폐기 ct=${ct} 겹침=${overlap}/${incoming.length} 필요=${need}`);
         return;
       }
     }
@@ -732,12 +750,25 @@ export async function runCutoffCron(env: Env): Promise<void> {
   // 이번 실행에서 이미 순위표를 저장한 리그는 saveRanksOnce가 걸러내므로 남는 시도는 낭비되지 않는다.
   const freshClasses = await fetchFreshRankClasses(supabaseUrl, supabaseKey);
   const staleClasses = ALL_CLASSES.filter((ct) => !freshClasses.has(ct));
-  const krSeeds = await fetchKrSeedsByLeague(supabaseUrl, supabaseKey, staleClasses);
+  const { seeds: krSeeds, emptyToday } = await fetchKrSeedsByLeague(supabaseUrl, supabaseKey, staleClasses);
+  // 시드는 리그별로 몰아서가 아니라 **라운드로빈**으로 돈다.
+  // 예전엔 부트스트랩 계정 전부 → 리그1 시드 8개 → 리그2 시드 8개 … 순이라, 예산(45)이
+  // 앞쪽 리그에서 동나 뒤쪽 리그는 매 실행 한 번도 시도되지 않았다. 그래서 하루 종일
+  // 같은 리그만 살아 있고 나머지는 자정 이후 통째로 멈췄다
+  // (2026-08-03 실측: 18리그 중 4개만 갱신, 6개는 하루 종일 0행).
+  // 라운드로빈이면 모든 리그가 2회차 전에 1회씩은 시도된다.
+  //
+  // 오늘 한 행도 없는 리그를 앞에 세운다 — 낡은 리그는 값이라도 있지만 빈 리그는 아무것도 없다.
+  const seedOrderClasses = [...staleClasses.filter((ct) => emptyToday.has(ct)),
+    ...staleClasses.filter((ct) => !emptyToday.has(ct))];
   const bootstrapTargets: string[] = [];
   const seen = new Set<string>();
-  for (const s of KR_BOOTSTRAP_HOSTS) if (!seen.has(s)) { seen.add(s); bootstrapTargets.push(s); }
-  for (const ct of staleClasses) {
-    for (const s of krSeeds.get(ct) ?? []) if (!seen.has(s)) { seen.add(s); bootstrapTargets.push(s); }
+  const push = (s: string): void => { if (s && !seen.has(s)) { seen.add(s); bootstrapTargets.push(s); } };
+  for (let i = 0; i < KR_SEED_TRIES_PER_LEAGUE; i++) {
+    for (const ct of seedOrderClasses) push((krSeeds.get(ct) ?? [])[i] ?? "");
+    // 부트스트랩 계정은 1라운드 뒤에 넣는다. 앞에 두면 이들이 방송을 쉬는 동안에도
+    // 매 실행 예산 10을 먼저 먹어 정작 리그별 시드가 밀린다.
+    if (i === 0) for (const s of KR_BOOTSTRAP_HOSTS) push(s);
   }
   if (staleClasses.length) console.log(`[cutoff-cron] 순위표 낡은 리그 ${staleClasses.join(",")}`);
   let bootstrapTried = 0;
