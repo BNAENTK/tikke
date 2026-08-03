@@ -866,7 +866,15 @@
       <a class="dlbtn mac mag" href="https://github.com/BNAENTK/tikke-download/releases/latest/download/Tikke-Setup.dmg">
         <span class="os">▼ macOS</span><span class="meta">Apple Silicon · Intel</span></a>
     </div>
-    <p class="ver reveal">최신 버전 v1.8.46 · <a href="https://github.com/BNAENTK/tikke-download/releases">변경 사항</a></p>
+    <p class="ver reveal">최신 버전 <span id="latest-ver">불러오는 중…</span> · <a href="https://github.com/BNAENTK/tikke-download/releases">변경 사항</a></p>
+    <script>
+      // 다운로드 링크는 항상 releases/latest 라 최신을 설치하지만, 버전 표기는 하드코딩이라
+      // 릴리즈마다 어긋난다(구버전으로 오해). GitHub API 에서 최신 태그를 받아 표기를 맞춘다.
+      fetch("https://api.github.com/repos/BNAENTK/tikke-download/releases/latest")
+        .then(function(r){ return r.json(); })
+        .then(function(d){ var el=document.getElementById("latest-ver"); if(el) el.textContent=(d&&d.tag_name)?d.tag_name:"최신"; })
+        .catch(function(){ var el=document.getElementById("latest-ver"); if(el) el.textContent="최신"; });
+    </script>
     <a class="btn agency mag reveal" href="https://open.kakao.com/o/sbGTDIYh" target="_blank" rel="noopener" style="margin-top:28px">💬 에이전트, 협업 문의</a>
   </section>
 
