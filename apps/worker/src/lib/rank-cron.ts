@@ -790,8 +790,24 @@ export async function runCutoffCron(env: Env): Promise<void> {
       .filter(Boolean);
     // 순위표가 비어 있으면 판정할 것도 저장할 것도 없다. 여기서 끊어야 뒤의 조회들을 헛돌리지 않는다.
     if (!incoming.length) return;
+    // 외부 확정 명단(KR_LEAGUE_SEEDS)과의 겹침 — 우리 DB와 독립인 "바깥 근거"다.
+    // 이게 필요한 이유(2026-08-04 로그 실측 둘 다):
+    //  (a) 점수 규모 가드의 기준값이 자정 관측(점수 수백)이라 낮의 진짜 보드(10만대)를
+    //      "규모가 다르니 해외"로 폐기했다 — ct=900 최고 102,204 vs 기준 3.
+    //  (b) C4 는 기존 명단 자체가 오염돼 진짜 한국 보드가 겹침 12/99 로 3명 차이 탈락.
+    // 시드 목록과 15명(또는 유입의 60%) 이상 겹치면 한국 보드가 확실하므로
+    // 내부 명단·점수 가드를 우회한다. 해외 보드는 이 목록과 겹침이 0이라 못 탄다.
+    const incomingDisplays = ((rv?.ranks as Array<Record<string, unknown>>) ?? [])
+      .map((r) => String(((r?.user as Record<string, unknown>)?.display_id) ?? ""))
+      .filter(Boolean);
+    const seedPool = new Set(KR_LEAGUE_SEEDS[ct] ?? []);
+    const seedOverlap = incomingDisplays.filter((d) => seedPool.has(d)).length;
+    const seedNeed = Math.min(MIN_LEADERBOARD_OVERLAP, Math.ceil(incomingDisplays.length * 0.6));
+    const seedVerifiedKr = seedPool.size > 0 && incomingDisplays.length > 0 && seedOverlap >= seedNeed;
+    if (seedVerifiedKr) console.log(`[cutoff-cron] 외부 명단 일치 ct=${ct} 겹침=${seedOverlap}/${incomingDisplays.length} — 내부 가드 우회`);
+
     const knownToday = await fetchLeagueKrMembers(supabaseUrl, supabaseKey, ct);
-    if (knownToday.size < MIN_LEADERBOARD_OVERLAP && !canEstablish) {
+    if (knownToday.size < MIN_LEADERBOARD_OVERLAP && !canEstablish && !seedVerifiedKr) {
       skippedForeign++;
       console.log(`[cutoff-cron] 기준선 없는 리그는 신뢰 출처만 수립 가능 — 폐기 ct=${ct}`);
       return;
@@ -804,7 +820,9 @@ export async function runCutoffCron(env: Env): Promise<void> {
     //  A3·B3·C1·C3만 명단이 같이 자라 통과). 과거 명단은 하루 전체 누적이라 저녁 인원도 안다.
     // 해외 목록은 어느 쪽과도 겹침이 0이라 판별력은 그대로다.
     const known = new Set([...knownToday, ...recentKnown]);
-    if (known.size >= MIN_LEADERBOARD_OVERLAP) {
+    if (seedVerifiedKr) {
+      // 외부 명단으로 이미 한국 확정 — 내부 명단·점수 가드 건너뜀
+    } else if (known.size >= MIN_LEADERBOARD_OVERLAP) {
       const overlap = incoming.filter((id) => known.has(id)).length;
       // 임계를 절대값 15로 두면 15명보다 작은 관측은 내용이 옳아도 절대 통과 못 한다.
       // 앵커가 주는 ranks는 자기 주변 구간이라 하위권 앵커일수록 1~5행짜리가 흔하다.
@@ -826,20 +844,25 @@ export async function runCutoffCron(env: Env): Promise<void> {
     // 오늘 기준선(max)이 있으면 그 대비 3배, 없으면(establish 윈도우 = KST 새 날 시작)
     // 어제 중앙값 대비 12배를 절대 상한으로 쓴다. 이 폴백이 없으면 establish 시 knownTop 이
     // null 이라 점수 가드가 통째로 죽어, 검증 0으로 해외 보드가 그날 기준선이 된다(실측 오염 원인).
-    let knownTop = await fetchLeagueKrTopScore(supabaseUrl, supabaseKey, ct);
-    let scaleRatio = LEADERBOARD_TOP_RATIO;
-    if (knownTop == null) {
-      knownTop = await fetchLeagueKrMedianScore(supabaseUrl, supabaseKey, ct);
-      scaleRatio = ESTABLISH_MEDIAN_RATIO;
-    }
-    const incomingTop = Math.max(0, ...((rv?.ranks as Array<Record<string, unknown>>) ?? [])
-      .map((r) => Number(r?.score ?? 0)).filter((n) => Number.isFinite(n)));
-    if (knownTop && incomingTop > 0) {
-      const ratio = incomingTop > knownTop ? incomingTop / knownTop : knownTop / incomingTop;
-      if (ratio > scaleRatio) {
-        skippedForeign++;
-        console.log(`[cutoff-cron] 다른 지역 순위표(점수 규모) 폐기 ct=${ct} 최고 ${incomingTop} vs 기준 ${knownTop} (배수 ${scaleRatio})`);
-        return;
+    // 점수 규모 가드는 외부 명단 확정 시 건너뛴다 — 기준값이 자정 관측이면 낮의 진짜 보드가
+    // 수십 배로 보여 무조건 걸린다(점수는 하루 동안 0에서 수십만까지 자란다. 규모 비교는
+    // 기준선이 신선할 때만 의미가 있다).
+    if (!seedVerifiedKr) {
+      let knownTop = await fetchLeagueKrTopScore(supabaseUrl, supabaseKey, ct);
+      let scaleRatio = LEADERBOARD_TOP_RATIO;
+      if (knownTop == null) {
+        knownTop = await fetchLeagueKrMedianScore(supabaseUrl, supabaseKey, ct);
+        scaleRatio = ESTABLISH_MEDIAN_RATIO;
+      }
+      const incomingTop = Math.max(0, ...((rv?.ranks as Array<Record<string, unknown>>) ?? [])
+        .map((r) => Number(r?.score ?? 0)).filter((n) => Number.isFinite(n)));
+      if (knownTop && incomingTop > 0) {
+        const ratio = incomingTop > knownTop ? incomingTop / knownTop : knownTop / incomingTop;
+        if (ratio > scaleRatio) {
+          skippedForeign++;
+          console.log(`[cutoff-cron] 다른 지역 순위표(점수 규모) 폐기 ct=${ct} 최고 ${incomingTop} vs 기준 ${knownTop} (배수 ${scaleRatio})`);
+          return;
+        }
       }
     }
     // "이 실행에서 처리 완료" 표시는 **실제로 행이 써졌을 때만** 한다.
