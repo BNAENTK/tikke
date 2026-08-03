@@ -903,14 +903,34 @@ export async function runCutoffCron(env: Env): Promise<void> {
   for (const s of KR_BOOTSTRAP_HOSTS) push(s);
   if (staleClasses.length) console.log(`[cutoff-cron] 순위표 낡은 리그 ${staleClasses.join(",")}`);
   let bootstrapTried = 0;
+  // api-live 는 연사하면 HTML 챌린지로 차단된다(로컬 실측: 350ms 간격에서 8번째부터 전멸).
+  // 차단은 "오프라인"과 똑같이 보여서 조용히 예산만 태우고, 순번 앞쪽 리그(A2·B4)만
+  // 뚫리고 하위 리그는 영영 못 닿는다 — 2026-08-04 실측과 일치. 차단이 이어지면
+  // 간격을 늘리고, 그래도 이어지면 이번 실행은 접는다(다음 크론에서 새 순번으로 재시도).
+  let blockedStreak = 0;
+  let spacingMs = CALL_SPACING_MS;
+  // 간격이 2.5s 로 늘면 예산 120은 5분을 넘겨 다음 크론과 겹친다. 시간으로도 자른다.
+  const bootstrapDeadline = Date.now() + 150_000;
   for (const seed of bootstrapTargets) {
-    if (bootstrapTried >= KR_BOOTSTRAP_BUDGET) break;
+    if (bootstrapTried >= KR_BOOTSTRAP_BUDGET || Date.now() > bootstrapDeadline) break;
     // 낡았던 리그가 이번 실행에서 전부 채워졌으면 더 볼 필요가 없다
     if (staleClasses.length && staleClasses.every((ct) => ranksSaved.has(ct))) break;
     bootstrapTried++;
     try {
       const resolved = await resolveRoomId(seed);
-      await sleepMs(CALL_SPACING_MS);
+      if (resolved.blocked) {
+        blockedStreak++;
+        if (blockedStreak === 3) {
+          spacingMs = 2500; // 차단 신호 — 안전 간격(로컬 실측 통과값)으로 전환
+          console.log("[cutoff-cron] api-live 차단 감지 — 간격 2.5s 로 전환");
+        } else if (blockedStreak >= 10) {
+          console.log(`[cutoff-cron] api-live 차단 지속 — 부트스트랩 중단 (${bootstrapTried}번째)`);
+          break;
+        }
+      } else {
+        blockedStreak = 0;
+      }
+      await sleepMs(spacingMs);
       if (!resolved.isLive || !resolved.roomId || !resolved.anchorId) continue;
       const rv = await fetchClassRankRaw(sessionId, resolved.roomId, resolved.anchorId);
       if (!rv) continue;

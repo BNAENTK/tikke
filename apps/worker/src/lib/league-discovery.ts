@@ -9,6 +9,8 @@ export interface RoomResolve {
   isLive: boolean;
   roomId?: string;
   anchorId?: string; // user.id (rank 조회 anchor_id)
+  /** TikTok 이 차단(HTML 챌린지/비정상 응답)한 경우. "오프라인"과 구분해야 호출부가 백오프할 수 있다 */
+  blocked?: boolean;
 }
 
 // api-live 는 서명 없이 공개. 필수 파라미터만 최소로.
@@ -237,9 +239,11 @@ export async function resolveRoomId(uniqueId: string): Promise<RoomResolve> {
     const res = await fetch(apiLiveUrl(uniqueId), {
       headers: { "User-Agent": UA, Accept: "application/json", Referer: "https://www.tiktok.com/" },
     });
-    if (!res.ok) return off;
+    // 차단은 오프라인과 다르다 — 로컬 실측(2026-08-04): 350ms 간격 연사 시 8번째부터
+    // 전부 HTML 챌린지가 와서 "전원 오프라인"처럼 보였다. blocked 를 세워 호출부가 알게 한다.
+    if (!res.ok) return { ...off, blocked: true };
     const ct = res.headers.get("content-type") ?? "";
-    if (!ct.includes("json")) return off; // 챌린지/HTML 방어
+    if (!ct.includes("json")) return { ...off, blocked: true }; // 챌린지/HTML 방어
     const j = (await res.json()) as {
       data?: { user?: { roomId?: unknown; id?: unknown }; liveRoom?: { status?: unknown } };
     };
