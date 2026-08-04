@@ -117,9 +117,6 @@ export function stratifiedSample(sorted: Seed[], n: number): Seed[] {
 // 전략: 리그별로 캐논 임계 T_p를 알고(오늘 실측 우선, 없으면 어제), 점수가 T_p 바로 밑인 앵커를 고른다.
 // 너무 멀리 아래면 틱톡이 더 쉬운 목표를 보여주므로 [T_p * NEAR_LO, T_p) 구간만 후보로 본다.
 const NEAR_LO = 0.45;
-// 이 퍼센타일 이상은 유지컷 구간 — 순위표(상위 100명) 밖이라 임계를 몰라도
-// "리그에서 점수가 낮은 쪽"으로 겨냥할 수 있다.
-const MAINTAIN_PCT_MIN = 50;
 
 const CANON_GROUPS: Array<{ min: number; max: number; pcts: number[] }> = [
   { min: 1800, max: 2000, pcts: [1, 10, 20, 60] },
@@ -207,16 +204,18 @@ export async function fetchTargetedSeeds(
           // 닭-달걀이 된다 — 유지컷(60~80%)은 임계가 없어 영영 겨냥되지 않았다
           // (2026-08-04 외부 대조: C1·C4·C5 80% 가 자정값에 묶여 최대 -96%).
           //
-          // 컷은 앵커가 받는 안내에서 나오고 그 퍼센타일은 앵커의 위치로 정해진다.
-          // 즉 "그 퍼센타일에 있는 사람"만 찾으면 임계를 몰라도 된다. 유지컷 구간(P>=50)은
-          // 순위표(상위 100명) 밖이므로, 리그에서 점수가 낮은 쪽이 곧 그 구간이다.
-          if (p >= MAINTAIN_PCT_MIN) {
-            const low = list
-              .filter((s) => !picked.has(s.user_id) && Number(s.score) > 0)
-              .sort((a, b) => Number(a.score) - Number(b.score))   // 낮은 점수부터
-              .slice(0, 3);
-            for (const s of low) picked.set(s.user_id, s);
-          }
+          // 임계 대신 **점수 분포에서의 위치**로 겨냥한다. 컷은 앵커가 받는 안내에서 나오고
+          // 그 퍼센타일은 앵커의 위치로 정해지므로, "상위 P% 자리에 있는 사람"이면 된다.
+          //
+          // 그냥 최하위를 고르면 안 된다 — TikTok 은 앵커에게 **다음 목표**를 안내하므로
+          // 이미 그 구간을 넘긴 사람은 더 위 구간을 받는다(실측: C4 20% 컷이 5,681 인데
+          // 점수 5,346 앵커를 넣었더니 80% 가 아니라 20% 가 나왔다). 문턱 **바로 아래**여야 한다.
+          //
+          // list 는 score.desc 라 인덱스가 곧 순위다. P% 위치 = list.length * P/100.
+          // 그 지점부터 아래로 몇 명을 후보로 잡는다.
+          const at = Math.min(list.length - 1, Math.max(0, Math.floor((list.length * p) / 100)));
+          const near = list.slice(at, at + 3).filter((s) => !picked.has(s.user_id) && Number(s.score) > 0);
+          for (const s of near) picked.set(s.user_id, s);
         }
       }
       // 부족분은 균등 샘플로 채움(임계 미확보 리그 폴백 포함)
