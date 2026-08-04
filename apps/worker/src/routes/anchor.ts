@@ -81,9 +81,20 @@ export async function handleAnchorLeague(request: Request, env: Env): Promise<Re
   }
   if (!lr && !rr) return json({ ok: true, found: false }, 200, 30);
 
-  const classType = lr?.class_type ?? rr?.class_type ?? null;
-  let leagueTier = lr?.league_tier_id ?? rr?.league_tier_id ?? null;
-  const effScore = rr?.score ?? lr?.score ?? null;
+  // 리그와 점수는 **반드시 같은 행**에서 읽는다.
+  // 예전엔 리그는 user_league_data, 점수는 순위표에서 각각 골랐다. 두 출처가 어긋나면
+  // "A리그인데 B리그 점수" 같은 조합이 그대로 화면에 나간다
+  // (2026-08-04 실측: @kkk_ari 가 A3 인데 B1 Class 1500 / 37,979 점으로 잠깐 표시됨 —
+  //  본인 실제 값은 9,311 점이라 점수도 자기 것이 아니었다).
+  // 두 행이 같은 리그를 가리킬 때만 점수를 순위표에서 보강한다. 어긋나면 최신 행만 믿는다.
+  const sameLeague = lr?.class_type != null && rr?.class_type != null
+    && Number(lr.class_type) === Number(rr.class_type);
+  const primary: { class_type?: number; league_tier_id?: string; score?: number } | null =
+    lr ?? rr ?? null;
+  const classType = primary?.class_type ?? null;
+  let leagueTier = primary?.league_tier_id ?? null;
+  // 같은 리그면 순위표 점수가 더 신선하므로 우선, 아니면 기준 행의 점수를 쓴다.
+  const effScore = (sameLeague ? rr?.score : undefined) ?? primary?.score ?? null;
 
   // 같은 퍼센타일은 최신 1건만 — created_at desc라 처음 만난 것이 최신이다
   let latest: CutRow[] = [];
