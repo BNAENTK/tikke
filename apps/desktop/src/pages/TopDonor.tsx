@@ -9,6 +9,7 @@ import { useGiftImageStore } from "../stores/giftImageStore";
 import { TIKTOK_GIFTS } from "../data/tiktokGifts";
 import { TOP_DONOR_A_DEFAULTS } from "@tikke/shared";
 import { encodeShareCode, decodeShareCode } from "../lib/overlayShareCode";
+import { PreviewDock, DOCK_DEFAULT, type DockState } from "../components/PreviewDock";
 
 const WORKER_BASE = "https://api.tikke.kr";
 const LOCAL_BASE = "http://localhost:18181";
@@ -1196,6 +1197,19 @@ export function TopDonor(): React.ReactElement {
     setTimeout(() => setStatus(null), 2000);
   }, []);
   const [previewGiftId, setPreviewGiftId] = useState<number | null>(null);
+  // 미리보기 도킹 상태 — 위치·크기를 기억한다. 매번 다시 옮기게 하지 않기 위해.
+  // 저장 실패는 무시한다(기억이 안 될 뿐 기능은 그대로).
+  const [dock, setDockState] = useState<DockState>(() => {
+    try {
+      const raw = localStorage.getItem("tikke.topDonor.dock");
+      // 구버전/손상 값이 섞여도 기본값 위에 병합해 undefined 가 남지 않게 한다
+      return raw ? { ...DOCK_DEFAULT, ...(JSON.parse(raw) as Partial<DockState>) } : DOCK_DEFAULT;
+    } catch { return DOCK_DEFAULT; }
+  });
+  const setDock = useCallback((next: DockState) => {
+    setDockState(next);
+    try { localStorage.setItem("tikke.topDonor.dock", JSON.stringify(next)); } catch { /* 기억만 실패 */ }
+  }, []);
   const tikfinityGifts = useTikfinityGiftStore((s) => s.gifts);
   const runtimeImages = useGiftImageStore((s) => s.images);
 
@@ -1622,26 +1636,29 @@ export function TopDonor(): React.ReactElement {
         </div>
       </div>
 
-      {/* 미리보기 — Donor 탭은 네이티브 React, TOP GIFT 탭은 iframe */}
+      {/* 미리보기 — Donor 탭은 네이티브 React, TOP GIFT 탭은 iframe.
+          띄우기(PiP)로 보내면 아래 설정이 화면 전체 높이를 쓴다. 어느 모드에서도 미리보기는 사라지지 않는다. */}
       <div style={{ padding: "12px 16px", borderBottom: "1px solid var(--border)", flexShrink: 0 }}>
-        <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 6, display: "flex", alignItems: "center", gap: 8 }}>
+        <PreviewDock state={dock} onChange={setDock} title={<>
           <span>🎬 미리보기</span>
           <span style={{ fontSize: 10, color: "var(--text-dim)" }}>(테스트 데이터)</span>
-          <div style={{ flex: 1 }} />
-          <span style={{ fontSize: 11, color: "var(--text-muted)" }}>크기 {(active.scale ?? 1).toFixed(2)}x</span>
-          <span style={{ fontSize: 10, color: "var(--text-dim)" }}>(소스 적용)</span>
-          <input
-            type="range" min={0.3} max={2.5} step={0.05} value={active.scale ?? 1}
-            onChange={(e) => updater({ scale: parseFloat(e.target.value) })}
-            style={{ width: 140, accentColor: "#00E5FF", cursor: "pointer" }}
-          />
-          <button
-            onClick={() => updater({ scale: 1 })}
-            style={{ padding: "3px 8px", fontSize: 10, fontWeight: 600, borderRadius: 4, cursor: "pointer", background: "transparent", border: "1px solid var(--border)", color: "var(--text-muted)" }}
-          >
-            리셋
-          </button>
-        </div>
+          {!dock.floating && <>
+            <div style={{ flex: 1 }} />
+            <span style={{ fontSize: 11, color: "var(--text-muted)" }}>크기 {(active.scale ?? 1).toFixed(2)}x</span>
+            <span style={{ fontSize: 10, color: "var(--text-dim)" }}>(소스 적용)</span>
+            <input
+              type="range" min={0.3} max={2.5} step={0.05} value={active.scale ?? 1}
+              onChange={(e) => updater({ scale: parseFloat(e.target.value) })}
+              style={{ width: 140, accentColor: "#00E5FF", cursor: "pointer" }}
+            />
+            <button
+              onClick={() => updater({ scale: 1 })}
+              style={{ padding: "3px 8px", fontSize: 10, fontWeight: 600, borderRadius: 4, cursor: "pointer", background: "transparent", border: "1px solid var(--border)", color: "var(--text-muted)" }}
+            >
+              리셋
+            </button>
+          </>}
+        </>}>
         {isDonorTab && !multiPreview ? (
           <PreviewStage settings={active} type={type} previewGiftUrl={previewGiftUrl} scale={PREVIEW_FIT[tab] * (active.scale ?? 1)} />
         ) : (
@@ -1656,11 +1673,12 @@ export function TopDonor(): React.ReactElement {
             resetTick={previewResetTick}
           />
         )}
-        {multiPreview && (
+        {multiPreview && !dock.floating && (
           <p style={{ fontSize: 10, color: "var(--text-dim)", marginTop: 6, lineHeight: 1.5 }}>
             멀티는 실제 오버레이를 그대로 띄웁니다. 미리보기 칸에 맞춰 자동으로 줄어들므로 카드 크기 %는 여기서 변화가 거의 안 보입니다 — 실제 소스에서는 그대로 적용됩니다.
           </p>
         )}
+        </PreviewDock>
       </div>
 
       {/* 설정 패널 — 모든 탭 동일 (TOP GIFT 탭은 적용 가능 필드만 오버레이에 반영됨) */}
