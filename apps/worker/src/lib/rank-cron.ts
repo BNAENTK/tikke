@@ -525,37 +525,18 @@ export async function updateActiveRoom(env: Env, roomId: string, anchorId: strin
   await env.TIKKE_SETTINGS.put("rank:active_room", JSON.stringify({ roomId, anchorId }));
 }
 
-// 순위표를 몇 명까지 받을 수 있나 — 실험.
-// 경쟁사 콘솔은 같은 리그를 **200명** 보여주는데 우리는 99~100명이다(2026-08-04 실측: A1 200명).
-// 요청 파라미터 차이로 보여 count 계열을 얹어 본다. TikTok 은 모르는 파라미터를 보통 무시하지만
-// 거부하면 10011(Request params error)이 오므로, 그때는 **기존 형태로 자동 재시도**한다.
-// 수집이 통째로 멈추는 일은 없어야 한다.
-const RANK_COUNT_TRY = "200";
-
 // rank_type=16(ClassRank) 원본 JSON 반환 (export — 테스트 엔드포인트용)
+//
+// 한 번의 호출은 **항상 99명**이다. count/page_size/limit 을 얹어 봤지만 전부 무시됐다
+// (2026-08-04 실측: wide ranks=99 로 변화 없음). 목록을 늘리는 길은 여러 앵커의 관측을
+// 하루 단위로 합치는 것뿐이고, 그건 이미 하고 있다(리그당 139~309행 누적).
 export async function fetchClassRankRaw(sessionId: string, roomId: string, anchorId: string): Promise<Record<string, unknown> | null> {
-  const rv = await fetchClassRankOnce(sessionId, roomId, anchorId, true);
-  if (rv) return rv;
-  // 확장 파라미터가 거부됐을 수 있다 — 원래 형태로 한 번 더
-  return fetchClassRankOnce(sessionId, roomId, anchorId, false);
-}
-
-async function fetchClassRankOnce(
-  sessionId: string, roomId: string, anchorId: string, wide: boolean,
-): Promise<Record<string, unknown> | null> {
-  const params: Record<string, string> = {
+  const body = new URLSearchParams({
     room_id: roomId,
     rank_type: "16",
     anchor_id: anchorId,
     gap_interval: "0",
-  };
-  if (wide) {
-    // 이름이 뭔지 모르니 흔한 후보를 함께 보낸다. 무시되면 그대로, 먹히면 목록이 늘어난다.
-    params.count = RANK_COUNT_TRY;
-    params.page_size = RANK_COUNT_TRY;
-    params.limit = RANK_COUNT_TRY;
-  }
-  const body = new URLSearchParams(params).toString();
+  }).toString();
 
   const ssStub = md5Hex(body);
   const khronos = Math.floor(Date.now() / 1000).toString();
@@ -586,14 +567,7 @@ async function fetchClassRankOnce(
   if (!res.ok) { console.error(`[cutoff-cron] rank_type=16 HTTP ${res.status}`); return null; }
   const json = await res.json() as Record<string, unknown>;
   const rankView = (json?.data as Record<string, unknown>)?.rank_view as Record<string, unknown> | undefined;
-  if (!rankView) {
-    if (wide) return null; // 확장 파라미터 거부 — 호출부가 기본 형태로 재시도한다
-    console.error("[cutoff-cron] no rank_view", JSON.stringify(json).slice(0, 200));
-    return null;
-  }
-  // 실험 관측용 — 확장 파라미터가 목록 길이를 늘렸는지 본다
-  const n = ((rankView?.ranks as unknown[]) ?? []).length;
-  if (n > 0) console.log(`[rank-size] ${wide ? "wide" : "base"} ranks=${n}`);
+  if (!rankView) { console.error("[cutoff-cron] no rank_view", JSON.stringify(json).slice(0, 200)); return null; }
   return rankView;
 }
 

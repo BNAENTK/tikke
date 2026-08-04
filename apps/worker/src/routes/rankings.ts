@@ -14,7 +14,8 @@ const SB_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJ
 // v5: 행에 보유 조각(owned) 추가.
 // v6: 일관성 미달 시 신선 창(6h) 재검사 — 낡은 자정 관측이 옳은 보드를 가리던 것 해제.
 // v7: 순위표 점수 100 단위 반올림(1,000 미만 제외).
-const CACHE_KEY = "https://tikke-worker.tikke.workers.dev/league/rankings?v=7";
+// v8: TOP_N 100 → 200.
+const CACHE_KEY = "https://tikke-worker.tikke.workers.dev/league/rankings?v=8";
 const CACHE_TTL = 120; // tikdo 배치 갱신에 맞춰 2분 (rank-cron */5 근본 주기 안에서 최신 근접)
 const SB_HEADERS = { apikey: SB_KEY, Authorization: `Bearer ${SB_KEY}` };
 
@@ -26,7 +27,10 @@ const TIER_BY_CLASS: Record<number, string> = {
   500: "D1", 400: "D2", 300: "D3", 200: "D4", 100: "D5",
 };
 const ALL_CLASS_TYPES = Object.keys(TIER_BY_CLASS).map(Number).sort((a, b) => b - a);
-const TOP_N = 100;
+// 한 앵커의 관측은 항상 99명이지만 하루치를 합치면 리그당 139~309명이 쌓인다
+// (2026-08-04 실측). 100 에서 자르면 그 절반을 버리는 셈이라 200 으로 올린다 —
+// 외부 콘솔도 200명을 보여준다. 리그 인원 역산·컷 계산도 목록이 길수록 정확해진다.
+const TOP_N = 200;
 
 // 순위표 점수는 100 단위로 반올림해 내보낸다(외부 표기와 동일하게 맞춤).
 // 1,000 미만은 건드리지 않는다 — 하위 리그는 점수가 두 자릿수까지 내려가는데
