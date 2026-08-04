@@ -8,6 +8,7 @@ import { useTikfinityGiftStore } from "../stores/tikfinityGiftStore";
 import { useGiftImageStore } from "../stores/giftImageStore";
 import { TIKTOK_GIFTS } from "../data/tiktokGifts";
 import { TOP_DONOR_A_DEFAULTS } from "@tikke/shared";
+import { encodeShareCode, decodeShareCode } from "../lib/overlayShareCode";
 
 const WORKER_BASE = "https://api.tikke.kr";
 const LOCAL_BASE = "http://localhost:18181";
@@ -434,6 +435,26 @@ function defaultsJ(): DonorSettings {
   return { ...defaultsC(), scale: 0.7, titleColor: "#FCA5A5", titleSize: 9, usernameColor: "#FECDD3", usernameSize: 20, counterSize: 17, coinsAlias: "💕", giftSize: 60, bgColor: "#0e0010", borderColor: "#FF6B9D" };
 }
 
+// 오버레이 종류별 기본값 — 공유 코드가 "무엇이 이 디자인에 속하는가"를 정하는 허용 목록이다.
+// 여기 없는 키는 코드에 담기지도, 코드에서 받아들여지지도 않는다(API 키 등이 섞여 나가지 않게).
+function defaultsOf(kind: TabKind): DonorSettings {
+  switch (kind) {
+    case "a": return defaultsTypeA();
+    case "b": return defaultsB();
+    case "anim": return defaultsAnim();
+    case "card": return defaultsD();
+    case "c": return defaultsC();
+    case "d": return defaultsD();
+    case "e": return defaultsE();
+    case "f": return defaultsF();
+    case "g": return defaultsG();
+    case "h": return defaultsH();
+    case "i": return defaultsI();
+    case "j": return defaultsJ();
+    default: return defaultsA();
+  }
+}
+
 type TopDonorIpc = {
   getSettings: (type: TabKind) => Promise<{ settings?: DonorSettings | null; error?: string }>;
   setSettings: (type: TabKind, settings: DonorSettings) => Promise<{ ok?: boolean; error?: string }>;
@@ -592,6 +613,8 @@ function SettingsPanel({ settings, update, type, tabKind, gifts, previewGiftId, 
   const showTextFx = tabKind === "a" || tabKind === "b" || tabKind === "anim"; // Text Effects 지원 변형
   // 멀티 탑기프트는 기본형·수직(a)과 애니메이션(anim) 두 종류만 지원 — 나머지 변형은 레이아웃이 1명 전용
   const showMultiGift = tabKind === "a" || tabKind === "anim";
+  const [shareCode, setShareCode] = useState("");
+  const [shareMsg, setShareMsg] = useState<string | null>(null);
   function applyTheme(t: ThemePreset): void {
     update({
       titleColor: t.titleColor,
@@ -977,6 +1000,51 @@ function SettingsPanel({ settings, update, type, tabKind, gifts, previewGiftId, 
           {showTextFx && (
             <Row label="코인 표시"><Toggle value={settings.showCoins !== false} onChange={(v) => update({ showCoins: v })} /></Row>
           )}
+        </Section>
+
+        <Section title="🔗 디자인 공유">
+          <p style={{ fontSize: 11, color: "var(--text-dim)", lineHeight: 1.6, marginBottom: 8 }}>
+            지금 설정을 코드로 만들어 다른 방송인에게 넘기거나, 받은 코드를 붙여넣어 그대로 가져옵니다.
+            <strong>디자인 값만</strong> 담기며 계정·키 정보는 포함되지 않습니다.
+          </p>
+          <div style={{ display: "flex", gap: 6, marginBottom: 6 }}>
+            <button
+              onClick={() => {
+                const code = encodeShareCode(tabKind, settings as unknown as Record<string, unknown>,
+                  defaultsOf(tabKind) as unknown as Record<string, unknown>);
+                void navigator.clipboard.writeText(code)
+                  .then(() => setShareMsg("복사했습니다"))
+                  .catch(() => setShareMsg("복사 실패 — 아래 칸에서 직접 복사하세요"));
+                setShareCode(code);
+                setTimeout(() => setShareMsg(null), 2500);
+              }}
+              style={{ flex: 1, padding: "7px 0", borderRadius: 6, fontSize: 12, fontWeight: 700, cursor: "pointer",
+                background: "rgba(0,242,234,0.12)", border: "1px solid rgba(0,242,234,0.35)", color: "#00F2EA" }}>
+              📋 공유 코드 만들기
+            </button>
+            <button
+              onClick={() => {
+                const r = decodeShareCode(shareCode, tabKind, defaultsOf(tabKind) as unknown as Record<string, unknown>);
+                if (!r.ok) { setShareMsg(r.error); setTimeout(() => setShareMsg(null), 4000); return; }
+                // 기본값 위에 병합 — 빠진 키가 undefined 로 남아 렌더가 죽는 것을 막는다
+                update({ ...(defaultsOf(tabKind) as object), ...r.values } as Partial<DonorSettings>);
+                setShareMsg(r.skipped ? `적용했습니다 (알 수 없는 값 ${r.skipped}개 무시)` : "적용했습니다");
+                setTimeout(() => setShareMsg(null), 3000);
+              }}
+              style={{ flex: 1, padding: "7px 0", borderRadius: 6, fontSize: 12, fontWeight: 700, cursor: "pointer",
+                background: "var(--surface-2)", border: "1px solid var(--border)", color: "var(--text)" }}>
+              📥 코드 적용
+            </button>
+          </div>
+          <textarea
+            value={shareCode}
+            onChange={(e) => setShareCode(e.target.value)}
+            placeholder="TIKKE-1-... 코드를 붙여넣으세요"
+            spellCheck={false}
+            style={{ width: "100%", height: 54, resize: "vertical", fontSize: 11, fontFamily: "monospace",
+              background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: 6,
+              color: "var(--text)", padding: 6, outline: "none" }} />
+          {shareMsg && <div style={{ fontSize: 11, color: "var(--text-muted)", marginTop: 4 }}>{shareMsg}</div>}
         </Section>
 
         <Section title="🎨 테마 프리셋">
