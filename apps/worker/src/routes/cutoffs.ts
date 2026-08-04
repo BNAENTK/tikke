@@ -16,7 +16,8 @@ const SB_URL = "https://ihdubmvdpggiecnmhpsu.supabase.co";
 const SB_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImloZHVibXZkcGdnaWVjbm1ocHN1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzcyOTcyNjUsImV4cCI6MjA5Mjg3MzI2NX0._ub-ddK3VMOgDGIfFZxhi4KFwikFWzImvWXNI3J_wcc";
 // 응답 구조를 바꿀 때마다 v를 올릴 것 — 안 올리면 배포 후에도 이전 형태가 계속 서빙된다.
 // (v4→v5: 18리그 항상 출력 + class 레벨 tier 필드 추가)
-const CACHE_KEY = "https://tikke-worker.tikke.workers.dev/league/cutoffs?v=6";
+// v7: 실측 정합성 검사 추가 — 순위표와 어긋나는 썩은 컷을 버리고 순위표로 다시 채운다.
+const CACHE_KEY = "https://tikke-worker.tikke.workers.dev/league/cutoffs?v=7";
 const CACHE_TTL = 120; // tikdo 배치 갱신에 맞춰 2분
 
 const SB_HEADERS = { "apikey": SB_KEY, "Authorization": `Bearer ${SB_KEY}` };
@@ -81,6 +82,55 @@ function estimateLeagueSize(scores: number[], measured: Map<number, { cut: numbe
   sizes.sort((a, b) => a - b);
   const n = Math.round(sizes[Math.floor(sizes.length / 2)]);
   return n >= scores.length ? n : null; // 전체가 목록보다 작을 수는 없다
+}
+
+// 실측 컷 하나가 썩으면 그 칸만 틀리고 끝나지 않는다. 단조 검사(dropInversions)가
+// "1% 컷 < 10% 컷"을 모순으로 보고 **멀쩡한 쪽**을 지워 빈칸까지 만든다
+// (2026-08-04 실측 B3: 1%가 21,612 로 썩어 있어 — 외부 기준 74,463 — 순위표로 계산한
+//  정확한 10%(26,230, 외부 26,231)가 역전으로 버려졌다).
+//
+// 그래서 단조 검사 전에 실측 자체를 검증한다. 컷이 "상위 P%"라면 순위표에서 그 점수 이상인
+// 인원이 P% 여야 하므로 리그 인원이 역산된다. 같은 리그의 다른 실측들이 가리키는 인원과
+// 크게 어긋나는 컷은 값이 썩은 것이다 — 버리면 순위표가 그 칸을 대신 채운다.
+// 기준을 세운 실측이 여럿이면 기준을 믿을 수 있으므로 이탈 판정을 좁게, 하나뿐이면 넓게 잡는다.
+// 목록 안에 드는 실측이 하나뿐인 리그가 흔해서(유지컷은 대부분 목록 밖) 2표를 요구하면
+// 정작 썩은 값이 있는 리그가 검사에서 빠진다(2026-08-04 B3: 목록 안 실측이 20% 하나뿐).
+const MEASURE_SUSPECT_X = 4;      // 2표 이상일 때
+const MEASURE_SUSPECT_X1 = 8;     // 1표뿐일 때 — 근거가 약하니 더 확실한 이탈만 버린다
+
+function dropIncoherentMeasures(
+  scores: number[], best: Map<number, { cut: number }>, freshBest: Map<number, { cut: number }>,
+  ct: number,
+): void {
+  // 위치를 믿을 수 있는(목록 안에 드는) 실측만 재료로 쓴다. 1% 구간은 위치가 1~2위라
+  // 인원이 조금만 달라도 역산이 수천까지 튀므로 기준을 세우는 데는 쓰지 않는다(판정 대상이기는 하다).
+  const posOf = (cut: number): number => {
+    let pos = 0;
+    while (pos < scores.length && scores[pos] >= cut) pos++;
+    return pos;
+  };
+  const votes: number[] = [];
+  for (const [pct, v] of best) {
+    if (pct < 10 || !(v.cut > 0)) continue;
+    const pos = posOf(v.cut);
+    if (pos <= 0 || pos >= scores.length) continue;
+    votes.push(pos / (pct / 100));
+  }
+  if (!votes.length) return; // 근거가 없으면 아무것도 버리지 않는다
+  votes.sort((a, b) => a - b);
+  const n = votes[Math.floor(votes.length / 2)];
+  const x = votes.length >= 2 ? MEASURE_SUSPECT_X : MEASURE_SUSPECT_X1;
+  for (const [pct, v] of [...best]) {
+    if (!(v.cut > 0)) continue;
+    const pos = posOf(v.cut);
+    if (pos <= 0 || pos >= scores.length) continue; // 목록 밖은 판정 불가 — 건드리지 않는다
+    const implied = pos / (pct / 100);
+    if (implied > n * x || implied * x < n) {
+      best.delete(pct);
+      freshBest.delete(pct);
+      console.log(`[cutoffs] 실측 정합성 이탈 폐기 ct=${ct} ${pct}%=${v.cut} (역산 ${Math.round(implied)} vs 기준 ${Math.round(n)})`);
+    }
+  }
 }
 
 // 상위 p%의 컷 = 내림차순 정렬에서 ceil(N × p/100)번째 점수.
@@ -446,6 +496,10 @@ function reconstruct(
       }
     }
   }
+
+  // (4-c) 실측 정합성 검사 — 순위표와 대조해 다른 실측들과 어긋나는 컷을 버린다.
+  // 반드시 단조 검사보다 **먼저** 해야 한다. 나중에 하면 썩은 값이 이미 멀쩡한 값을 지운 뒤다.
+  if (ranks?.length) dropIncoherentMeasures(ranks, best, freshBest, ct);
 
   // 순위표는 실측이 없는 칸을 메우는 보조 수단이다 — 실측을 덮지 않는다.
   // 외부 대조로 확인: 그쪽 컷은 순위표 99명 안에 존재하지 않는다(B1 10%·20% 모두 목록 밖).
