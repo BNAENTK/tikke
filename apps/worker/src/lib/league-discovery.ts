@@ -117,6 +117,9 @@ export function stratifiedSample(sorted: Seed[], n: number): Seed[] {
 // 전략: 리그별로 캐논 임계 T_p를 알고(오늘 실측 우선, 없으면 어제), 점수가 T_p 바로 밑인 앵커를 고른다.
 // 너무 멀리 아래면 틱톡이 더 쉬운 목표를 보여주므로 [T_p * NEAR_LO, T_p) 구간만 후보로 본다.
 const NEAR_LO = 0.45;
+// 이 퍼센타일 이상은 유지컷 구간 — 순위표(상위 100명) 밖이라 임계를 몰라도
+// "리그에서 점수가 낮은 쪽"으로 겨냥할 수 있다.
+const MAINTAIN_PCT_MIN = 50;
 
 const CANON_GROUPS: Array<{ min: number; max: number; pcts: number[] }> = [
   { min: 1800, max: 2000, pcts: [1, 10, 20, 60] },
@@ -188,16 +191,32 @@ export async function fetchTargetedSeeds(
       const th = thresholds.get(ct);
       const picked = new Map<string, Seed>();
 
-      if (th && want.length) {
+      if (want.length) {
         for (const p of want) {
-          const T = th.get(p);
-          if (!T) continue;
-          // T 바로 아래(가장 가까운 순)에서 최대 2명 — 1명이 오프라인일 수 있어 여유를 둔다.
-          const near = list
-            .filter((s) => Number(s.score) < T && Number(s.score) >= T * NEAR_LO && !picked.has(s.user_id))
-            .sort((a, b) => Number(b.score) - Number(a.score))
-            .slice(0, 2);
-          for (const s of near) picked.set(s.user_id, s);
+          const T = th?.get(p);
+          if (T) {
+            // T 바로 아래(가장 가까운 순)에서 최대 2명 — 1명이 오프라인일 수 있어 여유를 둔다.
+            const near = list
+              .filter((s) => Number(s.score) < T && Number(s.score) >= T * NEAR_LO && !picked.has(s.user_id))
+              .sort((a, b) => Number(b.score) - Number(a.score))
+              .slice(0, 2);
+            for (const s of near) picked.set(s.user_id, s);
+            continue;
+          }
+          // 임계를 모르는 구간은 예전엔 통째로 건너뛰었다. 그런데 채우려는 게 바로 그 구간이라
+          // 닭-달걀이 된다 — 유지컷(60~80%)은 임계가 없어 영영 겨냥되지 않았다
+          // (2026-08-04 외부 대조: C1·C4·C5 80% 가 자정값에 묶여 최대 -96%).
+          //
+          // 컷은 앵커가 받는 안내에서 나오고 그 퍼센타일은 앵커의 위치로 정해진다.
+          // 즉 "그 퍼센타일에 있는 사람"만 찾으면 임계를 몰라도 된다. 유지컷 구간(P>=50)은
+          // 순위표(상위 100명) 밖이므로, 리그에서 점수가 낮은 쪽이 곧 그 구간이다.
+          if (p >= MAINTAIN_PCT_MIN) {
+            const low = list
+              .filter((s) => !picked.has(s.user_id) && Number(s.score) > 0)
+              .sort((a, b) => Number(a.score) - Number(b.score))   // 낮은 점수부터
+              .slice(0, 3);
+            for (const s of low) picked.set(s.user_id, s);
+          }
         }
       }
       // 부족분은 균등 샘플로 채움(임계 미확보 리그 폴백 포함)
