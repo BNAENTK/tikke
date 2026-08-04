@@ -14,8 +14,10 @@
 - [x] `App.tsx` — 카탈로그 등록 useEffect + `case "deck"`
 - [x] `Sidebar.tsx` — 페이지 유니온 + 시스템 그룹 메뉴
 - [x] `pnpm --filter @tikke/desktop typecheck`
-- [ ] 실측: 앱을 뒤로 보낸 상태에서 curl → 동작 확인
-- [ ] 실측: 트레이로 닫은 상태에서 curl → 503 확인
+- [x] 실측: 403(잘못된 키) / 200(목록) / 200(실행) / 404(없는 액션)
+- [x] 실측: 창 숨긴 상태에서 실행 → 200 + ttsEnabled false→true 실제 변경 확인
+- [x] 실측: HTTP로 deck:pip → 항상 위 PiP 창 실제로 뜸 (창 2개 확인)
+- [ ] 미실측: 창을 완전히 파괴한 상태(트레이 종료) → 503. 코드상 isDestroyed 로 처리
 
 ## 안 만든 것 (필요해지면)
 - 장면(scene) 여러 개, 격자 크기 변경, 배경/이름 편집 — TIK SCAN 스크린샷에는 있지만 추측 기능
