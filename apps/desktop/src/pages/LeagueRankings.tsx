@@ -317,7 +317,8 @@ export function LeagueRankings(): React.ReactElement {
       ))}
 
       <div style={{ fontSize: 11, color: "var(--text-muted)", textAlign: "center", padding: "16px 0" }}>
-        {block?.date ? `${block.date} 기준 · ` : ""}2분마다 자동 갱신 · 순위를 누르면 아이디와 라이브 여부를 볼 수 있습니다.
+        {block?.date ? `${block.date} 기준 · ` : ""}2분마다 자동 갱신 · 순위를 누르면 아이디와 라이브 여부를 볼 수 있습니다.<br />
+        표시된 순위와 조각컷은 실시간 관측을 모아 산출한 값으로, 실제와 다를 수 있습니다. 참고용으로만 사용하세요.
       </div>
 
       {sel && <DetailModal row={sel.row} frag={sel.frag} tier={TIER_BY_CLASS[ct]} color={color} onClose={() => setSel(null)} />}

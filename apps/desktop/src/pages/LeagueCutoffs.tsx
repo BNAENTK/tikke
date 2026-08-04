@@ -536,8 +536,9 @@ export function LeagueCutoffs(): React.ReactElement {
         <LeagueGroup key={group.name} group={group} data={data} myClassType={myClassType} ranks={rankInfoByClass} />
       ))}
 
-      <div style={{ fontSize: 11, color: "var(--text-muted)", textAlign: "center", paddingBottom: 8 }}>
-        5분마다 자동 갱신
+      <div style={{ fontSize: 11, color: "var(--text-muted)", textAlign: "center", paddingBottom: 8, lineHeight: 1.6 }}>
+        5분마다 자동 갱신<br />
+        표시된 수치는 실시간 관측을 모아 산출한 값으로, 실제 컷과 다를 수 있습니다. 참고용으로만 사용하세요.
       </div>
     </div>
   );
