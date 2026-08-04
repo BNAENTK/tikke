@@ -1,7 +1,7 @@
 // 유튜브 음원 추출 — yt-dlp + ffmpeg 온디맨드 다운로드 후 로컬 mp3 변환 (tikketonic 다운로드 패턴 재사용)
 import { app, net } from "electron";
 import { spawn, type ChildProcess } from "child_process";
-import { createWriteStream, existsSync, mkdirSync, statSync, rmSync, readdirSync, copyFileSync } from "fs";
+import { createWriteStream, existsSync, mkdirSync, statSync, rmSync, readdirSync, copyFileSync, openSync, readSync, closeSync } from "fs";
 import { Readable } from "stream";
 import { join } from "path";
 
@@ -55,6 +55,27 @@ async function downloadFile(url: string, dest: string, onLog: (line: string) => 
   onLog(`✓ ${name} (${(received / 1e6).toFixed(1)}MB)\n`);
 }
 
+/**
+ * zip이 끝까지 받아졌는지 확인 — 끝에 있는 중앙 디렉터리 종료 표식(PK\x05\x06)을 찾는다.
+ *
+ * 왜 필요한가: 다운로드가 중간에 끊겨도 서버가 연결을 정상 종료하면 스트림은 에러 없이 끝난다.
+ * content-length 가 없으면(청크 전송) 크기 대조도 못 해 잘린 파일이 그대로 저장된다.
+ * 그 파일을 풀면 큰 항목에서 `ZIP decompression failed (-3)` 이 난다 — 실제로 겪은 증상.
+ */
+function isZipComplete(path: string): boolean {
+  try {
+    const size = statSync(path).size;
+    if (size < 22) return false;
+    const len = Math.min(size, 66000); // EOCD + 최대 코멘트(64KB)
+    const buf = Buffer.alloc(len);
+    const fd = openSync(path, "r");
+    try { readSync(fd, buf, 0, len, size - len); } finally { closeSync(fd); }
+    return buf.lastIndexOf(Buffer.from([0x50, 0x4b, 0x05, 0x06])) >= 0;
+  } catch {
+    return false;
+  }
+}
+
 // zip에서 파일 찾기 — Windows 10+ 내장 tar(bsdtar)로 압축 해제
 async function extractZip(zipPath: string, destDir: string): Promise<void> {
   await new Promise<void>((resolve, reject) => {
@@ -96,22 +117,33 @@ export async function install(onLog: (line: string) => void): Promise<{ ok: bool
       onLog("구성요소 2/2 다운로드 시작 (~90MB, 압축 해제 포함 수 분 소요)\n");
       const zipPath = join(binDir(), "ffmpeg.zip");
       const tmpDir = join(binDir(), "ffmpeg-tmp");
-      await downloadFile(FFMPEG_ZIP_URL, zipPath, onLog, "구성요소 2/2");
-      onLog("압축 해제 중...\n");
-      // 실패 경로에서도 zip(약 90MB)과 임시 트리를 반드시 지운다. 안 지우면 재시도할 때마다
-      // 그 위에 90MB를 다시 받아 디스크만 먹는다.
-      try {
-        mkdirSync(tmpDir, { recursive: true });
-        await extractZip(zipPath, tmpDir);
-        for (const exe of ["ffmpeg.exe", "ffprobe.exe"]) {
-          const found = findFile(tmpDir, exe);
-          if (!found) throw new Error("구성요소 압축 해제 실패");
-          copyFileSync(found, join(binDir(), exe));
+      // 잘린 다운로드는 흔하다(대용량 + 회선). 한 번은 조용히 다시 받는다.
+      let lastErr: unknown = null;
+      for (let attempt = 1; attempt <= 2; attempt++) {
+        if (attempt > 1) onLog("파일이 온전하지 않아 다시 받습니다...\n");
+        // 실패 경로에서도 zip과 임시 트리를 반드시 지운다. 안 지우면 재시도할 때마다
+        // 그 위에 다시 받아 디스크만 먹는다.
+        try {
+          await downloadFile(FFMPEG_ZIP_URL, zipPath, onLog, "구성요소 2/2");
+          if (!isZipComplete(zipPath)) throw new Error("받은 파일이 중간에 잘렸습니다");
+          onLog("압축 해제 중...\n");
+          mkdirSync(tmpDir, { recursive: true });
+          await extractZip(zipPath, tmpDir);
+          for (const exe of ["ffmpeg.exe", "ffprobe.exe"]) {
+            const found = findFile(tmpDir, exe);
+            if (!found) throw new Error("구성요소 압축 해제 실패");
+            copyFileSync(found, join(binDir(), exe));
+          }
+          lastErr = null;
+          break;
+        } catch (e) {
+          lastErr = e;
+        } finally {
+          rmSync(zipPath, { force: true });
+          rmSync(tmpDir, { recursive: true, force: true });
         }
-      } finally {
-        rmSync(zipPath, { force: true });
-        rmSync(tmpDir, { recursive: true, force: true });
       }
+      if (lastErr) throw lastErr;
       onLog("✓ 구성요소 2/2 설치 완료\n");
     } else {
       onLog("= 구성요소 2/2 (이미 있음)\n");
