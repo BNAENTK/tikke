@@ -322,6 +322,21 @@ html{--tkwm:"80e238652d"}
       --td-glow-color: var(--td-username-color);
       animation: tdGlowBreathe 2.2s ease-in-out infinite;
     }
+    /* ── 렌더 성능: 합성 레이어 승격 ──────────────────────────────
+       애니메이션 20개 중 18개는 transform/opacity라 GPU가 처리하지만,
+       레이어 승격 힌트가 없으면 브라우저 소스에서 매번 재래스터화된다.
+       will-change로 미리 승격해 두면 프레임이 눈에 띄게 안정된다.
+       글로우는 filter 애니메이션이라 유일하게 리페인트를 유발하는데,
+       레이어를 따로 주면 그 리페인트가 카드 전체로 번지지 않는다.
+       (시각 결과는 그대로 — 렌더 경로만 바뀐다) */
+    #title.glow-on, #username.glow-on { will-change: filter; }
+    #giftImg,
+    #multiList .mg-gift,
+    #multiList .mg-thumb img { will-change: transform; }
+    #card.multi-on.mg-conveyor-h #multiList,
+    #card.multi-on.mg-conveyor-v #multiList { will-change: transform; }
+    /* 컨베이어는 목록 전체를 계속 옮기므로 승격 효과가 가장 크다 */
+
     @keyframes tdGlowBreathe {
       0%, 100% { filter: drop-shadow(0 0 4px var(--td-glow-color, #fff)); }
       50%      { filter: drop-shadow(0 0 14px var(--td-glow-color, #fff)) drop-shadow(0 0 22px var(--td-glow-color, #fff)); }
