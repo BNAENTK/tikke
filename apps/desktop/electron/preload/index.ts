@@ -83,6 +83,24 @@ contextBridge.exposeInMainWorld("tikke", {
       return () => ipcRenderer.removeListener("tikke:auth:session", handler);
     },
   },
+  deck: {
+    /** 렌더러가 가진 액션 목록을 main 에 올린다 (HTTP 노출용) */
+    setCatalog: (list: Array<{ id: string; label: string; group: string; icon?: string }>): Promise<void> =>
+      ipcRenderer.invoke("tikke:deck:setCatalog", list),
+    getInfo: (): Promise<{ token: string; port: number; layout: string }> =>
+      ipcRenderer.invoke("tikke:deck:getInfo"),
+    rotateToken: (): Promise<string> => ipcRenderer.invoke("tikke:deck:rotateToken"),
+    saveLayout: (layout: string): Promise<void> =>
+      ipcRenderer.invoke("tikke:deck:saveLayout", layout),
+    press: (id: string): Promise<{ ok: boolean; reason: string }> => ipcRenderer.invoke("tikke:deck:press", id),
+    openPip: (): Promise<{ ok: boolean }> => ipcRenderer.invoke("tikke:deck:openPip"),
+    closePip: (): Promise<{ ok: boolean }> => ipcRenderer.invoke("tikke:deck:closePip"),
+    onRun: (callback: (id: string) => void) => {
+      const handler = (_: Electron.IpcRendererEvent, id: string): void => callback(id);
+      ipcRenderer.on("tikke:deck:run", handler);
+      return () => ipcRenderer.removeListener("tikke:deck:run", handler);
+    },
+  },
   live: {
     connect: (username: string): Promise<{ ok?: boolean; error?: string }> =>
       ipcRenderer.invoke("tikke:live:connect", username),

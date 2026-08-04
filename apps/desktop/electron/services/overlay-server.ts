@@ -5,6 +5,7 @@ import { networkInterfaces } from "os";
 import { app } from "electron";
 import { WebSocketServer, type WebSocket } from "ws";
 import type { TikkeEvent } from "@tikke/shared";
+import { checkDeckToken, getDeckCatalog, runDeckAction } from "./deck";
 
 function getLocalIP(): string {
   const nets = networkInterfaces();
@@ -180,10 +181,45 @@ class OverlayServer {
     this.controlHandlers.set(action, handler);
   }
 
+  /**
+   * 스트림덱/매크로용 액션 통로.
+   * `/control/`과 달리 토큰을 요구한다 — HTTP 서버가 0.0.0.0 이라 포트에 닿는 쪽이면
+   * 누구나 부를 수 있고, 브라우저의 `<img src>` 한 줄로도 GET이 나가기 때문.
+   */
+  private serveDeck(res: ServerResponse, url: URL): void {
+    const head = {
+      "Content-Type": "application/json",
+      "Access-Control-Allow-Origin": "*",
+      "Cache-Control": "no-store",
+    };
+    const reply = (code: number, body: unknown): void => {
+      res.writeHead(code, head);
+      res.end(JSON.stringify(body));
+    };
+
+    if (!checkDeckToken(url.searchParams.get("k"))) {
+      reply(403, { ok: false, error: "bad token" });
+      return;
+    }
+    if (url.pathname === "/deck/actions") {
+      reply(200, { ok: true, actions: getDeckCatalog() });
+      return;
+    }
+    const id = url.pathname.slice("/deck/run/".length);
+    const r = runDeckAction(id);
+    if (r === "ok") reply(200, { ok: true, id });
+    else if (r === "unknown") reply(404, { ok: false, error: "unknown action" });
+    else reply(503, { ok: false, error: "app window not ready" }); // 트레이로 닫혀 있음
+  }
+
   private startHttp(): void {
     this.httpServer = createServer((req: IncomingMessage, res: ServerResponse) => {
       const url = new URL(req.url ?? "/", `http://localhost:${this.httpPort}`);
       if (url.pathname.startsWith("/media/gift-videos/")) { this.serveMedia(req, res, url.pathname); return; }
+      if (url.pathname === "/deck/actions" || url.pathname.startsWith("/deck/run/")) {
+        this.serveDeck(res, url);
+        return;
+      }
       if (url.pathname.startsWith("/control/")) {
         const action = url.pathname.replace("/control/", "").replace(/[^a-z-]/g, "");
         const handler = this.controlHandlers.get(action);

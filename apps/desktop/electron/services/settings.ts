@@ -278,6 +278,10 @@ export interface AppSettings {
   anchorBadgeShowTime: boolean;  // 표시 항목 — 라운드 남은시간 줄
   // TikTok 서명 API 키 (EulerStream) — 익명 쿼터 429 회피용, 빈 값=익명
   tiktokSignApiKey: string;
+  /** 스트림덱 액션 URL 토큰 — 비어 있으면 첫 사용 때 생성된다 */
+  deckToken: string;
+  /** 덱 슬롯 배치 (JSON: 슬롯 index → 액션 id) */
+  deckLayout: string;
   // 시맨틀 게임 참가 자격 — all=전체, follower=팔로워 이상, team=팀 멤버만
   semantleMinRole: "all" | "follower" | "team";
   // 시맨틀 오버레이 배경 투명도 0~1 (1=불투명)
@@ -558,6 +562,8 @@ const DEFAULTS: AppSettings = {
   anchorBadgeShowTier: true,
   anchorBadgeShowTime: true,
   tiktokSignApiKey: "",
+  deckToken: "",
+  deckLayout: "",
   semantleMinRole: "all",
   semantleBgOpacity: 0.82,
   choseongBgOpacity: 0.9,

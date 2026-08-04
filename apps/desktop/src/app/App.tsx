@@ -13,6 +13,9 @@ import { CommandSettings } from "../pages/CommandSettings";
 import { AutoLike } from "../pages/AutoLike";
 import { BuildInfo } from "../pages/BuildInfo";
 import { Connection } from "../pages/Connection";
+import { Deck } from "../pages/Deck";
+import { DeckPip } from "../pages/DeckPip";
+import { deckCatalog, runDeckActionLocal } from "../lib/deckActions";
 import { ChatViewer } from "../pages/ChatViewer";
 import { FruitBoxPip } from "../pages/FruitBoxPip";
 import { GiftViewer } from "../pages/GiftViewer";
@@ -172,6 +175,10 @@ function UpdateModal({ state, onDownload, onInstall, onDismiss }: {
 type TikkeWindow = {
   tikke?: {
     events?: { onEvent: (cb: (e: TikkeEvent) => void) => () => void };
+    deck?: {
+      setCatalog: (list: Array<{ id: string; label: string; group: string; icon?: string }>) => Promise<void>;
+      onRun: (cb: (id: string) => void) => () => void;
+    };
     updater?: {
       onStatus: (cb: (s: UpdaterState) => void) => () => void;
       downloadUpdate: () => Promise<void>;
@@ -235,6 +242,11 @@ export function App(): React.ReactElement {
   const isFruitBoxPip = typeof window !== "undefined" && (
     window.location.hash === "#fruitbox-pip" ||
     new URLSearchParams(window.location.search).get("fruitboxpip") === "1"
+  );
+  // 덱 팝업 — 버튼판만 단독 렌더
+  const isDeckPip = typeof window !== "undefined" && (
+    window.location.hash === "#deck-pip" ||
+    new URLSearchParams(window.location.search).get("deckpip") === "1"
   );
   // 미니게임 대전 플레이 보드 팝업 — 보드만 단독 렌더
   const isMiniGamePip = typeof window !== "undefined" && (
@@ -306,6 +318,15 @@ export function App(): React.ReactElement {
   }, [setSession, setProfile, setLoading, setError, reset]);
 
   // 이용약관 동의 여부 — 마운트 시 1회만 확인 (auth와 분리해 세션 복원 레이스로 모달이 깜빡 사라지는 버그 방지)
+  // 스트림덱 액션 — 카탈로그를 main 에 올리고 실행 요청을 받는다.
+  // App 레벨에 두는 이유: 페이지는 하나만 마운트되므로 페이지 안에 두면 덱이 죽는다.
+  useEffect(() => {
+    const deck = (window as unknown as TikkeWindow).tikke?.deck;
+    if (!deck || isDeckPip || isChatPip || isFruitBoxPip || isMiniGamePip) return;
+    void deck.setCatalog(deckCatalog());
+    return deck.onRun((id) => runDeckActionLocal(id));
+  }, []);
+
   useEffect(() => {
     const tikke = (window as unknown as TikkeWindow).tikke;
     tikke?.settings?.get("termsAccepted")
@@ -471,6 +492,7 @@ export function App(): React.ReactElement {
       case "whatsnew":    return <WhatsNew />;
       case "commands": return <CommandSettings />;
       case "autolike": return <AutoLike />;
+      case "deck": return <Deck />;
       case "integrations": return <Integrations />;
       case "gta5": return <Gta5 />;
       case "settings": return <AppSettings />;
@@ -489,6 +511,7 @@ export function App(): React.ReactElement {
   }
 
   // ── 사과게임 팝업 모드: 플레이 보드만 (로그인/로딩 게이트 앞 — 게임 상태는 IPC로만 읽는다)
+  if (isDeckPip) return <DeckPip />;
   if (isFruitBoxPip) return <FruitBoxPip />;
   // ── 미니게임 대전 팝업 모드: 플레이 보드만 (방 연결은 자체 WS로 한다)
   if (isMiniGamePip) return <MiniGamePip />;

@@ -26,6 +26,7 @@ export type SidebarPage =
   | "eventoverlay"
   | "commands"
   | "autolike"
+  | "deck"
   | "integrations"
   | "gta5"
   | "settings"
@@ -147,6 +148,7 @@ const NAV_SECTIONS: NavSection[] = [
   {
     title: "시스템",
     items: [
+      { id: "deck", label: "덱", icon: "🎛️" },
       { id: "integrations", label: "연동 🔒", icon: "🔗", locked: true },
       { id: "gta5", label: "GTA5 🔒", icon: "🎮", locked: true },
       { id: "settings", label: "설정", icon: "⚙️" },

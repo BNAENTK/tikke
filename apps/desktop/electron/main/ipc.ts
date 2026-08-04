@@ -18,6 +18,7 @@ import { gtaPost, fillWebhookPlaceholders } from "../services/gta-bridge";
 import { pushSettingsToCloud, pullSettingsFromCloud } from "../services/cloud-sync";
 import { cloudOverlayService } from "../services/cloud-overlay";
 import { getSetting, setSetting, getAllSettings } from "../services/settings";
+import { setDeckCatalog, getDeckToken, rotateDeckToken, runDeckAction, type DeckActionInfo } from "../services/deck";
 import { connectLive } from "../services/live-connect";
 import { pingWorker } from "../services/ping";
 import { setMonitorPaused } from "../services/live-monitor";
@@ -512,6 +513,45 @@ export function registerIpcHandlers(
     return { ok: true };
   });
 
+  // 덱 팝업 — 방송 중 TTLS 위에 떠 있는 작은 버튼판. 항상 위 + 프레임 없음.
+  let deckPipWindow: BrowserWindow | null = null;
+  ipcMain.handle("tikke:deck:openPip", () => {
+    if (deckPipWindow && !deckPipWindow.isDestroyed()) {
+      deckPipWindow.show();
+      deckPipWindow.focus();
+      return { ok: true };
+    }
+    const preload = require("path").join(__dirname, "../preload/index.js");
+    deckPipWindow = new BrowserWindow({
+      width: 300,
+      height: 420,
+      minWidth: 180,
+      minHeight: 180,
+      title: "덱",
+      frame: false,
+      alwaysOnTop: true,
+      skipTaskbar: true,
+      backgroundColor: "#0b0b14",
+      webPreferences: { preload, nodeIntegration: false, contextIsolation: true },
+    });
+    deckPipWindow.setAlwaysOnTop(true, "screen-saver"); // 전체화면 TTLS 위에도 뜨게
+    if (process.env.NODE_ENV === "development" || process.env.ELECTRON_RENDERER_URL) {
+      const base = process.env.ELECTRON_RENDERER_URL ?? "http://localhost:5173";
+      void deckPipWindow.loadURL(base + "?deckpip=1#deck-pip");
+    } else {
+      void deckPipWindow.loadFile(require("path").join(__dirname, "../renderer/index.html"), {
+        search: "?deckpip=1",
+        hash: "deck-pip",
+      });
+    }
+    deckPipWindow.on("closed", () => { deckPipWindow = null; });
+    return { ok: true };
+  });
+  ipcMain.handle("tikke:deck:closePip", () => {
+    if (deckPipWindow && !deckPipWindow.isDestroyed()) deckPipWindow.close();
+    return { ok: true };
+  });
+
   // 미니게임 룸 대전 플레이 보드 팝업 — 방코드/게임 종류를 쿼리로 넘긴다.
   // 팝업은 본 화면과 같은 방에 같은 playerId(localStorage 공유)로 붙는다.
   let miniGamePipWindow: BrowserWindow | null = null;
@@ -1002,6 +1042,26 @@ export function registerIpcHandlers(
   ipcMain.handle("tikke:gifts:isPolling", () => isPolling());
 
   // ── Overlay ───────────────────────────────────────────────────────────────
+  // --- 스트림덱 액션 ---
+  ipcMain.handle("tikke:deck:setCatalog", (_e: IpcMainInvokeEvent, list: DeckActionInfo[]) => {
+    setDeckCatalog(Array.isArray(list) ? list : []);
+  });
+  ipcMain.handle("tikke:deck:getInfo", () => ({
+    token: getDeckToken(),
+    port: overlayServer.getStatus().httpPort,
+    layout: getSetting("deckLayout") || "",
+  }));
+  ipcMain.handle("tikke:deck:rotateToken", () => rotateDeckToken());
+  // PiP 창은 별도 renderer라 자기 zustand 스토어를 따로 갖는다. 거기서 액션을 직접 실행하면
+  // 본 창이 아니라 PiP의 사본 상태만 바뀐다 → 반드시 main 을 거쳐 본 창으로 보낸다.
+  ipcMain.handle("tikke:deck:press", (_e: IpcMainInvokeEvent, id: unknown) => {
+    const r = runDeckAction(String(id ?? ""));
+    return { ok: r === "ok", reason: r };
+  });
+  ipcMain.handle("tikke:deck:saveLayout", (_e: IpcMainInvokeEvent, layout: string) => {
+    setSetting("deckLayout", typeof layout === "string" ? layout.slice(0, 20000) : "");
+  });
+
   ipcMain.handle("tikke:overlay:getStatus", () => overlayServer.getStatus());
   ipcMain.handle("tikke:overlay:getUrls", () => overlayServer.getUrls());
 

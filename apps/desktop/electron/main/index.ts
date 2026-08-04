@@ -11,6 +11,7 @@ import { eventQueue } from "../services/event-queue";
 import { ruleEngine } from "../services/rule-engine";
 import { soundService } from "../services/sound-service";
 import { overlayServer } from "../services/overlay-server";
+import { setDeckRunner } from "../services/deck";
 import { eventApiServer } from "../services/event-api-server";
 import { overlayRulesService } from "../services/overlay-rules-service";
 import { autoLikeService } from "../services/auto-like";
@@ -665,6 +666,14 @@ app.whenReady().then(async () => {
   // TikTok LIVE 이벤트 → 파이프라인
   tikLiveService.onEvent((event) => {
     enqueueEvent(event);
+  });
+
+  // 덱 액션 → 렌더러. 창이 없으면 false 를 돌려 HTTP가 503 을 내게 한다
+  setDeckRunner((id) => {
+    const wc = mainWindow?.webContents;
+    if (!wc || wc.isDestroyed()) return false;
+    wc.send("tikke:deck:run", id);
+    return true;
   });
 
   // Live 상태 → 렌더러
