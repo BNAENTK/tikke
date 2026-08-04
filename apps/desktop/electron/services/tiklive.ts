@@ -87,6 +87,15 @@ function saveGiftAssetCache(cache: GiftAssetCache): void {
   }, 2000);
 }
 
+// 방송 WS 가 아직 준비 안 됐을 때 나는 일시적 실패. 라이브 감지와 WS 개설 사이에 시차가 있어
+// 업그레이드 대신 200 이 온다. rate limit(429)과 달리 곧 붙으므로 길게 백오프하면 안 된다.
+const WS200_RETRIES = 3;
+const WS200_RETRY_DELAY_MS = 2500;
+function isTransientWsFailure(msg: string): boolean {
+  return /Unexpected server response:\s*200/i.test(msg)
+    || (/Websocket connection failed/i.test(msg) && !/429|rate limit/i.test(msg));
+}
+
 function mapTikLiveError(msg: string): string {
   if (msg.includes("Missing cursor")) return "현재 라이브 중인 방송이 없습니다. 라이브 중인 아이디를 입력하세요.";
   if (msg.includes("sessionId") || msg.includes("websocket upgrade")) return "TikTok Session ID가 필요합니다. 연결 페이지에서 sessionid 쿠키 값을 입력하세요.";
@@ -579,6 +588,40 @@ class TikLiveService {
     } catch (err) {
       const raw = err instanceof Error ? err.message : String(err);
       const isGiftFetchFailure = /available gifts|status code 403/i.test(raw);
+
+      // WS200 — "Websocket connection failed, Error: Unexpected server response: 200".
+      // 라이브 감지 직후 방송 WS 가 아직 준비되지 않아 업그레이드 대신 200 이 오는 것으로,
+      // 몇 초 뒤엔 붙는 일시적 실패다. 실패로 띄우면 사용자는 "연결 안 됨"으로 읽고 수동으로
+      // 다시 누르는데, 그 사이 자동 재시도가 이미 성공해 있는 경우가 많았다.
+      // error 이벤트 쪽은 이미 무시하고 있었지만(:515) 연결 자체가 이걸로 실패하는 경로에는
+      // 분류가 없어 그대로 노출됐다. 여기서 조용히 한 번 더 시도한다.
+      if (isTransientWsFailure(raw)) {
+        console.warn("[tiklive] WS200 — 방송 WS 준비 전. 조용히 재시도:", raw);
+        for (let attempt = 1; attempt <= WS200_RETRIES; attempt++) {
+          await new Promise((r) => setTimeout(r, WS200_RETRY_DELAY_MS));
+          try {
+            await doConnect();
+            return; // 붙었다 — 사용자에겐 아무 일도 없었던 것과 같다
+          } catch (retryErr) {
+            const m = retryErr instanceof Error ? retryErr.message : String(retryErr);
+            if (!isTransientWsFailure(m)) {
+              // 다른 이유로 바뀌었으면 그건 진짜 오류다 — 평소 경로로 보고한다
+              this.connection = null;
+              this.connectedUsername = null;
+              const msg = mapTikLiveError(m);
+              this.setStatus("error", msg);
+              throw new Error(msg);
+            }
+            console.warn(`[tiklive] WS200 재시도 ${attempt}/${WS200_RETRIES} 실패`);
+          }
+        }
+        // 계속 같은 실패면 그때는 알린다 — 방송이 실제로 안 열렸을 수 있다.
+        this.connection = null;
+        this.connectedUsername = null;
+        const msg = "방송 연결 준비가 아직 안 됐습니다. 잠시 후 자동으로 다시 시도합니다.";
+        this.setStatus("error", msg);
+        throw new Error(msg);
+      }
 
       if (isGiftFetchFailure) {
         // 일부 사용자의 IP/지역에서 TikTok gift list API가 403 반환 → extended gift info 끄고 재시도.
