@@ -160,16 +160,25 @@ async function fetchKrSeedsByLeague(
   // (2026-08-03 21:00 실측: 배포 후 7크론 동안 변화 없음. A1 고정 2명은 계속 오프라인).
   // 고정 상위는 뒤로 보낸다 — 예산이 남는 실행에서만 시도되는 보너스로 강등.
   const slot = Math.floor(Date.now() / (5 * 60 * 1000)); // 5분 크론 슬롯
+  // 회전분은 목록의 **연속 구간**이 아니라 전 구간에 흩뿌려 고른다.
+  // 연속 구간이면 한 실행이 비슷한 순위대만 보는데, 순위대별로 방송 시간대가 몰려 있다 —
+  // 상위권은 밤에 방송하고 오전엔 통째로 쉰다(2026-08-04 09:40 실측: C1·C3·D1 상위 20명
+  // 전원 오프라인, 전 구간 흩뿌려 40명 보니 리그당 1~3명 라이브). 흩뿌리면 어느 시간대든
+  // 방송 중인 순위대에 걸린다.
   const rotate = (list: string[]): string[] => {
     if (list.length <= KR_SEED_TRIES_PER_LEAGUE) return list;
     const top = list.slice(0, KR_SEED_KEEP_TOP);
     const rest = list.slice(KR_SEED_KEEP_TOP);
     const take = KR_SEED_TRIES_PER_LEAGUE - KR_SEED_KEEP_TOP;
-    const start = (slot * take) % rest.length;
     const out: string[] = [];
-    for (let i = 0; i < take && i < rest.length; i++) out.push(rest[(start + i) % rest.length]);
+    const stride = rest.length / take;           // 구간 폭
+    const jitter = slot % Math.max(1, Math.floor(stride)); // 실행마다 구간 안에서 한 칸씩 이동
+    for (let i = 0; i < take; i++) {
+      const idx = (Math.floor(i * stride) + jitter) % rest.length;
+      out.push(rest[idx]);
+    }
     out.push(...top);
-    return out;
+    return [...new Set(out)];
   };
   for (const ct of classTypes) {
     try {
