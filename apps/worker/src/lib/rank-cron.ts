@@ -224,29 +224,42 @@ const ESTABLISH_MEDIAN_RATIO = 12;
 async function fetchLeagueKrMedianScore(
   supabaseUrl: string, supabaseKey: string, classType: number,
 ): Promise<number | null> {
-  const yesterday = new Date(Date.now() + 9 * 3600 * 1000 - 86400 * 1000).toISOString().slice(0, 10);
-  try {
-    const res = await fetch(
-      `${supabaseUrl}/rest/v1/broadcaster_rank_snapshots?snapshot_date=eq.${yesterday}&region=eq.kr` +
-      `&class_type=eq.${classType}&select=score&order=score.desc&limit=500`,
-      { headers: { apikey: supabaseKey, Authorization: `Bearer ${supabaseKey}` } },
-    );
-    if (!res.ok) return null;
-    const rows = (await res.json()) as Array<{ score: number }>;
-    const scores = rows.map((r) => Number(r.score)).filter((n) => Number.isFinite(n) && n > 0);
-    if (scores.length < MIN_LEADERBOARD_OVERLAP) return null;
-    return scores[Math.floor(scores.length / 2)]; // desc 정렬이므로 중앙 인덱스 = 중앙값
-  } catch { return null; }
+  // 어제가 비어 있으면(수집이 끊겼던 리그) 보존 기간까지 거슬러 명단이 있던 날을 쓴다.
+  // 어제 하루만 보면 중앙값이 null → 점수 가드가 통째로 죽어 무검증이 된다.
+  for (let back = 1; back <= KR_MEMBER_LOOKBACK_DAYS; back++) {
+    const day = new Date(Date.now() + 9 * 3600 * 1000 - back * 86400 * 1000).toISOString().slice(0, 10);
+    try {
+      const res = await fetch(
+        `${supabaseUrl}/rest/v1/broadcaster_rank_snapshots?snapshot_date=eq.${day}&region=eq.kr` +
+        `&class_type=eq.${classType}&select=score&order=score.desc&limit=500`,
+        { headers: { apikey: supabaseKey, Authorization: `Bearer ${supabaseKey}` } },
+      );
+      if (!res.ok) continue;
+      const rows = (await res.json()) as Array<{ score: number }>;
+      const scores = rows.map((r) => Number(r.score)).filter((n) => Number.isFinite(n) && n > 0);
+      if (scores.length < MIN_LEADERBOARD_OVERLAP) continue;
+      return scores[Math.floor(scores.length / 2)]; // desc 정렬이므로 중앙 인덱스 = 중앙값
+    } catch { /* 다음 날짜 */ }
+  }
+  return null;
 }
+
+// 기준선으로 쓸 최고 점수는 **신선한 관측**에서만 뽑는다.
+// 점수는 KST 자정에 0으로 리셋되고 하루 종안 자라므로, 자정 직후 관측을 기준선으로 쓰면
+// 낮의 진짜 보드가 수십 배로 보여 무조건 "다른 지역"으로 폐기된다
+// (2026-08-04 실측: C1 기준선이 자정값 15,385 에 9시간 고정돼 낮 보드가 계속 거부됐다).
+// 신선한 관측이 없으면 null 을 돌려 establish 경로(어제 중앙값 × 12)로 넘긴다.
+const TOP_SCORE_FRESH_MS = 3 * 3600 * 1000;
 
 async function fetchLeagueKrTopScore(
   supabaseUrl: string, supabaseKey: string, classType: number,
 ): Promise<number | null> {
   const today = new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10);
+  const since = new Date(Date.now() - TOP_SCORE_FRESH_MS).toISOString();
   try {
     const res = await fetch(
       `${supabaseUrl}/rest/v1/broadcaster_rank_snapshots?snapshot_date=eq.${today}&region=eq.kr` +
-      `&class_type=eq.${classType}&select=score&order=score.desc&limit=1`,
+      `&class_type=eq.${classType}&updated_at=gte.${since}&select=score&order=score.desc&limit=1`,
       { headers: { apikey: supabaseKey, Authorization: `Bearer ${supabaseKey}` } },
     );
     if (!res.ok) return null;
