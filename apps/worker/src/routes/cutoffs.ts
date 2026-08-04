@@ -17,7 +17,7 @@ const SB_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJ
 // 응답 구조를 바꿀 때마다 v를 올릴 것 — 안 올리면 배포 후에도 이전 형태가 계속 서빙된다.
 // (v4→v5: 18리그 항상 출력 + class 레벨 tier 필드 추가)
 // v7: 실측 정합성 검사 추가 — 순위표와 어긋나는 썩은 컷을 버리고 순위표로 다시 채운다.
-const CACHE_KEY = "https://tikke-worker.tikke.workers.dev/league/cutoffs?v=7";
+const CACHE_KEY = "https://tikke-worker.tikke.workers.dev/league/cutoffs?v=8";
 const CACHE_TTL = 120; // tikdo 배치 갱신에 맞춰 2분
 
 const SB_HEADERS = { "apikey": SB_KEY, "Authorization": `Bearer ${SB_KEY}` };
@@ -499,7 +499,14 @@ function reconstruct(
 
   // (4-c) 실측 정합성 검사 — 순위표와 대조해 다른 실측들과 어긋나는 컷을 버린다.
   // 반드시 단조 검사보다 **먼저** 해야 한다. 나중에 하면 썩은 값이 이미 멀쩡한 값을 지운 뒤다.
-  if (ranks?.length) dropIncoherentMeasures(ranks, best, freshBest, ct);
+  //
+  // 판정에는 **넓은 목록(오늘 수집분 전체)** 을 쓴다. 신선 목록(최근 30분)은 앵커 한 명이 준
+  // 주변 구간뿐이라 짧고, 컷이 그 아래로 벗어나면 "목록 밖"이 되어 판정 자체가 건너뛰어진다
+  // (2026-08-04 B3: 배포 후에도 썩은 1%가 안 걸러진 원인). 여기서 하는 일은 값을 만드는 게
+  // 아니라 위치를 세는 것이므로 옛 점수가 섞여도 무방하다 — 값 산출은 아래에서 신선 목록으로 한다.
+  const judgeRanks = (wideRankTable?.get(ct)?.length ?? 0) > (ranks?.length ?? 0)
+    ? wideRankTable?.get(ct) : ranks;
+  if (judgeRanks?.length) dropIncoherentMeasures(judgeRanks, best, freshBest, ct);
 
   // 순위표는 실측이 없는 칸을 메우는 보조 수단이다 — 실측을 덮지 않는다.
   // 외부 대조로 확인: 그쪽 컷은 순위표 99명 안에 존재하지 않는다(B1 10%·20% 모두 목록 밖).
