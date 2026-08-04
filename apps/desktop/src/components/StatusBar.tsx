@@ -118,21 +118,6 @@ export function StatusBar({ status, username, onSignOut, onPresetApplied }: Stat
         </span>
       </div>
 
-      {/* 덱 — 어느 화면에 있든 여기서 바로 작은 창을 띄운다 */}
-      <button
-        className="no-drag"
-        onClick={() => void (window as unknown as { tikke?: { deck?: { openPip: () => Promise<{ ok: boolean }> } } })
-          .tikke?.deck?.openPip()}
-        title="덱 — 항상 위에 뜨는 작은 버튼판"
-        style={{
-          marginLeft: 8, width: 26, height: 22, borderRadius: 6, cursor: "pointer", fontSize: 12,
-          display: "flex", alignItems: "center", justifyContent: "center",
-          border: "1px solid rgba(0,242,234,0.45)", background: "rgba(0,242,234,0.10)",
-        }}
-      >
-        🎛️
-      </button>
-
       {/* 프리셋 드롭다운 */}
       <div ref={presetRef} className="no-drag" style={{ position: "relative", marginLeft: 8 }}>
         <button

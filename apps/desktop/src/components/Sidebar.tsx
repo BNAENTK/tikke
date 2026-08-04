@@ -322,6 +322,22 @@ export function Sidebar({ current, onNavigate, hasUpdate }: SidebarProps): React
         >
           Tikke
         </span>
+        <div style={{ flex: 1 }} />
+        {/* Deck — 어느 화면에 있든 항상 위에 뜨는 작은 버튼판을 연다 */}
+        <button
+          onClick={() => void (window as unknown as { tikke?: { deck?: { openPip: () => Promise<{ ok: boolean }> } } })
+            .tikke?.deck?.openPip()}
+          title="Deck — 항상 위에 뜨는 작은 버튼판"
+          style={{
+            display: "flex", alignItems: "center", gap: 4, flexShrink: 0,
+            padding: "3px 8px", borderRadius: 6, cursor: "pointer",
+            fontSize: 11, fontWeight: 800, letterSpacing: -0.2,
+            border: "1px solid rgba(0,242,234,0.45)", background: "rgba(0,242,234,0.10)",
+            color: "var(--primary)",
+          }}
+        >
+          <span style={{ fontSize: 12 }}>🎛️</span> Deck
+        </button>
       </div>
 
       {/* Navigation */}
