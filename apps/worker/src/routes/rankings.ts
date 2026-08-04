@@ -13,7 +13,8 @@ const SB_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJ
 // 남아 있는 옛 2행짜리 응답이 안 나간다.
 // v5: 행에 보유 조각(owned) 추가.
 // v6: 일관성 미달 시 신선 창(6h) 재검사 — 낡은 자정 관측이 옳은 보드를 가리던 것 해제.
-const CACHE_KEY = "https://tikke-worker.tikke.workers.dev/league/rankings?v=6";
+// v7: 순위표 점수 100 단위 반올림(1,000 미만 제외).
+const CACHE_KEY = "https://tikke-worker.tikke.workers.dev/league/rankings?v=7";
 const CACHE_TTL = 120; // tikdo 배치 갱신에 맞춰 2분 (rank-cron */5 근본 주기 안에서 최신 근접)
 const SB_HEADERS = { apikey: SB_KEY, Authorization: `Bearer ${SB_KEY}` };
 
@@ -26,6 +27,16 @@ const TIER_BY_CLASS: Record<number, string> = {
 };
 const ALL_CLASS_TYPES = Object.keys(TIER_BY_CLASS).map(Number).sort((a, b) => b - a);
 const TOP_N = 100;
+
+// 순위표 점수는 100 단위로 반올림해 내보낸다(외부 표기와 동일하게 맞춤).
+// 1,000 미만은 건드리지 않는다 — 하위 리그는 점수가 두 자릿수까지 내려가는데
+// 거기서 100 단위로 자르면 값이 통째로 사라진다(D5 하위권은 한 자릿수도 있다).
+// **조각컷에는 절대 적용하지 않는다.** D5 20% 컷이 25 라, 반올림하면 0 또는 100 이 되어
+// 조각 판정이 뒤집힌다.
+const SCORE_ROUND_MIN = 1000;
+function roundScore(v: number): number {
+  return v >= SCORE_ROUND_MIN ? Math.round(v / 100) * 100 : v;
+}
 
 interface SnapRow {
   broadcaster_unique_id: string;
@@ -154,7 +165,7 @@ function toRows(coherent: SnapRow[], owned: Map<string, number>): RankEntry[] {
     .sort((a, b) => b.score - a.score || a.rank - b.rank)
     .slice(0, TOP_N)
     .map((r, i) => ({
-      rank: i + 1, score: r.score,
+      rank: i + 1, score: roundScore(r.score),
       nickname: r.nickname ?? "", display_id: r.display_id ?? "",
       owned: owned.get(r.display_id ?? "") ?? null,
     }));
