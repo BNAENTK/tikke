@@ -81,6 +81,55 @@ const TIER_GROUPS: TierGroup[] = [
   },
 ];
 
+// ── 순위표 접목 ────────────────────────────────────────────────────────────
+// 컷 점수가 지금 순위표에서 몇 위인지 보여 준다. 그리고 그걸로 컷 값을 검증한다.
+//
+// 검증 원리: 컷이 "상위 P%"라면 그 점수 이상인 사람이 P% 여야 하므로
+// 리그 인원 ≈ (그 점수 이상인 사람 수) / (P/100) 이다. 같은 리그의 여러 컷에서
+// 역산한 인원은 서로 비슷해야 한다. 한 컷만 크게 어긋나면 그 컷 값이 잘못 수집된 것이다
+// (2026-08-04 실측: B3 1% 컷이 인원 3,200명을 가리키는데 다른 컷은 143~230명이었다).
+//
+// 한계: 순위표는 상위 100명뿐이라 유지 컷(60~80%)은 대부분 보드 밖이다.
+// 그때는 "100위 밖"까지만 알 수 있고 검증도 못 한다.
+const RANK_SUSPECT_RATIO = 4;      // 기준 인원 대비 이 배수 이상 벗어나면 이상
+const RANK_MIN_SAMPLES = 6;        // 기준 인원을 세우는 데 필요한 최소 표본(리그 전체 합산)
+
+interface RankRow { rank: number; score: number; display_id: string }
+interface RankInfo { impliedTotal: number | null; suspect: boolean }
+
+/** 한 리그의 컷들을 순위표와 대조해 "리그 인원" 을 역산한다. 보드 밖 컷은 하한값이라 제외. */
+function impliedTotals(rows: RankRow[], cuts: CutoffEntry[]): { pct: number; implied: number | null; beyond: boolean }[] {
+  return cuts.map((c) => {
+    const n = rows.filter((r) => r.score >= c.cutoff_score).length;
+    const beyond = n >= rows.length; // 보드 끝까지 다 넘음 = 컷이 100위보다 아래라 역산 불가
+    return { pct: c.percentile, beyond, implied: !beyond && n > 0 && c.percentile > 0 ? Math.round(n / (c.percentile / 100)) : null };
+  });
+}
+
+/**
+ * 기준 인원은 **전 리그를 합쳐** 세운다. 한 리그 안에서만 비교하면 안 된다 —
+ * 보드 안에 드는 컷이 2개뿐인 리그가 흔한데, 둘이 어긋나면 중앙값이 틀린 쪽으로 끌려가
+ * 멀쩡한 컷을 지목한다(2026-08-04 실측: B3 에서 진짜 이상한 1% 대신 20% 가 찍혔다).
+ * 리그 인원은 리그마다 비슷하므로 전체 중앙값이 훨씬 안정적인 기준이다.
+ */
+function globalImpliedMedian(all: number[]): number | null {
+  if (all.length < RANK_MIN_SAMPLES) return null;
+  const s = [...all].sort((a, b) => a - b);
+  return s[Math.floor(s.length / 2)];
+}
+
+function buildRankInfo(
+  rows: RankRow[], cuts: CutoffEntry[], baseline: number | null,
+): Map<number, RankInfo> {
+  const out = new Map<number, RankInfo>();
+  for (const r of impliedTotals(rows, cuts)) {
+    const suspect = baseline != null && r.implied != null
+      && (r.implied > baseline * RANK_SUSPECT_RATIO || r.implied * RANK_SUSPECT_RATIO < baseline);
+    out.set(r.pct, { impliedTotal: r.implied, suspect });
+  }
+  return out;
+}
+
 function getEstimated(entries: CutoffEntry[], percentile: number): boolean {
   return !!entries.find((e) => e.percentile === percentile)?.estimated;
 }
@@ -101,13 +150,14 @@ function diffColor(diff: number): string {
 }
 
 function ScoreCell({
-  todayScore, sameTimeScore, finalScore, color, estimated,
+  todayScore, sameTimeScore, finalScore, color, estimated, rankInfo,
 }: {
   todayScore: number | null;
   sameTimeScore: number | null;
   finalScore: number | null;
   color: string;
   estimated?: boolean;
+  rankInfo?: RankInfo | null;
 }): React.ReactElement {
   if (todayScore === null) {
     return <div style={{ color: "var(--text-muted)", fontSize: 12 }}>—</div>;
@@ -134,6 +184,18 @@ function ScoreCell({
               borderRadius: 4, padding: "0 4px", lineHeight: "14px", flexShrink: 0,
             }}
           >추정</span>
+        )}
+        {/* 순위표와 대조해 값이 어긋나는 컷에만 붙는다. 숫자는 그대로 보여 주되
+            "이 값은 믿지 말라"는 신호만 준다 — 조각 판정이 이 값 위에 서기 때문이다 */}
+        {rankInfo?.suspect && (
+          <span
+            title={`순위표와 대조하면 이 컷은 리그 인원 약 ${rankInfo.impliedTotal?.toLocaleString()}명을 가리키는데, 같은 리그의 다른 컷과 어긋납니다. 잘못 수집된 값일 수 있습니다.`}
+            style={{
+              fontSize: 9, fontWeight: 700, color: "#f87171",
+              background: "rgba(248,113,113,0.12)", border: "1px solid rgba(248,113,113,0.3)",
+              borderRadius: 4, padding: "0 4px", lineHeight: "14px", flexShrink: 0,
+            }}
+          >이상</span>
         )}
         {stDiff !== null && stDiff !== 0 && (
           <span style={{ fontSize: 10, fontWeight: 600, color: diffColor(stDiff) }}>
@@ -164,7 +226,10 @@ function ScoreCell({
   );
 }
 
-function LeagueGroup({ group, data, myClassType }: { group: TierGroup; data: CutoffResponse; myClassType: number | null }): React.ReactElement {
+function LeagueGroup({ group, data, myClassType, ranks }: {
+  group: TierGroup; data: CutoffResponse; myClassType: number | null;
+  ranks: Map<number, Map<number, RankInfo>>;
+}): React.ReactElement {
   const gridCols = `70px ${group.cols.map(() => "1fr").join(" ")}`;
 
   return (
@@ -234,6 +299,7 @@ function LeagueGroup({ group, data, myClassType }: { group: TierGroup; data: Cut
                   finalScore={getScore(yesterday, col.percentile)}
                   color={col.color}
                   estimated={getEstimated(today, col.percentile)}
+                  rankInfo={ranks.get(ct)?.get(col.percentile) ?? null}
                 />
               ))}
             </div>
@@ -255,6 +321,8 @@ export function LeagueCutoffs(): React.ReactElement {
   const [connectedUsername, setConnectedUsername] = useState<string | null>(null);
   const retryTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
   const dataRef = React.useRef<CutoffResponse | null>(null);
+  // 리그별 순위표 — 컷 값 검증에만 쓴다. 실패해도 컷 표 자체는 그대로 나온다.
+  const [rankRows, setRankRows] = useState<Map<number, RankRow[]>>(new Map());
 
   const fetchData = useCallback(async (isRetry = false): Promise<void> => {
     const tikke = (window as unknown as TikkeWindow).tikke;
@@ -298,6 +366,50 @@ export function LeagueCutoffs(): React.ReactElement {
       if (retryTimerRef.current) clearTimeout(retryTimerRef.current);
     };
   }, []); // 마운트 1회만 실행, fetchData는 stable ref
+
+  // 순위표는 별도로 가져온다 — 실패해도 컷 표는 지금처럼 그대로 보여야 한다
+  useEffect(() => {
+    let alive = true;
+    const load = async (): Promise<void> => {
+      try {
+        const res = await fetch("https://api.tikke.kr/league/rankings");
+        if (!res.ok) return;
+        const j = await res.json() as Record<string, { rows?: RankRow[] }>;
+        if (!alive) return;
+        const m = new Map<number, RankRow[]>();
+        for (const [ct, block] of Object.entries(j)) {
+          if (block?.rows?.length) m.set(Number(ct), block.rows);
+        }
+        setRankRows(m);
+      } catch { /* 순위표 없으면 "현재 N위"만 안 나온다 */ }
+    };
+    void load();
+    const t = setInterval(() => void load(), 5 * 60 * 1000);
+    return () => { alive = false; clearInterval(t); };
+  }, []);
+
+  // 컷과 순위표가 둘 다 있을 때만 검증한다. 둘 중 하나라도 없으면 경고를 띄우지 않는다 —
+  // 근거 없이 "이상"을 붙이면 멀쩡한 값을 의심하게 만든다.
+  const rankInfoByClass = React.useMemo(() => {
+    const m = new Map<number, Map<number, RankInfo>>();
+    if (!data) return m;
+    // 1단계 — 전 리그에서 역산 인원을 모아 기준을 세운다
+    const pool: number[] = [];
+    for (const [ctStr, entry] of Object.entries(data)) {
+      const rows = rankRows.get(Number(ctStr));
+      if (!rows?.length || !entry?.today?.length) continue;
+      for (const r of impliedTotals(rows, entry.today)) if (r.implied != null) pool.push(r.implied);
+    }
+    const baseline = globalImpliedMedian(pool);
+    // 2단계 — 그 기준으로 리그별 컷을 판정
+    for (const [ctStr, entry] of Object.entries(data)) {
+      const ct = Number(ctStr);
+      const rows = rankRows.get(ct);
+      if (!rows?.length || !entry?.today?.length) continue;
+      m.set(ct, buildRankInfo(rows, entry.today, baseline));
+    }
+    return m;
+  }, [data, rankRows]);
 
   useEffect(() => {
     const tikke = (window as unknown as TikkeWindow).tikke;
@@ -421,7 +533,7 @@ export function LeagueCutoffs(): React.ReactElement {
       </div>
 
       {data && TIER_GROUPS.map((group) => (
-        <LeagueGroup key={group.name} group={group} data={data} myClassType={myClassType} />
+        <LeagueGroup key={group.name} group={group} data={data} myClassType={myClassType} ranks={rankInfoByClass} />
       ))}
 
       <div style={{ fontSize: 11, color: "var(--text-muted)", textAlign: "center", paddingBottom: 8 }}>
