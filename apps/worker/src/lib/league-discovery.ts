@@ -128,18 +128,30 @@ export const canonPctsOf = (ct: number): number[] =>
   CANON_GROUPS.find((g) => ct >= g.min && ct <= g.max)?.pcts ?? [];
 
 /** 리그별 캐논 임계값 — 오늘 수집분 우선, 비면 어제값으로 대체. */
+/**
+ * 앵커 선정에 쓸 캐논 임계값.
+ *
+ * sinceMs 를 주면 그 이후에 수집된 행만 쓴다. 낡은 임계로 앵커를 고르면 **계속 빗나간다** —
+ * 컷은 하루 내내 오르므로 자정 값(예: B4 10% = 14,373) 바로 아래 앵커는 지금 기준으로는
+ * 20% 구간에 있고, TikTok 은 그 사람에게 20% 안내를 준다. 실제로 2026-08-05 10:30 크론에서
+ * B4 는 p=20 만 반복 수집하고 p=10 은 한 번도 못 쟀다.
+ * 임계가 낡았으면 아예 넘기지 않는 편이 낫다 — 그러면 아래에서 순위 위치 기반으로 겨냥한다.
+ */
 export async function fetchCanonThresholds(
-  supabaseUrl: string, supabaseKey: string,
+  supabaseUrl: string, supabaseKey: string, sinceMs?: number,
 ): Promise<Map<number, Map<number, number>>> {
   const KST = 9 * 3600 * 1000;
   const today = new Date(Date.now() + KST).toISOString().slice(0, 10);
   const yest = new Date(Date.now() + KST - 86400000).toISOString().slice(0, 10);
   const out = new Map<number, Map<number, number>>();
   const headers = { apikey: supabaseKey, Authorization: `Bearer ${supabaseKey}` };
-  for (const day of [yest, today]) { // today를 나중에 넣어 덮어쓰게
+  const freshFilter = sinceMs ? `&created_at=gte.${new Date(sinceMs).toISOString()}` : "";
+  // 신선 조건을 걸면 어제 행은 어차피 다 걸러지므로 오늘만 본다
+  const days = sinceMs ? [today] : [yest, today];
+  for (const day of days) { // today를 나중에 넣어 덮어쓰게
     try {
       const res = await fetch(
-        `${supabaseUrl}/rest/v1/league_cutoffs?league_date=eq.${day}&source=neq.canary&select=class_type,percentile,cutoff_score&limit=2000`,
+        `${supabaseUrl}/rest/v1/league_cutoffs?league_date=eq.${day}&source=neq.canary${freshFilter}&select=class_type,percentile,cutoff_score&limit=2000`,
         { headers },
       );
       if (!res.ok) continue;

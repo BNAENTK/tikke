@@ -1150,7 +1150,10 @@ export async function runCutoffCron(env: Env): Promise<void> {
   // 임계 타겟 선정 — 각 캐논 퍼센타일의 임계 바로 아래 앵커를 노린다.
   // 균등 샘플만 쓰면 대부분 하위권이 뽑혀 유지컷(B=70/C=80/D=20%)만 반복 수집되고
   // 상위 1/10/20%는 영구 공백이 된다(외부 대조에서 확인된 결함).
-  const thresholds = await fetchCanonThresholds(supabaseUrl, supabaseKey);
+  // 신선한 임계만 쓴다. 낡은 임계로 고른 앵커는 이미 그 구간을 벗어나 있어 다른 퍼센타일
+  // 안내를 받는다(실측: B4 10%를 노렸는데 p=20만 반복 수집됨). 임계가 없으면
+  // fetchTargetedSeeds 가 순위 위치 기반으로 겨냥한다.
+  const thresholds = await fetchCanonThresholds(supabaseUrl, supabaseKey, Date.now() - CUTOFF_STALE_MS);
   // "오늘 한 번 쟀으면 끝"으로 보면 자정 직후에 잰 값이 하루 종일 고정된다. 컷은 하루 내내
   // 오르므로 그 값은 몇 시간만 지나도 크게 낮다(2026-08-05 외부 대조: B4 10% 391분 전 값이
   // -40%, B5 10% 406분 전 값이 -18%). 그래서 **낡은 구간도 다시 겨냥 대상**으로 넣는다.
