@@ -304,6 +304,48 @@ async function fetchLeagueKrMembersRecent(
   return out;
 }
 
+/**
+ * **리그 무관** 최근 한국 방송인 명단. 겹침 대조의 기준을 여기로 넓힌다.
+ *
+ * 왜: 우리가 판별하려는 건 "이 순위표가 한국 것이냐"이지 "이 사람이 그 리그냐"가 아니다.
+ * 그런데 리그별 명단으로 대조하면 **자정 승급·강등으로 명단이 통째로 바뀔 때 무너진다** —
+ * 2026-08-05 실측: 어제 D2 상위(iinuuuj·babe_25922·lu_deng2)가 오늘 전부 D1 로 올라가면서
+ * 진짜 D2 순위표가 겹침 2/99 로 거부됐고, D2·D4·D5 가 20시간 동안 한 건도 수집되지 않았다.
+ * 그동안 서빙은 어제 데이터로 메워져 겉으로는 "빈 리그 0"으로 보였다.
+ *
+ * 리그를 풀면 해외 판별력은 그대로다 — 해외 아이디는 어느 한국 리그 명단과도 겹치지 않는다.
+ * 한 run 안에서 18리그가 같은 결과를 쓰므로 짧게 캐시한다.
+ */
+let krAnyCache: { at: number; ids: Set<string> } | null = null;
+const KR_ANY_TTL_MS = 10 * 60 * 1000;
+
+async function fetchKrMembersAnyLeague(
+  supabaseUrl: string, supabaseKey: string,
+): Promise<Set<string>> {
+  if (krAnyCache && Date.now() - krAnyCache.at < KR_ANY_TTL_MS) return krAnyCache.ids;
+  const out = new Set<string>();
+  const kstNow = Date.now() + 9 * 3600 * 1000;
+  const today = new Date(kstNow).toISOString().slice(0, 10);
+  const from = new Date(kstNow - KR_MEMBER_LOOKBACK_DAYS * 86400000).toISOString().slice(0, 10);
+  try {
+    for (let offset = 0; offset < 6000; offset += 1000) {
+      const res = await fetch(
+        `${supabaseUrl}/rest/v1/broadcaster_rank_snapshots?snapshot_date=gte.${from}&snapshot_date=lte.${today}` +
+        `&region=eq.kr&class_type=not.is.null&select=broadcaster_unique_id` +
+        `&order=snapshot_date.desc&limit=1000&offset=${offset}`,
+        { headers: { apikey: supabaseKey, Authorization: `Bearer ${supabaseKey}` } },
+      );
+      if (!res.ok) break;
+      const rows = (await res.json()) as Array<{ broadcaster_unique_id: string }>;
+      if (!Array.isArray(rows) || !rows.length) break;
+      for (const r of rows) if (r.broadcaster_unique_id) out.add(String(r.broadcaster_unique_id));
+      if (rows.length < 1000) break;
+    }
+  } catch { /* 없으면 빈 집합 — 기존 리그별 명단으로만 판정한다 */ }
+  if (out.size) krAnyCache = { at: Date.now(), ids: out };
+  return out;
+}
+
 async function fetchLeagueKrMembers(
   supabaseUrl: string, supabaseKey: string, classType: number,
 ): Promise<Set<string>> {
@@ -854,7 +896,9 @@ export async function runCutoffCron(env: Env): Promise<void> {
     // (2026-08-03 실측: 04:40에 멈춘 A1이 저녁 내내 안 살아남. 하루 종일 수집이 돌던
     //  A3·B3·C1·C3만 명단이 같이 자라 통과). 과거 명단은 하루 전체 누적이라 저녁 인원도 안다.
     // 해외 목록은 어느 쪽과도 겹침이 0이라 판별력은 그대로다.
-    const known = new Set([...knownToday, ...recentKnown]);
+    // 리그 무관 명단을 함께 쓴다 — 자정 승급으로 리그 명단이 갈려도 지역 판별은 유지된다.
+    const krAny = await fetchKrMembersAnyLeague(supabaseUrl, supabaseKey);
+    const known = new Set([...knownToday, ...recentKnown, ...krAny]);
     if (seedVerifiedKr) {
       // 외부 명단으로 이미 한국 확정 — 내부 명단·점수 가드 건너뜀
     } else if (known.size >= MIN_LEADERBOARD_OVERLAP) {
