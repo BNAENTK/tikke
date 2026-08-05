@@ -468,11 +468,11 @@ const _sc=parseFloat(new URLSearchParams(location.search).get('scale')||'1');if(
     let _gtxCooldownUntil = 0;
 
     async function _gtxRaw(text, tl, isInterim) {
-      const now = Date.now();
-      if (now < _gtxCooldownUntil) {
-        if (isInterim) return '';            // interim은 스킵 — 다음 틱이 따라잡음
-        return _myMemory(text, tl);          // final은 폴백 직행
-      }
+      // 쿨다운 중엔 interim만 건너뛴다(다음 틱이 따라잡음). final은 언어당 1건뿐이라 흐름을
+      // 막지 않으므로 gtx를 그대로 시도한다 — 예전엔 final까지 MyMemory로 돌렸고, 그래서
+      // 말이 길어져 interim이 429를 부르면 정작 확정 자막이 느리고 품질 낮은 폴백으로 나왔다.
+      // gtx가 또 429면 아래 catch가 MyMemory로 넘긴다(폴백은 그대로 살아 있음).
+      if (isInterim && Date.now() < _gtxCooldownUntil) return '';
       // Google Translate 비공식 API (5초 타임아웃)
       try {
         const ctrl = new AbortController();
@@ -514,6 +514,51 @@ const _sc=parseFloat(new URLSearchParams(location.search).get('scale')||'1');if(
       } catch { return ''; }
     }
 
+    // ── 번역 캐시 + 동시요청 합치기 ──────────────────────────────────────────
+    // 말이 길어질수록 확정이 느려지던 이유: interim은 250ms마다 "누적 원문 전체"를 다시 번역하고,
+    // 발화가 끝나면 final이 **같은 문장을 처음부터 또** 번역한다. 요청이 겹쳐 429를 부르고,
+    // 429는 다시 확정 번역을 느리게 만드는 악순환.
+    //
+    // 1) 같은 (원어, 대상언어, 원문) 은 한 번만 번역하고 결과를 재사용한다.
+    // 2) 아직 응답을 기다리는 중인 같은 요청이 있으면 그 응답에 합류한다 —
+    //    final이 마지막 interim 요청에 올라타 왕복 한 번을 통째로 아낀다.
+    // 결과 문자열은 캐시 적중이든 아니든 동일하다(화면에 보이는 건 안 바뀌고 빨라지기만 함).
+    const _trCache = new Map();      // key → 번역문 (성공분만)
+    const _trInflight = new Map();   // key → 진행 중 Promise
+    const TR_CACHE_MAX = 300;
+    const JOIN_MAX_MS = 1500;        // final이 남의 요청에 합류해 기다려 주는 상한
+    function _trKey(text, tl) { return srcLang() + ' ' + tl + ' ' + text; }
+
+    async function gtransCached(text, tl, isInterim) {
+      const key = _trKey(text, tl);
+      const hit = _trCache.get(key);
+      if (hit) return hit;
+      // 합류 규칙. interim 은 그냥 기다린다(요청 수를 줄이는 게 목적이고, 늦으면 다음 틱이 따라잡는다).
+      // final 은 합류하되 **상한**을 둔다 — 합류한 요청이 gtx 5초 타임아웃까지 매달렸다가
+      // 빈 값을 주면 final 이 그 5초를 통째로 버리고 나서야 자기 경로를 시작하기 때문이다.
+      // 상한 안에 오면 왕복 한 번을 통째로 아끼고(이게 이득의 대부분), 늦으면 바로 자기 길로 간다.
+      const flying = _trInflight.get(key);
+      if (flying) {
+        const t = isInterim
+          ? await flying.p
+          : await Promise.race([flying.p, new Promise(r => setTimeout(() => r(null), JOIN_MAX_MS))]);
+        if (t) return t;
+        if (isInterim) return '';       // interim은 폴백을 안 쓴다(요청량 억제) — 다음 틱이 따라잡음
+      }
+      const entry = { forInterim: isInterim, p: null };
+      entry.p = gtrans(text, tl, isInterim)
+        .then(t => {
+          if (t) {
+            _trCache.set(key, t);
+            if (_trCache.size > TR_CACHE_MAX) _trCache.delete(_trCache.keys().next().value);
+          }
+          return t;
+        })
+        .finally(() => { if (_trInflight.get(key) === entry) _trInflight.delete(key); });
+      _trInflight.set(key, entry);
+      return entry.p;
+    }
+
     // 확정 번역 전체 상한 — gtx(5s)+MyMemory(5s)가 직렬로 물리면 10초 넘게 승격이 지연된다.
     // 넘으면 그때까지 도착한 번역으로 확정. 늦게 온 응답은 이미 확정된 카드라 무시된다.
     const FINAL_TRANSLATE_MAX_MS = 8000;
@@ -528,7 +573,7 @@ const _sc=parseFloat(new URLSearchParams(location.search).get('scale')||'1');if(
           // 한 언어가 실패해도 나머지를 막지 않게 개별 catch + 전체 타임아웃
           const jobs = targets.map(async lang => {
             try {
-              const t = await gtrans(original, lang);
+              const t = await gtransCached(original, lang, false);
               if (t) translations[lang] = t;
             } catch {}
           });
@@ -696,7 +741,7 @@ const _sc=parseFloat(new URLSearchParams(location.search).get('scale')||'1');if(
       if (!targets.length) return;
       const seq = ++interimSeq;
       targets.forEach(async lang => {
-        const t = await gtrans(text, lang, true);
+        const t = await gtransCached(text, lang, true);
         // 더 새 배치가 이미 반영됐을 때만 버림(monotonic). 기존엔 text 일치를 요구해, 말하는 중
         // 원문이 계속 자라 응답 도착 시 항상 불일치→전부 버려진 게 "번역 안 뜸"의 원인.
         // 약간 뒤처진 번역이라도 즉시 표시 → 다음 틱이 따라잡음.
