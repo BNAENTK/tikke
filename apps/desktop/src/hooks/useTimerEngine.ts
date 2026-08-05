@@ -1,5 +1,6 @@
 // 타이머 전역 엔진 — 페이지 안 떠 있어도 동작. 실행중 타이머 tick+broadcast + 선물 트리거 발동.
 import { useEffect } from "react";
+import { isPipWindow } from "../lib/isPipWindow";
 import { useTimerStore } from "../stores/timerStore";
 import type { TikkeEvent } from "@tikke/shared";
 
@@ -71,8 +72,8 @@ function handleGift(giftId: number): void {
 }
 
 export function useTimerEngine(): void {
-  const isPip = window.location.hash === "#chat-pip" ||
-    new URLSearchParams(window.location.search).get("chatpip") === "1";
+  // 모든 PIP 창에서 빠진다. 예전엔 chatpip 만 봐서 미니게임 PIP 에서 중복 실행됐다.
+  const isPip = isPipWindow();
 
   // 선물 이벤트 구독 → 트리거
   useEffect(() => {

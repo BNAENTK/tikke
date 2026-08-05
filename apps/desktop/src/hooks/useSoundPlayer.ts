@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { isPipWindow } from "../lib/isPipWindow";
 import { useSoundStore } from "../stores/soundStore";
 
 // 대기열 절대 상한 — 재생 완료 콜백이 끊겨도 메모리가 무한히 늘지 않게 하는 안전망
@@ -27,8 +28,8 @@ type TikkeWindow = {
 };
 
 export function useSoundPlayer(): void {
-  const isPip = window.location.hash === "#chat-pip" ||
-    new URLSearchParams(window.location.search).get("chatpip") === "1";
+  // 모든 PIP 창에서 빠진다. 예전엔 chatpip 만 봐서 미니게임 PIP 에서 중복 실행됐다.
+  const isPip = isPipWindow();
   const addActiveSound = useSoundStore((s) => s.addActiveSound);
   const removeActiveSound = useSoundStore((s) => s.removeActiveSound);
   const clearActiveSounds = useSoundStore((s) => s.clearActiveSounds);

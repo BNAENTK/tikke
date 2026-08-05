@@ -1,5 +1,6 @@
 // 마이크 dB 측정, 임계값 알람, 오버레이 전송 훅
 import { useEffect, useRef } from "react";
+import { isPipWindow } from "../lib/isPipWindow";
 import { useDbMeterStore } from "../stores/dbMeterStore";
 
 type TikkeWindow = {
@@ -93,6 +94,9 @@ export function useDbMeter(): void {
 
   // enabled/loaded 변경 시 마이크 시작/중지
   useEffect(() => {
+    // PIP 창은 본창과 같은 앱을 로드하므로 여기서도 마이크를 잡는다 — 하나면 충분하다.
+    // (다른 전역 엔진들과 같은 이유. isPipWindow 주석 참고)
+    if (isPipWindow()) return;
     if (!loaded) return;
 
     if (!enabled) {

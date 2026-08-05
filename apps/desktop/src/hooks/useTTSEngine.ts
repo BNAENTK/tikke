@@ -1,4 +1,5 @@
 import { useEffect, useRef, useCallback } from "react";
+import { isPipWindow } from "../lib/isPipWindow";
 import { useTTSStore, type TTSConfig, type TTSQueueItem, type MvpUser, DEFAULT_MVP_USER } from "../stores/ttsStore";
 import { TIKTOK_VOICE_IDS, EDGE_VOICE_IDS, REMOVED_VOICE_IDS } from "../data/ttsVoices";
 import type { TikkeEvent } from "@tikke/shared";
@@ -361,8 +362,8 @@ function prefetchSynth(text: string, cfg: TTSConfig): void {
 // ── Hook ──────────────────────────────────────────────────────────────────────
 
 export function useTTSEngine(): void {
-  const isPip = window.location.hash === "#chat-pip" ||
-    new URLSearchParams(window.location.search).get("chatpip") === "1";
+  // 모든 PIP 창에서 빠진다. 예전엔 chatpip 만 봐서 미니게임 PIP 에서 중복 실행됐다.
+  const isPip = isPipWindow();
 
   // 일반 큐 처리용
   const isSpeakingRef = useRef(false);
