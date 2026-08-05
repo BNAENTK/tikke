@@ -41,6 +41,7 @@ export function useTranslationEngine(): {
     tikke.settings.getAll().then((all) => {
       setConfig({
         provider: (all.translationProvider as TranslationProviderName) ?? "google",
+        sourceLang: (all.translationSourceLang as "ko" | "en" | "ja" | "zh-CN") ?? "ko",
         showOriginal: Boolean(all.translationShowOriginal ?? true),
         showFlags: Boolean(all.translationShowFlags ?? true),
         stackLines: Boolean(all.translationStackLines ?? true),
@@ -178,6 +179,7 @@ export function useTranslationEngine(): {
       payload: {
         subtitle: { original: text, translations },
         style: {
+          srcLang: config.sourceLang,
           showOriginal: config.showOriginal,
           enabledLangs: {
             en: config.langEn, ja: config.langJa,

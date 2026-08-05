@@ -41,6 +41,15 @@ const LANGS: { key: "langEn" | "langJa" | "langZhCN" | "langZhTW" | "langFr" | "
   { key: "langId",   flag: "🇮🇩", label: "인도네시아어" },
 ];
 
+// 원어(내가 말하는 언어). 원어로 고른 언어는 번역 대상에서 빠지고 원문 자리로 올라간다.
+type SourceLang = "ko" | "en" | "ja" | "zh-CN";
+const SOURCE_LANGS: { id: SourceLang; flag: string; label: string; langKey?: typeof LANGS[number]["key"] }[] = [
+  { id: "ko",    flag: "🇰🇷", label: "한국어" },
+  { id: "en",    flag: "🇺🇸", label: "영어",         langKey: "langEn" },
+  { id: "ja",    flag: "🇯🇵", label: "일본어",       langKey: "langJa" },
+  { id: "zh-CN", flag: "🇨🇳", label: "중국어",       langKey: "langZhCN" },
+];
+
 const PROVIDERS: { id: TranslationProviderName; label: string }[] = [
   { id: "google",  label: "Google Translate" },
 ];
@@ -54,6 +63,7 @@ function sendStyleConfig(config: ReturnType<typeof useTranslationStore.getState>
   const tikke = (window as unknown as TikkeWindow).tikke;
   // 로컬/클라우드 단일 출처 — 클라우드(TTLS)도 풀스타일 즉시 반영
   const style = {
+    srcLang: config.sourceLang,
     showOriginal: config.showOriginal,
     showFlags: config.showFlags,
     stackLines: config.stackLines,
@@ -109,6 +119,7 @@ export function TranslationOverlay(): React.ReactElement {
   } = useTranslationStore();
 
   const { translate, translationError } = useTranslationEngine();
+  const srcMeta = SOURCE_LANGS.find((l) => l.id === config.sourceLang) ?? SOURCE_LANGS[0];
 
   const [cloudUrl,   setCloudUrl]   = useState("");
   const [testText,   setTestText]   = useState("안녕하세요! 번역 테스트입니다.");
@@ -362,6 +373,26 @@ export function TranslationOverlay(): React.ReactElement {
             {/* 자막 폰트 */}
             <TranslationFontPicker saveSetting={saveSetting} />
 
+            <span style={label}>원어 (내가 말하는 언어)</span>
+            <div style={{ display: "flex", gap: 4, marginBottom: 4, flexWrap: "wrap" }}>
+              {SOURCE_LANGS.map(({ id, flag, label: lbl }) => (
+                <button key={id} onClick={() => updateConfig({ sourceLang: id })}
+                  style={{ padding: "4px 12px", borderRadius: 6, fontSize: 12, fontWeight: 600, cursor: "pointer",
+                    border: `1px solid ${config.sourceLang === id ? "var(--primary)" : "var(--border)"}`,
+                    background: config.sourceLang === id ? "var(--primary)" : "var(--surface)",
+                    color: config.sourceLang === id ? "#000" : "var(--text-muted)" }}>
+                  {flag} {lbl}
+                </button>
+              ))}
+            </div>
+            <div style={{ fontSize: 11, color: "var(--text-dim)", marginBottom: 10 }}>
+              {config.sourceLang === "ko"
+                ? "한국어로 말하면 아래에서 고른 언어로 번역됩니다."
+                : config.showOriginal
+                  ? "원어 자막이 맨 위에 뜨고 한국어 번역이 아래에 뜹니다. 바꾸면 음성 인식이 다시 시작됩니다."
+                  : `한국어 번역만 표시됩니다. 원어(${srcMeta.label}) 자막도 보려면 아래 "(원본)"을 켜세요.`}
+            </div>
+
             <span style={label}>표시 언어</span>
             <label style={{ display: "flex", alignItems: "center", gap: 8, cursor: "pointer", fontSize: 13, color: "var(--text-muted)", whiteSpace: "nowrap", marginBottom: 4 }}>
               <input type="checkbox" checked={config.showFlags} onChange={(e) => updateConfig({ showFlags: e.target.checked })} style={{ accentColor: "var(--primary)", flexShrink: 0 }} />
@@ -384,14 +415,27 @@ export function TranslationOverlay(): React.ReactElement {
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "4px 12px" }}>
               <label style={{ display: "flex", alignItems: "center", gap: 8, cursor: "pointer", fontSize: 13, color: "var(--text-muted)", whiteSpace: "nowrap" }}>
                 <input type="checkbox" checked={config.showOriginal} onChange={(e) => updateConfig({ showOriginal: e.target.checked })} style={{ accentColor: "var(--primary)", flexShrink: 0 }} />
-                <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}><span>🇰🇷</span><span>한국어 (원본)</span></span>
+                <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
+                  <span>{srcMeta.flag}</span><span>{srcMeta.label} (원본)</span>
+                </span>
               </label>
-              {LANGS.map(({ key, flag, label: lbl }) => (
-                <label key={key} style={{ display: "flex", alignItems: "center", gap: 8, cursor: "pointer", fontSize: 13, color: "var(--text-muted)", whiteSpace: "nowrap" }}>
-                  <input type="checkbox" checked={config[key]} onChange={(e) => updateConfig({ [key]: e.target.checked })} style={{ accentColor: "var(--primary)", flexShrink: 0 }} />
-                  <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}><span>{flag}</span><span>{lbl}</span></span>
+              {/* 원어가 한국어가 아니면 한국어는 항상 번역 대상 — 끄면 기능 자체가 무의미해서 토글 없이 고정 */}
+              {config.sourceLang !== "ko" && (
+                <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, color: "var(--text-muted)", whiteSpace: "nowrap", opacity: 0.6 }}>
+                  <input type="checkbox" checked disabled style={{ accentColor: "var(--primary)", flexShrink: 0 }} />
+                  <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}><span>🇰🇷</span><span>한국어 (항상 켜짐)</span></span>
                 </label>
-              ))}
+              )}
+              {LANGS.map(({ key, flag, label: lbl }) => {
+                // 원어로 고른 언어는 번역 대상이 될 수 없다(자기 자신으로 번역)
+                const isSource = srcMeta.langKey === key;
+                return (
+                  <label key={key} style={{ display: "flex", alignItems: "center", gap: 8, cursor: isSource ? "default" : "pointer", fontSize: 13, color: "var(--text-muted)", whiteSpace: "nowrap", opacity: isSource ? 0.4 : 1 }}>
+                    <input type="checkbox" checked={isSource ? false : config[key]} disabled={isSource} onChange={(e) => updateConfig({ [key]: e.target.checked })} style={{ accentColor: "var(--primary)", flexShrink: 0 }} />
+                    <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}><span>{flag}</span><span>{lbl}{isSource ? " (원어)" : ""}</span></span>
+                  </label>
+                );
+              })}
             </div>
           </div>
 

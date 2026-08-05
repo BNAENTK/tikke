@@ -67,6 +67,7 @@ let topGiftState = { name: "", coins: 0, giftName: "", timestamp: 0 };
 // 번역 오버레이 스타일 빌더 — translation_result/translation_config 양쪽 단일 출처 (언어 드리프트 방지)
 function buildTranslationStyle(s: AppSettings) {
   return {
+    srcLang: String(s.translationSourceLang ?? "ko"),
     showOriginal: s.translationShowOriginal !== false,
     showFlags: s.translationShowFlags !== false,
     enabledLangs: {

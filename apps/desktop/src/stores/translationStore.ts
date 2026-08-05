@@ -10,6 +10,8 @@ export interface TranslationSubtitle {
 
 export interface TranslationConfig {
   provider: TranslationProviderName;
+  // 원어(STT 인식 언어). 한국어가 아니면 한국어가 번역 줄로 내려간다
+  sourceLang: "ko" | "en" | "ja" | "zh-CN";
   showOriginal: boolean;
   showFlags: boolean;
   stackLines: boolean;   // 구 설정 (하위호환)
@@ -68,6 +70,7 @@ export interface TranslationConfig {
 
 export const DEFAULT_CONFIG: TranslationConfig = {
   provider: "google",
+  sourceLang: "ko",
   showOriginal: true,
   showFlags: true,
   stackLines: true,
