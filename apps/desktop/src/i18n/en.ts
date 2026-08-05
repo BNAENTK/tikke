@@ -193,4 +193,18 @@ export const EN: Record<string, string> = {
   "📁 로그": "📁 Logs",
   "📜 녹음용 대본 (이 문장을 읽으면서 녹음하세요)": "📜 Recording script (read this aloud while recording)",
   "🔒 무료 체험 — 하루 500자까지. 전체 월 한도 소진 시 일시 중단됩니다.": "🔒 Free trial — up to 500 characters per day. Pauses when the overall monthly limit is reached.",
+
+  // TTS 설정 (prop)
+  "TTS 엔진": "TTS engine",
+  "TikTok subscription badge 보유자. badgeSceneType 4/7 또는 URL /sub_ 자동 감지.": "Holders of the TikTok subscription badge. Detected via badgeSceneType 4/7 or /sub_ in the URL.",
+  "⚠️ 체크 시 아래 그룹 설정 모두 무시되고 누구나 허용됨. 슈퍼팬/구독자만 들리게 하려면 반드시 OFF.": "⚠️ When checked, all group settings below are ignored and everyone is allowed. Turn this OFF if only super fans/subscribers should be read.",
+  "기본 설정": "General",
+  "비활성화하면 모든 TTS 읽기가 중단됩니다": "Turning this off stops all TTS playback",
+  "사용자별 개별 TTS 엔진·음성 설정": "Per-user TTS engine and voice settings",
+  "이모지를 제거하고 텍스트만 읽습니다": "Strips emoji and reads only the text",
+  "이벤트 설정": "Events",
+  "이벤트 읽기 시 닉네임을 먼저 읽습니다": "Reads the nickname before the event",
+  "읽기 옵션": "Reading options",
+  "채팅에서 비속어를 ***로 대체합니다": "Replaces profanity in chat with ***",
+  "허용된 사용자 (Allowed Users)": "Allowed users",
 };

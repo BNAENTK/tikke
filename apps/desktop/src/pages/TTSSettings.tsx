@@ -1104,7 +1104,7 @@ function TikketonicPanel({ config, update, inputStyle }: TikketonicPanelProps): 
         <div style={{ flex: 1 }}>
           <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>{t("음성")}</div>
           <select value={config.tikketonicVoice ?? "M1"} onChange={(e) => void update("tikketonicVoice" as keyof TTSConfig, e.target.value as TTSConfig[keyof TTSConfig])} style={{ ...inputStyle, width: "100%" }}>
-            <optgroup label="내장">
+            <optgroup label={t("내장")}>
               {TIKKETONIC_VOICES.map(v => <option key={v} value={v}>{v.startsWith("M") ? `🎤 ${v} (남성)` : `🎙 ${v} (여성)`}</option>)}
             </optgroup>
             {commVoices.length > 0 && (
@@ -1587,7 +1587,7 @@ function TikTokLoginPanel({ config, update, inputStyle, webSpeechVoices }: TikTo
             <option key={v.value} value={v.value} style={{ color: "#4ade80" }}>{v.label}</option>
           )))}
           {webSpeechVoices.length > 0 && (
-            <optgroup label="🌐 Web Speech API (브라우저)">
+            <optgroup label={t("🌐 Web Speech API (브라우저)")}>
               {webSpeechVoices.map((v) => (
                 <option key={v.name} value={`webspeech:${v.name}`}>
                   {v.name} ({v.lang})
@@ -2032,21 +2032,21 @@ export function TTSSettings(): React.ReactElement {
       )}
 
       {/* Main toggle */}
-      {sectionTitle("기본 설정")}
+      {sectionTitle(t("기본 설정"))}
       <Toggle
-        label="TTS 활성화"
+        label={t("TTS 활성화")}
         value={config.enabled}
         onChange={(v) => void update("enabled", v)}
-        description="비활성화하면 모든 TTS 읽기가 중단됩니다"
+        description={t("비활성화하면 모든 TTS 읽기가 중단됩니다")}
       />
 
       {/* Provider + Voice settings */}
-      {sectionTitle("TTS 엔진")}
+      {sectionTitle(t("TTS 엔진"))}
 
       <EngineSection config={config} update={update} inputStyle={inputStyle} voices={voices} supertoneVoices={supertoneVoices} hasLockAccess={hasLockAccess} />
 
       <SliderRow
-        label="속도"
+        label={t("속도")}
         value={config.rate}
         min={0.5} max={2.0} step={0.05}
         displayValue={config.rate.toFixed(2)}
@@ -2054,7 +2054,7 @@ export function TTSSettings(): React.ReactElement {
         onCommit={(v) => void update("rate", v)}
       />
       <SliderRow
-        label="음높이"
+        label={t("음높이")}
         value={config.pitch}
         min={0} max={2.0} step={0.05}
         displayValue={config.pitch.toFixed(2)}
@@ -2062,7 +2062,7 @@ export function TTSSettings(): React.ReactElement {
         onCommit={(v) => void update("pitch", v)}
       />
       <SliderRow
-        label="볼륨"
+        label={t("볼륨")}
         value={config.volume}
         min={0} max={1.0} step={0.01}
         displayValue={`${Math.round(config.volume * 100)}%`}
@@ -2120,9 +2120,9 @@ export function TTSSettings(): React.ReactElement {
       </div>
 
       {/* Allowed Users */}
-      {sectionTitle("허용된 사용자 (Allowed Users)")}
+      {sectionTitle(t("허용된 사용자 (Allowed Users)"))}
       <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-        <Toggle label="MVP 사용자" value={config.allowMvpUsers} onChange={(v) => void update("allowMvpUsers", v)} description="사용자별 개별 TTS 엔진·음성 설정" />
+        <Toggle label={t("MVP 사용자")} value={config.allowMvpUsers} onChange={(v) => void update("allowMvpUsers", v)} description={t("사용자별 개별 TTS 엔진·음성 설정")} />
         {config.allowMvpUsers && (
           <div style={{ display: "flex", flexDirection: "column", gap: 6, marginLeft: 12 }}>
             {/* 추가 입력 */}
@@ -2278,12 +2278,12 @@ export function TTSSettings(): React.ReactElement {
         )}
       </div>
 
-      <Toggle label="모든 시청자 (All Users)" value={config.allowNormal} onChange={(v) => void update("allowNormal", v)} description="⚠️ 체크 시 아래 그룹 설정 모두 무시되고 누구나 허용됨. 슈퍼팬/구독자만 들리게 하려면 반드시 OFF." />
-      <Toggle label="팔로워 (Followers)" value={config.allowFollowers} onChange={(v) => void update("allowFollowers", v)} />
-      <Toggle label="슈퍼팬 / 구독자 (Super Fans / Subscribers)" value={config.allowSubscribers} onChange={(v) => void update("allowSubscribers", v)} description="TikTok subscription badge 보유자. badgeSceneType 4/7 또는 URL /sub_ 자동 감지." />
-      <Toggle label="모더레이터 (Moderators)" value={config.allowModerators} onChange={(v) => void update("allowModerators", v)} />
+      <Toggle label={t("모든 시청자 (All Users)")} value={config.allowNormal} onChange={(v) => void update("allowNormal", v)} description={t("⚠️ 체크 시 아래 그룹 설정 모두 무시되고 누구나 허용됨. 슈퍼팬/구독자만 들리게 하려면 반드시 OFF.")} />
+      <Toggle label={t("팔로워 (Followers)")} value={config.allowFollowers} onChange={(v) => void update("allowFollowers", v)} />
+      <Toggle label={t("슈퍼팬 / 구독자 (Super Fans / Subscribers)")} value={config.allowSubscribers} onChange={(v) => void update("allowSubscribers", v)} description={t("TikTok subscription badge 보유자. badgeSceneType 4/7 또는 URL /sub_ 자동 감지.")} />
+      <Toggle label={t("모더레이터 (Moderators)")} value={config.allowModerators} onChange={(v) => void update("allowModerators", v)} />
       <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-        <Toggle label="팀 멤버 (Team Members)" value={config.allowTeamMembers} onChange={(v) => void update("allowTeamMembers", v)} />
+        <Toggle label={t("팀 멤버 (Team Members)")} value={config.allowTeamMembers} onChange={(v) => void update("allowTeamMembers", v)} />
         {config.allowTeamMembers && (
           <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "8px 14px", background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: 8, marginLeft: 12 }}>
             <span style={{ fontSize: 12, color: "var(--text-muted)", flex: 1 }}>Min. Level</span>
@@ -2297,7 +2297,7 @@ export function TTSSettings(): React.ReactElement {
         )}
       </div>
       <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-        <Toggle label="상위 선물러 (Top Gifters)" value={config.allowTopGifters} onChange={(v) => void update("allowTopGifters", v)} />
+        <Toggle label={t("상위 선물러 (Top Gifters)")} value={config.allowTopGifters} onChange={(v) => void update("allowTopGifters", v)} />
         {config.allowTopGifters && (
           <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "8px 14px", background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: 8, marginLeft: 12 }}>
             <span style={{ fontSize: 12, color: "var(--text-muted)", flex: 1 }}>Top N</span>
@@ -2312,33 +2312,33 @@ export function TTSSettings(): React.ReactElement {
       </div>
 
       {/* Event toggles */}
-      {sectionTitle("이벤트 설정")}
-      <Toggle label="채팅 읽기" value={config.eventChat} onChange={(v) => void update("eventChat", v)} />
-      <Toggle label="선물 읽기" value={config.eventGift} onChange={(v) => void update("eventGift", v)} />
-      <Toggle label="팔로우 알림" value={config.eventFollow} onChange={(v) => void update("eventFollow", v)} />
-      <Toggle label="입장 알림" value={config.eventMember} onChange={(v) => void update("eventMember", v)} />
-      <Toggle label="공유 알림" value={config.eventShare} onChange={(v) => void update("eventShare", v)} />
-      <Toggle label="구독 알림" value={config.eventSubscribe} onChange={(v) => void update("eventSubscribe", v)} />
+      {sectionTitle(t("이벤트 설정"))}
+      <Toggle label={t("채팅 읽기")} value={config.eventChat} onChange={(v) => void update("eventChat", v)} />
+      <Toggle label={t("선물 읽기")} value={config.eventGift} onChange={(v) => void update("eventGift", v)} />
+      <Toggle label={t("팔로우 알림")} value={config.eventFollow} onChange={(v) => void update("eventFollow", v)} />
+      <Toggle label={t("입장 알림")} value={config.eventMember} onChange={(v) => void update("eventMember", v)} />
+      <Toggle label={t("공유 알림")} value={config.eventShare} onChange={(v) => void update("eventShare", v)} />
+      <Toggle label={t("구독 알림")} value={config.eventSubscribe} onChange={(v) => void update("eventSubscribe", v)} />
 
       {/* Options */}
-      {sectionTitle("읽기 옵션")}
+      {sectionTitle(t("읽기 옵션"))}
       <Toggle
-        label="닉네임 포함"
+        label={t("닉네임 포함")}
         value={config.readUsername}
         onChange={(v) => void update("readUsername", v)}
-        description="이벤트 읽기 시 닉네임을 먼저 읽습니다"
+        description={t("이벤트 읽기 시 닉네임을 먼저 읽습니다")}
       />
       <Toggle
-        label="비속어 필터"
+        label={t("비속어 필터")}
         value={config.profanityFilter}
         onChange={(v) => void update("profanityFilter", v)}
-        description="채팅에서 비속어를 ***로 대체합니다"
+        description={t("채팅에서 비속어를 ***로 대체합니다")}
       />
       <Toggle
-        label="이모지 필터"
+        label={t("이모지 필터")}
         value={config.filterEmoji}
         onChange={(v) => void update("filterEmoji", v)}
-        description="이모지를 제거하고 텍스트만 읽습니다"
+        description={t("이모지를 제거하고 텍스트만 읽습니다")}
       />
 
       <div style={{ display: "flex", gap: 10 }}>
