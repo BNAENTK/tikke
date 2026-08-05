@@ -71,6 +71,24 @@ function CardPreview({ preset }: { preset: Preset }): React.ReactElement {
     win.postMessage(JSON.stringify({
       type: "top-donor-a", action: "settings", data: { ...DEFAULTS, ...values },
     }), "*");
+    // 설정만 보내면 화면이 빈다 — 오버레이는 표시할 후원자 데이터가 있어야 그린다.
+    // 실제 DB 값이 아니라 표본을 넣는다(갤러리는 남의 디자인을 보는 곳이지 내 기록을 보는 곳이 아니다).
+    //
+    // **설정과 같은 틱에 보내면 안 된다.** 설정 적용이 화면을 다시 그리면서 데이터를 지운다.
+    // 한 틱 뒤에 보내야 남는다(기존 TopDonor 미리보기도 같은 이유로 지연을 둔다).
+    setTimeout(() => win.postMessage({
+      type: "top-donor-a", action: "update", data: {
+        nickname: "테스트유저", uniqueId: "test_user", profilePictureUrl: "",
+        totalCoins: 12345, maxGiftCoins: 1999, maxGiftName: "유니버스", maxGiftPictureUrl: "",
+        topFreqGiftName: "장미", topFreqGiftPictureUrl: "",
+        lastGiftName: "장미", lastGiftPictureUrl: "",
+        entries: [
+          { nickname: "테스트유저1", uniqueId: "t1", profilePictureUrl: "", coins: 1999, giftName: "유니버스", giftPictureUrl: "", count: 1 },
+          { nickname: "테스트유저2", uniqueId: "t2", profilePictureUrl: "", coins: 500, giftName: "머니건", giftPictureUrl: "", count: 2 },
+          { nickname: "테스트유저3", uniqueId: "t3", profilePictureUrl: "", coins: 99, giftName: "하트", giftPictureUrl: "", count: 5 },
+        ],
+      },
+    }, "*"), 120);
   }, [preset.share_code]);
 
   return (
@@ -83,7 +101,9 @@ function CardPreview({ preset }: { preset: Preset }): React.ReactElement {
         <iframe
           ref={frameRef} title={preset.name}
           src={`http://localhost:18181/overlay/${OVERLAY_FILE}?test=1&preview=1`}
-          onLoad={() => { setTimeout(push, 250); }}
+          // 오버레이는 로드 직후 바로 받지 못한다(내부 초기화에 1초 남짓 걸린다).
+          // 한 번만 보내면 조용히 무시돼 카드가 빈 채로 남는다 — 몇 번 더 보낸다.
+          onLoad={() => { [200, 700, 1500, 2500].forEach((ms) => setTimeout(push, ms)); }}
           style={{
             width: STAGE_W, height: STAGE_H, border: 0, pointerEvents: "none",
             transform: `scale(${Math.min(CARD_W / STAGE_W, CARD_H / STAGE_H)})`,
