@@ -18,6 +18,7 @@ export interface DeckAction {
 interface DeckTikke {
   live?: { connect: (u: string) => Promise<{ ok?: boolean; error?: string }>; disconnect: () => Promise<void> };
   overlay?: { reloadAll: () => Promise<void> };
+  song?: { skip: () => Promise<{ ok: boolean }>; clear: () => Promise<{ ok: boolean }> };
   deck?: { openPip: () => Promise<{ ok: boolean }> };
   settings?: { get: (k: string) => Promise<unknown>; set: (k: string, v: unknown) => Promise<void> };
 }
@@ -62,6 +63,14 @@ export const DECK_ACTIONS: DeckAction[] = [
   {
     id: "overlay:reload", label: "오버레이 새로고침", group: "오버레이", icon: "🔄",
     run: () => { void api()?.overlay?.reloadAll(); },
+  },
+  {
+    id: "song:skip", label: "신청곡 다음 곡", group: "신청곡", icon: "⏭",
+    run: () => { void api()?.song?.skip(); },
+  },
+  {
+    id: "song:clear", label: "신청곡 대기열 비우기", group: "신청곡", icon: "🗑",
+    run: () => { void api()?.song?.clear(); },
   },
   {
     id: "deck:pip", label: "덱 창 열기", group: "덱", icon: "🎛️",

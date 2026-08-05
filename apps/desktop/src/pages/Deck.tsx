@@ -29,6 +29,7 @@ const GROUP_COLOR: Record<string, string> = {
   연결: "#00F2EA",
   TTS: "#FF0050",
   오버레이: "#FFB020",
+  신청곡: "#A78BFA",
 };
 function groupColor(g: string): string {
   return GROUP_COLOR[g] ?? "#8a8a9a";

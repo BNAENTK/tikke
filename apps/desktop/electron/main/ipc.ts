@@ -1093,6 +1093,10 @@ export function registerIpcHandlers(
     const { remove } = await import("../services/song-request");
     remove(String(id ?? "")); return { ok: true };
   });
+  ipcMain.handle("tikke:song:clearBlocked", async () => {
+    const { clearBlocked } = await import("../services/song-request");
+    clearBlocked(); return { ok: true };
+  });
   ipcMain.handle("tikke:song:clear", async () => {
     const { clearQueue } = await import("../services/song-request");
     clearQueue(); return { ok: true };

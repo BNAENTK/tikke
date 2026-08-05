@@ -24,7 +24,7 @@ export interface SongItem {
 
 export type AddResult =
   | { ok: true; item: SongItem }
-  | { ok: false; reason: "disabled" | "cooldown" | "queue-full" | "user-limit" | "too-long" | "not-found" | "no-ytdlp" | "permission" | "no-ticket" };
+  | { ok: false; reason: "disabled" | "cooldown" | "queue-full" | "user-limit" | "too-long" | "not-found" | "no-ytdlp" | "permission" | "no-ticket" | "blocked" };
 
 const queue: SongItem[] = [];
 let current: SongItem | null = null;
@@ -48,6 +48,7 @@ export function getTickets(uid: string): number {
 
 export function resetTickets(): void {
   tickets.clear();
+  blocked.clear();   // 차단도 방송 단위다
 }
 
 /** 선물 이벤트 → 티켓 지급. 코인 기준 미만이면 아무 일도 없다. */
@@ -66,11 +67,13 @@ function num(key: string, dflt: number): number {
 }
 
 export function getState(): {
-  current: SongItem | null; queue: SongItem[]; playing: boolean; tickets: Array<{ uid: string; n: number }>;
+  current: SongItem | null; queue: SongItem[]; playing: boolean;
+  tickets: Array<{ uid: string; n: number }>; blocked: string[];
 } {
   return {
     current, queue: [...queue], playing,
     tickets: [...tickets.entries()].filter(([, n]) => n > 0).map(([uid, n]) => ({ uid, n })),
+    blocked: [...blocked],
   };
 }
 
@@ -106,10 +109,34 @@ export function reportPlayback(state: "playing" | "ended" | "blocked"): void {
   pump();
 }
 
+/**
+ * 방송인이 곡을 넘긴다.
+ *
+ * 넘긴 곡은 **그 방송 동안 다시 못 올라온다.** 스킵만 해서는 구멍이 남는다 —
+ * 부적절한 곡을 넘겨도 시청자가 같은 걸 또 신청하면 그대로 다시 나온다.
+ * 대기열에 같은 곡이 이미 있으면 함께 걷어낸다.
+ */
 export function skip(): void {
+  const vid = current?.videoId;
+  if (vid) {
+    blocked.add(vid);
+    for (let i = queue.length - 1; i >= 0; i--) if (queue[i].videoId === vid) queue.splice(i, 1);
+  }
   current = null;
   playing = false;
   pump();
+}
+
+/** 차단 목록 — 방송인이 넘긴 곡. 방송이 끝나면 비운다. */
+const blocked = new Set<string>();
+
+export function getBlocked(): string[] {
+  return [...blocked];
+}
+
+export function clearBlocked(): void {
+  blocked.clear();
+  publish();
 }
 
 export function remove(itemId: string): void {
@@ -218,6 +245,7 @@ export async function request(
 
   const e = await search(query);
   if (!e?.id) return { ok: false, reason: "not-found" };
+  if (blocked.has(e.id)) return { ok: false, reason: "blocked" };  // 방송인이 넘긴 곡
   const dur = Number(e.duration ?? 0);
   if (dur > num("songRequestMaxDurationSec", 600)) return { ok: false, reason: "too-long" };
 

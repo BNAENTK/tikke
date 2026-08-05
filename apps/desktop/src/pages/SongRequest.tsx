@@ -9,10 +9,11 @@ interface SongItem {
 interface SongWindow {
   tikke?: {
     song?: {
-      getState: () => Promise<{ current: SongItem | null; queue: SongItem[]; playing: boolean; tickets?: Array<{ uid: string; n: number }> }>;
+      getState: () => Promise<{ current: SongItem | null; queue: SongItem[]; playing: boolean; tickets?: Array<{ uid: string; n: number }>; blocked?: string[] }>;
       skip: () => Promise<{ ok: boolean }>;
       remove: (id: string) => Promise<{ ok: boolean }>;
       clear: () => Promise<{ ok: boolean }>;
+      clearBlocked: () => Promise<{ ok: boolean }>;
     };
     settings?: { get: (k: string) => Promise<unknown>; set: (k: string, v: unknown) => Promise<void> };
   };
@@ -30,7 +31,8 @@ const C = { line: "var(--border)", dim: "var(--text-muted)", bg2: "rgba(255,255,
 export function SongRequest(): React.ReactElement {
   useLang();
   const [state, setState] = useState<{
-    current: SongItem | null; queue: SongItem[]; playing: boolean; tickets?: Array<{ uid: string; n: number }>;
+    current: SongItem | null; queue: SongItem[]; playing: boolean;
+    tickets?: Array<{ uid: string; n: number }>; blocked?: string[];
   }>({ current: null, queue: [], playing: false });
   const [cfg, setCfg] = useState<Record<string, unknown>>({});
 
@@ -180,6 +182,18 @@ export function SongRequest(): React.ReactElement {
           </div>
         ) : (
           <div style={{ fontSize: 12, color: C.dim, padding: "6px 0 10px" }}>{t("재생 중인 곡이 없습니다.")}</div>
+        )}
+
+        {(state.blocked?.length ?? 0) > 0 && (
+          <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 8, padding: "6px 9px",
+            borderRadius: 6, background: "rgba(200,40,60,0.10)", border: "1px solid rgba(200,40,60,0.35)" }}>
+            <span style={{ fontSize: 11, color: "#f87171", flex: 1 }}>
+              🚫 {t("넘긴 곡 {n}개는 이번 방송 동안 다시 신청되지 않습니다.", { n: state.blocked?.length ?? 0 })}
+            </span>
+            <button onClick={() => void api()?.song?.clearBlocked().then(load)}
+              style={{ padding: "3px 8px", borderRadius: 5, fontSize: 11, cursor: "pointer",
+                background: "transparent", border: `1px solid ${C.line}`, color: C.dim }}>{t("차단 해제")}</button>
+          </div>
         )}
 
         {state.queue.length === 0 ? (
