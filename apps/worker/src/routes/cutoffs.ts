@@ -17,7 +17,7 @@ const SB_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJ
 // 응답 구조를 바꿀 때마다 v를 올릴 것 — 안 올리면 배포 후에도 이전 형태가 계속 서빙된다.
 // (v4→v5: 18리그 항상 출력 + class 레벨 tier 필드 추가)
 // v7: 실측 정합성 검사 추가 — 순위표와 어긋나는 썩은 컷을 버리고 순위표로 다시 채운다.
-const CACHE_KEY = "https://tikke-worker.tikke.workers.dev/league/cutoffs?v=10";
+const CACHE_KEY = "https://tikke-worker.tikke.workers.dev/league/cutoffs?v=11";
 const CACHE_TTL = 120; // tikdo 배치 갱신에 맞춰 2분
 
 const SB_HEADERS = { "apikey": SB_KEY, "Authorization": `Bearer ${SB_KEY}` };
@@ -103,7 +103,12 @@ function dropIncoherentMeasures(
   ct: number,
 ): void {
   // 위치를 믿을 수 있는(목록 안에 드는) 실측만 재료로 쓴다. 1% 구간은 위치가 1~2위라
-  // 인원이 조금만 달라도 역산이 수천까지 튀므로 기준을 세우는 데는 쓰지 않는다(판정 대상이기는 하다).
+  // 인원이 조금만 달라도 역산이 수천까지 튄다 — 그래서 기준을 세우는 데도, **판정하는 데도**
+  // 쓰지 않는다.
+  //
+  // 예전엔 기준에서만 빼고 판정은 그대로 받게 두었는데, 불안정한 역산으로 멀쩡한 값이 죽었다.
+  // 실측 2026-08-06: B4 1% 가 DB 에 315,685(외부 315,638, 0.01% 차이)로 정확히 들어와 있었는데
+  // 이 검사가 버려서 서빙은 95,687 을 내보냈다. 역산이 못 믿을 값이면 그걸로 남을 판단해서도 안 된다.
   const posOf = (cut: number): number => {
     let pos = 0;
     while (pos < scores.length && scores[pos] >= cut) pos++;
@@ -121,7 +126,7 @@ function dropIncoherentMeasures(
   const n = votes[Math.floor(votes.length / 2)];
   const x = votes.length >= 2 ? MEASURE_SUSPECT_X : MEASURE_SUSPECT_X1;
   for (const [pct, v] of [...best]) {
-    if (!(v.cut > 0)) continue;
+    if (pct < 10 || !(v.cut > 0)) continue;         // 1% 는 역산이 못 믿을 값이라 판정하지 않는다
     const pos = posOf(v.cut);
     if (pos <= 0 || pos >= scores.length) continue; // 목록 밖은 판정 불가 — 건드리지 않는다
     const implied = pos / (pct / 100);
