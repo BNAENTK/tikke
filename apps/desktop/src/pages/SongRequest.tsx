@@ -9,7 +9,7 @@ interface SongItem {
 interface SongWindow {
   tikke?: {
     song?: {
-      getState: () => Promise<{ current: SongItem | null; queue: SongItem[]; playing: boolean }>;
+      getState: () => Promise<{ current: SongItem | null; queue: SongItem[]; playing: boolean; tickets?: Array<{ uid: string; n: number }> }>;
       skip: () => Promise<{ ok: boolean }>;
       remove: (id: string) => Promise<{ ok: boolean }>;
       clear: () => Promise<{ ok: boolean }>;
@@ -29,8 +29,9 @@ const C = { line: "var(--border)", dim: "var(--text-muted)", bg2: "rgba(255,255,
 
 export function SongRequest(): React.ReactElement {
   useLang();
-  const [state, setState] = useState<{ current: SongItem | null; queue: SongItem[]; playing: boolean }>(
-    { current: null, queue: [], playing: false });
+  const [state, setState] = useState<{
+    current: SongItem | null; queue: SongItem[]; playing: boolean; tickets?: Array<{ uid: string; n: number }>;
+  }>({ current: null, queue: [], playing: false });
   const [cfg, setCfg] = useState<Record<string, unknown>>({});
 
   const load = useCallback(async () => {
@@ -47,7 +48,8 @@ export function SongRequest(): React.ReactElement {
 
   useEffect(() => {
     const keys = ["songRequestEnabled", "songRequestCommand", "songRequestCooldownSec",
-      "songRequestMaxQueue", "songRequestPerUser", "songRequestMaxDurationSec"];
+      "songRequestMaxQueue", "songRequestPerUser", "songRequestMaxDurationSec",
+      "songRequestPermission", "songRequestGiftEnabled", "songRequestGiftMinCoins"];
     void Promise.all(keys.map((k) => api()?.settings?.get(k).then((v) => [k, v] as const)))
       .then((rows) => setCfg(Object.fromEntries(rows.filter(Boolean) as Array<readonly [string, unknown]>)));
   }, []);
@@ -99,6 +101,49 @@ export function SongRequest(): React.ReactElement {
             style={{ width: 130, padding: "5px 8px", background: "var(--surface-2)", border: `1px solid ${C.line}`,
               borderRadius: 6, color: "var(--text)", outline: "none", fontSize: 13 }} />
         </div>
+        <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 0" }}>
+          <div style={{ flex: 1, fontSize: 13 }}>{t("신청 가능 등급")}</div>
+          <select
+            value={String(cfg["songRequestPermission"] ?? "all")}
+            onChange={(e) => setKey("songRequestPermission", e.target.value)}
+            style={{ padding: "5px 8px", background: "var(--surface-2)", border: `1px solid ${C.line}`,
+              borderRadius: 6, color: "var(--text)", outline: "none", fontSize: 13, minWidth: 170 }}>
+            <option value="all">{t("모두")}</option>
+            <option value="follower">{t("팔로워 이상")}</option>
+            <option value="team">{t("팀 멤버 이상")}</option>
+            <option value="subscriber">{t("구독자 이상")}</option>
+            <option value="top_gifter">{t("최고 후원자")}</option>
+            <option value="moderator">{t("모더레이터")}</option>
+          </select>
+        </div>
+
+        {/* 선물 티켓제 — 기준 코인 이상 선물한 사람만 신청. 등급 제한과 함께 걸린다(둘 다 통과해야 함). */}
+        <div style={{ marginTop: 6, padding: 10, borderRadius: 8, background: C.bg2, border: `1px solid ${C.line}` }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+            <div style={{ flex: 1, fontSize: 13, fontWeight: 700 }}>{t("선물한 사람만 신청 가능")}</div>
+            <button
+              onClick={() => setKey("songRequestGiftEnabled", !cfg["songRequestGiftEnabled"])}
+              style={{ padding: "4px 12px", borderRadius: 6, fontSize: 12, fontWeight: 700, cursor: "pointer",
+                background: cfg["songRequestGiftEnabled"] ? C.cyan : "transparent",
+                color: cfg["songRequestGiftEnabled"] ? "#000" : C.dim,
+                border: `1px solid ${cfg["songRequestGiftEnabled"] ? C.cyan : C.line}` }}>
+              {cfg["songRequestGiftEnabled"] ? t("켜짐") : t("꺼짐")}
+            </button>
+          </div>
+          {cfg["songRequestGiftEnabled"] ? (
+            <>
+              {row("티켓 지급 기준 코인", "songRequestGiftMinCoins", 100, "코인")}
+              <div style={{ fontSize: 11, color: C.dim, marginTop: 2 }}>
+                {t("기준 이상 선물할 때마다 신청권 1장. 신청이 성공해야 차감됩니다.")}
+              </div>
+              <div style={{ fontSize: 11, color: C.cyan, marginTop: 6 }}>
+                {t("보유 중인 신청권")}: {(state.tickets ?? []).length}{t("명")}
+                {(state.tickets ?? []).length > 0 && " — " + (state.tickets ?? []).map((x) => `${x.uid}(${x.n})`).join(", ")}
+              </div>
+            </>
+          ) : null}
+        </div>
+
         {row("사용자당 쿨다운", "songRequestCooldownSec", 60, "초")}
         {row("큐 최대 곡 수", "songRequestMaxQueue", 20, "곡")}
         {row("1인당 대기 곡 수", "songRequestPerUser", 1, "곡")}

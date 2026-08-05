@@ -9,6 +9,7 @@ import { spawn } from "child_process";
 import { overlayServer } from "./overlay-server";
 import { getSetting } from "./settings";
 import { ytdlpBinary } from "./ytmp3-service";
+import { checkPermission, type CommandPermission } from "./command-service";
 
 export interface SongItem {
   id: string;            // 큐 항목 id
@@ -23,7 +24,7 @@ export interface SongItem {
 
 export type AddResult =
   | { ok: true; item: SongItem }
-  | { ok: false; reason: "disabled" | "cooldown" | "queue-full" | "user-limit" | "too-long" | "not-found" | "no-ytdlp" };
+  | { ok: false; reason: "disabled" | "cooldown" | "queue-full" | "user-limit" | "too-long" | "not-found" | "no-ytdlp" | "permission" | "no-ticket" };
 
 const queue: SongItem[] = [];
 let current: SongItem | null = null;
@@ -32,13 +33,45 @@ let playing = false;
 const cooldowns = new Map<string, number>();
 let seq = 0;
 
+/**
+ * 선물 티켓 — uniqueId → 남은 신청권.
+ *
+ * 켜 두면 "기준 코인 이상 선물한 사람만" 신청할 수 있다. 선물 한 번에 1장이 쌓이고
+ * 신청이 **성공했을 때만** 한 장 쓴다(검색 실패로 못 담았는데 티켓을 잃으면 항의가 온다).
+ * 방송이 끝나면 비운다 — 다음 방송까지 들고 가면 그날 선물한 사람과 형평이 어긋난다.
+ */
+const tickets = new Map<string, number>();
+
+export function getTickets(uid: string): number {
+  return tickets.get(uid) ?? 0;
+}
+
+export function resetTickets(): void {
+  tickets.clear();
+}
+
+/** 선물 이벤트 → 티켓 지급. 코인 기준 미만이면 아무 일도 없다. */
+export function grantFromGift(uid: string, coins: number): void {
+  if (getSetting("songRequestGiftEnabled" as never) !== true) return;
+  if (!uid) return;
+  const min = num("songRequestGiftMinCoins", 100);
+  if (coins < min) return;
+  tickets.set(uid, (tickets.get(uid) ?? 0) + 1);
+  publish();
+}
+
 function num(key: string, dflt: number): number {
   const v = Number(getSetting(key as never));
   return Number.isFinite(v) && v > 0 ? v : dflt;
 }
 
-export function getState(): { current: SongItem | null; queue: SongItem[]; playing: boolean } {
-  return { current, queue: [...queue], playing };
+export function getState(): {
+  current: SongItem | null; queue: SongItem[]; playing: boolean; tickets: Array<{ uid: string; n: number }>;
+} {
+  return {
+    current, queue: [...queue], playing,
+    tickets: [...tickets.entries()].filter(([, n]) => n > 0).map(([uid, n]) => ({ uid, n })),
+  };
 }
 
 /** 오버레이·앱에 현재 상태를 알린다. 큐를 바꾼 곳은 전부 이걸 부른다. */
@@ -121,9 +154,20 @@ async function search(query: string): Promise<YtEntry | null> {
  * 쿨다운은 **큐에 실제로 들어간 뒤에만** 기록한다. TIK SCAN 은 검색 전에 기록해서
  * 검색이 실패해도 쿨다운을 날렸고, 시청자는 아무 반응도 못 받았다.
  */
-export async function request(query: string, byNick: string, byId: string): Promise<AddResult> {
+export async function request(
+  query: string, byNick: string, byId: string,
+  raw?: Record<string, unknown>, user?: Record<string, unknown>,
+): Promise<AddResult> {
   if (getSetting("songRequestEnabled" as never) !== true) return { ok: false, reason: "disabled" };
   if (!query.trim()) return { ok: false, reason: "not-found" };
+
+  // 등급 제한 — 기본은 "all"(모두 신청 가능). 명령어 기능과 같은 판정을 쓴다.
+  const perm = String(getSetting("songRequestPermission" as never) ?? "all") as CommandPermission;
+  if (perm !== "all" && !checkPermission(perm, raw, user)) return { ok: false, reason: "permission" };
+
+  // 선물 티켓제 — 켜져 있으면 티켓이 있어야 신청할 수 있다
+  const giftMode = getSetting("songRequestGiftEnabled" as never) === true;
+  if (giftMode && (tickets.get(byId) ?? 0) <= 0) return { ok: false, reason: "no-ticket" };
 
   const cooldownMs = num("songRequestCooldownSec", 60) * 1000;
   const last = cooldowns.get(byId) ?? 0;
@@ -152,6 +196,7 @@ export async function request(query: string, byNick: string, byId: string): Prom
   };
   queue.push(item);
   cooldowns.set(byId, Date.now());   // 성공했을 때만
+  if (giftMode) tickets.set(byId, Math.max(0, (tickets.get(byId) ?? 0) - 1)); // 티켓도 성공했을 때만 차감
   pump();                            // 비어 있었으면 여기서 바로 시작된다
   publish();
   return { ok: true, item };

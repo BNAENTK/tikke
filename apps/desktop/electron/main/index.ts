@@ -170,11 +170,26 @@ function setupEventPipeline(): void {
   eventBus.subscribe("streamEnd", () => {
     commandService.resetStreamCounts();
     overlayRulesService.resetStreamCounts();
+    // 신청곡 티켓도 방송 단위다 — 다음 방송으로 넘기면 그날 선물한 사람과 형평이 어긋난다
+    void import("../services/song-request").then((m) => m.resetTickets());
   });
 
   // 7. EventBus 구독: 클라우드 오버레이 브로드캐스트
   eventBus.subscribe("*", (event) => {
     void cloudOverlayService.broadcast(event);
+  });
+
+  // 7b. EventBus 구독: 선물 → 신청곡 티켓. 기준 코인 이상이면 신청권 1장.
+  //     콤보는 종료분만 센다(repeatEnd=false 는 진행 중 중복이라 티켓이 부풀어 오른다).
+  eventBus.subscribe("gift", (event) => {
+    const g = (event as unknown as Record<string, unknown>) ?? {};
+    const p = (g["payload"] ?? g) as Record<string, unknown>;
+    if (p["repeatEnd"] === false) return;
+    const uid = String((p["user"] as Record<string, unknown> | undefined)?.["uniqueId"] ?? p["uniqueId"] ?? "");
+    const coins = Number(p["diamondCount"] ?? 0) * Number(p["repeatCount"] ?? 1);
+    if (uid && coins > 0) {
+      void import("../services/song-request").then((m) => m.grantFromGift(uid, coins));
+    }
   });
 
   // 8. EventBus 구독: TOP GIFT 추적

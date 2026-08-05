@@ -23,7 +23,7 @@ export type CommandActionType =
   | "tornado"
   | "goal_add"
   | "goal_reset";
-export type CommandPermission = "all" | "follower" | "subscriber" | "top_gifter" | "moderator";
+export type CommandPermission = "all" | "follower" | "subscriber" | "top_gifter" | "moderator" | "team";
 
 export interface CommandActionConfig {
   soundId?: string;
@@ -110,7 +110,8 @@ function detectSubscriber(raw: Record<string, unknown> | undefined, user: Record
   return false;
 }
 
-function checkPermission(
+/** 신청곡도 같은 판정을 쓴다 — 권한 로직이 두 벌이면 언젠가 갈린다 */
+export function checkPermission(
   permission: CommandPermission,
   raw: Record<string, unknown> | undefined,
   user: Record<string, unknown> | undefined,
@@ -120,6 +121,8 @@ function checkPermission(
   if (isMod) return true; // 모더레이터는 모든 레벨 통과
   if (permission === "moderator") return false;
   if (permission === "follower") return Number(readField(raw, user, "followRole") ?? 0) >= 1;
+  // 팀 멤버(구독 배지) — tiklive 가 chat raw 에 teamMemberLevel 을 넣어 준다
+  if (permission === "team") return Number(readField(raw, user, "teamMemberLevel") ?? 0) >= 1;
   if (permission === "subscriber") return detectSubscriber(raw, user);
   if (permission === "top_gifter") {
     // TikTok 이벤트에 topGifterRank 필드가 없으므로 내부 topDonorService로 확인
@@ -185,7 +188,7 @@ class CommandService {
     if (songCmd && trigger === songCmd) {
       const uid = String(user?.["uniqueId"] ?? "");
       if (args.trim() && uid) {
-        void songRequest(args.trim(), nick || uid, uid).then((r) => {
+        void songRequest(args.trim(), nick || uid, uid, raw, user).then((r) => {
           if (r.ok) {
             this.win?.webContents.send("tikke:tts:speak", { text: `${nick} 님 신청곡 ${r.item.title} 담았습니다` });
           }

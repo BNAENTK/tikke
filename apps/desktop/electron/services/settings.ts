@@ -289,6 +289,10 @@ export interface AppSettings {
   songRequestMaxQueue: number;       // 큐 길이 상한
   songRequestPerUser: number;        // 1인당 대기 곡 수
   songRequestMaxDurationSec: number; // 곡 길이 상한
+  /** 신청 등급 — all(기본) | follower | team | subscriber | top_gifter | moderator */
+  songRequestPermission: string;
+  songRequestGiftEnabled: boolean;   // 선물 티켓제
+  songRequestGiftMinCoins: number;   // 티켓 지급 기준 코인
   /** 스트림덱 액션 URL 토큰 — 비어 있으면 첫 사용 때 생성된다 */
   deckToken: string;
   /** 덱 슬롯 배치 (JSON: 슬롯 index → 액션 id) */
@@ -581,6 +585,9 @@ const DEFAULTS: AppSettings = {
   songRequestMaxQueue: 20,
   songRequestPerUser: 1,
   songRequestMaxDurationSec: 600,
+  songRequestPermission: "all",
+  songRequestGiftEnabled: false,
+  songRequestGiftMinCoins: 100,
   deckToken: "",
   deckLayout: "",
   semantleMinRole: "all",
