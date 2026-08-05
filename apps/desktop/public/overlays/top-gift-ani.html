@@ -706,9 +706,16 @@ html{--tkwm:"86f954174c"}
       }
 
       // ── 색상 → CSS 변수 + 인라인 background 직접 세팅 ─────
-      const primary   = s.titleColor    || getComputedStyle(root).getPropertyValue('--topgift-primary').trim()   || '#55c7ff';
-      const secondary = s.usernameColor || getComputedStyle(root).getPropertyValue('--topgift-secondary').trim() || '#8b6cff';
-      const accent    = s.counterColor  || getComputedStyle(root).getPropertyValue('--topgift-accent').trim()    || '#ff5cf4';
+      // 팔레트 3색은 **장식 전용**이다 — 왕관·반짝임·선물 이미지·선물명 글로우가 공유한다.
+      // 예전엔 secondary 를 usernameColor, accent 를 counterColor 로 채웠는데, 그 변수들은
+      // 닉네임·카운터와 아무 관계가 없다. 그래서 닉네임 색만 바꿔도 타이틀 글로우와 왕관까지
+      // 물들었다(K 신고). 텍스트 색은 tdRenderText 가 각 요소에만 칠하므로 여기서 손대면 안 된다.
+      //
+      // primary 만 titleColor 를 따른다 — 전체 테마색 역할이고, 팔레트를 바꿀 다른 UI가 없다.
+      // 이것까지 끊으면 장식 색을 영영 못 바꾼다.
+      const primary   = s.titleColor || getComputedStyle(root).getPropertyValue('--topgift-primary').trim()   || '#55c7ff';
+      const secondary = getComputedStyle(root).getPropertyValue('--topgift-secondary').trim() || '#8b6cff';
+      const accent    = getComputedStyle(root).getPropertyValue('--topgift-accent').trim()    || '#ff5cf4';
       root.style.setProperty('--topgift-primary',   primary);
       root.style.setProperty('--topgift-secondary', secondary);
       root.style.setProperty('--topgift-accent',    accent);
