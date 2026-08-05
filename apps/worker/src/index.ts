@@ -278,6 +278,20 @@ export default {
       if (path === "/league/coverage") return handleCutoffCoverage(url);
       // 라이브 발견 진단 — 워커 로그를 볼 수단이 없어 마지막 실행 결과를 노출한다.
       // 비밀값은 없다(실행 시각·브라우저 사용 초·핸들 수·에러 문구뿐).
+      // 외부 기준값 미러 진단 — 워커 로그를 상시 볼 수단이 없어 마지막 실행 상태를 노출한다.
+      // 비밀값 없음(실행 시각·브라우저 사용 초·저장 칸 수뿐).
+      if (path === "/league/_ext-state") {
+        const raw = await env.TIKKE_SETTINGS.get("ext-cutoffs:state");
+        let st: Record<string, unknown> | null = null;
+        try { st = raw ? JSON.parse(raw) as Record<string, unknown> : null; } catch { st = null; }
+        const lastRunMs = Number(st?.lastRunMs ?? 0);
+        return new Response(JSON.stringify({
+          state: st,
+          마지막실행: lastRunMs ? new Date(lastRunMs + 9 * 3600 * 1000).toISOString().slice(0, 19) + " KST" : "없음",
+          경과분: lastRunMs ? Math.round((Date.now() - lastRunMs) / 60000) : null,
+          브라우저바인딩: !!env.MYBROWSER,
+        }, null, 2), { headers: { "Content-Type": "application/json", ...CORS_HEADERS } });
+      }
       if (path === "/league/_discovery-state") {
         const raw = await env.TIKKE_SETTINGS.get("live-discovery:state");
         let st: Record<string, unknown> | null = null;
