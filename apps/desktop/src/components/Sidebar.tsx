@@ -51,7 +51,8 @@ export type SidebarPage =
   | "leagueranking"
   | "designgallery"
   | "videorules"
-  | "ytmp3";
+  | "ytmp3"
+  | "songrequest";
 
 interface NavItem {
   id: SidebarPage;
@@ -100,6 +101,7 @@ const NAV_SECTIONS: NavSection[] = [
         ],
       },
       { id: "ytmp3", label: "유튜브 음원 추출", icon: "🎧" },
+      { id: "songrequest", label: "유튜브 신청곡", icon: "🎵" },
       { id: "tts", label: "TTS", icon: "🗣️" },
       { id: "dbmeter", label: "dB 측정기", icon: "🎚️" },
     ],

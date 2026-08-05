@@ -282,6 +282,13 @@ export interface AppSettings {
   tiktokSignApiKey: string;
   /** 앱 UI 언어 — "ko" | "ja" | "en" */
   appLanguage: string;
+  // 유튜브 신청곡
+  songRequestEnabled: boolean;
+  songRequestCommand: string;        // 채팅 명령어 (기본 !신청)
+  songRequestCooldownSec: number;    // 사용자당 쿨다운
+  songRequestMaxQueue: number;       // 큐 길이 상한
+  songRequestPerUser: number;        // 1인당 대기 곡 수
+  songRequestMaxDurationSec: number; // 곡 길이 상한
   /** 스트림덱 액션 URL 토큰 — 비어 있으면 첫 사용 때 생성된다 */
   deckToken: string;
   /** 덱 슬롯 배치 (JSON: 슬롯 index → 액션 id) */
@@ -568,6 +575,12 @@ const DEFAULTS: AppSettings = {
   anchorBadgeShowTime: true,
   tiktokSignApiKey: "",
   appLanguage: "ko",
+  songRequestEnabled: false,
+  songRequestCommand: "!신청",
+  songRequestCooldownSec: 60,
+  songRequestMaxQueue: 20,
+  songRequestPerUser: 1,
+  songRequestMaxDurationSec: 600,
   deckToken: "",
   deckLayout: "",
   semantleMinRole: "all",

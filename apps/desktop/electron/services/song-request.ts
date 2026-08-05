@@ -1,0 +1,163 @@
+// 유튜브 신청곡 — 채팅으로 받은 곡을 큐에 넣고 오버레이에서 순서대로 재생한다.
+//
+// 검색은 yt-dlp 로 한다(`ytsearch1:`). YouTube Data API 는 키·할당량이 필요한데
+// 신청이 몰리면 바로 막힌다. yt-dlp 는 유튜브 음원 추출 기능 때문에 이미 설치돼 있다.
+// 재생은 오버레이의 유튜브 IFrame 플레이어가 맡는다 — 음원을 내려받지 않는다.
+//
+// 설계 근거와 TIK SCAN 결함 회피는 tikke/context-notes-신청곡.md 참고.
+import { spawn } from "child_process";
+import { overlayServer } from "./overlay-server";
+import { getSetting } from "./settings";
+import { ytdlpBinary } from "./ytmp3-service";
+
+export interface SongItem {
+  id: string;            // 큐 항목 id
+  videoId: string;
+  title: string;
+  duration: number;      // 초
+  uploader: string;
+  requestedBy: string;   // 닉네임
+  requestedById: string; // uniqueId — 1인당 제한 판정용
+  addedAt: number;
+}
+
+export type AddResult =
+  | { ok: true; item: SongItem }
+  | { ok: false; reason: "disabled" | "cooldown" | "queue-full" | "user-limit" | "too-long" | "not-found" | "no-ytdlp" };
+
+const queue: SongItem[] = [];
+let current: SongItem | null = null;
+/** 오버레이가 실제로 재생 중인지. 자동재생이 막히면 false 로 남아 안내를 띄운다. */
+let playing = false;
+const cooldowns = new Map<string, number>();
+let seq = 0;
+
+function num(key: string, dflt: number): number {
+  const v = Number(getSetting(key as never));
+  return Number.isFinite(v) && v > 0 ? v : dflt;
+}
+
+export function getState(): { current: SongItem | null; queue: SongItem[]; playing: boolean } {
+  return { current, queue: [...queue], playing };
+}
+
+/** 오버레이·앱에 현재 상태를 알린다. 큐를 바꾼 곳은 전부 이걸 부른다. */
+function publish(): void {
+  overlayServer.broadcast({
+    type: "song-request",
+    payload: { current, queue: queue.slice(0, 10), playing },
+  } as never);
+}
+
+/**
+ * 재생을 이어 붙인다.
+ *
+ * **큐가 0→1 이 되는 순간에도 부른다.** TIK SCAN 은 곡 종료 시점에만 다음 곡을 걸어서,
+ * 플레이어가 멈춰 있으면 신청곡이 쌓이기만 하고 영영 시작되지 않았다(그쪽 소스 실측).
+ */
+function pump(): void {
+  if (current) return;          // 이미 틀고 있다
+  const next = queue.shift();
+  if (!next) { publish(); return; }
+  current = next;
+  playing = false;              // 오버레이가 실제 재생을 알려 줄 때까지 false
+  publish();
+}
+
+/** 오버레이가 "재생 시작됨/끝남"을 알려 준다 */
+export function reportPlayback(state: "playing" | "ended" | "blocked"): void {
+  if (state === "playing") { playing = true; publish(); return; }
+  if (state === "blocked") { playing = false; publish(); return; }
+  current = null;
+  playing = false;
+  pump();
+}
+
+export function skip(): void {
+  current = null;
+  playing = false;
+  pump();
+}
+
+export function remove(itemId: string): void {
+  const i = queue.findIndex((q) => q.id === itemId);
+  if (i >= 0) { queue.splice(i, 1); publish(); }
+}
+
+export function clearQueue(): void {
+  queue.length = 0;
+  publish();
+}
+
+interface YtEntry { id?: string; title?: string; duration?: number; uploader?: string }
+
+/** yt-dlp 로 첫 검색 결과 하나만 가져온다. 실패하면 null. */
+async function search(query: string): Promise<YtEntry | null> {
+  const exe = ytdlpBinary();
+  if (!exe) return null;
+  return new Promise((resolve) => {
+    const p = spawn(exe, [
+      `ytsearch1:${query}`, "--dump-single-json", "--no-warnings", "--skip-download",
+    ], { windowsHide: true });
+    let out = "";
+    p.stdout?.on("data", (d: Buffer) => { out += d.toString(); });
+    const done = (v: YtEntry | null): void => resolve(v);
+    p.on("error", () => done(null));
+    p.on("close", () => {
+      try {
+        const j = JSON.parse(out) as { entries?: YtEntry[] };
+        const e = j.entries?.[0];
+        resolve(e?.id ? e : null);
+      } catch { done(null); }
+    });
+    // 검색이 매달리면 채팅 처리가 밀린다 — 상한을 둔다
+    setTimeout(() => { try { p.kill(); } catch { /* 이미 끝남 */ } done(null); }, 15_000);
+  });
+}
+
+/**
+ * 신청 처리.
+ *
+ * 쿨다운은 **큐에 실제로 들어간 뒤에만** 기록한다. TIK SCAN 은 검색 전에 기록해서
+ * 검색이 실패해도 쿨다운을 날렸고, 시청자는 아무 반응도 못 받았다.
+ */
+export async function request(query: string, byNick: string, byId: string): Promise<AddResult> {
+  if (getSetting("songRequestEnabled" as never) !== true) return { ok: false, reason: "disabled" };
+  if (!query.trim()) return { ok: false, reason: "not-found" };
+
+  const cooldownMs = num("songRequestCooldownSec", 60) * 1000;
+  const last = cooldowns.get(byId) ?? 0;
+  if (Date.now() - last < cooldownMs) return { ok: false, reason: "cooldown" };
+
+  if (queue.length >= num("songRequestMaxQueue", 20)) return { ok: false, reason: "queue-full" };
+  const perUser = num("songRequestPerUser", 1);
+  if (queue.filter((q) => q.requestedById === byId).length >= perUser) {
+    return { ok: false, reason: "user-limit" };
+  }
+
+  const e = await search(query);
+  if (!e?.id) return { ok: false, reason: "not-found" };
+  const dur = Number(e.duration ?? 0);
+  if (dur > num("songRequestMaxDurationSec", 600)) return { ok: false, reason: "too-long" };
+
+  const item: SongItem = {
+    id: `sr${++seq}-${Date.now()}`,
+    videoId: e.id,
+    title: String(e.title ?? e.id),
+    duration: dur,
+    uploader: String(e.uploader ?? ""),
+    requestedBy: byNick,
+    requestedById: byId,
+    addedAt: Date.now(),
+  };
+  queue.push(item);
+  cooldowns.set(byId, Date.now());   // 성공했을 때만
+  pump();                            // 비어 있었으면 여기서 바로 시작된다
+  publish();
+  return { ok: true, item };
+}
+
+/** 오버레이가 새로 붙었을 때 현재 상태를 다시 보낸다 */
+export function resend(): void {
+  publish();
+}

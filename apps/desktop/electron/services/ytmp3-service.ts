@@ -10,6 +10,10 @@ const FFMPEG_ZIP_URL = "https://github.com/yt-dlp/FFmpeg-Builds/releases/latest/
 
 function binDir(): string { return join(app.getPath("userData"), "ytmp3"); }
 function ytdlpPath(): string { return join(binDir(), "yt-dlp.exe"); }
+/** 신청곡 검색이 같은 바이너리를 쓴다 — 없으면 null(설치 안내는 호출부가 한다) */
+export function ytdlpBinary(): string | null {
+  return existsSync(ytdlpPath()) ? ytdlpPath() : null;
+}
 function ffmpegPath(): string { return join(binDir(), "ffmpeg.exe"); }
 
 let _installing = false;

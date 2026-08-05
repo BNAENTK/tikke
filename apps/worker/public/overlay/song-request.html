@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tikke 신청곡</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    html, body { width: 100%; height: 100%; background: transparent; overflow: hidden;
+      font-family: "Pretendard", "Noto Sans KR", sans-serif; }
+    /* 플레이어는 소리만 필요하다. 화면에는 우리가 만든 카드를 보여준다 —
+       유튜브 기본 UI(제목·추천영상)가 방송 화면에 뜨는 걸 막는다.
+       크기를 0 으로 두면 브라우저가 재생을 멈추는 경우가 있어 1px 로 남긴다. */
+    #player { position: absolute; left: -9999px; top: 0; width: 320px; height: 180px; opacity: 0.01; }
+    #card {
+      position: absolute; left: 0; top: 0;
+      display: none; align-items: center; gap: 14px;
+      padding: 14px 20px; border-radius: 14px;
+      background: linear-gradient(135deg, rgba(10,10,22,0.92), rgba(20,10,40,0.92));
+      border: 1px solid rgba(0,242,234,0.35);
+      box-shadow: 0 8px 30px rgba(0,0,0,0.5);
+      color: #fff; max-width: 620px;
+    }
+    #card.on { display: flex; }
+    .note { font-size: 26px; line-height: 1; filter: drop-shadow(0 0 8px #00f2ea); }
+    .meta { min-width: 0; flex: 1; }
+    .title { font-size: 17px; font-weight: 800; white-space: nowrap; overflow: hidden;
+      text-overflow: ellipsis; text-shadow: 0 2px 6px rgba(0,0,0,0.6); }
+    .by { font-size: 12px; color: #9ad9ff; margin-top: 3px; }
+    .bar { height: 4px; border-radius: 2px; background: rgba(255,255,255,0.15); margin-top: 8px; overflow: hidden; }
+    .bar > i { display: block; height: 100%; width: 0%; background: linear-gradient(90deg, #00f2ea, #ff0050); }
+    #blocked {
+      position: absolute; left: 0; top: 0; display: none;
+      padding: 12px 18px; border-radius: 12px; cursor: pointer;
+      background: rgba(200,40,60,0.9); color: #fff; font-size: 14px; font-weight: 800;
+    }
+    #blocked.on { display: block; }
+  </style>
+</head>
+<body>
+<script>/* tikke-reload-patch */(function(){var _W=window.WebSocket;window.WebSocket=function(u){var ws=new _W(u);ws.addEventListener('message',function(e){try{var d=JSON.parse(e.data);var evts=d.type==='events'?d.events:[d];for(var i=0;i<evts.length;i++)if(evts[i]&&evts[i].type==='reload'){var _t=evts[i].target;if(!_t||(location.pathname.split('/').pop()||'').replace(/\.html$/,'')===_t){location.reload();return;}}}catch(x){}});return ws;};window.WebSocket.prototype=_W.prototype;window.WebSocket.CONNECTING=0;window.WebSocket.OPEN=1;window.WebSocket.CLOSING=2;window.WebSocket.CLOSED=3;window.addEventListener('message',function(e){try{var m=typeof e.data==='string'?JSON.parse(e.data):e.data;if(m&&m.type==='reload'&&(!m.target||(location.pathname.split('/').pop()||'').replace(/\.html$/,'')===m.target))location.reload();}catch(x){}});})();</script>
+
+  <div id="player"></div>
+  <div id="card">
+    <div class="note">🎵</div>
+    <div class="meta">
+      <div class="title" id="ttl">—</div>
+      <div class="by" id="by"></div>
+      <div class="bar"><i id="prog"></i></div>
+    </div>
+  </div>
+  <div id="blocked">▶ 자동 재생이 막혔습니다 — 클릭하면 시작합니다</div>
+
+<script>
+(function () {
+  const params = new URLSearchParams(location.search);
+  const ROOM = params.get("room") || "";
+  const TEST = params.get("test") === "1";
+  const scale = parseFloat(params.get("scale") || "1");
+  if (Number.isFinite(scale) && scale > 0 && scale !== 1) document.body.style.zoom = String(scale);
+
+  const cardEl = document.getElementById("card");
+  const ttlEl = document.getElementById("ttl");
+  const byEl = document.getElementById("by");
+  const progEl = document.getElementById("prog");
+  const blockedEl = document.getElementById("blocked");
+
+  let player = null;
+  let ready = false;
+  let currentVideo = "";
+  let state = { current: null, queue: [], playing: false };
+
+  // 앱으로 재생 상태를 되돌린다. 로컬(오버레이 서버)에서만 의미가 있다 —
+  // 클라우드로 열었을 땐 앱이 큐를 들고 있으므로 로컬 경로로 보낸다.
+  function report(kind) {
+    try {
+      fetch("http://localhost:18181/song/report/" + kind, { mode: "no-cors" }).catch(function () {});
+    } catch (e) { /* 무시 */ }
+  }
+
+  function paint() {
+    const c = state.current;
+    if (!c) { cardEl.classList.remove("on"); return; }
+    cardEl.classList.add("on");
+    ttlEl.textContent = c.title || "";
+    byEl.textContent = (c.requestedBy ? "🙋 " + c.requestedBy : "") +
+      (state.queue.length ? "   ·   대기 " + state.queue.length + "곡" : "");
+  }
+
+  function tick() {
+    if (player && ready && player.getDuration) {
+      const d = player.getDuration() || 0;
+      const t = player.getCurrentTime() || 0;
+      progEl.style.width = d > 0 ? Math.min(100, (t / d) * 100) + "%" : "0%";
+    }
+    requestAnimationFrame(tick);
+  }
+
+  function play(videoId) {
+    if (!ready || !videoId || videoId === currentVideo) return;
+    currentVideo = videoId;
+    blockedEl.classList.remove("on");
+    player.loadVideoById(videoId);
+    // 자동재생 차단 판정 — 잠시 뒤에도 재생 중이 아니면 안내를 띄운다.
+    // 조용히 멈춰 있으면 방송인이 원인을 알 수 없다.
+    setTimeout(function () {
+      if (!player.getPlayerState || player.getPlayerState() !== 1) {
+        blockedEl.classList.add("on");
+        report("blocked");
+      }
+    }, 2500);
+  }
+
+  function apply(next) {
+    state = next || state;
+    paint();
+    if (state.current && state.current.videoId) play(state.current.videoId);
+    else { currentVideo = ""; if (player && ready && player.stopVideo) player.stopVideo(); }
+  }
+
+  blockedEl.addEventListener("click", function () {
+    blockedEl.classList.remove("on");
+    if (player && player.playVideo) player.playVideo();
+  });
+
+  // ── 유튜브 IFrame API ──────────────────────────────────────
+  window.onYouTubeIframeAPIReady = function () {
+    player = new YT.Player("player", {
+      height: "180", width: "320",
+      playerVars: { autoplay: 1, controls: 0, disablekb: 1, playsinline: 1 },
+      events: {
+        onReady: function () {
+          ready = true;
+          if (state.current && state.current.videoId) play(state.current.videoId);
+        },
+        onStateChange: function (e) {
+          if (e.data === YT.PlayerState.PLAYING) { blockedEl.classList.remove("on"); report("playing"); }
+          if (e.data === YT.PlayerState.ENDED) { currentVideo = ""; report("ended"); }
+        },
+        onError: function () { currentVideo = ""; report("ended"); }, // 재생 불가 영상은 건너뛴다
+      },
+    });
+  };
+  const tag = document.createElement("script");
+  tag.src = "https://www.youtube.com/iframe_api";
+  document.head.appendChild(tag);
+
+  // ── 상태 수신 ─────────────────────────────────────────────
+  window.addEventListener("message", function (e) {
+    try {
+      const m = typeof e.data === "string" ? JSON.parse(e.data) : e.data;
+      if (m && m.type === "song-request") apply(m.payload);
+    } catch (x) { /* 무시 */ }
+  });
+
+  function connect() {
+    const isLocal = !ROOM;
+    const ws = isLocal
+      ? new WebSocket("ws://" + location.hostname + ":18182")
+      : new WebSocket("wss://api.tikke.kr/overlay/rooms/" + ROOM + "/ws");
+    ws.onmessage = function (ev) {
+      try {
+        const d = JSON.parse(ev.data);
+        const list = d.type === "events" ? d.events : [d];
+        for (const m of list) if (m && m.type === "song-request") apply(m.payload);
+      } catch (x) { /* 무시 */ }
+    };
+    ws.onclose = function () { setTimeout(connect, 3000); };
+  }
+  connect();
+
+  if (TEST) {
+    apply({
+      current: { videoId: "jWQx2f-CErU", title: "aespa 에스파 'Whiplash' MV", requestedBy: "테스터" },
+      queue: [{ id: "x" }, { id: "y" }],
+      playing: false,
+    });
+  }
+
+  requestAnimationFrame(tick);
+})();
+</script>
+</body>
+</html>

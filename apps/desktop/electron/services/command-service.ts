@@ -6,6 +6,7 @@ import { soundService } from "./sound-service";
 import { cloudOverlayService } from "./cloud-overlay";
 import { topDonorService } from "./top-donor-service";
 import { getSetting } from "./settings";
+import { request as songRequest } from "./song-request";
 import { getAnchorLeagueSummary } from "./league-cutoff-collector";
 import type { BrowserWindow } from "electron";
 
@@ -177,6 +178,23 @@ class CommandService {
     const raw = event.raw as Record<string, unknown> | undefined;
     const user = e["user"] as Record<string, unknown> | undefined;
     const nick = String(user?.["nickname"] ?? user?.["uniqueId"] ?? "");
+
+    // 내장 명령 — 신청곡. 쿨다운·큐 상한은 song-request 안에서 판정한다(거기서만 상태를 안다).
+    // 여기서 미리 막으면 검색 실패로 못 들어간 경우에도 쿨다운을 태우게 된다(TIK SCAN 결함).
+    const songCmd = String(getSetting("songRequestCommand") ?? "!신청").trim().toLowerCase();
+    if (songCmd && trigger === songCmd) {
+      const uid = String(user?.["uniqueId"] ?? "");
+      if (args.trim() && uid) {
+        void songRequest(args.trim(), nick || uid, uid).then((r) => {
+          if (r.ok) {
+            this.win?.webContents.send("tikke:tts:speak", { text: `${nick} 님 신청곡 ${r.item.title} 담았습니다` });
+          }
+          // 실패는 조용히 넘긴다 — 채팅으로 되돌릴 통로가 없고, TTS 로 매번 읽으면 시끄럽다.
+          // 사유는 앱 신청곡 화면에서 확인한다.
+        });
+      }
+      return;
+    }
 
     // 내장 명령 !리그 — 앵커 리그 현황 TTS 응답 (30초 쿨다운, 사용자 명령보다 먼저)
     if (trigger === "!리그") {

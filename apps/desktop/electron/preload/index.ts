@@ -83,6 +83,15 @@ contextBridge.exposeInMainWorld("tikke", {
       return () => ipcRenderer.removeListener("tikke:auth:session", handler);
     },
   },
+  song: {
+    getState: (): Promise<{ current: unknown; queue: unknown[]; playing: boolean }> =>
+      ipcRenderer.invoke("tikke:song:getState"),
+    skip: (): Promise<{ ok: boolean }> => ipcRenderer.invoke("tikke:song:skip"),
+    remove: (id: string): Promise<{ ok: boolean }> => ipcRenderer.invoke("tikke:song:remove", id),
+    clear: (): Promise<{ ok: boolean }> => ipcRenderer.invoke("tikke:song:clear"),
+    resend: (): Promise<{ ok: boolean }> => ipcRenderer.invoke("tikke:song:resend"),
+    report: (state: string): Promise<{ ok: boolean }> => ipcRenderer.invoke("tikke:song:report", state),
+  },
   deck: {
     /** 렌더러가 가진 액션 목록을 main 에 올린다 (HTTP 노출용) */
     setCatalog: (list: Array<{ id: string; label: string; group: string; icon?: string }>): Promise<void> =>

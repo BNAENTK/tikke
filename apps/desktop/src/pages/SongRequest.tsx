@@ -1,0 +1,152 @@
+// 유튜브 신청곡 — 큐 관리와 설정. 실제 재생은 오버레이(song-request.html)가 한다.
+import React, { useCallback, useEffect, useState } from "react";
+import { t, useLang } from "../i18n";
+
+interface SongItem {
+  id: string; videoId: string; title: string; duration: number;
+  uploader: string; requestedBy: string; addedAt: number;
+}
+interface SongWindow {
+  tikke?: {
+    song?: {
+      getState: () => Promise<{ current: SongItem | null; queue: SongItem[]; playing: boolean }>;
+      skip: () => Promise<{ ok: boolean }>;
+      remove: (id: string) => Promise<{ ok: boolean }>;
+      clear: () => Promise<{ ok: boolean }>;
+    };
+    settings?: { get: (k: string) => Promise<unknown>; set: (k: string, v: unknown) => Promise<void> };
+  };
+}
+const api = (): SongWindow["tikke"] => (window as unknown as SongWindow).tikke;
+
+function fmt(sec: number): string {
+  const m = Math.floor(sec / 60);
+  const s = Math.floor(sec % 60);
+  return `${m}:${String(s).padStart(2, "0")}`;
+}
+
+const C = { line: "var(--border)", dim: "var(--text-muted)", bg2: "rgba(255,255,255,0.03)", cyan: "var(--primary)" };
+
+export function SongRequest(): React.ReactElement {
+  useLang();
+  const [state, setState] = useState<{ current: SongItem | null; queue: SongItem[]; playing: boolean }>(
+    { current: null, queue: [], playing: false });
+  const [cfg, setCfg] = useState<Record<string, unknown>>({});
+
+  const load = useCallback(async () => {
+    const s = await api()?.song?.getState();
+    if (s) setState(s);
+  }, []);
+
+  useEffect(() => {
+    void load();
+    // 큐는 채팅으로 계속 바뀐다 — 화면에 있는 동안만 짧게 폴링한다(마운트 중에만 도므로 백그라운드 비용 없음)
+    const h = setInterval(() => { void load(); }, 2000);
+    return () => clearInterval(h);
+  }, [load]);
+
+  useEffect(() => {
+    const keys = ["songRequestEnabled", "songRequestCommand", "songRequestCooldownSec",
+      "songRequestMaxQueue", "songRequestPerUser", "songRequestMaxDurationSec"];
+    void Promise.all(keys.map((k) => api()?.settings?.get(k).then((v) => [k, v] as const)))
+      .then((rows) => setCfg(Object.fromEntries(rows.filter(Boolean) as Array<readonly [string, unknown]>)));
+  }, []);
+
+  const setKey = (k: string, v: unknown): void => {
+    setCfg((c) => ({ ...c, [k]: v }));
+    void api()?.settings?.set(k, v);
+  };
+
+  const num = (k: string, dflt: number): number => {
+    const v = Number(cfg[k]);
+    return Number.isFinite(v) && v > 0 ? v : dflt;
+  };
+
+  const row = (label: string, key: string, dflt: number, unit: string): React.ReactElement => (
+    <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 0" }}>
+      <div style={{ flex: 1, fontSize: 13 }}>{t(label)}</div>
+      <input type="number" min={1} value={num(key, dflt)}
+        onChange={(e) => setKey(key, Number(e.target.value))}
+        style={{ width: 90, padding: "5px 8px", background: "var(--surface-2)", border: `1px solid ${C.line}`,
+          borderRadius: 6, color: "var(--text)", outline: "none", fontSize: 13 }} />
+      <span style={{ fontSize: 12, color: C.dim, width: 30 }}>{t(unit)}</span>
+    </div>
+  );
+
+  return (
+    <div style={{ padding: 20, maxWidth: 900 }}>
+      <h2 style={{ margin: "0 0 4px", fontSize: 18 }}>🎵 {t("유튜브 신청곡")}</h2>
+      <p style={{ fontSize: 12, color: C.dim, margin: "0 0 16px" }}>
+        {t("시청자가 채팅으로 신청하면 오버레이에서 순서대로 재생됩니다.")}
+      </p>
+
+      <div style={{ border: `1px solid ${C.line}`, borderRadius: 10, padding: 14, marginBottom: 14 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 10 }}>
+          <div style={{ flex: 1, fontSize: 14, fontWeight: 700 }}>{t("신청곡 받기")}</div>
+          <button
+            onClick={() => setKey("songRequestEnabled", !cfg["songRequestEnabled"])}
+            style={{ padding: "5px 14px", borderRadius: 6, fontSize: 12, fontWeight: 700, cursor: "pointer",
+              background: cfg["songRequestEnabled"] ? C.cyan : "transparent",
+              color: cfg["songRequestEnabled"] ? "#000" : C.dim,
+              border: `1px solid ${cfg["songRequestEnabled"] ? C.cyan : C.line}` }}>
+            {cfg["songRequestEnabled"] ? t("켜짐") : t("꺼짐")}
+          </button>
+        </div>
+        <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 0" }}>
+          <div style={{ flex: 1, fontSize: 13 }}>{t("채팅 명령어")}</div>
+          <input value={String(cfg["songRequestCommand"] ?? "!신청")}
+            onChange={(e) => setKey("songRequestCommand", e.target.value)}
+            style={{ width: 130, padding: "5px 8px", background: "var(--surface-2)", border: `1px solid ${C.line}`,
+              borderRadius: 6, color: "var(--text)", outline: "none", fontSize: 13 }} />
+        </div>
+        {row("사용자당 쿨다운", "songRequestCooldownSec", 60, "초")}
+        {row("큐 최대 곡 수", "songRequestMaxQueue", 20, "곡")}
+        {row("1인당 대기 곡 수", "songRequestPerUser", 1, "곡")}
+        {row("곡 길이 상한", "songRequestMaxDurationSec", 600, "초")}
+      </div>
+
+      <div style={{ border: `1px solid ${C.line}`, borderRadius: 10, padding: 14 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 10 }}>
+          <div style={{ flex: 1, fontSize: 14, fontWeight: 700 }}>{t("재생 목록")}</div>
+          <button onClick={() => void api()?.song?.skip().then(load)}
+            style={{ padding: "5px 12px", borderRadius: 6, fontSize: 12, cursor: "pointer",
+              background: C.bg2, border: `1px solid ${C.line}`, color: "var(--text)" }}>⏭ {t("다음 곡")}</button>
+          <button onClick={() => void api()?.song?.clear().then(load)}
+            style={{ padding: "5px 12px", borderRadius: 6, fontSize: 12, cursor: "pointer",
+              background: C.bg2, border: `1px solid ${C.line}`, color: C.dim }}>{t("큐 비우기")}</button>
+        </div>
+
+        {state.current ? (
+          <div style={{ padding: 10, borderRadius: 8, background: "rgba(0,242,234,0.08)",
+            border: "1px solid rgba(0,242,234,0.3)", marginBottom: 10 }}>
+            <div style={{ fontSize: 11, color: C.cyan, fontWeight: 800, marginBottom: 3 }}>
+              {state.playing ? t("재생 중") : t("대기 중 — 오버레이에서 자동 재생이 막혔을 수 있습니다")}
+            </div>
+            <div style={{ fontSize: 14, fontWeight: 700 }}>{state.current.title}</div>
+            <div style={{ fontSize: 12, color: C.dim, marginTop: 2 }}>
+              🙋 {state.current.requestedBy} · {fmt(state.current.duration)}
+            </div>
+          </div>
+        ) : (
+          <div style={{ fontSize: 12, color: C.dim, padding: "6px 0 10px" }}>{t("재생 중인 곡이 없습니다.")}</div>
+        )}
+
+        {state.queue.length === 0 ? (
+          <div style={{ fontSize: 12, color: C.dim }}>{t("대기 중인 신청곡이 없습니다.")}</div>
+        ) : state.queue.map((q, i) => (
+          <div key={q.id} style={{ display: "flex", alignItems: "center", gap: 8, padding: "7px 0",
+            borderTop: `1px solid ${C.line}` }}>
+            <span style={{ fontSize: 12, color: C.dim, width: 18 }}>{i + 1}</span>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ fontSize: 13, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{q.title}</div>
+              <div style={{ fontSize: 11, color: C.dim }}>🙋 {q.requestedBy} · {fmt(q.duration)}</div>
+            </div>
+            <button onClick={() => void api()?.song?.remove(q.id).then(load)}
+              style={{ padding: "3px 8px", borderRadius: 5, fontSize: 11, cursor: "pointer",
+                background: "transparent", border: `1px solid ${C.line}`, color: C.dim }}>{t("삭제")}</button>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}

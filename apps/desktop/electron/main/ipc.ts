@@ -1080,6 +1080,35 @@ export function registerIpcHandlers(
     setSetting("deckLayout", typeof layout === "string" ? layout.slice(0, 20000) : "");
   });
 
+  // --- 유튜브 신청곡 ---
+  ipcMain.handle("tikke:song:getState", async () => {
+    const { getState } = await import("../services/song-request");
+    return getState();
+  });
+  ipcMain.handle("tikke:song:skip", async () => {
+    const { skip } = await import("../services/song-request");
+    skip(); return { ok: true };
+  });
+  ipcMain.handle("tikke:song:remove", async (_e: IpcMainInvokeEvent, id: unknown) => {
+    const { remove } = await import("../services/song-request");
+    remove(String(id ?? "")); return { ok: true };
+  });
+  ipcMain.handle("tikke:song:clear", async () => {
+    const { clearQueue } = await import("../services/song-request");
+    clearQueue(); return { ok: true };
+  });
+  ipcMain.handle("tikke:song:resend", async () => {
+    const { resend } = await import("../services/song-request");
+    resend(); return { ok: true };
+  });
+  // 오버레이가 재생 상태를 알려 준다(플레이 시작/종료/자동재생 차단)
+  ipcMain.handle("tikke:song:report", async (_e: IpcMainInvokeEvent, state: unknown) => {
+    const v = String(state ?? "");
+    if (v !== "playing" && v !== "ended" && v !== "blocked") return { ok: false };
+    const { reportPlayback } = await import("../services/song-request");
+    reportPlayback(v); return { ok: true };
+  });
+
   ipcMain.handle("tikke:overlay:getStatus", () => overlayServer.getStatus());
   ipcMain.handle("tikke:overlay:getUrls", () => overlayServer.getUrls());
 

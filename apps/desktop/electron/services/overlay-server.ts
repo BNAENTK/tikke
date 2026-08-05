@@ -42,6 +42,7 @@ export type OverlayMessageType =
   | "fruit_box" | "choseong_quiz" | "draw_quiz" | "draw_quiz_canvas"
   | "minigame_versus"
   | "giphy-show" | "giphy-clear"
+  | "song-request"
   | "reload";
 
 export interface OverlayMessage {
@@ -108,6 +109,8 @@ class OverlayServer {
   private overlayConnectHandlers: ((overlayId: string, connected: boolean) => void)[] = [];
   private namedClients = new Map<WebSocket, string>(); // ws → overlayId
   private controlHandlers = new Map<string, () => void>();
+  /** 신청곡 재생 상태 콜백 — main/index.ts 가 song-request 로 연결한다 */
+  private songReport: ((kind: "playing" | "ended" | "blocked") => void) | null = null;
 
   onOverlayClientChange(handler: (overlayId: string, connected: boolean) => void): void {
     this.overlayConnectHandlers.push(handler);
@@ -177,6 +180,10 @@ class OverlayServer {
    * 그 창은 Electron이 아니라 IPC가 없고, https 페이지지만 localhost는 브라우저가
    * 신뢰 출처로 취급해 혼합 콘텐츠 차단에 걸리지 않는다.
    */
+  onSongReport(handler: (kind: "playing" | "ended" | "blocked") => void): void {
+    this.songReport = handler;
+  }
+
   onControl(action: string, handler: () => void): void {
     this.controlHandlers.set(action, handler);
   }
@@ -216,6 +223,17 @@ class OverlayServer {
     this.httpServer = createServer((req: IncomingMessage, res: ServerResponse) => {
       const url = new URL(req.url ?? "/", `http://localhost:${this.httpPort}`);
       if (url.pathname.startsWith("/media/gift-videos/")) { this.serveMedia(req, res, url.pathname); return; }
+      // 신청곡 오버레이가 재생 상태를 되돌리는 통로. 그 페이지는 유튜브 iframe 을 쓰느라
+      // 우리 WS 로 되보낼 수단이 없어 짧은 GET 으로 알린다. 값은 세 가지뿐이라 토큰을 안 건다.
+      if (url.pathname.startsWith("/song/report/")) {
+        const kind = url.pathname.slice("/song/report/".length);
+        res.writeHead(200, { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*", "Cache-Control": "no-store" });
+        res.end("{}");
+        if (kind === "playing" || kind === "ended" || kind === "blocked") {
+          setTimeout(() => { try { this.songReport?.(kind); } catch { /* 핸들러 실패가 서버를 죽이지 않게 */ } }, 0);
+        }
+        return;
+      }
       if (url.pathname === "/deck/actions" || url.pathname.startsWith("/deck/run/")) {
         this.serveDeck(res, url);
         return;

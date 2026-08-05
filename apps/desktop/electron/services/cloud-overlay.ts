@@ -98,6 +98,7 @@ class CloudOverlayService {
       "번역 자막": `${base}/translation?room=${key}${this.captionFontQuery()}`,
       "dB 측정기": `${base}/dbmeter?room=${key}`,
       "메뉴판":    `${base}/menu-board?room=${key}`,
+      "유튜브 신청곡":       `${base}/song-request?room=${key}`,
       "타이머":              `${base}/timer?room=${key}`,
       "타이머 카운트다운":  `${base}/timer?room=${key}&mode=countdown`,
       "타이머 카운트업":    `${base}/timer?room=${key}&mode=countup`,

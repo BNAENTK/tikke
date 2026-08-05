@@ -668,6 +668,11 @@ app.whenReady().then(async () => {
     enqueueEvent(event);
   });
 
+  // 신청곡 오버레이의 재생 상태 보고 → 큐 진행
+  overlayServer.onSongReport((kind) => {
+    void import("../services/song-request").then((m) => m.reportPlayback(kind));
+  });
+
   // 덱 액션 → 렌더러. 창이 없으면 false 를 돌려 HTTP가 503 을 내게 한다
   setDeckRunner((id) => {
     const wc = mainWindow?.webContents;
