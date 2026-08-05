@@ -708,6 +708,9 @@ const MAX_MISS = 3;                  // 쓸 수 있는 컷을 연속 이만큼 �
 // 그만큼 여유가 생긴 자리를 여기에 쓴다(발견 단계는 대상이 줄어 예산을 다 쓰지 않는다).
 const RANK_PROBE_BUDGET = 40;        // run당 순위표 직접 관측 상한
 const RANK_PROBE_PER_CLASS = 3;      // 리그당 관측할 위치 수
+// 이보다 오래된 캐논 구간은 "다시 재야 할 구간"으로 본다. 컷은 하루 내내 오르기만 해서
+// 오래된 값은 낮은 쪽으로 틀린다. 3시간이면 외부 대비 ±10% 안에 들어온다(실측 기준).
+const CUTOFF_STALE_MS = 3 * 3600 * 1000;
 
 interface ProbeTarget { broadcaster_unique_id: string; display_id: string; room_id: string; rank: number }
 
@@ -1148,18 +1151,27 @@ export async function runCutoffCron(env: Env): Promise<void> {
   // 균등 샘플만 쓰면 대부분 하위권이 뽑혀 유지컷(B=70/C=80/D=20%)만 반복 수집되고
   // 상위 1/10/20%는 영구 공백이 된다(외부 대조에서 확인된 결함).
   const thresholds = await fetchCanonThresholds(supabaseUrl, supabaseKey);
+  // "오늘 한 번 쟀으면 끝"으로 보면 자정 직후에 잰 값이 하루 종일 고정된다. 컷은 하루 내내
+  // 오르므로 그 값은 몇 시간만 지나도 크게 낮다(2026-08-05 외부 대조: B4 10% 391분 전 값이
+  // -40%, B5 10% 406분 전 값이 -18%). 그래서 **낡은 구간도 다시 겨냥 대상**으로 넣는다.
   const measuredToday = await fetchTodayMeasured(supabaseUrl, supabaseKey);
+  const measuredFresh = await fetchTodayMeasured(supabaseUrl, supabaseKey, Date.now() - CUTOFF_STALE_MS);
   const allClasses = [2000, 1900, 1800, 1500, 1400, 1300, 1200, 1100, 1000, 900, 800, 700, 600, 500, 400, 300, 200, 100];
   const missingByClass = new Map<number, number[]>();
+  const neverCount = new Map<number, number>();
   for (const ct of allClasses) {
-    const done = measuredToday.get(ct) ?? new Set<number>();
-    const want = canonPctsOf(ct).filter((p) => !done.has(p));
+    const everToday = measuredToday.get(ct) ?? new Set<number>();
+    const fresh = measuredFresh.get(ct) ?? new Set<number>();
+    const canon = canonPctsOf(ct);
+    const want = canon.filter((p) => !fresh.has(p));         // 미측정 + 낡음
+    neverCount.set(ct, canon.filter((p) => !everToday.has(p)).length);
     if (want.length) missingByClass.set(ct, want);
   }
-  // 빈 구간이 있는 리그를 우선 처리 (많이 빈 쪽부터)
-  const orderedClasses = [...allClasses].sort(
-    (a, b) => (missingByClass.get(b)?.length ?? 0) - (missingByClass.get(a)?.length ?? 0),
-  );
+  // 오늘 아예 안 잰 구간이 있는 리그부터 — 그 다음이 낡은 구간이다.
+  // (전부 같은 무게로 두면 낡은 구간이 많은 리그가 빈 리그의 예산을 먹는다)
+  const weight = (ct: number): number =>
+    (neverCount.get(ct) ?? 0) * 10 + (missingByClass.get(ct)?.length ?? 0);
+  const orderedClasses = [...allClasses].sort((a, b) => weight(b) - weight(a));
   const seeds = await fetchTargetedSeeds(
     supabaseUrl, supabaseKey, orderedClasses, thresholds, missingByClass, SEEDS_PER_CLASS,
   );
