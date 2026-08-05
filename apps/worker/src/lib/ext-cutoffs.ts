@@ -13,14 +13,22 @@ import { stripBom } from "./auth";
 
 const SRC = "https://tikdo.kr";
 const LIST_PATH = "/api/league/cutoffs/all";   // 18리그 57칸을 한 번에 준다 (실측 2026-08-05)
+const PAGE_PATH = "/cutoffs";                  // 이 페이지가 로드되면서 위 API를 스스로 부른다
 const STATE_KEY = "ext-cutoffs:state";
 
 const RUN_INTERVAL_MS = 30 * 60 * 1000;
 // 포함량 10시간/월 중 3시간까지만 쓴다. 한 번에 ~10초(페이지 1회 + fetch 1회)라
 // 30분 주기면 하루 8분, 한 달 4시간이다. live-discovery 는 현재 꺼져 있어 여유가 있지만
 // 나중에 다시 켤 때를 위해 상한을 나눠 잡는다.
-const MONTHLY_BUDGET_SEC = 3 * 3600;
+const MONTHLY_BUDGET_SEC = 5 * 3600;
 const PAGE_TIMEOUT_MS = 25_000;
+
+// 2026-08-05 실측으로 끔. 브라우저는 정상 기동하고 페이지도 뜨는데(브라우저바인딩 true,
+// 사용 7초) API 호출만 **첫 시도부터 429** 가 온다 — Cloudflare 데이터센터 IP 가 상대 WAF 에
+// 걸리는 것으로 보인다. 로컬 브라우저에서는 2.5초 간격이면 통과한다.
+// 페이지를 긁는 우회도 불가: 조각컷 표는 로그인 회원에게만 값을 보여주고 비회원에겐 전부 "-" 다.
+// 켜두면 30분마다 브라우저 시간만 태우므로 기본 비활성. 경로를 바꿀 때 이 줄만 지우면 된다.
+const ENABLE_EXT_CUTOFFS = false;
 
 interface State { lastRunMs: number; monthKey: string; usedSec: number; lastError?: string; lastSaved?: number }
 
@@ -115,6 +123,7 @@ async function upsert(env: Env, rows: ExtRow[]): Promise<number> {
 
 /** cron 에서 매번 불러도 안전하다 — 주기·예산 가드가 안에 있다. */
 export async function runExtCutoffs(env: Env): Promise<void> {
+  if (!ENABLE_EXT_CUTOFFS) return;
   if (!env.MYBROWSER) return;
   const state = await loadState(env);
   const now = Date.now();
@@ -143,22 +152,41 @@ export async function runExtCutoffs(env: Env): Promise<void> {
         void req.continue();
       });
     } catch { /* 인터셉트 미지원이면 그냥 진행 */ }
-    // 실제 브라우저로 한 번 들러야 통과된다 — 워커에서 곧바로 fetch 하면 챌린지 페이지(429)가 온다.
-    await page.goto(SRC + "/", { waitUntil: "domcontentloaded", timeout: PAGE_TIMEOUT_MS });
-    // 워커 타입에는 DOM 이 없어 페이지 안 코드는 문자열로 넘긴다(브라우저 쪽에서 평가된다).
-    const raw = await page.evaluate(
-      `(async () => {
-        const r = await fetch(${JSON.stringify(LIST_PATH)}, { headers: { Accept: "application/json" } });
-        if (r.status !== 200) return JSON.stringify({ status: r.status });
-        return JSON.stringify({ status: 200, rows: await r.json() });
-      })()`,
-    ) as string;
-    const parsed = JSON.parse(raw) as { status: number; rows?: unknown };
-    if (parsed.status !== 200) {
-      lastError = `응답 ${parsed.status}`;
+    // 우리가 따로 API를 부르면 429가 온다(실측 2026-08-05: 브라우저는 떴는데 응답 429).
+    // 그래서 **조각컷 페이지를 그냥 연다** — 그 페이지가 로드되면서 스스로 같은 API를 부르고,
+    // 우리는 그 응답을 가로채기만 한다. 추가 호출이 0회라 레이트리밋에 걸릴 일이 없다.
+    let captured: unknown = null;
+    page.on("response", (res) => {
+      if (captured) return;
+      if (!res.url().includes(LIST_PATH)) return;
+      if (res.status() !== 200) return;
+      void res.json().then((j) => { captured = j; }).catch(() => { /* 본문 없음 */ });
+    });
+    await page.goto(SRC + PAGE_PATH, { waitUntil: "domcontentloaded", timeout: PAGE_TIMEOUT_MS });
+    // 데이터는 DOM 완료 뒤 XHR로 채워진다 — 잡힐 때까지 짧게 기다린다.
+    for (let i = 0; i < 12 && !captured; i++) await new Promise((r) => setTimeout(r, 1000));
+
+    // 못 잡았을 때만 직접 호출로 폴백한다. 이미 페이지를 한 번 거쳤으니 통과 확률이 올라간다.
+    if (!captured) {
+      const raw = await page.evaluate(
+        `(async () => {
+          for (let i = 0; i < 3; i++) {
+            const r = await fetch(${JSON.stringify(LIST_PATH)}, { headers: { Accept: "application/json" } });
+            if (r.status === 200) return JSON.stringify({ status: 200, rows: await r.json() });
+            await new Promise((s) => setTimeout(s, 4000));
+          }
+          return JSON.stringify({ status: 429 });
+        })()`,
+      ) as string;
+      const parsed = JSON.parse(raw) as { status: number; rows?: unknown };
+      if (parsed.status === 200) captured = parsed.rows;
+    }
+
+    if (!captured) {
+      lastError = "응답 429 (가로채기·직접호출 모두 실패)";
       console.warn(`[ext-cutoffs] ${lastError} — 이번 회차 건너뜀`);
     } else {
-      const rows = sanitize(parsed.rows, day);
+      const rows = sanitize(captured, day);
       // 통째로 깨진 응답을 밀어 넣지 않는다. 정상이면 18리그 57칸 근처가 나온다.
       if (rows.length < 20) {
         lastError = `유효 행 ${rows.length}개뿐`;
