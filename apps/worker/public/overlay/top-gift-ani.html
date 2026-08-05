@@ -748,19 +748,42 @@ html{--tkwm:"86f954174c"}
         titleEl.style.webkitTextFillColor = 'transparent';
         titleEl.style.filter = `drop-shadow(0 0 12px ${primary}) drop-shadow(0 0 30px ${primary}) drop-shadow(0 0 60px ${secondary})`;
       }
+      // 닉네임·카운터는 **사용자가 고른 색**을 따라야 한다.
+      // 여기서 팔레트(secondary/accent) 로 그라데이션을 덮어쓰고 webkitTextFillColor 를
+      // transparent 로 만들면 tdRenderText 가 칠한 색이 통째로 지워진다 — 색을 바꿔도
+      // 화면이 그대로였던 원인(2026-08-06 K 신고). 설정값을 그라데이션의 주색으로 쓴다.
+      //
+      // 텍스트 효과(그라데이션·무지개 등)를 쓰는 중이면 tdRenderText 가 --fx-image 로
+      // 직접 칠하므로 여기서 background 를 건드리면 그 효과가 죽는다. 그때는 비켜준다.
+      const nameFxOn = !!(s.usernameEffect && s.usernameEffect !== 'none') || s.usernameWave === 'wave';
+      const coinsFxOn = !!(s.counterEffect && s.counterEffect !== 'none');
       if (nameEl) {
-        nameEl.style.background = `linear-gradient(180deg, #ffffff 0%, #ddbcff 50%, ${secondary} 100%)`;
-        nameEl.style.webkitBackgroundClip = 'text';
-        nameEl.style.backgroundClip = 'text';
-        nameEl.style.webkitTextFillColor = 'transparent';
-        nameEl.style.filter = `drop-shadow(0 0 12px ${secondary}) drop-shadow(0 0 30px ${secondary}) drop-shadow(0 0 60px ${accent})`;
+        if (nameFxOn) {
+          nameEl.style.removeProperty('background');
+          nameEl.style.removeProperty('-webkit-text-fill-color');
+        } else {
+          const nc = s.usernameColor || '#ffffff';
+          nameEl.style.background = `linear-gradient(180deg, #ffffff 0%, ${nc} 55%, ${nc} 100%)`;
+          nameEl.style.webkitBackgroundClip = 'text';
+          nameEl.style.backgroundClip = 'text';
+          nameEl.style.webkitTextFillColor = 'transparent';
+        }
+        const ng = s.usernameColor || secondary;
+        nameEl.style.filter = `drop-shadow(0 0 12px ${ng}) drop-shadow(0 0 30px ${ng}) drop-shadow(0 0 60px ${ng})`;
       }
       if (coinsEl) {
-        coinsEl.style.background = `linear-gradient(180deg, #ffffff 0%, #ffccff 50%, ${accent} 100%)`;
-        coinsEl.style.webkitBackgroundClip = 'text';
-        coinsEl.style.backgroundClip = 'text';
-        coinsEl.style.webkitTextFillColor = 'transparent';
-        coinsEl.style.filter = `drop-shadow(0 0 12px ${accent}) drop-shadow(0 0 30px ${accent}) drop-shadow(0 0 60px ${accent})`;
+        if (coinsFxOn) {
+          coinsEl.style.removeProperty('background');
+          coinsEl.style.removeProperty('-webkit-text-fill-color');
+        } else {
+          const cc = s.counterColor || '#ffffff';
+          coinsEl.style.background = `linear-gradient(180deg, #ffffff 0%, ${cc} 55%, ${cc} 100%)`;
+          coinsEl.style.webkitBackgroundClip = 'text';
+          coinsEl.style.backgroundClip = 'text';
+          coinsEl.style.webkitTextFillColor = 'transparent';
+        }
+        const cg = s.counterColor || accent;
+        coinsEl.style.filter = `drop-shadow(0 0 12px ${cg}) drop-shadow(0 0 30px ${cg}) drop-shadow(0 0 60px ${cg})`;
       }
 
       // ── 폰트 ────────────────────────────────────────────────
