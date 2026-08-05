@@ -15,9 +15,9 @@ const WORKER_BASE = "https://api.tikke.kr";
 const LOCAL_BASE = "http://localhost:18181";
 
 type DonorType = "a" | "b";
-type TabKind = "a" | "b" | "anim" | "card" | "c" | "d" | "e" | "f" | "g" | "h" | "i" | "j";
+export type TabKind = "a" | "b" | "anim" | "card" | "c" | "d" | "e" | "f" | "g" | "h" | "i" | "j";
 // 저장된 탭 값을 검증할 때 쓴다 (타입만으로는 런타임 확인이 안 된다)
-const TAB_KINDS: TabKind[] = ["a", "b", "anim", "card", "c", "d", "e", "f", "g", "h", "i", "j"];
+export const TAB_KINDS: TabKind[] = ["a", "b", "anim", "card", "c", "d", "e", "f", "g", "h", "i", "j"];
 type AllSettingsKey = TabKind;
 
 // 미리보기 박스에 맞추는 고정 배율 — 실제 오버레이 크기(settings.scale)와 곱해져 미리보기에 표시됨
@@ -438,7 +438,7 @@ function defaultsJ(): DonorSettings {
 
 // 오버레이 종류별 기본값 — 공유 코드가 "무엇이 이 디자인에 속하는가"를 정하는 허용 목록이다.
 // 여기 없는 키는 코드에 담기지도, 코드에서 받아들여지지도 않는다(API 키 등이 섞여 나가지 않게).
-function defaultsOf(kind: TabKind): DonorSettings {
+export function defaultsOf(kind: TabKind): DonorSettings {
   switch (kind) {
     case "a": return defaultsTypeA();
     case "b": return defaultsB();

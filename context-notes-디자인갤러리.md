@@ -54,3 +54,19 @@ Supabase 가 public 스키마 함수에 기본 권한을 주므로 REVOKE FROM P
 setTimeout 이 초 단위로 늘어져 push 가 늦게 나간다. 9초 기다리자 정상 렌더됐다.
 앱은 화면에 떠 있으므로 해당 없다. 오버레이 미리보기를 하네스로 검증할 때는
 이 지연을 감안해야 한다.
+
+## 여러 종류로 확장 (K 요청: 애니메이션 타입 추가)
+
+11종 전부 대상이 됐다(a·b·anim·c~j). 기본값은 `TopDonor.defaultsOf` 를 그대로 쓴다 —
+기본값이 곧 공유 허용 목록이라 두 벌로 두면 값이 조용히 버려진다. 그래서 TopDonor 에서
+`TabKind`·`TAB_KINDS`·`defaultsOf` 를 내보내 재사용한다.
+
+**함정 두 개**:
+- 오버레이 파일명이 종류명과 다르다. `anim` 은 `top-gift-ani.html` 이다.
+  IPC 매핑(`TOP_DONOR_OVERLAY_KEY`)에는 `top-gift` 로 적혀 있는데 그 파일은 없다.
+  실제 파일을 열어 보니 `top-gift` 와 `top-gift-ani` 를 **둘 다** 받으므로
+  파일명에서 유도한 슬러그로 보내도 동작한다(실측 확인).
+- `card` 는 탭에는 있지만 저장 가능한 종류가 아니다(`TOP_DONOR_TYPES` 에 없다). 목록에서 뺐다.
+
+실측: 종류 선택 11개, anim 선택 시 `top-gift-ani.html` 로 렌더(왕관 포함),
+적용이 `kind: "anim"` 으로 설정 53개를 전달한다.
