@@ -306,11 +306,13 @@ export function DesignGallery(): React.ReactElement {
                 style={{ flex: 1, padding: "7px 0", borderRadius: 8, fontSize: 13, fontWeight: 700, cursor: "pointer", background: C.cyan, border: "none", color: "#000" }}>
                 적용
               </button>
-              {tab === "mine" && (
+              {/* 내 디자인은 어느 탭에서 보든 지울 수 있어야 한다 — 예전엔 '내 디자인' 탭에서만
+                  버튼이 떠서, 둘러보기에서 자기 것을 찾아도 지울 방법이 없었다(K 신고). */}
+              {p.author_id === userId && (
                 <button onClick={() => void act(() => ipc()!.remove(p.id), "삭제했습니다.")}
                   style={{ padding: "7px 12px", borderRadius: 8, fontSize: 12, cursor: "pointer", background: C.bg2, border: `1px solid ${C.line}`, color: C.dim }}>삭제</button>
               )}
-              {tab === "browse" && (
+              {tab === "browse" && p.author_id !== userId && (
                 <button onClick={() => void act(() => ipc()!.report(p.id), "신고했습니다.")}
                   style={{ padding: "7px 10px", borderRadius: 8, fontSize: 12, cursor: "pointer", background: C.bg2, border: `1px solid ${C.line}`, color: C.dim }}>신고</button>
               )}

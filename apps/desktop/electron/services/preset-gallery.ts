@@ -90,10 +90,31 @@ export async function uploadPreset(input: {
   }
 }
 
+/**
+ * 본인이 올린 디자인 삭제.
+ *
+ * RLS 가 `author_id = auth.uid()` 로 막아 주는데, **조건에 안 맞으면 0행이 지워지고 에러는 안 난다.**
+ * 예전 코드는 그걸 그대로 `{ok:true}` 로 돌려줘서 화면엔 "삭제했습니다"가 뜨고 목록엔 그대로
+ * 남았다(K 신고: 삭제가 안 된다). 실제로 지워졌는지 반환 행으로 확인한다.
+ *
+ * 0행일 때 원인은 둘 중 하나다 — 로그인 세션이 안 붙었거나(auth.uid() = null),
+ * 남의 디자인이거나. 둘을 구분해서 알려 줘야 사용자가 다음 행동을 정한다.
+ */
 export async function deletePreset(id: string): Promise<{ ok?: boolean; error?: string }> {
   try {
-    const { error } = await client().from(TABLE).delete().eq("id", id);
+    const sb = client();
+    const { data: auth } = await sb.auth.getUser();
+    const uid = auth?.user?.id;
+    if (!uid) return { error: "로그인이 필요합니다. 로그아웃 후 다시 로그인해 주세요." };
+
+    // author_id 를 조건에 명시한다 — RLS 와 이중이지만, 여기서 걸러지면 아래 0행 판정이
+    // "남의 것"이라는 뜻이 되어 원인을 특정할 수 있다.
+    const { data, error } = await sb.from(TABLE)
+      .delete().eq("id", id).eq("author_id", uid).select("id");
     if (error) return { error: error.message };
+    if (!data || data.length === 0) {
+      return { error: "삭제하지 못했습니다 — 본인이 올린 디자인만 지울 수 있습니다." };
+    }
     return { ok: true };
   } catch (e) {
     return { error: e instanceof Error ? e.message : String(e) };
