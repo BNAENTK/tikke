@@ -237,11 +237,18 @@ async function fetchRankingsBody(): Promise<string> {
   return JSON.stringify(out);
 }
 
-export async function handleLeagueRankings(): Promise<Response> {
+/**
+ * fresh=1 이면 캐시를 건너뛰고 DB 에서 다시 만든다 — 정기 점검용.
+ *
+ * 점검 스크립트가 그냥 호출하면 최대 2분 전 응답을 보게 되고, "지금 상태"를 판정하는
+ * 도구가 과거를 보는 셈이 된다(2026-08-05 K 지적). 값을 새로 만든 뒤 캐시도 같이 갱신하므로
+ * 일반 사용자 요청이 이 때문에 느려지지 않는다.
+ */
+export async function handleLeagueRankings(fresh = false): Promise<Response> {
   const cache = caches.default;
   const cacheReq = new Request(CACHE_KEY);
 
-  const cached = await cache.match(cacheReq);
+  const cached = fresh ? null : await cache.match(cacheReq);
   if (cached) {
     const body = await cached.text();
     return new Response(body, { headers: { ...CORS_HEADERS, "Content-Type": "application/json" } });

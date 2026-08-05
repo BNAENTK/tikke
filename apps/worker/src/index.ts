@@ -273,8 +273,10 @@ export default {
         return new Response(JSON.stringify(r, null, 2), { headers: { "Content-Type": "application/json", ...CORS_HEADERS } });
       }
       if (path === "/league/anchor") return handleAnchorLeague(request, env);
-      if (path === "/league/cutoffs") return handleLeagueCutoffs();
-      if (path === "/league/rankings") return handleLeagueRankings();
+      // ?fresh=1 — 캐시를 건너뛴다. 정기 점검이 2분 전 값을 보고 "지금 상태"를 판정하던 문제.
+      const wantFresh = url.searchParams.get("fresh") === "1";
+      if (path === "/league/cutoffs") return handleLeagueCutoffs(wantFresh);
+      if (path === "/league/rankings") return handleLeagueRankings(wantFresh);
       if (path === "/league/coverage") return handleCutoffCoverage(url);
       // 라이브 발견 진단 — 워커 로그를 볼 수단이 없어 마지막 실행 결과를 노출한다.
       // 비밀값은 없다(실행 시각·브라우저 사용 초·핸들 수·에러 문구뿐).

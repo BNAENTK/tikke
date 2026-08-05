@@ -696,11 +696,12 @@ async function fetchFromSupabase(): Promise<string> {
   return JSON.stringify(result);
 }
 
-export async function handleLeagueCutoffs(): Promise<Response> {
+/** fresh=1 이면 캐시를 건너뛴다 — 정기 점검용(rankings 와 같은 이유). */
+export async function handleLeagueCutoffs(fresh = false): Promise<Response> {
   const cache = caches.default;
   const cacheReq = new Request(CACHE_KEY);
 
-  const cached = await cache.match(cacheReq);
+  const cached = fresh ? null : await cache.match(cacheReq);
   if (cached) {
     const body = await cached.text();
     return new Response(body, { headers: { ...CORS_HEADERS, "Content-Type": "application/json" } });
