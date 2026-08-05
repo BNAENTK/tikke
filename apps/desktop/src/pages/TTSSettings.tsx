@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from "react";
+import { t, useLang } from "../i18n";
 import { useHasLockAccess } from "../hooks/useAccessTier";
 import { useTTSStore, type TTSConfig, type TTSProvider, type MvpUser, DEFAULT_MVP_USER } from "../stores/ttsStore";
 import { stopTTS } from "../hooks/useTTSEngine";
@@ -335,7 +336,7 @@ function TikketonePanel({ config, update, inputStyle }: TikketonePanelProps): Re
     <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
       <div style={{ padding: "10px 14px", background: "rgba(255,255,255,0.03)", border: "1px solid var(--border)", borderRadius: 8 }}>
         <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 6 }}>
-          Tikketone 앱에서 클로닝한 보이스를 선택합니다. Tikketone 앱이 실행 중이어야 합니다.
+          {t("Tikketone 앱에서 클로닝한 보이스를 선택합니다. Tikketone 앱이 실행 중이어야 합니다.")}
         </div>
         {err && (
           <div style={{ fontSize: 11, color: "var(--secondary)", marginBottom: 8 }}>
@@ -349,7 +350,7 @@ function TikketonePanel({ config, update, inputStyle }: TikketonePanelProps): Re
             style={{ ...inputStyle, flex: 1 }}
             disabled={voices.length === 0}
           >
-            <option value="">— 보이스 선택 —</option>
+            <option value="">{t("— 보이스 선택 —")}</option>
             {voices.map((v) => (
               <option key={v.id} value={v.id}>{v.name}</option>
             ))}
@@ -364,7 +365,7 @@ function TikketonePanel({ config, update, inputStyle }: TikketonePanelProps): Re
         </div>
         {voices.length === 0 && !err && !loading && (
           <div style={{ fontSize: 11, color: "var(--text-dim)", marginTop: 8 }}>
-            Tikketone 앱에서 보이스를 먼저 클로닝하세요. (1·참조 음성 → 라이브러리에 저장)
+            {t("Tikketone 앱에서 보이스를 먼저 클로닝하세요. (1·참조 음성 → 라이브러리에 저장)")}
           </div>
         )}
       </div>
@@ -411,7 +412,7 @@ function ModelSwitchPanel({
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 10, padding: "12px 14px", background: "rgba(255,255,255,0.03)", border: "1px solid var(--border)", borderRadius: 8 }}>
-      <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 2 }}>모델 선택 (전환 시 서버 자동 재시작)</div>
+      <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 2 }}>{t("모델 선택 (전환 시 서버 자동 재시작)")}</div>
 
       {/* 두 모델 토글 버튼 */}
       <div style={{ display: "flex", gap: 8 }}>
@@ -421,8 +422,8 @@ function ModelSwitchPanel({
           disabled={switching || isCustom}
         >
           <span style={{ fontSize: 18 }}>🎭</span>
-          <span>프리셋 보이스</span>
-          <span style={{ fontSize: 10, opacity: 0.7 }}>9개 스피커</span>
+          <span>{t("프리셋 보이스")}</span>
+          <span style={{ fontSize: 10, opacity: 0.7 }}>{t("9개 스피커")}</span>
         </button>
         <button
           onClick={() => !isBase && !switching && void onSwitch(basePath)}
@@ -430,25 +431,25 @@ function ModelSwitchPanel({
           disabled={switching || isBase}
         >
           <span style={{ fontSize: 18 }}>🎙</span>
-          <span>보이스 클로닝</span>
-          <span style={{ fontSize: 10, opacity: 0.7 }}>내 목소리 사용</span>
+          <span>{t("보이스 클로닝")}</span>
+          <span style={{ fontSize: 10, opacity: 0.7 }}>{t("내 목소리 사용")}</span>
         </button>
       </div>
 
       {switching && (
-        <div style={{ fontSize: 11, color: "#60a5fa", textAlign: "center" }}>⏳ 모델 전환 중… 잠시 기다려 주세요.</div>
+        <div style={{ fontSize: 11, color: "#60a5fa", textAlign: "center" }}>{t("⏳ 모델 전환 중… 잠시 기다려 주세요.")}</div>
       )}
 
       {/* 경로 설정 (접기/펼치기) */}
       <details style={{ fontSize: 11 }}>
-        <summary style={{ color: "var(--text-dim)", cursor: "pointer", userSelect: "none" }}>⚙ 모델 경로 설정</summary>
+        <summary style={{ color: "var(--text-dim)", cursor: "pointer", userSelect: "none" }}>{t("⚙ 모델 경로 설정")}</summary>
         <div style={{ display: "flex", flexDirection: "column", gap: 6, marginTop: 8 }}>
           <div>
-            <div style={{ color: "var(--text-muted)", marginBottom: 3 }}>프리셋 모델 경로</div>
+            <div style={{ color: "var(--text-muted)", marginBottom: 3 }}>{t("프리셋 모델 경로")}</div>
             <input type="text" value={customPath} onChange={(e) => onCustomPathChange(e.target.value)} style={inputStyle2} placeholder="C:/models/qwen3-tts" />
           </div>
           <div>
-            <div style={{ color: "var(--text-muted)", marginBottom: 3 }}>클로닝 모델 경로</div>
+            <div style={{ color: "var(--text-muted)", marginBottom: 3 }}>{t("클로닝 모델 경로")}</div>
             <input type="text" value={basePath} onChange={(e) => onBasePathChange(e.target.value)} style={inputStyle2} placeholder="C:/models/tikketone-base" />
           </div>
         </div>
@@ -612,7 +613,7 @@ function Qwen3TTSPanel({ config, update, inputStyle }: Qwen3TTSPanelProps): Reac
         >
           {(() => {
             if (voices.length === 0) {
-              return <option value="default">— 서버 연결 후 목록 로드 —</option>;
+              return <option value="default">{t("— 서버 연결 후 목록 로드 —")}</option>;
             }
             // 모델 타입에 호환되는 보이스만 필터링
             const compatible = voices.filter((v) => {
@@ -622,7 +623,7 @@ function Qwen3TTSPanel({ config, update, inputStyle }: Qwen3TTSPanelProps): Reac
               return true;
             });
             if (compatible.length === 0) {
-              return <option value="">— 호환되는 보이스 없음 (모델 전환 또는 보이스 추가) —</option>;
+              return <option value="">{t("— 호환되는 보이스 없음 (모델 전환 또는 보이스 추가) —")}</option>;
             }
             return compatible.map((v) => (
               <option key={v.voice_id} value={v.voice_id}>
@@ -836,21 +837,20 @@ function VoiceRecordPanel({ modelType, onSaved }: VoiceRecordPanelProps): React.
       {/* base 모델 아닐 때 경고 */}
       {modelType && modelType !== "base" && (
         <div style={{ padding: "8px 12px", background: "rgba(255,180,0,0.08)", border: "1px solid rgba(255,180,0,0.3)", borderRadius: 8, fontSize: 11, color: "#ffb400" }}>
-          ⚠ 보이스 클로닝은 <strong>base</strong> 모델이 필요합니다. 현재 모델: <strong>{modelType}</strong>.
-          config/tts_config.json → "model": "C:/models/tikketone-base" 로 변경 후 서버 재시작.
+          {t("⚠ 보이스 클로닝은")} <strong>base</strong> {t("모델이 필요합니다. 현재 모델:")} <strong>{modelType}</strong>{t(". config/tts_config.json → \"model\": \"C:/models/tikketone-base\" 로 변경 후 서버 재시작.")}
         </div>
       )}
 
       {/* 녹음 영역 */}
       <div style={boxStyle}>
-        <div style={{ ...labelStyle, marginBottom: 10 }}>🎙 내 목소리 녹음 (5~15초 권장)</div>
+        <div style={{ ...labelStyle, marginBottom: 10 }}>{t("🎙 내 목소리 녹음 (5~15초 권장)")}</div>
         <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
           {!recording ? (
             <button
               onClick={() => void startRecording()}
               style={{ padding: "7px 16px", borderRadius: 6, border: "none", background: "#e63946", color: "#fff", cursor: "pointer", fontSize: 12, fontWeight: 600 }}
             >
-              ● 녹음 시작
+              {t("● 녹음 시작")}
             </button>
           ) : (
             <button
@@ -861,7 +861,7 @@ function VoiceRecordPanel({ modelType, onSaved }: VoiceRecordPanelProps): React.
             </button>
           )}
           {recorded && !recording && (
-            <span style={{ fontSize: 11, color: "#39d353" }}>✅ 녹음됨</span>
+            <span style={{ fontSize: 11, color: "#39d353" }}>{t("✅ 녹음됨")}</span>
           )}
         </div>
         {status && (
@@ -874,12 +874,12 @@ function VoiceRecordPanel({ modelType, onSaved }: VoiceRecordPanelProps): React.
       {/* 참조 텍스트 (대본) */}
       <div style={boxStyle}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 4 }}>
-          <div style={labelStyle}>📜 녹음용 대본 (이 문장을 읽으면서 녹음하세요)</div>
+          <div style={labelStyle}>{t("📜 녹음용 대본 (이 문장을 읽으면서 녹음하세요)")}</div>
           <button
             onClick={() => setRefText(DEFAULT_REF_TEXT)}
             style={{ padding: "2px 8px", fontSize: 10, borderRadius: 4, border: "1px solid var(--border)", background: "rgba(255,255,255,0.04)", color: "var(--text-muted)", cursor: "pointer" }}
           >
-            기본값
+            {t("기본값")}
           </button>
         </div>
         <textarea
@@ -897,7 +897,7 @@ function VoiceRecordPanel({ modelType, onSaved }: VoiceRecordPanelProps): React.
       <div style={boxStyle}>
         <div style={{ display: "flex", gap: 8 }}>
           <div style={{ flex: 1 }}>
-            <div style={labelStyle}>보이스 ID (영문/숫자/_)</div>
+            <div style={labelStyle}>{t("보이스 ID (영문/숫자/_)")}</div>
             <input
               type="text"
               value={voiceId}
@@ -907,12 +907,12 @@ function VoiceRecordPanel({ modelType, onSaved }: VoiceRecordPanelProps): React.
             />
           </div>
           <div style={{ flex: 1 }}>
-            <div style={labelStyle}>표시 이름</div>
+            <div style={labelStyle}>{t("표시 이름")}</div>
             <input
               type="text"
               value={displayName}
               onChange={(e) => setDisplayName(e.target.value)}
-              placeholder="내 목소리"
+              placeholder={t("내 목소리")}
               style={inputStyle2}
             />
           </div>
@@ -929,9 +929,9 @@ function VoiceRecordPanel({ modelType, onSaved }: VoiceRecordPanelProps): React.
       {/* 등록된 클론 보이스 목록 */}
       {(cloneVoices.length > 0 || loadingVoices) && (
         <div style={boxStyle}>
-          <div style={{ ...labelStyle, marginBottom: 8 }}>등록된 클론 보이스</div>
+          <div style={{ ...labelStyle, marginBottom: 8 }}>{t("등록된 클론 보이스")}</div>
           {loadingVoices ? (
-            <div style={{ fontSize: 11, color: "var(--text-dim)" }}>불러오는 중…</div>
+            <div style={{ fontSize: 11, color: "var(--text-dim)" }}>{t("불러오는 중…")}</div>
           ) : (
             <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
               {cloneVoices.map((v) => (
@@ -941,7 +941,7 @@ function VoiceRecordPanel({ modelType, onSaved }: VoiceRecordPanelProps): React.
                     onClick={() => void deleteVoice(v.voice_id)}
                     style={{ padding: "3px 10px", fontSize: 11, borderRadius: 4, border: "1px solid rgba(220,50,50,0.4)", background: "rgba(220,50,50,0.1)", color: "#e05", cursor: "pointer" }}
                   >
-                    삭제
+                    {t("삭제")}
                   </button>
                 </div>
               ))}
@@ -1065,9 +1065,9 @@ function TikketonicPanel({ config, update, inputStyle }: TikketonicPanelProps): 
           <span style={{ width: 8, height: 8, borderRadius: "50%", background: statusColor, boxShadow: installed && !busy ? `0 0 8px ${statusColor}` : "none", display: "inline-block", flexShrink: 0 }} />
           <span style={{ fontSize: 12, fontWeight: 700, flex: 1 }}>Tikketonic — {statusLabel}</span>
           <button onClick={() => void (tikke as unknown as { tikketonic?: { openLog?: () => Promise<unknown> } })?.tikketonic?.openLog?.()}
-            title="로그 폴더 열기"
+            title={t("로그 폴더 열기")}
             style={{ padding: "4px 10px", fontSize: 11, fontWeight: 600, borderRadius: 5, cursor: "pointer", background: "rgba(255,255,255,0.04)", border: "1px solid var(--border)", color: "var(--text-muted)" }}>
-            📁 로그
+            {t("📁 로그")}
           </button>
           {installed === false && (
             <button onClick={() => void handleDownload()} disabled={busy}
@@ -1080,7 +1080,7 @@ function TikketonicPanel({ config, update, inputStyle }: TikketonicPanelProps): 
         {busy && (
           <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
             <div style={{ display: "flex", justifyContent: "space-between", fontSize: 10, color: "var(--text-dim)" }}>
-              <span>모델 다운로드 중...</span>
+              <span>{t("모델 다운로드 중...")}</span>
               {progress > 0 && <span>{progress}%</span>}
             </div>
             <div style={{ height: 4, background: "rgba(255,255,255,0.08)", borderRadius: 2, overflow: "hidden" }}>
@@ -1095,14 +1095,14 @@ function TikketonicPanel({ config, update, inputStyle }: TikketonicPanelProps): 
           </div>
         )}
         <div style={{ fontSize: 11, color: "var(--text-dim)", lineHeight: 1.5 }}>
-          온디바이스 · Python 불필요 · 첫 다운로드(~400MB) 후 완전 오프라인 · 31개 언어
+          {t("온디바이스 · Python 불필요 · 첫 다운로드(~400MB) 후 완전 오프라인 · 31개 언어")}
         </div>
       </div>
 
       {/* 음성 설정 */}
       <div style={{ display: "flex", gap: 10 }}>
         <div style={{ flex: 1 }}>
-          <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>음성</div>
+          <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>{t("음성")}</div>
           <select value={config.tikketonicVoice ?? "M1"} onChange={(e) => void update("tikketonicVoice" as keyof TTSConfig, e.target.value as TTSConfig[keyof TTSConfig])} style={{ ...inputStyle, width: "100%" }}>
             <optgroup label="내장">
               {TIKKETONIC_VOICES.map(v => <option key={v} value={v}>{v.startsWith("M") ? `🎤 ${v} (남성)` : `🎙 ${v} (여성)`}</option>)}
@@ -1115,7 +1115,7 @@ function TikketonicPanel({ config, update, inputStyle }: TikketonicPanelProps): 
           </select>
         </div>
         <div style={{ flex: 1 }}>
-          <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>언어</div>
+          <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>{t("언어")}</div>
           <select value={config.tikketonicLang ?? "ko"} onChange={(e) => void update("tikketonicLang" as keyof TTSConfig, e.target.value as TTSConfig[keyof TTSConfig])} style={{ ...inputStyle, width: "100%" }}>
             {TIKKETONIC_LANGS.map(l => <option key={l.code} value={l.code}>{l.label}</option>)}
           </select>
@@ -1125,7 +1125,7 @@ function TikketonicPanel({ config, update, inputStyle }: TikketonicPanelProps): 
       {/* Tikke voice 선택 시 — Supertone 로그인 필요 (임베딩 발급용 토큰) */}
       {selComm && (
         <div style={{ padding: "8px 12px", background: "rgba(124,58,237,0.08)", border: "1px solid rgba(124,58,237,0.3)", borderRadius: 8, display: "flex", alignItems: "center", gap: 10 }}>
-          <span style={{ fontSize: 11, color: "var(--text-muted)", flex: 1 }}>Tikke voice는 Tikketonic 로그인이 필요합니다.</span>
+          <span style={{ fontSize: 11, color: "var(--text-muted)", flex: 1 }}>{t("Tikke voice는 Tikketonic 로그인이 필요합니다.")}</span>
           {loginMsg && <span style={{ fontSize: 11, color: loginMsg.startsWith("✓") ? "#00FFA3" : "var(--secondary)" }}>{loginMsg}</span>}
           <button onClick={() => void handleSupertoneLogin()} disabled={loggingIn}
             style={{ padding: "4px 12px", fontSize: 11, fontWeight: 700, borderRadius: 5, cursor: loggingIn ? "not-allowed" : "pointer", background: "rgba(124,58,237,0.15)", border: "1px solid rgba(124,58,237,0.4)", color: "#A78BFA" }}>
@@ -1133,7 +1133,7 @@ function TikketonicPanel({ config, update, inputStyle }: TikketonicPanelProps): 
           </button>
           <button onClick={() => void (tikke as unknown as { tts?: { supertoneLogout?: () => Promise<unknown> } })?.tts?.supertoneLogout?.().then(() => setLoginMsg("로그아웃됨"))}
             style={{ padding: "4px 10px", fontSize: 11, fontWeight: 600, borderRadius: 5, cursor: "pointer", background: "rgba(255,255,255,0.04)", border: "1px solid var(--border)", color: "var(--text-muted)" }}>
-            로그아웃(임시)
+            {t("로그아웃(임시)")}
           </button>
         </div>
       )}
@@ -1141,9 +1141,9 @@ function TikketonicPanel({ config, update, inputStyle }: TikketonicPanelProps): 
       {/* 감정 스타일 — Tikke voice가 멀티 스타일일 때만 */}
       {commStyles.length > 0 && (
         <div>
-          <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>감정 스타일</div>
+          <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>{t("감정 스타일")}</div>
           <select value={config.tikketonicStyle ?? ""} onChange={(e) => void update("tikketonicStyle" as keyof TTSConfig, e.target.value as TTSConfig[keyof TTSConfig])} style={{ ...inputStyle, width: "100%" }}>
-            <option value="">기본</option>
+            <option value="">{t("기본")}</option>
             {commStyles.map(s => <option key={s} value={s}>{styleKo(s)}</option>)}
           </select>
         </div>
@@ -1151,13 +1151,13 @@ function TikketonicPanel({ config, update, inputStyle }: TikketonicPanelProps): 
 
       {/* 품질 */}
       <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-        <span style={{ fontSize: 11, color: "var(--text-muted)", minWidth: 60 }}>품질 (steps)</span>
+        <span style={{ fontSize: 11, color: "var(--text-muted)", minWidth: 60 }}>{t("품질 (steps)")}</span>
         <input type="range" min={5} max={12} step={1} value={config.tikketonicSteps ?? 8}
           onChange={(e) => void update("tikketonicSteps" as keyof TTSConfig, Number(e.target.value) as TTSConfig[keyof TTSConfig])}
           style={{ flex: 1, accentColor: "var(--primary)" }} />
         <span style={{ fontSize: 11, color: "var(--text-dim)", minWidth: 24 }}>{config.tikketonicSteps ?? 8}</span>
       </div>
-      <div style={{ fontSize: 11, color: "var(--text-dim)" }}>5 = 빠름/저품질 · 12 = 느림/고품질 (기본 8)</div>
+      <div style={{ fontSize: 11, color: "var(--text-dim)" }}>{t("5 = 빠름/저품질 · 12 = 느림/고품질 (기본 8)")}</div>
     </div>
   );
 }
@@ -1245,14 +1245,14 @@ function SupertonePanel({ config, update, inputStyle, externalVoices }: Superton
     <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
       {/* 설명 */}
       <div style={{ fontSize: 12, color: "var(--text-muted)", lineHeight: 1.6, padding: "8px 10px", background: "rgba(96,165,250,0.05)", borderRadius: 6, border: "1px solid rgba(96,165,250,0.15)" }}>
-        감정 표현 AI 음성. 한국어·영어·일본어 지원. 로그인 후 사용 가능.
+        {t("감정 표현 AI 음성. 한국어·영어·일본어 지원. 로그인 후 사용 가능.")}
       </div>
 
       {/* 로그인 상태 */}
       <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
         {isLoggedIn
-          ? <span style={{ fontSize: 12, color: "#34D399" }}>✓ 연결됨</span>
-          : <span style={{ fontSize: 12, color: "var(--text-muted)" }}>로그인 필요</span>
+          ? <span style={{ fontSize: 12, color: "#34D399" }}>{t("✓ 연결됨")}</span>
+          : <span style={{ fontSize: 12, color: "var(--text-muted)" }}>{t("로그인 필요")}</span>
         }
         <button
           onClick={() => void handleLogin()}
@@ -1265,7 +1265,7 @@ function SupertonePanel({ config, update, inputStyle, externalVoices }: Superton
           <button
             onClick={() => void update("supertoneToken" as keyof TTSConfig, "" as TTSConfig[keyof TTSConfig])}
             style={{ padding: "5px 10px", fontSize: 11, borderRadius: 6, cursor: "pointer", background: "rgba(239,68,68,0.1)", border: "1px solid rgba(239,68,68,0.3)", color: "#f87171" }}
-          >로그아웃</button>
+          >{t("로그아웃")}</button>
         )}
       </div>
 
@@ -1283,7 +1283,7 @@ function SupertonePanel({ config, update, inputStyle, externalVoices }: Superton
           onChange={(e) => void update("supertoneVoiceId" as keyof TTSConfig, e.target.value as TTSConfig[keyof TTSConfig])}
           style={inputStyle}
         >
-          <option value="">음성 선택...</option>
+          <option value="">{t("음성 선택...")}</option>
           {voices.map(v => (
             <option key={v.id} value={v.id}>{v.name}</option>
           ))}
@@ -1293,13 +1293,13 @@ function SupertonePanel({ config, update, inputStyle, externalVoices }: Superton
       {/* 스타일 선택 */}
       {selectedVoice && selectedVoice.styles.length > 0 && (
         <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-          <label style={{ fontSize: 11, color: "var(--text-muted)" }}>감정 스타일</label>
+          <label style={{ fontSize: 11, color: "var(--text-muted)" }}>{t("감정 스타일")}</label>
           <select
             value={config.supertoneStyle ?? ""}
             onChange={(e) => void update("supertoneStyle" as keyof TTSConfig, e.target.value as TTSConfig[keyof TTSConfig])}
             style={inputStyle}
           >
-            <option value="">기본 (default)</option>
+            <option value="">{t("기본 (default)")}</option>
             {selectedVoice.styles.map(s => (
               <option key={s.id} value={s.name}>{s.name}</option>
             ))}
@@ -1310,19 +1310,19 @@ function SupertonePanel({ config, update, inputStyle, externalVoices }: Superton
       {/* 언어 + 모델 */}
       <div style={{ display: "flex", gap: 8 }}>
         <div style={{ flex: 1, display: "flex", flexDirection: "column", gap: 4 }}>
-          <label style={{ fontSize: 11, color: "var(--text-muted)" }}>언어</label>
+          <label style={{ fontSize: 11, color: "var(--text-muted)" }}>{t("언어")}</label>
           <select
             value={config.supertoneLanguage ?? "ko"}
             onChange={(e) => void update("supertoneLanguage" as keyof TTSConfig, e.target.value as TTSConfig[keyof TTSConfig])}
             style={inputStyle}
           >
-            <option value="ko">🇰🇷 한국어</option>
+            <option value="ko">{t("🇰🇷 한국어")}</option>
             <option value="en">🇺🇸 English</option>
             <option value="ja">🇯🇵 日本語</option>
           </select>
         </div>
         <div style={{ flex: 1, display: "flex", flexDirection: "column", gap: 4 }}>
-          <label style={{ fontSize: 11, color: "var(--text-muted)" }}>모델</label>
+          <label style={{ fontSize: 11, color: "var(--text-muted)" }}>{t("모델")}</label>
           <select
             value={config.supertoneModel ?? "sona_speech_1"}
             onChange={(e) => void update("supertoneModel" as keyof TTSConfig, e.target.value as TTSConfig[keyof TTSConfig])}
@@ -1394,7 +1394,7 @@ function SupertoneClonePanel({ config, update, inputStyle }: SupertoneClonePanel
   if (!isLoggedIn) {
     return (
       <div style={{ fontSize: 12, color: "var(--text-muted)", padding: "10px", background: "rgba(96,165,250,0.05)", borderRadius: 6, border: "1px solid rgba(96,165,250,0.15)" }}>
-        먼저 🎙 감정 표현 AI 음성 탭에서 로그인하세요.
+        {t("먼저 🎙 감정 표현 AI 음성 탭에서 로그인하세요.")}
       </div>
     );
   }
@@ -1402,7 +1402,7 @@ function SupertoneClonePanel({ config, update, inputStyle }: SupertoneClonePanel
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
       <div style={{ fontSize: 12, color: "var(--text-muted)", lineHeight: 1.6, padding: "8px 10px", background: "rgba(96,165,250,0.05)", borderRadius: 6, border: "1px solid rgba(96,165,250,0.15)" }}>
-        Supertone Play에서 클로닝한 본인 음성으로 합성.
+        {t("Supertone Play에서 클로닝한 본인 음성으로 합성.")}
       </div>
 
       {error && (
@@ -1418,7 +1418,7 @@ function SupertoneClonePanel({ config, update, inputStyle }: SupertoneClonePanel
           onChange={(e) => void update("supertoneCloneVoiceId" as keyof TTSConfig, e.target.value as TTSConfig[keyof TTSConfig])}
           style={inputStyle}
         >
-          <option value="">음성 선택...</option>
+          <option value="">{t("음성 선택...")}</option>
           {voices.map(v => (
             <option key={v.id} value={v.id}>{v.name}</option>
           ))}
@@ -1427,13 +1427,13 @@ function SupertoneClonePanel({ config, update, inputStyle }: SupertoneClonePanel
 
       {selectedVoice && selectedVoice.styles.length > 0 && (
         <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-          <label style={{ fontSize: 11, color: "var(--text-muted)" }}>감정 스타일</label>
+          <label style={{ fontSize: 11, color: "var(--text-muted)" }}>{t("감정 스타일")}</label>
           <select
             value={config.supertoneStyle ?? ""}
             onChange={(e) => void update("supertoneStyle" as keyof TTSConfig, e.target.value as TTSConfig[keyof TTSConfig])}
             style={inputStyle}
           >
-            <option value="">기본 (default)</option>
+            <option value="">{t("기본 (default)")}</option>
             {selectedVoice.styles.map(s => (
               <option key={s.id} value={s.name}>{s.name}</option>
             ))}
@@ -1443,19 +1443,19 @@ function SupertoneClonePanel({ config, update, inputStyle }: SupertoneClonePanel
 
       <div style={{ display: "flex", gap: 8 }}>
         <div style={{ flex: 1, display: "flex", flexDirection: "column", gap: 4 }}>
-          <label style={{ fontSize: 11, color: "var(--text-muted)" }}>언어</label>
+          <label style={{ fontSize: 11, color: "var(--text-muted)" }}>{t("언어")}</label>
           <select
             value={config.supertoneLanguage ?? "ko"}
             onChange={(e) => void update("supertoneLanguage" as keyof TTSConfig, e.target.value as TTSConfig[keyof TTSConfig])}
             style={inputStyle}
           >
-            <option value="ko">🇰🇷 한국어</option>
+            <option value="ko">{t("🇰🇷 한국어")}</option>
             <option value="en">🇺🇸 English</option>
             <option value="ja">🇯🇵 日本語</option>
           </select>
         </div>
         <div style={{ flex: 1, display: "flex", flexDirection: "column", gap: 4 }}>
-          <label style={{ fontSize: 11, color: "var(--text-muted)" }}>모델</label>
+          <label style={{ fontSize: 11, color: "var(--text-muted)" }}>{t("모델")}</label>
           <select
             value={config.supertoneModel ?? "sona_speech_1"}
             onChange={(e) => void update("supertoneModel" as keyof TTSConfig, e.target.value as TTSConfig[keyof TTSConfig])}
@@ -1492,7 +1492,7 @@ function SupertoneClonePanel({ config, update, inputStyle }: SupertoneClonePanel
         }}
         style={{ padding: "5px 12px", fontSize: 11, borderRadius: 6, cursor: "pointer", background: "rgba(96,165,250,0.1)", border: "1px solid rgba(96,165,250,0.3)", color: "#60A5FA", alignSelf: "flex-start" }}
       >
-        새로고침
+        {t("새로고침")}
       </button>
     </div>
   );
@@ -1573,7 +1573,7 @@ function TikTokLoginPanel({ config, update, inputStyle, webSpeechVoices }: TikTo
 
       {/* 음성 선택 */}
       <div>
-        <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>음성 모델</div>
+        <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>{t("음성 모델")}</div>
         <select
           value={config.tiktokVoiceId}
           onChange={(e) => void update("tiktokVoiceId", e.target.value)}
@@ -1628,14 +1628,14 @@ function TypecastPanel({ config, update, inputStyle }: TypecastPanelProps): Reac
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-      <div style={{ fontSize: 11, color: "var(--text-muted)" }}>음성 선택 (한국어)</div>
+      <div style={{ fontSize: 11, color: "var(--text-muted)" }}>{t("음성 선택 (한국어)")}</div>
       <select value={config.typecastVoiceId} onChange={(e) => void update("typecastVoiceId", e.target.value)} style={{ ...inputStyle, width: "100%" }}>
         <option value="">{loading ? "목록 로딩 중..." : voices.length ? "— 음성 선택 —" : "— 목록 없음 —"}</option>
         {voices.map((v) => <option key={v.voice_id} value={v.voice_id}>{v.name}</option>)}
       </select>
       {err && <div style={{ fontSize: 11, color: "#f87171" }}>{err}</div>}
       <div style={{ fontSize: 11, color: "var(--text-muted)" }}>
-        🔒 무료 체험 — 하루 500자까지. 전체 월 한도 소진 시 일시 중단됩니다.
+        {t("🔒 무료 체험 — 하루 500자까지. 전체 월 한도 소진 시 일시 중단됩니다.")}
       </div>
     </div>
   );
@@ -1653,7 +1653,7 @@ function EngineSection({ config, update, inputStyle, voices, supertoneVoices, ha
   return (
     <div style={{ padding: "10px 14px", background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: 8, display: "flex", flexDirection: "column", gap: 12 }}>
       <div>
-        <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 6 }}>음성 엔진 선택</div>
+        <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 6 }}>{t("음성 엔진 선택")}</div>
         <select
           value={config.provider}
           onChange={(e) => {
@@ -1664,8 +1664,8 @@ function EngineSection({ config, update, inputStyle, voices, supertoneVoices, ha
           }}
           style={{ ...inputStyle, width: "100%" }}
         >
-          <option value="webspeech">🌐 웹 브라우저 (Web Speech API)</option>
-          <option value="tiktok">🎵 TikTok TTS (틱톡 + Edge Neural 음성)</option>
+          <option value="webspeech">{t("🌐 웹 브라우저 (Web Speech API)")}</option>
+          <option value="tiktok">{t("🎵 TikTok TTS (틱톡 + Edge Neural 음성)")}</option>
           <option value="typecast" disabled={!hasLockAccess}>🔒 Typecast (한국어 AI 음성){!hasLockAccess ? " (권한 없음)" : " (무료 체험)"}</option>
           <option value="supertone" disabled={!hasLockAccess}>🎙 감정 표현 AI 음성 🔒{!hasLockAccess ? " (권한 없음)" : ""}</option>
           <option value="supertone-clone" disabled={!hasLockAccess}>🎭 감정 표현 AI 음성 (클로닝) 🔒{!hasLockAccess ? " (권한 없음)" : ""}</option>
@@ -1678,18 +1678,18 @@ function EngineSection({ config, update, inputStyle, voices, supertoneVoices, ha
       <div>
         <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12, cursor: "pointer" }}>
           <input type="checkbox" checked={config.randomVoice} onChange={(e) => void update("randomVoice", e.target.checked)} />
-          <span>🎲 랜덤 음성 — 매 발화마다 음성 무작위 선택</span>
+          <span>{t("🎲 랜덤 음성 — 매 발화마다 음성 무작위 선택")}</span>
         </label>
         <div style={{ fontSize: 11, color: "var(--text-muted)", marginTop: 4 }}>
-          TikTok·브라우저(Web Speech) 음성에서만 동작. 다른 엔진은 고정 음성을 유지함. 켜면 발화마다 즉시 합성(미리 합성 생략)이라 약간 지연될 수 있음.
+          {t("TikTok·브라우저(Web Speech) 음성에서만 동작. 다른 엔진은 고정 음성을 유지함. 켜면 발화마다 즉시 합성(미리 합성 생략)이라 약간 지연될 수 있음.")}
         </div>
       </div>
 
       {config.provider === "webspeech" && (
         <div>
-          <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 6 }}>음성 선택</div>
+          <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 6 }}>{t("음성 선택")}</div>
           <select value={config.voiceName} onChange={(e) => void update("voiceName", e.target.value)} style={{ ...inputStyle, width: "100%" }}>
-            <option value="">기본 음성</option>
+            <option value="">{t("기본 음성")}</option>
             {voices.filter((v) => v.lang.startsWith("ko") || v.lang.startsWith("en")).map((v) => (
               <option key={v.name} value={v.name}>{v.name} ({v.lang})</option>
             ))}
@@ -1734,6 +1734,7 @@ function useLockAccessSafe(): boolean {
 }
 
 export function TTSSettings(): React.ReactElement {
+  useLang(); // 언어 변경 시 다시 그린다
   const hasLockAccess = useLockAccessSafe();
   const { config, queue, speaking, currentItem, setConfig, clearQueue, mvpQueue, mvpSpeaking, mvpCurrentItem, clearMvpQueue } = useTTSStore();
   const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
@@ -1974,9 +1975,9 @@ export function TTSSettings(): React.ReactElement {
       {/* Header */}
       <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between" }}>
         <div>
-          <h1 style={{ fontSize: 22, fontWeight: 700, marginBottom: 2 }}>TTS 설정</h1>
+          <h1 style={{ fontSize: 22, fontWeight: 700, marginBottom: 2 }}>{t("TTS 설정")}</h1>
           <p style={{ color: "var(--text-muted)", fontSize: 13 }}>
-            텍스트 음성 변환 (TikTok TTS)
+            {t("텍스트 음성 변환 (TikTok TTS)")}
           </p>
         </div>
         <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
@@ -1985,7 +1986,7 @@ export function TTSSettings(): React.ReactElement {
               onClick={handleClear}
               style={{ padding: "7px 14px", background: "rgba(255,0,80,0.1)", border: "1px solid rgba(255,0,80,0.25)", borderRadius: 6, color: "var(--secondary)", cursor: "pointer", fontSize: 12, fontWeight: 600 }}
             >
-              ■ 전체 중지
+              {t("■ 전체 중지")}
             </button>
           )}
           <button
@@ -2011,7 +2012,7 @@ export function TTSSettings(): React.ReactElement {
         <div style={{ padding: "10px 14px", background: "rgba(167,139,250,0.08)", border: "1px solid rgba(167,139,250,0.2)", borderRadius: 8, display: "flex", flexDirection: "column", gap: 4 }}>
           {currentItem && (
             <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-              <span style={{ fontSize: 11, fontWeight: 700, color: "#A78BFA", flexShrink: 0 }}>▶ 일반</span>
+              <span style={{ fontSize: 11, fontWeight: 700, color: "#A78BFA", flexShrink: 0 }}>{t("▶ 일반")}</span>
               <span style={{ fontSize: 12, color: "var(--text)", flex: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{currentItem.text}</span>
             </div>
           )}
@@ -2072,7 +2073,7 @@ export function TTSSettings(): React.ReactElement {
       {/* TikTok 미로그인 경고 */}
       {config.provider === "tiktok" && !config.tiktokSessionId && (
         <div style={{ fontSize: 12, color: "#fbbf24", padding: "8px 12px", background: "rgba(251,191,36,0.08)", border: "1px solid rgba(251,191,36,0.25)", borderRadius: 7 }}>
-          ⚠ TikTok 로그인이 필요합니다. 위의 "TTS 엔진" 섹션에서 먼저 로그인하세요.
+          {t("⚠ TikTok 로그인이 필요합니다. 위의 \"TTS 엔진\" 섹션에서 먼저 로그인하세요.")}
         </div>
       )}
 
@@ -2085,7 +2086,7 @@ export function TTSSettings(): React.ReactElement {
             onChange={(e) => setTestText(e.target.value)}
             onKeyDown={(e) => { if (e.key === "Enter") void handleTestSpeak(); }}
             style={{ ...inputStyle, flex: 1 }}
-            placeholder="테스트 텍스트..."
+            placeholder={t("테스트 텍스트...")}
           />
           <button
             onClick={() => void handleTestSpeak()}
@@ -2102,13 +2103,13 @@ export function TTSSettings(): React.ReactElement {
               flexShrink: 0,
             }}
           >
-            ▷ 테스트
+            {t("▷ 테스트")}
           </button>
           <button
             onClick={handleStop}
             style={{ padding: "6px 14px", background: "transparent", border: "1px solid var(--border)", borderRadius: 6, color: "var(--text-muted)", cursor: "pointer", fontSize: 12 }}
           >
-            ■ 중지
+            {t("■ 중지")}
           </button>
         </div>
         {testError && (
@@ -2139,7 +2140,7 @@ export function TTSSettings(): React.ReactElement {
                   setMvpUserInput("");
                   setExpandedMvpId(id);
                 }}
-                placeholder="uniqueId 입력 후 Enter"
+                placeholder={t("uniqueId 입력 후 Enter")}
                 style={{ ...inputStyle, flex: 1 }}
               />
               <button
@@ -2152,11 +2153,11 @@ export function TTSSettings(): React.ReactElement {
                 }}
                 disabled={!mvpUserInput.trim()}
                 style={{ padding: "6px 14px", fontSize: 12, fontWeight: 700, borderRadius: 5, cursor: mvpUserInput.trim() ? "pointer" : "not-allowed", background: "rgba(0,242,234,0.12)", border: "1px solid rgba(0,242,234,0.3)", color: "var(--primary)", flexShrink: 0 }}
-              >추가</button>
+              >{t("추가")}</button>
             </div>
 
             {config.mvpUsers.length === 0 && (
-              <div style={{ fontSize: 11, color: "var(--text-dim)", padding: "8px 0" }}>추가된 MVP 사용자 없음</div>
+              <div style={{ fontSize: 11, color: "var(--text-dim)", padding: "8px 0" }}>{t("추가된 MVP 사용자 없음")}</div>
             )}
 
             {/* 사용자별 카드 */}
@@ -2229,9 +2230,9 @@ export function TTSSettings(): React.ReactElement {
       </div>
       {/* 차단 시청자 */}
       <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-        <div style={{ fontSize: 12, fontWeight: 700, color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: 0.5, marginTop: 8 }}>TTS 차단 시청자</div>
+        <div style={{ fontSize: 12, fontWeight: 700, color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: 0.5, marginTop: 8 }}>{t("TTS 차단 시청자")}</div>
         <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 2 }}>
-          목록에 추가된 시청자는 TTS가 읽히지 않습니다.
+          {t("목록에 추가된 시청자는 TTS가 읽히지 않습니다.")}
         </div>
         <div style={{ display: "flex", gap: 6 }}>
           <input
@@ -2246,7 +2247,7 @@ export function TTSSettings(): React.ReactElement {
               void update("blockedUsers", [...(config.blockedUsers ?? []), id]);
               setBlockedUserInput("");
             }}
-            placeholder="uniqueId 입력 후 Enter"
+            placeholder={t("uniqueId 입력 후 Enter")}
             style={{ ...inputStyle, flex: 1 }}
           />
           <button
@@ -2258,10 +2259,10 @@ export function TTSSettings(): React.ReactElement {
             }}
             disabled={!blockedUserInput.trim()}
             style={{ padding: "6px 14px", fontSize: 12, fontWeight: 700, borderRadius: 5, cursor: blockedUserInput.trim() ? "pointer" : "not-allowed", background: "rgba(248,113,113,0.12)", border: "1px solid rgba(248,113,113,0.3)", color: "#f87171", flexShrink: 0 }}
-          >차단 추가</button>
+          >{t("차단 추가")}</button>
         </div>
         {(config.blockedUsers ?? []).length === 0 ? (
-          <div style={{ fontSize: 11, color: "var(--text-dim)", padding: "4px 0" }}>차단된 시청자 없음</div>
+          <div style={{ fontSize: 11, color: "var(--text-dim)", padding: "4px 0" }}>{t("차단된 시청자 없음")}</div>
         ) : (
           <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
             {(config.blockedUsers ?? []).map((uid) => (
@@ -2342,7 +2343,7 @@ export function TTSSettings(): React.ReactElement {
 
       <div style={{ display: "flex", gap: 10 }}>
         <div style={{ flex: 1 }}>
-          <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 6 }}>선물 최소 다이아</div>
+          <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 6 }}>{t("선물 최소 다이아")}</div>
           <input
             type="number"
             min={0}
@@ -2352,7 +2353,7 @@ export function TTSSettings(): React.ReactElement {
           />
         </div>
         <div style={{ flex: 1 }}>
-          <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 6 }}>최대 텍스트 길이</div>
+          <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 6 }}>{t("최대 텍스트 길이")}</div>
           <input
             type="number"
             min={20}
@@ -2368,7 +2369,7 @@ export function TTSSettings(): React.ReactElement {
       {sectionTitle(`대기열 (${queue.length}개)`)}
       {queue.length === 0 ? (
         <div style={{ padding: "16px 0", textAlign: "center", color: "var(--text-muted)", fontSize: 12 }}>
-          대기 중인 TTS가 없습니다.
+          {t("대기 중인 TTS가 없습니다.")}
         </div>
       ) : (
         <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
