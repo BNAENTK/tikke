@@ -3,6 +3,7 @@
 // @ts-ignore — nodejs_compat 활성화 시 사용 가능
 import { createHash } from "node:crypto";
 import type { Env } from "./auth";
+import { adminKey } from "./auth";
 import { resolveRoomId, upsertAnchorState, harvestRanksAsSeeds, resolveDisplayId,
          fetchCanonThresholds, fetchTargetedSeeds, canonPctsOf } from "./league-discovery";
 import { sendDiscordAlert } from "./discord";
@@ -1289,9 +1290,11 @@ export async function runCutoffCron(env: Env): Promise<void> {
   // 이 표는 앵커가 실제 프로브될 때만 갱신돼 프로브 풀 밖 사람은 영원히 낡는다(실측 80%가 7일 이상 정체).
   // 발견 경로가 여기 class_type으로 리그를 고르므로 낡으면 엉뚱한 리그를 찌른다.
   try {
+    // 데이터를 고쳐 쓰는 RPC 라 관리자 키로 부른다. 공개 키로 부를 수 있으면 누구나 부른다.
+    const adminK = adminKey(env);
     const r = await fetch(`${supabaseUrl}/rest/v1/rpc/sync_user_league_from_ranks`, {
       method: "POST",
-      headers: { apikey: supabaseKey, Authorization: `Bearer ${supabaseKey}`, "Content-Type": "application/json" },
+      headers: { apikey: adminK, Authorization: `Bearer ${adminK}`, "Content-Type": "application/json" },
       body: "{}",
     });
     if (r.ok) console.log(`[cutoff-cron] 리그 동기화 ${JSON.stringify(await r.json())}`);

@@ -11,6 +11,9 @@ export interface Env {
   TIKKE_GAME: DurableObjectNamespace;
   SUPABASE_URL: string;
   SUPABASE_ANON_KEY: string;
+  /** 관리자 키 — RLS 를 우회한다. 정리·동기화 RPC 전용이며 절대 클라이언트로 나가면 안 된다.
+   *  없으면 호출부가 anon 으로 물러난다(배포 순서와 무관하게 cron 이 안 끊기게). */
+  SUPABASE_SERVICE_ROLE_KEY?: string;
   TIKKE_APP_VERSION: string;
   TIKTOK_SESSION_ID: string;  // wrangler secret put TIKTOK_SESSION_ID
   TIKTOK_ROOM_ID: string;    // wrangler secret put TIKTOK_ROOM_ID
@@ -89,4 +92,12 @@ export async function requireAuth(request: Request, env: Env): Promise<AuthUser 
     });
   }
   return user;
+}
+
+// 정리·동기화 RPC 는 관리자 키로 부른다. 공개 키(anon)는 앱에 박혀 배포되므로
+// 그 키로 부를 수 있는 한 누구나 같은 함수를 호출할 수 있다(데이터 유실은 함수 내부
+// 클램프가 막지만 반복 호출로 DB 부하를 줄 수 있다).
+// 아직 시크릿이 없으면 anon 으로 물러난다 — 배포 순서 때문에 cron 이 끊기면 안 된다.
+export function adminKey(env: Env): string {
+  return stripBom(env.SUPABASE_SERVICE_ROLE_KEY ?? "") || stripBom(env.SUPABASE_ANON_KEY ?? "");
 }

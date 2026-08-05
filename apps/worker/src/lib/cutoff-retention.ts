@@ -9,6 +9,7 @@
 // 트랩이므로 **절대 삭제하지 않는다**. 미래 날짜라 기간 조건에는 안 걸리지만 source로 한 번 더 막는다.
 // league_date가 1716 등으로 손상된 행도 함께 정리한다(과거 파싱 사고 잔재).
 import type { Env } from "./auth";
+import { adminKey } from "./auth";
 
 // 보존 기간(오늘 포함 7일)은 DB 함수 prune_league_cutoffs() 안에 고정돼 있다.
 // 7일이어도 어제 데이터는 항상 남으므로 '전날 동시간'/'어제 최종' 기준선 계산에 영향 없다.
@@ -31,8 +32,9 @@ export async function pruneLeagueCutoffs(env: Env, force = false): Promise<{ ran
   }
 
   const supabaseUrl = (env.SUPABASE_URL || "https://ihdubmvdpggiecnmhpsu.supabase.co").replace(/^﻿/, "");
-  const supabaseKey = (env.SUPABASE_ANON_KEY ?? "").replace(/^﻿/, "");
-  if (!supabaseKey) return { ran: false, error: "SUPABASE_ANON_KEY missing" };
+  // 삭제 RPC 는 관리자 키로 — 공개 키로 부를 수 있으면 누구나 부를 수 있다
+  const supabaseKey = adminKey(env);
+  if (!supabaseKey) return { ran: false, error: "supabase key missing" };
 
   try {
     // RLS 활성화 이후 anon 키로는 DELETE가 불가(정책/GRANT 차단) —
