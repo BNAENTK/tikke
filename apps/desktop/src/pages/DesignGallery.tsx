@@ -1,0 +1,271 @@
+// 디자인 갤러리 — 사용자들이 올린 오버레이 디자인을 둘러보고 클릭 한 번으로 적용
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { decodeShareCode, encodeShareCode } from "../lib/overlayShareCode";
+import { TOP_DONOR_A_DEFAULTS } from "@tikke/shared";
+import { useAuthStore } from "../stores/authStore";
+import { useAccessTier } from "../hooks/useAccessTier";
+
+interface Preset {
+  id: string; kind: string; name: string; description: string | null;
+  share_code: string; author_id: string; author_name: string | null;
+  uses: number; reports: number; hidden: boolean; created_at: string;
+}
+type Sort = "popular" | "recent";
+type Tab = "browse" | "mine" | "review";
+
+interface GalleryIpc {
+  list: (kind: string, sort: Sort, page: number) => Promise<{ presets?: Preset[]; error?: string }>;
+  mine: (userId: string) => Promise<{ presets?: Preset[]; error?: string }>;
+  upload: (i: { kind: string; name: string; description?: string; shareCode: string; authorId: string; authorName?: string }) => Promise<{ ok?: boolean; error?: string }>;
+  remove: (id: string) => Promise<{ ok?: boolean; error?: string }>;
+  use: (id: string) => Promise<{ ok: boolean }>;
+  report: (id: string) => Promise<{ ok?: boolean; error?: string }>;
+  adminQueue: () => Promise<{ presets?: Preset[]; error?: string }>;
+  adminClear: (id: string) => Promise<{ ok?: boolean; error?: string }>;
+  adminHide: (id: string) => Promise<{ ok?: boolean; error?: string }>;
+}
+interface TopDonorIpc {
+  getSettings: (type: string) => Promise<{ settings?: Record<string, unknown> | null }>;
+  setSettings: (type: string, s: Record<string, unknown>) => Promise<{ ok?: boolean; error?: string }>;
+}
+interface W {
+  tikke?: { gallery?: GalleryIpc; topDonor?: TopDonorIpc; openExternal?: (u: string) => Promise<void> };
+}
+const ipc = (): GalleryIpc | null => (window as unknown as W).tikke?.gallery ?? null;
+const donorIpc = (): TopDonorIpc | null => (window as unknown as W).tikke?.topDonor ?? null;
+
+// 지금은 최고 후원자 Type A 만 공유 대상이다. 다른 오버레이를 열 때 여기에 추가한다.
+const KIND = "a";
+const DEFAULTS = TOP_DONOR_A_DEFAULTS as unknown as Record<string, unknown>;
+const OVERLAY_FILE = "top-donor-a.html";
+const CARD_W = 320, CARD_H = 150, STAGE_W = 900, STAGE_H = 420;
+
+const C = {
+  bg: "var(--surface)", bg2: "var(--surface-2)", line: "var(--border)",
+  text: "var(--text)", dim: "var(--text-muted)", cyan: "#00F2EA", pink: "#FF0050",
+};
+
+/** 카드 미리보기 — 실제 오버레이 HTML 을 축소해 띄운다.
+ *  화면에 들어온 카드만 iframe 을 만든다. 안 그러면 목록을 여는 순간 iframe 수십 개가 뜬다. */
+function CardPreview({ preset }: { preset: Preset }): React.ReactElement {
+  const boxRef = useRef<HTMLDivElement | null>(null);
+  const frameRef = useRef<HTMLIFrameElement | null>(null);
+  const [show, setShow] = useState(false);
+
+  useEffect(() => {
+    const el = boxRef.current;
+    if (!el) return;
+    const io = new IntersectionObserver((entries) => {
+      for (const e of entries) if (e.isIntersecting) { setShow(true); io.disconnect(); }
+    }, { rootMargin: "200px" });
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
+
+  const push = useCallback(() => {
+    const win = frameRef.current?.contentWindow;
+    if (!win) return;
+    const r = decodeShareCode(preset.share_code, KIND, DEFAULTS);
+    const values = r.ok ? r.values : {};
+    // 기본값 위에 공유 값을 얹어 보낸다 — 빠진 키가 있어도 화면이 깨지지 않는다
+    win.postMessage(JSON.stringify({
+      type: "top-donor-a", action: "settings", data: { ...DEFAULTS, ...values },
+    }), "*");
+  }, [preset.share_code]);
+
+  return (
+    <div ref={boxRef} style={{
+      width: CARD_W, height: CARD_H, borderRadius: 10, overflow: "hidden",
+      background: "repeating-conic-gradient(#1a1a26 0% 25%, #12121c 0% 50%) 50%/16px 16px",
+      border: `1px solid ${C.line}`, position: "relative",
+    }}>
+      {show && (
+        <iframe
+          ref={frameRef} title={preset.name}
+          src={`http://localhost:18181/overlay/${OVERLAY_FILE}?test=1&preview=1`}
+          onLoad={() => { setTimeout(push, 250); }}
+          style={{
+            width: STAGE_W, height: STAGE_H, border: 0, pointerEvents: "none",
+            transform: `scale(${Math.min(CARD_W / STAGE_W, CARD_H / STAGE_H)})`,
+            transformOrigin: "top left", position: "absolute", left: 0, top: 0,
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+export function DesignGallery(): React.ReactElement {
+  const session = useAuthStore((s) => s.session);
+  const tier = useAccessTier();
+  const userId = session?.user?.id ?? null;
+  const [tab, setTab] = useState<Tab>("browse");
+  const [sort, setSort] = useState<Sort>("popular");
+  const [items, setItems] = useState<Preset[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [msg, setMsg] = useState<string | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const [upName, setUpName] = useState("");
+  const [upDesc, setUpDesc] = useState("");
+  const [upOpen, setUpOpen] = useState(false);
+
+  const load = useCallback(async () => {
+    const g = ipc();
+    if (!g) { setErr("앱을 다시 시작해 주세요."); setLoading(false); return; }
+    setLoading(true); setErr(null);
+    const r = tab === "mine"
+      ? (userId ? await g.mine(userId) : { error: "로그인이 필요합니다." })
+      : tab === "review" ? await g.adminQueue()
+        : await g.list(KIND, sort, 0);
+    if (r.error) setErr(r.error); else setItems(r.presets ?? []);
+    setLoading(false);
+  }, [tab, sort, userId]);
+
+  useEffect(() => { void load(); }, [load]);
+
+  const flash = (m: string): void => { setMsg(m); setTimeout(() => setMsg(null), 2500); };
+
+  const apply = async (p: Preset): Promise<void> => {
+    const d = donorIpc();
+    if (!d) { flash("적용 실패 — 앱을 다시 시작해 주세요."); return; }
+    const r = decodeShareCode(p.share_code, KIND, DEFAULTS);
+    if (!r.ok) { flash(r.error); return; }
+    const cur = (await d.getSettings(KIND)).settings ?? {};
+    const next = { ...DEFAULTS, ...cur, ...r.values };
+    const res = await d.setSettings(KIND, next);
+    if (res.error) { flash(res.error); return; }
+    void ipc()?.use(p.id);
+    flash(`"${p.name}" 적용됨${r.skipped ? ` (호환 안 되는 값 ${r.skipped}개 제외)` : ""}`);
+  };
+
+  const upload = async (): Promise<void> => {
+    const g = ipc(); const d = donorIpc();
+    if (!g || !d || !userId) { flash("로그인이 필요합니다."); return; }
+    const cur = (await d.getSettings(KIND)).settings;
+    if (!cur) { flash("먼저 최고 후원자 디자인을 설정해 주세요."); return; }
+    const code = encodeShareCode(KIND, cur, DEFAULTS);
+    const r = await g.upload({
+      kind: KIND, name: upName, description: upDesc, shareCode: code,
+      authorId: userId, authorName: session?.user?.email?.split("@")[0],
+    });
+    if (r.error) { flash(r.error); return; }
+    setUpName(""); setUpDesc(""); setUpOpen(false);
+    flash("올렸습니다.");
+    void load();
+  };
+
+  const act = async (fn: () => Promise<{ ok?: boolean; error?: string }>, okMsg: string): Promise<void> => {
+    const r = await fn();
+    flash(r.error ?? okMsg);
+    void load();
+  };
+
+  const tabs: Array<{ k: Tab; label: string; show: boolean }> = useMemo(() => [
+    { k: "browse", label: "둘러보기", show: true },
+    { k: "mine", label: "내 디자인", show: !!userId },
+    { k: "review", label: "검토 대기", show: tier === "admin" },
+  ], [userId, tier]);
+
+  return (
+    <div style={{ padding: 24, color: C.text, height: "100%", overflowY: "auto" }}>
+      <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", flexWrap: "wrap", gap: 10, marginBottom: 14 }}>
+        <div>
+          <h2 style={{ fontSize: 22, fontWeight: 900 }}>🎨 디자인 갤러리</h2>
+          <p style={{ color: C.dim, fontSize: 13 }}>다른 방송인의 최고 후원자 디자인을 클릭 한 번으로 가져옵니다.</p>
+        </div>
+        <div style={{ display: "flex", gap: 8 }}>
+          {tab === "browse" && (
+            <select value={sort} onChange={(e) => setSort(e.target.value as Sort)}
+              style={{ background: C.bg2, color: C.text, border: `1px solid ${C.line}`, borderRadius: 8, padding: "6px 10px", fontSize: 13 }}>
+              <option value="popular">인기순</option>
+              <option value="recent">최신순</option>
+            </select>
+          )}
+          <button onClick={() => setUpOpen((v) => !v)} disabled={!userId}
+            style={{ padding: "6px 14px", borderRadius: 8, fontSize: 13, fontWeight: 700, cursor: userId ? "pointer" : "not-allowed",
+              background: "rgba(0,242,234,0.1)", border: `1px solid ${C.cyan}55`, color: C.cyan }}>
+            + 내 디자인 올리기
+          </button>
+        </div>
+      </div>
+
+      {!userId && (
+        <div style={{ padding: "10px 14px", background: C.bg2, border: `1px solid ${C.line}`, borderRadius: 8, fontSize: 13, color: C.dim, marginBottom: 12 }}>
+          로그인하면 내 디자인을 올릴 수 있습니다. 가져다 쓰는 것은 로그인 없이도 됩니다.
+        </div>
+      )}
+
+      {upOpen && userId && (
+        <div style={{ padding: 14, background: C.bg, border: `1px solid ${C.line}`, borderRadius: 12, marginBottom: 14, display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
+          <input value={upName} onChange={(e) => setUpName(e.target.value)} placeholder="디자인 이름 (40자)" maxLength={40}
+            style={{ flex: "1 1 200px", background: C.bg2, color: C.text, border: `1px solid ${C.line}`, borderRadius: 8, padding: "8px 10px", fontSize: 13 }} />
+          <input value={upDesc} onChange={(e) => setUpDesc(e.target.value)} placeholder="설명 (선택, 200자)" maxLength={200}
+            style={{ flex: "2 1 260px", background: C.bg2, color: C.text, border: `1px solid ${C.line}`, borderRadius: 8, padding: "8px 10px", fontSize: 13 }} />
+          <button onClick={() => void upload()}
+            style={{ padding: "8px 16px", borderRadius: 8, fontSize: 13, fontWeight: 700, cursor: "pointer", background: C.cyan, border: "none", color: "#000" }}>
+            지금 설정으로 올리기
+          </button>
+        </div>
+      )}
+
+      <div style={{ display: "flex", gap: 6, marginBottom: 14 }}>
+        {tabs.filter((t) => t.show).map((t) => (
+          <button key={t.k} onClick={() => setTab(t.k)}
+            style={{ padding: "5px 14px", borderRadius: 999, fontSize: 13, fontWeight: 700, cursor: "pointer",
+              background: tab === t.k ? C.cyan : C.bg2, color: tab === t.k ? "#000" : C.dim,
+              border: `1px solid ${tab === t.k ? C.cyan : C.line}` }}>
+            {t.label}
+          </button>
+        ))}
+      </div>
+
+      {msg && <div style={{ padding: "10px 14px", background: "rgba(0,242,234,0.08)", border: `1px solid ${C.cyan}44`, borderRadius: 8, fontSize: 13, marginBottom: 12 }}>{msg}</div>}
+      {err && <div style={{ padding: "10px 14px", background: "rgba(255,0,80,0.08)", border: "1px solid rgba(255,0,80,0.25)", borderRadius: 8, fontSize: 13, color: "#f87171", marginBottom: 12 }}>{err}</div>}
+      {loading && <div style={{ textAlign: "center", padding: 40, color: C.dim }}>불러오는 중...</div>}
+
+      {!loading && !items.length && (
+        <div style={{ textAlign: "center", padding: 48, color: C.dim, fontSize: 13 }}>
+          {tab === "mine" ? "아직 올린 디자인이 없습니다." : tab === "review" ? "검토할 항목이 없습니다." : "아직 올라온 디자인이 없습니다. 첫 번째로 올려보세요."}
+        </div>
+      )}
+
+      <div style={{ display: "grid", gridTemplateColumns: `repeat(auto-fill, minmax(${CARD_W}px, 1fr))`, gap: 14 }}>
+        {items.map((p) => (
+          <div key={p.id} style={{ background: C.bg, border: `1px solid ${C.line}`, borderRadius: 12, padding: 12 }}>
+            <CardPreview preset={p} />
+            <div style={{ marginTop: 10, display: "flex", alignItems: "baseline", gap: 6 }}>
+              <div style={{ fontSize: 14, fontWeight: 800, flex: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{p.name}</div>
+              {p.hidden && <span style={{ fontSize: 10, color: "#f87171", fontWeight: 700 }}>숨김</span>}
+              <span style={{ fontSize: 11, color: C.dim }}>👤 {p.uses}</span>
+            </div>
+            {p.description && <div style={{ fontSize: 12, color: C.dim, marginTop: 3, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{p.description}</div>}
+            <div style={{ fontSize: 11, color: C.dim, marginTop: 3 }}>{p.author_name ?? "익명"}{p.reports > 0 && ` · 신고 ${p.reports}`}</div>
+
+            <div style={{ display: "flex", gap: 6, marginTop: 10 }}>
+              <button onClick={() => void apply(p)}
+                style={{ flex: 1, padding: "7px 0", borderRadius: 8, fontSize: 13, fontWeight: 700, cursor: "pointer", background: C.cyan, border: "none", color: "#000" }}>
+                적용
+              </button>
+              {tab === "mine" && (
+                <button onClick={() => void act(() => ipc()!.remove(p.id), "삭제했습니다.")}
+                  style={{ padding: "7px 12px", borderRadius: 8, fontSize: 12, cursor: "pointer", background: C.bg2, border: `1px solid ${C.line}`, color: C.dim }}>삭제</button>
+              )}
+              {tab === "browse" && (
+                <button onClick={() => void act(() => ipc()!.report(p.id), "신고했습니다.")}
+                  style={{ padding: "7px 10px", borderRadius: 8, fontSize: 12, cursor: "pointer", background: C.bg2, border: `1px solid ${C.line}`, color: C.dim }}>신고</button>
+              )}
+              {tab === "review" && (
+                <>
+                  <button onClick={() => void act(() => ipc()!.adminClear(p.id), "확인 완료 — 다시 공개됩니다.")}
+                    style={{ padding: "7px 10px", borderRadius: 8, fontSize: 12, cursor: "pointer", background: "rgba(52,211,153,0.12)", border: "1px solid #34D39955", color: "#34D399" }}>이상 없음</button>
+                  <button onClick={() => void act(() => ipc()!.adminHide(p.id), "숨겼습니다.")}
+                    style={{ padding: "7px 10px", borderRadius: 8, fontSize: 12, cursor: "pointer", background: "rgba(255,0,80,0.1)", border: `1px solid ${C.pink}55`, color: C.pink }}>숨기기</button>
+                </>
+              )}
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}

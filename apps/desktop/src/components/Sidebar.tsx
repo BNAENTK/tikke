@@ -48,6 +48,7 @@ export type SidebarPage =
   | "giftfx"
   | "trollgift"
   | "leagueranking"
+  | "designgallery"
   | "videorules"
   | "ytmp3";
 
@@ -77,6 +78,7 @@ const NAV_SECTIONS: NavSection[] = [
     items: [
       { id: "eventoverlay", label: "이벤트 오버레이", icon: "🎬" },
       { id: "topdonor", label: "최고 후원자", icon: "👑" },
+      { id: "designgallery", label: "디자인 갤러리", icon: "🎨" },
       { id: "subtitle", label: "텍스트 자막", icon: "📜" },
       { id: "translation", label: "번역 자막", icon: "🌐" },
       { id: "menuboard", label: "메뉴판 설정", icon: "🎛" },

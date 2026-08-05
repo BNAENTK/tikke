@@ -138,6 +138,26 @@ contextBridge.exposeInMainWorld("tikke", {
       return () => ipcRenderer.removeListener("tikke:gifts:newGiftDiscovered", h);
     },
   },
+  gallery: {
+    list: (kind: string, sort: "popular" | "recent", page: number): Promise<{ presets?: unknown[]; error?: string }> =>
+      ipcRenderer.invoke("tikke:gallery:list", kind, sort, page),
+    mine: (userId: string): Promise<{ presets?: unknown[]; error?: string }> =>
+      ipcRenderer.invoke("tikke:gallery:mine", userId),
+    upload: (input: { kind: string; name: string; description?: string; shareCode: string; authorId: string; authorName?: string }): Promise<{ ok?: boolean; id?: string; error?: string }> =>
+      ipcRenderer.invoke("tikke:gallery:upload", input),
+    remove: (id: string): Promise<{ ok?: boolean; error?: string }> =>
+      ipcRenderer.invoke("tikke:gallery:delete", id),
+    use: (id: string): Promise<{ ok: boolean }> =>
+      ipcRenderer.invoke("tikke:gallery:use", id),
+    report: (id: string): Promise<{ ok?: boolean; error?: string }> =>
+      ipcRenderer.invoke("tikke:gallery:report", id),
+    adminQueue: (): Promise<{ presets?: unknown[]; error?: string }> =>
+      ipcRenderer.invoke("tikke:gallery:adminQueue"),
+    adminClear: (id: string): Promise<{ ok?: boolean; error?: string }> =>
+      ipcRenderer.invoke("tikke:gallery:adminClear", id),
+    adminHide: (id: string): Promise<{ ok?: boolean; error?: string }> =>
+      ipcRenderer.invoke("tikke:gallery:adminHide", id),
+  },
   rooms: {
     list: (): Promise<{ rooms: Array<{ uniqueId: string; nickname?: string; addedAt: number; source?: "manual" | "pk" }>; snapshots: Array<{ uniqueId: string; nickname?: string; isLive: boolean; viewerCount: number; title?: string; roomId?: string; avatarUrl?: string; fetchedAt: number }> }> =>
       ipcRenderer.invoke("tikke:rooms:list"),

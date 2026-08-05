@@ -41,6 +41,7 @@ import { Gta5 } from "../pages/Gta5";
 import { LeagueCutoffs } from "../pages/LeagueCutoffs";
 import { LeagueRankings } from "../pages/LeagueRankings";
 import { ViewerCRM } from "../pages/ViewerCRM";
+import { DesignGallery } from "../pages/DesignGallery";
 import { CohostSettings } from "../pages/CohostSettings";
 import { VoiceCommandSettings } from "../pages/VoiceCommandSettings";
 import { RoomObserver } from "../pages/RoomObserver";
@@ -500,6 +501,7 @@ export function App(): React.ReactElement {
       case "leaguecutoffs": return <LeagueCutoffs />;
       case "leagueranking": return <LeagueRankings />;
       case "viewercrm": return <ViewerCRM />;
+      case "designgallery": return <DesignGallery />;
       case "cohost": return <CohostSettings />;
       case "voicecmd": return <VoiceCommandSettings />;
       case "roomobserver": return <RoomObserver />;

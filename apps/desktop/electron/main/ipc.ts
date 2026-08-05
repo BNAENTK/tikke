@@ -2176,6 +2176,62 @@ export function registerIpcHandlers(
     }
   });
 
+  // ── 디자인 갤러리 ────────────────────────────────────────────────
+  // 권한은 전부 Supabase RLS·SECURITY DEFINER 함수가 강제한다. 여기서는 전달만 한다.
+  ipcMain.handle("tikke:gallery:list", async (_e: IpcMainInvokeEvent, kind: unknown, sort: unknown, page: unknown) => {
+    if (typeof kind !== "string") return { error: "invalid kind" };
+    const { listPresets } = await import("../services/preset-gallery");
+    return listPresets(kind, sort === "recent" ? "recent" : "popular", Number(page) || 0);
+  });
+  ipcMain.handle("tikke:gallery:mine", async (_e: IpcMainInvokeEvent, userId: unknown) => {
+    if (typeof userId !== "string" || !userId) return { error: "로그인이 필요합니다." };
+    const { listMine } = await import("../services/preset-gallery");
+    return listMine(userId);
+  });
+  ipcMain.handle("tikke:gallery:upload", async (_e: IpcMainInvokeEvent, input: unknown) => {
+    const i = input as Record<string, unknown> | null;
+    if (!i || typeof i.kind !== "string" || typeof i.name !== "string"
+      || typeof i.shareCode !== "string" || typeof i.authorId !== "string") {
+      return { error: "invalid input" };
+    }
+    const { uploadPreset } = await import("../services/preset-gallery");
+    return uploadPreset({
+      kind: i.kind, name: i.name, shareCode: i.shareCode, authorId: i.authorId,
+      description: typeof i.description === "string" ? i.description : undefined,
+      authorName: typeof i.authorName === "string" ? i.authorName : undefined,
+    });
+  });
+  ipcMain.handle("tikke:gallery:delete", async (_e: IpcMainInvokeEvent, id: unknown) => {
+    if (typeof id !== "string") return { error: "invalid id" };
+    const { deletePreset } = await import("../services/preset-gallery");
+    return deletePreset(id);
+  });
+  ipcMain.handle("tikke:gallery:use", async (_e: IpcMainInvokeEvent, id: unknown) => {
+    if (typeof id !== "string") return { ok: false };
+    const { markUsed } = await import("../services/preset-gallery");
+    await markUsed(id);
+    return { ok: true };
+  });
+  ipcMain.handle("tikke:gallery:report", async (_e: IpcMainInvokeEvent, id: unknown) => {
+    if (typeof id !== "string") return { error: "invalid id" };
+    const { reportPreset } = await import("../services/preset-gallery");
+    return reportPreset(id);
+  });
+  ipcMain.handle("tikke:gallery:adminQueue", async () => {
+    const { adminQueue } = await import("../services/preset-gallery");
+    return adminQueue();
+  });
+  ipcMain.handle("tikke:gallery:adminClear", async (_e: IpcMainInvokeEvent, id: unknown) => {
+    if (typeof id !== "string") return { error: "invalid id" };
+    const { adminClear } = await import("../services/preset-gallery");
+    return adminClear(id);
+  });
+  ipcMain.handle("tikke:gallery:adminHide", async (_e: IpcMainInvokeEvent, id: unknown) => {
+    if (typeof id !== "string") return { error: "invalid id" };
+    const { adminHide } = await import("../services/preset-gallery");
+    return adminHide(id);
+  });
+
   ipcMain.handle("tikke:topDonor:reset", () => {
     topDonorService.reset();
     return { ok: true };
