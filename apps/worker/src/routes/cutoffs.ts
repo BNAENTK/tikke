@@ -17,7 +17,7 @@ const SB_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJ
 // 응답 구조를 바꿀 때마다 v를 올릴 것 — 안 올리면 배포 후에도 이전 형태가 계속 서빙된다.
 // (v4→v5: 18리그 항상 출력 + class 레벨 tier 필드 추가)
 // v7: 실측 정합성 검사 추가 — 순위표와 어긋나는 썩은 컷을 버리고 순위표로 다시 채운다.
-const CACHE_KEY = "https://tikke-worker.tikke.workers.dev/league/cutoffs?v=9";
+const CACHE_KEY = "https://tikke-worker.tikke.workers.dev/league/cutoffs?v=10";
 const CACHE_TTL = 120; // tikdo 배치 갱신에 맞춰 2분
 
 const SB_HEADERS = { "apikey": SB_KEY, "Authorization": `Bearer ${SB_KEY}` };
@@ -149,6 +149,9 @@ const OUTLIER_X = 3;          // 어제 동일 % 대비 배수 상한
 const ECHO_MIN_COUNT = 4;     // 에코 판정: 동일 score가 몇 개 % 이상에 걸쳐야
 const ECHO_MIN_SPAN = 25;     // 에코 판정: 퍼센타일 스팬(%p)
 const STALE_ROUND_X = 8;      // 라운드 잔재 판정: 곡선 환산 기준값이 최솟값의 이 배수를 넘으면 버림
+// 목록 밖 유지컷이 최하위 점수의 이 배수를 넘으면 이전 회차 잔재로 본다.
+// 실측 근거: 잔재는 18배·30배로 크고, 정상 유지컷은 1.3~1.7배에 머문다.
+const OUT_OF_BOARD_X = 3;
 
 interface Row {
   class_type: number;
@@ -561,6 +564,13 @@ function reconstruct(
 
   // 순위표 밖 구간(유지컷) 상한 검사 — 그 위치는 99위보다 아래이므로 컷이 99위 점수를 넘을 수 없다.
   // 넘는 값은 이전 회차 잔재다(B1 70%가 3,971로 남아 외부의 18배였다).
+  //
+  // 다만 **살짝** 넘는 것까지 지우면 안 된다. 인원 역산(total)은 실측들이 서로 다른 시각에
+  // 찍힌 값이라 흔들리고(같은 리그에서 10%는 N≈950, 20%는 N≈575를 가리키는 식),
+  // 그 흔들림 때문에 방금 들어온 정상 유지컷이 "목록 밖"으로 잘못 분류된다.
+  // 2026-08-06 01시 실측: B5 70%=155(최하위 116, 1.3배)·D2 20%=53(최하위 32, 1.7배)이
+  // 이렇게 지워져 세 리그의 유지컷이 빈칸이었다. 잔재는 배수가 자릿수 단위로 크다(위 18배).
+  // 그래서 배수 기준을 둔다 — 잔재는 계속 잡고 정상값은 남긴다.
   if (ranks?.length) {
     const lastScore = ranks[ranks.length - 1];
     const total = estimateLeagueSize(ranks, best);
@@ -568,7 +578,10 @@ function reconstruct(
       const v = best.get(p);
       if (!v) continue;
       const pos = total ? Math.ceil((total * p) / 100) : 0;
-      if (pos > ranks.length && v.cut > lastScore) best.delete(p);
+      if (pos > ranks.length && lastScore > 0 && v.cut > lastScore * OUT_OF_BOARD_X) {
+        console.log(`[cutoffs] 목록 밖 상한 초과 폐기 ct=${ct} ${p}%=${v.cut} (최하위 ${lastScore}의 ${(v.cut / lastScore).toFixed(1)}배)`);
+        best.delete(p);
+      }
     }
   }
 
