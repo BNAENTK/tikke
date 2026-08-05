@@ -17,7 +17,7 @@ const SB_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJ
 // 응답 구조를 바꿀 때마다 v를 올릴 것 — 안 올리면 배포 후에도 이전 형태가 계속 서빙된다.
 // (v4→v5: 18리그 항상 출력 + class 레벨 tier 필드 추가)
 // v7: 실측 정합성 검사 추가 — 순위표와 어긋나는 썩은 컷을 버리고 순위표로 다시 채운다.
-const CACHE_KEY = "https://tikke-worker.tikke.workers.dev/league/cutoffs?v=11";
+const CACHE_KEY = "https://tikke-worker.tikke.workers.dev/league/cutoffs?v=12";
 const CACHE_TTL = 120; // tikdo 배치 갱신에 맞춰 2분
 
 const SB_HEADERS = { "apikey": SB_KEY, "Authorization": `Bearer ${SB_KEY}` };
@@ -587,6 +587,23 @@ function reconstruct(
         console.log(`[cutoffs] 목록 밖 상한 초과 폐기 ct=${ct} ${p}%=${v.cut} (최하위 ${lastScore}의 ${(v.cut / lastScore).toFixed(1)}배)`);
         best.delete(p);
       }
+    }
+  }
+
+  // 1% 바닥 검사 — 상위 1% 는 상위 10% 보다 **반드시 더 어렵다.** 1% 컷이 10% 컷보다 낮으면
+  // 그 1% 는 틀린 값이다.
+  //
+  // 단조 검사(dropInversions)에 맡기면 안 된다. 그건 "모순이 가장 적게 남는 조합"을 고르는데,
+  // 길이가 같으면 낮은 % 쪽을 남긴다 — 즉 **썩은 1% 를 살리고 멀쩡한 10%·20% 를 버린다.**
+  // 실측 2026-08-06: A1 1% 가 20,046(외부 310,642)으로 들어오자 10%·20% 가 통째로 빈칸이 됐다.
+  // 여기서 범인을 먼저 지목해 그 사고를 막는다.
+  {
+    const one = best.get(1);
+    const ten = best.get(10);
+    if (one && ten && one.cut < ten.cut) {
+      console.log(`[cutoffs] 1% 바닥 위반 폐기 ct=${ct} 1%=${one.cut} < 10%=${ten.cut}`);
+      best.delete(1);
+      freshBest.delete(1);
     }
   }
 
