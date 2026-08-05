@@ -883,11 +883,24 @@ export async function runCutoffCron(env: Env): Promise<void> {
     const seedVerifiedKr = seedPool.size > 0 && incomingDisplays.length > 0 && seedOverlap >= seedNeed;
     if (seedVerifiedKr) console.log(`[cutoff-cron] 외부 명단 일치 ct=${ct} 겹침=${seedOverlap}/${incomingDisplays.length} — 내부 가드 우회`);
 
+    // 리그 무관 한국 명단과의 겹침 — 이 리그에 오늘 데이터가 없어도 "한국 보드"임은 증명된다.
+    // 이게 없으면 아래 가드가 교착에 빠진다: 오늘 데이터가 없어서 기준선을 못 세우고,
+    // 기준선을 못 세워서 오늘 데이터가 안 쌓인다.
+    // 실측 2026-08-05: 자정 승급으로 D2·D4·D5 의 어제 명단이 통째로 D1 등으로 올라가자
+    // 세 리그가 20시간 동안 한 건도 저장되지 않았다(서빙은 어제 값으로 메워져 안 보였다).
+    const krAnyEarly = await fetchKrMembersAnyLeague(supabaseUrl, supabaseKey);
+    const anyOverlap = incoming.filter((id) => krAnyEarly.has(id)).length;
+    const anyNeed = Math.min(MIN_LEADERBOARD_OVERLAP, Math.ceil(incoming.length * 0.6));
+    const anyVerifiedKr = krAnyEarly.size >= MIN_LEADERBOARD_OVERLAP && incoming.length > 0 && anyOverlap >= anyNeed;
+
     const knownToday = await fetchLeagueKrMembers(supabaseUrl, supabaseKey, ct);
-    if (knownToday.size < MIN_LEADERBOARD_OVERLAP && !canEstablish && !seedVerifiedKr) {
+    if (knownToday.size < MIN_LEADERBOARD_OVERLAP && !canEstablish && !seedVerifiedKr && !anyVerifiedKr) {
       skippedForeign++;
-      console.log(`[cutoff-cron] 기준선 없는 리그는 신뢰 출처만 수립 가능 — 폐기 ct=${ct}`);
+      console.log(`[cutoff-cron] 기준선 없는 리그는 신뢰 출처만 수립 가능 — 폐기 ct=${ct} (한국명단 겹침 ${anyOverlap}/${incoming.length})`);
       return;
+    }
+    if (anyVerifiedKr && knownToday.size < MIN_LEADERBOARD_OVERLAP) {
+      console.log(`[cutoff-cron] 한국 명단(리그무관) 확인 ct=${ct} 겹침=${anyOverlap}/${incoming.length} — 기준선 신규 수립`);
     }
     const recentKnown = await fetchLeagueKrMembersRecent(supabaseUrl, supabaseKey, ct);
     // 겹침 대조는 **오늘 ∪ 최근 7일** 명단으로 한다. 오늘 명단만 쓰면 래칫에 잠긴다 —
@@ -897,8 +910,7 @@ export async function runCutoffCron(env: Env): Promise<void> {
     //  A3·B3·C1·C3만 명단이 같이 자라 통과). 과거 명단은 하루 전체 누적이라 저녁 인원도 안다.
     // 해외 목록은 어느 쪽과도 겹침이 0이라 판별력은 그대로다.
     // 리그 무관 명단을 함께 쓴다 — 자정 승급으로 리그 명단이 갈려도 지역 판별은 유지된다.
-    const krAny = await fetchKrMembersAnyLeague(supabaseUrl, supabaseKey);
-    const known = new Set([...knownToday, ...recentKnown, ...krAny]);
+    const known = new Set([...knownToday, ...recentKnown, ...krAnyEarly]);
     if (seedVerifiedKr) {
       // 외부 명단으로 이미 한국 확정 — 내부 명단·점수 가드 건너뜀
     } else if (known.size >= MIN_LEADERBOARD_OVERLAP) {
