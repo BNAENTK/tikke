@@ -370,12 +370,35 @@ html{--tkwm:"86f954174c"}
     if (CONFIG.debug) document.body.classList.add('debug');
 
     // ── CSS 변수 적용 ─────────────────────────────────────────────────────────
-    function applyVars(c) {
+    // 배율만 갱신 — 데이터가 바뀔 때마다 부른다.
+    function applyScale() {
+      document.documentElement.style.setProperty('--topgift-scale', String(_userScale));
+    }
+
+    // 팔레트(장식 3색)는 **초기 1회만** 적용한다.
+    // 예전엔 applyVars 하나가 배율과 팔레트를 같이 처리했고, 데이터 갱신 경로에서도 불렸다.
+    // 그런데 currentData 는 CONFIG 를 물고 다니고 CONFIG 는 색을 항상 기본값으로 채우므로,
+    // **선물이 올 때마다 팔레트가 기본값으로 되돌아갔다**(왕관·반짝임 색이 리셋).
+    // 그래서 데이터 경로는 팔레트를 아예 건드리지 못하게 분리했다.
+    function applyPalette(c) {
       const r = document.documentElement.style;
-      r.setProperty('--topgift-scale',     String(_userScale));
-      r.setProperty('--topgift-primary',   c.primaryColor   || '#55c7ff');
-      r.setProperty('--topgift-secondary', c.secondaryColor || '#8b6cff');
-      r.setProperty('--topgift-accent',    c.accentColor    || '#ff5cf4');
+      if (c && c.primaryColor)   r.setProperty('--topgift-primary',   c.primaryColor);
+      if (c && c.secondaryColor) r.setProperty('--topgift-secondary', c.secondaryColor);
+      if (c && c.accentColor)    r.setProperty('--topgift-accent',    c.accentColor);
+    }
+
+    // 옛 이름 유지 — 초기화 호출부에서 쓴다(배율+팔레트 둘 다 필요한 유일한 지점)
+    function applyVars(c) { applyScale(); applyPalette(c); }
+
+    // 설정 반영은 **한 곳에서만** 한다.
+    // 예전엔 postMessage 경로와 WS 경로가 각각 처리했는데, WS 쪽에만 멀티 회전 갱신이 있어
+    // 미리보기(앱·갤러리·TTLS)에서 멀티를 꺼도 회전이 안 멈췄다. 갈라지면 또 어긋난다.
+    function applySettingsMessage(data) {
+      _donorSettings = data;
+      applyDonorSettings(data);
+      applyData(currentData); // coins+별칭(coinsAlias) textContent 갱신
+      if (!multiEnabled()) stopMultiRotation();
+      else if (_multiEntries.length) startMultiRotation(_multiEntries);
     }
 
     // ── 텍스트 이스케이프 ─────────────────────────────────────────────────────
@@ -518,7 +541,7 @@ html{--tkwm:"86f954174c"}
       tdNameFx(nameEl, d.name);
       const alias = (_donorSettings ? (_donorSettings.coinsAlias ?? '💎') : '💎');
       coinsEl.textContent = formatCoins(d.coins) + ' ' + alias;
-      applyVars(d);
+      applyScale();   // 팔레트는 건드리지 않는다(위 주석 참고)
       inner.style.transform = '';
       fitToSource();
     }
@@ -550,7 +573,7 @@ html{--tkwm:"86f954174c"}
           if (!currentData.giftImageUrl) imgEl.removeAttribute('src');
         }
       }
-      applyVars(currentData);
+      applyScale();   // 팔레트는 건드리지 않는다
       fitToSource(); // 닉네임/코인 변경으로 콘텐츠 폭·높이 바뀌면 재맞춤
 
       // CSS transition으로 팝 효과 — animation 사용 안 함 (opacity 절대 불변)
@@ -593,9 +616,7 @@ html{--tkwm:"86f954174c"}
         const m = typeof e.data === 'string' ? JSON.parse(e.data) : e.data;
         if (!m) return;
         if ((m.type === 'top-gift' || m.type === 'top-gift-ani' || m.type === 'tikke:top-gift') && m.action === 'settings') {
-          _donorSettings = m.data;
-          applyDonorSettings(m.data);
-          applyData(currentData); // coins+별칭(coinsAlias) textContent 갱신
+          applySettingsMessage(m.data);
           return;
         }
         if ((m.type === 'top-gift' || m.type === 'top-gift-ani' || m.type === 'tikke:top-gift') && m.action === 'reset') {
@@ -836,12 +857,7 @@ html{--tkwm:"86f954174c"}
         return;
       }
       if ((ev.type === 'top-gift' || ev.type === 'top-gift-ani' || ev.type === 'tikke:top-gift') && ev.action === 'settings') {
-        _donorSettings = ev.data;
-        applyDonorSettings(ev.data);
-        applyData(currentData); // coins+별칭(coinsAlias) textContent 갱신
-        // 멀티 on/off·인원·간격 변경 즉시 반영 (URL 재복사 불필요)
-        if (!multiEnabled()) stopMultiRotation();
-        else if (_multiEntries.length) startMultiRotation(_multiEntries);
+        applySettingsMessage(ev.data);
         return;
       }
       if ((ev.type === 'top-gift' || ev.type === 'top-gift-ani' || ev.type === 'tikke:top-gift') && ev.action === 'reset') {
