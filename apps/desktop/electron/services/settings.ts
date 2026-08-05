@@ -293,6 +293,9 @@ export interface AppSettings {
   songRequestPermission: string;
   songRequestGiftEnabled: boolean;   // 선물 티켓제
   songRequestGiftMinCoins: number;   // 티켓 지급 기준 코인
+  /** 티켓 지급 판정 — "coins"(코인 기준) | "gifts"(지정 선물만) | "either"(둘 중 하나) */
+  songRequestGiftMatch: string;
+  songRequestGiftIds: string;        // JSON — [{giftId, giftName}]
   /** 스트림덱 액션 URL 토큰 — 비어 있으면 첫 사용 때 생성된다 */
   deckToken: string;
   /** 덱 슬롯 배치 (JSON: 슬롯 index → 액션 id) */
@@ -588,6 +591,8 @@ const DEFAULTS: AppSettings = {
   songRequestPermission: "all",
   songRequestGiftEnabled: false,
   songRequestGiftMinCoins: 100,
+  songRequestGiftMatch: "coins",
+  songRequestGiftIds: "[]",
   deckToken: "",
   deckLayout: "",
   semantleMinRole: "all",

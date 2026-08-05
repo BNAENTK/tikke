@@ -51,12 +51,42 @@ export function resetTickets(): void {
   blocked.clear();   // 차단도 방송 단위다
 }
 
-/** 선물 이벤트 → 티켓 지급. 코인 기준 미만이면 아무 일도 없다. */
-export function grantFromGift(uid: string, coins: number): void {
+/** 설정에 지정된 선물 id 목록. 형식이 깨져 있으면 빈 목록으로 본다. */
+function configuredGiftIds(): Set<number> {
+  try {
+    const raw = String(getSetting("songRequestGiftIds" as never) ?? "[]");
+    const arr = JSON.parse(raw) as Array<{ giftId?: number }>;
+    return new Set(arr.map((g) => Number(g?.giftId)).filter((n) => Number.isFinite(n)));
+  } catch {
+    return new Set();
+  }
+}
+
+/**
+ * 선물 이벤트 → 티켓 지급.
+ *
+ * 판정 방식 세 가지 — 코인 기준만 두면 "이 선물을 보내야 신청 가능" 같은 운영을 못 한다(K 요청).
+ *   coins  : 기준 코인 이상
+ *   gifts  : 지정한 선물일 때만 (코인 무관)
+ *   either : 둘 중 하나만 맞으면
+ */
+export function grantFromGift(uid: string, coins: number, giftId?: number): void {
   if (getSetting("songRequestGiftEnabled" as never) !== true) return;
   if (!uid) return;
-  const min = num("songRequestGiftMinCoins", 100);
-  if (coins < min) return;
+
+  const mode = String(getSetting("songRequestGiftMatch" as never) ?? "coins");
+  const byCoins = coins >= num("songRequestGiftMinCoins", 100);
+  const ids = configuredGiftIds();
+  const byGift = Number.isFinite(giftId) && ids.has(Number(giftId));
+
+  // 지정 선물이 하나도 없는데 gifts 모드면 아무도 티켓을 못 받는다 — 코인 기준으로 되돌린다.
+  // 설정을 하다 만 상태에서 기능이 조용히 죽는 것보다 낫다.
+  const ok =
+    mode === "gifts"  ? (ids.size ? byGift : byCoins) :
+    mode === "either" ? (byCoins || byGift) :
+    byCoins;
+  if (!ok) return;
+
   tickets.set(uid, (tickets.get(uid) ?? 0) + 1);
   publish();
 }

@@ -187,8 +187,9 @@ function setupEventPipeline(): void {
     if (p["repeatEnd"] === false) return;
     const uid = String((p["user"] as Record<string, unknown> | undefined)?.["uniqueId"] ?? p["uniqueId"] ?? "");
     const coins = Number(p["diamondCount"] ?? 0) * Number(p["repeatCount"] ?? 1);
+    const giftId = Number(p["giftId"] ?? 0) || undefined;
     if (uid && coins > 0) {
-      void import("../services/song-request").then((m) => m.grantFromGift(uid, coins));
+      void import("../services/song-request").then((m) => m.grantFromGift(uid, coins, giftId));
     }
   });
 

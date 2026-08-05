@@ -1,6 +1,7 @@
 // 유튜브 신청곡 — 큐 관리와 설정. 실제 재생은 오버레이(song-request.html)가 한다.
 import React, { useCallback, useEffect, useState } from "react";
 import { t, useLang } from "../i18n";
+import { GiftPicker, type GiftRef } from "../components/GiftPicker";
 
 interface SongItem {
   id: string; videoId: string; title: string; duration: number;
@@ -51,10 +52,20 @@ export function SongRequest(): React.ReactElement {
   useEffect(() => {
     const keys = ["songRequestEnabled", "songRequestCommand", "songRequestCooldownSec",
       "songRequestMaxQueue", "songRequestPerUser", "songRequestMaxDurationSec",
-      "songRequestPermission", "songRequestGiftEnabled", "songRequestGiftMinCoins"];
+      "songRequestPermission", "songRequestGiftEnabled", "songRequestGiftMinCoins",
+      "songRequestGiftMatch", "songRequestGiftIds"];
     void Promise.all(keys.map((k) => api()?.settings?.get(k).then((v) => [k, v] as const)))
       .then((rows) => setCfg(Object.fromEntries(rows.filter(Boolean) as Array<readonly [string, unknown]>)));
   }, []);
+
+  // 지정 선물 목록 — 설정에는 JSON 문자열로 들어간다
+  const giftList: GiftRef[] = (() => {
+    try {
+      const arr = JSON.parse(String(cfg["songRequestGiftIds"] ?? "[]")) as GiftRef[];
+      return Array.isArray(arr) ? arr : [];
+    } catch { return []; }
+  })();
+  const setGiftList = (list: GiftRef[]): void => setKey("songRequestGiftIds", JSON.stringify(list));
 
   const setKey = (k: string, v: unknown): void => {
     setCfg((c) => ({ ...c, [k]: v }));
@@ -140,9 +151,48 @@ export function SongRequest(): React.ReactElement {
           </div>
           {cfg["songRequestGiftEnabled"] ? (
             <>
-              {row("티켓 지급 기준 코인", "songRequestGiftMinCoins", 100, "코인")}
+              <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 0" }}>
+                <div style={{ flex: 1, fontSize: 13 }}>{t("지급 조건")}</div>
+                <select
+                  value={String(cfg["songRequestGiftMatch"] ?? "coins")}
+                  onChange={(e) => setKey("songRequestGiftMatch", e.target.value)}
+                  style={{ padding: "5px 8px", background: "var(--surface-2)", border: `1px solid ${C.line}`,
+                    borderRadius: 6, color: "var(--text)", outline: "none", fontSize: 13, minWidth: 170 }}>
+                  <option value="coins">{t("코인 기준")}</option>
+                  <option value="gifts">{t("지정한 선물만")}</option>
+                  <option value="either">{t("둘 중 하나")}</option>
+                </select>
+              </div>
+
+              {String(cfg["songRequestGiftMatch"] ?? "coins") !== "gifts" &&
+                row("티켓 지급 기준 코인", "songRequestGiftMinCoins", 100, "코인")}
+
+              {String(cfg["songRequestGiftMatch"] ?? "coins") !== "coins" && (
+                <div style={{ padding: "6px 0" }}>
+                  <GiftPicker label={t("지정 선물 추가")} value={null} placeholder={t("선물 선택...")}
+                    onChange={(g?: GiftRef) => {
+                      if (!g) return;
+                      if (giftList.some((x) => x.giftId === g.giftId)) return;
+                      setGiftList([...giftList, g]);
+                    }} />
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 6 }}>
+                    {giftList.length === 0 ? (
+                      <span style={{ fontSize: 11, color: C.dim }}>{t("지정한 선물이 없습니다.")}</span>
+                    ) : giftList.map((g) => (
+                      <span key={g.giftId} style={{ display: "flex", alignItems: "center", gap: 5,
+                        padding: "3px 8px", borderRadius: 999, fontSize: 11,
+                        background: "rgba(0,242,234,0.10)", border: "1px solid rgba(0,242,234,0.35)" }}>
+                        🎁 {g.giftName}
+                        <button onClick={() => setGiftList(giftList.filter((x) => x.giftId !== g.giftId))}
+                          style={{ border: "none", background: "transparent", color: C.dim, cursor: "pointer", fontSize: 12 }}>×</button>
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+
               <div style={{ fontSize: 11, color: C.dim, marginTop: 2 }}>
-                {t("기준 이상 선물할 때마다 신청권 1장. 신청이 성공해야 차감됩니다.")}
+                {t("조건을 만족하는 선물마다 신청권 1장. 신청이 성공해야 차감됩니다.")}
               </div>
               <div style={{ fontSize: 11, color: C.cyan, marginTop: 6 }}>
                 {t("보유 중인 신청권")}: {(state.tickets ?? []).length}{t("명")}
