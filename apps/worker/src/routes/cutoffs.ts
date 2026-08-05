@@ -17,7 +17,7 @@ const SB_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJ
 // 응답 구조를 바꿀 때마다 v를 올릴 것 — 안 올리면 배포 후에도 이전 형태가 계속 서빙된다.
 // (v4→v5: 18리그 항상 출력 + class 레벨 tier 필드 추가)
 // v7: 실측 정합성 검사 추가 — 순위표와 어긋나는 썩은 컷을 버리고 순위표로 다시 채운다.
-const CACHE_KEY = "https://tikke-worker.tikke.workers.dev/league/cutoffs?v=8";
+const CACHE_KEY = "https://tikke-worker.tikke.workers.dev/league/cutoffs?v=9";
 const CACHE_TTL = 120; // tikdo 배치 갱신에 맞춰 2분
 
 const SB_HEADERS = { "apikey": SB_KEY, "Authorization": `Bearer ${SB_KEY}` };
@@ -572,6 +572,23 @@ function reconstruct(
     }
   }
 
+  // ── 외부 기준값(source='ext') 우선 ────────────────────────────────────────
+  // 우리 실측은 앵커 위치에 휘둘려 같은 칸이 6배까지 벌어진다(2026-08-05 B1 1%:
+  // 앵커가 1위면 1,017,742, 3위면 156,446). 외부 기준은 그 흔들림이 없다.
+  //
+  // 그래서 ext 가 있으면 **값 선택 단계는 통째로 건너뛴다** — MAX 채택도, 정합성 검사도
+  // 우리 실측 사이의 우열을 가리는 장치라 기준값에는 의미가 없다.
+  // 다만 아래 단조 검사는 그대로 지난다: 낮은 %가 더 싼 컷을 갖는 건 출처와 무관하게
+  // 물리적으로 불가능하므로, 스크랩이 한 번 어긋나도 그건 걸러야 한다.
+  for (const r of rows) {
+    if (r.source !== "ext") continue;
+    const p = Number(r.percentile);
+    if (!canon.includes(p)) continue;
+    const v = Number(r.cutoff_score);
+    if (!Number.isFinite(v) || v <= 0) continue;
+    best.set(p, { cut: Math.round(v) });   // 외부 값에 소수점이 섞여 온다(예: 1540.2)
+  }
+
   const out: Entry[] = [];
   for (const p of canon) {
     const v = best.get(p);
@@ -623,9 +640,13 @@ async function fetchFromSupabase(): Promise<string> {
 
   const [todayRaw, yestRaw] = await Promise.all([fetchDay(today), fetchDay(yesterday)]);
   // 순위 목표 행 배제가 먼저다 — 이걸 남기면 어제 곡선과 진행률이 통째로 오염된다
-  const todayRows = dropAnchorEchoes(
-    todayRaw.filter((r) => !isRankTargetRow(r) && !isPastRoundRow(r, now) && !isOffRoundRow(r)),
-  );
+  const isExt = (r: Row): boolean => r.source === "ext";
+  const todayRows = [
+    ...dropAnchorEchoes(
+      todayRaw.filter((r) => !isExt(r) && !isRankTargetRow(r) && !isPastRoundRow(r, now) && !isOffRoundRow(r)),
+    ),
+    ...todayRaw.filter(isExt),
+  ];
   const yestRows = dropAnchorEchoes(yestRaw.filter((r) => !isRankTargetRow(r) && !isOffRoundRow(r)));
 
   // 순위표 — 오늘분은 최근 30분만, 어제분은 기준선 계산용이라 전체를 쓴다

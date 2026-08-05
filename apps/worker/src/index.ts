@@ -19,6 +19,7 @@ import { handleAnnouncement } from "./routes/announcement";
 import { handleSounds } from "./routes/sounds";
 import { handleVip } from "./routes/vip";
 import { runRankCron, runCutoffCron, fetchClassRankRaw, registerRoom, updateActiveRoom } from "./lib/rank-cron";
+import { runExtCutoffs } from "./lib/ext-cutoffs";
 import { pruneLeagueCutoffs } from "./lib/cutoff-retention";
 import { runTheftWatch } from "./lib/theft-watch";
 import { handleVoices } from "./routes/voices";
@@ -32,6 +33,9 @@ export default {
   async scheduled(event: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
     if (event.cron === "*/5 * * * *") {
       ctx.waitUntil(runCutoffCron(env));
+      // 외부 기준값(정답지) 미러 — 내부에 30분 주기 + 월 브라우저 예산 가드가 있어
+      // 5분 cron 에 얹어도 실제 실행은 30분에 한 번이다.
+      ctx.waitUntil(runExtCutoffs(env));
       // 5분마다 컷오프 수집(풀 폴링 + 라이브 앵커 부족 리그 자체 발견).
       // 보존 정책은 내부에 하루 1회 가드가 있어 매 run 호출해도 안전.
       ctx.waitUntil(pruneLeagueCutoffs(env).then(() => undefined));
