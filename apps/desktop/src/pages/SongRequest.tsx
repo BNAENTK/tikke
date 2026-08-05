@@ -78,8 +78,14 @@ export function SongRequest(): React.ReactElement {
   return (
     <div style={{ padding: 20, maxWidth: 900 }}>
       <h2 style={{ margin: "0 0 4px", fontSize: 18 }}>🎵 {t("유튜브 신청곡")}</h2>
-      <p style={{ fontSize: 12, color: C.dim, margin: "0 0 16px" }}>
+      <p style={{ fontSize: 12, color: C.dim, margin: "0 0 4px" }}>
         {t("시청자가 채팅으로 신청하면 오버레이에서 순서대로 재생됩니다.")}
+      </p>
+      <p style={{ fontSize: 12, color: C.dim, margin: "0 0 16px" }}>
+        {t("가수 + 제목으로 검색하거나, 유튜브 링크를 그대로 붙여도 됩니다.")}
+        <span style={{ color: "var(--text-dim)" }}>
+          {"  ex) !신청 아이유 밤편지  /  !신청 https://youtu.be/..."}
+        </span>
       </p>
 
       <div style={{ border: `1px solid ${C.line}`, borderRadius: 10, padding: 14, marginBottom: 14 }}>

@@ -124,13 +124,49 @@ export function clearQueue(): void {
 
 interface YtEntry { id?: string; title?: string; duration?: number; uploader?: string }
 
-/** yt-dlp 로 첫 검색 결과 하나만 가져온다. 실패하면 null. */
+/**
+ * 입력이 유튜브 링크(또는 영상 ID)면 그 영상 ID를 돌려준다. 아니면 null → 검색어로 취급.
+ *
+ * 제목 검색만으로는 원하는 영상이 안 걸리는 경우가 있어 링크 신청을 함께 받는다.
+ * 허용 호스트를 고정하고 ID 형태를 검사한다 — 임의 문자열이 yt-dlp 인자로 흘러가면 안 된다
+ * (`-` 로 시작하는 값은 플래그로 먹힌다. 음원 추출 쪽과 같은 방침).
+ */
+function parseVideoId(input: string): string | null {
+  const s = input.trim();
+  const isId = (v: string): boolean => /^[A-Za-z0-9_-]{11}$/.test(v);
+  if (isId(s)) return s;                     // 영상 ID 만 붙여넣은 경우
+  if (!/^https?:\/\//i.test(s)) return null;
+  try {
+    const u = new URL(s);
+    const host = u.hostname.replace(/^www\./, "").toLowerCase();
+    if (host === "youtu.be") {
+      const v = u.pathname.slice(1).split("/")[0];
+      return isId(v) ? v : null;
+    }
+    if (host === "youtube.com" || host === "m.youtube.com" || host === "music.youtube.com") {
+      const v = u.searchParams.get("v");
+      if (v && isId(v)) return v;
+      // /shorts/<id>, /embed/<id> 형태
+      const m = u.pathname.match(/^\/(?:shorts|embed|live)\/([A-Za-z0-9_-]{11})/);
+      if (m) return m[1];
+    }
+    return null;
+  } catch { return null; }
+}
+
+/**
+ * yt-dlp 로 곡 하나를 가져온다.
+ * 링크·ID 면 그 영상을 그대로, 아니면 검색 첫 결과를 쓴다. 실패하면 null.
+ */
 async function search(query: string): Promise<YtEntry | null> {
   const exe = ytdlpBinary();
   if (!exe) return null;
+  const vid = parseVideoId(query);
+  // --no-playlist: 링크에 &list= 가 붙어 있으면 재생목록 전체가 딸려 온다. 한 곡만 받는다.
+  const target = vid ? `https://www.youtube.com/watch?v=${vid}` : `ytsearch1:${query}`;
   return new Promise((resolve) => {
     const p = spawn(exe, [
-      `ytsearch1:${query}`, "--dump-single-json", "--no-warnings", "--skip-download",
+      target, "--dump-single-json", "--no-warnings", "--skip-download", "--no-playlist",
     ], { windowsHide: true });
     let out = "";
     p.stdout?.on("data", (d: Buffer) => { out += d.toString(); });
@@ -138,8 +174,9 @@ async function search(query: string): Promise<YtEntry | null> {
     p.on("error", () => done(null));
     p.on("close", () => {
       try {
-        const j = JSON.parse(out) as { entries?: YtEntry[] };
-        const e = j.entries?.[0];
+        // 검색이면 { entries: [...] }, 링크면 영상 객체가 그대로 온다
+        const j = JSON.parse(out) as YtEntry & { entries?: YtEntry[] };
+        const e = j.entries?.[0] ?? j;
         resolve(e?.id ? e : null);
       } catch { done(null); }
     });
