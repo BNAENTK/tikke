@@ -913,6 +913,17 @@ export async function runCutoffCron(env: Env): Promise<void> {
     const known = new Set([...knownToday, ...recentKnown, ...krAnyEarly]);
     if (seedVerifiedKr) {
       // 외부 명단으로 이미 한국 확정 — 내부 명단·점수 가드 건너뜀
+    } else if (canEstablish === "trusted") {
+      // 한국으로 인증된 앵커가 받은 순위표다. 그 사람의 리그 순위표가 곧 한국 순위표이므로
+      // 명단 겹침을 따로 요구하지 않는다(점수 규모 가드는 아래에서 그대로 지난다).
+      //
+      // 이걸 안 풀면 하위 리그가 자정마다 죽는다. 명단 대조는 "어제 그 리그에 있던 사람"을
+      // 기준으로 하는데, D리그는 승급·강등 폭이 커서 하루 만에 명단이 통째로 갈린다 —
+      // 2026-08-05 실측: 오늘 D2 상위 25명 중 우리 7일 데이터에 있는 사람은 2명뿐이었고,
+      // 그 결과 D2·D4·D5 가 20시간 동안 한 건도 저장되지 않았다.
+      // roster 등급은 여기 해당 없다(krAnchors 는 우리가 찍은 도장을 되읽는 순환이라
+      // 과거 A3 오염 경로였다). 인증 집합에서 온 trusted 만 통과시킨다.
+      console.log(`[cutoff-cron] 인증 앵커 순위표 — 명단 가드 생략 ct=${ct} (겹침 ${incoming.filter((id) => known.has(id)).length}/${incoming.length})`);
     } else if (known.size >= MIN_LEADERBOARD_OVERLAP) {
       const overlap = incoming.filter((id) => known.has(id)).length;
       // 임계를 절대값 15로 두면 15명보다 작은 관측은 내용이 옳아도 절대 통과 못 한다.
