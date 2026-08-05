@@ -347,6 +347,63 @@ async function fetchKrMembersAnyLeague(
   return out;
 }
 
+/**
+ * **지역 확인된 한국 방송인** — 최근 7일 안에 한국 보드에 `KR_STICKY_MIN_DAYS`일 이상 등장한 사람.
+ *
+ * 왜 리그가 아니라 지역인가: 승급·강등으로 **리그는 매일 바뀌지만 지역은 안 바뀐다.**
+ * 기존 판별은 "이 사람이 어제 그 리그에 있었나"를 물어서 자정마다 무너졌다
+ * (2026-08-05 실측: 어제 D2 상위가 통째로 D1 로 올라가자 D2·D4·D5 가 20시간 정지).
+ * 물어야 할 것은 "이 사람이 한국 방송인인가"이고, 그건 리그가 갈려도 유지된다.
+ *
+ * 순환 주의: 이 집합은 우리가 찍은 region='kr' 도장을 되읽는다. 과거 A3 가 이 경로로
+ * 해외 보드에 오염됐다. 그래서 **서로 다른 날 2일 이상** 등장을 요구하고, 이 자격으로도
+ * 점수 규모 가드는 면제하지 않는다. 한 번 잘못 들어온 보드가 곧바로 기준이 되지 못하게 한다.
+ */
+const KR_STICKY_MIN_DAYS = 2;
+let krStickyCache: { at: number; ids: Set<string> } | null = null;
+const KR_STICKY_TTL_MS = 10 * 60 * 1000;
+
+async function fetchKrStickyBroadcasters(
+  supabaseUrl: string, supabaseKey: string,
+): Promise<Set<string>> {
+  if (krStickyCache && Date.now() - krStickyCache.at < KR_STICKY_TTL_MS) return krStickyCache.ids;
+  const days = new Map<string, Set<string>>();
+  const kstNow = Date.now() + 9 * 3600 * 1000;
+  const today = new Date(kstNow).toISOString().slice(0, 10);
+  const from = new Date(kstNow - KR_MEMBER_LOOKBACK_DAYS * 86400000).toISOString().slice(0, 10);
+  try {
+    // 한 사람당 하루 1행 구조다(upsert 키 = broadcaster_unique_id + snapshot_date).
+    // 7일이면 실측 13,190행이라 상한을 넉넉히 잡는다 — 모자라면 최근 하루만 보게 되고
+    // 그러면 "2일 이상" 조건을 아무도 못 채워 이 자격이 통째로 죽는다.
+    // 정렬에 2차 키를 둔다. 날짜만으로 정렬하면 같은 날짜 안 순서가 요청마다 달라져
+    // 페이지 경계에서 행이 새거나 겹친다.
+    for (let offset = 0; offset < 20000; offset += 1000) {
+      const res = await fetch(
+        `${supabaseUrl}/rest/v1/broadcaster_rank_snapshots?snapshot_date=gte.${from}&snapshot_date=lte.${today}` +
+        `&region=eq.kr&class_type=not.is.null&select=broadcaster_unique_id,snapshot_date` +
+        `&order=snapshot_date.desc,broadcaster_unique_id.asc&limit=1000&offset=${offset}`,
+        { headers: { apikey: supabaseKey, Authorization: `Bearer ${supabaseKey}` } },
+      );
+      if (!res.ok) break;
+      const rows = (await res.json()) as Array<{ broadcaster_unique_id: string; snapshot_date: string }>;
+      if (!Array.isArray(rows) || !rows.length) break;
+      for (const r of rows) {
+        const id = String(r.broadcaster_unique_id ?? "");
+        if (!id) continue;
+        let d = days.get(id);
+        if (!d) { d = new Set(); days.set(id, d); }
+        d.add(String(r.snapshot_date));
+      }
+      if (rows.length < 1000) break;
+    }
+  } catch { /* 없으면 빈 집합 — 기존 판정 경로가 그대로 동작한다 */ }
+  const out = new Set<string>();
+  for (const [id, d] of days) if (d.size >= KR_STICKY_MIN_DAYS) out.add(id);
+  console.log(`[cutoff-cron] 지역 확인 방송인 ${out.size}명 (관측 ${days.size}명 중 ${KR_STICKY_MIN_DAYS}일 이상)`);
+  if (out.size) krStickyCache = { at: Date.now(), ids: out };
+  return out;
+}
+
 async function fetchLeagueKrMembers(
   supabaseUrl: string, supabaseKey: string, classType: number,
 ): Promise<Set<string>> {
@@ -839,7 +896,10 @@ export async function runCutoffCron(env: Env): Promise<void> {
   // 갱신 판정에는 계속 krAnchors를 쓴다 — 여기까지 인증으로 조이면 인증이 쌓이기 전에
   // 잘 도는 리그가 통째로 멈춘다.
   const verified = await loadVerifiedAnchors(env);
-  const isVerifiedKr = (anchorId: string): boolean => Object.prototype.hasOwnProperty.call(verified.ids, String(anchorId));
+  // 지역 확인 집합 — 리그가 갈려도 유지되는 자격. 자세한 근거는 fetchKrStickyBroadcasters 주석.
+  const krSticky = await fetchKrStickyBroadcasters(supabaseUrl, supabaseKey);
+  const isVerifiedKr = (anchorId: string): boolean =>
+    Object.prototype.hasOwnProperty.call(verified.ids, String(anchorId)) || krSticky.has(String(anchorId));
   let skippedForeign = 0;
 
   // canEstablish = 그 리그에 아직 한국 기준선이 없을 때 최초 목록을 세울 자격.
