@@ -22,7 +22,7 @@ const RUN_INTERVAL_MS = 30 * 60 * 1000;
 const MONTHLY_BUDGET_SEC = 3 * 3600;
 const PAGE_TIMEOUT_MS = 25_000;
 
-interface State { lastRunMs: number; monthKey: string; usedSec: number }
+interface State { lastRunMs: number; monthKey: string; usedSec: number; lastError?: string; lastSaved?: number }
 
 function monthKeyNow(): string {
   return new Date().toISOString().slice(0, 7);
@@ -86,6 +86,7 @@ function sanitize(rows: unknown, day: string): ExtRow[] {
   return out;
 }
 
+let lastUpsertError = "";
 async function upsert(env: Env, rows: ExtRow[]): Promise<number> {
   if (!rows.length) return 0;
   const url = stripBom(env.SUPABASE_URL);
@@ -105,7 +106,8 @@ async function upsert(env: Env, rows: ExtRow[]): Promise<number> {
     },
   );
   if (!res.ok) {
-    console.error(`[ext-cutoffs] upsert 실패 ${res.status} ${(await res.text()).slice(0, 200)}`);
+    lastUpsertError = `upsert ${res.status} ${(await res.text()).slice(0, 200)}`;
+    console.error(`[ext-cutoffs] ${lastUpsertError}`);
     return 0;
   }
   return rows.length;
@@ -128,6 +130,7 @@ export async function runExtCutoffs(env: Env): Promise<void> {
   const startedAt = Date.now();
   let browser: Awaited<ReturnType<typeof puppeteer.launch>> | null = null;
   let saved = 0;
+  let lastError = "";
   try {
     browser = await puppeteer.launch(env.MYBROWSER);
     const page = await browser.newPage();
@@ -152,18 +155,22 @@ export async function runExtCutoffs(env: Env): Promise<void> {
     ) as string;
     const parsed = JSON.parse(raw) as { status: number; rows?: unknown };
     if (parsed.status !== 200) {
-      console.warn(`[ext-cutoffs] 응답 ${parsed.status} — 이번 회차 건너뜀`);
+      lastError = `응답 ${parsed.status}`;
+      console.warn(`[ext-cutoffs] ${lastError} — 이번 회차 건너뜀`);
     } else {
       const rows = sanitize(parsed.rows, day);
       // 통째로 깨진 응답을 밀어 넣지 않는다. 정상이면 18리그 57칸 근처가 나온다.
       if (rows.length < 20) {
-        console.warn(`[ext-cutoffs] 유효 행 ${rows.length}개뿐 — 수집 중단(깨진 응답으로 판단)`);
+        lastError = `유효 행 ${rows.length}개뿐`;
+        console.warn(`[ext-cutoffs] ${lastError} — 수집 중단(깨진 응답으로 판단)`);
       } else {
         saved = await upsert(env, rows);
+        if (!saved) lastError = lastUpsertError;
       }
     }
   } catch (e) {
-    console.error(`[ext-cutoffs] 실패: ${String(e).slice(0, 200)}`);
+    lastError = String(e).slice(0, 300);
+    console.error(`[ext-cutoffs] 실패: ${lastError}`);
   } finally {
     try { await browser?.close(); } catch { /* 이미 닫힘 */ }
   }
@@ -172,6 +179,7 @@ export async function runExtCutoffs(env: Env): Promise<void> {
   const after = await loadState(env);
   await env.TIKKE_SETTINGS.put(STATE_KEY, JSON.stringify({
     lastRunMs: now, monthKey: after.monthKey, usedSec: after.usedSec + spentSec,
+    lastError, lastSaved: saved,
   }));
   console.log(`[ext-cutoffs] ${saved}칸 저장 (브라우저 ${spentSec}초, 이번 달 누적 ${Math.round((after.usedSec + spentSec) / 60)}분)`);
 }
