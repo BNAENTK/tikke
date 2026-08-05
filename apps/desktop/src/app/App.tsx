@@ -506,7 +506,8 @@ export function App(): React.ReactElement {
       case "voicecmd": return <VoiceCommandSettings />;
       case "roomobserver": return <RoomObserver />;
       case "broadcasthistory": return import.meta.env.DEV ? <BroadcastHistory /> : <Dashboard />;
-      case "giftfx": return <GiftFx />;
+      // 개발 모드 전용 유지 (K 지시). 서버 카탈로그는 배포하되 메뉴는 열지 않는다.
+      case "giftfx": return import.meta.env.DEV ? <GiftFx /> : <Dashboard />;
       case "trollgift": return <TrollGift />;
       default: return <Dashboard />;
     }
