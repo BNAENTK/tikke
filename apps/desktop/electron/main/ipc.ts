@@ -50,6 +50,9 @@ import type { TikkeEvent } from "@tikke/shared";
 import type { Session } from "../services/supabase";
 import type { SoundFile, SoundRule } from "../services/sound-service";
 
+// 선물 이펙트 목록 최소 코인 — K 지시(5,000 이상만 공개)
+const GIFT_FX_MIN_DIAMOND = 5000;
+
 
 let mockEventCallback: ((event: TikkeEvent) => void) | null = null;
 let pushSession: ((session: Session | null) => void) | null = null;
@@ -453,7 +456,21 @@ export function registerIpcHandlers(
     username: tikLiveService.getUsername(),
   }));
 
-  ipcMain.handle("tikke:gifts:listCachedAssets", () => tikLiveService.listCachedGiftAssets());
+  // 선물 이펙트 목록 — 서버 공용 카탈로그 + 내가 방송에서 캡처한 것을 합친다.
+  // 캡처분만 쓰면 새 사용자는 목록이 텅 빈 채로 시작한다(큰 선물은 자주 안 온다).
+  // 같은 giftId 는 캡처분을 우선한다 — 내 방송에서 실제로 받은 주소가 더 최신이다.
+  ipcMain.handle("tikke:gifts:listCachedAssets", async () => {
+    const { ensureCatalog, getCatalog } = await import("../services/gift-effect-catalog");
+    await ensureCatalog();
+    const merged = new Map<number, { giftId: number; name: string; diamond: number; picUrl?: string; zipUrl?: string; videoUrl?: string; capturedAt: number }>();
+    for (const g of Object.values(getCatalog())) {
+      merged.set(g.giftId, { ...g, capturedAt: 0 });
+    }
+    for (const g of tikLiveService.listCachedGiftAssets()) merged.set(g.giftId, g);
+    return Array.from(merged.values())
+      .filter((g) => g.videoUrl && g.diamond >= GIFT_FX_MIN_DIAMOND)
+      .sort((a, b) => b.diamond - a.diamond);
+  });
 
   // ── 시맨틀 라이브 게임 ────────────────────────────────────────────────────
   ipcMain.handle("tikke:semantle:listGames", () => semantleService.listGames());

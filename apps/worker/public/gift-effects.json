@@ -1,0 +1,287 @@
+﻿{
+    "version":  1,
+    "minDiamond":  5000,
+    "count":  35,
+    "gifts":  {
+                  "6089":  {
+                               "giftId":  6089,
+                               "name":  "Sports Car",
+                               "diamond":  7000,
+                               "picUrl":  "https://p16-webcast.tiktokcdn.com/img/alisg/webcast-sg/e7ce188da898772f18aaffe49a7bd7db~tplv-obj.png",
+                               "zipUrl":  "https://sf16-webcast.tiktokcdn.com/obj/maliva/webcast-va/resource/e489d10914e54e0b4009898f3790c25d.zip",
+                               "videoUrl":  "https://sf16-webcast.tiktokcdn.com/obj/maliva/webcast-va/resource/1c81daea6b66ff56dc2db08dc8bed57d.zip"
+                           },
+                  "6149":  {
+                               "giftId":  6149,
+                               "name":  "Interstellar",
+                               "diamond":  10000,
+                               "picUrl":  "https://p16-webcast.tiktokcdn.com/img/maliva/webcast-va/8520d47b59c202a4534c1560a355ae06~tplv-obj.png",
+                               "zipUrl":  "https://sf16-webcast.tiktokcdn.com/obj/maliva/webcast-va/resource/4cd1c07e442d4d20b260ab953aab8fd4.zip",
+                               "videoUrl":  "https://sf16-webcast.tiktokcdn.com/obj/maliva/webcast-va/resource/f2cfd6fe2b3262354dc05df78b06932d.zip"
+                           },
+                  "6203":  {
+                               "giftId":  6203,
+                               "name":  "Sunset Speedway",
+                               "diamond":  10000,
+                               "picUrl":  "https://p16-webcast.tiktokcdn.com/img/maliva/webcast-va/df63eee488dc0994f6f5cb2e65f2ae49~tplv-obj.png",
+                               "zipUrl":  "https://sf16-webcast.tiktokcdn.com/obj/maliva/webcast-va/resource/62af39385feaf6e7f6cebef58d5b14b5.zip",
+                               "videoUrl":  "https://sf16-webcast.tiktokcdn.com/obj/maliva/webcast-va/resource/26f6425cdea768b9a86935ff615de4e3.zip"
+                           },
+                  "6369":  {
+                               "giftId":  6369,
+                               "name":  "Lion",
+                               "diamond":  29999,
+                               "picUrl":  "https://p16-webcast.tiktokcdn.com/img/maliva/webcast-va/4fb89af2082a290b37d704e20f4fe729~tplv-obj.png",
+                               "zipUrl":  "https://sf16-webcast.tiktokcdn.com/obj/maliva/webcast-va/resource/0a7c24a91de2bd8356a6c0f6496feb43.zip",
+                               "videoUrl":  "https://sf16-webcast.tiktokcdn.com/obj/maliva/webcast-va/resource/ff95a03489bb0af78dea723785d7258d.zip"
+                           },
+                  "6751":  {
+                               "giftId":  6751,
+                               "name":  "TikTok Shuttle",
+                               "diamond":  20000,
+                               "picUrl":  "https://p16-webcast.tiktokcdn.com/img/maliva/webcast-va/8ef48feba8dd293a75ae9d4376fb17c9~tplv-obj.png",
+                               "zipUrl":  "https://sf16-webcast.tiktokcdn.com/obj/maliva/webcast-va/resource/922bf059801defd566d1131e20427fc4.zip",
+                               "videoUrl":  "https://sf16-webcast.tiktokcdn.com/obj/maliva/webcast-va/resource/55502ba1c36e616d8ab7f8aecfc0a565.zip"
+                           },
+                  "7125":  {
+                               "giftId":  7125,
+                               "name":  "Premium Shuttle",
+                               "diamond":  20000,
+                               "picUrl":  "https://p16-webcast.tiktokcdn.com/img/maliva/webcast-va/c2b287adee5151b7889d6e3d45b72e44~tplv-obj.png",
+                               "zipUrl":  "https://sf16-webcast.tiktokcdn.com/obj/maliva/webcast-va/resource/292afab573c3861cd1d20efc575398d3.zip",
+                               "videoUrl":  "https://sf16-webcast.tiktokcdn.com/obj/maliva/webcast-va/resource/2673cd963837b0bcc080b84164ecfde5.zip"
+                           },
+                  "7312":  {
+                               "giftId":  7312,
+                               "name":  "TikTok Universe+",
+                               "diamond":  34999,
+                               "picUrl":  "https://p16-webcast.tiktokcdn.com/img/maliva/webcast-va/b13105782e8bf8fbefaa83b7af413cee~tplv-obj.png",
+                               "zipUrl":  "https://sf16-webcast.tiktokcdn.com/obj/maliva/webcast-va/resource/4a50a816dfe91c40593293c1489b01fe.zip",
+                               "videoUrl":  "https://sf16-webcast.tiktokcdn.com/obj/maliva/webcast-va/resource/b822aed84f09e08a354ecea2aac6f397.zip"
+                           },
+                  "7319":  {
+                               "giftId":  7319,
+                               "name":  "Phoenix",
+                               "diamond":  25999,
+                               "picUrl":  "https://p16-webcast.tiktokcdn.com/img/maliva/webcast-va/ef248375c4167d70c1642731c732c982~tplv-obj.png",
+                               "zipUrl":  "https://sf16-webcast.tiktokcdn.com/obj/alisg/webcast-sg/faas/1d7a6f854c02171e11f3c41b9210996c.zip",
+                               "videoUrl":  "https://sf16-webcast.tiktokcdn.com/obj/alisg/webcast-sg/faas/beeed8d4fb60defca9706408e7687ca7.zip"
+                           },
+                  "7610":  {
+                               "giftId":  7610,
+                               "name":  "Dragon Flame",
+                               "diamond":  26999,
+                               "picUrl":  "https://p16-webcast.tiktokcdn.com/img/alisg/webcast-sg/resource/e5af942cbf6c909da2f11950b1df8b8d.png~tplv-obj.png",
+                               "zipUrl":  "https://sf16-webcast.tiktokcdn.com/obj/alisg/webcast-sg/faas/e03bb40fab323ffebc308b4a34fdf715.zip",
+                               "videoUrl":  "https://sf16-webcast.tiktokcdn.com/obj/alisg/webcast-sg/faas/9517fd33911f9a3240c6dd2d9e392b9d.zip"
+                           },
+                  "8284":  {
+                               "giftId":  8284,
+                               "name":  "Harbour Bridge",
+                               "diamond":  15000,
+                               "picUrl":  "https://p16-webcast.tiktokcdn.com/img/maliva/webcast-va/544499d880df86074299125cbaae95c5.png~tplv-obj.png",
+                               "zipUrl":  "https://sf16-webcast.tiktokcdn.com/obj/maliva/webcast-va/resource/35df1711be908a85ba4912ffae75a650.zip",
+                               "videoUrl":  "https://sf16-webcast.tiktokcdn.com/obj/maliva/webcast-va/resource/654058c86036fa0bfe15cbf42ceb9b65.zip"
+                           },
+                  "8305":  {
+                               "giftId":  8305,
+                               "name":  "Griffin",
+                               "diamond":  25999,
+                               "picUrl":  "https://p16-webcast.tiktokcdn.com/img/maliva/webcast-va/711e54bfaf58888991c4ee6ff6953413~tplv-obj.png",
+                               "zipUrl":  "https://sf16-webcast.tiktokcdn.com/obj/maliva/webcast-va/resource/5816a043e345010dfeb55c43a22466d8.zip",
+                               "videoUrl":  "https://sf16-webcast.tiktokcdn.com/obj/maliva/webcast-va/resource/afa849ca4ec2fb436f940af1e2f2f11d.zip"
+                           },
+                  "8582":  {
+                               "giftId":  8582,
+                               "name":  "TikTok Stars",
+                               "diamond":  39999,
+                               "picUrl":  "https://p16-webcast.tiktokcdn.com/img/maliva/webcast-va/b1667c891ed39fd68ba7252fff7a1e7c~tplv-obj.png",
+                               "zipUrl":  "https://sf16-webcast.tiktokcdn.com/obj/maliva/webcast-va/resource/99f0cce9e64c2445c3b6ffdaf94a20d3.zip",
+                               "videoUrl":  "https://sf16-webcast.tiktokcdn.com/obj/maliva/webcast-va/resource/5edc931e9c175873804aaa7e8261e00d.zip"
+                           },
+                  "8651":  {
+                               "giftId":  8651,
+                               "name":  "Thunder Falcon",
+                               "diamond":  39999,
+                               "picUrl":  "https://p16-webcast.tiktokcdn.com/img/alisg/webcast-sg/resource/491bbbd84842fa1089c29d6e61211bb3.png~tplv-obj.png",
+                               "zipUrl":  "https://sf16-webcast.tiktokcdn.com/obj/alisg/webcast-sg/faas/a5815e9545b795b4a9edef42858f2010.zip",
+                               "videoUrl":  "https://sf16-webcast.tiktokcdn.com/obj/alisg/webcast-sg/faas/0ea69c11524e93f001c8bcbce7ef6d1d.zip"
+                           },
+                  "8667":  {
+                               "giftId":  8667,
+                               "name":  "Castle Fantasy",
+                               "diamond":  20000,
+                               "picUrl":  "https://p16-webcast.tiktokcdn.com/img/maliva/webcast-va/8173e9b07875cca37caa5219e4903a40~tplv-obj.png",
+                               "zipUrl":  "https://sf16-webcast.tiktokcdn.com/obj/maliva/webcast-va/resource/4df3e9001b05abb381d6070212fbdac7.zip",
+                               "videoUrl":  "https://sf16-webcast.tiktokcdn.com/obj/maliva/webcast-va/resource/6bc014a936f58e213aec945ff569fcb6.zip"
+                           },
+                  "8912":  {
+                               "giftId":  8912,
+                               "name":  "Rosa Nebula",
+                               "diamond":  15000,
+                               "picUrl":  "https://p16-webcast.tiktokcdn.com/img/maliva/webcast-va/resource/f722088231103b66875dae33f13f8719.png~tplv-obj.png",
+                               "zipUrl":  "https://sf16-webcast.tiktokcdn.com/obj/maliva/webcast-va/resource/be0cda4953452c6f1e29d2bba744506f.zip",
+                               "videoUrl":  "https://sf16-webcast.tiktokcdn.com/obj/maliva/webcast-va/resource/9062848593c590f82b9de7968779b9d8.zip"
+                           },
+                  "9072":  {
+                               "giftId":  9072,
+                               "name":  "TikTok Universe",
+                               "diamond":  44999,
+                               "picUrl":  "https://p16-webcast.tiktokcdn.com/img/maliva/webcast-va/8f471afbcebfda3841a6cc515e381f58~tplv-obj.png",
+                               "zipUrl":  "https://sf16-webcast.tiktokcdn.com/obj/maliva/webcast-va/resource/3fe2c1692a327f8624e872a00be187ec.zip",
+                               "videoUrl":  "https://sf16-webcast.tiktokcdn.com/obj/maliva/webcast-va/resource/274a27832c762e520b554bdd72a7c720.zip"
+                           },
+                  "9092":  {
+                               "giftId":  9092,
+                               "name":  "Fire phoenix",
+                               "diamond":  41999,
+                               "picUrl":  "https://p16-webcast.tiktokcdn.com/img/maliva/webcast-va/resource/bfb8425a7e8fa03f9fec05a973a4a506.png~tplv-obj.png",
+                               "zipUrl":  "https://sf16-webcast.tiktokcdn.com/obj/maliva/webcast-va/resource/9cc51913ec34f93aeb7bc38b84be1a34.zip",
+                               "videoUrl":  "https://sf16-webcast.tiktokcdn.com/obj/maliva/webcast-va/resource/78e375b7458ba5230c7fee00413f6d95.zip"
+                           },
+                  "9427":  {
+                               "giftId":  9427,
+                               "name":  "Pegasus",
+                               "diamond":  42999,
+                               "picUrl":  "https://p16-webcast.tiktokcdn.com/img/maliva/webcast-va/resource/f600a2495ab5d250e7da2066484a9383.png~tplv-obj.png",
+                               "zipUrl":  "https://sf16-webcast.tiktokcdn.com/obj/maliva/webcast-va/resource/c407a0d324e01bf5244572ef65bd6b42.zip",
+                               "videoUrl":  "https://sf16-webcast.tiktokcdn.com/obj/maliva/webcast-va/resource/759865e45c331c5f1eb33894efdb4415.zip"
+                           },
+                  "9500":  {
+                               "giftId":  9500,
+                               "name":  "Flying Jets",
+                               "diamond":  5000,
+                               "picUrl":  "https://p16-webcast.tiktokcdn.com/img/maliva/webcast-va/resource/1d067d13988e8754ed6adbebd89b9ee8.png~tplv-obj.png",
+                               "zipUrl":  "https://sf16-webcast.tiktokcdn.com/obj/maliva/webcast-va/resource/cf8a0b82da6a0846f3a89f260dd53b81.zip",
+                               "videoUrl":  "https://sf16-webcast.tiktokcdn.com/obj/maliva/webcast-va/resource/8d903909be171296486e14dfa0eb1bc3.zip"
+                           },
+                  "10022":  {
+                                "giftId":  10022,
+                                "name":  "Gyeongbokgung",
+                                "diamond":  20000,
+                                "picUrl":  "https://p16-webcast.tiktokcdn.com/img/maliva/webcast-va/resource/ae07f3f9fec20bc0c6801f967f162c3f.png~tplv-obj.png",
+                                "zipUrl":  "https://sf16-webcast.tiktokcdn.com/obj/maliva/webcast-va/resource/3198c913f2f2012cd785ec8092a676c0.zip",
+                                "videoUrl":  "https://sf16-webcast.tiktokcdn.com/obj/maliva/webcast-va/resource/66cfbb6d466975dbf1e31e7829268d86.zip"
+                            },
+                  "10669":  {
+                                "giftId":  10669,
+                                "name":  "Future City",
+                                "diamond":  6000,
+                                "picUrl":  "https://p16-webcast.tiktokcdn.com/img/maliva/webcast-va/resource/963b7c25aa2cedc0de22358342645e87.png~tplv-obj.png",
+                                "zipUrl":  "https://sf16-webcast.tiktokcdn.com/obj/maliva/webcast-va/resource/c2380dd49b6f5c5e3f406349bf865bb3.zip",
+                                "videoUrl":  "https://sf16-webcast.tiktokcdn.com/obj/maliva/webcast-va/resource/50820855e0f07815d4ed8887f13cc3fb.zip"
+                            },
+                  "11585":  {
+                                "giftId":  11585,
+                                "name":  "Work Hard PlayHard",
+                                "diamond":  6000,
+                                "picUrl":  "https://p16-webcast.tiktokcdn.com/img/maliva/webcast-va/resource/3257e15b3f6697aed88b4ac51b816603.png~tplv-obj.png",
+                                "zipUrl":  "https://sf16-webcast.tiktokcdn.com/obj/maliva/webcast-va/resource/a56642e585274a9d44c50c17f5c2816d.zip",
+                                "videoUrl":  "https://sf16-webcast.tiktokcdn.com/obj/maliva/webcast-va/resource/9eff27f299c07fbe10b0e641ee3567e8.zip"
+                            },
+                  "11586":  {
+                                "giftId":  11586,
+                                "name":  "Party On\u0026On",
+                                "diamond":  15000,
+                                "picUrl":  "https://p16-webcast.tiktokcdn.com/img/maliva/webcast-va/resource/c45505ece4a91d9c43e4ba98a000b006.png~tplv-obj.png",
+                                "zipUrl":  "https://sf16-webcast.tiktokcdn.com/obj/maliva/webcast-va/resource/804d39e3b814ba3e17c8c10de85f95ab.zip",
+                                "videoUrl":  "https://sf16-webcast.tiktokcdn.com/obj/maliva/webcast-va/resource/c3e6936e15001a298aa0de43eec3adab.zip"
+                            },
+                  "11838":  {
+                                "giftId":  11838,
+                                "name":  "Diamond Gun ",
+                                "diamond":  5000,
+                                "picUrl":  "https://p16-webcast.tiktokcdn.com/img/maliva/webcast-va/resource/651e705c26b704d03bc9c06d841808f1.png~tplv-obj.png",
+                                "zipUrl":  "https://sf16-webcast.tiktokcdn.com/obj/maliva/webcast-va/resource/bff4f6ce33be3b9bc3bc2c22b300fb79.zip",
+                                "videoUrl":  "https://sf16-webcast.tiktokcdn.com/obj/maliva/webcast-va/resource/0fa949ea9fbe2246a3f582ea01560eba.zip"
+                            },
+                  "13352":  {
+                                "giftId":  13352,
+                                "name":  "Rose Carriage",
+                                "diamond":  25000,
+                                "picUrl":  "https://p16-webcast.tiktokcdn.com/img/maliva/webcast-va/resource/2e13179384e1eb5498a417854820c1b9.png~tplv-obj.png",
+                                "zipUrl":  "https://sf16-webcast.tiktokcdn.com/obj/maliva/webcast-va/resource/f4b8bf22964d522fca124a8da773413e.zip",
+                                "videoUrl":  "https://sf16-webcast.tiktokcdn.com/obj/maliva/webcast-va/resource/25fc50d9898bdba4b4cb16d6ab786d99.zip"
+                            },
+                  "17892":  {
+                                "giftId":  17892,
+                                "name":  "Chopin\u0027s Nocturne",
+                                "diamond":  5000,
+                                "picUrl":  "https://p16-webcast.tiktokcdn.com/img/alisg/webcast-sg/resource/5abd461e7e9825d7e92eba9661fcd4c2.png~tplv-obj.png",
+                                "zipUrl":  "https://sf16-webcast.tiktokcdn.com/obj/alisg/webcast-sg/resource/2dc9479cc5d0d150ca1e0ecbf9439409.zip",
+                                "videoUrl":  "https://sf16-webcast.tiktokcdn.com/obj/alisg/webcast-sg/resource/cd0b25ab2f271ae7107bb74804b3ff9c.zip"
+                            },
+                  "17958":  {
+                                "giftId":  17958,
+                                "name":  "Fluffy Buddies",
+                                "diamond":  5388,
+                                "picUrl":  "https://p16-webcast.tiktokcdn.com/img/alisg/webcast-sg/resource/368504add2c0f4369d6940552783510e.png~tplv-obj.png",
+                                "zipUrl":  "https://sf16-webcast.tiktokcdn.com/obj/alisg/webcast-sg/faas/640d93f3b6a03e7be9a423ed21c03d6d.zip",
+                                "videoUrl":  "https://sf16-webcast.tiktokcdn.com/obj/alisg/webcast-sg/faas/930ed67c580787510167ad5d82c4f61d.zip"
+                            },
+                  "58963":  {
+                                "giftId":  58963,
+                                "name":  "TikTok Flight",
+                                "diamond":  12000,
+                                "picUrl":  "https://p16-webcast.tiktokcdn.com/img/alisg/webcast-sg/resource/8ef04c64d6bd83ab1fa40af739aae005.png~tplv-obj.png",
+                                "zipUrl":  "https://sf16-webcast.tiktokcdn.com/obj/alisg/webcast-sg/resource/2dee21260db18f2037a4b5f07bf6587e.zip",
+                                "videoUrl":  "https://sf16-webcast.tiktokcdn.com/obj/alisg/webcast-sg/resource/9507ddfb2ca67064c6b603c113a08fb8.zip"
+                            },
+                  "59710":  {
+                                "giftId":  59710,
+                                "name":  "Chrono Rewinder",
+                                "diamond":  14999,
+                                "picUrl":  "https://p16-webcast.tiktokcdn.com/img/alisg/webcast-sg/resource/5048798ca9ee16042152157bad492e47.png~tplv-obj.png",
+                                "zipUrl":  "https://sf16-webcast.tiktokcdn.com/obj/alisg/webcast-sg/faas/17801ce58166b3be97932ea0d7e49073.zip",
+                                "videoUrl":  "https://sf16-webcast.tiktokcdn.com/obj/alisg/webcast-sg/faas/51ba83f4042da5c2600f98a0960d8c6b.zip"
+                            },
+                  "59711":  {
+                                "giftId":  59711,
+                                "name":  "Light Castle",
+                                "diamond":  25999,
+                                "picUrl":  "https://p16-webcast.tiktokcdn.com/img/alisg/webcast-sg/resource/3c6e2297ca0ddd194653cae1d3baaffa.png~tplv-obj.png",
+                                "zipUrl":  "https://sf16-webcast.tiktokcdn.com/obj/alisg/webcast-sg/faas/8c06c7575d4a794e7a22db523e4451ad.zip",
+                                "videoUrl":  "https://sf16-webcast.tiktokcdn.com/obj/alisg/webcast-sg/faas/bc19be01cb57064e482f564a113f22bc.zip"
+                            },
+                  "59712":  {
+                                "giftId":  59712,
+                                "name":  "King Leonardo",
+                                "diamond":  42999,
+                                "picUrl":  "https://p16-webcast.tiktokcdn.com/img/alisg/webcast-sg/resource/6e89cc0269bbd2190499368a2c0ce250.png~tplv-obj.png",
+                                "zipUrl":  "https://sf16-webcast.tiktokcdn.com/obj/alisg/webcast-sg/faas/5605a5eeb5ce0c44623e230aea53b8d1.zip",
+                                "videoUrl":  "https://sf16-webcast.tiktokcdn.com/obj/alisg/webcast-sg/faas/8754f7e5564e34ccd87c000b4494200b.zip"
+                            },
+                  "59884":  {
+                                "giftId":  59884,
+                                "name":  "Rust Reforged",
+                                "diamond":  6000,
+                                "picUrl":  "https://p16-webcast.tiktokcdn.com/img/alisg/webcast-sg/resource/c3a6635093aade8983cbeebd356343ee.png~tplv-obj.png",
+                                "zipUrl":  "https://sf16-webcast.tiktokcdn.com/obj/alisg/webcast-sg/faas/a4540ceb9f40b9f170892213a1e30ce0.zip",
+                                "videoUrl":  "https://sf16-webcast.tiktokcdn.com/obj/alisg/webcast-sg/faas/b7ee8050b2759e0c8010d2c1a99c4176.zip"
+                            },
+                  "59885":  {
+                                "giftId":  59885,
+                                "name":  "Rust vs World",
+                                "diamond":  18999,
+                                "picUrl":  "https://p16-webcast.tiktokcdn.com/img/alisg/webcast-sg/resource/0a295ee8674ff2a9a05ef8e9151bbe75.png~tplv-obj.png",
+                                "zipUrl":  "https://sf16-webcast.tiktokcdn.com/obj/alisg/webcast-sg/faas/8b3628bf60abbddd87e323cdd4f0f21b.zip",
+                                "videoUrl":  "https://sf16-webcast.tiktokcdn.com/obj/alisg/webcast-sg/faas/5efdaefb0e21307b51d1cae0850a07f4.zip"
+                            },
+                  "115549":  {
+                                 "giftId":  115549,
+                                 "name":  "Red Devil Corgi",
+                                 "diamond":  20000,
+                                 "picUrl":  "https://p16-webcast.tiktokcdn.com/img/alisg/webcast-sg/resource/28b39c9cbca8643bc31776dfed95ec94.png~tplv-obj.png",
+                                 "zipUrl":  "https://sf16-webcast.tiktokcdn.com/obj/alisg/webcast-sg/faas/659d64aa378910f6b77691fd6d60c398.zip",
+                                 "videoUrl":  "https://sf16-webcast.tiktokcdn.com/obj/alisg/webcast-sg/faas/d35a06b934baff860baa16a2f71ccb37.zip"
+                             },
+                  "677594":  {
+                                 "giftId":  677594,
+                                 "name":  "Corgi\u0027s Drone Show",
+                                 "diamond":  20000,
+                                 "picUrl":  "https://p16-webcast.tiktokcdn.com/img/alisg/webcast-sg/resource/f301d715e8f34d713c6d5b9cfa14fd28.png~tplv-obj.png",
+                                 "zipUrl":  "https://sf16-webcast.tiktokcdn.com/obj/alisg/webcast-sg/faas/b809ee37bec544aa77b2a7d0e09ae3dd.zip",
+                                 "videoUrl":  "https://sf16-webcast.tiktokcdn.com/obj/alisg/webcast-sg/faas/45c560910798efdc4d30beb78c41dd7e.zip"
+                             }
+              }
+}

@@ -506,7 +506,7 @@ export function App(): React.ReactElement {
       case "voicecmd": return <VoiceCommandSettings />;
       case "roomobserver": return <RoomObserver />;
       case "broadcasthistory": return import.meta.env.DEV ? <BroadcastHistory /> : <Dashboard />;
-      case "giftfx": return import.meta.env.DEV ? <GiftFx /> : <Dashboard />;
+      case "giftfx": return <GiftFx />;
       case "trollgift": return <TrollGift />;
       default: return <Dashboard />;
     }
