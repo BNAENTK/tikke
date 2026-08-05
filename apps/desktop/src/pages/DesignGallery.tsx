@@ -175,7 +175,15 @@ export function DesignGallery(): React.ReactElement {
     const r = decodeShareCode(p.share_code, p.kind, defs);
     if (!r.ok) { flash(r.error); return; }
     const cur = (await d.getSettings(p.kind)).settings ?? {};
-    const next = { ...defs, ...cur, ...r.values };
+    // 공유 코드는 **기본값과 같은 값을 빼고** 담는다(코드를 짧게 하려고).
+    // 그래서 "멀티 끈 디자인"의 코드에는 multiGift 가 아예 없다.
+    // 현재 설정을 공유 값보다 뒤에 두면 그 빠진 키가 현재 값(켜짐)으로 남아
+    // 디자인을 바꿔도 안 꺼진다(실측 신고).
+    //
+    // 공유 대상 키(=기본값에 있는 키)는 **전부 이 디자인이 결정**해야 한다.
+    // 코드에 없으면 기본값으로 되돌린다. 공유 대상이 아닌 키만 현재 값을 유지한다.
+    const shareable = { ...defs, ...r.values };
+    const next = { ...cur, ...shareable };
     const res = await d.setSettings(p.kind, next);
     if (res.error) { flash(res.error); return; }
     void ipc()?.use(p.id);
