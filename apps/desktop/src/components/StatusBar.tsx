@@ -1,8 +1,10 @@
 import React, { useState, useEffect, useRef, useCallback } from "react";
+import { LANGS, useLang, useLangStore, t, type Lang } from "../i18n";
 
 type TikkeWindow = {
   tikke?: {
     app?: { getVersion: () => Promise<string> };
+    settings?: { set: (k: string, v: unknown) => Promise<void> };
     presets?: {
       list: () => Promise<{ id: string; name: string }[]>;
       save: (name: string) => Promise<{ ok?: boolean; id?: string; error?: string }>;
@@ -28,7 +30,7 @@ const STATUS_COLOR: Record<StatusBarProps["status"], string> = {
   error: "#FF0050",
 };
 
-const STATUS_LABEL: Record<StatusBarProps["status"], string> = {
+const STATUS_KEY: Record<StatusBarProps["status"], string> = {
   idle: "대기 중",
   connecting: "연결 중",
   connected: "라이브 연결됨",
@@ -45,6 +47,16 @@ export function StatusBar({ status, username, onSignOut, onPresetApplied }: Stat
   const [newName, setNewName] = useState("");
   const [presetMsg, setPresetMsg] = useState("");
   const presetRef = useRef<HTMLDivElement>(null);
+  const lang = useLang();            // 구독해야 언어 변경 시 이 컴포넌트가 다시 그려진다
+  const [langOpen, setLangOpen] = useState(false);
+  const langRef = useRef<HTMLDivElement>(null);
+
+  /** 언어 변경 — 화면에 즉시 반영하고 설정에 남긴다 */
+  const pickLang = useCallback(async (l: Lang) => {
+    useLangStore.getState().setLang(l);
+    setLangOpen(false);
+    await (window as unknown as TikkeWindow).tikke?.settings?.set("appLanguage", l);
+  }, []);
 
   const tikke = (window as unknown as TikkeWindow).tikke;
 
@@ -64,16 +76,25 @@ export function StatusBar({ status, username, onSignOut, onPresetApplied }: Stat
     return () => document.removeEventListener("mousedown", handler);
   }, [presetOpen]);
 
+  useEffect(() => {
+    if (!langOpen) return;
+    const handler = (e: MouseEvent) => {
+      if (langRef.current && !langRef.current.contains(e.target as Node)) setLangOpen(false);
+    };
+    document.addEventListener("mousedown", handler);
+    return () => document.removeEventListener("mousedown", handler);
+  }, [langOpen]);
+
   async function handleApply(id: string): Promise<void> {
     const res = await tikke?.presets?.apply(id);
-    if (res?.ok) { setPresetOpen(false); setPresetMsg("적용됨"); setTimeout(() => setPresetMsg(""), 1500); onPresetApplied?.(); }
+    if (res?.ok) { setPresetOpen(false); setPresetMsg(t("적용됨")); setTimeout(() => setPresetMsg(""), 1500); onPresetApplied?.(); }
     else setPresetMsg(res?.error ?? "오류");
   }
 
   async function handleSave(): Promise<void> {
     if (!newName.trim()) return;
     const res = await tikke?.presets?.save(newName.trim());
-    if (res?.ok) { setNewName(""); await loadPresets(); setPresetMsg("저장됨"); setTimeout(() => setPresetMsg(""), 1500); }
+    if (res?.ok) { setNewName(""); await loadPresets(); setPresetMsg(t("저장됨")); setTimeout(() => setPresetMsg(""), 1500); }
     else setPresetMsg(res?.error ?? "오류");
   }
 
@@ -118,6 +139,47 @@ export function StatusBar({ status, username, onSignOut, onPresetApplied }: Stat
         </span>
       </div>
 
+      {/* 언어 선택 — 앱 전체 표시 언어. 상단에 두라는 K 요청. */}
+      <div ref={langRef} className="no-drag" style={{ position: "relative", marginLeft: 8 }}>
+        <button
+          onClick={() => setLangOpen((v) => !v)}
+          title={t("앱 언어를 바꿉니다")}
+          style={{
+            display: "flex", alignItems: "center", gap: 5,
+            padding: "3px 9px", borderRadius: 5, border: "1px solid var(--border)",
+            background: langOpen ? "rgba(0,229,255,0.08)" : "rgba(255,255,255,0.03)",
+            color: "var(--text-muted)", cursor: "pointer", fontSize: 11, fontWeight: 600,
+          }}
+        >
+          🌐 {LANGS.find((l) => l.id === lang)?.short ?? "KO"}
+          <span style={{ fontSize: 9, opacity: 0.6 }}>{langOpen ? "▲" : "▼"}</span>
+        </button>
+        {langOpen && (
+          <div style={{
+            position: "absolute", top: "calc(100% + 4px)", left: 0, zIndex: 9999,
+            background: "var(--surface)", border: "1px solid var(--border)", borderRadius: 8,
+            padding: 6, minWidth: 130, boxShadow: "0 8px 24px rgba(0,0,0,0.4)",
+            display: "flex", flexDirection: "column", gap: 3,
+          }}>
+            {LANGS.map((l) => (
+              <button
+                key={l.id}
+                onClick={() => { void pickLang(l.id); }}
+                style={{
+                  textAlign: "left", padding: "6px 9px", borderRadius: 5, cursor: "pointer", fontSize: 12,
+                  border: "none",
+                  background: l.id === lang ? "rgba(0,229,255,0.12)" : "transparent",
+                  color: l.id === lang ? "var(--primary)" : "var(--text)",
+                  fontWeight: l.id === lang ? 700 : 500,
+                }}
+              >
+                {l.label}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+
       {/* 프리셋 드롭다운 */}
       <div ref={presetRef} className="no-drag" style={{ position: "relative", marginLeft: 8 }}>
         <button
@@ -129,7 +191,7 @@ export function StatusBar({ status, username, onSignOut, onPresetApplied }: Stat
             color: presetMsg ? "#34D399" : "var(--text-muted)", cursor: "pointer", fontSize: 11, fontWeight: 600,
           }}
         >
-          {presetMsg || "🎛 프리셋"} <span style={{ fontSize: 9, opacity: 0.6 }}>{presetOpen ? "▲" : "▼"}</span>
+          {presetMsg || ("🎛 " + t("프리셋"))} <span style={{ fontSize: 9, opacity: 0.6 }}>{presetOpen ? "▲" : "▼"}</span>
         </button>
         {presetOpen && (
           <div style={{
@@ -139,7 +201,7 @@ export function StatusBar({ status, username, onSignOut, onPresetApplied }: Stat
             display: "flex", flexDirection: "column", gap: 4,
           }}>
             {presets.length === 0 && (
-              <div style={{ fontSize: 11, color: "var(--text-dim)", padding: "4px 6px" }}>저장된 프리셋 없음</div>
+              <div style={{ fontSize: 11, color: "var(--text-dim)", padding: "4px 6px" }}>{t("저장된 프리셋 없음")}</div>
             )}
             {presets.map((p) => (
               <div key={p.id} style={{ display: "flex", alignItems: "center", gap: 4 }}>
@@ -159,7 +221,7 @@ export function StatusBar({ status, username, onSignOut, onPresetApplied }: Stat
                   style={{ padding: "2px 6px", border: "none", background: "transparent", color: "var(--text-dim)", cursor: "pointer", fontSize: 12, borderRadius: 4 }}
                   onMouseEnter={(e) => { e.currentTarget.style.color = "#FF2D87"; }}
                   onMouseLeave={(e) => { e.currentTarget.style.color = "var(--text-dim)"; }}
-                  title="삭제"
+                  title={t("삭제")}
                 >✕</button>
               </div>
             ))}
@@ -168,14 +230,14 @@ export function StatusBar({ status, username, onSignOut, onPresetApplied }: Stat
                 value={newName}
                 onChange={(e) => setNewName(e.target.value)}
                 onKeyDown={(e) => { if (e.key === "Enter") void handleSave(); }}
-                placeholder="새 프리셋 이름..."
+                placeholder={t("새 프리셋 이름...")}
                 style={{ flex: 1, fontSize: 11, padding: "4px 7px", background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: 5, color: "var(--text)", outline: "none" }}
               />
               <button
                 onClick={() => void handleSave()}
                 disabled={!newName.trim()}
                 style={{ padding: "4px 9px", fontSize: 11, fontWeight: 700, borderRadius: 5, border: "1px solid rgba(0,229,255,0.3)", background: "rgba(0,229,255,0.1)", color: "var(--primary)", cursor: newName.trim() ? "pointer" : "not-allowed" }}
-              >저장</button>
+              >{t("저장")}</button>
             </div>
           </div>
         )}
@@ -202,7 +264,7 @@ export function StatusBar({ status, username, onSignOut, onPresetApplied }: Stat
           }}
         />
         <span style={{ color: "var(--text-muted)", fontSize: 12, whiteSpace: "nowrap" }}>
-          {STATUS_LABEL[status]}
+          {t(STATUS_KEY[status])}
         </span>
       </div>
 

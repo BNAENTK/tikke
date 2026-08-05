@@ -16,6 +16,7 @@ import { Connection } from "../pages/Connection";
 import { Deck } from "../pages/Deck";
 import { DeckPip } from "../pages/DeckPip";
 import { deckCatalog, runDeckActionLocal } from "../lib/deckActions";
+import { useLangStore, isLang } from "../i18n";
 import { ChatViewer } from "../pages/ChatViewer";
 import { FruitBoxPip } from "../pages/FruitBoxPip";
 import { GiftViewer } from "../pages/GiftViewer";
@@ -319,6 +320,14 @@ export function App(): React.ReactElement {
   }, [setSession, setProfile, setLoading, setError, reset]);
 
   // 이용약관 동의 여부 — 마운트 시 1회만 확인 (auth와 분리해 세션 복원 레이스로 모달이 깜빡 사라지는 버그 방지)
+  // 앱 언어 복원 — 저장된 값이 없거나 이상하면 한국어로 둔다.
+  useEffect(() => {
+    const tikke = (window as unknown as TikkeWindow).tikke;
+    void tikke?.settings?.get("appLanguage")
+      .then((v) => { if (isLang(v)) useLangStore.getState().setLang(v); })
+      .catch(() => { /* 못 읽으면 기본값(한국어) */ });
+  }, []);
+
   // 스트림덱 액션 — 카탈로그를 main 에 올리고 실행 요청을 받는다.
   // App 레벨에 두는 이유: 페이지는 하나만 마운트되므로 페이지 안에 두면 덱이 죽는다.
   useEffect(() => {

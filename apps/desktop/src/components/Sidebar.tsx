@@ -1,5 +1,6 @@
 // 좌측 네비게이션 — 섹션별 NavItem 트리. 자식 항목은 expand 토글로 표시.
 import React from "react";
+import { t, useLang } from "../i18n";
 import { useHasLockAccess } from "../hooks/useAccessTier";
 import { useTTSStore } from "../stores/ttsStore";
 
@@ -160,6 +161,16 @@ const NAV_SECTIONS: NavSection[] = [
   },
 ];
 
+/**
+ * 메뉴 라벨 번역. 일부 라벨은 "연동 🔒" 처럼 자물쇠가 붙어 있어 그대로는 사전에 안 걸린다.
+ * 접미사를 떼고 번역한 뒤 다시 붙인다 — 사전에 자물쇠 붙은 변형을 따로 넣지 않기 위해서다.
+ */
+function tLabel(label: string): string {
+  const m = label.match(/^(.*?)(\s*🔒)$/);
+  if (m) return t(m[1]) + m[2];
+  return t(label);
+}
+
 function descendantsContain(item: NavItem, target: SidebarPage): boolean {
   if (item.id === target) return true;
   if (!item.children) return false;
@@ -173,6 +184,7 @@ interface SidebarProps {
 }
 
 export function Sidebar({ current, onNavigate, hasUpdate }: SidebarProps): React.ReactElement {
+  useLang(); // 언어가 바뀌면 메뉴 라벨을 다시 그린다
   const hasLockAccess = useHasLockAccess();
   const guardedNavigate = (page: SidebarPage): void => {
     // 잠금 메뉴 접근 차단
@@ -359,7 +371,7 @@ export function Sidebar({ current, onNavigate, hasUpdate }: SidebarProps): React
                   color: "var(--text-dim)",
                 }}
               >
-                {section.title}
+                {t(section.title)}
               </div>
             )}
             {orderedItems(secKey, section.items).map((item) => (
@@ -623,7 +635,7 @@ function NavButton({ item, active, depth, hasChildren, open, onClick, onToggleCl
         {item.icon}
       </span>
       <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-        {item.label}
+        {tLabel(item.label)}
       </span>
       {/* 즐겨찾기 별표 — 켜져 있으면 항상, 아니면 마우스 올렸을 때만 보인다 (자리는 항상 차지해 라벨이 밀리지 않음) */}
       {onToggleFavorite && (

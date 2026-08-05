@@ -86,6 +86,8 @@ export interface AppSettings {
 
   // Translation overlay
   translationProvider: "google" | "libre" | "papago";
+  // 원어(STT 인식 언어). 한국어가 아니면 한국어가 번역 줄로 내려간다
+  translationSourceLang: "ko" | "en" | "ja" | "zh-CN";
   translationShowOriginal: boolean;
   translationShowFlags: boolean;
   // false = 자막을 쌓지 않고 최신 한 줄만 표시 (구 설정, 하위호환)
@@ -278,6 +280,8 @@ export interface AppSettings {
   anchorBadgeShowTime: boolean;  // 표시 항목 — 라운드 남은시간 줄
   // TikTok 서명 API 키 (EulerStream) — 익명 쿼터 429 회피용, 빈 값=익명
   tiktokSignApiKey: string;
+  /** 앱 UI 언어 — "ko" | "ja" | "en" */
+  appLanguage: string;
   /** 스트림덱 액션 URL 토큰 — 비어 있으면 첫 사용 때 생성된다 */
   deckToken: string;
   /** 덱 슬롯 배치 (JSON: 슬롯 index → 액션 id) */
@@ -396,6 +400,7 @@ const DEFAULTS: AppSettings = {
   ttsTypecastVoiceId: "",
 
   translationProvider: "google",
+  translationSourceLang: "ko",
   translationShowOriginal: true,
   translationShowFlags: true,
   translationStackLines: true,
@@ -562,6 +567,7 @@ const DEFAULTS: AppSettings = {
   anchorBadgeShowTier: true,
   anchorBadgeShowTime: true,
   tiktokSignApiKey: "",
+  appLanguage: "ko",
   deckToken: "",
   deckLayout: "",
   semantleMinRole: "all",

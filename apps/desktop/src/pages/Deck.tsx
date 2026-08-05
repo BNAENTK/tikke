@@ -5,6 +5,7 @@
 //  2) 스트림덱/매크로/폰: 버튼의 "URL 복사" → 스트림덱 기본 "Website" 액션에 붙이기
 // 장면(scene) 여러 개, 격자 크기 변경, 배경 편집은 넣지 않았다 — 필요해지면 그때.
 import React, { useCallback, useEffect, useState } from "react";
+import { t, useLang } from "../i18n";
 import { DECK_ACTIONS } from "../lib/deckActions";
 
 interface DeckWindow {
@@ -53,6 +54,7 @@ function defaultLayout(): Array<string | null> {
 }
 
 export function Deck(): React.ReactElement {
+  useLang(); // 언어 변경 시 라벨을 다시 그린다
   const [token, setToken] = useState("");
   const [port, setPort] = useState(18181);
   const [slots, setSlots] = useState<Array<string | null>>(() => defaultLayout());
@@ -166,7 +168,7 @@ export function Deck(): React.ReactElement {
             >
               <button
                 onClick={() => { if (editing) setPicking(i); else void press(action.id); }}
-                title={editing ? "다른 기능으로 바꾸기" : action.label}
+                title={editing ? t("다른 기능으로 바꾸기") : t(action.label)}
                 style={{
                   width: "100%", height: "100%", cursor: "pointer", border: "none", background: "transparent",
                   display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 4,
@@ -175,14 +177,14 @@ export function Deck(): React.ReactElement {
               >
                 <span style={{ fontSize: 22 }}>{action.icon}</span>
                 <span style={{ fontSize: 10, fontWeight: 700, textAlign: "center", lineHeight: 1.2 }}>
-                  {action.label}
+                  {t(action.label)}
                 </span>
               </button>
               <span style={{
                 position: "absolute", left: 4, top: 4, fontSize: 8, fontWeight: 800,
                 padding: "1px 4px", borderRadius: 3, background: c, color: "#000",
               }}>
-                {action.group}
+                {t(action.group)}
               </span>
               {editing ? (
                 <button
@@ -228,7 +230,7 @@ export function Deck(): React.ReactElement {
                   border: `1px solid ${groupColor(a.group)}55`, background: "transparent", color: "var(--text)",
                 }}
               >
-                {a.icon} {a.label}
+                {a.icon} {t(a.label)}
               </button>
             ))}
             <button

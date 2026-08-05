@@ -6,6 +6,7 @@
 // 배치는 본 화면(Deck 페이지)과 **같은 40칸 배열**을 공유한다. 여기선 채워진 칸만 보여주되
 // 원래 칸 번호를 기억한다 — 그래야 PiP 에서 지우고 넣어도 본 화면 5×8 격자가 안 흐트러진다.
 import React, { useEffect, useState } from "react";
+import { t, useLang } from "../i18n";
 import { DECK_ACTIONS } from "../lib/deckActions";
 
 interface PipWindow {
@@ -48,6 +49,7 @@ function parseLayout(raw: string): Array<string | null> | null {
 }
 
 export function DeckPip(): React.ReactElement {
+  useLang(); // 언어 변경 시 라벨을 다시 그린다
   const [slots, setSlots] = useState<Array<string | null>>(() => defaultSlots());
   const [fired, setFired] = useState<{ id: string; ok: boolean } | null>(null);
   const [editing, setEditing] = useState(false);
@@ -146,11 +148,11 @@ export function DeckPip(): React.ReactElement {
               }}
             >
               <span style={{ fontSize: 13 }}>{a.icon}</span>
-              <span style={{ flex: 1 }}>{a.label}</span>
+              <span style={{ flex: 1 }}>{t(a.label)}</span>
               <span style={{
                 fontSize: 8, fontWeight: 800, padding: "1px 4px", borderRadius: 3,
                 background: groupColor(a.group), color: "#000",
-              }}>{a.group}</span>
+              }}>{t(a.group)}</span>
             </button>
           ))}
         </div>
@@ -168,7 +170,7 @@ export function DeckPip(): React.ReactElement {
             <div key={i} style={{ position: "relative" }}>
               <button
                 onClick={() => void press(id)}
-                title={a.label}
+                title={t(a.label)}
                 style={{
                   width: "100%", aspectRatio: "1", borderRadius: 8, cursor: "pointer", padding: 2,
                   border: `1px solid ${c}55`,
@@ -180,7 +182,7 @@ export function DeckPip(): React.ReactElement {
                 }}
               >
                 <span style={{ fontSize: 18 }}>{a.icon}</span>
-                <span style={{ fontSize: 8, fontWeight: 700, textAlign: "center", lineHeight: 1.15 }}>{a.label}</span>
+                <span style={{ fontSize: 8, fontWeight: 700, textAlign: "center", lineHeight: 1.15 }}>{t(a.label)}</span>
               </button>
               {editing ? (
                 <button

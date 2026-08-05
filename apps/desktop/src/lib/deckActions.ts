@@ -7,6 +7,8 @@ import { useTTSStore } from "../stores/ttsStore";
 
 export interface DeckAction {
   id: string;
+  /** 한국어 원문. 화면에 그릴 때 t() 로 번역한다 — 여기서 번역하면 모듈 로드 시점에
+   *  한 번만 평가돼 언어를 바꿔도 안 바뀐다(실제로 그렇게 만들었다가 되돌림). */
   label: string;
   group: string;
   icon: string;
