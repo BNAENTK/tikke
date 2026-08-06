@@ -1186,6 +1186,15 @@ export function registerIpcHandlers(
     } as unknown as OverlayMessage);
   });
 
+  // 신청곡 현재 상태를 새 WS 클라이언트에 push — 없으면 오버레이를 새로 열거나 새로고침했을 때
+  // 다음 곡이 담길 때까지 화면이 비어 있다(지금 나가는 곡이 있어도 안 보인다).
+  overlayServer.onClientConnect((send) => {
+    void import("../services/song-request").then((m) => {
+      try { m.resend(); } catch { /* 상태가 없으면 무시 */ }
+    });
+    void send;
+  });
+
   // Push anchor badge config to every newly connected WS client (재연결/새로고침 시 설정 복원)
   overlayServer.onClientConnect((send) => {
     const s = getAllSettings();

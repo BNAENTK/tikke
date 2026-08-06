@@ -7,6 +7,7 @@
 // 설계 근거와 TIK SCAN 결함 회피는 tikke/context-notes-신청곡.md 참고.
 import { spawn } from "child_process";
 import { overlayServer } from "./overlay-server";
+import { cloudOverlayService } from "./cloud-overlay";
 import { getSetting } from "./settings";
 import { ytdlpBinary } from "./ytmp3-service";
 import { checkPermission, type CommandPermission } from "./command-service";
@@ -116,7 +117,7 @@ export function getState(): {
 
 /** 오버레이·앱에 현재 상태를 알린다. 큐를 바꾼 곳은 전부 이걸 부른다. */
 function publish(): void {
-  overlayServer.broadcast({
+  const msg = {
     type: "song-request",
     // showThumb 는 표시 설정이지만 상태 payload 에 같이 싣는다 — 별도 config 메시지를 만들면
     // 로컬 재연결·클라우드 새로고침 복원 배선(SYNC_TYPES 등)을 전부 따로 태워야 한다.
@@ -127,7 +128,11 @@ function publish(): void {
       externalPlayer: getSetting("songRequestExternalPlayer" as never) === true,
       volume: volumePct(),
     },
-  } as never);
+  };
+  overlayServer.broadcast(msg as never);
+  // 클라우드에도 보낸다 — 앱이 안내하는 "오버레이 주소"가 클라우드 주소라
+  // 이게 없으면 TikTok LIVE Studio 브라우저 소스는 아무것도 못 받아 화면이 비어 있다.
+  void cloudOverlayService.broadcastMessage(msg as never);
 }
 
 /**
