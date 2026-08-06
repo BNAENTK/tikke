@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from "react";
+import { t, useLang } from "../i18n";
 import { useEventStore } from "../stores/eventStore";
 import { useLiveStore } from "../stores/liveStore";
 import type { TikkeEvent } from "@tikke/shared";
@@ -87,6 +88,8 @@ const STATUS_COLOR: Record<TikLiveStatus, string> = {
   error:        "var(--secondary)",
 };
 
+// 값은 번역 키(한국어 원문)다. 모듈 상수라 여기서 t() 를 부르면 앱 시작 시 한 번만 정해져
+// 언어를 바꿔도 안 따라온다 — 쓰는 자리에서 t() 로 감싼다.
 const STATUS_LABEL: Record<TikLiveStatus, string> = {
   idle:         "연결 안됨",
   connecting:   "연결 중...",
@@ -144,6 +147,7 @@ function StatCard({ label, value, color, icon }: StatCardProps): React.ReactElem
 }
 
 const MOCK_TYPES = [
+  // label 은 번역 키(한국어 원문) — 쓰는 자리에서 t() 로 감싼다
   { type: "chat" as const,   label: "채팅",   color: "var(--primary)" },
   { type: "gift" as const,   label: "선물",   color: "var(--secondary)" },
   { type: "like" as const,   label: "좋아요", color: "#FF6B9D" },
@@ -152,6 +156,7 @@ const MOCK_TYPES = [
 ];
 
 export function Dashboard(): React.ReactElement {
+  useLang();   // 언어를 구독해야 바꿨을 때 다시 그려진다 — t() 만으로는 리렌더가 안 일어난다
   const events = useEventStore((s) => s.events);
   const { status, username: connectedUsername, error: liveError, setStatus, setUsername } = useLiveStore();
   const [inputUsername, setInputUsername] = useState("");
@@ -216,7 +221,7 @@ export function Dashboard(): React.ReactElement {
     const result = await tikke.tiktokLogin();
     setLoginBusy(false);
     if (result.sessionId) setSessionReady(true);
-    else setConnectError(result.error ?? "로그인 실패");
+    else setConnectError(result.error ?? t("로그인 실패"));
   }
 
   const isConnected = status === "connected";
@@ -302,8 +307,8 @@ export function Dashboard(): React.ReactElement {
     setUsername(u.replace(/^@/, ""));
     const tikke = (window as unknown as TikkeWindow).tikke;
     if (!tikke?.live) {
-      setConnectError("live API를 찾을 수 없습니다.");
-      setStatus("error", "live API 없음");
+      setConnectError(t("live API를 찾을 수 없습니다."));
+      setStatus("error", t("live API 없음"));
       return;
     }
     const result = await tikke.live.connect(u);
@@ -345,18 +350,18 @@ export function Dashboard(): React.ReactElement {
 
       {/* Page header */}
       <div style={{ marginBottom: 24 }}>
-        <h1 style={{ fontSize: 20, fontWeight: 800, letterSpacing: -0.5, marginBottom: 4 }}>대시보드</h1>
+        <h1 style={{ fontSize: 20, fontWeight: 800, letterSpacing: -0.5, marginBottom: 4 }}>{t("대시보드")}</h1>
         <p style={{ color: "var(--text-muted)", fontSize: 12 }}>
-          Tikke {appVersion ? `v${appVersion}` : ""} — TikTok LIVE 방송 툴킷
+          Tikke {appVersion ? `v${appVersion}` : ""} — {t("TikTok LIVE 방송 툴킷")}
         </p>
       </div>
 
       {/* Stats */}
       <div style={{ display: "flex", gap: 10, marginBottom: 20, flexWrap: "wrap" }}>
-        <StatCard label="채팅"   value={chatCount}   color="var(--primary)"  icon="✦" />
-        <StatCard label="선물"   value={giftCount}   color="var(--secondary)" icon="◈" />
-        <StatCard label="팔로우" value={followCount} color="#A78BFA"          icon="+" />
-        <StatCard label="좋아요" value={likeCount}   color="#FF6B9D"          icon="♥" />
+        <StatCard label={t("채팅")}   value={chatCount}   color="var(--primary)"  icon="✦" />
+        <StatCard label={t("선물")}   value={giftCount}   color="var(--secondary)" icon="◈" />
+        <StatCard label={t("팔로우")} value={followCount} color="#A78BFA"          icon="+" />
+        <StatCard label={t("좋아요")} value={likeCount}   color="#FF6B9D"          icon="♥" />
       </div>
 
       {/* TikTok 연결 — Status card */}
@@ -378,7 +383,7 @@ export function Dashboard(): React.ReactElement {
         }} />
         <div style={{ flex: 1 }}>
           <div style={{ fontWeight: 600, fontSize: 14, color: statusColor }}>
-            {STATUS_LABEL[status]}
+            {t(STATUS_LABEL[status])}
           </div>
           {isConnected && connectedUsername && (
             <div style={{ fontSize: 12, color: "var(--text-muted)", marginTop: 2 }}>
@@ -387,7 +392,7 @@ export function Dashboard(): React.ReactElement {
           )}
         </div>
         {cloudHealth && cloudHealth.status !== "idle" && (() => {
-          const meta = cloudHealth.status === "ok" ? { c: "#34D399", t: "오버레이 OK" }
+          const meta = cloudHealth.status === "ok" ? { c: "#34D399", t: t("오버레이 OK") }
                      : cloudHealth.status === "degraded" ? { c: "#FBBF24", t: `오버레이 불안정 (${cloudHealth.consecutiveFailures}회 실패)` }
                      : { c: "#FF0050", t: `오버레이 끊김 (${cloudHealth.consecutiveFailures}회 실패)` };
           return (
@@ -411,7 +416,7 @@ export function Dashboard(): React.ReactElement {
             borderRadius: 7,
             fontWeight: 700, cursor: "pointer", fontSize: 13,
           }}>
-            연결 끊기
+            {t("연결 끊기")}
           </button>
         )}
       </div>
@@ -438,7 +443,7 @@ export function Dashboard(): React.ReactElement {
             <div style={{ fontSize: 24 }}>📊</div>
             <div style={{ flex: 1 }}>
               <div style={{ display: "flex", alignItems: "baseline", gap: 8 }}>
-                <span style={{ fontSize: 11, color: "var(--text-muted)", fontWeight: 600, letterSpacing: "0.1em" }}>흥미도</span>
+                <span style={{ fontSize: 11, color: "var(--text-muted)", fontWeight: 600, letterSpacing: "0.1em" }}>{t("흥미도")}</span>
                 <span style={{ fontSize: 24, fontWeight: 800, color, fontFamily: "'Bebas Neue', sans-serif", letterSpacing: "0.05em" }}>{score}</span>
                 <span style={{ fontSize: 11, color: "var(--text-muted)" }}>/ 100</span>
               </div>
@@ -454,14 +459,14 @@ export function Dashboard(): React.ReactElement {
                 <polyline points={`0,${h} ${points} ${w},${h}`} fill={`${color}22`} stroke="none" />
               </svg>
             )}
-            <button onClick={toggleInterestAlert} title="흥미도 점수 변화 알림(제안 토스트) 켜고 끄기"
+            <button onClick={toggleInterestAlert} title={t("흥미도 점수 변화 알림(제안 토스트) 켜고 끄기")}
               style={{
                 flexShrink: 0, cursor: "pointer", borderRadius: 6, padding: "4px 10px", fontSize: 11, fontWeight: 700,
                 background: interestAlertOn ? "rgba(52,211,153,0.15)" : "var(--surface-2)",
                 border: `1px solid ${interestAlertOn ? "rgba(52,211,153,0.4)" : "var(--border)"}`,
                 color: interestAlertOn ? "#34D399" : "var(--text-muted)",
               }}>
-              {interestAlertOn ? "🔔 알림 ON" : "🔕 알림 OFF"}
+              {interestAlertOn ? `🔔 ${t("알림 ON")}` : `🔕 ${t("알림 OFF")}`}
             </button>
           </div>
         );
@@ -537,12 +542,12 @@ export function Dashboard(): React.ReactElement {
               </div>
               {hasMetric ? (
                 <div style={{ display: "flex", gap: 22, alignItems: "baseline", flexWrap: "wrap" }}>
-                  {rank != null && rank > 0 && <Metric value={`#${rank}`} label="오늘 순위" color="#FFD200" />}
-                  {pct != null && <Metric value={`상위 ${pct}%`} label="백분위" color={tierColor} />}
-                  {score != null && score > 0 && <Metric value={score.toLocaleString()} label="점수" />}
+                  {rank != null && rank > 0 && <Metric value={`#${rank}`} label={t("오늘 순위")} color="#FFD200" />}
+                  {pct != null && <Metric value={`상위 ${pct}%`} label={t("백분위")} color={tierColor} />}
+                  {score != null && score > 0 && <Metric value={score.toLocaleString()} label={t("점수")} />}
                 </div>
               ) : (
-                <div style={{ fontSize: 11, color: "var(--text-dim)" }}>리그 데이터 수집 중…</div>
+                <div style={{ fontSize: 11, color: "var(--text-dim)" }}>{t("리그 데이터 수집 중…")}</div>
               )}
             </div>
           </div>
@@ -556,16 +561,16 @@ export function Dashboard(): React.ReactElement {
           borderRadius: 10, padding: "20px 24px", marginBottom: 20,
         }}>
           <label style={{ fontSize: 13, fontWeight: 600, display: "block", marginBottom: 4 }}>
-            TikTok 사용자 이름
+            {t("TikTok 사용자 이름")}
           </label>
           <div style={{ fontSize: 11, marginBottom: 8, padding: "4px 8px", borderRadius: 5, background: "rgba(251,191,36,0.1)", border: "1px solid rgba(251,191,36,0.3)", color: "#FBBF24", fontWeight: 600 }}>
-            ⚠ @ 없이 아이디만 입력 (예: tiktoklive123) &nbsp;·&nbsp; <span style={{ color: "#94A3B8", fontWeight: 500 }}>*라이브 스타트 후에 연결*</span>
+            {t("⚠ @ 없이 아이디만 입력 (예: tiktoklive123)")} &nbsp;·&nbsp; <span style={{ color: "#94A3B8", fontWeight: 500 }}>{t("*라이브 스타트 후에 연결*")}</span>
           </div>
           <div style={{ display: "flex", gap: 8 }}>
             <div ref={dropdownRef} style={{ flex: 1, position: "relative" }}>
               <input
                 type="text"
-                placeholder="username (@제외)"
+                placeholder={t("username (@제외)")}
                 value={inputUsername}
                 onChange={(e) => setInputUsername(e.target.value)}
                 onFocus={() => { if (recentUsernames.length > 0) setShowDropdown(true); }}
@@ -590,7 +595,7 @@ export function Dashboard(): React.ReactElement {
                   boxShadow: "0 8px 24px rgba(0,0,0,0.4)",
                 }}>
                   <div style={{ padding: "6px 10px 4px", fontSize: 10, color: "var(--text-dim)", fontWeight: 700, letterSpacing: 0.5 }}>
-                    최근 연결
+                    {t("최근 연결")}
                   </div>
                   {recentUsernames.map((u) => (
                     <div
@@ -624,7 +629,7 @@ export function Dashboard(): React.ReactElement {
                           e.stopPropagation();
                           removeRecentUsername(u);
                         }}
-                        title="삭제"
+                        title={t("삭제")}
                         style={{
                           padding: "8px 10px", background: "transparent", border: "none",
                           color: "var(--text-dim)", fontSize: 14, cursor: "pointer",
@@ -650,14 +655,14 @@ export function Dashboard(): React.ReactElement {
                 fontSize: 14, minWidth: 80,
               }}
             >
-              {isBusy ? "연결 중..." : "연결"}
+              {isBusy ? t("연결 중...") : t("연결")}
             </button>
           </div>
 
           {/* 자동 라이브 감시 (백그라운드 — 앱이 항상 감지해 자동 연결) */}
           <div style={{ marginTop: 10, display: "flex", alignItems: "center", gap: 6, fontSize: 12, color: "var(--text-muted)" }}>
             <span style={{ color: "#34D399" }}>●</span>
-            <span>라이브 시작을 자동 감지해 연결합니다. (한 번 연결하면 다음부터 자동)</span>
+            <span>{t("라이브 시작을 자동 감지해 연결합니다. (한 번 연결하면 다음부터 자동)")}</span>
           </div>
 
           {/* TikTok 로그인 */}
@@ -674,12 +679,12 @@ export function Dashboard(): React.ReactElement {
                 flexShrink: 0,
               }}
             >
-              {loginBusy ? "로그인 중..." : sessionReady ? "✓ TikTok 로그인됨" : "TikTok 로그인"}
+              {loginBusy ? t("로그인 중...") : sessionReady ? `✓ ${t("TikTok 로그인됨")}` : t("TikTok 로그인")}
             </button>
             <span style={{ fontSize: 11, color: "var(--text-muted)", lineHeight: 1.5 }}>
               {sessionReady
-                ? "세션 저장됨. 만료 시 재로그인."
-                : "TikTok API 정책 변경으로 로그인 필수."}
+                ? t("세션 저장됨. 만료 시 재로그인.")
+                : t("TikTok API 정책 변경으로 로그인 필수.")}
             </span>
           </div>
 
@@ -722,7 +727,7 @@ export function Dashboard(): React.ReactElement {
             >
               DEV
             </span>
-            <span style={{ fontSize: 13, fontWeight: 600, color: "var(--text-muted)" }}>테스트 패널</span>
+            <span style={{ fontSize: 13, fontWeight: 600, color: "var(--text-muted)" }}>{t("테스트 패널")}</span>
           </div>
           <div style={{ display: "flex", gap: 7, flexWrap: "wrap" }}>
             {MOCK_TYPES.map(({ type, label, color }) => (
@@ -744,7 +749,7 @@ export function Dashboard(): React.ReactElement {
                 onMouseEnter={(e) => { const el = e.currentTarget; el.style.background = `${color}28`; el.style.boxShadow = `0 0 8px ${color}33`; }}
                 onMouseLeave={(e) => { const el = e.currentTarget; el.style.background = `${color}18`; el.style.boxShadow = "none"; }}
               >
-                {label}
+                {t(label)}
               </button>
             ))}
             <button
@@ -764,7 +769,7 @@ export function Dashboard(): React.ReactElement {
               onMouseEnter={(e) => { (e.currentTarget as HTMLButtonElement).style.background = "rgba(255,0,80,0.2)"; }}
               onMouseLeave={(e) => { (e.currentTarget as HTMLButtonElement).style.background = "rgba(255,0,80,0.12)"; }}
             >
-              스트레스 ×100
+              {t("스트레스")} ×100
             </button>
           </div>
         </div>
