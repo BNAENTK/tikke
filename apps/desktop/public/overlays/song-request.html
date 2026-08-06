@@ -31,6 +31,10 @@
     .title { font-size: 17px; font-weight: 800; white-space: nowrap; overflow: hidden;
       text-overflow: ellipsis; text-shadow: 0 2px 6px rgba(0,0,0,0.6); }
     .by { font-size: 12px; color: #9ad9ff; margin-top: 3px; }
+    /* 아직 재생이 시작되지 않은 상태. 곡이 바뀔 때마다 깜빡이지 않게 잠깐 뒤에 켠다 */
+    .wait { display: none; margin-top: 3px; font-size: 12px; font-weight: 800; color: #ffd166;
+      text-shadow: 0 0 8px rgba(255,209,102,0.45); }
+    .wait.on { display: block; }
     .bar { height: 4px; border-radius: 2px; background: rgba(255,255,255,0.15); margin-top: 8px; overflow: hidden; }
     .bar > i { display: block; height: 100%; width: 0%; background: linear-gradient(90deg, #00f2ea, #ff0050); }
     #blocked {
@@ -51,6 +55,7 @@
     <div class="note" id="note">🎵</div>
     <div class="meta">
       <div class="title" id="ttl">—</div>
+      <div class="wait" id="wait">⏳ 대기중</div>
       <div class="by" id="by"></div>
       <div class="bar"><i id="prog"></i></div>
     </div>
@@ -71,6 +76,7 @@
   const progEl = document.getElementById("prog");
   const blockedEl = document.getElementById("blocked");
   const thumbEl = document.getElementById("thumb");
+  const waitEl = document.getElementById("wait");
   const noteEl = document.getElementById("note");
   // 썸네일이 안 열려도(비공개·삭제 영상 등) 카드는 멀쩡해야 한다 — 아이콘으로 되돌린다
   thumbEl.addEventListener("error", function () {
@@ -96,6 +102,25 @@
   // 볼륨 0~100. 플레이어가 준비되기 전에 설정이 먼저 올 수 있어 값을 들고 있다가 준비되면 건다.
   // 0 도 유효한 값(음소거)이라 falsy 로 걸러내면 안 된다.
   let desiredVolume = 100;
+
+  // "대기중" 표시 — 곡은 잡혀 있는데 아직 재생이 시작되지 않은 상태.
+  // 곡이 넘어가는 순간에도 잠깐 playing=false 라서, 바로 켜면 매 곡 깜빡인다.
+  // 1.2초 넘게 안 걸리면 그때 켠다. 재생이 시작되면 즉시 끈다.
+  const WAIT_DELAY_MS = 1200;
+  let waitTimer = null;
+  function updateWaiting() {
+    const pending = !!state.current && state.playing !== true;
+    if (!pending) {
+      clearTimeout(waitTimer); waitTimer = null;
+      waitEl.classList.remove("on");
+      return;
+    }
+    if (waitEl.classList.contains("on") || waitTimer) return;
+    waitTimer = setTimeout(function () {
+      waitTimer = null;
+      if (state.current && state.playing !== true) waitEl.classList.add("on");
+    }, WAIT_DELAY_MS);
+  }
   function applyVolume() {
     if (!player || !ready || !player.setVolume) return;
     try { player.setVolume(Math.max(0, Math.min(100, desiredVolume))); } catch (e) { /* 무시 */ }
@@ -116,7 +141,7 @@
 
   function paint() {
     const c = state.current;
-    if (!c) { cardEl.classList.remove("on"); return; }
+    if (!c) { cardEl.classList.remove("on"); updateWaiting(); return; }
     cardEl.classList.add("on");
     // 썸네일 표시 — 켰고 videoId 가 있을 때만. 이미지가 안 열리면 조용히 아이콘으로 되돌린다
     // (곡은 그대로 나가야 하므로 여기서 실패해도 카드를 망가뜨리지 않는다).
@@ -133,6 +158,7 @@
     ttlEl.textContent = c.title || "";
     byEl.textContent = (c.requestedBy ? "🙋 " + c.requestedBy : "") +
       (state.queue.length ? "   ·   대기 " + state.queue.length + "곡" : "");
+    updateWaiting();
   }
 
   function tick() {
