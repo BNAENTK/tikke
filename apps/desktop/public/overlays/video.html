@@ -39,6 +39,9 @@ video, img {
 const _sc=parseFloat(new URLSearchParams(location.search).get('scale')||'1');if(_sc!==1)document.documentElement.style.zoom=String(_sc);
 const params = new URLSearchParams(location.search);
 const room = params.get('room') || '';
+// 앱의 오버레이 미리보기는 ?mute=1 로 열린다. 이걸 안 보면 미리보기가 선물 영상을
+// 방송과 **같이** 소리 내어 튼다(두 번째 재생기). 미리보기는 화면만 보여 준다.
+const PREVIEW = params.get('mute') === '1';
 const WORKER = 'wss://api.tikke.kr';
 
 const wrap = document.getElementById('media-wrap');
@@ -61,7 +64,7 @@ function showVideo(url, durationMs) {
   const video = document.createElement('video');
   video.src = url;
   video.autoplay = true;
-  video.muted = false;
+  video.muted = PREVIEW;
   video.controls = false;
   video.loop = false;
   video.addEventListener('ended', () => clear());
