@@ -294,6 +294,15 @@ export default {
           브라우저바인딩: !!env.MYBROWSER,
         }, null, 2), { headers: { "Content-Type": "application/json", ...CORS_HEADERS } });
       }
+      // 순위표 판정 진단 — 리그별로 마지막 크론이 왜 저장했는지/버렸는지 남긴다.
+      // wrangler tail 이 3회 연속 빈 응답이라 로그로는 못 본다. 비밀값 없음(리그·사유·수치뿐).
+      if (path === "/league/_rank-state") {
+        const raw = await env.TIKKE_SETTINGS.get("rank:skip-reasons");
+        let st: Record<string, unknown> | null = null;
+        try { st = raw ? JSON.parse(raw) as Record<string, unknown> : null; } catch { st = null; }
+        return new Response(JSON.stringify(st ?? { note: "아직 기록 없음(다음 크론 대기)" }, null, 2),
+          { headers: { "Content-Type": "application/json", ...CORS_HEADERS } });
+      }
       if (path === "/league/_discovery-state") {
         const raw = await env.TIKKE_SETTINGS.get("live-discovery:state");
         let st: Record<string, unknown> | null = null;

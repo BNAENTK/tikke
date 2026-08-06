@@ -979,6 +979,11 @@ export async function runCutoffCron(env: Env): Promise<void> {
   const isVerifiedKr = (anchorId: string): boolean =>
     Object.prototype.hasOwnProperty.call(verified.ids, String(anchorId)) || krSticky.has(String(anchorId));
   let skippedForeign = 0;
+  // 리그별 마지막 판정 사유 — 워커 로그를 볼 수단이 없어(wrangler tail 이 3회 연속 빈 응답)
+  // 결과를 KV 에 남겨 /league/_rank-state 로 읽는다. 비밀값 없음(리그·사유·수치뿐).
+  // 2026-08-07: D3·D1 408분, D2 358분 정지인데 컷은 1~4분마다 정상 수집돼
+  // "앵커는 살아 있는데 순위표만 버려진다"까지는 확인했으나 어느 가드인지 특정 못 함.
+  const skipLog = new Map<number, string>();
 
   // canEstablish = 그 리그에 아직 한국 기준선이 없을 때 최초 목록을 세울 자격.
   // 기준선이 없으면 명단·점수 가드가 비교할 대상이 없어 먼저 도착한 목록이 그대로 진실이 된다.
@@ -1005,7 +1010,7 @@ export async function runCutoffCron(env: Env): Promise<void> {
       .map((r) => String(((r?.user as Record<string, unknown>)?.id_str) ?? ""))
       .filter(Boolean);
     // 순위표가 비어 있으면 판정할 것도 저장할 것도 없다. 여기서 끊어야 뒤의 조회들을 헛돌리지 않는다.
-    if (!incoming.length) return;
+    if (!incoming.length) { skipLog.set(ct, "빈 순위표(ranks 0행)"); return; }
     // 외부 확정 명단(KR_LEAGUE_SEEDS)과의 겹침 — 우리 DB와 독립인 "바깥 근거"다.
     // 이게 필요한 이유(2026-08-04 로그 실측 둘 다):
     //  (a) 점수 규모 가드의 기준값이 자정 관측(점수 수백)이라 낮의 진짜 보드(10만대)를
@@ -1035,6 +1040,7 @@ export async function runCutoffCron(env: Env): Promise<void> {
     const knownToday = await fetchLeagueKrMembers(supabaseUrl, supabaseKey, ct);
     if (knownToday.size < MIN_LEADERBOARD_OVERLAP && !canEstablish && !seedVerifiedKr && !anyVerifiedKr) {
       skippedForeign++;
+      skipLog.set(ct, `수립불가(기준선 없음) 한국명단겹침 ${anyOverlap}/${incoming.length}, 오늘명단 ${knownToday.size}`);
       console.log(`[cutoff-cron] 기준선 없는 리그는 신뢰 출처만 수립 가능 — 폐기 ct=${ct} (한국명단 겹침 ${anyOverlap}/${incoming.length})`);
       return;
     }
@@ -1071,6 +1077,7 @@ export async function runCutoffCron(env: Env): Promise<void> {
       const need = Math.min(MIN_LEADERBOARD_OVERLAP, Math.ceil(incoming.length * 0.6));
       if (overlap < need) {
         skippedForeign++;
+        skipLog.set(ct, `명단 불일치 겹침 ${overlap}/${incoming.length} (필요 ${need})`);
         console.log(`[cutoff-cron] 다른 지역 순위표(명단 불일치) 폐기 ct=${ct} 겹침=${overlap}/${incoming.length} 필요=${need}`);
         return;
       }
@@ -1078,6 +1085,7 @@ export async function runCutoffCron(env: Env): Promise<void> {
       // 대조할 명단 자체가 없는 리그는 roster 등급으로는 수립 불가 — 무검증 수립이
       // 과거 A3 3회 선점 오염의 경로였다. trusted(부트스트랩·kr 확인 앵커)만 점수 가드로 진행.
       skippedForeign++;
+      skipLog.set(ct, `수립거부(대조 명단 없음, roster 등급) 오늘명단 ${knownToday.size}`);
       console.log(`[cutoff-cron] 수립 거부(대조 명단 없음, roster 등급) ct=${ct}`);
       return;
     }
@@ -1101,6 +1109,7 @@ export async function runCutoffCron(env: Env): Promise<void> {
         const ratio = incomingTop > knownTop ? incomingTop / knownTop : knownTop / incomingTop;
         if (ratio > scaleRatio) {
           skippedForeign++;
+          skipLog.set(ct, `점수 규모 이탈 유입최고 ${incomingTop} vs 기준 ${knownTop} (허용 ${scaleRatio}배)`);
           console.log(`[cutoff-cron] 다른 지역 순위표(점수 규모) 폐기 ct=${ct} 최고 ${incomingTop} vs 기준 ${knownTop} (배수 ${scaleRatio})`);
           return;
         }
@@ -1114,6 +1123,7 @@ export async function runCutoffCron(env: Env): Promise<void> {
     try {
       const saved = await saveLeagueRanks(rv, ct, supabaseUrl, supabaseKey);
       rankRows += saved;
+      skipLog.set(ct, saved > 0 ? `저장 ${saved}행` : `저장 0행(saveLeagueRanks 가 아무것도 안 씀, 유입 ${incoming.length}행)`);
       if (saved > 0) ranksSaved.add(ct);
     } catch (e) { console.error(`[cutoff-cron] 순위표 저장 실패 ct=${ct}:`, String(e).slice(0, 120)); }
   };
@@ -1446,6 +1456,13 @@ export async function runCutoffCron(env: Env): Promise<void> {
   }
 
   console.log(`[cutoff-cron] polled=${polled} discovered=${discovered} upserted=${ok} classes=${Object.keys(pool).length} 순위표=${ranksSaved.size}리그/${rankRows}행 해외제외=${skippedForeign} 한국앵커=${krAnchors.size} 부트스트랩=${bootstrapTried}/${bootstrapTargets.length}`);
+  // 리그별 판정 사유를 남긴다. 이번 실행에서 한 번도 다루지 않은 리그는 "미시도"로 드러나야
+  // "가드가 버렸다"와 "방이 없어 아예 안 봤다"를 구분할 수 있다 — 둘은 고치는 곳이 완전히 다르다.
+  try {
+    const reasons: Record<string, string> = {};
+    for (const ct of ALL_CLASSES) reasons[String(ct)] = skipLog.get(ct) ?? "미시도(이번 실행에서 이 리그 방을 폴링 안 함)";
+    await env.TIKKE_SETTINGS.put("rank:skip-reasons", JSON.stringify({ at: new Date().toISOString(), polled, reasons }));
+  } catch { /* 진단 기록 실패가 수집을 막지 않게 */ }
 
   // ── 3) 수집 지속 감시 — 성공 시각 KV 기록, 30분+ 정지 시 Discord 알림(재발 알림은 해소 후부터) ──
   // 과거 409 사태처럼 "cron은 돌지만 upsert가 조용히 전멸"하는 정지를 사람 개입 없이 잡는다.
