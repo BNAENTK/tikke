@@ -45,6 +45,10 @@ jobs:
       - name: Install dependencies
         run: pnpm install --filter @tikke/worker --frozen-lockfile --prefer-offline
 
+      # 오버레이 연결 누락은 배포되고 나서야 "화면이 안 떠요" 로 발견된다. 여기서 막는다.
+      - name: Check overlay wiring
+        run: node scripts/check-overlay-wiring.mjs
+
       - name: Deploy Worker
         uses: cloudflare/wrangler-action@v3
         with:
