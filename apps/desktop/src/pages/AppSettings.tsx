@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from "react";
+import { t, useLang, useLangStore } from "../i18n";
 import type { AppSettings } from "../../electron/services/settings";
-import { LATIN_FONTS, KOREAN_FONTS, buildFontFamily, buildGoogleFontsUrl, FONT_PREVIEW_TEXT } from "../config/fonts";
+import { LATIN_FONTS, KOREAN_FONTS, buildFontFamily, buildGoogleFontsUrl, FONT_PREVIEW_TEXT, fontPreviewText } from "../config/fonts";
 import { FontSelect } from "../components/FontSelect";
 
 type TikkeWindow = {
@@ -119,10 +120,10 @@ function DataExportSection(): React.ReactElement {
   return (
     <section style={{ marginBottom: 28 }}>
       <h2 style={{ fontSize: 13, fontWeight: 700, color: "var(--text-muted)", marginBottom: 4, textTransform: "uppercase", letterSpacing: 0.5 }}>
-        데이터 익스포트
+        {t("데이터 익스포트")}
       </h2>
       <p style={{ fontSize: 12, color: "var(--text-muted)", marginBottom: 8 }}>
-        Excel 분석/세금 신고/광고주 보고서용. CSV는 UTF-8 BOM 포함 (Excel 한글 자동 인식).
+        {t("Excel 분석/세금 신고/광고주 보고서용. CSV는 UTF-8 BOM 포함 (Excel 한글 자동 인식).")}
       </p>
       <div style={{ background: "var(--surface)", border: "1px solid var(--border)", borderRadius: 10, padding: "16px 20px", display: "flex", flexDirection: "column", gap: 10 }}>
         {datasets.map((d) => (
@@ -150,6 +151,7 @@ function DataExportSection(): React.ReactElement {
 }
 
 export function AppSettings(): React.ReactElement {
+  useLang();   // 언어를 구독해야 바꿨을 때 다시 그려진다
   const [settings, setSettings] = useState<AppSettings | null>(null);
   const [saved, setSaved] = useState(false);
   const [cloudStatus, setCloudStatus] = useState<{ ok?: boolean; error?: string; count?: number; action?: string } | null>(null);
@@ -210,7 +212,7 @@ export function AppSettings(): React.ReactElement {
   if (!settings) {
     return (
       <div style={{ padding: 24, flex: 1, color: "var(--text-muted)", fontSize: 13 }}>
-        설정을 불러오는 중...
+        {t("설정을 불러오는 중...")}
       </div>
     );
   }
@@ -218,9 +220,9 @@ export function AppSettings(): React.ReactElement {
   return (
     <div style={{ padding: 24, flex: 1, overflowY: "auto" }}>
       <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 24 }}>
-        <h1 style={{ fontSize: 20, fontWeight: 700, flex: 1 }}>앱 설정</h1>
+        <h1 style={{ fontSize: 20, fontWeight: 700, flex: 1 }}>{t("앱 설정")}</h1>
         {saved && (
-          <span style={{ fontSize: 12, color: "#34D399", fontWeight: 600 }}>✓ 저장됨</span>
+          <span style={{ fontSize: 12, color: "#34D399", fontWeight: 600 }}>{t("✓ 저장됨")}</span>
         )}
         <button
           onClick={() => void (async () => {
@@ -241,17 +243,17 @@ export function AppSettings(): React.ReactElement {
             fontSize: 12, fontWeight: 700,
           }}
         >
-          설정 저장
+          {t("설정 저장")}
         </button>
       </div>
 
       {/* 일반 */}
       <section style={{ marginBottom: 28 }}>
         <h2 style={{ fontSize: 13, fontWeight: 700, color: "var(--text-muted)", marginBottom: 4, textTransform: "uppercase", letterSpacing: 0.5 }}>
-          일반
+          {t("일반")}
         </h2>
         <div style={{ background: "var(--surface)", border: "1px solid var(--border)", borderRadius: 10, padding: "4px 20px" }}>
-          <Row label="PC 시작 시 자동 실행">
+          <Row label={t("PC 시작 시 자동 실행")}>
             <Toggle value={autoLaunch} onChange={(v) => {
               setAutoLaunch(v);
               void tikke?.app?.setAutoLaunch?.(v);
@@ -265,20 +267,20 @@ export function AppSettings(): React.ReactElement {
       {/* Local Settings Export/Import */}
       <section style={{ marginBottom: 28 }}>
         <h2 style={{ fontSize: 13, fontWeight: 700, color: "var(--text-muted)", marginBottom: 4, textTransform: "uppercase", letterSpacing: 0.5 }}>
-          앱 설정 저장 / 불러오기
+          {t("앱 설정 저장 / 불러오기")}
         </h2>
         <p style={{ fontSize: 12, color: "var(--text-muted)", marginBottom: 8 }}>
-          현재 모든 설정을 JSON 파일로 저장하거나 이전에 저장한 파일에서 불러옵니다.
+          {t("현재 모든 설정을 JSON 파일로 저장하거나 이전에 저장한 파일에서 불러옵니다.")}
         </p>
         <div style={{ background: "var(--surface)", border: "1px solid var(--border)", borderRadius: 10, padding: "16px 20px" }}>
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
             <button onClick={() => void handleLocalExport()} style={btnStyle}
               disabled={localStatus?.action === "export"}>
-              {localStatus?.action === "export" && localStatus.ok === undefined ? "저장 중..." : "↑ 파일로 내보내기"}
+              {localStatus?.action === "export" && localStatus.ok === undefined ? "저장 중..." : t("↑ 파일로 내보내기")}
             </button>
             <button onClick={() => void handleLocalImport()} style={btnStyle}
               disabled={localStatus?.action === "import"}>
-              {localStatus?.action === "import" && localStatus.ok === undefined ? "불러오는 중..." : "↓ 파일에서 불러오기"}
+              {localStatus?.action === "import" && localStatus.ok === undefined ? "불러오는 중..." : t("↓ 파일에서 불러오기")}
             </button>
             {localStatus && localStatus.ok !== undefined && (
               <span style={{ fontSize: 12, fontWeight: 600, color: localStatus.ok ? "#4ade80" : "var(--secondary)" }}>
@@ -299,20 +301,20 @@ export function AppSettings(): React.ReactElement {
       {/* Cloud Sync */}
       <section style={{ marginBottom: 28 }}>
         <h2 style={{ fontSize: 13, fontWeight: 700, color: "var(--text-muted)", marginBottom: 4, textTransform: "uppercase", letterSpacing: 0.5 }}>
-          클라우드 동기화
+          {t("클라우드 동기화")}
         </h2>
         <p style={{ fontSize: 12, color: "var(--text-muted)", marginBottom: 8 }}>
-          로그인 계정 기준으로 설정을 저장하거나 불러옵니다. 포트, 토큰 등 기기별 설정은 동기화에서 제외됩니다.
+          {t("로그인 계정 기준으로 설정을 저장하거나 불러옵니다. 포트, 토큰 등 기기별 설정은 동기화에서 제외됩니다.")}
         </p>
         <div style={{ background: "var(--surface)", border: "1px solid var(--border)", borderRadius: 10, padding: "16px 20px" }}>
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
             <button onClick={() => void handleCloudPush()} style={btnStyle}
               disabled={cloudStatus?.action === "push"}>
-              {cloudStatus?.action === "push" && !cloudStatus.ok && cloudStatus.ok === undefined ? "업로드 중..." : "↑ 클라우드에 저장"}
+              {cloudStatus?.action === "push" && !cloudStatus.ok && cloudStatus.ok === undefined ? "업로드 중..." : t("↑ 클라우드에 저장")}
             </button>
             <button onClick={() => void handleCloudPull()} style={btnStyle}
               disabled={cloudStatus?.action === "pull"}>
-              {cloudStatus?.action === "pull" && !cloudStatus.ok && cloudStatus.ok === undefined ? "다운로드 중..." : "↓ 클라우드에서 불러오기"}
+              {cloudStatus?.action === "pull" && !cloudStatus.ok && cloudStatus.ok === undefined ? "다운로드 중..." : t("↓ 클라우드에서 불러오기")}
             </button>
             {cloudStatus && cloudStatus.ok !== undefined && (
               <span style={{ fontSize: 12, fontWeight: 600, color: cloudStatus.ok ? "#4ade80" : "var(--secondary)" }}>
@@ -329,11 +331,9 @@ export function AppSettings(): React.ReactElement {
 
       {/* General */}
       <section style={{ marginBottom: 28 }}>
-        <h2 style={{ fontSize: 13, fontWeight: 700, color: "var(--text-muted)", marginBottom: 4, textTransform: "uppercase", letterSpacing: 0.5 }}>
-          일반
-        </h2>
+        <h2 style={{ fontSize: 13, fontWeight: 700, color: "var(--text-muted)", marginBottom: 4, textTransform: "uppercase", letterSpacing: 0.5 }}>{t("일반")}</h2>
         <div style={{ background: "var(--surface)", border: "1px solid var(--border)", borderRadius: 10, padding: "0 16px" }}>
-          <Row label="사운드 활성화">
+          <Row label={t("사운드 활성화")}>
             <Toggle value={settings.soundEnabled} onChange={(v) => void update("soundEnabled", v)} />
           </Row>
         </div>
@@ -342,17 +342,17 @@ export function AppSettings(): React.ReactElement {
       {/* Ports */}
       <section style={{ marginBottom: 28 }}>
         <h2 style={{ fontSize: 13, fontWeight: 700, color: "var(--text-muted)", marginBottom: 4, textTransform: "uppercase", letterSpacing: 0.5 }}>
-          오버레이 서버 포트
+          {t("오버레이 서버 포트")}
         </h2>
         <p style={{ fontSize: 12, color: "var(--text-muted)", marginBottom: 8 }}>
-          변경 후 앱을 재시작해야 적용됩니다.
+          {t("변경 후 앱을 재시작해야 적용됩니다.")}
         </p>
         <div style={{ background: "var(--surface)", border: "1px solid var(--border)", borderRadius: 10, padding: "0 16px" }}>
-          <Row label="HTTP 포트 (오버레이)">
+          <Row label={t("HTTP 포트 (오버레이)")}>
             <NumberInput value={settings.overlayPort} min={1024} max={65535}
               onChange={(v) => void update("overlayPort", v)} />
           </Row>
-          <Row label="WebSocket 포트">
+          <Row label={t("WebSocket 포트")}>
             <NumberInput value={settings.wsPort} min={1024} max={65535}
               onChange={(v) => void update("wsPort", v)} />
           </Row>
@@ -368,16 +368,16 @@ export function AppSettings(): React.ReactElement {
       {/* 오버레이 폰트 */}
       <section style={{ marginBottom: 28 }}>
         <h2 style={{ fontSize: 13, fontWeight: 700, color: "var(--text-muted)", marginBottom: 4, textTransform: "uppercase", letterSpacing: 0.5 }}>
-          🔤 오버레이 기본 폰트
+          {t("🔤 오버레이 기본 폰트")}
         </h2>
         <p style={{ fontSize: 12, color: "var(--text-muted)", marginBottom: 12 }}>
-          각 오버레이 유형별 기본 폰트를 설정합니다. 개별 오버레이 ⚙에서 덮어쓸 수 있습니다.
+          {t("각 오버레이 유형별 기본 폰트를 설정합니다. 개별 오버레이 ⚙에서 덮어쓸 수 있습니다.")}
         </p>
         {([
-          ["애니메이션 텍스트 (자막 롤)", "fontAnimLatin",    "fontAnimKorean"],
-          ["이벤트 텍스트 (벌칙머신 등)", "fontEventLatin",   "fontEventKorean"],
-          ["메뉴판",                        "fontMenuLatin",    "fontMenuKorean"],
-          ["번역 자막",                     "fontCaptionLatin", "fontCaptionKorean"],
+          [t("애니메이션 텍스트 (자막 롤)"), "fontAnimLatin",    "fontAnimKorean"],
+          [t("이벤트 텍스트 (벌칙머신 등)"), "fontEventLatin",   "fontEventKorean"],
+          [t("메뉴판"),                        "fontMenuLatin",    "fontMenuKorean"],
+          [t("번역 자막"),                     "fontCaptionLatin", "fontCaptionKorean"],
         ] as [string, keyof AppSettings, keyof AppSettings][]).map(([lbl, lKey, kKey]) => (
           <GlobalFontRow
             key={lKey}
@@ -424,16 +424,16 @@ function GlobalFontRow({ label, latinVal, koreanVal, onChangeLatin, onChangeKore
       <div style={{ fontSize: 12, fontWeight: 700, color: "var(--text-muted)", marginBottom: 8 }}>{label}</div>
       <div style={{ display: "flex", gap: 8, marginBottom: 8 }}>
         <div style={{ flex: 1, display: "flex", flexDirection: "column", gap: 3 }}>
-          <span style={{ fontSize: 10, color: "var(--text-dim)" }}>영어 폰트</span>
+          <span style={{ fontSize: 10, color: "var(--text-dim)" }}>{t("영어 폰트")}</span>
           <FontSelect value={latinVal} entries={LATIN_FONTS} onChange={onChangeLatin} />
         </div>
         <div style={{ flex: 1, display: "flex", flexDirection: "column", gap: 3 }}>
-          <span style={{ fontSize: 10, color: "var(--text-dim)" }}>한글 fallback</span>
+          <span style={{ fontSize: 10, color: "var(--text-dim)" }}>{t("한글 fallback")}</span>
           <FontSelect value={koreanVal} entries={KOREAN_FONTS} onChange={onChangeKorean} />
         </div>
       </div>
       <div style={{ fontFamily, fontSize: 14, padding: "7px 10px", background: "rgba(0,0,0,0.2)", borderRadius: 6, color: "#fff", border: "1px solid rgba(255,255,255,0.06)" }}>
-        {FONT_PREVIEW_TEXT}
+        {fontPreviewText(useLangStore.getState().lang)}
       </div>
     </div>
   );
@@ -498,7 +498,7 @@ function AdminAnnouncementPanel({ tikke }: { tikke: TikkeWindow["tikke"] }): Rea
   return (
     <section style={{ marginBottom: 28 }}>
       <h2 style={{ fontSize: 13, fontWeight: 700, color: "#FBBF24", marginBottom: 8, textTransform: "uppercase", letterSpacing: 0.5 }}>
-        📢 공지사항 관리 (관리자)
+        {t("📢 공지사항 관리 (관리자)")}
       </h2>
       {current && (
         <div style={{ background: "rgba(251,191,36,0.06)", border: "1px solid rgba(251,191,36,0.2)", borderRadius: 8, padding: "10px 14px", marginBottom: 10, fontSize: 12 }}>
@@ -512,13 +512,13 @@ function AdminAnnouncementPanel({ tikke }: { tikke: TikkeWindow["tikke"] }): Rea
       )}
       <div style={{ background: "var(--surface)", border: "1px solid var(--border)", borderRadius: 10, padding: 16, display: "flex", flexDirection: "column", gap: 10 }}>
         <div>
-          <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>제목</div>
-          <input value={title} onChange={e => setTitle(e.target.value)} placeholder="공지 제목"
+          <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>{t("제목")}</div>
+          <input value={title} onChange={e => setTitle(e.target.value)} placeholder={t("공지 제목")}
             style={{ width: "100%", background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: 5, padding: "6px 10px", color: "var(--text)", fontSize: 12, outline: "none" }} />
         </div>
         <div>
-          <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>내용</div>
-          <textarea value={message} onChange={e => setMessage(e.target.value)} placeholder="공지 내용" rows={4}
+          <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>{t("내용")}</div>
+          <textarea value={message} onChange={e => setMessage(e.target.value)} placeholder={t("공지 내용")} rows={4}
             style={{ width: "100%", background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: 5, padding: "6px 10px", color: "var(--text)", fontSize: 12, outline: "none", resize: "vertical" }} />
         </div>
         <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
@@ -584,10 +584,10 @@ function AdminVipPanel({ tikke }: { tikke: TikkeWindow["tikke"] }): React.ReactE
   return (
     <section style={{ marginBottom: 28, padding: 18, background: "rgba(167,139,250,0.04)", border: "1px solid rgba(167,139,250,0.25)", borderRadius: 10 }}>
       <h2 style={{ fontSize: 13, fontWeight: 700, color: "#A78BFA", marginBottom: 4, textTransform: "uppercase", letterSpacing: 0.5 }}>
-        🔒 VIP 사용자 관리 (관리자 전용)
+        {t("🔒 VIP 사용자 관리 (관리자 전용)")}
       </h2>
       <p style={{ fontSize: 12, color: "var(--text-muted)", marginBottom: 12 }}>
-        VIP 이메일은 🔒 표시된 메뉴/기능 접근 가능. 일반 사용자는 접근 차단.
+        {t("VIP 이메일은 🔒 표시된 메뉴/기능 접근 가능. 일반 사용자는 접근 차단.")}
       </p>
 
       <div style={{ display: "flex", gap: 8, marginBottom: 12 }}>
@@ -604,7 +604,7 @@ function AdminVipPanel({ tikke }: { tikke: TikkeWindow["tikke"] }): React.ReactE
           disabled={!input.trim() || status === "loading"}
           style={{ padding: "8px 16px", fontSize: 12, fontWeight: 700, borderRadius: 6, cursor: input.trim() ? "pointer" : "not-allowed", background: "rgba(167,139,250,0.18)", border: "1px solid rgba(167,139,250,0.4)", color: "#A78BFA" }}
         >
-          + 추가
+          {t("+ 추가")}
         </button>
       </div>
 
@@ -613,7 +613,7 @@ function AdminVipPanel({ tikke }: { tikke: TikkeWindow["tikke"] }): React.ReactE
 
       <div style={{ display: "flex", flexDirection: "column", gap: 6, maxHeight: 240, overflowY: "auto" }}>
         {emails.length === 0 ? (
-          <div style={{ fontSize: 12, color: "var(--text-dim)", padding: "12px 0", textAlign: "center" }}>등록된 VIP 없음</div>
+          <div style={{ fontSize: 12, color: "var(--text-dim)", padding: "12px 0", textAlign: "center" }}>{t("등록된 VIP 없음")}</div>
         ) : (
           emails.map((e) => (
             <div key={e} style={{ display: "flex", alignItems: "center", gap: 8, padding: "6px 10px", background: "var(--surface)", border: "1px solid var(--border)", borderRadius: 6 }}>
@@ -622,7 +622,7 @@ function AdminVipPanel({ tikke }: { tikke: TikkeWindow["tikke"] }): React.ReactE
                 onClick={() => void handleRemove(e)}
                 style={{ padding: "4px 10px", fontSize: 11, fontWeight: 600, borderRadius: 5, cursor: "pointer", background: "rgba(248,113,113,0.1)", border: "1px solid rgba(248,113,113,0.3)", color: "#f87171" }}
               >
-                제거
+                {t("제거")}
               </button>
             </div>
           ))

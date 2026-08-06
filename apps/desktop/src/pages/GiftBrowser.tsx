@@ -1,5 +1,6 @@
 // 틱톡 선물 브라우저 — 선물 탐색/다운로드 + 메뉴판 설정
 import React, { useState, useMemo, useCallback, useEffect, useRef } from "react";
+import { t, useLang } from "../i18n";
 import JSZip from "jszip";
 import { buildGoogleFontsUrl } from "../config/fonts";
 import { FontSelect } from "../components/FontSelect";
@@ -66,7 +67,7 @@ type TikkeWindow = {
 // ── 공통 ──────────────────────────────────────────────────────────────────────
 
 const DIAMOND_FILTERS = [
-  { label: "전체", min: 0, max: Infinity },
+  { label: "전체", min: 0, max: Infinity },   // label 은 번역 키
   { label: "◈ 1", min: 1, max: 1 },
   { label: "◈ 5", min: 5, max: 9 },
   { label: "◈ 10", min: 10, max: 49 },
@@ -243,29 +244,29 @@ function GiftListTab(): React.ReactElement {
       <div style={{ padding: "10px 16px", borderBottom: "1px solid var(--border)", flexShrink: 0, display: "flex", flexDirection: "column", gap: 8 }}>
         {/* 새로운 선물 가져오기 */}
         <div style={{ display: "flex", alignItems: "center", gap: 6, background: "rgba(251,191,36,0.06)", border: "1px solid rgba(251,191,36,0.2)", borderRadius: 7, padding: "6px 10px" }}>
-          <span style={{ fontSize: 11, color: "#FBBF24", fontWeight: 700, flexShrink: 0 }}>새로운 선물 가져오기</span>
+          <span style={{ fontSize: 11, color: "#FBBF24", fontWeight: 700, flexShrink: 0 }}>{t("새로운 선물 가져오기")}</span>
           <span style={{ fontSize: 10, color: "var(--text-muted)", flex: 1 }}>
             {tikfinityStatus === "loading" ? "불러오는 중..."
               : tikfinityStatus === "error" ? "오류 발생"
               : tikfinityGifts.length > 0 ? `${tikfinityGifts.length}개 선물 로드됨${tikfinityLastUpdated ? ` · 마지막 갱신 ${clockTime(tikfinityLastUpdated)}` : ""}`
-              : "30분마다 최신 선물 목록을 자동으로 가져옵니다"}
+              : t("30분마다 최신 선물 목록을 자동으로 가져옵니다")}
           </span>
           <button onClick={() => void handleTogglePolling()}
             style={{ padding: "3px 8px", fontSize: 10, fontWeight: 700, borderRadius: 4, cursor: "pointer", flexShrink: 0,
               background: tikfinityWatching ? "rgba(52,211,153,0.12)" : "rgba(255,255,255,0.05)",
               border: `1px solid ${tikfinityWatching ? "rgba(52,211,153,0.3)" : "var(--border)"}`,
               color: tikfinityWatching ? "#34D399" : "var(--text-muted)" }}>
-            {tikfinityWatching ? "자동갱신 ON" : "자동갱신 OFF"}
+            {tikfinityWatching ? t("자동갱신 ON") : t("자동갱신 OFF")}
           </button>
           <button onClick={() => void handleFetch()} disabled={tikfinityStatus === "loading"}
             style={{ padding: "3px 8px", fontSize: 10, fontWeight: 700, borderRadius: 4, cursor: tikfinityStatus === "loading" ? "not-allowed" : "pointer", flexShrink: 0,
               background: "rgba(251,191,36,0.1)", border: "1px solid rgba(251,191,36,0.3)", color: "#FBBF24",
               opacity: tikfinityStatus === "loading" ? 0.5 : 1 }}>
-            지금 가져오기
+            {t("지금 가져오기")}
           </button>
         </div>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-          <input type="text" placeholder="선물 이름 검색..." value={search} onChange={(e) => setSearch(e.target.value)}
+          <input type="text" placeholder={t("선물 이름 검색...")} value={search} onChange={(e) => setSearch(e.target.value)}
             style={{ background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: 6, padding: "5px 10px", color: "var(--text)", fontSize: 12, outline: "none", flex: 1, minWidth: 140 }} />
           <div style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
             {DIAMOND_FILTERS.map((f, i) => (
@@ -274,7 +275,7 @@ function GiftListTab(): React.ReactElement {
                 background: diamondFilter === i ? "rgba(0,242,234,0.15)" : "var(--surface-2)",
                 border: `1px solid ${diamondFilter === i ? "rgba(0,242,234,0.4)" : "var(--border)"}`,
                 color: diamondFilter === i ? "var(--primary)" : "var(--text-muted)",
-              }}>{f.label}</button>
+              }}>{t(f.label)}</button>
             ))}
           </div>
           <button onClick={() => setSortMode((m) => m === "recent" ? "diamond" : "recent")}
@@ -285,15 +286,15 @@ function GiftListTab(): React.ReactElement {
               border: `1px solid ${sortMode === "recent" ? "rgba(251,191,36,0.4)" : "var(--border)"}`,
               color: sortMode === "recent" ? "#FBBF24" : "var(--text-muted)",
             }}>
-            {sortMode === "recent" ? "🆕 최신순" : "◈ 다이아순"}
+            {sortMode === "recent" ? t("🆕 최신순") : "◈ 다이아순"}
           </button>
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
           <button onClick={() => isAllSelected ? setSelected(new Set()) : setSelected(new Set(filtered.map((g) => g.id)))}
             style={{ padding: "4px 10px", fontSize: 11, fontWeight: 700, borderRadius: 5, cursor: "pointer", background: "var(--surface-2)", border: "1px solid var(--border)", color: "var(--text-muted)" }}>
-            {isAllSelected ? "선택 해제" : "전체 선택"}
+            {isAllSelected ? t("선택 해제") : t("전체 선택")}
           </button>
-          <span style={{ fontSize: 11, color: "var(--text-muted)" }}>{filtered.length}/{allGifts.length}개</span>
+          <span style={{ fontSize: 11, color: "var(--text-muted)" }}>{filtered.length}/{allGifts.length}{t("개")}</span>
           {selected.size > 0 && (
             <>
               <span style={{ fontSize: 12, color: "var(--primary)", fontWeight: 700 }}>{selected.size}개 선택</span>
@@ -313,7 +314,7 @@ function GiftListTab(): React.ReactElement {
       </div>
       <div style={{ flex: 1, overflowY: "auto", padding: 12 }}>
         {filtered.length === 0 ? (
-          <div style={{ padding: 40, textAlign: "center", color: "var(--text-muted)", fontSize: 13 }}>검색 결과 없음</div>
+          <div style={{ padding: 40, textAlign: "center", color: "var(--text-muted)", fontSize: 13 }}>{t("검색 결과 없음")}</div>
         ) : (
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(100px, 1fr))", gap: 8 }}>
             {filtered.map((gift) => {
@@ -368,10 +369,10 @@ function GiftPicker({ onSelect, onClose }: GiftPickerProps): React.ReactElement 
     <div style={{ position: "fixed", inset: 0, zIndex: 999, background: "rgba(0,0,0,0.7)", display: "flex", alignItems: "center", justifyContent: "center" }} onClick={onClose}>
       <div style={{ background: "var(--surface)", border: "1px solid var(--border)", borderRadius: 12, padding: 16, width: 480, maxHeight: "70vh", display: "flex", flexDirection: "column", gap: 10 }} onClick={(e) => e.stopPropagation()}>
         <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-          <span style={{ fontSize: 14, fontWeight: 700, flex: 1 }}>선물 선택</span>
+          <span style={{ fontSize: 14, fontWeight: 700, flex: 1 }}>{t("선물 선택")}</span>
           <button onClick={onClose} style={{ background: "transparent", border: "none", color: "var(--text-muted)", cursor: "pointer", fontSize: 16 }}>✕</button>
         </div>
-        <input autoFocus type="text" placeholder="이름 검색..." value={search} onChange={(e) => setSearch(e.target.value)}
+        <input autoFocus type="text" placeholder={t("이름 검색...")} value={search} onChange={(e) => setSearch(e.target.value)}
           style={{ background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: 6, padding: "6px 10px", color: "var(--text)", fontSize: 12, outline: "none" }} />
         <div style={{ overflowY: "auto", display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(80px, 1fr))", gap: 6 }}>
           {gifts.map((g) => {
@@ -400,6 +401,7 @@ function basename(p: string): string {
 }
 
 export function GiftSoundTab(): React.ReactElement {
+  useLang();   // 언어를 구독해야 바꿨을 때 다시 그려진다
   const runtimeImages = useGiftImageStore((s) => s.images);
   const [soundFiles, setSoundFiles] = useState<GiftSoundFile[]>([]);
   const [rules, setRules] = useState<GiftSoundRule[]>([]);
@@ -492,28 +494,28 @@ export function GiftSoundTab(): React.ReactElement {
     borderRadius: 5, padding: "6px 10px", color: "var(--text)", fontSize: 12, outline: "none",
   };
 
-  if (loading) return <div style={{ padding: 40, textAlign: "center", color: "var(--text-muted)" }}>로딩 중...</div>;
+  if (loading) return <div style={{ padding: 40, textAlign: "center", color: "var(--text-muted)" }}>{"로딩 중..."}</div>;
 
   return (
     <div style={{ display: "flex", flexDirection: "column", flex: 1, overflow: "hidden" }}>
       {/* 헤더 */}
       <div style={{ padding: "10px 16px", borderBottom: "1px solid var(--border)", flexShrink: 0, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
         <span style={{ fontSize: 12, color: "var(--text-muted)" }}>
-          선물 수신 시 지정한 사운드를 자동 재생합니다.
+          {t("선물 수신 시 지정한 사운드를 자동 재생합니다.")}
         </span>
         <div style={{ display: "flex", gap: 6, flexShrink: 0 }}>
           <button
             onClick={() => void (window as unknown as { tikke?: { openExternal?: (url: string) => Promise<void> } }).tikke?.openExternal?.("https://tikke.kr/guide/gift-sound.html")}
             style={{ padding: "6px 12px", fontSize: 12, fontWeight: 700, borderRadius: 6, cursor: "pointer", background: "rgba(255,255,255,0.05)", border: "1px solid var(--border)", color: "var(--text-muted)" }}
-          >📖 가이드</button>
+          >{t("📖 가이드")}</button>
           <button
             onClick={() => void handleAddFiles()}
             style={{ padding: "6px 12px", background: "var(--primary)", border: "none", borderRadius: 6, color: "#000", cursor: "pointer", fontSize: 12, fontWeight: 700 }}
-          >+ 파일 추가</button>
+          >{t("+ 파일 추가")}</button>
           <button
             onClick={() => { setShowForm((v) => !v); setError(null); }}
             style={{ padding: "6px 12px", fontSize: 12, fontWeight: 700, borderRadius: 6, cursor: "pointer", background: "rgba(0,242,234,0.1)", border: "1px solid rgba(0,242,234,0.3)", color: "var(--primary)" }}
-          >+ 선물 추가</button>
+          >{t("+ 선물 추가")}</button>
         </div>
       </div>
 
@@ -521,41 +523,41 @@ export function GiftSoundTab(): React.ReactElement {
         {/* 선물 추가 폼 */}
         {showForm && (
           <div style={{ padding: 14, background: "rgba(0,242,234,0.04)", border: "1px solid rgba(0,242,234,0.2)", borderRadius: 8, display: "flex", flexDirection: "column", gap: 10 }}>
-            <div style={{ fontSize: 12, fontWeight: 700, color: "var(--primary)" }}>선물 → 사운드 추가</div>
+            <div style={{ fontSize: 12, fontWeight: 700, color: "var(--primary)" }}>{t("선물 → 사운드 추가")}</div>
 
             {error && <div style={{ fontSize: 11, color: "var(--secondary)", padding: "4px 8px", background: "rgba(255,0,80,0.08)", borderRadius: 5 }}>{error}</div>}
 
             {soundFiles.length === 0 && (
-              <div style={{ fontSize: 12, color: "var(--secondary)" }}>먼저 사운드 라이브러리에서 사운드를 추가하세요.</div>
+              <div style={{ fontSize: 12, color: "var(--secondary)" }}>{t("먼저 사운드 라이브러리에서 사운드를 추가하세요.")}</div>
             )}
 
             {soundFiles.length > 0 && (
               <>
                 {/* 선물 선택 */}
                 <div>
-                  <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 6 }}>1. 선물 선택</div>
+                  <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 6 }}>{t("1. 선물 선택")}</div>
                   {selGift ? (
                     <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "8px 10px", background: "var(--surface)", border: "1px solid rgba(0,242,234,0.3)", borderRadius: 7 }}>
                       <img src={selGift.image} alt={selGift.name} style={{ width: 36, height: 36, objectFit: "contain" }} />
                       <span style={{ fontSize: 13, fontWeight: 600, flex: 1 }}>{selGift.name}</span>
-                      <button onClick={() => setPickerOpen(true)} style={{ padding: "3px 10px", fontSize: 11, borderRadius: 5, cursor: "pointer", background: "var(--surface-2)", border: "1px solid var(--border)", color: "var(--text-muted)" }}>변경</button>
+                      <button onClick={() => setPickerOpen(true)} style={{ padding: "3px 10px", fontSize: 11, borderRadius: 5, cursor: "pointer", background: "var(--surface-2)", border: "1px solid var(--border)", color: "var(--text-muted)" }}>{t("변경")}</button>
                     </div>
                   ) : (
                     <button onClick={() => setPickerOpen(true)} style={{ padding: "8px 16px", width: "100%", fontSize: 12, fontWeight: 700, borderRadius: 7, cursor: "pointer", background: "rgba(255,0,80,0.08)", border: "1px dashed rgba(255,0,80,0.3)", color: "#FF0050" }}>
-                      🎁 선물 선택...
+                      {t("🎁 선물 선택...")}
                     </button>
                   )}
                 </div>
 
                 {/* 사운드 선택 */}
                 <div>
-                  <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 6 }}>2. 사운드 선택</div>
+                  <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 6 }}>{t("2. 사운드 선택")}</div>
                   <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
                     <select value={selSoundId} onChange={(e) => setSelSoundId(e.target.value)} style={{ ...inpStyle, flex: 1 }}>
                       {soundFiles.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}
                     </select>
                     <button onClick={() => { const sound = (window as unknown as TikkeWindow).tikke?.sound; if (selSoundId) void sound?.playFile(selSoundId); }}
-                      title="미리 듣기"
+                      title={t("미리 듣기")}
                       style={{ padding: "6px 10px", fontSize: 12, borderRadius: 5, cursor: "pointer", background: "rgba(0,242,234,0.1)", border: "1px solid rgba(0,242,234,0.25)", color: "var(--primary)" }}>▷</button>
                   </div>
                 </div>
@@ -563,10 +565,10 @@ export function GiftSoundTab(): React.ReactElement {
                 {/* 버튼 */}
                 <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
                   <button onClick={() => { setShowForm(false); setSelGift(null); setError(null); }}
-                    style={{ padding: "6px 14px", background: "transparent", border: "1px solid var(--border)", borderRadius: 5, color: "var(--text-muted)", cursor: "pointer", fontSize: 12 }}>취소</button>
+                    style={{ padding: "6px 14px", background: "transparent", border: "1px solid var(--border)", borderRadius: 5, color: "var(--text-muted)", cursor: "pointer", fontSize: 12 }}>{t("취소")}</button>
                   <button onClick={() => void handleAdd()} disabled={!selGift || !selSoundId || saving}
                     style={{ padding: "6px 14px", background: selGift && selSoundId ? "var(--primary)" : "rgba(0,242,234,0.15)", color: selGift && selSoundId ? "#000" : "rgba(0,242,234,0.4)", border: "none", borderRadius: 5, cursor: selGift && selSoundId ? "pointer" : "not-allowed", fontSize: 12, fontWeight: 700 }}>
-                    {saving ? "저장 중..." : "추가"}
+                    {saving ? t("저장 중...") : t("추가")}
                   </button>
                 </div>
               </>
@@ -577,8 +579,8 @@ export function GiftSoundTab(): React.ReactElement {
         {/* 기존 매핑 목록 */}
         {rules.length === 0 && !showForm ? (
           <div style={{ padding: "40px 0", textAlign: "center", color: "var(--text-muted)", fontSize: 13 }}>
-            아직 선물 사운드가 없습니다.<br />
-            <span style={{ fontSize: 12 }}>위의 + 추가 버튼으로 선물마다 사운드를 지정하세요.</span>
+            {t("아직 선물 사운드가 없습니다.")}<br />
+            <span style={{ fontSize: 12 }}>{t("위의 + 추가 버튼으로 선물마다 사운드를 지정하세요.")}</span>
           </div>
         ) : (
           rules.map((rule) => {
@@ -1030,7 +1032,7 @@ function MenuBoardTab(): React.ReactElement {
         </div>
         {/* 버튼 행 */}
         <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
-          <button onClick={handleExport} style={{ padding: "5px 10px", fontSize: 11, fontWeight: 700, borderRadius: 5, cursor: "pointer", background: "rgba(251,191,36,0.1)", border: "1px solid rgba(251,191,36,0.3)", color: "#FBBF24" }}>⬇ 내보내기</button>
+          <button onClick={handleExport} style={{ padding: "5px 10px", fontSize: 11, fontWeight: 700, borderRadius: 5, cursor: "pointer", background: "rgba(251,191,36,0.1)", border: "1px solid rgba(251,191,36,0.3)", color: "#FBBF24" }}>{t("⬇ 내보내기")}</button>
           <button onClick={handleImport} style={{
             padding: "5px 10px", fontSize: 11, fontWeight: 700, borderRadius: 5, cursor: "pointer",
             background: importStatus === "ok" ? "rgba(52,211,153,0.1)" : importStatus === "err" ? "rgba(255,0,80,0.1)" : "rgba(167,139,250,0.1)",
@@ -1067,14 +1069,14 @@ function MenuBoardTab(): React.ReactElement {
             }}>{b.name}</button>
           ))}
         </div>
-        <button onClick={handleAddBoard} style={{ padding: "4px 12px", fontSize: 12, fontWeight: 700, borderRadius: 5, cursor: "pointer", background: "rgba(167,139,250,0.12)", border: "1px solid rgba(167,139,250,0.3)", color: "#A78BFA" }}>+ 추가</button>
+        <button onClick={handleAddBoard} style={{ padding: "4px 12px", fontSize: 12, fontWeight: 700, borderRadius: 5, cursor: "pointer", background: "rgba(167,139,250,0.12)", border: "1px solid rgba(167,139,250,0.3)", color: "#A78BFA" }}>{t("+ 추가")}</button>
       </div>
 
       {!board ? (
         <div style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center", flexDirection: "column", gap: 12, color: "var(--text-muted)" }}>
           <div style={{ fontSize: 32 }}>🎛</div>
-          <div style={{ fontSize: 13 }}>메뉴판 세트를 추가하세요</div>
-          <button onClick={handleAddBoard} style={{ padding: "8px 20px", background: "rgba(0,242,234,0.1)", border: "1px solid rgba(0,242,234,0.3)", borderRadius: 7, color: "var(--primary)", cursor: "pointer", fontSize: 13, fontWeight: 700 }}>+ 메뉴판 추가</button>
+          <div style={{ fontSize: 13 }}>{t("메뉴판 세트를 추가하세요")}</div>
+          <button onClick={handleAddBoard} style={{ padding: "8px 20px", background: "rgba(0,242,234,0.1)", border: "1px solid rgba(0,242,234,0.3)", borderRadius: 7, color: "var(--primary)", cursor: "pointer", fontSize: 13, fontWeight: 700 }}>{t("+ 메뉴판 추가")}</button>
         </div>
       ) : (
         <div style={{ flex: 1, minHeight: 0, overflowY: "auto" }}>
@@ -1083,7 +1085,7 @@ function MenuBoardTab(): React.ReactElement {
           <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
             <input value={board.name} onChange={(e) => updateBoard({ ...board, name: e.target.value })}
               style={{ ...inputStyle, flex: 1, fontSize: 14, fontWeight: 700 }} />
-            <button onClick={() => removeBoard(board.id)} style={{ padding: "4px 10px", background: "rgba(255,0,80,0.08)", border: "1px solid rgba(255,0,80,0.25)", borderRadius: 5, color: "var(--secondary)", cursor: "pointer", fontSize: 11 }}>삭제</button>
+            <button onClick={() => removeBoard(board.id)} style={{ padding: "4px 10px", background: "rgba(255,0,80,0.08)", border: "1px solid rgba(255,0,80,0.25)", borderRadius: 5, color: "var(--secondary)", cursor: "pointer", fontSize: 11 }}>{t("삭제")}</button>
           </div>
 
           {/* 그리드 설정 */}
@@ -1105,7 +1107,7 @@ function MenuBoardTab(): React.ReactElement {
             ))}
             {/* 이미지 크기 (절댓값 px, 셀 크기 독립) */}
             <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-              <span style={{ fontSize: 11, color: "var(--text-muted)", minWidth: 36 }}>이미지</span>
+              <span style={{ fontSize: 11, color: "var(--text-muted)", minWidth: 36 }}>{t("이미지")}</span>
               <input type="range" min={10} max={200} step={2}
                 value={board.imgSize ?? 62}
                 onChange={(e) => updateBoard({ ...board, imgSize: Number(e.target.value) })}
@@ -1114,7 +1116,7 @@ function MenuBoardTab(): React.ReactElement {
             </div>
             {/* 폰트↔이미지 간격 */}
             <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-              <span style={{ fontSize: 11, color: "var(--text-muted)", minWidth: 36 }}>텍스트 높이</span>
+              <span style={{ fontSize: 11, color: "var(--text-muted)", minWidth: 36 }}>{t("텍스트 높이")}</span>
               <input type="range" min={-20} max={40} step={1}
                 value={board.textImgGap ?? 4}
                 onChange={(e) => updateBoard({ ...board, textImgGap: Number(e.target.value) })}
@@ -1123,7 +1125,7 @@ function MenuBoardTab(): React.ReactElement {
             </div>
             {/* 셀 모서리 반경 */}
             <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-              <span style={{ fontSize: 11, color: "var(--text-muted)", minWidth: 36 }}>모서리</span>
+              <span style={{ fontSize: 11, color: "var(--text-muted)", minWidth: 36 }}>{t("모서리")}</span>
               <input type="range" min={0} max={40} step={1}
                 value={board.cellBorderRadius ?? 12}
                 onChange={(e) => updateBoard({ ...board, cellBorderRadius: Number(e.target.value) })}
@@ -1132,7 +1134,7 @@ function MenuBoardTab(): React.ReactElement {
             </div>
             {/* TikTok LIVE Studio 오버레이 화면 배율 — URL에 ?scale=N 자동 추가 */}
             <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-              <span style={{ fontSize: 11, color: "var(--text-muted)", minWidth: 36 }}>화면 배율</span>
+              <span style={{ fontSize: 11, color: "var(--text-muted)", minWidth: 36 }}>{t("화면 배율")}</span>
               <input type="range" min={0.5} max={3.0} step={0.1}
                 value={board.overlayScale ?? 1}
                 onChange={(e) => updateBoard({ ...board, overlayScale: Number(e.target.value) })}
@@ -1143,7 +1145,7 @@ function MenuBoardTab(): React.ReactElement {
 
           {/* 폰트 선택 */}
           <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-            <span style={{ fontSize: 11, color: "var(--text-muted)", minWidth: 36 }}>폰트</span>
+            <span style={{ fontSize: 11, color: "var(--text-muted)", minWidth: 36 }}>{t("폰트")}</span>
             <FontSelect
               value={board.fontFamily ?? FONT_OPTIONS[0].value}
               entries={FONT_OPTIONS as { label: string; value: string }[]}
@@ -1154,9 +1156,9 @@ function MenuBoardTab(): React.ReactElement {
 
           {/* 전체 색상·폰트 일괄 변경 */}
           <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap", padding: "8px 10px", background: "rgba(255,255,255,0.03)", borderRadius: 8, border: "1px solid var(--border)" }}>
-            <span style={{ fontSize: 11, fontWeight: 700, color: "var(--text-muted)", minWidth: 60 }}>전체 일괄</span>
+            <span style={{ fontSize: 11, fontWeight: 700, color: "var(--text-muted)", minWidth: 60 }}>{t("전체 일괄")}</span>
             <div style={{ display: "flex", alignItems: "center", gap: 5 }}>
-              <span style={{ fontSize: 11, color: "var(--text-muted)" }}>배경</span>
+              <span style={{ fontSize: 11, color: "var(--text-muted)" }}>{t("배경")}</span>
               <input type="color" value={bulkBgColor === "transparent" ? "#000000" : bulkBgColor}
                 onChange={(e) => { setBulkBgColor(e.target.value); applyColorToAll(board.id, "backgroundColor", e.target.value); }}
                 style={{ width: 30, height: 24, borderRadius: 4, border: "1px solid var(--border)", cursor: "pointer", background: "transparent" }} />
@@ -1164,20 +1166,20 @@ function MenuBoardTab(): React.ReactElement {
                 style={{ padding: "3px 9px", fontSize: 11, fontWeight: 700, borderRadius: 4, cursor: "pointer", background: bulkBgColor === "transparent" ? "rgba(167,139,250,0.2)" : "rgba(167,139,250,0.08)", border: `1px solid ${bulkBgColor === "transparent" ? "rgba(167,139,250,0.6)" : "rgba(167,139,250,0.3)"}`, color: "#A78BFA" }}>투명</button>
             </div>
             <div style={{ display: "flex", alignItems: "center", gap: 5 }}>
-              <span style={{ fontSize: 11, color: "var(--text-muted)" }}>글자색</span>
+              <span style={{ fontSize: 11, color: "var(--text-muted)" }}>{t("글자색")}</span>
               <input type="color" value={bulkTextColor}
                 onChange={(e) => { setBulkTextColor(e.target.value); applyColorToAll(board.id, "textColor", e.target.value); }}
                 style={{ width: 30, height: 24, borderRadius: 4, border: "1px solid var(--border)", cursor: "pointer", background: "transparent" }} />
             </div>
             <div style={{ display: "flex", alignItems: "center", gap: 5 }}>
-              <span style={{ fontSize: 11, color: "var(--text-muted)" }}>폰트 크기</span>
+              <span style={{ fontSize: 11, color: "var(--text-muted)" }}>{t("폰트 크기")}</span>
               <input type="range" min={4} max={60} value={bulkFontSize}
                 onChange={(e) => { setBulkFontSize(Number(e.target.value)); applyFontSizeToAll(board.id, Number(e.target.value)); }}
                 style={{ width: 70, accentColor: "var(--primary)" }} />
               <span style={{ fontSize: 11, color: "var(--text-dim)", minWidth: 28 }}>{bulkFontSize}px</span>
             </div>
             <div style={{ display: "flex", alignItems: "center", gap: 5 }}>
-              <span style={{ fontSize: 11, color: "var(--text-muted)" }}>두께</span>
+              <span style={{ fontSize: 11, color: "var(--text-muted)" }}>{t("두께")}</span>
               <input type="range" min={1} max={20} step={1} value={bulkThickness}
                 onChange={(e) => {
                   const lv = Number(e.target.value);
@@ -1194,7 +1196,7 @@ function MenuBoardTab(): React.ReactElement {
 
           {/* 텍스트 스타일 — 외곽선·그림자 */}
           <div style={{ padding: "8px 10px", background: "rgba(255,255,255,0.03)", borderRadius: 8, border: "1px solid var(--border)", display: "flex", flexDirection: "column", gap: 8 }}>
-            <span style={{ fontSize: 11, fontWeight: 700, color: "var(--text-muted)", textTransform: "uppercase" as const, letterSpacing: "0.06em" }}>텍스트 스타일</span>
+            <span style={{ fontSize: 11, fontWeight: 700, color: "var(--text-muted)", textTransform: "uppercase" as const, letterSpacing: "0.06em" }}>{t("텍스트 스타일")}</span>
             {([
               { key: "strokeWidth" as const, label: "외곽선", min: 0, max: 8,  suffix: "px" },
               { key: "shadowBlur"  as const, label: "그림자", min: 0, max: 24, suffix: "px" },
@@ -1208,18 +1210,18 @@ function MenuBoardTab(): React.ReactElement {
               </div>
             ))}
             <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-              <span style={{ fontSize: 11, color: "var(--text-muted)", width: 44, flexShrink: 0 }}>색상</span>
+              <span style={{ fontSize: 11, color: "var(--text-muted)", width: 44, flexShrink: 0 }}>{t("색상")}</span>
               <input type="color" value={board.shadowColor ?? "#000000"}
                 onChange={(e) => updateBoard({ ...board, shadowColor: e.target.value })}
                 style={{ width: 36, height: 24, borderRadius: 4, border: "1px solid var(--border)", cursor: "pointer", background: "transparent" }} />
-              <span style={{ fontSize: 11, color: "var(--text-muted)" }}>외곽선·그림자 공통 색상</span>
+              <span style={{ fontSize: 11, color: "var(--text-muted)" }}>{t("외곽선·그림자 공통 색상")}</span>
             </div>
           </div>
 
           {/* 한/영 뒤집기 설정 */}
           <div style={{ padding: "8px 10px", background: "rgba(255,255,255,0.03)", borderRadius: 8, border: "1px solid var(--border)", display: "flex", flexDirection: "column", gap: 8 }}>
             <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-              <span style={{ fontSize: 11, fontWeight: 700, color: "var(--text-muted)", flex: 1 }}>🔄 한/영 뒤집기</span>
+              <span style={{ fontSize: 11, fontWeight: 700, color: "var(--text-muted)", flex: 1 }}>{t("🔄 한/영 뒤집기")}</span>
               <button
                 onClick={() => updateBoard({ ...board, flipEnabled: !board.flipEnabled })}
                 style={{
@@ -1243,11 +1245,11 @@ function MenuBoardTab(): React.ReactElement {
                   color: grayscale ? "#fff" : "var(--text-muted)",
                   whiteSpace: "nowrap" as const,
                 }}
-              >{grayscale ? "🎨 컬러" : "⬛ 흑백"}</button>
+              >{grayscale ? t("🎨 컬러") : t("⬛ 흑백")}</button>
             </div>
             {board.flipEnabled && (
               <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                <span style={{ fontSize: 11, color: "var(--text-muted)", minWidth: 60 }}>표시 시간</span>
+                <span style={{ fontSize: 11, color: "var(--text-muted)", minWidth: 60 }}>{t("표시 시간")}</span>
                 <input type="range" min={1000} max={30000} step={500}
                   value={board.flipIntervalMs ?? 5000}
                   onChange={(e) => updateBoard({ ...board, flipIntervalMs: Number(e.target.value) })}
@@ -1259,7 +1261,7 @@ function MenuBoardTab(): React.ReactElement {
             )}
             {board.flipEnabled && (
               <span style={{ fontSize: 10, color: "var(--text-dim)" }}>
-                셀 편집에서 영어 제목(EN) 입력 → 오버레이가 한/영을 페이드로 전환
+                {t("셀 편집에서 영어 제목(EN) 입력 → 오버레이가 한/영을 페이드로 전환")}
               </span>
             )}
           </div>
@@ -1377,7 +1379,7 @@ function MenuBoardTab(): React.ReactElement {
 
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
             <div style={{ fontSize: 11, color: "var(--text-muted)" }}>
-              셀 클릭 → 선물 할당 / 다시 클릭 → 편집. 선물 수신 시 해당 셀 자동 하이라이트.
+              {t("셀 클릭 → 선물 할당 / 다시 클릭 → 편집. 선물 수신 시 해당 셀 자동 하이라이트.")}
             </div>
             <button
               onClick={() => void exportBoardAsPng()}
@@ -1389,7 +1391,7 @@ function MenuBoardTab(): React.ReactElement {
                 opacity: downloading ? 0.6 : 1,
               }}
             >
-              {downloading ? "저장 중..." : "⬇ PNG 저장"}
+              {downloading ? t("저장 중...") : t("⬇ PNG 저장")}
             </button>
           </div>
         </div>
@@ -1406,7 +1408,7 @@ function MenuBoardTab(): React.ReactElement {
             style={{ background: "var(--surface)", border: "1px solid var(--border)", borderRadius: 14, padding: 24, width: 280, display: "flex", flexDirection: "column", gap: 12 }}
             onClick={(e) => e.stopPropagation()}
           >
-            <div style={{ fontSize: 14, fontWeight: 700, marginBottom: 4 }}>셀에 추가할 항목 선택</div>
+            <div style={{ fontSize: 14, fontWeight: 700, marginBottom: 4 }}>{t("셀에 추가할 항목 선택")}</div>
             <button
               onClick={() => { setPickerCell(typePickerCell); setTypePickerCell(null); }}
               style={{ padding: "12px 16px", background: "rgba(0,242,234,0.08)", border: "1px solid rgba(0,242,234,0.25)", borderRadius: 10, color: "var(--primary)", cursor: "pointer", fontSize: 13, fontWeight: 700, textAlign: "left", display: "flex", alignItems: "center", gap: 10 }}
@@ -1414,7 +1416,7 @@ function MenuBoardTab(): React.ReactElement {
               <span style={{ fontSize: 20 }}>🎁</span>
               <div>
                 <div>선물 선택</div>
-                <div style={{ fontSize: 11, color: "var(--text-dim)", fontWeight: 400 }}>TikTok 선물 목록에서 선택</div>
+                <div style={{ fontSize: 11, color: "var(--text-dim)", fontWeight: 400 }}>{t("TikTok 선물 목록에서 선택")}</div>
               </div>
             </button>
             <button
@@ -1423,8 +1425,8 @@ function MenuBoardTab(): React.ReactElement {
             >
               <span style={{ fontSize: 20 }}>📁</span>
               <div>
-                <div>로컬 이미지</div>
-                <div style={{ fontSize: 11, color: "var(--text-dim)", fontWeight: 400 }}>내 컴퓨터에서 이미지 파일 선택</div>
+                <div>{t("로컬 이미지")}</div>
+                <div style={{ fontSize: 11, color: "var(--text-dim)", fontWeight: 400 }}>{t("내 컴퓨터에서 이미지 파일 선택")}</div>
               </div>
             </button>
             <button
@@ -1443,12 +1445,12 @@ function MenuBoardTab(): React.ReactElement {
         <div style={{ position: "fixed", inset: 0, zIndex: 999, background: "rgba(0,0,0,0.7)", display: "flex", alignItems: "center", justifyContent: "center" }} onClick={() => setEditCell(null)}>
           <div style={{ background: "var(--surface)", border: "1px solid var(--border)", borderRadius: 12, padding: 20, width: 320, display: "flex", flexDirection: "column", gap: 12 }} onClick={(e) => e.stopPropagation()}>
             <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-              <span style={{ fontSize: 14, fontWeight: 700, flex: 1 }}>셀 편집</span>
+              <span style={{ fontSize: 14, fontWeight: 700, flex: 1 }}>{t("셀 편집")}</span>
               <button onClick={() => setEditCell(null)} style={{ background: "transparent", border: "none", color: "var(--text-muted)", cursor: "pointer", fontSize: 16 }}>✕</button>
             </div>
 
             <div>
-              <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>제목 KO (Enter로 줄바꿈)</div>
+              <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>{t("제목 KO (Enter로 줄바꿈)")}</div>
               <textarea
                 value={editCell.title}
                 onChange={(e) => {
@@ -1476,8 +1478,8 @@ function MenuBoardTab(): React.ReactElement {
             </div>
             <div>
               <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4, display: "flex", alignItems: "center", gap: 6 }}>
-                제목 EN <span style={{ color: "var(--text-dim)" }}>(뒤집기 영어 버전)</span>
-                {isTranslating && <span style={{ fontSize: 10, color: "var(--primary)", opacity: 0.7 }}>번역 중...</span>}
+                {t("제목 EN")} <span style={{ color: "var(--text-dim)" }}>{t("(뒤집기 영어 버전)")}</span>
+                {isTranslating && <span style={{ fontSize: 10, color: "var(--primary)", opacity: 0.7 }}>{t("번역 중...")}</span>}
               </div>
               <textarea
                 value={editCell.titleEn ?? ""}
@@ -1486,14 +1488,14 @@ function MenuBoardTab(): React.ReactElement {
                   setEditCell((prev) => prev ? { ...prev, titleEn: e.target.value } : prev);
                 }}
                 rows={2}
-                placeholder="자동 번역 또는 직접 입력"
+                placeholder={t("자동 번역 또는 직접 입력")}
                 style={{ ...inputStyle, width: "100%", resize: "none", lineHeight: 1.5 }}
               />
             </div>
 
             <div style={{ display: "flex", gap: 12 }}>
               <div style={{ flex: 1 }}>
-                <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>배경색</div>
+                <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>{t("배경색")}</div>
                 <div style={{ display: "flex", gap: 4 }}>
                   <input type="color" value={editCell.backgroundColor === "transparent" ? "#000000" : editCell.backgroundColor}
                     onChange={(e) => setEditCell({ ...editCell, backgroundColor: e.target.value })}
@@ -1510,13 +1512,13 @@ function MenuBoardTab(): React.ReactElement {
             </div>
 
             <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-              <span style={{ fontSize: 11, color: "var(--text-muted)", minWidth: 48 }}>글자 크기</span>
+              <span style={{ fontSize: 11, color: "var(--text-muted)", minWidth: 48 }}>{t("글자 크기")}</span>
               <input type="range" min={4} max={60} value={editCell.fontSize} onChange={(e) => setEditCell({ ...editCell, fontSize: Number(e.target.value) })}
                 style={{ flex: 1, accentColor: "var(--primary)" }} />
               <span style={{ fontSize: 11, color: "var(--text-dim)", minWidth: 28 }}>{editCell.fontSize}px</span>
             </div>
             <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-              <span style={{ fontSize: 11, color: "var(--text-muted)", minWidth: 48 }}>줄 간격</span>
+              <span style={{ fontSize: 11, color: "var(--text-muted)", minWidth: 48 }}>{t("줄 간격")}</span>
               <input type="range" min={0.8} max={3} step={0.1} value={editCell.lineHeight ?? 1.2}
                 onChange={(e) => setEditCell({ ...editCell, lineHeight: Number(e.target.value) })}
                 style={{ flex: 1, accentColor: "var(--primary)" }} />
@@ -1556,13 +1558,13 @@ function MenuBoardTab(): React.ReactElement {
                     if (dataUrl) setEditCell((prev) => prev ? { ...prev, giftImageUrl: dataUrl } : prev);
                   }}
                   style={{ flex: 1, padding: "6px 10px", background: "rgba(167,139,250,0.1)", border: "1px solid rgba(167,139,250,0.3)", borderRadius: 6, color: "#A78BFA", cursor: "pointer", fontSize: 11, fontWeight: 700 }}>
-                  📁 {editCell.giftImageUrl ? "이미지 변경" : "로컬 이미지 선택"}
+                  📁 {editCell.giftImageUrl ? t("이미지 변경") : t("로컬 이미지 선택")}
                 </button>
                 {editCell.giftImageUrl && (
                   <button
                     onClick={() => setEditCell((prev) => prev ? { ...prev, giftImageUrl: undefined } : prev)}
                     style={{ padding: "6px 10px", background: "rgba(255,0,80,0.06)", border: "1px solid rgba(255,0,80,0.2)", borderRadius: 6, color: "var(--secondary)", cursor: "pointer", fontSize: 11 }}>
-                    제거
+                    {t("제거")}
                   </button>
                 )}
               </div>
@@ -1572,17 +1574,17 @@ function MenuBoardTab(): React.ReactElement {
               <button
                 onClick={() => { upsertCell(board.id, editCell); setEditCell(null); }}
                 style={{ flex: 1, padding: "8px 0", background: "rgba(0,242,234,0.1)", border: "1px solid rgba(0,242,234,0.3)", borderRadius: 6, color: "var(--primary)", cursor: "pointer", fontSize: 12, fontWeight: 700 }}>
-                저장
+                {t("저장")}
               </button>
               <button
                 onClick={() => { if (editCell) { removeCell(board.id, editCell.id); setEditCell(null); } }}
                 style={{ padding: "8px 14px", background: "rgba(255,0,80,0.08)", border: "1px solid rgba(255,0,80,0.25)", borderRadius: 6, color: "var(--secondary)", cursor: "pointer", fontSize: 12 }}>
-                삭제 <span style={{ fontSize: 10, opacity: 0.6 }}>Del</span>
+                {t("삭제")} <span style={{ fontSize: 10, opacity: 0.6 }}>Del</span>
               </button>
               <button
                 onClick={() => { setTypePickerCell({ row: editCell.row, col: editCell.col }); removeCell(board.id, editCell.id); setEditCell(null); }}
                 style={{ padding: "8px 14px", background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: 6, color: "var(--text-muted)", cursor: "pointer", fontSize: 11 }}>
-                교체
+                {t("교체")}
               </button>
             </div>
           </div>
@@ -1602,7 +1604,7 @@ export function GiftBrowser(): React.ReactElement {
   return (
     <div style={{ display: "flex", flexDirection: "column", flex: 1, minHeight: 0, overflow: "hidden" }}>
       <div style={{ padding: "10px 16px 0", borderBottom: "1px solid var(--border)", flexShrink: 0 }}>
-        <h1 style={{ fontSize: 15, fontWeight: 700 }}>선물 브라우저</h1>
+        <h1 style={{ fontSize: 15, fontWeight: 700 }}>{t("선물 브라우저")}</h1>
       </div>
       <GiftListTab />
     </div>
@@ -1624,7 +1626,7 @@ function FontPreviewText({ fontFamily }: { fontFamily: string }): React.ReactEle
   }, [fontFamily]);
   return (
     <span style={{ fontSize: 12, color: "var(--text-muted)", fontFamily }}>
-      미리보기 Hello Aa 가나다 1234
+      {t("미리보기 Hello Aa 가나다 1234")}
     </span>
   );
 }

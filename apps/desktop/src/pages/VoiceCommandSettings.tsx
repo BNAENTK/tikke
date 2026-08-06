@@ -1,5 +1,6 @@
 // 음성 명령 설정 — Web Speech API SpeechRecognition. 트리거 워드 → 액션 실행
 import React, { useEffect, useRef, useState } from "react";
+import { t, useLang } from "../i18n";
 
 
 type TikkeWindow = {
@@ -27,7 +28,7 @@ interface Command {
 interface BroadcastTypeDef {
   label: string;
   actions: string[];
-  actionLabels?: Record<string, string>;
+  actionLabels?: Record<string, string>;   // 값은 번역 키(한국어 원문) — 그리는 자리에서 t() 로 감싼다
   paramKey?: string;
   paramLabel?: string;
   paramPlaceholder?: string;
@@ -57,6 +58,7 @@ const DEFAULT_COMMANDS: Command[] = [
 ];
 
 export function VoiceCommandSettings(): React.ReactElement {
+  useLang();   // 언어를 구독해야 바꿨을 때 다시 그려진다
   const [enabled, setEnabled] = useState(false);
   const [wakeWord, setWakeWord] = useState("틱케");
   const [commands, setCommands] = useState<Command[]>(DEFAULT_COMMANDS);
@@ -233,7 +235,7 @@ export function VoiceCommandSettings(): React.ReactElement {
             setErr(null);
           } catch (e: unknown) {
             const err = e as Error;
-            setErr(err.name === "NotAllowedError" ? "마이크 권한 거부됨" : `마이크 오류: ${err.message}`);
+            setErr(err.name === "NotAllowedError" ? t("마이크 권한 거부됨") : `${t("마이크 오류")}: ${err.message}`);
             await new Promise((r) => setTimeout(r, 3000)); // 3초 후 재시도
             continue;
           }
@@ -288,9 +290,9 @@ export function VoiceCommandSettings(): React.ReactElement {
         void runLoop();
       })
       .catch((e: Error) => {
-        const msg = e.name === "NotAllowedError" ? "마이크 권한 거부됨 — OS 설정에서 앱 마이크 허용 필요"
-                  : e.name === "NotFoundError"   ? "마이크 장치를 찾을 수 없음"
-                  : `마이크 오류: ${e.message}`;
+        const msg = e.name === "NotAllowedError" ? t("마이크 권한 거부됨 — OS 설정에서 앱 마이크 허용 필요")
+                  : e.name === "NotFoundError"   ? t("마이크 장치를 찾을 수 없음")
+                  : `${t("마이크 오류")}: ${e.message}`;
         setErr(msg);
         setEnabled(false);
         void settings?.set("voiceCommandEnabled", false);
@@ -311,15 +313,15 @@ export function VoiceCommandSettings(): React.ReactElement {
 
   return (
     <div style={{ padding: 24, color: "var(--text)", maxWidth: 880, margin: "0 auto", height: "100%", overflowY: "auto" }}>
-      <h2 style={{ fontSize: 22, fontWeight: 800, marginBottom: 6 }}>🎙️ 음성 명령</h2>
+      <h2 style={{ fontSize: 22, fontWeight: 800, marginBottom: 6 }}>{t("🎙️ 음성 명령")}</h2>
       <p style={{ fontSize: 12, color: "var(--text-muted)", marginBottom: 20 }}>
-        본인 목소리로 트리거 워드 + 명령어 말하면 자동 실행. 카메라 앞/손 더러움/게임 중에 키보드 못 만질 때 유용. Groq Whisper STT (무료, 코호스트 API 키 재사용).
+        {t("본인 목소리로 트리거 워드 + 명령어 말하면 자동 실행. 카메라 앞/손 더러움/게임 중에 키보드 못 만질 때 유용. Groq Whisper STT (무료, 코호스트 API 키 재사용).")}
       </p>
 
       {/* Groq API 키 */}
       <section style={{ marginBottom: 18 }}>
         <label style={{ fontSize: 13, fontWeight: 700, display: "block", marginBottom: 6 }}>
-          Groq API 키 <span style={{ fontSize: 11, color: "var(--text-muted)", fontWeight: 400 }}>(무료 — <a href="https://console.groq.com/keys" target="_blank" rel="noreferrer" style={{ color: "var(--primary)" }}>console.groq.com/keys</a>)</span>
+          {t("Groq API 키")} <span style={{ fontSize: 11, color: "var(--text-muted)", fontWeight: 400 }}>{t("(무료 —")} <a href="https://console.groq.com/keys" target="_blank" rel="noreferrer" style={{ color: "var(--primary)" }}>console.groq.com/keys</a>)</span>
         </label>
         <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
           <input
@@ -336,12 +338,12 @@ export function VoiceCommandSettings(): React.ReactElement {
             onClick={() => setShowKey((v) => !v)}
             style={{ padding: "6px 10px", fontSize: 11, borderRadius: 5, cursor: "pointer", background: "var(--surface-2)", border: "1px solid var(--border)", color: "var(--text-muted)" }}
           >
-            {showKey ? "숨기기" : "보기"}
+            {showKey ? t("숨기기") : t("보기")}
           </button>
         </div>
         {!groqKey && (
           <div style={{ fontSize: 11, color: "#FF6B35", marginTop: 4 }}>
-            ⚠ API 키 없으면 음성 인식 불가. Groq 무료 계정 생성 후 키 입력.
+            {t("⚠ API 키 없으면 음성 인식 불가. Groq 무료 계정 생성 후 키 입력.")}
           </div>
         )}
       </section>
@@ -349,7 +351,7 @@ export function VoiceCommandSettings(): React.ReactElement {
       {/* 마이크 선택 */}
       <section style={{ marginBottom: 18 }}>
         <label style={{ fontSize: 13, fontWeight: 700, display: "block", marginBottom: 6 }}>
-          마이크 장치
+          {t("마이크 장치")}
         </label>
         <select
           value={micDeviceId}
@@ -359,16 +361,16 @@ export function VoiceCommandSettings(): React.ReactElement {
           }}
           style={{ ...inputStyle, width: "100%", maxWidth: 400 }}
         >
-          <option value="">기본 마이크</option>
+          <option value="">{t("기본 마이크")}</option>
           {micDevices.map((d) => (
             <option key={d.deviceId} value={d.deviceId}>
-              {d.label || `마이크 ${d.deviceId.slice(0, 8)}...`}
+              {d.label || `${t("마이크")} ${d.deviceId.slice(0, 8)}...`}
             </option>
           ))}
         </select>
         {micDevices.length === 0 && (
           <div style={{ fontSize: 11, color: "var(--text-muted)", marginTop: 4 }}>
-            마이크 권한 허용 후 목록이 표시됩니다.
+            {t("마이크 권한 허용 후 목록이 표시됩니다.")}
           </div>
         )}
       </section>
@@ -385,7 +387,7 @@ export function VoiceCommandSettings(): React.ReactElement {
             onChange={(e) => { setEnabled(e.target.checked); void settings?.set("voiceCommandEnabled", e.target.checked); }}
             style={{ width: 18, height: 18, cursor: "pointer" }} />
           <span style={{ fontSize: 15, fontWeight: 700 }}>
-            {enabled ? (listening ? "🎤 듣는 중" : "활성 (대기)") : "비활성"}
+            {enabled ? (listening ? t("🎤 듣는 중") : t("활성 (대기)")) : t("비활성")}
           </span>
         </label>
         {listening && (
@@ -408,32 +410,32 @@ export function VoiceCommandSettings(): React.ReactElement {
       {/* 트리거 워드 */}
       <section style={{ marginBottom: 18 }}>
         <label style={{ fontSize: 13, fontWeight: 700, display: "block", marginBottom: 6 }}>
-          웨이크 워드 <span style={{ fontSize: 11, color: "var(--text-muted)", fontWeight: 400 }}>(이 단어 포함된 음성만 처리)</span>
+          {t("웨이크 워드")} <span style={{ fontSize: 11, color: "var(--text-muted)", fontWeight: 400 }}>{t("(이 단어 포함된 음성만 처리)")}</span>
         </label>
         <input type="text" value={wakeWord}
           onChange={(e) => { setWakeWord(e.target.value); void settings?.set("voiceCommandWakeWord", e.target.value); }}
-          placeholder="예: 틱케, AI" style={{ ...inputStyle, width: 200 }} />
+          placeholder={t("예: 틱케, AI")} style={{ ...inputStyle, width: 200 }} />
         <div style={{ fontSize: 11, color: "var(--text-muted)", marginTop: 4 }}>
-          예: "<strong>틱케 룰렛</strong>" → 룰렛 실행. 본인 라이브 음성과 명령 구분 위해 필수.
+          {t('예: "')}<strong>{t("틱케 룰렛")}</strong>{t('" → 룰렛 실행. 본인 라이브 음성과 명령 구분 위해 필수.')}
         </div>
       </section>
 
       {/* 마지막 인식 */}
       {lastHeard && (
         <div style={{ padding: 10, marginBottom: 12, background: "var(--surface-2)", borderRadius: 8, fontSize: 12, color: "var(--text-muted)" }}>
-          최근 인식: <span style={{ color: "var(--text)", fontWeight: 600 }}>"{lastHeard}"</span>
+          {t("최근 인식:")} <span style={{ color: "var(--text)", fontWeight: 600 }}>"{lastHeard}"</span>
         </div>
       )}
 
       {/* 명령 목록 */}
       <section>
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 8 }}>
-          <label style={{ fontSize: 13, fontWeight: 700 }}>명령 매핑</label>
+          <label style={{ fontSize: 13, fontWeight: 700 }}>{t("명령 매핑")}</label>
           <button onClick={() => {
             const newCmd: Command = { id: `c${Date.now()}`, trigger: "", action: "broadcast", payload: '{"type":"reset"}' };
             saveCommands([...commands, newCmd]);
           }} style={{ padding: "4px 10px", fontSize: 11, borderRadius: 5, background: "var(--surface-2)", border: "1px solid var(--border)", color: "var(--text)", cursor: "pointer" }}>
-            + 추가
+            {t("+ 추가")}
           </button>
         </div>
         <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
@@ -443,7 +445,7 @@ export function VoiceCommandSettings(): React.ReactElement {
               <div key={cmd.id} style={{ display: "flex", flexWrap: "wrap", gap: 6, alignItems: "center", padding: 10, background: "var(--surface)", borderRadius: 6, border: "1px solid var(--border)" }}>
                 {/* 트리거 */}
                 <input
-                  type="text" value={cmd.trigger} placeholder="트리거 단어"
+                  type="text" value={cmd.trigger} placeholder={t("트리거 단어")}
                   onChange={(e) => saveCommands(commands.map((c) => c.id === cmd.id ? { ...c, trigger: e.target.value } : c))}
                   style={{ ...inputStyle, width: 110 }}
                 />
@@ -454,8 +456,8 @@ export function VoiceCommandSettings(): React.ReactElement {
                   onChange={(e) => saveCommands(commands.map((c) => c.id === cmd.id ? { ...c, action: e.target.value, broadcastType: undefined, broadcastAction: undefined, broadcastParam: undefined } : c))}
                   style={{ ...inputStyle, width: 130 }}
                 >
-                  <option value="broadcast">오버레이 명령</option>
-                  <option value="cohost-test">코호스트 응답</option>
+                  <option value="broadcast">{t("오버레이 명령")}</option>
+                  <option value="cohost-test">{t("코호스트 응답")}</option>
                 </select>
 
                 {/* broadcast 전용: type 드롭다운 */}
@@ -465,9 +467,9 @@ export function VoiceCommandSettings(): React.ReactElement {
                     onChange={(e) => saveCommands(commands.map((c) => c.id === cmd.id ? { ...c, broadcastType: e.target.value || undefined, broadcastAction: undefined, broadcastParam: undefined } : c))}
                     style={{ ...inputStyle, width: 150 }}
                   >
-                    <option value="">-- 명령 선택 --</option>
+                    <option value="">{t("-- 명령 선택 --")}</option>
                     {Object.entries(BROADCAST_TYPES).map(([k, v]) => (
-                      <option key={k} value={k}>{v.label}</option>
+                      <option key={k} value={k}>{t(v.label)}</option>
                     ))}
                   </select>
                 )}
@@ -479,9 +481,9 @@ export function VoiceCommandSettings(): React.ReactElement {
                     onChange={(e) => saveCommands(commands.map((c) => c.id === cmd.id ? { ...c, broadcastAction: e.target.value || undefined } : c))}
                     style={{ ...inputStyle, width: 120 }}
                   >
-                    <option value="">-- 동작 --</option>
+                    <option value="">{t("-- 동작 --")}</option>
                     {typeDef.actions.map((a) => (
-                      <option key={a} value={a}>{typeDef.actionLabels?.[a] ?? a}</option>
+                      <option key={a} value={a}>{t(typeDef.actionLabels?.[a] ?? a)}</option>
                     ))}
                   </select>
                 )}
@@ -511,7 +513,7 @@ export function VoiceCommandSettings(): React.ReactElement {
       </section>
 
       <div style={{ marginTop: 20, padding: 12, background: "var(--surface-2)", borderRadius: 8, fontSize: 11, color: "var(--text-muted)" }}>
-        ℹ️ 사용 팁: 트리거당 3초 쿨다운. 5초 단위 녹음 → Groq Whisper 전사 (분당 최대 12회 요청). Groq API 키 필요. 인터넷 연결 필요.
+        {t("ℹ️ 사용 팁: 트리거당 3초 쿨다운. 5초 단위 녹음 → Groq Whisper 전사 (분당 최대 12회 요청). Groq API 키 필요. 인터넷 연결 필요.")}
       </div>
     </div>
   );

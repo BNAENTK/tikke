@@ -7,6 +7,7 @@
 // 원칙: **미리보기는 어느 모드에서도 사라지지 않는다.** 접기 기능을 두지 않은 이유다 —
 // 설정을 바꾸는 내내 결과가 보여야 한다. 작아질 뿐이다.
 import React, { useCallback, useEffect, useRef, useState } from "react";
+import { t, useLang } from "../i18n";
 
 export interface DockState { floating: boolean; x: number; y: number; w: number; scale: number }
 
@@ -95,7 +96,7 @@ export function PreviewDock({ state, onChange, title, children }: {
       <div style={{ flex: 1 }} />
       <button
         onClick={toggle}
-        title={state.floating ? "원래 자리로" : "떠 있는 미니 창으로 — 설정이 넓어집니다"}
+        title={state.floating ? t("원래 자리로") : t("떠 있는 미니 창으로 — 설정이 넓어집니다")}
         style={{
           padding: "3px 8px", fontSize: 10, fontWeight: 700, borderRadius: 4, cursor: "pointer",
           background: state.floating ? "rgba(0,229,255,0.15)" : "transparent",
@@ -103,7 +104,7 @@ export function PreviewDock({ state, onChange, title, children }: {
           color: state.floating ? "var(--primary)" : "var(--text-muted)", whiteSpace: "nowrap",
         }}
       >
-        {state.floating ? "◱ 되돌리기" : "⇱ 띄우기"}
+        {state.floating ? t("◱ 되돌리기") : t("⇱ 띄우기")}
       </button>
     </div>
   );
@@ -116,12 +117,12 @@ export function PreviewDock({ state, onChange, title, children }: {
   return (
     <>
       <div style={{ fontSize: 11, color: "var(--text-dim)", display: "flex", alignItems: "center", gap: 8 }}>
-        <span>🎬 미리보기가 떠 있습니다</span>
+        <span>{t("🎬 미리보기가 떠 있습니다")}</span>
         <div style={{ flex: 1 }} />
         <button onClick={toggle}
           style={{ padding: "3px 8px", fontSize: 10, fontWeight: 700, borderRadius: 4, cursor: "pointer",
             background: "rgba(0,229,255,0.12)", border: "1px solid rgba(0,229,255,0.35)", color: "var(--primary)" }}>
-          ◱ 되돌리기
+          {t("◱ 되돌리기")}
         </button>
       </div>
       <div
@@ -144,7 +145,7 @@ export function PreviewDock({ state, onChange, title, children }: {
         {/* 우하단 크기 손잡이 */}
         <div
           onPointerDown={start("resize")}
-          title="드래그로 크기 조절"
+          title={t("드래그로 크기 조절")}
           style={{
             position: "absolute", right: 0, bottom: 0, width: 16, height: 16, cursor: "nwse-resize",
             background: "linear-gradient(135deg, transparent 50%, rgba(0,229,255,0.5) 50%)",

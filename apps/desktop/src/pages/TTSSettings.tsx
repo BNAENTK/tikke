@@ -178,7 +178,7 @@ function MvpTestButton({ mvpUser, testText, config }: { mvpUser: MvpUser; testTe
           background: "rgba(0,242,234,0.1)", border: "1px solid rgba(0,242,234,0.3)",
           color: "var(--primary)",
         }}
-      >{busy ? "재생 중..." : "▷ 테스트"}</button>
+      >{busy ? t("재생 중...") : t("▷ 테스트")}</button>
       {err && <div style={{ fontSize: 11, color: "#f87171" }}>{err}</div>}
     </div>
   );
@@ -922,7 +922,7 @@ function VoiceRecordPanel({ modelType, onSaved }: VoiceRecordPanelProps): React.
           disabled={saving || !recorded || !voiceId.trim()}
           style={{ marginTop: 10, padding: "7px 20px", borderRadius: 6, border: "none", background: (!recorded || !voiceId.trim()) ? "rgba(255,255,255,0.08)" : "#2563eb", color: "#fff", cursor: (!recorded || !voiceId.trim()) ? "not-allowed" : "pointer", fontSize: 12, fontWeight: 600 }}
         >
-          {saving ? "저장 중…" : "💾 저장"}
+          {saving ? t("저장 중…") : t("💾 저장")}
         </button>
       </div>
 
@@ -1129,7 +1129,7 @@ function TikketonicPanel({ config, update, inputStyle }: TikketonicPanelProps): 
           {loginMsg && <span style={{ fontSize: 11, color: loginMsg.startsWith("✓") ? "#00FFA3" : "var(--secondary)" }}>{loginMsg}</span>}
           <button onClick={() => void handleSupertoneLogin()} disabled={loggingIn}
             style={{ padding: "4px 12px", fontSize: 11, fontWeight: 700, borderRadius: 5, cursor: loggingIn ? "not-allowed" : "pointer", background: "rgba(124,58,237,0.15)", border: "1px solid rgba(124,58,237,0.4)", color: "#A78BFA" }}>
-            {loggingIn ? "로그인 중..." : "🔑 Tikketonic 로그인"}
+            {loggingIn ? t("로그인 중...") : t("🔑 Tikketonic 로그인")}
           </button>
           <button onClick={() => void (tikke as unknown as { tts?: { supertoneLogout?: () => Promise<unknown> } })?.tts?.supertoneLogout?.().then(() => setLoginMsg("로그아웃됨"))}
             style={{ padding: "4px 10px", fontSize: 11, fontWeight: 600, borderRadius: 5, cursor: "pointer", background: "rgba(255,255,255,0.04)", border: "1px solid var(--border)", color: "var(--text-muted)" }}>
@@ -1540,10 +1540,10 @@ function TikTokLoginPanel({ config, update, inputStyle, webSpeechVoices }: TikTo
       }}>
         <div>
           <div style={{ fontSize: 13, color: isLoggedIn ? "#34D399" : "var(--text-muted)", fontWeight: 600 }}>
-            {isLoggedIn ? "✓ TikTok 로그인됨" : "TikTok 미로그인"}
+            {isLoggedIn ? t("✓ TikTok 로그인됨") : t("TikTok 미로그인")}
           </div>
           <div style={{ fontSize: 11, color: "var(--text-muted)", marginTop: 2 }}>
-            {isLoggedIn ? "TTS 음성을 사용할 수 있습니다." : "버튼을 눌러 로그인하세요."}
+            {isLoggedIn ? t("TTS 음성을 사용할 수 있습니다.") : t("버튼을 눌러 로그인하세요.")}
           </div>
         </div>
         <button
@@ -1630,7 +1630,7 @@ function TypecastPanel({ config, update, inputStyle }: TypecastPanelProps): Reac
     <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
       <div style={{ fontSize: 11, color: "var(--text-muted)" }}>{t("음성 선택 (한국어)")}</div>
       <select value={config.typecastVoiceId} onChange={(e) => void update("typecastVoiceId", e.target.value)} style={{ ...inputStyle, width: "100%" }}>
-        <option value="">{loading ? "목록 로딩 중..." : voices.length ? "— 음성 선택 —" : "— 목록 없음 —"}</option>
+        <option value="">{loading ? "목록 로딩 중..." : voices.length ? t("— 음성 선택 —") : t("— 목록 없음 —")}</option>
         {voices.map((v) => <option key={v.voice_id} value={v.voice_id}>{v.name}</option>)}
       </select>
       {err && <div style={{ fontSize: 11, color: "#f87171" }}>{err}</div>}
@@ -1666,12 +1666,12 @@ function EngineSection({ config, update, inputStyle, voices, supertoneVoices, ha
         >
           <option value="webspeech">{t("🌐 웹 브라우저 (Web Speech API)")}</option>
           <option value="tiktok">{t("🎵 TikTok TTS (틱톡 + Edge Neural 음성)")}</option>
-          <option value="typecast" disabled={!hasLockAccess}>🔒 Typecast (한국어 AI 음성){!hasLockAccess ? " (권한 없음)" : " (무료 체험)"}</option>
-          <option value="supertone" disabled={!hasLockAccess}>🎙 감정 표현 AI 음성 🔒{!hasLockAccess ? " (권한 없음)" : ""}</option>
+          <option value="typecast" disabled={!hasLockAccess}>🔒 Typecast (한국어 AI 음성){!hasLockAccess ? t(" (권한 없음)") : t(" (무료 체험)")}</option>
+          <option value="supertone" disabled={!hasLockAccess}>🎙 감정 표현 AI 음성 🔒{!hasLockAccess ? t(" (권한 없음)") : ""}</option>
           <option value="supertone-clone" disabled={!hasLockAccess}>🎭 감정 표현 AI 음성 (클로닝) 🔒{!hasLockAccess ? " (권한 없음)" : ""}</option>
-          <option value="tikketone" disabled={!hasLockAccess}>🔮 Tikketone 🔒{!hasLockAccess ? " (권한 없음)" : " (로컬 보이스 클로닝)"}</option>
+          <option value="tikketone" disabled={!hasLockAccess}>🔮 Tikketone 🔒{!hasLockAccess ? t(" (권한 없음)") : t(" (로컬 보이스 클로닝)")}</option>
           <option value="tikketonic" disabled={!hasLockAccess}>⚡ Tikketonic 🔒 (로컬 온디바이스 · 31개 언어){!hasLockAccess ? " (권한 없음)" : ""}</option>
-          <option value="qwen3-tts" disabled={!hasLockAccess}>🧠 Qwen3-TTS 🔒{!hasLockAccess ? " (권한 없음)" : " (로컬 GPU · 9개 스피커)"}</option>
+          <option value="qwen3-tts" disabled={!hasLockAccess}>🧠 Qwen3-TTS 🔒{!hasLockAccess ? t(" (권한 없음)") : t(" (로컬 GPU · 9개 스피커)")}</option>
         </select>
       </div>
 

@@ -1,5 +1,6 @@
 // 최고 후원자 (Type A/B) 설정 — 일별 누적 최고 후원자 TikTok LIVE Studio 오버레이
 import React, { useCallback, useEffect, useRef, useState } from "react";
+import { t, useLang } from "../i18n";
 import { FONT_OPTIONS as MENU_FONT_OPTIONS } from "../stores/menuBoardStore";
 import { KOREAN_FONTS } from "../config/fonts";
 import { FontSelect } from "../components/FontSelect";
@@ -439,6 +440,7 @@ function defaultsJ(): DonorSettings {
 // 오버레이 종류별 기본값 — 공유 코드가 "무엇이 이 디자인에 속하는가"를 정하는 허용 목록이다.
 // 여기 없는 키는 코드에 담기지도, 코드에서 받아들여지지도 않는다(API 키 등이 섞여 나가지 않게).
 export function defaultsOf(kind: TabKind): DonorSettings {
+  useLang();   // 언어를 구독해야 바꿨을 때 다시 그려진다
   switch (kind) {
     case "a": return defaultsTypeA();
     case "b": return defaultsB();
@@ -544,7 +546,7 @@ function GiftPreviewPicker({ gifts, value, onChange }: {
         onChange={(e) => onChange(e.target.value === "" ? null : Number(e.target.value))}
         style={{ flex: 1, background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: 5, padding: "5px 8px", color: "var(--text)", fontSize: 12 }}
       >
-        <option value="">(없음)</option>
+        <option value="">{t("(없음)")}</option>
         {sorted.map((g) => (
           <option key={g.id} value={g.id}>
             {g.name} · {g.diamondCount}💎
@@ -640,84 +642,84 @@ function SettingsPanel({ settings, update, type, tabKind, gifts, previewGiftId, 
       {/* 좌측: 멀티 + 폰트 + 효과 */}
       <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
         {showMultiGift && (
-          <Section title="🏅 멀티 탑기프트">
+          <Section title={t("🏅 멀티 탑기프트")}>
             <p style={{ fontSize: 11, color: "var(--text-dim)", lineHeight: 1.6, marginBottom: 8 }}>
-              끄면 1등 한 명만 표시합니다. 켜면 상위 여러 명을 순위 리스트로 보여줍니다.
-              값은 각자 보낸 <strong>단일 선물 최고가</strong>이고, 같은 선물을 여러 번 보내면 ×N으로 표기됩니다.
+              {t("끄면 1등 한 명만 표시합니다. 켜면 상위 여러 명을 순위 리스트로 보여줍니다. 값은 각자 보낸")}{" "}
+              <strong>{t("단일 선물 최고가")}</strong>{t("이고, 같은 선물을 여러 번 보내면 ×N으로 표기됩니다.")}
             </p>
-            <Row label="사용"><Toggle value={settings.multiGift === true} onChange={(v) => update({ multiGift: v })} /></Row>
+            <Row label={t("사용")}><Toggle value={settings.multiGift === true} onChange={(v) => update({ multiGift: v })} /></Row>
             {settings.multiGift && (
               <>
-                <Row label="표시 인원">
+                <Row label={t("표시 인원")}>
                   <NumInput value={settings.multiGiftCount ?? 3} onChange={(v) => update({ multiGiftCount: v })} min={1} max={5} step={1} suffix="명" />
                 </Row>
                 {tabKind === "a" && (
                   <>
-                    <Row label="배치">
+                    <Row label={t("배치")}>
                       <select value={settings.multiGiftLayout ?? "list"}
                         onChange={(e) => update({ multiGiftLayout: e.target.value as DonorSettings["multiGiftLayout"] })}
                         style={{ width: 168, background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: 5, padding: "5px 8px", color: "var(--text)", fontSize: 12 }}>
-                        <option value="list">랭킹 리스트</option>
-                        <option value="vstack">카드 · 세로 N개</option>
-                        <option value="hstack">카드 · 가로 N개</option>
-                        <option value="conveyor-h">가로 컨베이어 ➡️</option>
-                        <option value="conveyor-v">세로 컨베이어 ⬇️</option>
-                        <option value="transition">전환 효과 ✨</option>
+                        <option value="list">{t("랭킹 리스트")}</option>
+                        <option value="vstack">{t("카드 · 세로 N개")}</option>
+                        <option value="hstack">{t("카드 · 가로 N개")}</option>
+                        <option value="conveyor-h">{t("가로 컨베이어 ➡️")}</option>
+                        <option value="conveyor-v">{t("세로 컨베이어 ⬇️")}</option>
+                        <option value="transition">{t("전환 효과 ✨")}</option>
                       </select>
                     </Row>
-                    <Row label="순위 숫자">
+                    <Row label={t("순위 숫자")}>
                       <Toggle value={settings.multiGiftShowRank === true} onChange={(v) => update({ multiGiftShowRank: v })} />
                     </Row>
                     {settings.multiGiftLayout !== "list" && (
-                      <Row label="카드 크기">
+                      <Row label={t("카드 크기")}>
                         <NumInput value={settings.multiGiftCardScale ?? 100} onChange={(v) => update({ multiGiftCardScale: v })} min={20} max={300} step={5} suffix="%" />
                       </Row>
                     )}
                     {settings.multiGiftLayout !== "list" && (
-                      <Row label="제목 표시">
+                      <Row label={t("제목 표시")}>
                         <select value={settings.multiGiftTitleMode ?? "all"}
                           onChange={(e) => update({ multiGiftTitleMode: e.target.value as DonorSettings["multiGiftTitleMode"] })}
                           style={{ width: 168, background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: 5, padding: "5px 8px", color: "var(--text)", fontSize: 12 }}>
-                          <option value="first">첫 항목만</option>
-                          <option value="all">모든 항목</option>
-                          <option value="none">표기 안 함</option>
+                          <option value="first">{t("첫 항목만")}</option>
+                          <option value="all">{t("모든 항목")}</option>
+                          <option value="none">{t("표기 안 함")}</option>
                         </select>
                       </Row>
                     )}
                     {(settings.multiGiftLayout === "conveyor-h" || settings.multiGiftLayout === "conveyor-v") && (
                       <>
-                        <Row label="흐름 방향">
+                        <Row label={t("흐름 방향")}>
                           <select value={settings.multiGiftConveyorDirection ?? "normal"}
                             onChange={(e) => update({ multiGiftConveyorDirection: e.target.value as "normal" | "reverse" })}
                             style={{ width: 168, background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: 5, padding: "5px 8px", color: "var(--text)", fontSize: 12 }}>
                             {settings.multiGiftLayout === "conveyor-h"
-                              ? <><option value="normal">← 왼쪽으로 흐름</option><option value="reverse">→ 오른쪽으로 흐름</option></>
-                              : <><option value="normal">↑ 위로 흐름</option><option value="reverse">↓ 아래로 흐름</option></>}
+                              ? <><option value="normal">{t("← 왼쪽으로 흐름")}</option><option value="reverse">{t("→ 오른쪽으로 흐름")}</option></>
+                              : <><option value="normal">{t("↑ 위로 흐름")}</option><option value="reverse">{t("↓ 아래로 흐름")}</option></>}
                           </select>
                         </Row>
-                        <Row label="흐름 속도">
+                        <Row label={t("흐름 속도")}>
                           <NumInput value={settings.multiGiftConveyorSpeed ?? 50} onChange={(v) => update({ multiGiftConveyorSpeed: v })} min={10} max={200} step={5} suffix="px/s" />
                         </Row>
                       </>
                     )}
                     {settings.multiGiftLayout === "transition" && (
                       <>
-                        <Row label="전환 효과">
+                        <Row label={t("전환 효과")}>
                           <select value={settings.multiGiftTransition ?? "fade"}
                             onChange={(e) => update({ multiGiftTransition: e.target.value as DonorSettings["multiGiftTransition"] })}
                             style={{ width: 168, background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: 5, padding: "5px 8px", color: "var(--text)", fontSize: 12 }}>
-                            <option value="none">없음 (고정)</option>
-                            <option value="fade">페이드</option>
-                            <option value="slide_left">슬라이드 ← 왼쪽</option>
-                            <option value="slide_right">슬라이드 → 오른쪽</option>
-                            <option value="slide_up">슬라이드 ↑ 위</option>
-                            <option value="slide_down">슬라이드 ↓ 아래</option>
-                            <option value="glitch">글리치 ⚡</option>
-                            <option value="flip">3D 뒤집기</option>
-                            <option value="zoom">줌 인/아웃</option>
+                            <option value="none">{t("없음 (고정)")}</option>
+                            <option value="fade">{t("페이드")}</option>
+                            <option value="slide_left">{t("슬라이드 ← 왼쪽")}</option>
+                            <option value="slide_right">{t("슬라이드 → 오른쪽")}</option>
+                            <option value="slide_up">{t("슬라이드 ↑ 위")}</option>
+                            <option value="slide_down">{t("슬라이드 ↓ 아래")}</option>
+                            <option value="glitch">{t("글리치 ⚡")}</option>
+                            <option value="flip">{t("3D 뒤집기")}</option>
+                            <option value="zoom">{t("줌 인/아웃")}</option>
                           </select>
                         </Row>
-                        <Row label="전환 주기">
+                        <Row label={t("전환 주기")}>
                           <NumInput value={settings.multiGiftTransitionMs ?? 3000} onChange={(v) => update({ multiGiftTransitionMs: v })} min={1000} max={10000} step={500} suffix="ms" />
                         </Row>
                       </>
@@ -725,7 +727,7 @@ function SettingsPanel({ settings, update, type, tabKind, gifts, previewGiftId, 
                   </>
                 )}
                 {tabKind === "anim" && (
-                  <Row label="전환 간격">
+                  <Row label={t("전환 간격")}>
                     <NumInput value={settings.multiGiftIntervalMs ?? 3000} onChange={(v) => update({ multiGiftIntervalMs: v })} min={1000} max={15000} step={500} suffix="ms" />
                   </Row>
                 )}
@@ -734,8 +736,8 @@ function SettingsPanel({ settings, update, type, tabKind, gifts, previewGiftId, 
           </Section>
         )}
 
-        <Section title="🔤 폰트">
-          <Row label="패밀리">
+        <Section title={t("🔤 폰트")}>
+          <Row label={t("패밀리")}>
             <FontSelect
               value={settings.fontFamily}
               entries={FONT_OPTIONS}
@@ -745,7 +747,7 @@ function SettingsPanel({ settings, update, type, tabKind, gifts, previewGiftId, 
           </Row>
         </Section>
 
-        <Section title={tabKind === "anim" ? "✨ 모션 효과 (타이틀·닉네임·왕관)" : "✨ 모션 효과"}>
+        <Section title={tabKind === "anim" ? "✨ 모션 효과 (타이틀·닉네임·왕관)" : t("✨ 모션 효과")}>
           <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 6 }}>
             {ANIMATIONS.map((a) => {
               const active = settings.motionAnimation === a.value;
@@ -753,7 +755,7 @@ function SettingsPanel({ settings, update, type, tabKind, gifts, previewGiftId, 
                 <button
                   key={a.value}
                   onClick={() => update({ motionAnimation: a.value })}
-                  title={a.label}
+                  title={t(a.label)}
                   style={{
                     padding: "8px 4px",
                     borderRadius: 6,
@@ -770,19 +772,19 @@ function SettingsPanel({ settings, update, type, tabKind, gifts, previewGiftId, 
                   }}
                 >
                   <span style={{ fontSize: 16 }}>{a.emoji}</span>
-                  <span>{a.label}</span>
+                  <span>{t(a.label)}</span>
                 </button>
               );
             })}
           </div>
-          <Row label={`속도 ${(settings.motionSpeed ?? 1).toFixed(2)}x`}>
+          <Row label={`${t("속도")} ${(settings.motionSpeed ?? 1).toFixed(2)}x`}>
             <NumInput value={settings.motionSpeed ?? 1} onChange={(v) => update({ motionSpeed: v })} min={0.25} max={3} step={0.05} suffix="x" />
           </Row>
         </Section>
 
         {tabKind === "anim" && (
-          <Section title="👑 왕관 장식">
-            <Row label="표시"><Toggle value={settings.crownEnabled !== false} onChange={(v) => update({ crownEnabled: v })} /></Row>
+          <Section title={t("👑 왕관 장식")}>
+            <Row label={t("표시")}><Toggle value={settings.crownEnabled !== false} onChange={(v) => update({ crownEnabled: v })} /></Row>
             <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 6, opacity: settings.crownEnabled !== false ? 1 : 0.4 }}>
               {CROWN_STYLES.map((c) => {
                 const active = (settings.crownStyle ?? "crystal") === c.value;
@@ -817,8 +819,8 @@ function SettingsPanel({ settings, update, type, tabKind, gifts, previewGiftId, 
         )}
 
         {showBg && (
-          <Section title="🖼️ 카드 배경">
-            <Row label="배경색">
+          <Section title={t("🖼️ 카드 배경")}>
+            <Row label={t("배경색")}>
               <input
                 type="text"
                 value={settings.bgColor}
@@ -830,23 +832,23 @@ function SettingsPanel({ settings, update, type, tabKind, gifts, previewGiftId, 
           </Section>
         )}
 
-        <Section title="🟦 테두리">
-          <Row label="활성화"><Toggle value={settings.enableBorder} onChange={(v) => update({ enableBorder: v })} /></Row>
-          <Row label="색상"><ColorInput value={settings.borderColor} onChange={(v) => update({ borderColor: v })} /></Row>
+        <Section title={t("🟦 테두리")}>
+          <Row label={t("활성화")}><Toggle value={settings.enableBorder} onChange={(v) => update({ enableBorder: v })} /></Row>
+          <Row label={t("색상")}><ColorInput value={settings.borderColor} onChange={(v) => update({ borderColor: v })} /></Row>
         </Section>
 
         {showGiftImageSection && (
-          <Section title="🎁 선물 이미지">
-            <Row label="표시"><Toggle value={settings.giftEnabled} onChange={(v) => update({ giftEnabled: v })} /></Row>
-            <Row label="투명도"><NumInput value={settings.giftOpacity} onChange={(v) => update({ giftOpacity: v })} min={0} max={100} suffix="%" /></Row>
+          <Section title={t("🎁 선물 이미지")}>
+            <Row label={t("표시")}><Toggle value={settings.giftEnabled} onChange={(v) => update({ giftEnabled: v })} /></Row>
+            <Row label={t("투명도")}><NumInput value={settings.giftOpacity} onChange={(v) => update({ giftOpacity: v })} min={0} max={100} suffix="%" /></Row>
             {tabKind !== "card" && (
               <>
-                <Row label="세로 위치"><NumInput value={settings.giftYOffset} onChange={(v) => update({ giftYOffset: v })} suffix="px" /></Row>
-                <Row label="가로 위치"><NumInput value={settings.giftXOffset ?? 0} onChange={(v) => update({ giftXOffset: v })} suffix="px" /></Row>
+                <Row label={t("세로 위치")}><NumInput value={settings.giftYOffset} onChange={(v) => update({ giftYOffset: v })} suffix="px" /></Row>
+                <Row label={t("가로 위치")}><NumInput value={settings.giftXOffset ?? 0} onChange={(v) => update({ giftXOffset: v })} suffix="px" /></Row>
               </>
             )}
-            <Row label="크기"><NumInput value={settings.giftSize ?? 100} onChange={(v) => update({ giftSize: v })} min={20} max={300} suffix="%" /></Row>
-            <div style={{ fontSize: 11, fontWeight: 700, color: "var(--text-muted)", marginTop: 6 }}>선물 모션 효과 (선물 이미지만)</div>
+            <Row label={t("크기")}><NumInput value={settings.giftSize ?? 100} onChange={(v) => update({ giftSize: v })} min={20} max={300} suffix="%" /></Row>
+            <div style={{ fontSize: 11, fontWeight: 700, color: "var(--text-muted)", marginTop: 6 }}>{t("선물 모션 효과 (선물 이미지만)")}</div>
                 <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 6 }}>
                   {ANIMATIONS.map((a) => {
                     const active = (settings.giftMotionAnimation ?? "none") === a.value;
@@ -854,7 +856,7 @@ function SettingsPanel({ settings, update, type, tabKind, gifts, previewGiftId, 
                       <button
                         key={a.value}
                         onClick={() => update({ giftMotionAnimation: a.value })}
-                        title={a.label}
+                        title={t(a.label)}
                         style={{
                           padding: "8px 4px",
                           borderRadius: 6,
@@ -871,15 +873,15 @@ function SettingsPanel({ settings, update, type, tabKind, gifts, previewGiftId, 
                         }}
                       >
                         <span style={{ fontSize: 16 }}>{a.emoji}</span>
-                        <span>{a.label}</span>
+                        <span>{t(a.label)}</span>
                       </button>
                     );
                   })}
                 </div>
-            <Row label={`속도 ${(settings.giftMotionSpeed ?? 1).toFixed(2)}x`}>
+            <Row label={`${t("속도")} ${(settings.giftMotionSpeed ?? 1).toFixed(2)}x`}>
               <NumInput value={settings.giftMotionSpeed ?? 1} onChange={(v) => update({ giftMotionSpeed: v })} min={0.25} max={3} step={0.05} suffix="x" />
             </Row>
-            <Row label="미리보기 선물">
+            <Row label={t("미리보기 선물")}>
               <GiftPreviewPicker gifts={gifts} value={previewGiftId} onChange={setPreviewGiftId} />
             </Row>
           </Section>
@@ -888,8 +890,8 @@ function SettingsPanel({ settings, update, type, tabKind, gifts, previewGiftId, 
 
       {/* 우측: 텍스트 필드 + 테마 */}
       <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-        <Section title="🏷 타이틀">
-          <Row label="텍스트">
+        <Section title={t("🏷 타이틀")}>
+          <Row label={t("텍스트")}>
             <input type="text" value={settings.titleText} onChange={(e) => update({ titleText: e.target.value })}
               style={{ flex: 1, background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: 5, padding: "5px 8px", color: "var(--text)", fontSize: 12 }} />
           </Row>
@@ -903,28 +905,28 @@ function SettingsPanel({ settings, update, type, tabKind, gifts, previewGiftId, 
           )}
           {showStrokes && (
             <>
-              <Row label="외곽선"><ColorInput value={settings.titleStrokeColor} onChange={(v) => update({ titleStrokeColor: v })} /></Row>
-              <Row label="외곽 두께"><NumInput value={settings.titleStrokeWidth} onChange={(v) => update({ titleStrokeWidth: v })} min={0} max={10} step={0.5} suffix="px" /></Row>
+              <Row label={t("외곽선")}><ColorInput value={settings.titleStrokeColor} onChange={(v) => update({ titleStrokeColor: v })} /></Row>
+              <Row label={t("외곽 두께")}><NumInput value={settings.titleStrokeWidth} onChange={(v) => update({ titleStrokeWidth: v })} min={0} max={10} step={0.5} suffix="px" /></Row>
             </>
           )}
           {showTitleGlow && (
-            <Row label="발광"><Toggle value={settings.titleGlow} onChange={(v) => update({ titleGlow: v })} /></Row>
+            <Row label={t("발광")}><Toggle value={settings.titleGlow} onChange={(v) => update({ titleGlow: v })} /></Row>
           )}
           {showTextFx && (
             <>
-              <Row label="텍스트 효과">
+              <Row label={t("텍스트 효과")}>
                 <select value={settings.titleEffect ?? "none"} onChange={(e) => update({ titleEffect: e.target.value as TextEffect })} style={FX_SELECT_STYLE}>
                   {EFFECT_OPTS.map((o) => <option key={o.v} value={o.v}>{o.l}</option>)}
                 </select>
               </Row>
               {settings.titleEffect === "gradient" && (
-                <Row label="효과 색2"><ColorInput value={settings.titleGrad2 ?? settings.titleColor} onChange={(v) => update({ titleGrad2: v })} /></Row>
+                <Row label={t("효과 색2")}><ColorInput value={settings.titleGrad2 ?? settings.titleColor} onChange={(v) => update({ titleGrad2: v })} /></Row>
               )}
-              <Row label="웨이브">
+              <Row label={t("웨이브")}>
                 <Toggle value={settings.titleWave === "wave"} onChange={(v) => update({ titleWave: v ? "wave" : "none" })} />
               </Row>
               {settings.titleWave === "wave" && (
-                <Row label="웨이브 속도">
+                <Row label={t("웨이브 속도")}>
                   <select value={settings.titleWaveSpeed ?? "normal"} onChange={(e) => update({ titleWaveSpeed: e.target.value as WaveSpeed })} style={FX_SELECT_STYLE}>
                     {WAVE_OPTS.map((o) => <option key={o.v} value={o.v}>{o.l}</option>)}
                   </select>
@@ -934,8 +936,8 @@ function SettingsPanel({ settings, update, type, tabKind, gifts, previewGiftId, 
           )}
         </Section>
 
-        <Section title="👤 닉네임">
-          <Row label="숨기기"><Toggle value={settings.hideUsername} onChange={(v) => update({ hideUsername: v })} /></Row>
+        <Section title={t("👤 닉네임")}>
+          <Row label={t("숨기기")}><Toggle value={settings.hideUsername} onChange={(v) => update({ hideUsername: v })} /></Row>
           <Row label="색상"><ColorInput value={settings.usernameColor} onChange={(v) => update({ usernameColor: v })} /></Row>
           <Row label="크기"><NumInput value={settings.usernameSize} onChange={(v) => update({ usernameSize: v })} min={10} max={120} suffix="px" /></Row>
           {showOffsets && (
@@ -977,7 +979,7 @@ function SettingsPanel({ settings, update, type, tabKind, gifts, previewGiftId, 
           )}
         </Section>
 
-        <Section title="💎 카운터">
+        <Section title={t("💎 카운터")}>
           <Row label="색상"><ColorInput value={settings.counterColor} onChange={(v) => update({ counterColor: v })} /></Row>
           <Row label="크기"><NumInput value={settings.counterSize} onChange={(v) => update({ counterSize: v })} min={10} max={120} suffix="px" /></Row>
           {showOffsets && (
@@ -992,21 +994,21 @@ function SettingsPanel({ settings, update, type, tabKind, gifts, previewGiftId, 
               <Row label="외곽 두께"><NumInput value={settings.counterStrokeWidth} onChange={(v) => update({ counterStrokeWidth: v })} min={0} max={10} step={0.5} suffix="px" /></Row>
             </>
           )}
-          <Row label="별칭">
+          <Row label={t("별칭")}>
             <input type="text" value={settings.coinsAlias} onChange={(e) => update({ coinsAlias: e.target.value })}
-              placeholder="없음" maxLength={6}
+              placeholder={t("없음")} maxLength={6}
               style={{ width: 80, background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: 5, padding: "5px 8px", color: "var(--text)", fontSize: 12 }} />
           </Row>
-          <Row label="값 표시"><Toggle value={settings.showGiftValue} onChange={(v) => update({ showGiftValue: v })} /></Row>
+          <Row label={t("값 표시")}><Toggle value={settings.showGiftValue} onChange={(v) => update({ showGiftValue: v })} /></Row>
           {showTextFx && (
-            <Row label="코인 표시"><Toggle value={settings.showCoins !== false} onChange={(v) => update({ showCoins: v })} /></Row>
+            <Row label={t("코인 표시")}><Toggle value={settings.showCoins !== false} onChange={(v) => update({ showCoins: v })} /></Row>
           )}
         </Section>
 
-        <Section title="🔗 디자인 공유">
+        <Section title={t("🔗 디자인 공유")}>
           <p style={{ fontSize: 11, color: "var(--text-dim)", lineHeight: 1.6, marginBottom: 8 }}>
-            지금 설정을 코드로 만들어 다른 방송인에게 넘기거나, 받은 코드를 붙여넣어 그대로 가져옵니다.
-            <strong>디자인 값만</strong> 담기며 계정·키 정보는 포함되지 않습니다.
+            {t("지금 설정을 코드로 만들어 다른 방송인에게 넘기거나, 받은 코드를 붙여넣어 그대로 가져옵니다.")}
+            <strong>{t("디자인 값만")}</strong> {t("담기며 계정·키 정보는 포함되지 않습니다.")}
           </p>
           <div style={{ display: "flex", gap: 6, marginBottom: 6 }}>
             <button
@@ -1021,7 +1023,7 @@ function SettingsPanel({ settings, update, type, tabKind, gifts, previewGiftId, 
               }}
               style={{ flex: 1, padding: "7px 0", borderRadius: 6, fontSize: 12, fontWeight: 700, cursor: "pointer",
                 background: "rgba(0,242,234,0.12)", border: "1px solid rgba(0,242,234,0.35)", color: "#00F2EA" }}>
-              📋 공유 코드 만들기
+              {t("📋 공유 코드 만들기")}
             </button>
             <button
               onClick={() => {
@@ -1034,13 +1036,13 @@ function SettingsPanel({ settings, update, type, tabKind, gifts, previewGiftId, 
               }}
               style={{ flex: 1, padding: "7px 0", borderRadius: 6, fontSize: 12, fontWeight: 700, cursor: "pointer",
                 background: "var(--surface-2)", border: "1px solid var(--border)", color: "var(--text)" }}>
-              📥 코드 적용
+              {t("📥 코드 적용")}
             </button>
           </div>
           <textarea
             value={shareCode}
             onChange={(e) => setShareCode(e.target.value)}
-            placeholder="TIKKE-1-... 코드를 붙여넣으세요"
+            placeholder={t("TIKKE-1-... 코드를 붙여넣으세요")}
             spellCheck={false}
             style={{ width: "100%", height: 54, resize: "vertical", fontSize: 11, fontFamily: "monospace",
               background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: 6,
@@ -1048,7 +1050,7 @@ function SettingsPanel({ settings, update, type, tabKind, gifts, previewGiftId, 
           {shareMsg && <div style={{ fontSize: 11, color: "var(--text-muted)", marginTop: 4 }}>{shareMsg}</div>}
         </Section>
 
-        <Section title="🎨 테마 프리셋">
+        <Section title={t("🎨 테마 프리셋")}>
           <div style={{ display: "grid", gridTemplateColumns: "repeat(2, 1fr)", gap: 8 }}>
             {THEMES.map((t) => (
               <button
@@ -1400,14 +1402,14 @@ export function TopDonor(): React.ReactElement {
     if (r.error) { setStatus(`오류: ${r.error}`); return; }
     setCurrentTop(null);
     setPreviewResetTick((n) => n + 1);
-    setStatus("초기화 완료");
+    setStatus(t("초기화 완료"));
     setTimeout(() => setStatus(null), 2500);
   }
 
   const TAB_LABEL: Record<TabKind, string> = {
-    a: "기본형", b: "카드 가로형", anim: "애니메이션", card: "TOP GIFT 카드",
-    c: "홀로 카드", d: "홀로 세로", e: "네온 사인", f: "불꽃 스테이지",
-    g: "럭셔리 골드", h: "오브 서클", i: "다이아몬드", j: "리본 배너",
+    a: t("기본형"), b: t("카드 가로형"), anim: t("애니메이션"), card: "TOP GIFT 카드",
+    c: t("홀로 카드"), d: t("홀로 세로"), e: t("네온 사인"), f: t("불꽃 스테이지"),
+    g: t("럭셔리 골드"), h: t("오브 서클"), i: t("다이아몬드"), j: t("리본 배너"),
   };
 
   function handleResetSettings(t: TabKind): void {
@@ -1441,8 +1443,8 @@ export function TopDonor(): React.ReactElement {
     if (t === "j") return "top-donor-j";
     return "top-gift-ani"; // anim/card
   }
-  function cloudUrl(t: TabKind): string {
-    return roomKey ? `${WORKER_BASE}/overlay/${overlaySlug(t)}?room=${roomKey}` : "(룸 키 미설정)";
+  function cloudUrl(kind: TabKind): string {   // 인자명이 t 면 번역 함수를 가린다
+    return roomKey ? `${WORKER_BASE}/overlay/${overlaySlug(kind)}?room=${roomKey}` : t("(룸 키 미설정)");
   }
 
   async function copyUrl(url: string): Promise<void> {
@@ -1491,8 +1493,8 @@ export function TopDonor(): React.ReactElement {
   // 미리보기에서 폰트 즉시 사용 가능하도록 동적 로드 (지연 로딩으로 초기 마운트 부담 감소)
   // — early return 전에 호출 필수 (hook 순서 유지)
   useEffect(() => {
-    const t = setTimeout(() => ensureFontLoaded(active.fontFamily), 100);
-    return () => clearTimeout(t);
+    const timer = setTimeout(() => ensureFontLoaded(active.fontFamily), 100);   // t 는 번역 함수라 이름을 피한다
+    return () => clearTimeout(timer);
   }, [active.fontFamily]);
 
   // 모든 탭: 선택한 미리보기 선물 → 실제 TikTok LIVE Studio 오버레이로 즉시 푸시
@@ -1519,7 +1521,7 @@ export function TopDonor(): React.ReactElement {
   }, [previewGiftUrl, tab]);
 
   if (loading) {
-    return <div style={{ padding: 40, color: "var(--text-muted)", fontSize: 13 }}>로딩 중...</div>;
+    return <div style={{ padding: 40, color: "var(--text-muted)", fontSize: 13 }}>{t("로딩 중...")}</div>;
   }
 
   return (
@@ -1528,20 +1530,20 @@ export function TopDonor(): React.ReactElement {
       {rolloverAsk && (
         <div style={{ position: "fixed", inset: 0, zIndex: 1000, display: "flex", alignItems: "center", justifyContent: "center", background: "rgba(0,0,0,0.6)" }}>
           <div style={{ width: 380, maxWidth: "90vw", background: "var(--surface)", border: "1px solid var(--border)", borderRadius: 14, padding: 24, boxShadow: "0 12px 40px rgba(0,0,0,0.5)" }}>
-            <div style={{ fontSize: 16, fontWeight: 800, color: "var(--text)", marginBottom: 8 }}>📅 날짜가 바뀌었습니다</div>
+            <div style={{ fontSize: 16, fontWeight: 800, color: "var(--text)", marginBottom: 8 }}>{t("📅 날짜가 바뀌었습니다")}</div>
             <div style={{ fontSize: 13, color: "var(--text-muted)", lineHeight: 1.6, marginBottom: 20 }}>
-              한국 시간(KST) 자정이 지났습니다.<br/>
-              최고 후원자 누적을 <b style={{ color: "var(--text)" }}>초기화</b>하시겠습니까?<br/>
+              {t("한국 시간(KST) 자정이 지났습니다.")}<br/>
+              {t("최고 후원자 누적을")} <b style={{ color: "var(--text)" }}>{t("초기화")}</b>{t("하시겠습니까?")}<br/>
               <span style={{ fontSize: 11 }}>(집계 시작 {rolloverAsk.savedDay} → 오늘 {rolloverAsk.today})</span>
             </div>
             <div style={{ display: "flex", gap: 10, justifyContent: "flex-end" }}>
               <button onClick={() => void handleRolloverKeep()}
                 style={{ padding: "8px 18px", fontSize: 13, fontWeight: 700, borderRadius: 8, cursor: "pointer", background: "var(--surface-2)", border: "1px solid var(--border)", color: "var(--text-muted)" }}>
-                아니오 (유지)
+                {t("아니오 (유지)")}
               </button>
               <button onClick={() => void handleRolloverReset()}
                 style={{ padding: "8px 18px", fontSize: 13, fontWeight: 800, borderRadius: 8, cursor: "pointer", background: "#FF0050", border: "none", color: "#fff" }}>
-                초기화
+                {t("초기화")}
               </button>
             </div>
           </div>
@@ -1549,8 +1551,8 @@ export function TopDonor(): React.ReactElement {
       )}
       {/* 헤더 */}
       <div style={{ padding: "10px 16px", borderBottom: "1px solid var(--border)", flexShrink: 0, display: "flex", alignItems: "center", gap: 10 }}>
-        <h1 style={{ fontSize: 15, fontWeight: 700, marginRight: 8 }}>👑 최고 후원자</h1>
-        <span style={{ fontSize: 11, color: "var(--text-muted)" }}>방송 시작 ~ 종료 (일별) 누적 최고 후원자 오버레이</span>
+        <h1 style={{ fontSize: 15, fontWeight: 700, marginRight: 8 }}>{t("👑 최고 후원자")}</h1>
+        <span style={{ fontSize: 11, color: "var(--text-muted)" }}>{t("방송 시작 ~ 종료 (일별) 누적 최고 후원자 오버레이")}</span>
         <div style={{ flex: 1 }} />
         {status && <span style={{ fontSize: 11, color: "var(--primary)", padding: "3px 8px", background: "rgba(0,229,255,0.1)", borderRadius: 5 }}>{status}</span>}
         <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
@@ -1566,14 +1568,14 @@ export function TopDonor(): React.ReactElement {
             { id: "h", label: "H" },
             { id: "i", label: "I" },
             { id: "j", label: "J" },
-          ] as const).map((t) => (
+          ] as const).map((tab) => (   // 인자명이 t 면 번역 함수를 가린다
             <button
-              key={t.id}
-              onClick={() => handleResetSettings(t.id)}
-              title={`${t.label} 탭 설정 기본값으로 초기화`}
+              key={tab.id}
+              onClick={() => handleResetSettings(tab.id)}
+              title={t("{name} 탭 설정 기본값으로 초기화", { name: t(tab.label) })}
               style={{ padding: "5px 10px", fontSize: 11, fontWeight: 700, borderRadius: 5, cursor: "pointer", background: "rgba(0,229,255,0.06)", border: "1px solid rgba(0,229,255,0.2)", color: "var(--text-muted)" }}
             >
-              ↺ {t.label}
+              ↺ {t(tab.label)}
             </button>
           ))}
         </div>
@@ -1581,24 +1583,24 @@ export function TopDonor(): React.ReactElement {
           onClick={() => void handleReset()}
           style={{ padding: "6px 12px", fontSize: 12, fontWeight: 700, borderRadius: 6, cursor: "pointer", background: "rgba(255,0,80,0.08)", border: "1px solid rgba(255,0,80,0.3)", color: "#FF0050" }}
         >
-          🔄 일별 데이터 초기화
+          {t("🔄 일별 데이터 초기화")}
         </button>
       </div>
 
       {/* 탭 */}
       <div style={{ display: "flex", padding: "10px 16px 0", borderBottom: "1px solid var(--border)", flexShrink: 0, gap: 4, flexWrap: "wrap" }}>
         {([
-          { id: "a", label: "기본형 · 수직" },
-          { id: "anim", label: "🏆 애니메이션" },
-          { id: "b", label: "카드 가로형" },
-          { id: "c", label: "✨ 홀로 카드" },
-          { id: "d", label: "✨ 홀로 세로" },
-          { id: "e", label: "⚡ 네온 사인" },
-          { id: "f", label: "🔥 불꽃 스테이지" },
-          { id: "g", label: "👑 럭셔리 골드" },
-          { id: "h", label: "🔮 오브 서클" },
-          { id: "i", label: "💠 다이아몬드" },
-          { id: "j", label: "🎀 리본 배너" },
+          { id: "a", label: t("기본형 · 수직") },
+          { id: "anim", label: t("🏆 애니메이션") },
+          { id: "b", label: t("카드 가로형") },
+          { id: "c", label: t("✨ 홀로 카드") },
+          { id: "d", label: t("✨ 홀로 세로") },
+          { id: "e", label: t("⚡ 네온 사인") },
+          { id: "f", label: t("🔥 불꽃 스테이지") },
+          { id: "g", label: t("👑 럭셔리 골드") },
+          { id: "h", label: t("🔮 오브 서클") },
+          { id: "i", label: t("💠 다이아몬드") },
+          { id: "j", label: t("🎀 리본 배너") },
         ] as const).map((t) => {
           const active = tab === t.id;
           return (
@@ -1628,11 +1630,11 @@ export function TopDonor(): React.ReactElement {
       {/* URL 영역 */}
       <div style={{ padding: "10px 16px", display: "flex", flexDirection: "column", gap: 6, borderBottom: "1px solid var(--border)" }}>
         <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-          <span style={{ fontSize: 11, color: "var(--text-muted)", width: 60 }}>클라우드</span>
+          <span style={{ fontSize: 11, color: "var(--text-muted)", width: 60 }}>{t("클라우드")}</span>
           <code style={{ flex: 1, padding: "5px 10px", background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: 5, fontSize: 11, color: "var(--text)", fontFamily: "monospace" }}>
             {cloudUrl(tab)}
           </code>
-          <button onClick={() => void copyUrl(cloudUrl(tab))} style={{ padding: "5px 10px", fontSize: 11, fontWeight: 600, borderRadius: 5, cursor: "pointer", background: "rgba(0,229,255,0.1)", border: "1px solid rgba(0,229,255,0.3)", color: "var(--primary)" }}>복사</button>
+          <button onClick={() => void copyUrl(cloudUrl(tab))} style={{ padding: "5px 10px", fontSize: 11, fontWeight: 600, borderRadius: 5, cursor: "pointer", background: "rgba(0,229,255,0.1)", border: "1px solid rgba(0,229,255,0.3)", color: "var(--primary)" }}>{t("복사")}</button>
         </div>
       </div>
 
@@ -1640,12 +1642,12 @@ export function TopDonor(): React.ReactElement {
           띄우기(PiP)로 보내면 아래 설정이 화면 전체 높이를 쓴다. 어느 모드에서도 미리보기는 사라지지 않는다. */}
       <div style={{ padding: "12px 16px", borderBottom: "1px solid var(--border)", flexShrink: 0 }}>
         <PreviewDock state={dock} onChange={setDock} title={<>
-          <span>🎬 미리보기</span>
-          <span style={{ fontSize: 10, color: "var(--text-dim)" }}>(테스트 데이터)</span>
+          <span>{t("🎬 미리보기")}</span>
+          <span style={{ fontSize: 10, color: "var(--text-dim)" }}>{t("(테스트 데이터)")}</span>
           {!dock.floating && <>
             <div style={{ flex: 1 }} />
-            <span style={{ fontSize: 11, color: "var(--text-muted)" }}>크기 {(active.scale ?? 1).toFixed(2)}x</span>
-            <span style={{ fontSize: 10, color: "var(--text-dim)" }}>(소스 적용)</span>
+            <span style={{ fontSize: 11, color: "var(--text-muted)" }}>{t("크기")} {(active.scale ?? 1).toFixed(2)}x</span>
+            <span style={{ fontSize: 10, color: "var(--text-dim)" }}>{t("(소스 적용)")}</span>
             <input
               type="range" min={0.3} max={2.5} step={0.05} value={active.scale ?? 1}
               onChange={(e) => updater({ scale: parseFloat(e.target.value) })}
@@ -1655,7 +1657,7 @@ export function TopDonor(): React.ReactElement {
               onClick={() => updater({ scale: 1 })}
               style={{ padding: "3px 8px", fontSize: 10, fontWeight: 600, borderRadius: 4, cursor: "pointer", background: "transparent", border: "1px solid var(--border)", color: "var(--text-muted)" }}
             >
-              리셋
+              {t("리셋")}
             </button>
           </>}
         </>}>
@@ -1675,7 +1677,7 @@ export function TopDonor(): React.ReactElement {
         )}
         {multiPreview && !dock.floating && (
           <p style={{ fontSize: 10, color: "var(--text-dim)", marginTop: 6, lineHeight: 1.5 }}>
-            멀티는 실제 오버레이를 그대로 띄웁니다. 미리보기 칸에 맞춰 자동으로 줄어들므로 카드 크기 %는 여기서 변화가 거의 안 보입니다 — 실제 소스에서는 그대로 적용됩니다.
+            {t("멀티는 실제 오버레이를 그대로 띄웁니다. 미리보기 칸에 맞춰 자동으로 줄어들므로 카드 크기 %는 여기서 변화가 거의 안 보입니다 — 실제 소스에서는 그대로 적용됩니다.")}
           </p>
         )}
         </PreviewDock>
@@ -1688,7 +1690,7 @@ export function TopDonor(): React.ReactElement {
             onClick={() => handleResetSettings(tab)}
             style={{ padding: "5px 12px", fontSize: 11, fontWeight: 700, borderRadius: 5, cursor: "pointer", background: "rgba(255,200,0,0.07)", border: "1px solid rgba(255,200,0,0.25)", color: "#FFD700" }}
           >
-            ↺ 기본값으로 초기화
+            {t("↺ 기본값으로 초기화")}
           </button>
         </div>
         <SettingsPanel settings={active} update={updater} type={tab === "card" ? "b" : "a"} tabKind={tab} gifts={allGifts} previewGiftId={previewGiftId} setPreviewGiftId={setPreviewGiftId} />
@@ -1723,7 +1725,7 @@ function TopGiftPreview({ slug, scale, settings, previewGiftUrl, resetTick, heig
     // 값이 0이면 미리보기가 "--- / 0 💎"로 떠서 설정을 바꿔도 결과를 가늠할 수 없다.
     // 실제로 쓰일 자리마다 표본값을 넣어 글자 크기·자릿수까지 보이게 한다.
     const mockTop = {
-      nickname: "테스트유저",
+      nickname: t("테스트유저"),
       uniqueId: "test_user",
       profilePictureUrl: "",
       totalCoins: 12345,
@@ -1736,17 +1738,17 @@ function TopGiftPreview({ slug, scale, settings, previewGiftUrl, resetTick, heig
       lastGiftPictureUrl: previewGiftUrl || "",
       // 멀티 탑기프트 배치를 미리보기에서도 그대로 확인할 수 있게 한다
       entries: [
-        { nickname: "테스트유저1", uniqueId: "t1", profilePictureUrl: "", coins: 1999, giftName: "유니버스", giftPictureUrl: previewGiftUrl || "", count: 1 },
-        { nickname: "테스트유저2", uniqueId: "t2", profilePictureUrl: "", coins: 500, giftName: "머니건", giftPictureUrl: previewGiftUrl || "", count: 2 },
-        { nickname: "테스트유저3", uniqueId: "t3", profilePictureUrl: "", coins: 99, giftName: "하트", giftPictureUrl: previewGiftUrl || "", count: 5 },
-        { nickname: "테스트유저4", uniqueId: "t4", profilePictureUrl: "", coins: 30, giftName: "도넛", giftPictureUrl: previewGiftUrl || "", count: 3 },
-        { nickname: "테스트유저5", uniqueId: "t5", profilePictureUrl: "", coins: 10, giftName: "로사", giftPictureUrl: previewGiftUrl || "", count: 7 },
+        { nickname: `${t("테스트유저")}1`, uniqueId: "t1", profilePictureUrl: "", coins: 1999, giftName: "유니버스", giftPictureUrl: previewGiftUrl || "", count: 1 },
+        { nickname: `${t("테스트유저")}2`, uniqueId: "t2", profilePictureUrl: "", coins: 500, giftName: "머니건", giftPictureUrl: previewGiftUrl || "", count: 2 },
+        { nickname: `${t("테스트유저")}3`, uniqueId: "t3", profilePictureUrl: "", coins: 99, giftName: "하트", giftPictureUrl: previewGiftUrl || "", count: 5 },
+        { nickname: `${t("테스트유저")}4`, uniqueId: "t4", profilePictureUrl: "", coins: 30, giftName: "도넛", giftPictureUrl: previewGiftUrl || "", count: 3 },
+        { nickname: `${t("테스트유저")}5`, uniqueId: "t5", profilePictureUrl: "", coins: 10, giftName: "로사", giftPictureUrl: previewGiftUrl || "", count: 7 },
       ],
     };
-    const t = setTimeout(() => {
+    const timer = setTimeout(() => {   // t 는 번역 함수라 이름을 피한다
       try { win.postMessage({ type: slug, action: "update", data: mockTop }, "*"); } catch {}
     }, 80);
-    return () => clearTimeout(t);
+    return () => clearTimeout(timer);
   }, [loadedTick, slug, previewGiftUrl]);
 
   // 일별 데이터 초기화 시 iframe에 직접 reset 전송

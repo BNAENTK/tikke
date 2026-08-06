@@ -1,5 +1,6 @@
 // 폰트 선택 드롭다운 — 각 옵션을 해당 폰트로 미리보기 + 드롭 애니메이션 + 자석 효과
 import React, { useState, useEffect, useRef, useCallback } from "react";
+import { t, useLang } from "../i18n";
 import { createPortal } from "react-dom";
 import type { FontEntry } from "../config/fonts";
 
@@ -66,7 +67,9 @@ interface FontSelectProps {
   valueIsFontFamily?: boolean;
 }
 
-export function FontSelect({ value, onChange, entries, placeholder = "(기본값)", valueIsFontFamily = false }: FontSelectProps): React.ReactElement {
+export function FontSelect({ value, onChange, entries, placeholder = "", valueIsFontFamily = false }: FontSelectProps): React.ReactElement {
+  useLang();
+  const ph = placeholder || t("(기본값)");   // 기본값은 번역 대상이라 인자 기본값으로 못 둔다
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState("");
   const [dropdownStyle, setDropdownStyle] = useState<React.CSSProperties>({});
@@ -173,7 +176,7 @@ export function FontSelect({ value, onChange, entries, placeholder = "(기본값
         }}
       >
         <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-          {selected?.value ? selected.label : placeholder}
+          {selected?.value ? t(selected.label) : ph}
         </span>
         <span style={{ marginLeft: 6, opacity: 0.5, fontSize: 10, flexShrink: 0 }}>
           {open ? "▲" : "▼"}
@@ -252,7 +255,7 @@ export function FontSelect({ value, onChange, entries, placeholder = "(기본값
                 : valueIsFontFamily || entry.value.includes(",") || entry.value.includes("'") || entry.value.includes('"')
                   ? entry.value
                   : `"${entry.value}", "Noto Sans KR", sans-serif`;
-              const previewName = entry.label || entry.value || "(기본값)";
+              const previewName = entry.label ? t(entry.label) : (entry.value || t("(기본값)"));
               return (
                 <div
                   key={entry.value}

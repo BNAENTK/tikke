@@ -1,6 +1,7 @@
 // 이벤트 오버레이 갤러리 — 미리보기 + URL 복사 + 테스트 + 설정
 import React, { useState, useEffect, useRef, useCallback } from "react";
-import { LATIN_FONTS, KOREAN_FONTS, buildFontFamily, buildGoogleFontsUrl, FONT_PREVIEW_TEXT } from "../config/fonts";
+import { useLangStore } from "../i18n";
+import { LATIN_FONTS, KOREAN_FONTS, buildFontFamily, buildGoogleFontsUrl, FONT_PREVIEW_TEXT, fontPreviewText } from "../config/fonts";
 import { FontSelect } from "../components/FontSelect";
 import { NumberInput } from "../components/NumberInput";
 import { useGiftImageStore } from "../stores/giftImageStore";
@@ -3435,7 +3436,7 @@ function FontPickerSection({
         color: "#fff", lineHeight: 1.5, wordBreak: "break-all",
         border: "1px solid rgba(255,255,255,0.06)",
       }}>
-        {FONT_PREVIEW_TEXT}
+        {fontPreviewText(useLangStore.getState().lang)}
       </div>
     </div>
   );

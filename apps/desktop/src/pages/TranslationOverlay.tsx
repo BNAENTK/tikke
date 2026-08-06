@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { SUBTITLE_FONTS, buildFontFamily, buildFontCssUrls, FONT_PREVIEW_TEXT } from "../config/fonts";
+import { t, useLang, useLangStore } from "../i18n";
+import { SUBTITLE_FONTS, buildFontFamily, buildFontCssUrls, FONT_PREVIEW_TEXT, fontPreviewText } from "../config/fonts";
 import { FontSelect } from "../components/FontSelect";
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 import { useTranslationStore } from "../stores/translationStore";
@@ -113,6 +114,7 @@ function sendFontConfig(fontLatin: string, fontKorean: string): void {
 }
 
 export function TranslationOverlay(): React.ReactElement {
+  useLang();   // 언어를 구독해야 바꿨을 때 다시 그려진다
   const {
     currentSubtitle, history,
     config, setConfig,
@@ -232,17 +234,17 @@ export function TranslationOverlay(): React.ReactElement {
     <div style={{ padding: "24px 28px", overflowY: "auto", flex: 1 }}>
       <div style={{ marginBottom: 20, display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 12 }}>
         <div>
-          <h1 style={{ fontSize: 20, fontWeight: 800, letterSpacing: -0.5, marginBottom: 4 }}>번역 자막</h1>
+          <h1 style={{ fontSize: 20, fontWeight: 800, letterSpacing: -0.5, marginBottom: 4 }}>{t("번역 자막")}</h1>
           <p style={{ color: "var(--text-muted)", fontSize: 12 }}>
-            TikTok LIVE Studio에서 한국어 음성을 실시간 번역해 자막으로 표시합니다.
-            음성 인식은 TikTok 내장 Web Speech API를 사용합니다 (API 키 불필요).
+            {t("TikTok LIVE Studio에서 한국어 음성을 실시간 번역해 자막으로 표시합니다.")}
+            {t("음성 인식은 TikTok 내장 Web Speech API를 사용합니다 (API 키 불필요).")}
           </p>
         </div>
         <div style={{ display: "flex", gap: 6, flexShrink: 0 }}>
           <button
             onClick={() => void (window as unknown as { tikke?: { openExternal?: (url: string) => Promise<void> } }).tikke?.openExternal?.("https://tikke.kr/guide/translation.html")}
             style={{ padding: "7px 12px", fontSize: 12, fontWeight: 700, borderRadius: 6, cursor: "pointer", background: "rgba(255,255,255,0.05)", border: "1px solid var(--border)", color: "var(--text-muted)" }}
-          >📖 가이드</button>
+          >{t("📖 가이드")}</button>
           <button
             onClick={() => void handleSaveAll()}
             disabled={saveStatus === "saving"}
@@ -256,7 +258,7 @@ export function TranslationOverlay(): React.ReactElement {
               fontSize: 12, fontWeight: 700,
             }}
           >
-            {saveStatus === "saving" ? "저장 중..." : saveStatus === "saved" ? "✓ 저장됨" : "설정 저장"}
+            {saveStatus === "saving" ? "저장 중..." : saveStatus === "saved" ? "✓ 저장됨" : t("설정 저장")}
           </button>
         </div>
       </div>
@@ -267,7 +269,7 @@ export function TranslationOverlay(): React.ReactElement {
 
           {/* 오버레이 URL */}
           <div style={card}>
-            <span style={label}>오버레이 URL</span>
+            <span style={label}>{t("오버레이 URL")}</span>
 
             <div style={{ display: "flex", gap: 8, marginBottom: 10 }}>
               <input readOnly value={cloudUrl} style={{ ...inputStyle, fontFamily: "monospace", fontSize: 11 }} />
@@ -287,7 +289,7 @@ export function TranslationOverlay(): React.ReactElement {
                   color: copyStatus === "copied" ? "#34D399" : "var(--primary)",
                   fontSize: 12, fontWeight: 700, cursor: cloudUrl ? "pointer" : "not-allowed",
                 }}
-              >{copyStatus === "copied" ? "✓ 복사됨" : "복사"}</button>
+              >{copyStatus === "copied" ? "✓ 복사됨" : t("복사")}</button>
             </div>
 
             {cloudUrl && (
@@ -301,10 +303,10 @@ export function TranslationOverlay(): React.ReactElement {
                 `}</style>
                 <TranslationStartButton cloudUrl={cloudUrl} chromeOpened={chromeOpened} />
                 <p style={{ fontSize: 11, color: "var(--text-dim)", lineHeight: 1.6 }}>
-                  <strong style={{ color: "var(--primary)" }}>🎙️ 자막 시작</strong> 클릭 → Tikke가 작은 Chrome 창을 자동 실행 (마이크 권한 자동 허용).<br/>
-                  Chrome이 음성 인식 + 번역 + 자막 송출을 담당. 직접 Chrome 열 필요 없음.<br/>
-                  <strong style={{ color: "#FBBF24" }}>TikTok LIVE Studio:</strong> 위 URL을 브라우저 소스로 추가 → 자막 표시.<br/>
-                  <strong>■ 자막 정지</strong>로 Chrome 창 종료.
+                  <strong style={{ color: "var(--primary)" }}>{t("🎙️ 자막 시작")}</strong> {t("클릭 → Tikke가 작은 Chrome 창을 자동 실행 (마이크 권한 자동 허용).")}<br/>
+                  {t("Chrome이 음성 인식 + 번역 + 자막 송출을 담당. 직접 Chrome 열 필요 없음.")}<br/>
+                  <strong style={{ color: "#FBBF24" }}>TikTok LIVE Studio:</strong> {t("위 URL을 브라우저 소스로 추가 → 자막 표시.")}<br/>
+                  <strong>{t("■ 자막 정지")}</strong>{t("로 Chrome 창 종료.")}
                 </p>
               </>
             )}
@@ -312,11 +314,11 @@ export function TranslationOverlay(): React.ReactElement {
 
           {/* 테스트 패널 */}
           <div style={card}>
-            <span style={label}>번역 테스트</span>
+            <span style={label}>{t("번역 테스트")}</span>
             <input
               value={testText}
               onChange={(e) => setTestText(e.target.value)}
-              placeholder="번역할 한국어 텍스트"
+              placeholder={t("번역할 한국어 텍스트")}
               style={{ ...inputStyle, marginBottom: 8 }}
               onKeyDown={(e) => { if (e.key === "Enter") handleTestTranslate(); }}
             />
@@ -325,13 +327,13 @@ export function TranslationOverlay(): React.ReactElement {
                 onClick={handleTestTranslate}
                 style={{ flex: 1, padding: "9px 0", background: "rgba(0,242,234,0.12)", border: "1px solid rgba(0,242,234,0.3)", borderRadius: 7, color: "var(--primary)", fontWeight: 700, fontSize: 13, cursor: "pointer" }}
               >
-                번역 → 오버레이 전송
+                {t("번역 → 오버레이 전송")}
               </button>
               <button
                 onClick={() => void (window as unknown as TikkeWindow).tikke?.overlay?.send({ type: "clear" })}
                 style={{ padding: "9px 14px", background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: 7, color: "var(--text-muted)", fontSize: 12, cursor: "pointer" }}
               >
-                지우기
+                {t("지우기")}
               </button>
             </div>
 
@@ -347,7 +349,7 @@ export function TranslationOverlay(): React.ReactElement {
                 disabled={diagRunning}
                 style={{ flex: 1, padding: "8px 0", background: "rgba(167,139,250,0.08)", border: "1px solid rgba(167,139,250,0.25)", borderRadius: 7, color: "#A78BFA", fontSize: 11, fontWeight: 700, cursor: diagRunning ? "not-allowed" : "pointer", opacity: diagRunning ? 0.6 : 1 }}
               >
-                {diagRunning ? "⏳ 진단 중..." : "🔍 파이프라인 진단"}
+                {diagRunning ? t("⏳ 진단 중...") : t("🔍 파이프라인 진단")}
               </button>
             </div>
 
@@ -373,7 +375,7 @@ export function TranslationOverlay(): React.ReactElement {
             {/* 자막 폰트 */}
             <TranslationFontPicker saveSetting={saveSetting} />
 
-            <span style={label}>원어 (내가 말하는 언어)</span>
+            <span style={label}>{t("원어 (내가 말하는 언어)")}</span>
             <div style={{ display: "flex", gap: 4, marginBottom: 4, flexWrap: "wrap" }}>
               {SOURCE_LANGS.map(({ id, flag, label: lbl }) => (
                 <button key={id} onClick={() => updateConfig({ sourceLang: id })}
@@ -381,27 +383,27 @@ export function TranslationOverlay(): React.ReactElement {
                     border: `1px solid ${config.sourceLang === id ? "var(--primary)" : "var(--border)"}`,
                     background: config.sourceLang === id ? "var(--primary)" : "var(--surface)",
                     color: config.sourceLang === id ? "#000" : "var(--text-muted)" }}>
-                  {flag} {lbl}
+                  {flag} {t(lbl)}
                 </button>
               ))}
             </div>
             <div style={{ fontSize: 11, color: "var(--text-dim)", marginBottom: 10 }}>
               {config.sourceLang === "ko"
-                ? "한국어로 말하면 아래에서 고른 언어로 번역됩니다."
+                ? t("한국어로 말하면 아래에서 고른 언어로 번역됩니다.")
                 : config.showOriginal
                   ? "원어 자막이 맨 위에 뜨고 한국어 번역이 아래에 뜹니다. 바꾸면 음성 인식이 다시 시작됩니다."
-                  : `한국어 번역만 표시됩니다. 원어(${srcMeta.label}) 자막도 보려면 아래 "(원본)"을 켜세요.`}
+                  : `${t("한국어 번역만 표시됩니다. 원어")}(${t(srcMeta.label)}) ${t('자막도 보려면 아래 "(원본)"을 켜세요.')}`}
             </div>
 
-            <span style={label}>표시 언어</span>
+            <span style={label}>{t("표시 언어")}</span>
             <label style={{ display: "flex", alignItems: "center", gap: 8, cursor: "pointer", fontSize: 13, color: "var(--text-muted)", whiteSpace: "nowrap", marginBottom: 4 }}>
               <input type="checkbox" checked={config.showFlags} onChange={(e) => updateConfig({ showFlags: e.target.checked })} style={{ accentColor: "var(--primary)", flexShrink: 0 }} />
-              <span>언어 표시(국기) 보이기 — 자막 앞 🇰🇷🇺🇸🇯🇵 아이콘</span>
+              <span>{t("언어 표시(국기) 보이기 — 자막 앞 🇰🇷🇺🇸🇯🇵 아이콘")}</span>
             </label>
             <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, color: "var(--text-muted)", marginBottom: 4 }}>
-              <span style={{ whiteSpace: "nowrap" }}>자막 줄 쌓기</span>
+              <span style={{ whiteSpace: "nowrap" }}>{t("자막 줄 쌓기")}</span>
               <div style={{ display: "flex", gap: 4 }}>
-                {([[1, "안 쌓기"], [2, "2줄"], [3, "3줄"]] as const).map(([n, label]) => (
+                {([[1, t("안 쌓기")], [2, t("2줄")], [3, t("3줄")]] as const).map(([n, label]) => (
                   <button key={n} onClick={() => updateConfig({ maxLines: n, stackLines: n > 1 })}
                     style={{ padding: "4px 12px", borderRadius: 6, fontSize: 12, fontWeight: 600, cursor: "pointer",
                       border: `1px solid ${config.maxLines === n ? "var(--primary)" : "var(--border)"}`,
@@ -416,14 +418,14 @@ export function TranslationOverlay(): React.ReactElement {
               <label style={{ display: "flex", alignItems: "center", gap: 8, cursor: "pointer", fontSize: 13, color: "var(--text-muted)", whiteSpace: "nowrap" }}>
                 <input type="checkbox" checked={config.showOriginal} onChange={(e) => updateConfig({ showOriginal: e.target.checked })} style={{ accentColor: "var(--primary)", flexShrink: 0 }} />
                 <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
-                  <span>{srcMeta.flag}</span><span>{srcMeta.label} (원본)</span>
+                  <span>{srcMeta.flag}</span><span>{t(srcMeta.label)} {t("(원본)")}</span>
                 </span>
               </label>
               {/* 원어가 한국어가 아니면 한국어는 항상 번역 대상 — 끄면 기능 자체가 무의미해서 토글 없이 고정 */}
               {config.sourceLang !== "ko" && (
                 <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, color: "var(--text-muted)", whiteSpace: "nowrap", opacity: 0.6 }}>
                   <input type="checkbox" checked disabled style={{ accentColor: "var(--primary)", flexShrink: 0 }} />
-                  <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}><span>🇰🇷</span><span>한국어 (항상 켜짐)</span></span>
+                  <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}><span>🇰🇷</span><span>{t("한국어 (항상 켜짐)")}</span></span>
                 </label>
               )}
               {LANGS.map(({ key, flag, label: lbl }) => {
@@ -432,7 +434,7 @@ export function TranslationOverlay(): React.ReactElement {
                 return (
                   <label key={key} style={{ display: "flex", alignItems: "center", gap: 8, cursor: isSource ? "default" : "pointer", fontSize: 13, color: "var(--text-muted)", whiteSpace: "nowrap", opacity: isSource ? 0.4 : 1 }}>
                     <input type="checkbox" checked={isSource ? false : config[key]} disabled={isSource} onChange={(e) => updateConfig({ [key]: e.target.checked })} style={{ accentColor: "var(--primary)", flexShrink: 0 }} />
-                    <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}><span>{flag}</span><span>{lbl}{isSource ? " (원어)" : ""}</span></span>
+                    <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}><span>{flag}</span><span>{t(lbl)}{isSource ? t(" (원어)") : ""}</span></span>
                   </label>
                 );
               })}
@@ -441,7 +443,7 @@ export function TranslationOverlay(): React.ReactElement {
 
           {/* 자막 스타일 */}
           <div style={card}>
-            <span style={label}>자막 스타일</span>
+            <span style={label}>{t("자막 스타일")}</span>
             {[
               { lang: "Ko",   flag: "🇰🇷", label: "한국어" },
               { lang: "En",   flag: "🇺🇸", label: "영어" },
@@ -462,7 +464,7 @@ export function TranslationOverlay(): React.ReactElement {
               const colorKey = `color${lang}`    as keyof typeof config;
               return (
                 <div key={lang} style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 8 }}>
-                  <span style={{ fontSize: 12, color: "var(--text-muted)", width: 80, flexShrink: 0 }}>{flag} {lbl}</span>
+                  <span style={{ fontSize: 12, color: "var(--text-muted)", width: 80, flexShrink: 0 }}>{flag} {t(lbl)}</span>
                   <input type="range" min={12} max={72} value={config[sizeKey] as number} onChange={(e) => updateConfig({ [sizeKey]: Number(e.target.value) })} style={{ flex: 1, accentColor: "var(--primary)", height: 3 }} />
                   <span style={{ fontSize: 11, color: "var(--text-dim)", width: 32 }}>{config[sizeKey]}px</span>
                   <input type="color" value={config[colorKey] as string} onChange={(e) => updateConfig({ [colorKey]: e.target.value })} style={{ width: 28, height: 28, borderRadius: 4, border: "1px solid var(--border)", cursor: "pointer", background: "transparent" }} />
@@ -471,27 +473,27 @@ export function TranslationOverlay(): React.ReactElement {
             })}
             <div style={{ borderTop: "1px solid var(--border)", paddingTop: 10, display: "flex", flexDirection: "column", gap: 8 }}>
               {[
-                { key: "strokeWidth" as const, label: "외곽선",  min: 0, max: 6,   suffix: "px" },
-                { key: "shadowBlur"  as const, label: "그림자",  min: 0, max: 24,  suffix: "px" },
-                { key: "bgOpacity"   as const, label: "배경 투명도", min: 0, max: 100, suffix: "%" },
-                { key: "interimOpacity" as const, label: "진행중 강도", min: 0, max: 100, suffix: "%" },
+                { key: "strokeWidth" as const, label: t("외곽선"),  min: 0, max: 6,   suffix: "px" },
+                { key: "shadowBlur"  as const, label: t("그림자"),  min: 0, max: 24,  suffix: "px" },
+                { key: "bgOpacity"   as const, label: t("배경 투명도"), min: 0, max: 100, suffix: "%" },
+                { key: "interimOpacity" as const, label: t("진행중 강도"), min: 0, max: 100, suffix: "%" },
               ].map(({ key, label: lbl, min, max, suffix }) => (
                 <div key={key} style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                  <span style={{ fontSize: 11, color: "var(--text-muted)", width: 50 }}>{lbl}</span>
+                  <span style={{ fontSize: 11, color: "var(--text-muted)", width: 50 }}>{t(lbl)}</span>
                   <input type="range" min={min} max={max} value={config[key] as number} onChange={(e) => updateConfig({ [key]: Number(e.target.value) })} style={{ flex: 1, accentColor: "var(--primary)", height: 3 }} />
                   <span style={{ fontSize: 11, color: "var(--text-dim)", width: 32 }}>{config[key]}{suffix}</span>
                 </div>
               ))}
               <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                <span style={{ fontSize: 11, color: "var(--text-muted)", width: 50 }}>표시 시간</span>
+                <span style={{ fontSize: 11, color: "var(--text-muted)", width: 50 }}>{t("표시 시간")}</span>
                 <input type="range" min={3000} max={30000} step={1000} value={config.displayTimeoutMs} onChange={(e) => updateConfig({ displayTimeoutMs: Number(e.target.value) })} style={{ flex: 1, accentColor: "var(--primary)", height: 3 }} />
                 <span style={{ fontSize: 11, color: "var(--text-dim)", width: 32 }}>{config.displayTimeoutMs / 1000}s</span>
               </div>
               <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                <span style={{ fontSize: 11, color: "var(--text-muted)", width: 50 }}>정렬</span>
+                <span style={{ fontSize: 11, color: "var(--text-muted)", width: 50 }}>{t("정렬")}</span>
                 <div style={{ display: "flex", gap: 4 }}>
                   {(["left", "center", "right"] as const).map((align) => {
-                    const icons = { left: "⬅ 좌측", center: "↔ 중앙", right: "우측 ➡" };
+                    const icons = { left: t("⬅ 좌측"), center: t("↔ 중앙"), right: t("우측 ➡") };
                     const active = config.textAlign === align;
                     return (
                       <button
@@ -519,7 +521,7 @@ export function TranslationOverlay(): React.ReactElement {
       {/* 자막 기록 */}
       {history.length > 0 && (
         <div style={{ ...card, marginTop: 4 }}>
-          <span style={label}>자막 기록</span>
+          <span style={label}>{t("자막 기록")}</span>
           <div style={{ display: "flex", flexDirection: "column", gap: 3, maxHeight: 200, overflowY: "auto" }}>
             {[...history].reverse().slice(0, 30).map((s) => (
               <div key={s.id} style={{ display: "flex", gap: 10, fontSize: 12, padding: "3px 0" }}>
@@ -584,13 +586,13 @@ function TranslationFontPicker({ saveSetting }: { saveSetting: (k:string,v:unkno
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 6, paddingBottom: 8, borderBottom: "1px solid var(--border)" }}>
-      <span style={{ fontSize: 12, fontWeight: 700, color: "var(--text-muted)" }}>🔤 자막 폰트</span>
+      <span style={{ fontSize: 12, fontWeight: 700, color: "var(--text-muted)" }}>{t("🔤 자막 폰트")}</span>
       <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
-        <span style={{ fontSize: 10, color: "var(--text-dim)" }}>한국어+영어 폰트 — 한글과 영어에 같이 적용됩니다</span>
+        <span style={{ fontSize: 10, color: "var(--text-dim)" }}>{t("한국어+영어 폰트 — 한글과 영어에 같이 적용됩니다")}</span>
         <FontSelect value={combined} entries={SUBTITLE_FONTS} onChange={applyCombined} />
       </div>
       <div style={{ fontFamily, fontSize: 14, padding: "7px 10px", background: "rgba(0,0,0,0.25)", borderRadius: 6, color: "#fff", border: "1px solid rgba(255,255,255,0.06)" }}>
-        {FONT_PREVIEW_TEXT}
+        {fontPreviewText(useLangStore.getState().lang)}
       </div>
     </div>
   );
@@ -640,7 +642,7 @@ function TranslationStartButton({ cloudUrl, chromeOpened }: { cloudUrl: string; 
           fontWeight: 700, fontSize: 13, cursor: locked ? "default" : "pointer",
         }}
       >
-        {locked ? "🔒 자막 시작 — 틱톡 라이브 연결 필요" : active ? "■ 자막 정지" : "🎙️ 자막 시작"}
+        {locked ? "🔒 자막 시작 — 틱톡 라이브 연결 필요" : active ? t("■ 자막 정지") : t("🎙️ 자막 시작")}
       </button>
       {error && (
         <p style={{ fontSize: 11, color: "#FB923C", marginTop: 4 }}>⚠ {error}</p>

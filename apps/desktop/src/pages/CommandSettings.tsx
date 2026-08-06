@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from "react";
+import { t, useLang } from "../i18n";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -178,18 +179,18 @@ function CommandForm({ initial, onSave, onCancel }: CommandFormProps): React.Rea
   return (
     <div style={{ background: "var(--surface)", border: "1px solid rgba(0,242,234,0.2)", borderRadius: 8, padding: 16, display: "flex", flexDirection: "column", gap: 12 }}>
       <div style={{ fontSize: 13, fontWeight: 700, color: "var(--primary)" }}>
-        {initial ? "명령어 수정" : "새 명령어 추가"}
+        {initial ? t("명령어 수정") : t("새 명령어 추가")}
       </div>
 
       {error && <div style={{ fontSize: 12, color: "var(--secondary)" }}>{error}</div>}
 
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
         <div>
-          <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>명령어</div>
-          <input type="text" value={cmd} onChange={(e) => setCmd(e.target.value)} style={inputStyle} placeholder="!명령어" />
+          <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>{t("명령어")}</div>
+          <input type="text" value={cmd} onChange={(e) => setCmd(e.target.value)} style={inputStyle} placeholder={t("!명령어")} />
         </div>
         <div>
-          <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>액션</div>
+          <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>{t("액션")}</div>
           <select value={actionType} onChange={(e) => setActionType(e.target.value as CommandActionType)} style={inputStyle}>
             {(Object.keys(ACTION_LABELS) as CommandActionType[]).map((t) => (
               <option key={t} value={t}>{ACTION_LABELS[t]}</option>
@@ -202,7 +203,7 @@ function CommandForm({ initial, onSave, onCancel }: CommandFormProps): React.Rea
         <div>
           <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>
             텍스트{" "}
-            <span style={{ opacity: 0.6 }}>({"{nickname}"} {"{args}"} 사용 가능 — !명령어 <em>내용</em> 입력 시 {"{args}"}에 들어감)</span>
+            <span style={{ opacity: 0.6 }}>({"{nickname}"} {"{args}"} 사용 가능 — !명령어 <em>{t("내용")}</em> 입력 시 {"{args}"}에 들어감)</span>
           </div>
           <input type="text" value={text} onChange={(e) => setText(e.target.value)} style={inputStyle} placeholder={`{nickname}님이 ${cmd || "!명령어"} 실행! / {args} 사용 가능`} />
         </div>
@@ -210,14 +211,14 @@ function CommandForm({ initial, onSave, onCancel }: CommandFormProps): React.Rea
 
       {actionType === "emoji_rain" && (
         <div>
-          <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>이모지</div>
+          <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>{t("이모지")}</div>
           <input type="text" value={emoji} onChange={(e) => setEmoji(e.target.value)} style={{ ...inputStyle, maxWidth: 80 }} placeholder="🎉" />
         </div>
       )}
 
       {actionType === "goal_add" && (
         <div>
-          <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>추가할 값</div>
+          <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>{t("추가할 값")}</div>
           <input type="number" min={1} value={goalValue} onChange={(e) => setGoalValue(e.target.value)} style={{ ...inputStyle, maxWidth: 100 }} />
         </div>
       )}
@@ -235,46 +236,46 @@ function CommandForm({ initial, onSave, onCancel }: CommandFormProps): React.Rea
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr 1fr", gap: 10 }}>
         {actionType === "fireworks" && (
           <div>
-            <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>강도 (1-10)</div>
+            <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>{t("강도 (1-10)")}</div>
             <input type="number" min={1} max={10} value={intensity} onChange={(e) => setIntensity(e.target.value)} style={inputStyle} />
           </div>
         )}
         {(actionType === "marquee" || actionType === "fireworks") && (
           <div>
-            <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>지속시간 (ms)</div>
+            <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>{t("지속시간 (ms)")}</div>
             <input type="number" min={1000} value={durationMs} onChange={(e) => setDurationMs(e.target.value)} style={inputStyle} />
           </div>
         )}
         <div>
-          <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>쿨다운 (초)</div>
+          <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>{t("쿨다운 (초)")}</div>
           <input type="number" min={0} value={cooldown} onChange={(e) => setCooldown(e.target.value)} style={inputStyle} />
         </div>
         <div>
-          <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>권한</div>
+          <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>{t("권한")}</div>
           <select value={permission} onChange={(e) => setPermission(e.target.value as CommandPermission)} style={inputStyle}>
-            <option value="all">🌐 모든 사람</option>
-            <option value="follower">❤️ 팔로워 이상</option>
-            <option value="subscriber">💎 팀멤버 이상</option>
-            <option value="top_gifter">🎁 탑기프터 이상</option>
-            <option value="moderator">🛡 모더레이터만</option>
+            <option value="all">{t("🌐 모든 사람")}</option>
+            <option value="follower">{t("❤️ 팔로워 이상")}</option>
+            <option value="subscriber">{t("💎 팀멤버 이상")}</option>
+            <option value="top_gifter">{t("🎁 탑기프터 이상")}</option>
+            <option value="moderator">{t("🛡 모더레이터만")}</option>
           </select>
         </div>
         <div>
-          <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>방송당 최대 (0=무제한)</div>
+          <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>{t("방송당 최대 (0=무제한)")}</div>
           <input type="number" min={0} value={maxTriggers} onChange={(e) => setMaxTriggers(e.target.value)} style={inputStyle} />
         </div>
       </div>
 
       <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
         <button onClick={onCancel} style={{ padding: "6px 16px", background: "transparent", border: "1px solid var(--border)", borderRadius: 5, color: "var(--text-muted)", cursor: "pointer", fontSize: 12 }}>
-          취소
+          {t("취소")}
         </button>
         <button
           onClick={() => void handleSave()}
           disabled={saving}
           style={{ padding: "6px 16px", background: saving ? "rgba(0,242,234,0.15)" : "var(--primary)", color: saving ? "rgba(0,242,234,0.4)" : "#000", border: "none", borderRadius: 5, cursor: saving ? "not-allowed" : "pointer", fontSize: 12, fontWeight: 700 }}
         >
-          {saving ? "저장 중..." : "저장"}
+          {saving ? t("저장 중...") : t("저장")}
         </button>
       </div>
     </div>
@@ -309,7 +310,7 @@ function CommandRowItem({ cmd, onToggle, onDelete, onEdit }: CommandRowProps): R
         {cmd.actionConfig.text && <div style={{ fontSize: 11, color: "var(--text-muted)", marginTop: 2, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>"{cmd.actionConfig.text}"</div>}
       </div>
       <div style={{ display: "flex", gap: 5, flexShrink: 0 }}>
-        <button onClick={() => onEdit(cmd)} style={{ padding: "4px 9px", background: "rgba(255,255,255,0.05)", border: "1px solid var(--border)", borderRadius: 5, color: "var(--text-muted)", cursor: "pointer", fontSize: 11 }}>수정</button>
+        <button onClick={() => onEdit(cmd)} style={{ padding: "4px 9px", background: "rgba(255,255,255,0.05)", border: "1px solid var(--border)", borderRadius: 5, color: "var(--text-muted)", cursor: "pointer", fontSize: 11 }}>{t("수정")}</button>
         <button onClick={() => onToggle(cmd.id, !cmd.enabled)} style={{ padding: "4px 9px", background: cmd.enabled ? "rgba(52,211,153,0.1)" : "rgba(255,255,255,0.05)", border: `1px solid ${cmd.enabled ? "rgba(52,211,153,0.3)" : "var(--border)"}`, borderRadius: 5, color: cmd.enabled ? "#34D399" : "var(--text-muted)", cursor: "pointer", fontSize: 11, fontWeight: 600 }}>
           {cmd.enabled ? "ON" : "OFF"}
         </button>
@@ -322,6 +323,7 @@ function CommandRowItem({ cmd, onToggle, onDelete, onEdit }: CommandRowProps): R
 // ── Main Page ─────────────────────────────────────────────────────────────────
 
 export function CommandSettings(): React.ReactElement {
+  useLang();   // 언어를 구독해야 바꿨을 때 다시 그려진다
   const [commands, setCommands] = useState<Command[]>([]);
   const [logs, setLogs] = useState<CommandLog[]>([]);
   const [tab, setTab] = useState<"commands" | "logs">("commands");
@@ -387,8 +389,8 @@ export function CommandSettings(): React.ReactElement {
     <div style={{ padding: 24, overflowY: "auto", flex: 1, display: "flex", flexDirection: "column", gap: 14 }}>
       <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between" }}>
         <div>
-          <h1 style={{ fontSize: 22, fontWeight: 700, marginBottom: 2 }}>명령어 설정</h1>
-          <p style={{ color: "var(--text-muted)", fontSize: 13 }}>채팅 !명령어 → 액션 연동</p>
+          <h1 style={{ fontSize: 22, fontWeight: 700, marginBottom: 2 }}>{t("명령어 설정")}</h1>
+          <p style={{ color: "var(--text-muted)", fontSize: 13 }}>{t("채팅 !명령어 → 액션 연동")}</p>
         </div>
         <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
           <button
@@ -404,10 +406,10 @@ export function CommandSettings(): React.ReactElement {
               color: globalEnabled ? "#34D399" : "var(--secondary)",
             }}
           >
-            {globalEnabled ? "명령어 ON" : "명령어 OFF"}
+            {globalEnabled ? t("명령어 ON") : t("명령어 OFF")}
           </button>
           <button onClick={() => { setEditCmd(undefined); setShowForm(true); setTab("commands"); }} style={{ padding: "7px 16px", background: "var(--primary)", border: "none", borderRadius: 6, color: "#000", cursor: "pointer", fontSize: 12, fontWeight: 700 }}>
-            + 추가
+            {t("+ 추가")}
           </button>
         </div>
       </div>
@@ -415,12 +417,12 @@ export function CommandSettings(): React.ReactElement {
       {error && <div style={{ padding: "8px 12px", background: "rgba(255,0,80,0.1)", border: "1px solid rgba(255,0,80,0.25)", borderRadius: 6, fontSize: 12, color: "var(--secondary)" }}>{error}</div>}
 
       <div style={{ padding: "10px 14px", background: "rgba(0,242,234,0.04)", border: "1px solid rgba(0,242,234,0.12)", borderRadius: 8, fontSize: 12, color: "var(--text-muted)", lineHeight: 1.7 }}>
-        <span style={{ color: "var(--primary)", fontWeight: 700 }}>사용법:</span> 시청자가 채팅에 <code style={{ color: "var(--primary)" }}>!명령어</code>를 입력하면 설정된 액션이 실행됩니다. 쿨다운으로 도배를 방지할 수 있습니다.
+        <span style={{ color: "var(--primary)", fontWeight: 700 }}>{t("사용법:")}</span> {t("시청자가 채팅에")} <code style={{ color: "var(--primary)" }}>{t("!명령어")}</code>{t("를 입력하면 설정된 액션이 실행됩니다. 쿨다운으로 도배를 방지할 수 있습니다.")}
       </div>
 
       <div style={{ display: "flex", borderBottom: "1px solid var(--border)" }}>
-        {tabBtn("commands", `명령어 (${commands.length})`)}
-        {tabBtn("logs", `실행 로그 (${logs.length})`)}
+        {tabBtn("commands", `${t("명령어")} (${commands.length})`)}
+        {tabBtn("logs", `${t("실행 로그")} (${logs.length})`)}
       </div>
 
       {tab === "commands" && (
@@ -434,8 +436,8 @@ export function CommandSettings(): React.ReactElement {
           )}
           {!showForm && commands.length === 0 && (
             <div style={{ textAlign: "center", padding: "40px 0", color: "var(--text-muted)", fontSize: 13 }}>
-              아직 명령어가 없습니다.<br />
-              <span style={{ fontSize: 12 }}>위의 "추가" 버튼으로 !명령어를 만드세요.</span>
+              {t("아직 명령어가 없습니다.")}<br />
+              <span style={{ fontSize: 12 }}>{t('위의 "추가" 버튼으로 !명령어를 만드세요.')}</span>
             </div>
           )}
           {commands.map((cmd) => (
@@ -447,7 +449,7 @@ export function CommandSettings(): React.ReactElement {
       {tab === "logs" && (
         <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
           {logs.length === 0 ? (
-            <div style={{ textAlign: "center", padding: "32px 0", color: "var(--text-muted)", fontSize: 13 }}>실행된 명령어가 없습니다.</div>
+            <div style={{ textAlign: "center", padding: "32px 0", color: "var(--text-muted)", fontSize: 13 }}>{t("실행된 명령어가 없습니다.")}</div>
           ) : (
             logs.slice(0, 30).map((log, i) => (
               <div key={i} style={{ display: "flex", alignItems: "center", gap: 10, padding: "7px 12px", background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: 6 }}>

@@ -1,5 +1,6 @@
 // 디자인 갤러리 — 사용자들이 올린 오버레이 디자인을 둘러보고 클릭 한 번으로 적용
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { t, useLang } from "../i18n";
 import { decodeShareCode, encodeShareCode } from "../lib/overlayShareCode";
 import { defaultsOf, type TabKind } from "./TopDonor";
 import { useAuthStore } from "../stores/authStore";
@@ -138,6 +139,7 @@ function CardPreview({ preset }: { preset: Preset }): React.ReactElement {
 }
 
 export function DesignGallery(): React.ReactElement {
+  useLang();   // 언어를 구독해야 바꿨을 때 다시 그려진다
   const session = useAuthStore((s) => s.session);
   const tier = useAccessTier();
   const userId = session?.user?.id ?? null;
@@ -154,7 +156,7 @@ export function DesignGallery(): React.ReactElement {
 
   const load = useCallback(async () => {
     const g = ipc();
-    if (!g) { setErr("앱을 다시 시작해 주세요."); setLoading(false); return; }
+    if (!g) { setErr(t("앱을 다시 시작해 주세요.")); setLoading(false); return; }
     setLoading(true); setErr(null);
     const r = tab === "mine"
       ? (userId ? await g.mine(userId) : { error: "로그인이 필요합니다." })
@@ -214,7 +216,7 @@ export function DesignGallery(): React.ReactElement {
   };
 
   const tabs: Array<{ k: Tab; label: string; show: boolean }> = useMemo(() => [
-    { k: "browse", label: "둘러보기", show: true },
+    { k: "browse", label: t("둘러보기"), show: true },
     { k: "mine", label: "내 디자인", show: !!userId },
     { k: "review", label: "검토 대기", show: tier === "admin" },
   ], [userId, tier]);
@@ -223,68 +225,68 @@ export function DesignGallery(): React.ReactElement {
     <div style={{ padding: 24, color: C.text, height: "100%", overflowY: "auto" }}>
       <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", flexWrap: "wrap", gap: 10, marginBottom: 14 }}>
         <div>
-          <h2 style={{ fontSize: 22, fontWeight: 900 }}>🎨 디자인 갤러리</h2>
-          <p style={{ color: C.dim, fontSize: 13 }}>다른 방송인의 최고 후원자 디자인을 클릭 한 번으로 가져옵니다.</p>
+          <h2 style={{ fontSize: 22, fontWeight: 900 }}>{t("🎨 디자인 갤러리")}</h2>
+          <p style={{ color: C.dim, fontSize: 13 }}>{t("다른 방송인의 최고 후원자 디자인을 클릭 한 번으로 가져옵니다.")}</p>
         </div>
         <div style={{ display: "flex", gap: 8 }}>
           {tab !== "review" && (
             <select value={kind} onChange={(e) => setKind(e.target.value as TabKind)}
               style={{ background: C.bg2, color: C.text, border: `1px solid ${C.line}`, borderRadius: 8, padding: "6px 10px", fontSize: 13 }}>
-              {KINDS.map((k) => <option key={k.k} value={k.k}>{k.label}</option>)}
+              {KINDS.map((k) => <option key={k.k} value={k.k}>{t(k.label)}</option>)}
             </select>
           )}
           {tab === "browse" && (
             <select value={sort} onChange={(e) => setSort(e.target.value as Sort)}
               style={{ background: C.bg2, color: C.text, border: `1px solid ${C.line}`, borderRadius: 8, padding: "6px 10px", fontSize: 13 }}>
-              <option value="popular">인기순</option>
-              <option value="recent">최신순</option>
+              <option value="popular">{t("인기순")}</option>
+              <option value="recent">{t("최신순")}</option>
             </select>
           )}
           <button onClick={() => setUpOpen((v) => !v)} disabled={!userId}
             style={{ padding: "6px 14px", borderRadius: 8, fontSize: 13, fontWeight: 700, cursor: userId ? "pointer" : "not-allowed",
               background: "rgba(0,242,234,0.1)", border: `1px solid ${C.cyan}55`, color: C.cyan }}>
-            + 내 디자인 올리기
+            {t("+ 내 디자인 올리기")}
           </button>
         </div>
       </div>
 
       {!userId && (
         <div style={{ padding: "10px 14px", background: C.bg2, border: `1px solid ${C.line}`, borderRadius: 8, fontSize: 13, color: C.dim, marginBottom: 12 }}>
-          로그인하면 내 디자인을 올릴 수 있습니다. 가져다 쓰는 것은 로그인 없이도 됩니다.
+          {t("로그인하면 내 디자인을 올릴 수 있습니다. 가져다 쓰는 것은 로그인 없이도 됩니다.")}
         </div>
       )}
 
       {upOpen && userId && (
         <div style={{ padding: 14, background: C.bg, border: `1px solid ${C.line}`, borderRadius: 12, marginBottom: 14, display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
-          <input value={upName} onChange={(e) => setUpName(e.target.value)} placeholder="디자인 이름 (40자)" maxLength={40}
+          <input value={upName} onChange={(e) => setUpName(e.target.value)} placeholder={t("디자인 이름 (40자)")} maxLength={40}
             style={{ flex: "1 1 200px", background: C.bg2, color: C.text, border: `1px solid ${C.line}`, borderRadius: 8, padding: "8px 10px", fontSize: 13 }} />
-          <input value={upDesc} onChange={(e) => setUpDesc(e.target.value)} placeholder="설명 (선택, 200자)" maxLength={200}
+          <input value={upDesc} onChange={(e) => setUpDesc(e.target.value)} placeholder={t("설명 (선택, 200자)")} maxLength={200}
             style={{ flex: "2 1 260px", background: C.bg2, color: C.text, border: `1px solid ${C.line}`, borderRadius: 8, padding: "8px 10px", fontSize: 13 }} />
           <button onClick={() => void upload()}
             style={{ padding: "8px 16px", borderRadius: 8, fontSize: 13, fontWeight: 700, cursor: "pointer", background: C.cyan, border: "none", color: "#000" }}>
-            지금 설정으로 올리기
+            {t("지금 설정으로 올리기")}
           </button>
         </div>
       )}
 
       <div style={{ display: "flex", gap: 6, marginBottom: 14 }}>
-        {tabs.filter((t) => t.show).map((t) => (
-          <button key={t.k} onClick={() => setTab(t.k)}
+        {tabs.filter((x) => x.show).map((kind) => (
+          <button key={kind.k} onClick={() => setTab(kind.k)}
             style={{ padding: "5px 14px", borderRadius: 999, fontSize: 13, fontWeight: 700, cursor: "pointer",
-              background: tab === t.k ? C.cyan : C.bg2, color: tab === t.k ? "#000" : C.dim,
-              border: `1px solid ${tab === t.k ? C.cyan : C.line}` }}>
-            {t.label}
+              background: tab === kind.k ? C.cyan : C.bg2, color: tab === kind.k ? "#000" : C.dim,
+              border: `1px solid ${tab === kind.k ? C.cyan : C.line}` }}>
+            {t(kind.label)}
           </button>
         ))}
       </div>
 
       {msg && <div style={{ padding: "10px 14px", background: "rgba(0,242,234,0.08)", border: `1px solid ${C.cyan}44`, borderRadius: 8, fontSize: 13, marginBottom: 12 }}>{msg}</div>}
       {err && <div style={{ padding: "10px 14px", background: "rgba(255,0,80,0.08)", border: "1px solid rgba(255,0,80,0.25)", borderRadius: 8, fontSize: 13, color: "#f87171", marginBottom: 12 }}>{err}</div>}
-      {loading && <div style={{ textAlign: "center", padding: 40, color: C.dim }}>불러오는 중...</div>}
+      {loading && <div style={{ textAlign: "center", padding: 40, color: C.dim }}>{t("불러오는 중...")}</div>}
 
       {!loading && !items.length && (
         <div style={{ textAlign: "center", padding: 48, color: C.dim, fontSize: 13 }}>
-          {tab === "mine" ? "아직 올린 디자인이 없습니다." : tab === "review" ? "검토할 항목이 없습니다." : "아직 올라온 디자인이 없습니다. 첫 번째로 올려보세요."}
+          {tab === "mine" ? "아직 올린 디자인이 없습니다." : tab === "review" ? "검토할 항목이 없습니다." : t("아직 올라온 디자인이 없습니다. 첫 번째로 올려보세요.")}
         </div>
       )}
 
@@ -294,8 +296,8 @@ export function DesignGallery(): React.ReactElement {
             <CardPreview preset={p} />
             <div style={{ marginTop: 10, display: "flex", alignItems: "baseline", gap: 6 }}>
               <div style={{ fontSize: 14, fontWeight: 800, flex: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{p.name}</div>
-              <span style={{ fontSize: 10, color: C.dim, border: `1px solid ${C.line}`, borderRadius: 4, padding: "1px 5px" }}>{kindInfo(p.kind as TabKind).label}</span>
-              {p.hidden && <span style={{ fontSize: 10, color: "#f87171", fontWeight: 700 }}>숨김</span>}
+              <span style={{ fontSize: 10, color: C.dim, border: `1px solid ${C.line}`, borderRadius: 4, padding: "1px 5px" }}>{t(kindInfo(p.kind as TabKind).label)}</span>
+              {p.hidden && <span style={{ fontSize: 10, color: "#f87171", fontWeight: 700 }}>{t("숨김")}</span>}
               <span style={{ fontSize: 11, color: C.dim }}>👤 {p.uses}</span>
             </div>
             {p.description && <div style={{ fontSize: 12, color: C.dim, marginTop: 3, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{p.description}</div>}
@@ -304,24 +306,24 @@ export function DesignGallery(): React.ReactElement {
             <div style={{ display: "flex", gap: 6, marginTop: 10 }}>
               <button onClick={() => void apply(p)}
                 style={{ flex: 1, padding: "7px 0", borderRadius: 8, fontSize: 13, fontWeight: 700, cursor: "pointer", background: C.cyan, border: "none", color: "#000" }}>
-                적용
+                {t("적용")}
               </button>
               {/* 내 디자인은 어느 탭에서 보든 지울 수 있어야 한다 — 예전엔 '내 디자인' 탭에서만
                   버튼이 떠서, 둘러보기에서 자기 것을 찾아도 지울 방법이 없었다(K 신고). */}
               {p.author_id === userId && (
                 <button onClick={() => void act(() => ipc()!.remove(p.id), "삭제했습니다.")}
-                  style={{ padding: "7px 12px", borderRadius: 8, fontSize: 12, cursor: "pointer", background: C.bg2, border: `1px solid ${C.line}`, color: C.dim }}>삭제</button>
+                  style={{ padding: "7px 12px", borderRadius: 8, fontSize: 12, cursor: "pointer", background: C.bg2, border: `1px solid ${C.line}`, color: C.dim }}>{t("삭제")}</button>
               )}
               {tab === "browse" && p.author_id !== userId && (
                 <button onClick={() => void act(() => ipc()!.report(p.id), "신고했습니다.")}
-                  style={{ padding: "7px 10px", borderRadius: 8, fontSize: 12, cursor: "pointer", background: C.bg2, border: `1px solid ${C.line}`, color: C.dim }}>신고</button>
+                  style={{ padding: "7px 10px", borderRadius: 8, fontSize: 12, cursor: "pointer", background: C.bg2, border: `1px solid ${C.line}`, color: C.dim }}>{t("신고")}</button>
               )}
               {tab === "review" && (
                 <>
                   <button onClick={() => void act(() => ipc()!.adminClear(p.id), "확인 완료 — 다시 공개됩니다.")}
-                    style={{ padding: "7px 10px", borderRadius: 8, fontSize: 12, cursor: "pointer", background: "rgba(52,211,153,0.12)", border: "1px solid #34D39955", color: "#34D399" }}>이상 없음</button>
+                    style={{ padding: "7px 10px", borderRadius: 8, fontSize: 12, cursor: "pointer", background: "rgba(52,211,153,0.12)", border: "1px solid #34D39955", color: "#34D399" }}>{t("이상 없음")}</button>
                   <button onClick={() => void act(() => ipc()!.adminHide(p.id), "숨겼습니다.")}
-                    style={{ padding: "7px 10px", borderRadius: 8, fontSize: 12, cursor: "pointer", background: "rgba(255,0,80,0.1)", border: `1px solid ${C.pink}55`, color: C.pink }}>숨기기</button>
+                    style={{ padding: "7px 10px", borderRadius: 8, fontSize: 12, cursor: "pointer", background: "rgba(255,0,80,0.1)", border: `1px solid ${C.pink}55`, color: C.pink }}>{t("숨기기")}</button>
                 </>
               )}
             </div>

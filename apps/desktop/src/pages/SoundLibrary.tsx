@@ -1,5 +1,6 @@
 // 틱피니티식 "선물 → 사운드" 빌더. 한 테이블에서 트리거 선물 + Myinstants/내파일 사운드 + 볼륨 매핑.
 import React, { useState, useEffect, useCallback, useMemo, useRef } from "react";
+import { t, useLang } from "../i18n";
 import { createPortal } from "react-dom";
 import { useSoundStore, type SoundFile, type SoundRule } from "../stores/soundStore";
 import { useTikfinityGiftStore } from "../stores/tikfinityGiftStore";
@@ -105,8 +106,9 @@ function GiftSelect({ gifts, value, onChange }: {
   useEffect(() => {
     if (!open) return;
     function onDown(e: MouseEvent): void {
-      const t = e.target as Node;
-      if (btnRef.current?.contains(t) || menuRef.current?.contains(t)) return;
+      // 지역명이 t 면 번역 함수 t() 를 가린다 — 이름을 바꾼다
+      const target = e.target as Node;
+      if (btnRef.current?.contains(target) || menuRef.current?.contains(target)) return;
       setOpen(false);
     }
     function onMove(): void { if (btnRef.current) setRect(btnRef.current.getBoundingClientRect()); } // 스크롤/리사이즈 시 트리거 위치에 다시 붙임
@@ -155,13 +157,13 @@ function GiftSelect({ gifts, value, onChange }: {
             <span style={{ color: "var(--text-muted)", flexShrink: 0 }}>{sel.diamondCount}💎</span>
           </>
         ) : (
-          <span style={{ flex: 1, color: "var(--text-muted)" }}>모든 선물</span>
+          <span style={{ flex: 1, color: "var(--text-muted)" }}>{t("모든 선물")}</span>
         )}
         <span style={{ color: "var(--text-muted)", flexShrink: 0 }}>▾</span>
       </button>
       {open && rect && createPortal(
         <div ref={menuRef} style={{ ...menuStyle, background: "var(--surface)", border: "1px solid var(--border)", borderRadius: 6, boxShadow: "0 6px 24px rgba(0,0,0,0.5)", overflowY: "auto" }}>
-          <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="선물 검색..."
+          <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("선물 검색...")}
             style={{ width: "100%", boxSizing: "border-box", background: "var(--surface-2)", border: "none", borderBottom: "1px solid var(--border)", padding: "7px 8px", color: "var(--text)", fontSize: 12, outline: "none", position: "sticky", top: 0 }} />
           <div onClick={() => pick(null)} style={{ padding: "6px 8px", fontSize: 12, cursor: "pointer", color: "var(--text-muted)" }}>모든 선물</div>
           {filtered.map((g) => (
@@ -174,7 +176,7 @@ function GiftSelect({ gifts, value, onChange }: {
               <span style={{ fontSize: 11, color: "var(--text-dim)", flexShrink: 0 }}>{g.diamondCount}💎</span>
             </div>
           ))}
-          {filtered.length === 0 && <div style={{ padding: "10px", fontSize: 12, color: "var(--text-muted)" }}>검색 결과 없음</div>}
+          {filtered.length === 0 && <div style={{ padding: "10px", fontSize: 12, color: "var(--text-muted)" }}>{t("검색 결과 없음")}</div>}
         </div>, document.body)}
     </div>
   );
@@ -202,8 +204,8 @@ function RateSlider({ value, onCommit, disabled }: { value: number; onCommit: (v
   const [v, setV] = useState(value);
   useEffect(() => { setV(value); }, [value]);
   return (
-    <div style={{ display: "flex", alignItems: "center", gap: 6, opacity: disabled ? 0.4 : 1 }} title="재생 배속">
-      <span style={{ fontSize: 10, color: "var(--text-dim)", flexShrink: 0 }}>배속</span>
+    <div style={{ display: "flex", alignItems: "center", gap: 6, opacity: disabled ? 0.4 : 1 }} title={t("재생 배속")}>
+      <span style={{ fontSize: 10, color: "var(--text-dim)", flexShrink: 0 }}>{t("배속")}</span>
       <input type="range" min={0.5} max={2} step={0.05} value={v} disabled={disabled}
         onChange={(e) => setV(parseFloat(e.target.value))}
         onMouseUp={() => onCommit(v)} onTouchEnd={() => onCommit(v)}
@@ -220,6 +222,7 @@ const ROW_GRID = "76px 48px minmax(170px, 1.1fr) minmax(190px, 1.4fr) 150px";
 interface Draft { tempId: string; giftId: number | null; sound: PickedSound | null; volume: number; }
 
 export function SoundLibrary(): React.ReactElement {
+  useLang();   // 언어를 구독해야 바꿨을 때 다시 그려진다
   const { files, rules, activeSounds, loading, setFiles, addFile, removeFile, updateFileVolume, updateFileRate,
     setRules, addRule, removeRule, toggleRule, setLoading } = useSoundStore();
   const allGifts = useAllGifts();
@@ -471,20 +474,20 @@ export function SoundLibrary(): React.ReactElement {
       {/* 헤더 */}
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
         <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
-          <button onClick={addDraft} style={{ padding: "8px 16px", background: "var(--primary)", border: "none", borderRadius: 6, color: "#000", cursor: "pointer", fontSize: 12, fontWeight: 700 }}>+ 새 사운드 알림</button>
-          <button onClick={() => setShowGuide(true)} disabled={importing} title="틱피니티 .tfc 설정 파일에서 사운드 가져오기"
+          <button onClick={addDraft} style={{ padding: "8px 16px", background: "var(--primary)", border: "none", borderRadius: 6, color: "#000", cursor: "pointer", fontSize: 12, fontWeight: 700 }}>{t("+ 새 사운드 알림")}</button>
+          <button onClick={() => setShowGuide(true)} disabled={importing} title={t("틱피니티 .tfc 설정 파일에서 사운드 가져오기")}
             style={{ padding: "8px 14px", background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: 6, color: "var(--text)", cursor: importing ? "wait" : "pointer", fontSize: 12, fontWeight: 600 }}>
-            {importing ? "가져오는 중..." : "📥 틱피니티 가져오기"}
+            {importing ? t("가져오는 중...") : t("📥 틱피니티 가져오기")}
           </button>
           <label style={{ display: "flex", alignItems: "center", gap: 7, cursor: "pointer", fontSize: 13, color: "var(--text)" }}>
             <input type="checkbox" checked={soundEnabled} onChange={(e) => void toggleSoundEnabled(e.target.checked)} style={{ width: 16, height: 16, accentColor: "var(--primary)", cursor: "pointer" }} />
-            사운드 활성화
+            {t("사운드 활성화")}
           </label>
           {activeSounds.length > 0 && (
             <button onClick={() => void handleStopAll()} style={{ padding: "6px 12px", background: "rgba(255,0,80,0.1)", border: "1px solid rgba(255,0,80,0.25)", borderRadius: 6, color: "var(--secondary)", cursor: "pointer", fontSize: 12, fontWeight: 600 }}>■ 전체 중지 ({activeSounds.length})</button>
           )}
         </div>
-        <input type="text" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="🔎 검색..."
+        <input type="text" value={search} onChange={(e) => setSearch(e.target.value)} placeholder={t("🔎 검색...")}
           style={{ padding: "8px 12px", minWidth: 200, background: "var(--surface)", border: "1px solid var(--border)", borderRadius: 8, color: "var(--text)", fontSize: 13, outline: "none" }} />
       </div>
 
@@ -496,21 +499,21 @@ export function SoundLibrary(): React.ReactElement {
       <div style={{ flexShrink: 0, padding: "10px 14px", border: "1px solid var(--border)", borderRadius: 10, background: "var(--surface-2)", display: "flex", flexDirection: "column", gap: 8 }}>
         <div style={{ display: "flex", flexWrap: "wrap", gap: 14, alignItems: "center" }}>
           <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-            <span style={{ fontSize: 11, color: "var(--text-muted)" }}>동시 재생</span>
+            <span style={{ fontSize: 11, color: "var(--text-muted)" }}>{t("동시 재생")}</span>
             <button onClick={() => { const v = !simultaneous; setSimultaneous(v); saveSoundSetting("soundSimultaneous", v); dispatchSoundConfig(v, maxQueue); }}
               style={{ width: 36, height: 20, borderRadius: 10, background: simultaneous ? "var(--primary)" : "var(--border)", border: "none", cursor: "pointer", position: "relative", transition: "background 0.2s" }}>
               <div style={{ position: "absolute", top: 2, left: simultaneous ? 18 : 2, width: 16, height: 16, borderRadius: "50%", background: simultaneous ? "#000" : "var(--text-muted)", transition: "left 0.2s" }} />
             </button>
           </div>
           <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-            <span style={{ fontSize: 11, color: "var(--text-muted)" }}>{simultaneous ? "최대 동시 재생" : "최대 대기열"}</span>
+            <span style={{ fontSize: 11, color: "var(--text-muted)" }}>{simultaneous ? t("최대 동시 재생") : t("최대 대기열")}</span>
             <input type="number" min={1} max={1000} value={maxQueue}
               onChange={(e) => { const v = Math.max(1, Math.min(1000, parseInt(e.target.value) || 10)); setMaxQueue(v); saveSoundSetting("soundMaxQueue", v); dispatchSoundConfig(simultaneous, v); }}
               style={{ width: 52, background: "var(--surface)", border: "1px solid var(--border)", borderRadius: 4, padding: "2px 5px", color: "var(--text)", fontSize: 11, textAlign: "center" }} />
-            <span style={{ fontSize: 10, color: "var(--text-muted)" }}>개</span>
+            <span style={{ fontSize: 10, color: "var(--text-muted)" }}>{t("개")}</span>
           </div>
           <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-            <span style={{ fontSize: 11, color: "var(--text-muted)" }}>이모티콘 중복방지</span>
+            <span style={{ fontSize: 11, color: "var(--text-muted)" }}>{t("이모티콘 중복방지")}</span>
             <input type="number" min={0} max={5000} step={50} value={emoteDedupeMs}
               onChange={(e) => { const v = Math.max(0, parseInt(e.target.value) || 0); setEmoteDedupeMs(v); saveSoundSetting("soundEmoteDedupeMs", v); }}
               style={{ width: 60, background: "var(--surface)", border: "1px solid var(--border)", borderRadius: 4, padding: "2px 5px", color: "var(--text)", fontSize: 11, textAlign: "center" }} />
@@ -518,9 +521,9 @@ export function SoundLibrary(): React.ReactElement {
           </div>
         </div>
         <div style={{ display: "flex", flexWrap: "wrap", gap: 16, fontSize: 10, color: "var(--text-dim)", lineHeight: 1.5 }}>
-          <span><b style={{ color: "var(--text-muted)" }}>동시 재생 ON</b> — 여러 선물 소리가 겹쳐서 동시에 재생. 최대 동시 재생 수 초과 시 드랍.</span>
-          <span><b style={{ color: "var(--text-muted)" }}>동시 재생 OFF</b> — 소리가 끝난 뒤 다음 소리 순서대로 재생. 최대 대기열 초과 시 드랍.</span>
-          <span><b style={{ color: "var(--text-muted)" }}>이모티콘 중복방지 0</b> — 중복 방지 없음. 이모티콘마다 소리 재생.&nbsp;<b style={{ color: "var(--text-muted)" }}>100</b> — 100ms 이내 연속 이모티콘은 첫 번째만 재생.</span>
+          <span><b style={{ color: "var(--text-muted)" }}>{t("동시 재생 ON")}</b> {t("— 여러 선물 소리가 겹쳐서 동시에 재생. 최대 동시 재생 수 초과 시 드랍.")}</span>
+          <span><b style={{ color: "var(--text-muted)" }}>{t("동시 재생 OFF")}</b> {t("— 소리가 끝난 뒤 다음 소리 순서대로 재생. 최대 대기열 초과 시 드랍.")}</span>
+          <span><b style={{ color: "var(--text-muted)" }}>{t("이모티콘 중복방지 0")}</b> {t("— 중복 방지 없음. 이모티콘마다 소리 재생.")}&nbsp;<b style={{ color: "var(--text-muted)" }}>100</b> {t("— 100ms 이내 연속 이모티콘은 첫 번째만 재생.")}</span>
         </div>
       </div>
 
@@ -530,14 +533,14 @@ export function SoundLibrary(): React.ReactElement {
         <div style={{ flexShrink: 0, display: "grid", gridTemplateColumns: ROW_GRID, gap: 10, alignItems: "center", padding: "10px 14px", background: "var(--surface-2)", borderBottom: "1px solid var(--border)" }}>
           {headerCell("")}
           {headerCell("ON")}
-          {headerCell("선물 (트리거)")}
-          {headerCell("사운드")}
-          {headerCell("볼륨")}
+          {headerCell(t("선물 (트리거)"))}
+          {headerCell(t("사운드"))}
+          {headerCell(t("볼륨"))}
         </div>
 
         {/* 스크롤 바디 */}
         <div style={{ flex: 1, minHeight: 0, overflowY: "auto" }}>
-        {loading && <div style={{ padding: 24, textAlign: "center", color: "var(--text-muted)", fontSize: 13 }}>로딩 중...</div>}
+        {loading && <div style={{ padding: 24, textAlign: "center", color: "var(--text-muted)", fontSize: 13 }}>{t("로딩 중...")}</div>}
 
         {/* 드래프트 행 */}
         {drafts.map((d) => (
@@ -552,7 +555,7 @@ export function SoundLibrary(): React.ReactElement {
               {d.sound ? (
                 <button onClick={() => setPicker({ kind: "draft", id: d.tempId })} style={{ width: "100%", boxSizing: "border-box", textAlign: "left", padding: "6px 10px", background: "rgba(0,242,234,0.08)", border: "1px solid rgba(0,242,234,0.3)", borderRadius: 6, color: "var(--text)", cursor: "pointer", fontSize: 12, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{isRemoteUrl(d.sound.filePath) ? "🌐 " : "📁 "}{d.sound.name}</button>
               ) : (
-                <button onClick={() => setPicker({ kind: "draft", id: d.tempId })} style={{ width: "100%", padding: "6px 10px", background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: 6, color: "var(--text-muted)", cursor: "pointer", fontSize: 12 }}>사운드 선택...</button>
+                <button onClick={() => setPicker({ kind: "draft", id: d.tempId })} style={{ width: "100%", padding: "6px 10px", background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: 6, color: "var(--text-muted)", cursor: "pointer", fontSize: 12 }}>{t("사운드 선택...")}</button>
               )}
             </div>
             <VolumeSlider value={d.volume} onCommit={(v) => updateDraft(d.tempId, { volume: v })} />
@@ -578,7 +581,7 @@ export function SoundLibrary(): React.ReactElement {
                   {rule.condition.contains ? `"${rule.condition.contains}"` : rule.condition.minDiamonds ? `≥${rule.condition.minDiamonds}💎` : "전체"}
                 </div>
               )}
-              <button onClick={() => setPicker({ kind: "rule", id: rule.id })} title="사운드 변경" style={{ width: "100%", boxSizing: "border-box", textAlign: "left", padding: "6px 10px", background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: 6, color: file ? "var(--text)" : "var(--text-muted)", cursor: "pointer", fontSize: 12, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+              <button onClick={() => setPicker({ kind: "rule", id: rule.id })} title={t("사운드 변경")} style={{ width: "100%", boxSizing: "border-box", textAlign: "left", padding: "6px 10px", background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: 6, color: file ? "var(--text)" : "var(--text-muted)", cursor: "pointer", fontSize: 12, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                 {file ? `${isRemoteUrl(file.filePath) ? "🌐 " : "📁 "}${file.name}` : "(사운드 없음 — 선택)"}
               </button>
               <VolumeSlider value={file?.volume ?? 0.8} onCommit={(v) => void handleVolume(rule, v)} disabled={!file} />
@@ -589,8 +592,8 @@ export function SoundLibrary(): React.ReactElement {
 
         {!loading && drafts.length === 0 && filteredRules.length === 0 && (
           <div style={{ padding: "40px 0", textAlign: "center", color: "var(--text-muted)", fontSize: 13 }}>
-            아직 사운드 알림이 없습니다.<br />
-            <span style={{ fontSize: 12 }}>"+ 새 사운드 알림"으로 선물 → 사운드 매핑을 추가하세요.</span>
+            {t("아직 사운드 알림이 없습니다.")}<br />
+            <span style={{ fontSize: 12 }}>{t('"+ 새 사운드 알림"으로 선물 → 사운드 매핑을 추가하세요.')}</span>
           </div>
         )}
         </div>
@@ -599,19 +602,19 @@ export function SoundLibrary(): React.ReactElement {
       {/* 선물 → 웹훅 (게임 효과) */}
       <div style={{ flexShrink: 0, border: "1px solid var(--border)", borderRadius: 10, background: "var(--surface-2)", padding: "12px 14px", display: "flex", flexDirection: "column", gap: 8 }}>
         <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
-          <span style={{ fontSize: 12, fontWeight: 700, color: "#FF6B35" }}>🌐 선물 → 웹훅 (게임 효과)</span>
-          <span style={{ fontSize: 11, color: "var(--text-dim)" }}>특정 선물 수신 시 웹훅으로 전송해 게임 내 효과 발동. GTA5 브릿지 페이지와 공유. URL에 {"{nickname} {username} {giftName} {repeatCount} {diamonds}"} 치환 지원 — 예: http://127.0.0.1:6721/spawn_attackers:{"{repeatCount}"}</span>
+          <span style={{ fontSize: 12, fontWeight: 700, color: "#FF6B35" }}>{t("🌐 선물 → 웹훅 (게임 효과)")}</span>
+          <span style={{ fontSize: 11, color: "var(--text-dim)" }}>{t("특정 선물 수신 시 웹훅으로 전송해 게임 내 효과 발동. GTA5 브릿지 페이지와 공유. URL에")} {"{nickname} {username} {giftName} {repeatCount} {diamonds}"} {t("치환 지원 — 예:")} http://127.0.0.1:6721/spawn_attackers:{"{repeatCount}"}</span>
           {!gtaEnabled && (
-            <span style={{ fontSize: 11, color: "#FBBF24" }}>⚠ GTA5 브릿지 탭에서 토글을 켜야 발동합니다.</span>
+            <span style={{ fontSize: 11, color: "#FBBF24" }}>{t("⚠ GTA5 브릿지 탭에서 토글을 켜야 발동합니다.")}</span>
           )}
           <button onClick={() => saveWebhookRules([...webhookRules, { giftId: 0, giftName: "", label: "", url: "" }])}
             style={{ marginLeft: "auto", padding: "6px 12px", fontSize: 12, fontWeight: 700, borderRadius: 6, cursor: "pointer", background: "rgba(255,107,53,0.1)", border: "1px solid rgba(255,107,53,0.3)", color: "#FF6B35" }}>
-            + 웹훅 추가
+            {t("+ 웹훅 추가")}
           </button>
         </div>
 
         {webhookRules.map((r, idx) => {
-          const t = whTest[idx];
+          const test = whTest[idx];   // t 는 번역 함수라 이름을 피한다
           return (
             <div key={`wh-${idx}`} style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
               <div style={{ width: 200, flexShrink: 0 }}>
@@ -620,7 +623,7 @@ export function SoundLibrary(): React.ReactElement {
                   patchWebhookRule(idx, { giftId: id ?? 0, giftName: g?.name ?? "" }, true);
                 }} />
               </div>
-              <input value={r.label} placeholder="효과 이름 (payload effect)"
+              <input value={r.label} placeholder={t("효과 이름 (payload effect)")}
                 onChange={(e) => patchWebhookRule(idx, { label: e.target.value }, false)}
                 onBlur={(e) => patchWebhookRule(idx, { label: e.target.value }, true)}
                 style={{ width: 160, flexShrink: 0, background: "var(--surface)", border: "1px solid var(--border)", borderRadius: 5, padding: "6px 10px", color: "var(--text)", fontSize: 12, outline: "none", boxSizing: "border-box" }} />
@@ -628,15 +631,15 @@ export function SoundLibrary(): React.ReactElement {
                 onChange={(e) => patchWebhookRule(idx, { url: e.target.value }, false)}
                 onBlur={(e) => patchWebhookRule(idx, { url: e.target.value }, true)}
                 style={{ flex: 1, minWidth: 160, background: "var(--surface)", border: "1px solid var(--border)", borderRadius: 5, padding: "6px 10px", color: "var(--text)", fontSize: 12, outline: "none", boxSizing: "border-box" }} />
-              <button onClick={() => void testWebhookRule(idx)} disabled={!r.url || t === "testing"}
+              <button onClick={() => void testWebhookRule(idx)} disabled={!r.url || test === "testing"}
                 style={{ padding: "5px 10px", fontSize: 11, fontWeight: 700, borderRadius: 5, cursor: r.url ? "pointer" : "not-allowed", background: "rgba(255,107,53,0.08)", border: "1px solid rgba(255,107,53,0.25)", color: "#FF6B35", flexShrink: 0 }}>
-                {t === "testing" ? "..." : "▷ 테스트"}
+                {test === "testing" ? "..." : `▷ ${t("테스트")}`}
               </button>
               <button onClick={() => { saveWebhookRules(webhookRules.filter((_, i) => i !== idx)); setWhTest((p) => { const n = { ...p }; delete n[idx]; return n; }); }}
                 style={{ width: 28, height: 26, display: "inline-flex", alignItems: "center", justifyContent: "center", background: "transparent", border: "1px solid var(--border)", borderRadius: 5, color: "var(--secondary)", cursor: "pointer", fontSize: 12, flexShrink: 0 }}>🗑</button>
-              {t && t !== "testing" && (
-                <span style={{ fontSize: 11, color: t.ok ? "#34D399" : "var(--secondary)", flexBasis: "100%" }}>
-                  {t.ok ? "✓ 전송 성공" : `✕ ${t.error ?? "실패"}`}
+              {test && test !== "testing" && (
+                <span style={{ fontSize: 11, color: test.ok ? "#34D399" : "var(--secondary)", flexBasis: "100%" }}>
+                  {test.ok ? `✓ ${t("전송 성공")}` : `✕ ${test.error ?? t("실패")}`}
                 </span>
               )}
             </div>
@@ -647,7 +650,7 @@ export function SoundLibrary(): React.ReactElement {
       {/* 재생 중 */}
       {activeSounds.length > 0 && (
         <div style={{ padding: "8px 14px", background: "rgba(0,242,234,0.05)", border: "1px solid rgba(0,242,234,0.15)", borderRadius: 8, display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-          <span style={{ fontSize: 11, color: "var(--primary)", fontWeight: 700 }}>재생 중</span>
+          <span style={{ fontSize: 11, color: "var(--primary)", fontWeight: 700 }}>{t("재생 중")}</span>
           {activeSounds.map((s) => (
             <span key={s.id} style={{ fontSize: 11, background: "rgba(0,242,234,0.1)", padding: "2px 8px", borderRadius: 99 }}>{s.name}</span>
           ))}
@@ -657,28 +660,28 @@ export function SoundLibrary(): React.ReactElement {
       {showGuide && (
         <div onClick={() => setShowGuide(false)} style={{ position: "fixed", inset: 0, zIndex: 1000, background: "rgba(0,0,0,0.6)", display: "flex", alignItems: "center", justifyContent: "center", padding: 24 }}>
           <div onClick={(e) => e.stopPropagation()} style={{ width: "min(560px, 100%)", background: "var(--surface)", border: "1px solid var(--border)", borderRadius: 12, boxShadow: "0 20px 60px rgba(0,0,0,0.5)", padding: 24 }}>
-            <div style={{ fontSize: 16, fontWeight: 800, marginBottom: 4 }}>📥 틱피니티에서 사운드 가져오기</div>
-            <div style={{ fontSize: 12, color: "var(--text-muted)", marginBottom: 16 }}>먼저 틱피니티에서 사운드 설정을 파일로 내보내야 합니다.</div>
+            <div style={{ fontSize: 16, fontWeight: 800, marginBottom: 4 }}>{t("📥 틱피니티에서 사운드 가져오기")}</div>
+            <div style={{ fontSize: 12, color: "var(--text-muted)", marginBottom: 16 }}>{t("먼저 틱피니티에서 사운드 설정을 파일로 내보내야 합니다.")}</div>
             <ol style={{ margin: 0, paddingLeft: 18, fontSize: 13, color: "var(--text)", lineHeight: 1.9 }}>
-              <li>아래 <b>틱피니티 설정 페이지 열기</b> 클릭 (로그인된 브라우저에서 열림).</li>
+              <li>{t("아래")} <b>{t("틱피니티 설정 페이지 열기")}</b> {t("클릭 (로그인된 브라우저에서 열림).")}</li>
               <li><b>Import / Export Settings</b> → <b>Export Settings to file</b>.</li>
-              <li><b>Sound Alerts</b> 체크 → <b>Download File</b>.</li>
-              <li>다운로드된 <b>.tfc</b> 파일을 아래 <b>.tfc 파일 선택</b>으로 고르기.</li>
+              <li><b>Sound Alerts</b> {t("체크 →")} <b>Download File</b>.</li>
+              <li>{t("다운로드된")} <b>.tfc</b> {t("파일을 아래")} <b>{t(".tfc 파일 선택")}</b>{t("으로 고르기.")}</li>
             </ol>
             <div style={{ marginTop: 12, display: "flex", justifyContent: "center" }}>
-              <img src="tlq.png" alt="틱피니티 설정 → Import / Export Settings 위치" style={{ maxWidth: 200, width: "100%", borderRadius: 8, border: "1px solid var(--border)" }} />
+              <img src="tlq.png" alt={t("틱피니티 설정 → Import / Export Settings 위치")} style={{ maxWidth: 200, width: "100%", borderRadius: 8, border: "1px solid var(--border)" }} />
             </div>
             <div style={{ marginTop: 16, padding: "10px 12px", background: "var(--surface-2)", borderRadius: 8, fontSize: 11, color: "var(--text-muted)" }}>
-              ℹ️ 파일 선택하면 즉시 사운드를 가져옵니다. 틱피니티 로그인·창 없이 오프라인으로 복호화됩니다.
+              {t("ℹ️ 파일 선택하면 즉시 사운드를 가져옵니다. 틱피니티 로그인·창 없이 오프라인으로 복호화됩니다.")}
             </div>
             <div style={{ display: "flex", gap: 8, marginTop: 18, justifyContent: "space-between", flexWrap: "wrap" }}>
               <button onClick={() => (window as unknown as { tikke?: { openExternal?: (u: string) => void } }).tikke?.openExternal?.("https://tikfinity.zerody.one/tiktok/setup")}
                 style={{ padding: "9px 14px", background: "rgba(0,242,234,0.12)", border: "1px solid rgba(0,242,234,0.4)", borderRadius: 7, color: "var(--primary)", cursor: "pointer", fontSize: 12, fontWeight: 700 }}>
-                ↗ 틱피니티 설정 페이지 열기
+                {t("↗ 틱피니티 설정 페이지 열기")}
               </button>
               <div style={{ display: "flex", gap: 8 }}>
-                <button onClick={() => setShowGuide(false)} style={{ padding: "9px 14px", background: "transparent", border: "1px solid var(--border)", borderRadius: 7, color: "var(--text-muted)", cursor: "pointer", fontSize: 12 }}>취소</button>
-                <button onClick={() => { setShowGuide(false); void handleImportTikfinity(); }} style={{ padding: "9px 16px", background: "var(--primary)", border: "none", borderRadius: 7, color: "#000", cursor: "pointer", fontSize: 12, fontWeight: 700 }}>.tfc 파일 선택 →</button>
+                <button onClick={() => setShowGuide(false)} style={{ padding: "9px 14px", background: "transparent", border: "1px solid var(--border)", borderRadius: 7, color: "var(--text-muted)", cursor: "pointer", fontSize: 12 }}>{t("취소")}</button>
+                <button onClick={() => { setShowGuide(false); void handleImportTikfinity(); }} style={{ padding: "9px 16px", background: "var(--primary)", border: "none", borderRadius: 7, color: "#000", cursor: "pointer", fontSize: 12, fontWeight: 700 }}>{t(".tfc 파일 선택 →")}</button>
               </div>
             </div>
           </div>

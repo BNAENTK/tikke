@@ -8,7 +8,7 @@ export interface FontEntry {
 }
 
 export const LATIN_FONTS: FontEntry[] = [
-  { value: "", label: "(기본값)" },
+  { value: "", label: "(기본값)" },   // label 은 번역 키 — 그리는 자리에서 t() 로 감싼다
   // 기본 폰트
   { value: "Open Sans",            label: "Open Sans" },
   { value: "Roboto",               label: "Roboto" },
@@ -225,4 +225,15 @@ export function buildFontCssUrls(latin: string, korean: string): string[] {
   return urls;
 }
 
-export const FONT_PREVIEW_TEXT = "Hello Tikke! 안녕하세요 틱케입니다! 1234567890";
+// 폰트 미리보기 문구 — 언어마다 자기 글자가 보여야 폰트를 고를 수 있다.
+// 영어 사용자에게 한글 견본만 보여 주면 고를 근거가 없다.
+export const FONT_PREVIEW_TEXT_BY_LANG: Record<string, string> = {
+  ko: "Hello Tikke! 안녕하세요 틱케입니다! 1234567890",
+  ja: "Hello Tikke! こんにちは ティッケです! 1234567890",
+  en: "Hello Tikke! The quick brown fox 1234567890",
+};
+export const FONT_PREVIEW_TEXT = FONT_PREVIEW_TEXT_BY_LANG.ko;
+/** 지금 앱 언어에 맞는 미리보기 문구 */
+export function fontPreviewText(lang: string): string {
+  return FONT_PREVIEW_TEXT_BY_LANG[lang] ?? FONT_PREVIEW_TEXT_BY_LANG.ko;
+}
