@@ -1330,6 +1330,8 @@ export async function runCutoffCron(env: Env): Promise<void> {
     if (rankProbed >= RANK_PROBE_BUDGET) break;
     // 빠진 구간의 선 바로 아래를 겨냥한다 — 흩뿌리기만 하면 특정 칸이 몇 시간씩 안 채워진다
     const picks = pickForPercentiles(rows, missing, probeThresholds.get(ct), Math.min(RANK_PROBE_PER_CLASS, missing.length + 1));
+    // 겨냥이 맞는 자리를 집는지 눈으로 확인할 수단. 안 맞으면 순위만 보면 바로 안다.
+    console.log(`[cutoff-cron] 겨냥 ct=${ct} 빠진=${missing.join(",")} 후보=${rows.length}명 선택순위=${picks.map((t) => t.rank).join(",")}`);
     for (const t of picks) {
       if (rankProbed >= RANK_PROBE_BUDGET) break;
       if (!t.room_id || !t.broadcaster_unique_id) continue;
