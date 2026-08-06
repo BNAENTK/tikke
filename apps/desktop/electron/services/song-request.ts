@@ -150,11 +150,22 @@ function pump(): void {
   publish();
 }
 
-/** 오버레이가 "재생 시작됨/끝남"을 알려 준다 */
-export function reportPlayback(state: "playing" | "ended" | "blocked" | "paused"): void {
+/**
+ * 오버레이가 "재생 시작됨/끝남"을 알려 준다.
+ *
+ * **어느 곡에 대한 보고인지 확인한다.** 오버레이는 여러 개가 동시에 떠 있을 수 있다 —
+ * TTLS 브라우저 소스, 앱의 오버레이 미리보기, 프리미엄 재생 창, 새로고침 직전의 옛 창.
+ * 곡을 안 보고 받으면 늦게 도착한 "끝남" 을 지금 곡의 것으로 착각해 큐를 한 칸 더 넘긴다
+ * → 안 튼 곡이 건너뛰어지고, 마지막 곡이었으면 화면이 통째로 빈다. (K 신고: "잘 되다가 사라져")
+ *
+ * videoId 를 안 준 옛 오버레이는 그대로 받아 준다 — 업데이트 전 사용자를 끊지 않는다.
+ */
+export function reportPlayback(state: "playing" | "ended" | "blocked" | "paused", videoId?: string): void {
+  if (videoId && current && videoId !== current.videoId) return;   // 지난 곡에 대한 보고 — 무시
   if (state === "playing") { playing = true; publish(); return; }
   // 일시정지는 곡을 넘기지 않는다 — 멈춘 상태만 알린다(앱 버튼이 맞게 보이려면 필요)
   if (state === "blocked" || state === "paused") { playing = false; publish(); return; }
+  if (videoId && !current) return;   // 이미 넘어간 뒤 도착한 "끝남" — 다음 곡을 밀어내면 안 된다
   current = null;
   playing = false;
   pump();
