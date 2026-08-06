@@ -96,6 +96,13 @@ function num(key: string, dflt: number): number {
   return Number.isFinite(v) && v > 0 ? v : dflt;
 }
 
+/** 재생 볼륨 0~100. num() 은 0 을 기본값으로 되돌려서 못 쓴다 — 0(음소거)은 유효한 값이다. */
+function volumePct(): number {
+  const v = Number(getSetting("songRequestVolume" as never));
+  if (!Number.isFinite(v)) return 100;
+  return Math.max(0, Math.min(100, Math.round(v)));
+}
+
 export function getState(): {
   current: SongItem | null; queue: SongItem[]; playing: boolean;
   tickets: Array<{ uid: string; n: number }>; blocked: string[];
@@ -118,6 +125,7 @@ function publish(): void {
       current, queue: queue.slice(0, 10), playing,
       showThumb: getSetting("songRequestShowThumb" as never) === true,
       externalPlayer: getSetting("songRequestExternalPlayer" as never) === true,
+      volume: volumePct(),
     },
   } as never);
 }

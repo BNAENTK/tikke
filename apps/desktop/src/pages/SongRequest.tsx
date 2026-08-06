@@ -45,6 +45,8 @@ export function SongRequest(): React.ReactElement {
   // 오버레이 페이지에도 카드가 있지만, 설정하다 바로 복사할 수 있게 여기에도 둔다.
   const [overlayUrl, setOverlayUrl] = useState("");
   const [copied, setCopied] = useState(false);
+  // 슬라이더 표시값. 설정을 불러오면 맞춰 준다(0 도 유효한 값이라 ?? 로만 걸러야 한다).
+  const [vol, setVol] = useState(100);
 
   useEffect(() => {
     api()?.cloudOverlay?.getUrls().then((u) => setOverlayUrl(u["유튜브 신청곡"] ?? "")).catch(() => {});
@@ -73,9 +75,16 @@ export function SongRequest(): React.ReactElement {
     const keys = ["songRequestEnabled", "songRequestCommand", "songRequestCooldownSec",
       "songRequestMaxQueue", "songRequestPerUser", "songRequestMaxDurationSec",
       "songRequestPermission", "songRequestGiftEnabled", "songRequestGiftMinCoins",
-      "songRequestGiftMatch", "songRequestGiftIds"];
+      "songRequestGiftMatch", "songRequestGiftIds",
+      // 표시·재생 설정도 같이 불러온다 — 빠지면 앱을 껐다 켤 때마다 토글이 꺼짐으로 보인다
+      "songRequestShowThumb", "songRequestExternalPlayer", "songRequestVolume"];
     void Promise.all(keys.map((k) => api()?.settings?.get(k).then((v) => [k, v] as const)))
-      .then((rows) => setCfg(Object.fromEntries(rows.filter(Boolean) as Array<readonly [string, unknown]>)));
+      .then((rows) => {
+        const next = Object.fromEntries(rows.filter(Boolean) as Array<readonly [string, unknown]>);
+        setCfg(next);
+        const v = Number(next["songRequestVolume"]);
+        if (Number.isFinite(v)) setVol(Math.max(0, Math.min(100, Math.round(v))));   // 0 도 유효한 값
+      });
   }, []);
 
   // 지정 선물 목록 — 설정에는 JSON 문자열로 들어간다
@@ -164,6 +173,23 @@ export function SongRequest(): React.ReactElement {
               border: `1px solid ${cfg["songRequestShowThumb"] ? C.cyan : C.line}` }}>
             {cfg["songRequestShowThumb"] ? t("켜짐") : t("꺼짐")}
           </button>
+        </div>
+        {/* 볼륨 — 끄는 동안은 화면 값만 바꾸고, 손을 뗄 때 저장 + 오버레이에 반영한다.
+            드래그 내내 보내면 요청이 폭주한다. 0 도 유효한 값(음소거)이다. */}
+        <div style={{ display: "flex", alignItems: "center", gap: 10, marginTop: 10 }}>
+          <div style={{ fontSize: 12, minWidth: 60 }}>{t("볼륨")}</div>
+          <input
+            type="range" min={0} max={100} step={1}
+            value={vol}
+            onChange={(e) => setVol(Number(e.target.value))}
+            onMouseUp={(e) => {
+              const v = Number((e.target as HTMLInputElement).value);
+              setCfg((c) => ({ ...c, songRequestVolume: v }));
+              void api()?.settings?.set("songRequestVolume", v).then(() => api()?.song?.resend());
+            }}
+            style={{ flex: 1, accentColor: "var(--primary)" }}
+          />
+          <span style={{ fontSize: 11, color: C.dim, minWidth: 34, textAlign: "right" }}>{vol}%</span>
         </div>
       </div>
 
