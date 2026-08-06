@@ -1113,6 +1113,13 @@ export function registerIpcHandlers(
     reportPlayback(v); return { ok: true };
   });
 
+  // 방송인이 그 곡을 직접 차단한다 — 넘기기와 분리돼 있다(넘기면 차단되지 않는다)
+  ipcMain.handle("tikke:song:block", async (_e: IpcMainInvokeEvent, videoId?: unknown) => {
+    const v = videoId === undefined ? undefined : String(videoId ?? "");
+    const { block } = await import("../services/song-request");
+    block(v || undefined); return { ok: true };
+  });
+
   // 방송인이 앱에서 직접 곡을 담는다 — 검색어 또는 유튜브 링크
   ipcMain.handle("tikke:song:add", async (_e: IpcMainInvokeEvent, query: unknown) => {
     const q = String(query ?? "").trim();

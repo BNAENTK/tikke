@@ -18,6 +18,7 @@ interface SongWindow {
       resend: () => Promise<{ ok: boolean }>;
       control: (action: "play" | "pause") => Promise<{ ok: boolean }>;
       add: (query: string) => Promise<{ ok: boolean; reason?: string }>;
+      block: (videoId?: string) => Promise<{ ok: boolean }>;
       login: () => Promise<{ ok?: boolean; error?: string }>;
       openPlayer: (url: string) => Promise<{ ok?: boolean; error?: string; alreadyRunning?: boolean }>;
     };
@@ -68,7 +69,7 @@ export function SongRequest(): React.ReactElement {
   const REASON: Record<string, string> = {
     "not-found": "곡을 못 찾았습니다 — 검색어를 바꾸거나 유튜브 링크를 붙여 보세요.",
     "queue-full": "대기열이 가득 찼습니다.",
-    "blocked": "넘긴 곡이라 다시 담기지 않습니다. 넘긴 목록을 비우면 담을 수 있습니다.",
+    "blocked": "차단한 곡이라 다시 담기지 않습니다. 차단 목록을 비우면 담을 수 있습니다.",
     "no-ytdlp": "yt-dlp 가 없어 검색할 수 없습니다.",
   };
 
@@ -429,6 +430,13 @@ export function SongRequest(): React.ReactElement {
           <button onClick={() => void api()?.song?.skip().then(load)}
             style={{ padding: "5px 12px", borderRadius: 6, fontSize: 12, cursor: "pointer",
               background: C.bg2, border: `1px solid ${C.line}`, color: "var(--text)" }}>⏭ {t("다음 곡")}</button>
+          <button onClick={() => void api()?.song?.block().then(load)}
+            disabled={!state.current}
+            title={t("넘기기는 차단하지 않습니다. 이 버튼만 이번 방송 동안 막습니다")}
+            style={{ padding: "5px 12px", borderRadius: 6, fontSize: 12,
+              cursor: state.current ? "pointer" : "not-allowed",
+              background: "transparent", border: "1px solid rgba(255,0,80,0.35)",
+              color: state.current ? "#FF3B6B" : C.dim }}>🚫 {t("차단")}</button>
           <button onClick={() => void api()?.song?.clear().then(load)}
             style={{ padding: "5px 12px", borderRadius: 6, fontSize: 12, cursor: "pointer",
               background: C.bg2, border: `1px solid ${C.line}`, color: C.dim }}>{t("큐 비우기")}</button>
@@ -464,7 +472,7 @@ export function SongRequest(): React.ReactElement {
           <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 8, padding: "6px 9px",
             borderRadius: 6, background: "rgba(200,40,60,0.10)", border: "1px solid rgba(200,40,60,0.35)" }}>
             <span style={{ fontSize: 11, color: "#f87171", flex: 1 }}>
-              🚫 {t("넘긴 곡 {n}개는 이번 방송 동안 다시 신청되지 않습니다.", { n: state.blocked?.length ?? 0 })}
+              🚫 {t("차단한 곡 {n}개는 이번 방송 동안 다시 신청되지 않습니다.", { n: state.blocked?.length ?? 0 })}
             </span>
             <button onClick={() => void api()?.song?.clearBlocked().then(load)}
               style={{ padding: "3px 8px", borderRadius: 5, fontSize: 11, cursor: "pointer",
@@ -485,6 +493,11 @@ export function SongRequest(): React.ReactElement {
             <button onClick={() => void api()?.song?.remove(q.id).then(load)}
               style={{ padding: "3px 8px", borderRadius: 5, fontSize: 11, cursor: "pointer",
                 background: "transparent", border: `1px solid ${C.line}`, color: C.dim }}>{t("삭제")}</button>
+            {/* 삭제는 이번만 뺀다. 차단은 그 방송 동안 다시 못 올라오게 막는다 */}
+            <button onClick={() => void api()?.song?.block(q.videoId).then(load)}
+              title={t("이 곡을 이번 방송 동안 차단합니다")}
+              style={{ padding: "3px 8px", borderRadius: 5, fontSize: 11, cursor: "pointer",
+                background: "transparent", border: "1px solid rgba(255,0,80,0.35)", color: "#FF3B6B" }}>{t("차단")}</button>
           </div>
         ))}
       </div>

@@ -161,21 +161,39 @@ export function reportPlayback(state: "playing" | "ended" | "blocked" | "paused"
 }
 
 /**
- * 방송인이 곡을 넘긴다.
+ * 방송인이 곡을 넘긴다 — **넘기기만 한다.**
  *
- * 넘긴 곡은 **그 방송 동안 다시 못 올라온다.** 스킵만 해서는 구멍이 남는다 —
- * 부적절한 곡을 넘겨도 시청자가 같은 걸 또 신청하면 그대로 다시 나온다.
- * 대기열에 같은 곡이 이미 있으면 함께 걷어낸다.
+ * 예전엔 넘기면 그 방송 동안 자동으로 차단됐다. 그런데 넘기는 이유는 대부분
+ * "지금 안 듣고 싶다" 지 "이 곡을 막고 싶다" 가 아니다. 자동 차단은 방송인이
+ * 의도하지 않은 곡까지 조용히 막아 버린다. 막는 건 차단 버튼으로 직접 한다.
  */
 export function skip(): void {
-  const vid = current?.videoId;
-  if (vid) {
-    blocked.add(vid);
-    for (let i = queue.length - 1; i >= 0; i--) if (queue[i].videoId === vid) queue.splice(i, 1);
-  }
   current = null;
   playing = false;
   pump();
+}
+
+/**
+ * 방송인이 그 곡을 **직접 차단한다.** 그 방송 동안 다시 안 올라온다.
+ *
+ * 넘기기만으로는 구멍이 남는다 — 부적절한 곡을 넘겨도 시청자가 같은 걸 또 신청하면
+ * 그대로 다시 나온다. 그래서 차단은 남기되, 넘기기와 분리해 방송인이 고르게 한다.
+ * 대기열에 같은 곡이 있으면 함께 걷어낸다.
+ *
+ * videoId 를 안 주면 지금 나가는 곡을 막고 넘긴다.
+ */
+export function block(videoId?: string): void {
+  const vid = videoId ?? current?.videoId;
+  if (!vid) return;
+  blocked.add(vid);
+  for (let i = queue.length - 1; i >= 0; i--) if (queue[i].videoId === vid) queue.splice(i, 1);
+  if (current?.videoId === vid) {
+    current = null;
+    playing = false;
+    pump();      // 지금 나가던 곡을 막았으면 다음 곡으로 넘어간다
+    return;
+  }
+  publish();     // 대기열만 바뀐 경우
 }
 
 /** 차단 목록 — 방송인이 넘긴 곡. 방송이 끝나면 비운다. */
