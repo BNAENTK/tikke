@@ -812,7 +812,7 @@ const RANK_PROBE_PER_CLASS = 3;      // 리그당 관측할 위치 수
 // 오래된 값은 낮은 쪽으로 틀린다. 3시간이면 외부 대비 ±10% 안에 들어온다(실측 기준).
 const CUTOFF_STALE_MS = 3 * 3600 * 1000;
 
-interface ProbeTarget { broadcaster_unique_id: string; display_id: string; room_id: string; rank: number }
+interface ProbeTarget { broadcaster_unique_id: string; display_id: string; room_id: string; rank: number; score: number }
 
 // 최근 순위표에서 리그별 관측 후보를 가져온다 (방 ID 포함 = 방 찾기 불필요)
 async function fetchRankProbeTargets(
@@ -825,7 +825,7 @@ async function fetchRankProbeTargets(
     for (let offset = 0; offset < 4000; offset += 1000) {
       const res = await fetch(
         // region=kr만 — 해외 방송인이 프로브 대상이 되면 그 지역 컷과 목록이 다시 들어와 고리가 이어진다
-        `${supabaseUrl}/rest/v1/broadcaster_rank_snapshots?snapshot_date=eq.${day}&updated_at=gte.${since}&room_id=not.is.null&region=eq.kr&select=class_type,rank,room_id,display_id,broadcaster_unique_id&order=class_type.asc,rank.asc&limit=1000&offset=${offset}`,
+        `${supabaseUrl}/rest/v1/broadcaster_rank_snapshots?snapshot_date=eq.${day}&updated_at=gte.${since}&room_id=not.is.null&region=eq.kr&select=class_type,rank,score,room_id,display_id,broadcaster_unique_id&order=class_type.asc,rank.asc&limit=1000&offset=${offset}`,
         { headers: { apikey: supabaseKey, Authorization: `Bearer ${supabaseKey}` } },
       );
       if (!res.ok) break;
@@ -835,7 +835,7 @@ async function fetchRankProbeTargets(
         const ct = Number(r.class_type);
         if (!Number.isFinite(ct) || !r.room_id) continue;
         const arr = out.get(ct) ?? [];
-        arr.push({ broadcaster_unique_id: r.broadcaster_unique_id, display_id: r.display_id, room_id: r.room_id, rank: Number(r.rank) });
+        arr.push({ broadcaster_unique_id: r.broadcaster_unique_id, display_id: r.display_id, room_id: r.room_id, rank: Number(r.rank), score: Number((r as unknown as { score?: number }).score ?? 0) });
         out.set(ct, arr);
       }
       if (rows.length < 1000) break;
@@ -854,6 +854,57 @@ function spreadPick<T>(arr: T[], n: number): T[] {
   for (let i = 0; i < n; i++) out.push(arr[Math.round((i / Math.max(1, n - 1)) * (arr.length - 1))]);
   return [...new Set(out)];
 }
+/**
+ * 빠진 퍼센타일을 **겨냥해서** 관측 대상을 고른다.
+ *
+ * 컷은 앵커가 받는 "다음 목표" 안내에서 나오고, 그 목표는 **앵커의 위치**로 정해진다.
+ * 그래서 10% 컷을 받으려면 10% 선 **바로 아래**에 있는 사람을 찔러야 한다.
+ * 예전에는 순위표에 고르게 흩뿌리기만 해서(spreadPick) 특정 칸이 몇 시간씩 안 채워졌다
+ * (2026-08-06 실측: C1 10% 450분, C2 10% 391분, C3 80% 357분 방치 → 외부 대비 -25~-70%).
+ *
+ * 리그 인원(N)은 순위표에 안 나온다(상위 99명만 온다). 신선한 컷 하나로 역산한다 —
+ * "상위 q% 컷이 C" 라면 순위표에서 C 이상인 인원이 곧 q% 위치이므로 N ≈ 위치 ÷ (q/100).
+ * 역산이 안 되면 예전처럼 흩뿌린다(빈손보다 낫다).
+ */
+function pickForPercentiles(
+  rows: ProbeTarget[], missing: number[], th: Map<number, number> | undefined, limit: number,
+): ProbeTarget[] {
+  if (rows.length <= limit) return rows;
+  const sorted = [...rows].sort((a, b) => b.score - a.score);
+  const posOf = (cut: number): number => {
+    let i = 0;
+    while (i < sorted.length && sorted[i].score >= cut) i++;
+    return i;
+  };
+  // 인원 역산 — 1% 는 위치가 1~2위라 조금만 어긋나도 수천까지 튄다. 재료로 쓰지 않는다.
+  const sizes: number[] = [];
+  for (const [q, c] of th ?? []) {
+    if (q < 10 || !(c > 0)) continue;
+    const pos = posOf(c);
+    if (pos <= 0 || pos >= sorted.length) continue;   // 목록 밖이면 위치를 못 믿는다
+    sizes.push(pos / (q / 100));
+  }
+  sizes.sort((a, b) => a - b);
+  const total = sizes.length ? sizes[Math.floor(sizes.length / 2)] : 0;
+
+  const picked = new Map<string, ProbeTarget>();
+  for (const p of missing) {
+    // 인원을 모르면 순위표 길이를 하한으로 쓴다 — 상위 구간(1·10%)은 그래도 목록 안에 든다
+    const n = total > 0 ? total : sorted.length;
+    const at = Math.ceil((n * p) / 100);             // p% 선의 위치
+    if (at >= sorted.length) continue;               // 목록 밖 구간은 여기서 못 겨냥한다
+    // 선 **바로 아래** 두 명. 선 위 사람은 이미 그 구간을 넘겨 더 높은 목표를 안내받는다.
+    for (const idx of [at, at + 1]) {
+      const t = sorted[idx];
+      if (t?.room_id && !picked.has(t.broadcaster_unique_id)) picked.set(t.broadcaster_unique_id, t);
+      if (picked.size >= limit) break;
+    }
+    if (picked.size >= limit) break;
+  }
+  if (!picked.size) return spreadPick(rows, limit);   // 하나도 못 겨냥했으면 예전 방식
+  return [...picked.values()];
+}
+
 // api-live 호출 간격. 350ms 로 5분마다 200회씩 연사했더니 TikTok 이 워커 IP 를 차단해
 // 부트스트랩이 10/205 에서 전멸했다(2026-08-04 tail 실측: 첫 호출부터 전부 HTML 챌린지).
 // 로컬 실측 통과값(2.5s)에 가깝게 늦추고, 대신 예산을 줄여 실행 시간을 지킨다.
@@ -1253,13 +1304,15 @@ export async function runCutoffCron(env: Env): Promise<void> {
   // 다 썼고 그마저 대부분 이미 방송이 끝난 사람이었다.
   // 최근 30분 내 측정된 구간만 "커버됨"으로 본다 — 낡은 값이 재관측을 막지 못하게 한다
   const measuredNow = await fetchTodayMeasured(supabaseUrl, supabaseKey, Date.now() - 30 * 60 * 1000);
+  // 인원 역산에 쓸 신선한 컷. 낡은 값으로 역산하면 겨냥 위치가 통째로 어긋난다.
+  const probeThresholds = await fetchCanonThresholds(supabaseUrl, supabaseKey, Date.now() - CUTOFF_STALE_MS);
   let rankProbed = 0;
   for (const [ct, rows] of await fetchRankProbeTargets(supabaseUrl, supabaseKey)) {
     const missing = canonPctsOf(ct).filter((p) => !(measuredNow.get(ct)?.has(p)));
     if (!missing.length) continue;              // 그 리그는 오늘 캐논 구간이 이미 다 찼다
     if (rankProbed >= RANK_PROBE_BUDGET) break;
-    // 순위표 전체에 고르게 흩뿌린 위치 — 서로 다른 구간의 안내를 받게 된다
-    const picks = spreadPick(rows, Math.min(RANK_PROBE_PER_CLASS, missing.length + 1));
+    // 빠진 구간의 선 바로 아래를 겨냥한다 — 흩뿌리기만 하면 특정 칸이 몇 시간씩 안 채워진다
+    const picks = pickForPercentiles(rows, missing, probeThresholds.get(ct), Math.min(RANK_PROBE_PER_CLASS, missing.length + 1));
     for (const t of picks) {
       if (rankProbed >= RANK_PROBE_BUDGET) break;
       if (!t.room_id || !t.broadcaster_unique_id) continue;
