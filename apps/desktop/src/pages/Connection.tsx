@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from "react";
+import { t, useLang } from "../i18n";
 import { useLiveStore, type TikLiveStatus } from "../stores/liveStore";
 
 type TikkeWindow = {
@@ -15,6 +16,7 @@ type TikkeWindow = {
   };
 };
 
+// 값은 번역 키(한국어 원문) — 모듈 상수라 여기서 t() 를 부르면 언어 전환을 못 따라온다
 const STATUS_LABEL: Record<TikLiveStatus, string> = {
   idle: "대기 중",
   connecting: "연결 중...",
@@ -32,6 +34,7 @@ const STATUS_COLOR: Record<TikLiveStatus, string> = {
 };
 
 export function Connection(): React.ReactElement {
+  useLang();   // 언어를 구독해야 바꿨을 때 다시 그려진다
   const { status, username, error, setStatus, setUsername } = useLiveStore();
   const [input, setInput] = useState("");
   const [sessionReady, setSessionReady] = useState(false);
@@ -63,7 +66,7 @@ export function Connection(): React.ReactElement {
     if (result.sessionId) {
       setSessionReady(true);
     } else {
-      setConnectError(result.error ?? "로그인에 실패했습니다.");
+      setConnectError(result.error ?? t("로그인에 실패했습니다."));
     }
   }
 
@@ -79,8 +82,8 @@ export function Connection(): React.ReactElement {
 
     const tikke = (window as unknown as TikkeWindow).tikke;
     if (!tikke?.live) {
-      setConnectError("live API를 찾을 수 없습니다.");
-      setStatus("error", "live API 없음");
+      setConnectError(t("live API를 찾을 수 없습니다."));
+      setStatus("error", t("live API 없음"));
       return;
     }
     const result = await tikke.live.connect(u);
@@ -100,9 +103,9 @@ export function Connection(): React.ReactElement {
 
   return (
     <div style={{ padding: 24, flex: 1, overflowY: "auto" }}>
-      <h1 style={{ fontSize: 20, fontWeight: 700, marginBottom: 6 }}>TikTok 연결</h1>
+      <h1 style={{ fontSize: 20, fontWeight: 700, marginBottom: 6 }}>{t("TikTok 연결")}</h1>
       <p style={{ color: "var(--text-muted)", fontSize: 13, marginBottom: 24 }}>
-        TikTok LIVE 방송 중인 채널의 사용자 이름을 입력하세요.
+        {t("TikTok LIVE 방송 중인 채널의 사용자 이름을 입력하세요.")}
       </p>
 
       {/* Status card */}
@@ -125,7 +128,7 @@ export function Connection(): React.ReactElement {
         }} />
         <div style={{ flex: 1 }}>
           <div style={{ fontWeight: 600, fontSize: 14, color: STATUS_COLOR[status] }}>
-            {STATUS_LABEL[status]}
+            {t(STATUS_LABEL[status])}
           </div>
           {isConnected && username && (
             <div style={{ fontSize: 12, color: "var(--text-muted)", marginTop: 2 }}>
@@ -144,7 +147,7 @@ export function Connection(): React.ReactElement {
             cursor: "pointer",
             fontSize: 13,
           }}>
-            연결 끊기
+            {t("연결 끊기")}
           </button>
         )}
       </div>
@@ -159,15 +162,15 @@ export function Connection(): React.ReactElement {
           marginBottom: 20,
         }}>
           <label style={{ fontSize: 13, fontWeight: 600, display: "block", marginBottom: 4 }}>
-            TikTok 사용자 이름
+            {t("TikTok 사용자 이름")}
           </label>
           <div style={{ fontSize: 11, marginBottom: 8, padding: "4px 8px", borderRadius: 5, background: "rgba(251,191,36,0.1)", border: "1px solid rgba(251,191,36,0.3)", color: "#FBBF24", fontWeight: 600 }}>
-            ⚠ @ 없이 아이디만 입력하세요 (예: tiktoklive123) &nbsp;·&nbsp; <span style={{ color: "#94A3B8", fontWeight: 500 }}>*라이브 스타트 후에 연결*</span>
+            {t("⚠ @ 없이 아이디만 입력하세요 (예: tiktoklive123)")} &nbsp;·&nbsp; <span style={{ color: "#94A3B8", fontWeight: 500 }}>{t("*라이브 스타트 후에 연결*")}</span>
           </div>
           <div style={{ display: "flex", gap: 8 }}>
             <input
               type="text"
-              placeholder="username (@제외)"
+              placeholder={t("username (@제외)")}
               value={input}
               onChange={(e) => {
                 const v = e.target.value;
@@ -203,7 +206,7 @@ export function Connection(): React.ReactElement {
                 minWidth: 80,
               }}
             >
-              {isBusy ? "연결 중..." : "연결"}
+              {isBusy ? t("연결 중...") : t("연결")}
             </button>
           </div>
 
@@ -212,7 +215,7 @@ export function Connection(): React.ReactElement {
             <span style={{ color: "#34D399" }}>●</span>
             {input.trim()
               ? <span>@{input.trim().replace(/^@/, "")} 라이브 시작을 자동 감지해 연결합니다.</span>
-              : <span>한 번 연결하면 이후 라이브 시작을 자동으로 감지해 연결합니다.</span>}
+              : <span>{t("한 번 연결하면 이후 라이브 시작을 자동으로 감지해 연결합니다.")}</span>}
           </div>
 
           {/* TikTok 로그인 — sessionId 자동 획득 */}
@@ -229,19 +232,19 @@ export function Connection(): React.ReactElement {
                 flexShrink: 0,
               }}
             >
-              {loginBusy ? "로그인 중..." : sessionReady ? "✓ TikTok 로그인됨" : "TikTok 로그인"}
+              {loginBusy ? t("로그인 중...") : sessionReady ? t("✓ TikTok 로그인됨") : t("TikTok 로그인")}
             </button>
             <span style={{ fontSize: 11, color: "var(--text-muted)", lineHeight: 1.5 }}>
               {sessionReady
-                ? "세션이 저장되어 있습니다. 재로그인은 세션 만료 시에만 필요합니다."
-                : "TikTok API 정책 변경으로 로그인 필수. 버튼을 눌러 로그인하세요."}
+                ? t("세션이 저장되어 있습니다. 재로그인은 세션 만료 시에만 필요합니다.")
+                : t("TikTok API 정책 변경으로 로그인 필수. 버튼을 눌러 로그인하세요.")}
             </span>
           </div>
 
           {/* 서명 API 키 (EulerStream) — 익명 쿼터 429 회피 */}
           <div style={{ marginTop: 12 }}>
             <label style={{ fontSize: 12, fontWeight: 600, display: "block", marginBottom: 4, color: "var(--text-muted)" }}>
-              서명 API 키 (선택) — "요청이 너무 많습니다" 오류가 자주 나면 입력
+              {t('서명 API 키 (선택) — "요청이 너무 많습니다" 오류가 자주 나면 입력')}
             </label>
             <div style={{ display: "flex", gap: 8 }}>
               <input
@@ -266,11 +269,11 @@ export function Connection(): React.ReactElement {
                   color: signKeySaved ? "#34D399" : "var(--text)", cursor: "pointer", flexShrink: 0,
                 }}
               >
-                {signKeySaved ? "✓ 저장됨" : "저장"}
+                {signKeySaved ? t("✓ 저장됨") : t("저장")}
               </button>
             </div>
             <div style={{ fontSize: 11, color: "var(--text-muted)", marginTop: 4, lineHeight: 1.5 }}>
-              eulerstream.com에서 무료 발급. 연결 서명 요청 한도를 늘려 429(요청 과다) 오류를 줄입니다. 다음 연결부터 적용.
+              {t("eulerstream.com에서 무료 발급. 연결 서명 요청 한도를 늘려 429(요청 과다) 오류를 줄입니다. 다음 연결부터 적용.")}
             </div>
           </div>
 
@@ -297,7 +300,7 @@ export function Connection(): React.ReactElement {
         borderRadius: 10,
         padding: "16px 20px",
       }}>
-        <h3 style={{ fontSize: 13, fontWeight: 600, marginBottom: 10 }}>연결 방법</h3>
+        <h3 style={{ fontSize: 13, fontWeight: 600, marginBottom: 10 }}>{t("연결 방법")}</h3>
         {[
           ["1", "TikTok 앱 또는 웹에서 라이브 중인 채널 확인"],
           ["2", "채널의 사용자 이름(@ 없이)을 입력"],
@@ -313,7 +316,7 @@ export function Connection(): React.ReactElement {
               display: "flex", alignItems: "center", justifyContent: "center",
               flexShrink: 0,
             }}>{num}</span>
-            <span style={{ fontSize: 13, color: "var(--text-muted)", lineHeight: 1.5 }}>{text}</span>
+            <span style={{ fontSize: 13, color: "var(--text-muted)", lineHeight: 1.5 }}>{t(text)}</span>
           </div>
         ))}
       </div>
