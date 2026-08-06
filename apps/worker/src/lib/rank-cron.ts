@@ -903,10 +903,20 @@ function pickForPercentiles(
     return best;
   };
 
+  // 실행마다 겨냥 지점을 조금씩 옮긴다.
+  //
+  // 인원 역산(total)은 정확하지 않다. 그래서 계산한 자리를 찍어도 TikTok 이 다른 구간을
+  // 안내하는 일이 생긴다. 문제는 **매번 같은 자리를 찍으면 영영 같은 답만 온다**는 것이다
+  // (2026-08-06 로그 실측: C2 10% 를 노려 25·26위를 계속 찍었는데 돌아온 건 20%·80% 뿐,
+  //  폐기는 0건이었다 — 값이 막힌 게 아니라 안내 자체가 안 온 것).
+  // 회차마다 선 주변을 훑으면 몇 바퀴 안에 맞는 자리를 지나간다.
+  const spin = Math.floor(Date.now() / (5 * 60 * 1000)) % 6;
   const used = new Set<string>();
   const picked: ProbeTarget[] = [];
   for (const p of missing) {
-    const at = Math.max(1, Math.ceil((total * p) / 100));
+    const base = Math.max(1, Math.ceil((total * p) / 100));
+    // 선의 -40% ~ +60% 를 6단계로 훑는다. 역산이 두 배쯤 틀려도 범위 안에 든다.
+    const at = Math.max(1, Math.round(base * (0.6 + spin * 0.2)));
     if (at > maxRank) continue;                   // 목록 밖 구간은 여기서 못 겨냥한다
     // 선 **바로 아래** 두 명 — 선 위 사람은 이미 그 구간을 넘겨 더 높은 목표를 안내받는다
     for (let k = 0; k < 2; k++) {
