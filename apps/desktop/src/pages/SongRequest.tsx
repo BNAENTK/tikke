@@ -17,6 +17,7 @@ interface SongWindow {
       clearBlocked: () => Promise<{ ok: boolean }>;
       resend: () => Promise<{ ok: boolean }>;
       control: (action: "play" | "pause") => Promise<{ ok: boolean }>;
+      add: (query: string) => Promise<{ ok: boolean; reason?: string }>;
       login: () => Promise<{ ok?: boolean; error?: string }>;
       openPlayer: (url: string) => Promise<{ ok?: boolean; error?: string; alreadyRunning?: boolean }>;
     };
@@ -48,6 +49,10 @@ export function SongRequest(): React.ReactElement {
   const [copied, setCopied] = useState(false);
   // 슬라이더 표시값. 설정을 불러오면 맞춰 준다(0 도 유효한 값이라 ?? 로만 걸러야 한다).
   const [vol, setVol] = useState(100);
+  // 방송인이 직접 담기 — 검색어 또는 유튜브 링크
+  const [addQuery, setAddQuery] = useState("");
+  const [adding, setAdding] = useState(false);
+  const [addMsg, setAddMsg] = useState("");
 
   useEffect(() => {
     api()?.cloudOverlay?.getUrls().then((u) => setOverlayUrl(u["유튜브 신청곡"] ?? "")).catch(() => {});
@@ -58,6 +63,29 @@ export function SongRequest(): React.ReactElement {
       setCopied(true);
       setTimeout(() => setCopied(false), 1500);
     });
+  }
+
+  const REASON: Record<string, string> = {
+    "not-found": "곡을 못 찾았습니다 — 검색어를 바꾸거나 유튜브 링크를 붙여 보세요.",
+    "queue-full": "대기열이 가득 찼습니다.",
+    "blocked": "넘긴 곡이라 다시 담기지 않습니다. 넘긴 목록을 비우면 담을 수 있습니다.",
+    "no-ytdlp": "yt-dlp 가 없어 검색할 수 없습니다.",
+  };
+
+  async function handleAdd(): Promise<void> {
+    const q = addQuery.trim();
+    if (!q || adding) return;
+    setAdding(true);
+    setAddMsg("");
+    try {
+      const r = await api()?.song?.add(q);
+      if (r?.ok) { setAddQuery(""); setAddMsg("담았습니다."); void load(); }
+      else setAddMsg(REASON[String(r?.reason)] ?? "담지 못했습니다.");
+    } catch { setAddMsg("담지 못했습니다."); }
+    finally {
+      setAdding(false);
+      setTimeout(() => setAddMsg(""), 4000);
+    }
   }
 
   const load = useCallback(async () => {
@@ -369,6 +397,27 @@ export function SongRequest(): React.ReactElement {
       </div>
 
       <div style={{ border: `1px solid ${C.line}`, borderRadius: 10, padding: 14 }}>
+        {/* 방송인이 직접 담기 — 시청자와 달리 쿨다운·티켓·등급·1인당 제한을 안 탄다.
+            "신청곡 받기" 가 꺼져 있어도 담을 수 있다(혼자 틀어 두는 용도). */}
+        <div style={{ display: "flex", gap: 8, marginBottom: 4 }}>
+          <input
+            value={addQuery}
+            onChange={(e) => setAddQuery(e.target.value)}
+            onKeyDown={(e) => { if (e.key === "Enter") void handleAdd(); }}
+            placeholder={t("직접 담기 — 가수 + 제목 또는 유튜브 링크")}
+            style={{ flex: 1, padding: "8px 12px", background: "var(--surface-2)",
+              border: `1px solid ${C.line}`, borderRadius: 7, color: "var(--text)",
+              fontSize: 13, outline: "none" }} />
+          <button onClick={() => void handleAdd()} disabled={adding || !addQuery.trim()}
+            style={{ padding: "8px 16px", borderRadius: 7, fontSize: 12, fontWeight: 700,
+              cursor: adding || !addQuery.trim() ? "not-allowed" : "pointer",
+              background: "rgba(0,242,234,0.12)", border: "1px solid rgba(0,242,234,0.3)",
+              color: adding || !addQuery.trim() ? C.dim : C.cyan, whiteSpace: "nowrap" }}>
+            {adding ? t("찾는 중…") : t("담기")}
+          </button>
+        </div>
+        <div style={{ fontSize: 11, color: C.dim, minHeight: 16, marginBottom: 10 }}>{addMsg ? t(addMsg) : ""}</div>
+
         <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 10 }}>
           <div style={{ flex: 1, fontSize: 14, fontWeight: 700 }}>{t("재생 목록")}</div>
           <button onClick={() => void api()?.song?.control(state.playing ? "pause" : "play")}

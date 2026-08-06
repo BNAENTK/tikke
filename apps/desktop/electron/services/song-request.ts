@@ -269,6 +269,41 @@ async function search(query: string): Promise<YtEntry | null> {
  * 쿨다운은 **큐에 실제로 들어간 뒤에만** 기록한다. TIK SCAN 은 검색 전에 기록해서
  * 검색이 실패해도 쿨다운을 날렸고, 시청자는 아무 반응도 못 받았다.
  */
+/**
+ * 방송인이 앱에서 직접 담는다.
+ *
+ * 시청자 신청과 달리 **게이트를 안 탄다** — 등급·티켓·쿨다운·1인당 제한은 시청자를
+ * 줄 세우기 위한 장치지 방송인 본인에게 걸 이유가 없다. "신청곡 받기" 가 꺼져 있어도
+ * 담을 수 있다(방송인이 혼자 틀어 두는 용도).
+ *
+ * 다만 두 가지는 그대로 지킨다.
+ *   · 넘긴 곡(blocked)은 다시 안 담는다 — 부적절해서 넘긴 건데 본인이 실수로 다시 담으면 의미가 없다
+ *   · 큐 상한은 지킨다 — 넘기면 재생 목록이 무한정 길어진다
+ */
+export async function requestByHost(query: string, byNick: string): Promise<AddResult> {
+  if (!query.trim()) return { ok: false, reason: "not-found" };
+  if (queue.length >= num("songRequestMaxQueue", 20)) return { ok: false, reason: "queue-full" };
+
+  const e = await search(query);
+  if (!e?.id) return { ok: false, reason: "not-found" };
+  if (blocked.has(e.id)) return { ok: false, reason: "blocked" };
+
+  const item: SongItem = {
+    id: `sr${++seq}-${Date.now()}`,
+    videoId: e.id,
+    title: String(e.title ?? e.id),
+    duration: Number(e.duration ?? 0),   // 길이 상한도 안 건다 — 방송인이 고른 곡이다
+    uploader: String(e.uploader ?? ""),
+    requestedBy: byNick || "방송인",
+    requestedById: "__host__",           // 1인당 제한 계산에 섞이지 않게 별도 id
+    addedAt: Date.now(),
+  };
+  queue.push(item);
+  pump();
+  publish();
+  return { ok: true, item };
+}
+
 export async function request(
   query: string, byNick: string, byId: string,
   raw?: Record<string, unknown>, user?: Record<string, unknown>,

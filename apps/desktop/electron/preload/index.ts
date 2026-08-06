@@ -92,6 +92,8 @@ contextBridge.exposeInMainWorld("tikke", {
     clearBlocked: (): Promise<{ ok: boolean }> => ipcRenderer.invoke("tikke:song:clearBlocked"),
     resend: (): Promise<{ ok: boolean }> => ipcRenderer.invoke("tikke:song:resend"),
     report: (state: string): Promise<{ ok: boolean }> => ipcRenderer.invoke("tikke:song:report", state),
+    add: (query: string): Promise<{ ok: boolean; reason?: string; item?: unknown }> =>
+      ipcRenderer.invoke("tikke:song:add", query),
     control: (action: "play" | "pause"): Promise<{ ok: boolean }> =>
       ipcRenderer.invoke("tikke:song:control", action),
     // 유튜브 프리미엄 로그인용 Chrome (전용 프로필 — 한 번 로그인하면 유지)

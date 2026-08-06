@@ -1113,6 +1113,14 @@ export function registerIpcHandlers(
     reportPlayback(v); return { ok: true };
   });
 
+  // 방송인이 앱에서 직접 곡을 담는다 — 검색어 또는 유튜브 링크
+  ipcMain.handle("tikke:song:add", async (_e: IpcMainInvokeEvent, query: unknown) => {
+    const q = String(query ?? "").trim();
+    if (!q) return { ok: false, reason: "not-found" };
+    const { requestByHost } = await import("../services/song-request");
+    return requestByHost(q, "방송인");
+  });
+
   // 앱의 재생/일시정지 버튼 → 오버레이. 자동재생이 막히면 TTLS 안에서 카드를 클릭하기
   // 어려워서 앱에서 풀 수 있어야 한다.
   ipcMain.handle("tikke:song:control", (_e: IpcMainInvokeEvent, action: unknown) => {
