@@ -17,6 +17,8 @@ interface SongWindow {
       clearBlocked: () => Promise<{ ok: boolean }>;
     };
     settings?: { get: (k: string) => Promise<unknown>; set: (k: string, v: unknown) => Promise<void> };
+    cloudOverlay?: { getUrls: () => Promise<Record<string, string>> };
+    clipboard?: { write: (text: string) => Promise<void> };
   };
 }
 const api = (): SongWindow["tikke"] => (window as unknown as SongWindow).tikke;
@@ -36,6 +38,21 @@ export function SongRequest(): React.ReactElement {
     tickets?: Array<{ uid: string; n: number }>; blocked?: string[];
   }>({ current: null, queue: [], playing: false });
   const [cfg, setCfg] = useState<Record<string, unknown>>({});
+  // 오버레이 주소 — 이 주소를 TikTok LIVE Studio 브라우저 소스에 넣어야 곡이 재생된다.
+  // 오버레이 페이지에도 카드가 있지만, 설정하다 바로 복사할 수 있게 여기에도 둔다.
+  const [overlayUrl, setOverlayUrl] = useState("");
+  const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    api()?.cloudOverlay?.getUrls().then((u) => setOverlayUrl(u["유튜브 신청곡"] ?? "")).catch(() => {});
+  }, []);
+
+  function copyUrl(): void {
+    void api()?.clipboard?.write(overlayUrl).then(() => {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1500);
+    });
+  }
 
   const load = useCallback(async () => {
     const s = await api()?.song?.getState();
@@ -100,6 +117,31 @@ export function SongRequest(): React.ReactElement {
           {"  ex) !신청 아이유 밤편지  /  !신청 https://youtu.be/..."}
         </span>
       </p>
+
+      <div style={{ border: `1px solid ${C.line}`, borderRadius: 10, padding: 14, marginBottom: 14 }}>
+        <div style={{ fontSize: 12, fontWeight: 700, marginBottom: 6 }}>
+          {t("오버레이 주소")}
+          <span style={{ fontSize: 11, fontWeight: 400, color: C.dim, marginLeft: 8 }}>
+            {t("TikTok LIVE Studio 브라우저 소스에 넣어야 곡이 재생됩니다. 권장 크기 660 × 120.")}
+          </span>
+        </div>
+        <div style={{ display: "flex", gap: 8 }}>
+          <input readOnly value={overlayUrl} style={{
+            flex: 1, background: "var(--surface-2)", border: `1px solid ${C.line}`,
+            borderRadius: 7, padding: "8px 12px", color: "var(--text)",
+            fontSize: 11, fontFamily: "monospace", outline: "none",
+          }} />
+          <button onClick={copyUrl} disabled={!overlayUrl} style={{
+            padding: "8px 14px", background: "rgba(0,242,234,0.12)",
+            border: "1px solid rgba(0,242,234,0.3)", borderRadius: 7,
+            color: copied ? "#34D399" : "var(--primary)",
+            fontSize: 12, fontWeight: 700, cursor: overlayUrl ? "pointer" : "not-allowed",
+            whiteSpace: "nowrap",
+          }}>
+            {copied ? t("✓ 복사됨") : t("복사")}
+          </button>
+        </div>
+      </div>
 
       <div style={{ border: `1px solid ${C.line}`, borderRadius: 10, padding: 14, marginBottom: 14 }}>
         <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 10 }}>
@@ -220,14 +262,25 @@ export function SongRequest(): React.ReactElement {
         </div>
 
         {state.current ? (
-          <div style={{ padding: 10, borderRadius: 8, background: "rgba(0,242,234,0.08)",
+          <div style={{ display: "flex", gap: 12, padding: 10, borderRadius: 8, background: "rgba(0,242,234,0.08)",
             border: "1px solid rgba(0,242,234,0.3)", marginBottom: 10 }}>
-            <div style={{ fontSize: 11, color: C.cyan, fontWeight: 800, marginBottom: 3 }}>
-              {state.playing ? t("재생 중") : t("대기 중 — 오버레이에서 자동 재생이 막혔을 수 있습니다")}
-            </div>
-            <div style={{ fontSize: 14, fontWeight: 700 }}>{state.current.title}</div>
-            <div style={{ fontSize: 12, color: C.dim, marginTop: 2 }}>
-              🙋 {state.current.requestedBy} · {fmt(state.current.duration)}
+            {/* 지금 나가는 곡이 뭔지 눈으로 바로 확인. 앱 CSP 가 frame-src 를 localhost 로 묶어 둬서
+                유튜브 플레이어는 못 띄운다 — 썸네일은 img-src https: 로 허용된다.
+                소리는 오버레이 한 곳에서만 나야 하므로 여기서 재생하지 않는다. */}
+            <img
+              src={`https://i.ytimg.com/vi/${state.current.videoId}/mqdefault.jpg`}
+              alt=""
+              style={{ width: 160, height: 90, objectFit: "cover", borderRadius: 6, flexShrink: 0, background: C.bg2 }}
+              onError={(e) => { (e.currentTarget as HTMLImageElement).style.visibility = "hidden"; }}
+            />
+            <div style={{ minWidth: 0, flex: 1 }}>
+              <div style={{ fontSize: 11, color: C.cyan, fontWeight: 800, marginBottom: 3 }}>
+                {state.playing ? t("재생 중") : t("대기 중 — 오버레이에서 자동 재생이 막혔을 수 있습니다")}
+              </div>
+              <div style={{ fontSize: 14, fontWeight: 700 }}>{state.current.title}</div>
+              <div style={{ fontSize: 12, color: C.dim, marginTop: 2 }}>
+                🙋 {state.current.requestedBy} · {fmt(state.current.duration)}
+              </div>
             </div>
           </div>
         ) : (

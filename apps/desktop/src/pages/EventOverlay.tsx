@@ -87,6 +87,7 @@ const CATEGORY_MAP: Record<string, OverlayCategory> = {
   "light-stick": "reaction",
   "cam-frame": "reaction",
   "video": "media",
+  "song-request": "media",
   "anchor-badge": "info",
   "interaction-carousel": "gift",
   "giphy": "media",
@@ -170,6 +171,7 @@ const NO_PREVIEW = new Set(["chat", "translation", "menu-board", "timer"]);
 
 // Live Studio 권장 브라우저 소스 크기
 const RECOMMENDED_SIZE: Record<string, string> = {
+  "song-request": "660 × 120",
   "chat":         "500 × 700",
   "gift":         "600 × 200",
   "marquee":      "1920 × 120",
@@ -219,6 +221,20 @@ const RECOMMENDED_SIZE: Record<string, string> = {
 };
 
 const OVERLAYS: OverlayCard[] = [
+  {
+    id: "song-request",
+    name: "🎵 유튜브 신청곡",
+    description: "시청자가 채팅으로 신청한 곡을 유튜브에서 찾아 대기열에 담고 순서대로 재생합니다. 곡이 끝나면 다음 곡이 이어집니다. 설정은 사이드바 → 사운드 → 유튜브 신청곡.",
+    path: "/overlay/song-request",
+    tags: ["사운드", "시청자 참여"],
+    // 실제 재생은 유튜브 플레이어가 한다. 시험 버튼은 영상 없이 카드 표시만 확인한다
+    // (가짜 videoId 를 넣으면 유튜브가 오류를 내고 곡을 건너뛴 것으로 보고해 버린다).
+    testActions: [
+      { label: "샘플 곡 표시", color: "#FF0050", send: { type: "song-request", payload: { current: { title: "아이유 - 밤편지", requestedBy: "시청자1" }, queue: [], playing: true } } },
+      { label: "대기 3곡", color: "#A78BFA", send: { type: "song-request", payload: { current: { title: "뉴진스 - Ditto" , requestedBy: "시청자2" }, queue: [{}, {}, {}], playing: true } } },
+      { label: "비우기", color: "#64748B", send: { type: "song-request", payload: { current: null, queue: [], playing: false } } },
+    ],
+  },
   {
     id: "live-pet",
     name: "🥚 진화 펫",
@@ -791,6 +807,7 @@ export function EventOverlay({ category, onNavigatePage }: { category?: OverlayC
   }, [liveUsername, saveSetting]);
 
   const ID_TO_LABEL: Record<string, string> = {
+    "song-request": "유튜브 신청곡",   // cloud-overlay.ts getUrls() 의 키와 정확히 같아야 한다
     "chat": "채팅", "gift": "선물", "marquee": "자막 롤",
     "fireworks": "불꽃", "translation": "번역 자막",
     "menu-board": "메뉴판", "timer": "타이머", "video": "영상",
