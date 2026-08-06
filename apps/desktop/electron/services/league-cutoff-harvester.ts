@@ -12,7 +12,10 @@ const SB_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJ
 const DISCOVERY_TTL_MS = 25 * 60 * 1000; // 리그별 라이브 앵커 재확인 주기
 const POLL_INTERVAL_MS = 4 * 60 * 1000;  // known-live 방 컷오프 폴링 주기
 const CALL_SPACING_MS = 700;             // TikTok 호출 간격 (room-observer 위생 — 봇/429 방지)
-const SEEDS_PER_LEAGUE = 12;             // 리그당 시도할 시드 후보 상한 (점수 분포 전체서 분산 샘플)
+// 리그당 시도할 시드 후보 상한 (점수 분포 전체서 분산 샘플).
+// 12 → 30 (2026-08-07): 라이브 적중률이 10~40%라 12명으로는 목표 4앵커를 자주 못 채운다.
+// 재발견은 TTL(25분) 만료 리그만 도므로 매 회차 18리그를 다 훑지는 않는다.
+const SEEDS_PER_LEAGUE = 30;
 const LIVE_ANCHORS_PER_LEAGUE = 4;       // 리그당 유지할 라이브 앵커 수 — 다른 순위 앵커 = 다른 퍼센타일 커버
 
 interface Seed { unique_id: string; user_id: string; class_type: number; score: number }
@@ -66,33 +69,53 @@ async function fetchKrDisplayIds(): Promise<Set<string>> {
   return out;
 }
 
-// user_league_data에서 리그별 시드를 가져옴. class별 점수 분포 전체에서 분산 샘플(top 편중 방지).
+// 하루치 순위표 스냅샷을 리그별로 읽는다. 페이지네이션 필수 — 하루 4,000행이 넘어
+// limit 1000 한 번이면 뒤쪽(하위) 리그가 통째로 잘린다.
+async function fetchSnapshotSeeds(day: string): Promise<Map<number, Seed[]>> {
+  const full = new Map<number, Seed[]>();
+  for (let offset = 0; offset < 20000; offset += 1000) {
+    const res = await net.fetch(
+      `${SB_URL}/rest/v1/broadcaster_rank_snapshots?snapshot_date=eq.${day}&region=eq.kr&class_type=not.is.null` +
+      `&display_id=neq.&select=display_id,broadcaster_unique_id,class_type,score&order=score.desc&limit=1000&offset=${offset}`,
+      { headers: { apikey: SB_KEY, Authorization: `Bearer ${SB_KEY}` } },
+    );
+    if (!res.ok) break;
+    const rows = (await res.json()) as Array<{ display_id: string; broadcaster_unique_id: string; class_type: number; score: number }>;
+    if (!Array.isArray(rows) || rows.length === 0) break;
+    for (const r of rows) {
+      if (typeof r.class_type !== "number" || !r.display_id || !r.broadcaster_unique_id) continue;
+      const arr = full.get(r.class_type) ?? [];
+      arr.push({ unique_id: r.display_id, user_id: String(r.broadcaster_unique_id), class_type: r.class_type, score: Number(r.score) || 0 });
+      full.set(r.class_type, arr);
+    }
+    if (rows.length < 1000) break;
+  }
+  return full;
+}
+
+// 리그별 시드. class별 점수 분포 전체에서 분산 샘플(top 편중 방지).
+//
+// 출처를 user_league_data 에서 broadcaster_rank_snapshots 로 바꿨다(2026-08-07).
+// user_league_data 는 과거 수확분이라 **승급하면 옛 리그로 남는다** — D5 후보를 달라 하면
+// 어제 D5(=오늘 D4)를 준다. 실측: 어제 D5 상위 14명이 오늘 전원 D4 였고, 그들을 찌르는 동안
+// D5 는 종일 0행이었다. 스냅샷은 class_type 을 TikTok 응답에서 읽어 저장하므로 항상 현재 리그다.
+// region='kr' 이 쿼리에 걸려 있어 별도 한국 필터도 필요 없다(fetchKrDisplayIds 는 매치 경로 전용).
 async function fetchSeeds(): Promise<Map<number, Seed[]>> {
   const byClass = new Map<number, Seed[]>();
   try {
-    const krIds = await fetchKrDisplayIds();
-    // kr 목록을 못 받았으면(네트워크 실패 등) 수집을 건너뛴다 — 거르지 않고 진행하면
-    // 해외 컷이 그대로 들어간다. 값을 못 채우는 쪽이 틀린 값을 채우는 쪽보다 낫다.
-    if (krIds.size === 0) {
-      console.warn("[harvester] 한국 앵커 집합이 비어 시드 수집을 건너뜀");
-      return byClass;
+    const kst = (offsetDays: number): string =>
+      new Date(Date.now() + 9 * 3600 * 1000 + offsetDays * 86400000).toISOString().slice(0, 10);
+    const today = await fetchSnapshotSeeds(kst(0));
+    // 오늘 0행인 리그는 어제 명단으로 채운다 — 자정 승급으로 명단이 갈리면 오늘 데이터가
+    // 없어서 후보를 못 고르고, 후보가 없어서 데이터가 안 쌓이는 교착에 빠진다(D5 실측).
+    // 어제 명단에도 그 리그에 남아 있는 사람이 있고, 없더라도 시도 자체는 해야 풀린다.
+    const yesterday = await fetchSnapshotSeeds(kst(-1));
+    const classes = new Set([...today.keys(), ...yesterday.keys()]);
+    for (const ct of classes) {
+      const list = today.get(ct)?.length ? today.get(ct)! : (yesterday.get(ct) ?? []);
+      if (list.length) byClass.set(ct, stratifiedSample(list, SEEDS_PER_LEAGUE));
     }
-    const res = await net.fetch(
-      `${SB_URL}/rest/v1/user_league_data?select=unique_id,user_id,class_type,score&class_type=not.is.null&order=score.desc&limit=4000`,
-      { headers: { apikey: SB_KEY, Authorization: `Bearer ${SB_KEY}` } },
-    );
-    if (!res.ok) return byClass;
-    const rows = (await res.json()) as Seed[];
-    // class별 전체 수집(점수 desc 정렬 유지)
-    const full = new Map<number, Seed[]>();
-    for (const r of rows) {
-      if (typeof r.class_type !== "number" || !r.unique_id || !r.user_id) continue;
-      if (!krIds.has(r.unique_id)) continue; // 한국 확인 안 된 앵커는 시드로 쓰지 않는다
-      const arr = full.get(r.class_type) ?? [];
-      arr.push(r); full.set(r.class_type, arr);
-    }
-    // class별 분산 샘플링 → 다양한 순위(=퍼센타일) 후보
-    for (const [ct, list] of full) byClass.set(ct, stratifiedSample(list, SEEDS_PER_LEAGUE));
+    if (byClass.size === 0) console.warn("[harvester] 스냅샷 시드가 비어 이번 회차 발견을 건너뜀");
   } catch (e) {
     console.warn("[harvester] seed fetch 실패:", String(e).slice(0, 120));
   }
