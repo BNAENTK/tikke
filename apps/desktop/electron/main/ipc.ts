@@ -2111,6 +2111,55 @@ export function registerIpcHandlers(
     }
   }
 
+  // ── 신청곡 플레이어 Chrome ────────────────────────────────────────────
+  // 왜 별도 창인가: 유튜브 프리미엄(광고 없음)은 **그 브라우저가 프리미엄 계정으로 로그인돼
+  // 있을 때만** 적용된다. TikTok LIVE Studio 브라우저 소스는 자체 프로필이라 로그인이 안 되고,
+  // 그래서 프리미엄 구독자도 광고를 본다. 앱이 띄우는 Chrome 창에 각자 한 번 로그인해 두면
+  // 그 창에서 나오는 재생은 광고가 없다.
+  //
+  // 프로필은 userData 밑에 **영구 보관**한다 — 임시 폴더에 두면 청소될 때 로그인이 날아간다.
+  let songChromeProc: import("child_process").ChildProcess | null = null;
+
+  function songProfileDir(): string {
+    const path = require("path");
+    return path.join(app.getPath("userData"), "song-chrome-profile");
+  }
+
+  function spawnSongChrome(args: string[], track: boolean): { ok?: boolean; error?: string } {
+    const chromePath = findChromePath();
+    if (!chromePath) return { error: "Chrome 설치 안 됨. https://www.google.com/chrome 에서 설치" };
+    const { spawn } = require("child_process");
+    try {
+      const proc = spawn(chromePath, [
+        `--user-data-dir=${songProfileDir()}`,
+        "--no-first-run",
+        "--no-default-browser-check",
+        "--test-type",
+        ...args,
+      ], { detached: false, stdio: "ignore" });
+      if (track) {
+        songChromeProc = proc;
+        proc.on("exit", () => { songChromeProc = null; });
+        proc.on("error", () => { songChromeProc = null; });
+      }
+      return { ok: true };
+    } catch (err) {
+      return { error: err instanceof Error ? err.message : String(err) };
+    }
+  }
+
+  // 로그인 창 — 일반 Chrome 창으로 유튜브를 연다(--app 이면 주소창이 없어 로그인 진행이 막힌다)
+  ipcMain.handle("tikke:song:login", () => spawnSongChrome(["https://www.youtube.com/"], false));
+
+  // 재생 창 — 같은 프로필이라 위에서 한 로그인이 그대로 적용된다.
+  // player=1 은 "이 창이 소리를 낸다"는 표시. TTLS 쪽 오버레이는 설정으로 재생을 끈다.
+  ipcMain.handle("tikke:song:openPlayer", (_e: IpcMainInvokeEvent, url: unknown) => {
+    if (typeof url !== "string" || !url) return { error: "URL 필요" };
+    if (songChromeProc && !songChromeProc.killed) return { ok: true, alreadyRunning: true };
+    const finalUrl = url + (url.includes("?") ? "&" : "?") + "player=1";
+    return spawnSongChrome([`--app=${finalUrl}`, "--window-size=420,220", "--window-position=140,140"], true);
+  });
+
   ipcMain.handle("tikke:translation:startChrome", async (_e: IpcMainInvokeEvent, url: unknown, opts?: unknown) => {
     if (typeof url !== "string" || !url) return { error: "URL 필요" };
     return launchTranslationChrome(url, !!(opts as { resetMic?: boolean } | undefined)?.resetMic);

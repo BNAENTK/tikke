@@ -83,6 +83,13 @@
   let currentVideo = "";
   let state = { current: null, queue: [], playing: false };
 
+  // 이 창이 소리를 낼지. 기본은 낸다(지금까지와 동일).
+  // 앱이 띄우는 프리미엄 로그인 Chrome 창은 ?player=1 로 열려 **항상** 소리를 내고,
+  // 그때 방송 화면(TTLS) 쪽 오버레이는 설정(externalPlayer)으로 소리를 끈다 —
+  // 안 끄면 같은 곡이 두 군데서 동시에 나온다.
+  const FORCE_PLAYER = new URLSearchParams(location.search).get("player") === "1";
+  function canPlay() { return FORCE_PLAYER || state.externalPlayer !== true; }
+
   // 앱으로 재생 상태를 되돌린다. 로컬(오버레이 서버)에서만 의미가 있다 —
   // 클라우드로 열었을 땐 앱이 큐를 들고 있으므로 로컬 경로로 보낸다.
   function report(kind) {
@@ -122,6 +129,7 @@
   }
 
   function play(videoId) {
+    if (!canPlay()) return;    // 소리는 프리미엄 창 한 곳에서만
     if (!ready || !videoId || videoId === currentVideo) return;
     currentVideo = videoId;
     blockedEl.classList.remove("on");
@@ -139,8 +147,12 @@
   function apply(next) {
     state = next || state;
     paint();
-    if (state.current && state.current.videoId) play(state.current.videoId);
-    else { currentVideo = ""; if (player && ready && player.stopVideo) player.stopVideo(); }
+    if (canPlay() && state.current && state.current.videoId) play(state.current.videoId);
+    else {
+      currentVideo = "";
+      blockedEl.classList.remove("on");   // 소리를 안 내는 창에 자동재생 경고가 남으면 안 된다
+      if (player && ready && player.stopVideo) player.stopVideo();
+    }
   }
 
   blockedEl.addEventListener("click", function () {

@@ -117,6 +117,7 @@ function publish(): void {
     payload: {
       current, queue: queue.slice(0, 10), playing,
       showThumb: getSetting("songRequestShowThumb" as never) === true,
+      externalPlayer: getSetting("songRequestExternalPlayer" as never) === true,
     },
   } as never);
 }

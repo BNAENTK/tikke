@@ -16,6 +16,8 @@ interface SongWindow {
       clear: () => Promise<{ ok: boolean }>;
       clearBlocked: () => Promise<{ ok: boolean }>;
       resend: () => Promise<{ ok: boolean }>;
+      login: () => Promise<{ ok?: boolean; error?: string }>;
+      openPlayer: (url: string) => Promise<{ ok?: boolean; error?: string; alreadyRunning?: boolean }>;
     };
     settings?: { get: (k: string) => Promise<unknown>; set: (k: string, v: unknown) => Promise<void> };
     cloudOverlay?: { getUrls: () => Promise<Record<string, string>> };
@@ -161,6 +163,55 @@ export function SongRequest(): React.ReactElement {
               color: cfg["songRequestShowThumb"] ? "#000" : C.dim,
               border: `1px solid ${cfg["songRequestShowThumb"] ? C.cyan : C.line}` }}>
             {cfg["songRequestShowThumb"] ? t("켜짐") : t("꺼짐")}
+          </button>
+        </div>
+      </div>
+
+      {/* 유튜브 프리미엄 — 광고 없이 들으려면 재생하는 브라우저가 프리미엄 계정으로
+          로그인돼 있어야 한다. TikTok LIVE Studio 브라우저 소스는 로그인이 안 되므로
+          앱이 전용 Chrome 창을 띄운다. 프로필이 유지돼 로그인은 한 번만 하면 된다. */}
+      <div style={{ border: `1px solid ${C.line}`, borderRadius: 10, padding: 14, marginBottom: 14 }}>
+        <div style={{ fontSize: 14, fontWeight: 700, marginBottom: 4 }}>{t("유튜브 프리미엄 (광고 없이 재생)")}</div>
+        <div style={{ fontSize: 11, color: C.dim, marginBottom: 10, lineHeight: 1.6 }}>
+          {t("광고가 붙는지는 재생하는 브라우저가 프리미엄 계정으로 로그인돼 있는지로 갈립니다. TikTok LIVE Studio 브라우저 소스는 로그인이 안 되므로, 프리미엄 구독자라면 아래 전용 창에 본인 계정으로 한 번 로그인해 두세요. 로그인은 이 PC에 저장돼 다음부터는 바로 재생됩니다.")}
+        </div>
+        <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 10 }}>
+          <button
+            onClick={() => void api()?.song?.login()}
+            style={{ padding: "6px 14px", borderRadius: 6, fontSize: 12, fontWeight: 700, cursor: "pointer",
+              background: "rgba(255,0,80,0.12)", border: "1px solid rgba(255,0,80,0.35)", color: "#FF3B6B" }}>
+            {t("① 유튜브 로그인")}
+          </button>
+          <button
+            onClick={() => { if (overlayUrl) void api()?.song?.openPlayer(overlayUrl); }}
+            disabled={!overlayUrl}
+            style={{ padding: "6px 14px", borderRadius: 6, fontSize: 12, fontWeight: 700,
+              cursor: overlayUrl ? "pointer" : "not-allowed",
+              background: "rgba(0,242,234,0.12)", border: "1px solid rgba(0,242,234,0.3)", color: C.cyan }}>
+            {t("② 재생 창 열기")}
+          </button>
+          <span style={{ fontSize: 11, color: C.dim }}>
+            {t("재생 창은 소리만 냅니다. 열어 두면 방송 내내 여기서 재생됩니다.")}
+          </span>
+        </div>
+        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+          <div style={{ flex: 1, fontSize: 12 }}>
+            {t("방송 화면에서는 소리 끄기")}
+            <span style={{ fontSize: 11, color: C.dim, marginLeft: 8 }}>
+              {t("재생 창을 쓸 때 켜세요. 안 켜면 같은 곡이 두 군데서 겹쳐 나옵니다.")}
+            </span>
+          </div>
+          <button
+            onClick={() => {
+              const next = !cfg["songRequestExternalPlayer"];
+              setCfg((c) => ({ ...c, songRequestExternalPlayer: next }));
+              void api()?.settings?.set("songRequestExternalPlayer", next).then(() => api()?.song?.resend());
+            }}
+            style={{ padding: "5px 14px", borderRadius: 6, fontSize: 12, fontWeight: 700, cursor: "pointer",
+              background: cfg["songRequestExternalPlayer"] ? C.cyan : "transparent",
+              color: cfg["songRequestExternalPlayer"] ? "#000" : C.dim,
+              border: `1px solid ${cfg["songRequestExternalPlayer"] ? C.cyan : C.line}` }}>
+            {cfg["songRequestExternalPlayer"] ? t("켜짐") : t("꺼짐")}
           </button>
         </div>
       </div>
