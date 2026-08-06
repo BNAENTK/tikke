@@ -87,6 +87,12 @@
   let player = null;
   let ready = false;
   let currentVideo = "";
+  // 곡을 건 시각. 로드 직후 유튜브가 **직전 곡**의 ENDED 를 뱉는 일이 있는데,
+  // 그때 currentVideo 는 이미 새 곡이라 "새 곡이 끝났다" 고 잘못 보고하게 된다
+  // → 앱이 새 곡을 건너뛰고 대기열이 비면 그냥 꺼진다(K 신고: 다음 곡 누르면 노래가 꺼짐).
+  // 방금 건 곡이 1.5초 만에 끝날 수는 없으므로 그 사이 ENDED 는 전환 잡음으로 본다.
+  let loadedAt = 0;
+  const LOAD_GRACE_MS = 1500;
   let state = { current: null, queue: [], playing: false };
 
   // 이 창이 소리를 낼지. 기본은 낸다(지금까지와 동일).
@@ -174,6 +180,7 @@
     if (!canPlay()) return;    // 소리는 프리미엄 창 한 곳에서만
     if (!ready || !videoId || videoId === currentVideo) return;
     currentVideo = videoId;
+    loadedAt = Date.now();
     blockedEl.classList.remove("on");
     player.loadVideoById(videoId);
     applyVolume();               // 곡이 바뀌어도 볼륨은 유지
@@ -228,9 +235,16 @@
         onStateChange: function (e) {
           if (e.data === YT.PlayerState.PLAYING) { blockedEl.classList.remove("on"); report("playing"); }
           if (e.data === YT.PlayerState.PAUSED) { report("paused"); }
-          if (e.data === YT.PlayerState.ENDED) { var _v = currentVideo; currentVideo = ""; report("ended", _v); }
+          if (e.data === YT.PlayerState.ENDED) {
+            if (Date.now() - loadedAt < LOAD_GRACE_MS) return;   // 곡 전환 잡음 — 직전 곡의 ENDED
+            var _v = currentVideo; currentVideo = ""; report("ended", _v);
+          }
         },
-        onError: function () { var _v = currentVideo; currentVideo = ""; report("ended", _v); }, // 재생 불가 영상은 건너뛴다
+        // 재생 불가 영상은 건너뛴다. 전환 직후의 오류도 직전 곡 것일 수 있어 같은 유예를 둔다.
+        onError: function () {
+          if (Date.now() - loadedAt < LOAD_GRACE_MS) return;
+          var _v = currentVideo; currentVideo = ""; report("ended", _v);
+        },
       },
     });
   };
