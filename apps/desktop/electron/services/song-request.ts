@@ -146,9 +146,10 @@ function pump(): void {
 }
 
 /** 오버레이가 "재생 시작됨/끝남"을 알려 준다 */
-export function reportPlayback(state: "playing" | "ended" | "blocked"): void {
+export function reportPlayback(state: "playing" | "ended" | "blocked" | "paused"): void {
   if (state === "playing") { playing = true; publish(); return; }
-  if (state === "blocked") { playing = false; publish(); return; }
+  // 일시정지는 곡을 넘기지 않는다 — 멈춘 상태만 알린다(앱 버튼이 맞게 보이려면 필요)
+  if (state === "blocked" || state === "paused") { playing = false; publish(); return; }
   current = null;
   playing = false;
   pump();

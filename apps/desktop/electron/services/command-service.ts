@@ -189,7 +189,9 @@ class CommandService {
       const uid = String(user?.["uniqueId"] ?? "");
       if (args.trim() && uid) {
         void songRequest(args.trim(), nick || uid, uid, raw, user).then((r) => {
-          if (r.ok) {
+          // 안내 음성은 끌 수 있다 — 신청이 몰리는 방송에서는 곡 제목을 매번 읽어 시끄럽다.
+          // 기본은 켜짐(지금까지와 동일).
+          if (r.ok && getSetting("songRequestTtsAnnounce" as never) !== false) {
             this.win?.webContents.send("tikke:tts:speak", { text: `${nick} 님 신청곡 ${r.item.title} 담았습니다` });
           }
           // 실패는 조용히 넘긴다 — 채팅으로 되돌릴 통로가 없고, TTS 로 매번 읽으면 시끄럽다.

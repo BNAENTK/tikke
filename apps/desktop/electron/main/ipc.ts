@@ -1108,9 +1108,19 @@ export function registerIpcHandlers(
   // 오버레이가 재생 상태를 알려 준다(플레이 시작/종료/자동재생 차단)
   ipcMain.handle("tikke:song:report", async (_e: IpcMainInvokeEvent, state: unknown) => {
     const v = String(state ?? "");
-    if (v !== "playing" && v !== "ended" && v !== "blocked") return { ok: false };
+    if (v !== "playing" && v !== "ended" && v !== "blocked" && v !== "paused") return { ok: false };
     const { reportPlayback } = await import("../services/song-request");
     reportPlayback(v); return { ok: true };
+  });
+
+  // 앱의 재생/일시정지 버튼 → 오버레이. 자동재생이 막히면 TTLS 안에서 카드를 클릭하기
+  // 어려워서 앱에서 풀 수 있어야 한다.
+  ipcMain.handle("tikke:song:control", (_e: IpcMainInvokeEvent, action: unknown) => {
+    const a = String(action ?? "");
+    if (a !== "play" && a !== "pause") return { ok: false };
+    overlayServer.broadcast({ type: "song-request-control", action: a } as never);
+    void cloudOverlayService.broadcastMessage({ type: "song-request-control", action: a } as never);
+    return { ok: true };
   });
 
   ipcMain.handle("tikke:overlay:getStatus", () => overlayServer.getStatus());
@@ -2135,6 +2145,10 @@ export function registerIpcHandlers(
         "--no-first-run",
         "--no-default-browser-check",
         "--test-type",
+        // 브라우저는 기본적으로 소리 나는 자동재생을 막는다 — 사용자가 그 창을 클릭한 적이
+        // 없기 때문이다. 그래서 신청곡이 담겨도 조용히 멈춰 있었다. 이 창은 우리가 띄우므로
+        // 정책을 풀어 준다(TikTok LIVE Studio 브라우저 소스는 우리가 못 건드린다).
+        "--autoplay-policy=no-user-gesture-required",
         ...args,
       ], { detached: false, stdio: "ignore" });
       if (track) {

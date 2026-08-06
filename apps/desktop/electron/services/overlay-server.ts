@@ -42,7 +42,7 @@ export type OverlayMessageType =
   | "fruit_box" | "choseong_quiz" | "draw_quiz" | "draw_quiz_canvas"
   | "minigame_versus"
   | "giphy-show" | "giphy-clear"
-  | "song-request"
+  | "song-request" | "song-request-control"
   | "reload";
 
 export interface OverlayMessage {
@@ -110,7 +110,7 @@ class OverlayServer {
   private namedClients = new Map<WebSocket, string>(); // ws → overlayId
   private controlHandlers = new Map<string, () => void>();
   /** 신청곡 재생 상태 콜백 — main/index.ts 가 song-request 로 연결한다 */
-  private songReport: ((kind: "playing" | "ended" | "blocked") => void) | null = null;
+  private songReport: ((kind: "playing" | "ended" | "blocked" | "paused") => void) | null = null;
 
   onOverlayClientChange(handler: (overlayId: string, connected: boolean) => void): void {
     this.overlayConnectHandlers.push(handler);
@@ -180,7 +180,7 @@ class OverlayServer {
    * 그 창은 Electron이 아니라 IPC가 없고, https 페이지지만 localhost는 브라우저가
    * 신뢰 출처로 취급해 혼합 콘텐츠 차단에 걸리지 않는다.
    */
-  onSongReport(handler: (kind: "playing" | "ended" | "blocked") => void): void {
+  onSongReport(handler: (kind: "playing" | "ended" | "blocked" | "paused") => void): void {
     this.songReport = handler;
   }
 
@@ -229,7 +229,7 @@ class OverlayServer {
         const kind = url.pathname.slice("/song/report/".length);
         res.writeHead(200, { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*", "Cache-Control": "no-store" });
         res.end("{}");
-        if (kind === "playing" || kind === "ended" || kind === "blocked") {
+        if (kind === "playing" || kind === "ended" || kind === "blocked" || kind === "paused") {
           setTimeout(() => { try { this.songReport?.(kind); } catch { /* 핸들러 실패가 서버를 죽이지 않게 */ } }, 0);
         }
         return;

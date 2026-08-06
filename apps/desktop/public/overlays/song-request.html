@@ -153,6 +153,16 @@
     }, 2500);
   }
 
+  // 앱의 재생/일시정지 버튼. 자동재생이 막혔을 때 방송인이 TTLS 안에서 카드를 클릭하기
+  // 어려워서 앱에서 눌러 풀 수 있어야 한다. 소리를 안 내는 창은 무시한다.
+  function control(action) {
+    if (!canPlay() || !player || !ready) return;
+    try {
+      if (action === "play") { blockedEl.classList.remove("on"); player.playVideo(); }
+      else if (action === "pause") { player.pauseVideo(); report("paused"); }
+    } catch (e) { /* 무시 */ }
+  }
+
   function apply(next) {
     state = next || state;
     if (typeof state.volume === "number") { desiredVolume = state.volume; applyVolume(); }
@@ -183,6 +193,7 @@
         },
         onStateChange: function (e) {
           if (e.data === YT.PlayerState.PLAYING) { blockedEl.classList.remove("on"); report("playing"); }
+          if (e.data === YT.PlayerState.PAUSED) { report("paused"); }
           if (e.data === YT.PlayerState.ENDED) { currentVideo = ""; report("ended"); }
         },
         onError: function () { currentVideo = ""; report("ended"); }, // 재생 불가 영상은 건너뛴다
@@ -198,6 +209,7 @@
     try {
       const m = typeof e.data === "string" ? JSON.parse(e.data) : e.data;
       if (m && m.type === "song-request") apply(m.payload);
+      else if (m && m.type === "song-request-control") control(m.action);
     } catch (x) { /* 무시 */ }
   });
 
@@ -210,7 +222,10 @@
       try {
         const d = JSON.parse(ev.data);
         const list = d.type === "events" ? d.events : [d];
-        for (const m of list) if (m && m.type === "song-request") apply(m.payload);
+        for (const m of list) {
+          if (m && m.type === "song-request") apply(m.payload);
+          else if (m && m.type === "song-request-control") control(m.action);
+        }
       } catch (x) { /* 무시 */ }
     };
     ws.onclose = function () { setTimeout(connect, 3000); };

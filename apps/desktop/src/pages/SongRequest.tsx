@@ -16,6 +16,7 @@ interface SongWindow {
       clear: () => Promise<{ ok: boolean }>;
       clearBlocked: () => Promise<{ ok: boolean }>;
       resend: () => Promise<{ ok: boolean }>;
+      control: (action: "play" | "pause") => Promise<{ ok: boolean }>;
       login: () => Promise<{ ok?: boolean; error?: string }>;
       openPlayer: (url: string) => Promise<{ ok?: boolean; error?: string; alreadyRunning?: boolean }>;
     };
@@ -77,7 +78,8 @@ export function SongRequest(): React.ReactElement {
       "songRequestPermission", "songRequestGiftEnabled", "songRequestGiftMinCoins",
       "songRequestGiftMatch", "songRequestGiftIds",
       // 표시·재생 설정도 같이 불러온다 — 빠지면 앱을 껐다 켤 때마다 토글이 꺼짐으로 보인다
-      "songRequestShowThumb", "songRequestExternalPlayer", "songRequestVolume"];
+      "songRequestShowThumb", "songRequestExternalPlayer", "songRequestVolume",
+      "songRequestTtsAnnounce"];
     void Promise.all(keys.map((k) => api()?.settings?.get(k).then((v) => [k, v] as const)))
       .then((rows) => {
         const next = Object.fromEntries(rows.filter(Boolean) as Array<readonly [string, unknown]>);
@@ -190,6 +192,23 @@ export function SongRequest(): React.ReactElement {
             style={{ flex: 1, accentColor: "var(--primary)" }}
           />
           <span style={{ fontSize: 11, color: C.dim, minWidth: 34, textAlign: "right" }}>{vol}%</span>
+        </div>
+        {/* 안내 음성 — 신청이 몰리면 곡 제목을 매번 읽어 시끄럽다. 기본은 켜짐(기존 동작). */}
+        <div style={{ display: "flex", alignItems: "center", gap: 10, marginTop: 10 }}>
+          <div style={{ flex: 1, fontSize: 12 }}>
+            {t("신청 안내 음성 (TTS)")}
+            <span style={{ fontSize: 11, color: C.dim, marginLeft: 8 }}>
+              {t("곡이 담기면 \"○○ 님 신청곡 △△ 담았습니다\" 를 읽습니다.")}
+            </span>
+          </div>
+          <button
+            onClick={() => setKey("songRequestTtsAnnounce", cfg["songRequestTtsAnnounce"] === false)}
+            style={{ padding: "5px 14px", borderRadius: 6, fontSize: 12, fontWeight: 700, cursor: "pointer",
+              background: cfg["songRequestTtsAnnounce"] !== false ? C.cyan : "transparent",
+              color: cfg["songRequestTtsAnnounce"] !== false ? "#000" : C.dim,
+              border: `1px solid ${cfg["songRequestTtsAnnounce"] !== false ? C.cyan : C.line}` }}>
+            {cfg["songRequestTtsAnnounce"] !== false ? t("켜짐") : t("꺼짐")}
+          </button>
         </div>
       </div>
 
@@ -352,6 +371,12 @@ export function SongRequest(): React.ReactElement {
       <div style={{ border: `1px solid ${C.line}`, borderRadius: 10, padding: 14 }}>
         <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 10 }}>
           <div style={{ flex: 1, fontSize: 14, fontWeight: 700 }}>{t("재생 목록")}</div>
+          <button onClick={() => void api()?.song?.control(state.playing ? "pause" : "play")}
+            disabled={!state.current}
+            title={t("자동 재생이 막혔을 때도 여기서 시작할 수 있습니다")}
+            style={{ padding: "5px 12px", borderRadius: 6, fontSize: 12, cursor: state.current ? "pointer" : "not-allowed",
+              background: C.bg2, border: `1px solid ${C.line}`, color: state.current ? "var(--text)" : C.dim }}>
+            {state.playing ? `⏸ ${t("일시정지")}` : `▶ ${t("재생")}`}</button>
           <button onClick={() => void api()?.song?.skip().then(load)}
             style={{ padding: "5px 12px", borderRadius: 6, fontSize: 12, cursor: "pointer",
               background: C.bg2, border: `1px solid ${C.line}`, color: "var(--text)" }}>⏭ {t("다음 곡")}</button>
