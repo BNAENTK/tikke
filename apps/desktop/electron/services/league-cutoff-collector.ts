@@ -289,10 +289,12 @@ export async function getAnchorLeagueSummary(displayId: string): Promise<string 
           { headers: { apikey: TIKKE_SB_KEY, Authorization: `Bearer ${TIKKE_SB_KEY}` } },
         );
         if (cRes.ok) {
-          const rows = await cRes.json() as Array<{ percentile: number; cutoff_score: number }>;
+          const rows = await cRes.json() as Array<{ percentile: number; cutoff_score: number; owner_score?: number; gap_amount?: number }>;
           const byPct = new Map<number, number>();
           for (const r of rows) {
-            const p = Number(r.percentile), c = Number(r.cutoff_score);
+            // 컷 = 앵커 점수 + 남은 다이아. 저장된 cutoff_score 는 옛 관측이 섞여 부풀려질 수 있다.
+            const raw = Number(r.owner_score ?? 0) + Number(r.gap_amount ?? 0);
+            const p = Number(r.percentile), c = raw > 0 ? raw : Number(r.cutoff_score);
             if (!canon.includes(p) || !Number.isFinite(c)) continue;
             if (!byPct.has(p) || c > (byPct.get(p) ?? 0)) byPct.set(p, c); // MAX 채택 (serve와 동일)
           }

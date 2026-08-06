@@ -47,7 +47,15 @@ interface LeagueRow {
   owned_fragments?: number; total_fragments?: number; round_end_at?: string;
 }
 interface RankRow { score?: number; class_type?: number; league_tier_id?: string }
-interface CutRow { percentile?: number; cutoff_score?: number; league_tier_id?: string }
+interface CutRow { percentile?: number; cutoff_score?: number; league_tier_id?: string; owner_score?: number; gap_amount?: number }
+
+// 컷 = 앵커 점수 + 남은 다이아. cutoffs.ts 와 같은 규칙이다 — 두 경로가 다른 값을 쓰면
+// 한쪽이 틀려도 안 드러난다(2026-08-06 실제로 그랬다: 서빙은 재계산해 정확했는데
+// 배지는 저장값을 읽어 최대 3.2배 부풀려진 값을 방송인에게 보여주고 있었다).
+function cutOf(r: CutRow): number {
+  const raw = Number(r.owner_score ?? 0) + Number(r.gap_amount ?? 0);
+  return raw > 0 ? raw : Number(r.cutoff_score);
+}
 
 export async function handleAnchorLeague(request: Request, env: Env): Promise<Response> {
   if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
@@ -120,7 +128,7 @@ export async function handleAnchorLeague(request: Request, env: Env): Promise<Re
       : classType != null && classType >= 1100 ? CANON_PCTS.B
       : classType != null && classType >= 600 ? CANON_PCTS.C : CANON_PCTS.D);
   const keepPct = Math.max(...canon);
-  const byPct = new Map(latest.map((c) => [Number(c.percentile), Number(c.cutoff_score)]));
+  const byPct = new Map(latest.map((c) => [Number(c.percentile), cutOf(c)]));
   const keepCut = byPct.has(keepPct) ? byPct.get(keepPct)! : null;
   const pieceCuts = canon.filter((p) => p !== keepPct).sort((a, b) => b - a)
     .map((p) => ({ pct: p, cut: byPct.get(p) }))

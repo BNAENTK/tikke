@@ -1854,7 +1854,13 @@ export function registerIpcHandlers(
       if (classType != null && effScore != null) {
         const cr = await browserFetch(`${sbUrl}/rest/v1/league_cutoffs?class_type=eq.${classType}&league_date=eq.${today}&order=created_at.desc&limit=200`, { headers });
         if (cr.ok) {
-          type CRow = { percentile: number; cutoff_score: number; league_tier_id: string; created_at: string };
+          // 컷 = 앵커 점수 + 남은 다이아. 저장된 cutoff_score 는 옛 관측이 섞여 부풀려질 수 있어
+          // 원자료로 다시 계산한다(worker cutoffs.ts / anchor.ts 와 같은 규칙).
+          type CRow = { percentile: number; cutoff_score: number; league_tier_id: string; created_at: string; owner_score?: number; gap_amount?: number };
+          const cutOf = (r: CRow): number => {
+            const raw = Number(r.owner_score ?? 0) + Number(r.gap_amount ?? 0);
+            return raw > 0 ? raw : Number(r.cutoff_score);
+          };
           const cutoffs = (await cr.json()) as CRow[];
           // class_type + percentile 조합별 최신 1개
           const seen = new Set<string>();
@@ -1869,7 +1875,7 @@ export function registerIpcHandlers(
           const score = Number(effScore);
           const ranked = latest.sort((a, b) => a.percentile - b.percentile);
           for (const c of ranked) {
-            if (score >= c.cutoff_score) {
+            if (score >= cutOf(c)) {
               percentile = c.percentile;
               if (!leagueTier && c.league_tier_id) leagueTier = c.league_tier_id;
               break;
