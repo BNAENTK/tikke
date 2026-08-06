@@ -17,7 +17,7 @@ const SB_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJ
 // 응답 구조를 바꿀 때마다 v를 올릴 것 — 안 올리면 배포 후에도 이전 형태가 계속 서빙된다.
 // (v4→v5: 18리그 항상 출력 + class 레벨 tier 필드 추가)
 // v7: 실측 정합성 검사 추가 — 순위표와 어긋나는 썩은 컷을 버리고 순위표로 다시 채운다.
-const CACHE_KEY = "https://tikke-worker.tikke.workers.dev/league/cutoffs?v=13";
+const CACHE_KEY = "https://tikke-worker.tikke.workers.dev/league/cutoffs?v=14";
 const CACHE_TTL = 120; // tikdo 배치 갱신에 맞춰 2분
 
 const SB_HEADERS = { "apikey": SB_KEY, "Authorization": `Bearer ${SB_KEY}` };
@@ -100,7 +100,7 @@ const MEASURE_SUSPECT_X1 = 8;     // 1표뿐일 때 — 근거가 약하니 더 
 
 function dropIncoherentMeasures(
   scores: number[], best: Map<number, { cut: number }>, freshBest: Map<number, { cut: number }>,
-  ct: number,
+  ct: number, drops?: Drop[],
 ): void {
   // 위치를 믿을 수 있는(목록 안에 드는) 실측만 재료로 쓴다. 1% 구간은 위치가 1~2위라
   // 인원이 조금만 달라도 역산이 수천까지 튀므로 기준을 세우는 데는 쓰지 않는다(판정 대상이기는 하다).
@@ -128,6 +128,7 @@ function dropIncoherentMeasures(
     if (implied > n * x || implied * x < n) {
       best.delete(pct);
       freshBest.delete(pct);
+      drops?.push({ percentile: pct, cut: v.cut, reason: `정합성 이탈 (역산 ${Math.round(implied)} vs 기준 ${Math.round(n)}, 허용 ${x}배)` });
       console.log(`[cutoffs] 실측 정합성 이탈 폐기 ct=${ct} ${pct}%=${v.cut} (역산 ${Math.round(implied)} vs 기준 ${Math.round(n)})`);
     }
   }
@@ -152,6 +153,10 @@ const STALE_ROUND_X = 8;      // 라운드 잔재 판정: 곡선 환산 기준�
 // 목록 밖 유지컷이 최하위 점수의 이 배수를 넘으면 이전 회차 잔재로 본다.
 // 실측 근거: 잔재는 18배·30배로 크고, 정상 유지컷은 1.3~1.7배에 머문다.
 const OUT_OF_BOARD_X = 3;
+
+/** 서빙이 버린 칸과 사유 — 왜 빈칸인지 응답으로 바로 확인하려고 남긴다.
+ *  워커 로그는 방송 트래픽에 묻혀 잡히지 않는다(2026-08-06 실측: tail 두 번 빈손). */
+export interface Drop { percentile: number; cut: number; reason: string }
 
 interface Row {
   class_type: number;
@@ -196,6 +201,20 @@ const isOffRoundRow = (r: Row): boolean => {
 // 실측 2026-08-02 A2: 낡은 10%=3,313(00:16 수집)이 기준이 되어 같은 시각 갓 들어온
 // 20%=65,100·60%=16,061을 둘 다 죽였다. 그래서 서로 모순되지 않는 칸이 가장 많이 남는 조합
 // (최장 비증가 부분수열)을 고른다. 길이가 같으면 낮은 % 쪽을 남긴다.
+/** 단조 검사에서 빠진 칸을 사유와 함께 기록한다 */
+function dropInversionsTracked(entries: Entry[], drops?: Drop[]): Entry[] {
+  const kept = dropInversions(entries);
+  if (drops) {
+    const keptPct = new Set(kept.map((e) => e.percentile));
+    for (const e of entries) {
+      if (!keptPct.has(e.percentile)) {
+        drops.push({ percentile: e.percentile, cut: e.cutoff_score, reason: "단조성 위반 (낮은 %가 더 싼 컷)" });
+      }
+    }
+  }
+  return kept;
+}
+
 function dropInversions(entries: Entry[]): Entry[] {
   const sorted = [...entries].sort((a, b) => a.percentile - b.percentile);
   const n = sorted.length;
@@ -428,6 +447,7 @@ function reconstruct(
   rankTable: Map<number, number[]>,
   wideRankTable?: Map<number, number[]>,
   yestRankTable?: Map<number, number[]>,
+  drops?: Drop[],
 ): Entry[] | null {
   const canon = canonOf(ct);
   if (!canon.length) return null;
@@ -509,7 +529,7 @@ function reconstruct(
   // 아니라 위치를 세는 것이므로 옛 점수가 섞여도 무방하다 — 값 산출은 아래에서 신선 목록으로 한다.
   const judgeRanks = (wideRankTable?.get(ct)?.length ?? 0) > (ranks?.length ?? 0)
     ? wideRankTable?.get(ct) : ranks;
-  if (judgeRanks?.length) dropIncoherentMeasures(judgeRanks, best, freshBest, ct);
+  if (judgeRanks?.length) dropIncoherentMeasures(judgeRanks, best, freshBest, ct, drops);
 
   // 순위표는 실측이 없는 칸을 메우는 보조 수단이다 — 실측을 덮지 않는다.
   // 외부 대조로 확인: 그쪽 컷은 순위표 99명 안에 존재하지 않는다(B1 10%·20% 모두 목록 밖).
@@ -579,6 +599,7 @@ function reconstruct(
       if (!v) continue;
       const pos = total ? Math.ceil((total * p) / 100) : 0;
       if (pos > ranks.length && lastScore > 0 && v.cut > lastScore * OUT_OF_BOARD_X) {
+        drops?.push({ percentile: p, cut: v.cut, reason: `목록 밖 상한 초과 (최하위 ${lastScore}의 ${(v.cut / lastScore).toFixed(1)}배)` });
         console.log(`[cutoffs] 목록 밖 상한 초과 폐기 ct=${ct} ${p}%=${v.cut} (최하위 ${lastScore}의 ${(v.cut / lastScore).toFixed(1)}배)`);
         best.delete(p);
       }
@@ -698,12 +719,16 @@ async function fetchFromSupabase(): Promise<string> {
     const canon = canonOf(ct);
     // 오늘 실측이 하나도 없으면 빈칸으로 둔다. 어제 값을 진행률로 깎아 채우면
     // 리셋 직후 어제 규모의 숫자가 '실시간'으로 표시된다(A1 1%에 463,709가 뜬 원인).
-    const today = reconstruct(ct, todayRows, yestRows, growth, nowMin, prior, rankTable, wideRankTable, yestRankTable) ?? [];
+    const drops: Drop[] = [];
+    const today = reconstruct(ct, todayRows, yestRows, growth, nowMin, prior, rankTable, wideRankTable, yestRankTable, drops) ?? [];
     result[String(ct)] = {
       tier: TIER_BY_CLASS[ct],
-      today: dropInversions(today),
+      today: dropInversionsTracked(today, drops),
       yesterday: dropInversions(yesterdayFinal(ct, yestRows, yestRankTable)),
       yesterdaySameTime: dropInversions(sameTimeOf(ct)),
+      // 왜 빈칸인지 — 캐논 구간 중 오늘 값이 있었는데 버려진 것만 담는다.
+      // 소비자는 모르는 키를 무시하므로 기존 화면에는 영향이 없다.
+      dropped: drops.filter((d) => canon.includes(d.percentile)),
     };
   }
   return JSON.stringify(result);
