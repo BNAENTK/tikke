@@ -23,6 +23,10 @@
     }
     #card.on { display: flex; }
     .note { font-size: 26px; line-height: 1; filter: drop-shadow(0 0 8px #00f2ea); }
+    #thumb { display: none; width: 96px; height: 54px; object-fit: cover; border-radius: 8px;
+      flex-shrink: 0; background: rgba(255,255,255,0.06); }
+    #thumb.on { display: block; }
+    #note.off { display: none; }
     .meta { min-width: 0; flex: 1; }
     .title { font-size: 17px; font-weight: 800; white-space: nowrap; overflow: hidden;
       text-overflow: ellipsis; text-shadow: 0 2px 6px rgba(0,0,0,0.6); }
@@ -42,7 +46,9 @@
 
   <div id="player"></div>
   <div id="card">
-    <div class="note">🎵</div>
+    <!-- 썸네일은 설정(showThumb)을 켰을 때만 나온다. 끄면 지금까지와 똑같이 🎵 아이콘만. -->
+    <img id="thumb" alt="" />
+    <div class="note" id="note">🎵</div>
     <div class="meta">
       <div class="title" id="ttl">—</div>
       <div class="by" id="by"></div>
@@ -64,6 +70,13 @@
   const byEl = document.getElementById("by");
   const progEl = document.getElementById("prog");
   const blockedEl = document.getElementById("blocked");
+  const thumbEl = document.getElementById("thumb");
+  const noteEl = document.getElementById("note");
+  // 썸네일이 안 열려도(비공개·삭제 영상 등) 카드는 멀쩡해야 한다 — 아이콘으로 되돌린다
+  thumbEl.addEventListener("error", function () {
+    thumbEl.classList.remove("on");
+    noteEl.classList.remove("off");
+  });
 
   let player = null;
   let ready = false;
@@ -82,6 +95,18 @@
     const c = state.current;
     if (!c) { cardEl.classList.remove("on"); return; }
     cardEl.classList.add("on");
+    // 썸네일 표시 — 켰고 videoId 가 있을 때만. 이미지가 안 열리면 조용히 아이콘으로 되돌린다
+    // (곡은 그대로 나가야 하므로 여기서 실패해도 카드를 망가뜨리지 않는다).
+    var wantThumb = state.showThumb === true && !!c.videoId;
+    if (wantThumb) {
+      var src = "https://i.ytimg.com/vi/" + c.videoId + "/mqdefault.jpg";
+      if (thumbEl.getAttribute("src") !== src) thumbEl.setAttribute("src", src);
+      thumbEl.classList.add("on");
+      noteEl.classList.add("off");
+    } else {
+      thumbEl.classList.remove("on");
+      noteEl.classList.remove("off");
+    }
     ttlEl.textContent = c.title || "";
     byEl.textContent = (c.requestedBy ? "🙋 " + c.requestedBy : "") +
       (state.queue.length ? "   ·   대기 " + state.queue.length + "곡" : "");

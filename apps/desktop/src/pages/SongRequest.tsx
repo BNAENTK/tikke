@@ -15,6 +15,7 @@ interface SongWindow {
       remove: (id: string) => Promise<{ ok: boolean }>;
       clear: () => Promise<{ ok: boolean }>;
       clearBlocked: () => Promise<{ ok: boolean }>;
+      resend: () => Promise<{ ok: boolean }>;
     };
     settings?: { get: (k: string) => Promise<unknown>; set: (k: string, v: unknown) => Promise<void> };
     cloudOverlay?: { getUrls: () => Promise<Record<string, string>> };
@@ -139,6 +140,27 @@ export function SongRequest(): React.ReactElement {
             whiteSpace: "nowrap",
           }}>
             {copied ? t("✓ 복사됨") : t("복사")}
+          </button>
+        </div>
+        <div style={{ display: "flex", alignItems: "center", gap: 10, marginTop: 10 }}>
+          <div style={{ flex: 1, fontSize: 12 }}>
+            {t("오버레이에 썸네일 표시")}
+            <span style={{ fontSize: 11, color: C.dim, marginLeft: 8 }}>
+              {t("끄면 🎵 아이콘만 나옵니다. 켜고 끄면 방송 화면에 바로 반영됩니다.")}
+            </span>
+          </div>
+          {/* 저장이 끝난 뒤에 재전송해야 한다 — 먼저 보내면 오버레이가 옛 설정값을 받는다 */}
+          <button
+            onClick={() => {
+              const next = !cfg["songRequestShowThumb"];
+              setCfg((c) => ({ ...c, songRequestShowThumb: next }));
+              void api()?.settings?.set("songRequestShowThumb", next).then(() => api()?.song?.resend());
+            }}
+            style={{ padding: "5px 14px", borderRadius: 6, fontSize: 12, fontWeight: 700, cursor: "pointer",
+              background: cfg["songRequestShowThumb"] ? C.cyan : "transparent",
+              color: cfg["songRequestShowThumb"] ? "#000" : C.dim,
+              border: `1px solid ${cfg["songRequestShowThumb"] ? C.cyan : C.line}` }}>
+            {cfg["songRequestShowThumb"] ? t("켜짐") : t("꺼짐")}
           </button>
         </div>
       </div>

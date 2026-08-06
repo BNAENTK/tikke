@@ -111,7 +111,13 @@ export function getState(): {
 function publish(): void {
   overlayServer.broadcast({
     type: "song-request",
-    payload: { current, queue: queue.slice(0, 10), playing },
+    // showThumb 는 표시 설정이지만 상태 payload 에 같이 싣는다 — 별도 config 메시지를 만들면
+    // 로컬 재연결·클라우드 새로고침 복원 배선(SYNC_TYPES 등)을 전부 따로 태워야 한다.
+    // 여기 실으면 상태가 갈 때마다 같이 가고, 토글 직후엔 resend() 가 즉시 반영한다.
+    payload: {
+      current, queue: queue.slice(0, 10), playing,
+      showThumb: getSetting("songRequestShowThumb" as never) === true,
+    },
   } as never);
 }
 
