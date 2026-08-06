@@ -870,39 +870,56 @@ function pickForPercentiles(
   rows: ProbeTarget[], missing: number[], th: Map<number, number> | undefined, limit: number,
 ): ProbeTarget[] {
   if (rows.length <= limit) return rows;
-  const sorted = [...rows].sort((a, b) => b.score - a.score);
-  const posOf = (cut: number): number => {
-    let i = 0;
-    while (i < sorted.length && sorted[i].score >= cut) i++;
-    return i;
+  // **순위(rank)로 판단한다.** rows 는 "방 ID 가 있는 사람"만 걸러진 목록이라 배열 인덱스가
+  // 곧 순위가 아니다. 인덱스로 20번째를 집으면 실제로는 40위·60위일 수 있다
+  // (2026-08-06 실측: 그래서 C1 10% 가 계속 안 찍히고 20%·80% 만 반복 수집됐다).
+  const sorted = [...rows].filter((r) => r.rank > 0).sort((a, b) => a.rank - b.rank);
+  if (sorted.length <= 1) return spreadPick(rows, limit);
+
+  // 컷 C 가 "상위 q%" 라면 C 이상인 사람의 마지막 순위가 곧 q% 위치다 → N ≈ 그 순위 ÷ (q/100)
+  const rankOfCut = (cut: number): number => {
+    let last = 0;
+    for (const r of sorted) if (r.score >= cut) last = r.rank; else break;
+    return last;
   };
-  // 인원 역산 — 1% 는 위치가 1~2위라 조금만 어긋나도 수천까지 튄다. 재료로 쓰지 않는다.
   const sizes: number[] = [];
   for (const [q, c] of th ?? []) {
-    if (q < 10 || !(c > 0)) continue;
-    const pos = posOf(c);
-    if (pos <= 0 || pos >= sorted.length) continue;   // 목록 밖이면 위치를 못 믿는다
+    if (q < 10 || !(c > 0)) continue;             // 1% 는 위치가 1~2위라 역산이 튄다
+    const pos = rankOfCut(c);
+    if (pos <= 0) continue;
     sizes.push(pos / (q / 100));
   }
   sizes.sort((a, b) => a - b);
-  const total = sizes.length ? sizes[Math.floor(sizes.length / 2)] : 0;
+  const maxRank = sorted[sorted.length - 1].rank;
+  const total = sizes.length ? sizes[Math.floor(sizes.length / 2)] : maxRank;
 
-  const picked = new Map<string, ProbeTarget>();
-  for (const p of missing) {
-    // 인원을 모르면 순위표 길이를 하한으로 쓴다 — 상위 구간(1·10%)은 그래도 목록 안에 든다
-    const n = total > 0 ? total : sorted.length;
-    const at = Math.ceil((n * p) / 100);             // p% 선의 위치
-    if (at >= sorted.length) continue;               // 목록 밖 구간은 여기서 못 겨냥한다
-    // 선 **바로 아래** 두 명. 선 위 사람은 이미 그 구간을 넘겨 더 높은 목표를 안내받는다.
-    for (const idx of [at, at + 1]) {
-      const t = sorted[idx];
-      if (t?.room_id && !picked.has(t.broadcaster_unique_id)) picked.set(t.broadcaster_unique_id, t);
-      if (picked.size >= limit) break;
+  /** 목표 순위 바로 아래(같거나 큰 순위) 중 가장 가까운 사람 */
+  const nearestBelow = (targetRank: number, used: Set<string>): ProbeTarget | null => {
+    let best: ProbeTarget | null = null;
+    for (const r of sorted) {
+      if (r.rank < targetRank || used.has(r.broadcaster_unique_id) || !r.room_id) continue;
+      if (!best || r.rank < best.rank) best = r;
     }
-    if (picked.size >= limit) break;
+    return best;
+  };
+
+  const used = new Set<string>();
+  const picked: ProbeTarget[] = [];
+  for (const p of missing) {
+    const at = Math.max(1, Math.ceil((total * p) / 100));
+    if (at > maxRank) continue;                   // 목록 밖 구간은 여기서 못 겨냥한다
+    // 선 **바로 아래** 두 명 — 선 위 사람은 이미 그 구간을 넘겨 더 높은 목표를 안내받는다
+    for (let k = 0; k < 2; k++) {
+      const t = nearestBelow(at + k, used);
+      if (!t) break;
+      used.add(t.broadcaster_unique_id);
+      picked.push(t);
+      if (picked.length >= limit) break;
+    }
+    if (picked.length >= limit) break;
   }
-  if (!picked.size) return spreadPick(rows, limit);   // 하나도 못 겨냥했으면 예전 방식
-  return [...picked.values()];
+  if (!picked.length) return spreadPick(rows, limit);   // 하나도 못 겨냥했으면 예전 방식
+  return picked;
 }
 
 // api-live 호출 간격. 350ms 로 5분마다 200회씩 연사했더니 TikTok 이 워커 IP 를 차단해
