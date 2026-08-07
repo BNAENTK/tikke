@@ -1574,7 +1574,13 @@ export async function runCutoffCron(env: Env): Promise<void> {
     } else {
       const last = await env.TIKKE_SETTINGS.get("cutoff:last_success");
       const stalledMin = last ? Math.round((Date.now() - new Date(last).getTime()) / 60000) : 9999;
-      if (stalledMin >= 30 && env.DISCORD_WEBHOOK) {
+      // 자정 직후는 임계를 늘린다. 컷은 "앵커 점수 + 남은 다이아"로 계산하는데 KST 자정에
+      // 전원 점수가 0으로 리셋되면 계산할 재료가 없어 ok=0 이 한동안 이어진다 — 고장이 아니다.
+      // 30분 기준을 그대로 두면 **매일 자정마다 반드시 오탐이 뜬다**(2026-08-08 00:29 실제 발생).
+      // 감시를 끄지는 않는다. 창 안에서도 90분을 넘기면 진짜 문제이므로 알린다.
+      const kstMin = Math.floor((Date.now() + 9 * 3600 * 1000) / 60000) % 1440;
+      const threshold = kstMin < 90 ? 90 : 30;
+      if (stalledMin >= threshold && env.DISCORD_WEBHOOK) {
         const alerted = await env.TIKKE_SETTINGS.get("cutoff:stale_alerted");
         if (!alerted) {
           await sendDiscordAlert(env.DISCORD_WEBHOOK, { type: "CUTOFF_STALE", lastSuccessAt: last ?? "(기록 없음)", stalledMinutes: stalledMin });
