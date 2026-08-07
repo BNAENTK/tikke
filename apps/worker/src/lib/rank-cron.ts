@@ -245,6 +245,36 @@ async function fetchLeagueKrMedianScore(
   return null;
 }
 
+// 어제(또는 보존 기간 내 마지막으로 명단이 있던 날) 그 리그 한국 순위표의 **최고** 점수.
+// 오늘 기준선이 만료됐을 때 쓰는 폴백이다. 중앙값이 아니라 최고점을 쓰는 이유는
+// 비교 대상이 유입 보드의 **최고점**이기 때문이다 — 성격이 다른 두 값을 배수로 재면 안 된다.
+// 실측(2026-08-07): 어제 D1 최고 86,639 / 중앙 1,813 = 48배, D3 는 503배.
+// 즉 정상 보드조차 "중앙값 × 12" 를 항상 넘는다.
+async function fetchLeagueKrPrevTopScore(
+  supabaseUrl: string, supabaseKey: string, classType: number,
+): Promise<number | null> {
+  for (let back = 1; back <= KR_MEMBER_LOOKBACK_DAYS; back++) {
+    const day = new Date(Date.now() + 9 * 3600 * 1000 - back * 86400 * 1000).toISOString().slice(0, 10);
+    try {
+      const res = await fetch(
+        `${supabaseUrl}/rest/v1/broadcaster_rank_snapshots?snapshot_date=eq.${day}&region=eq.kr` +
+        `&class_type=eq.${classType}&select=score&order=score.desc&limit=1`,
+        { headers: { apikey: supabaseKey, Authorization: `Bearer ${supabaseKey}` } },
+      );
+      if (!res.ok) continue;
+      const rows = (await res.json()) as Array<{ score: number }>;
+      const v = Number(rows?.[0]?.score);
+      if (Number.isFinite(v) && v > 0) return v;
+    } catch { /* 다음 날짜 */ }
+  }
+  return null;
+}
+
+// 어제 최고점 대비 허용 배수. 하루 최고점은 날마다 크게 변하지 않으므로 3배면 충분하다.
+// 실측 검증(2026-08-07 07시, 어제 최고 대비): D1 99,827/86,639=1.2배·D3 24,881/85,114=0.3배 통과,
+// D2 255,110/50,451=5.1배·D5 96,998/20,801=4.7배 거부 — 해외 보드만 걸러진다.
+const PREV_TOP_RATIO = 3;
+
 // 기준선으로 쓸 최고 점수는 **신선한 관측**에서만 뽑는다.
 // 점수는 KST 자정에 0으로 리셋되고 하루 종안 자라므로, 자정 직후 관측을 기준선으로 쓰면
 // 낮의 진짜 보드가 수십 배로 보여 무조건 "다른 지역"으로 폐기된다
@@ -1099,14 +1129,31 @@ export async function runCutoffCron(env: Env): Promise<void> {
     if (!seedVerifiedKr) {
       let knownTop = await fetchLeagueKrTopScore(supabaseUrl, supabaseKey, ct);
       let scaleRatio = LEADERBOARD_TOP_RATIO;
+      // 오늘 기준선이 만료(3시간)됐을 때의 폴백. 예전엔 "어제 중앙값 × 12" 였는데,
+      // 유입 보드의 **최고점**을 어제 **중앙값**과 재는 구조라 정상 보드가 늘 걸렸다
+      // (어제 D1 최고/중앙 = 48배, D3 = 503배). 그 결과 3시간 이상 멈춘 리그는
+      // 모든 정상 보드가 거부되고 → 기준선이 못 살아나고 → 영구 정지하는 자물쇠가 됐다
+      // (2026-08-07 실측: D1·D3 588분, D2 538분. 계측으로 사유 확인).
+      // 이제 성격이 같은 값끼리 잰다 — 어제 최고점 × 3.
+      let upperOnly = false;
       if (knownTop == null) {
+        knownTop = await fetchLeagueKrPrevTopScore(supabaseUrl, supabaseKey, ct);
+        scaleRatio = PREV_TOP_RATIO;
+        // 폴백에서는 **위쪽만** 막는다. 아침 보드가 어제 종일 최고점보다 낮은 건 정상인데
+        // 아래쪽까지 막으면 하루의 이른 시간대가 통째로 거부된다.
+        upperOnly = true;
+      }
+      if (knownTop == null) {
+        // 어제 기록도 없는 진짜 첫 수립 — 무검증이 되지 않게 어제 중앙값 폴백을 유지한다.
         knownTop = await fetchLeagueKrMedianScore(supabaseUrl, supabaseKey, ct);
         scaleRatio = ESTABLISH_MEDIAN_RATIO;
+        upperOnly = true;
       }
       const incomingTop = Math.max(0, ...((rv?.ranks as Array<Record<string, unknown>>) ?? [])
         .map((r) => Number(r?.score ?? 0)).filter((n) => Number.isFinite(n)));
       if (knownTop && incomingTop > 0) {
-        const ratio = incomingTop > knownTop ? incomingTop / knownTop : knownTop / incomingTop;
+        const ratio = incomingTop > knownTop ? incomingTop / knownTop
+          : (upperOnly ? 0 : knownTop / incomingTop);
         if (ratio > scaleRatio) {
           skippedForeign++;
           skipLog.set(ct, `점수 규모 이탈 유입최고 ${incomingTop} vs 기준 ${knownTop} (허용 ${scaleRatio}배)`);
