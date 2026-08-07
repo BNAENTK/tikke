@@ -1156,7 +1156,12 @@ export async function runCutoffCron(env: Env): Promise<void> {
           : (upperOnly ? 0 : knownTop / incomingTop);
         if (ratio > scaleRatio) {
           skippedForeign++;
-          skipLog.set(ct, `점수 규모 이탈 유입최고 ${incomingTop} vs 기준 ${knownTop} (허용 ${scaleRatio}배)`);
+          // 명단 겹침을 함께 남긴다. 점수 단계에 도달했다는 건 명단 검사를 통과했다는 뜻이라
+          // "해외 보드인데 명단이 뚫린 것"과 "한국 보드인데 기준값이 틀린 것"을 갈라야 한다.
+          // 유입 행수·앵커도 남긴다 — 유입최고가 몇 시간째 같은 값이면 죽은 방의 옛 응답이다.
+          const ov = incoming.filter((id) => known.has(id)).length;
+          skipLog.set(ct, `점수 규모 이탈 유입최고 ${incomingTop} vs 기준 ${knownTop} (허용 ${scaleRatio}배)` +
+            ` | 명단겹침 ${ov}/${incoming.length}, 수립등급 ${canEstablish || "없음"}, 시드일치 ${seedVerifiedKr ? "예" : "아니오"}`);
           console.log(`[cutoff-cron] 다른 지역 순위표(점수 규모) 폐기 ct=${ct} 최고 ${incomingTop} vs 기준 ${knownTop} (배수 ${scaleRatio})`);
           return;
         }
