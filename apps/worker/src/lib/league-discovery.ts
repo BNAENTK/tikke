@@ -196,6 +196,8 @@ export async function fetchTargetedSeeds(
   thresholds: Map<number, Map<number, number>>,
   missingByClass: Map<number, number[]>,
   perClass: number,
+  // 유지컷 전용 임계 — 신선도를 따지지 않은 값(오늘 없으면 어제).
+  maintThresholds?: Map<number, Map<number, number>>,
 ): Promise<Map<number, Seed[]>> {
   const byClass = new Map<number, Seed[]>();
   const headers = { apikey: supabaseKey, Authorization: `Bearer ${supabaseKey}` };
@@ -213,13 +215,20 @@ export async function fetchTargetedSeeds(
       // 리그 전체 인원 — 위치 겨냥에 필요하다. Content-Range: 0-399/3429 의 뒷부분.
       const total = Number(res.headers.get("content-range")?.split("/")[1]) || list.length;
 
-      const want = missingByClass.get(ct) ?? canonPctsOf(ct);
+      const canon = canonPctsOf(ct);
+      const want = missingByClass.get(ct) ?? canon;
       const th = thresholds.get(ct);
       const picked = new Map<string, Seed>();
+      // 유지컷 = 그룹에서 가장 쉬운(= % 가 가장 큰) 캐논 구간.
+      const maint = canon.length ? Math.max(...canon) : -1;
 
       if (want.length) {
         for (const p of want) {
-          const T = th?.get(p);
+          // 낡은 임계의 실패 모드는 "앵커가 더 쉬운 구간으로 밀려 그쪽 안내를 받는다"이다.
+          // 유지컷은 이미 가장 쉬운 캐논이라 밀릴 곳이 강등선(A 리그 99%)뿐이고 그건 캐논 밖이라
+          // 서빙이 무시한다. 그래서 유지컷에 한해 낡은 임계도 쓴다 — 위치 겨냥보다 훨씬 정확하다
+          // (실측 2026-08-07 A2: 실제 60%컷 22,747 은 풀의 41.6% 자리인데 풀 60% 자리는 5,388 이다).
+          const T = th?.get(p) ?? (p === maint ? maintThresholds?.get(ct)?.get(p) : undefined);
           if (T) {
             // T 바로 아래(가장 가까운 순)에서 최대 2명 — 1명이 오프라인일 수 있어 여유를 둔다.
             const near = list

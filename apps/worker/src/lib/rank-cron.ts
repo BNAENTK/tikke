@@ -1493,8 +1493,11 @@ export async function runCutoffCron(env: Env): Promise<void> {
   const weight = (ct: number): number =>
     (neverCount.get(ct) ?? 0) * 10 + (missingByClass.get(ct)?.length ?? 0);
   const orderedClasses = [...allClasses].sort((a, b) => weight(b) - weight(a));
+  // 유지컷(그룹 최대 %)만은 낡은 임계라도 쓴다 — 사유는 fetchTargetedSeeds 주석 참고.
+  const maintThresholds = await fetchCanonThresholds(supabaseUrl, supabaseKey);
   const seeds = await fetchTargetedSeeds(
     supabaseUrl, supabaseKey, orderedClasses, thresholds, missingByClass, SEEDS_PER_CLASS,
+    maintThresholds,
   );
   for (const [ct, list] of seeds) {
     if (budget <= 0) break;
