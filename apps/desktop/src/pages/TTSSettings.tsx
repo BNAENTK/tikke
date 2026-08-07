@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback } from "react";
 import { t, useLang } from "../i18n";
 import { useHasLockAccess } from "../hooks/useAccessTier";
-import { useTTSStore, ttsDropStats, type TTSConfig, type TTSProvider, type MvpUser, DEFAULT_MVP_USER } from "../stores/ttsStore";
+import { useTTSStore, type TTSConfig, type TTSProvider, type MvpUser, DEFAULT_MVP_USER } from "../stores/ttsStore";
 import { stopTTS } from "../hooks/useTTSEngine";
 import { TIKTOK_VOICES, EDGE_VOICES } from "../data/ttsVoices";
 
@@ -1737,12 +1737,6 @@ export function TTSSettings(): React.ReactElement {
   useLang(); // 언어 변경 시 다시 그린다
   const hasLockAccess = useLockAccessSafe();
   const { config, queue, speaking, currentItem, setConfig, clearQueue, mvpQueue, mvpSpeaking, mvpCurrentItem, clearMvpQueue } = useTTSStore();
-  // 버려진 발화 수 — 스토어 밖 평범한 객체라 구독이 안 된다. 이 화면이 열려 있는 동안만 2초마다 읽는다.
-  const [drops, setDrops] = useState({ ...ttsDropStats });
-  useEffect(() => {
-    const id = window.setInterval(() => setDrops({ ...ttsDropStats }), 2000);
-    return () => clearInterval(id);
-  }, []);
   const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
   const [supertoneVoices, setSupertoneVoices] = useState<{ id: string; name: string; styles: { id: string; name: string }[] }[]>([]);
   const [testText, setTestText] = useState("안녕하세요! TTS 테스트입니다.");
@@ -2373,13 +2367,6 @@ export function TTSSettings(): React.ReactElement {
 
       {/* Queue */}
       {sectionTitle(`대기열 (${queue.length}개)`)}
-      {(drops.stale > 0 || drops.overflow > 0) && (
-        <div style={{ marginBottom: 8, padding: "8px 12px", background: "rgba(251,191,36,0.08)", border: "1px solid rgba(251,191,36,0.3)", borderRadius: 6, fontSize: 11, color: "var(--text-muted)", lineHeight: 1.6 }}>
-          <div style={{ color: "#FBBF24", fontWeight: 600, marginBottom: 2 }}>{t("건너뛴 발화")}</div>
-          {drops.stale > 0 && <div>{t("밀려서 건너뜀")} {drops.stale}{t("건")} — {t("20초 넘게 기다린 발화는 지금 채팅을 따라가려고 건너뜁니다.")}</div>}
-          {drops.overflow > 0 && <div>{t("대기열 초과")} {drops.overflow}{t("건")} — {t("동시에 30개를 넘긴 발화입니다.")}</div>}
-        </div>
-      )}
       {queue.length === 0 ? (
         <div style={{ padding: "16px 0", textAlign: "center", color: "var(--text-muted)", fontSize: 12 }}>
           {t("대기 중인 TTS가 없습니다.")}

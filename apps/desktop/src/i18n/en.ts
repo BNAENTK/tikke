@@ -848,10 +848,4 @@ export const EN: Record<string, string> = {
   "곡": "songs",
   "ex) !신청 아이유 밤편지  /  !신청 https://youtu.be/...": "e.g. !신청 IU Through the Night  /  !신청 https://youtu.be/…",
   "🔒 자막 시작 — 틱톡 라이브 연결 필요": "🔒 Start subtitles — connect to TikTok LIVE first",
-  "건너뛴 발화": "Skipped speech",
-  "밀려서 건너뜀": "Skipped (backlog)",
-  "건": " items",
-  "20초 넘게 기다린 발화는 지금 채팅을 따라가려고 건너뜁니다.": "Speech waiting over 20s is skipped to keep up with live chat.",
-  "대기열 초과": "Queue overflow",
-  "동시에 30개를 넘긴 발화입니다.": "Speech beyond the 30-item queue limit.",
 };
