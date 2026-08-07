@@ -12,7 +12,10 @@ on:
 
 concurrency:
   group: deploy-worker
-  cancel-in-progress: true
+  # 취소하지 않는다. 2026-08-07 에 푸시 실행과 수동 트리거가 겹쳐 **푸시 쪽이 취소**되고,
+  # 살아남은 수동 실행은 푸시 직전 커밋을 배포했다. 결과적으로 새 코드가 안 올라간 채
+  # "배포 성공"으로 보였고 두 번 반복됐다. 배포는 몇 초짜리라 큐로 쌓아 두는 편이 안전하다.
+  cancel-in-progress: false
 
 jobs:
   deploy:

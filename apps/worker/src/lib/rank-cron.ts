@@ -253,21 +253,23 @@ async function fetchLeagueKrMedianScore(
 async function fetchLeagueKrPrevTopScore(
   supabaseUrl: string, supabaseKey: string, classType: number,
 ): Promise<number | null> {
-  for (let back = 1; back <= KR_MEMBER_LOOKBACK_DAYS; back++) {
-    const day = new Date(Date.now() + 9 * 3600 * 1000 - back * 86400 * 1000).toISOString().slice(0, 10);
-    try {
-      const res = await fetch(
-        `${supabaseUrl}/rest/v1/broadcaster_rank_snapshots?snapshot_date=eq.${day}&region=eq.kr` +
-        `&class_type=eq.${classType}&select=score&order=score.desc&limit=1`,
-        { headers: { apikey: supabaseKey, Authorization: `Bearer ${supabaseKey}` } },
-      );
-      if (!res.ok) continue;
-      const rows = (await res.json()) as Array<{ score: number }>;
-      const v = Number(rows?.[0]?.score);
-      if (Number.isFinite(v) && v > 0) return v;
-    } catch { /* 다음 날짜 */ }
-  }
-  return null;
+  // **어제 하루가 아니라 보존 창 전체의 최대**를 쓴다. 어제 수집이 끊겼으면 어제 최고점이
+  // 실제보다 훨씬 낮게 남고, 그걸 천장으로 삼으면 오늘 정상 보드가 초과로 걸린다
+  // (2026-08-07 실측: D2 어제 50,451 vs 오늘 실제 255,100 → 5.1배로 오탐. 창 최대는 215,463 = 1.2배).
+  // 리그의 "하루 최고점이 대략 어디까지 가는가"는 며칠에 걸쳐 봐야 제대로 잡힌다.
+  const from = new Date(Date.now() + 9 * 3600 * 1000 - KR_MEMBER_LOOKBACK_DAYS * 86400 * 1000).toISOString().slice(0, 10);
+  const today = new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10);
+  try {
+    const res = await fetch(
+      `${supabaseUrl}/rest/v1/broadcaster_rank_snapshots?snapshot_date=gte.${from}&snapshot_date=lt.${today}` +
+      `&region=eq.kr&class_type=eq.${classType}&select=score&order=score.desc&limit=1`,
+      { headers: { apikey: supabaseKey, Authorization: `Bearer ${supabaseKey}` } },
+    );
+    if (!res.ok) return null;
+    const rows = (await res.json()) as Array<{ score: number }>;
+    const v = Number(rows?.[0]?.score);
+    return Number.isFinite(v) && v > 0 ? v : null;
+  } catch { return null; }
 }
 
 // 어제 최고점 대비 허용 배수.
@@ -278,12 +280,14 @@ async function fetchLeagueKrPrevTopScore(
 // 원인은 기준값 쪽이다. 어제 저장된 D2 최고가 50,451 인데 오늘 실제는 255,100 —
 // **어제 데이터가 하루를 다 담지 못한 미완성 값**이라 천장으로 쓰면 정상 성장이 5배로 보인다.
 //
-// 6배 근거(양쪽 실측):
-//  - 통과해야 하는 정상: D2 5.1배, D5 4.7배, D1 1.2배, D3 0.3배
-//  - 막아야 하는 해외: 2026-08-02 A3 한국 89,094 vs 해외 581,981 = 6.5배
-// 여유가 5.1~6.5 사이로 좁다. 더 늘리면 해외 보드가 들어오므로 함부로 올리지 말 것.
-// 근본 해결은 어제 최고점을 하루 끝까지 제대로 채우는 것이다(수집이 끊기면 이 값도 낮게 남는다).
-const PREV_TOP_RATIO = 6;
+// 기준을 "어제 하루"에서 "보존 창 전체의 최대"로 바꾼 뒤(fetchLeagueKrPrevTopScore 주석 참고)
+// 정상 보드의 배수가 크게 내려가, 6배에서 **4배로 조였다**. 양쪽이 동시에 좋아진다.
+// 실측(2026-08-07, 창 최대 기준): 정상 D2 1.2배·D5 2.2배·D1 1.2배·D3 0.3배
+//   / 막아야 하는 해외 2026-08-02 A3 한국 89,094 vs 해외 581,981 = 6.5배.
+// 정상 최대 2.2배와 해외 6.5배 사이라 여유가 충분하다.
+// 그래도 상한이 하나뿐인 방어라는 점은 그대로다 — D 리그에서는 명단 가드가 사실상 작동하지 않아
+// (겹침 13~30%가 정상) 이 가드가 마지막 방어선이다. 올릴 때는 반드시 실측을 먼저 볼 것.
+const PREV_TOP_RATIO = 4;
 
 // 기준선으로 쓸 최고 점수는 **신선한 관측**에서만 뽑는다.
 // 점수는 KST 자정에 0으로 리셋되고 하루 종안 자라므로, 자정 직후 관측을 기준선으로 쓰면
