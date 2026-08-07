@@ -203,6 +203,11 @@ const MAX_QUEUE_SIZE = 30;
 // 묵은 채팅 대신 현재 채팅을 따라가게 해 체감 지연을 줄임.
 const STALE_MS = 20_000;
 
+// 버려진 발화 집계 — 이 두 곳이 코드에서 유일하게 "무조건 조용히 버리는" 지점이다.
+// 둘 다 로그가 없어 "TTS가 가끔 안 나온다"의 원인인지 아닌지를 가릴 수가 없었다.
+// 화면에 숫자로 띄워 다음 제보를 "가끔"이 아니라 수치로 받는다.
+export const ttsDropStats = { stale: 0, overflow: 0 };
+
 interface TTSStore {
   config: TTSConfig;
   // 일반 큐
@@ -245,6 +250,10 @@ export const useTTSStore = create<TTSStore>((set, get) => ({
   enqueue: (item) =>
     set((s) => {
       const queue = [...s.queue, item];
+      if (queue.length > MAX_QUEUE_SIZE) {
+        ttsDropStats.overflow += queue.length - MAX_QUEUE_SIZE;
+        console.warn(`[tts] overflow drop — 큐 상한 ${MAX_QUEUE_SIZE} 초과, 누적 ${ttsDropStats.overflow}건`);
+      }
       return { queue: queue.slice(-MAX_QUEUE_SIZE) };
     }),
 
@@ -254,6 +263,10 @@ export const useTTSStore = create<TTSStore>((set, get) => ({
     let q = get().queue;
     let dropped = 0;
     while (q.length > 0 && now - q[0].timestamp > STALE_MS) { q = q.slice(1); dropped++; }
+    if (dropped) {
+      ttsDropStats.stale += dropped;
+      console.warn(`[tts] stale drop ${dropped}건 — ${STALE_MS / 1000}초 초과 대기, 누적 ${ttsDropStats.stale}건`);
+    }
     if (q.length === 0) { if (dropped) set({ queue: [] }); return undefined; }
     const [first, ...rest] = q;
     set({ queue: rest });
@@ -268,6 +281,10 @@ export const useTTSStore = create<TTSStore>((set, get) => ({
   enqueueMvp: (item) =>
     set((s) => {
       const mvpQueue = [...s.mvpQueue, item];
+      if (mvpQueue.length > MAX_QUEUE_SIZE) {
+        ttsDropStats.overflow += mvpQueue.length - MAX_QUEUE_SIZE;
+        console.warn(`[tts] overflow drop(mvp) — 큐 상한 ${MAX_QUEUE_SIZE} 초과, 누적 ${ttsDropStats.overflow}건`);
+      }
       return { mvpQueue: mvpQueue.slice(-MAX_QUEUE_SIZE) };
     }),
 
@@ -276,6 +293,10 @@ export const useTTSStore = create<TTSStore>((set, get) => ({
     let q = get().mvpQueue;
     let dropped = 0;
     while (q.length > 0 && now - q[0].timestamp > STALE_MS) { q = q.slice(1); dropped++; }
+    if (dropped) {
+      ttsDropStats.stale += dropped;
+      console.warn(`[tts] stale drop(mvp) ${dropped}건 — ${STALE_MS / 1000}초 초과 대기, 누적 ${ttsDropStats.stale}건`);
+    }
     if (q.length === 0) { if (dropped) set({ mvpQueue: [] }); return undefined; }
     const [first, ...rest] = q;
     set({ mvpQueue: rest });

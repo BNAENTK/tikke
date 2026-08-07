@@ -291,20 +291,20 @@ function speakFromAudioCache(
   const audio = new Audio(blobUrl);
   audio.volume = cfg.volume;
   const cleanup = () => { URL.revokeObjectURL(blobUrl); stopAudioRef.current = null; };
-  stopAudioRef.current = () => { audio.pause(); audio.src = ""; cleanup(); isSpeakingRef.current = false; onDone(); };
-  audio.onended = () => { cleanup(); isSpeakingRef.current = false; onDone(); };
-  audio.onerror = () => {
-    console.error("[tts] audio cache playback error, evicting and retrying:", cacheKey.slice(0, 60));
-    audioCache.delete(cacheKey);
-    cleanup();
-    onFallback();
-  };
-  void audio.play().catch(() => {
-    console.error("[tts] audio cache play() rejected, evicting and retrying:", cacheKey.slice(0, 60));
+  // onerror 와 play() 거부는 **둘 다** 날 수 있다. 가드가 없으면 onFallback 이 두 번 돌아
+  // speakExternal 이 동시에 두 개 뜨고, 뒤엣것이 stopAudioRef 를 덮어써 한 발화가 통째로 사라진다.
+  let done = false;
+  const once = (fn: () => void) => () => { if (done) return; done = true; fn(); };
+  stopAudioRef.current = once(() => { audio.pause(); audio.src = ""; cleanup(); isSpeakingRef.current = false; onDone(); });
+  audio.onended = once(() => { cleanup(); isSpeakingRef.current = false; onDone(); });
+  const failOver = once(() => {
+    console.error("[tts] audio cache playback failed, evicting and retrying:", cacheKey.slice(0, 60));
     audioCache.delete(cacheKey);
     cleanup();
     onFallback();
   });
+  audio.onerror = failOver;
+  void audio.play().catch(failOver);
 }
 
 // MDN 패턴: Chrome은 voiceschanged 이벤트 전까지 getVoices() → [] 반환
@@ -800,15 +800,21 @@ function speakWebSpeech(
 
 // suspended AudioContext(앱 백그라운드 중 생성) 방어 — resume + 재생시간 기반 타임아웃.
 // onended가 영원히 안 오면 isSpeakingRef가 true로 고착돼 TTS 큐 전체가 영구 정지하던 버그 방지.
-function playBufferSafe(audioCtx: AudioContext, source: AudioBufferSourceNode): Promise<void> {
-  if (audioCtx.state === "suspended") void audioCtx.resume();
+async function playBufferSafe(audioCtx: AudioContext, source: AudioBufferSourceNode): Promise<void> {
+  // resume() 를 안 기다리면 워치독(벽시계)이 재생보다 먼저 돌 수 있다. 방송 중 앱은 계속 뒤에
+  // 있어(backgroundThrottling 유지) 컨텍스트가 suspended 로 시작하는 게 정상 상태다.
+  // 그 사이 워치독이 source.stop() 을 때리면 소리는 안 나고 onDone 만 돌아 발화가 조용히 사라진다.
+  if (audioCtx.state === "suspended") {
+    try { await audioCtx.resume(); } catch { /* 재생 시도는 계속한다 */ }
+  }
   const durMs = ((source.buffer?.duration ?? 0) / (source.playbackRate.value || 1)) * 1000 + 5000;
   return new Promise<void>((resolve) => {
     let done = false;
     const finish = (): void => { if (done) return; done = true; clearTimeout(t); void audioCtx.close(); resolve(); };
-    const t = setTimeout(() => { console.warn("[tts] playback watchdog fired"); try { source.stop(); } catch { /* already stopped */ } finish(); }, durMs);
     source.onended = finish;
     source.start(0);
+    // 타이머는 start() 뒤에 건다 — resume 대기 시간이 재생 예산을 갉아먹지 않게.
+    const t = setTimeout(() => { console.warn("[tts] playback watchdog fired"); try { source.stop(); } catch { /* already stopped */ } finish(); }, durMs);
   });
 }
 
