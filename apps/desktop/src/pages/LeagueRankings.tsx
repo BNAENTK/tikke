@@ -1,4 +1,4 @@
-// 리그 순위 페이지 — 리그별 순위 100명 + 조각 득실 구간 (tikdo 레이아웃). 순위 score vs 컷으로 조각 판정
+// 리그 순위 페이지 — 리그별 순위 100명 + 조각 득실 구간. 순위 score vs 컷으로 조각 판정
 import React, { useState, useEffect, useCallback, useRef } from "react";
 
 const WORKER = "https://api.tikke.kr";
@@ -45,7 +45,7 @@ function fragBands(ct: number): FragBand[] {
   if (ct >= 600) return [{ pct: 80, frag: 0, label: "80%" }, { pct: 20, frag: 1, label: "20%" }, { pct: 10, frag: 2, label: "10%" }];
   return [{ pct: 20, frag: 0, label: "20%" }, { pct: 10, frag: 1, label: "10%" }];
 }
-// 틱두와 같은 K/M 축약. 만/억 표기에서 바꿨다 — 같은 값을 나란히 놓고 대조할 수 있어야 한다.
+// K/M 축약. 만/억 표기에서 바꿨다 — 자릿수가 큰 값이라 한눈에 크기 비교가 돼야 한다.
 function fmt(n: number): string {
   if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`;
   if (n >= 1_000) return `${(n / 1_000).toFixed(1)}K`;
@@ -199,7 +199,7 @@ export function LeagueRankings(): React.ReactElement {
 
   useEffect(() => {
     void fetchData();
-    // tikdo 는 전 리그를 서버 cron 으로 배치 갱신한다. tikke 도 rank-cron */5(5분) 배치라
+    // rank-cron */5(5분) 배치라
     // 근본 주기는 같고, 배치 직후 바로 반영되도록 폴링을 2분으로 좁힌다(serve 캐시 2분과 정렬).
     const t = setInterval(() => void fetchData(), 2 * 60 * 1000);
     return () => clearInterval(t);

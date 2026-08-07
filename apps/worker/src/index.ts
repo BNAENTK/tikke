@@ -19,7 +19,6 @@ import { handleAnnouncement } from "./routes/announcement";
 import { handleSounds } from "./routes/sounds";
 import { handleVip } from "./routes/vip";
 import { runRankCron, runCutoffCron, fetchClassRankRaw, registerRoom, updateActiveRoom } from "./lib/rank-cron";
-import { runExtCutoffs } from "./lib/ext-cutoffs";
 import { pruneLeagueCutoffs } from "./lib/cutoff-retention";
 import { runTheftWatch } from "./lib/theft-watch";
 import { handleVoices } from "./routes/voices";
@@ -33,9 +32,6 @@ export default {
   async scheduled(event: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
     if (event.cron === "*/5 * * * *") {
       ctx.waitUntil(runCutoffCron(env));
-      // 외부 기준값(정답지) 미러 — 내부에 30분 주기 + 월 브라우저 예산 가드가 있어
-      // 5분 cron 에 얹어도 실제 실행은 30분에 한 번이다.
-      ctx.waitUntil(runExtCutoffs(env));
       // 5분마다 컷오프 수집(풀 폴링 + 라이브 앵커 부족 리그 자체 발견).
       // 보존 정책은 내부에 하루 1회 가드가 있어 매 run 호출해도 안전.
       ctx.waitUntil(pruneLeagueCutoffs(env).then(() => undefined));
@@ -282,18 +278,6 @@ export default {
       // 비밀값은 없다(실행 시각·브라우저 사용 초·핸들 수·에러 문구뿐).
       // 외부 기준값 미러 진단 — 워커 로그를 상시 볼 수단이 없어 마지막 실행 상태를 노출한다.
       // 비밀값 없음(실행 시각·브라우저 사용 초·저장 칸 수뿐).
-      if (path === "/league/_ext-state") {
-        const raw = await env.TIKKE_SETTINGS.get("ext-cutoffs:state");
-        let st: Record<string, unknown> | null = null;
-        try { st = raw ? JSON.parse(raw) as Record<string, unknown> : null; } catch { st = null; }
-        const lastRunMs = Number(st?.lastRunMs ?? 0);
-        return new Response(JSON.stringify({
-          state: st,
-          마지막실행: lastRunMs ? new Date(lastRunMs + 9 * 3600 * 1000).toISOString().slice(0, 19) + " KST" : "없음",
-          경과분: lastRunMs ? Math.round((Date.now() - lastRunMs) / 60000) : null,
-          브라우저바인딩: !!env.MYBROWSER,
-        }, null, 2), { headers: { "Content-Type": "application/json", ...CORS_HEADERS } });
-      }
       // 순위표 판정 진단 — 리그별로 마지막 크론이 왜 저장했는지/버렸는지 남긴다.
       // wrangler tail 이 3회 연속 빈 응답이라 로그로는 못 본다. 비밀값 없음(리그·사유·수치뿐).
       if (path === "/league/_rank-state") {

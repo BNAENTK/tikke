@@ -16,7 +16,7 @@ const SB_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJ
 // v7: 순위표 점수 100 단위 반올림(1,000 미만 제외).
 // v8: TOP_N 100 → 200.
 const CACHE_KEY = "https://tikke-worker.tikke.workers.dev/league/rankings?v=8";
-const CACHE_TTL = 120; // tikdo 배치 갱신에 맞춰 2분 (rank-cron */5 근본 주기 안에서 최신 근접)
+const CACHE_TTL = 120; // 2분 — rank-cron */5 주기 안에서 최신에 근접시킨다
 const SB_HEADERS = { apikey: SB_KEY, Authorization: `Bearer ${SB_KEY}` };
 
 // class_type → 리그 라벨 (cutoffs.ts 와 동일 고정 맵. league_tier_id 비어도 정확한 이름 보장)
