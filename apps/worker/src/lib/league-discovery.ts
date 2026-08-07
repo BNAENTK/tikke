@@ -170,6 +170,21 @@ export async function fetchCanonThresholds(
   return out;
 }
 
+// 상위 400명 밖(=유지컷 자리)의 앵커는 따로 떠 온다. offset 조회 한 번.
+async function fetchSeedsAt(
+  supabaseUrl: string, headers: Record<string, string>, ct: number, at: number, picked: Map<string, Seed>,
+): Promise<Seed[]> {
+  try {
+    const res = await fetch(
+      `${supabaseUrl}/rest/v1/user_league_data?select=unique_id,user_id,class_type,score&class_type=eq.${ct}&score=gt.0&order=score.desc&offset=${at}&limit=3`,
+      { headers },
+    );
+    if (!res.ok) return [];
+    return ((await res.json()) as Seed[])
+      .filter((s) => s.unique_id && s.user_id && Number(s.score) > 0 && !picked.has(s.user_id));
+  } catch { return []; }
+}
+
 /**
  * 임계 타겟 시드. 각 캐논 퍼센타일마다 그 임계 바로 아래 앵커를 골라 반환한다.
  * missingByClass가 주어지면 그 퍼센타일만 노린다(이미 오늘 실측된 구간은 재수집 안 함).
@@ -189,12 +204,14 @@ export async function fetchTargetedSeeds(
       // 리그별로 조회 — 전역 score.desc + limit으로는 상위 리그가 결과를 독점해 D리그 시드가 안 나온다.
       const res = await fetch(
         `${supabaseUrl}/rest/v1/user_league_data?select=unique_id,user_id,class_type,score&class_type=eq.${ct}&score=gt.0&order=score.desc&limit=400`,
-        { headers },
+        { headers: { ...headers, Prefer: "count=exact" } },
       );
       if (!res.ok) continue;
       const list = ((await res.json()) as Seed[])
         .filter((s) => s.unique_id && s.user_id && Number.isFinite(Number(s.score)));
       if (!list.length) continue;
+      // 리그 전체 인원 — 위치 겨냥에 필요하다. Content-Range: 0-399/3429 의 뒷부분.
+      const total = Number(res.headers.get("content-range")?.split("/")[1]) || list.length;
 
       const want = missingByClass.get(ct) ?? canonPctsOf(ct);
       const th = thresholds.get(ct);
@@ -223,10 +240,16 @@ export async function fetchTargetedSeeds(
           // 이미 그 구간을 넘긴 사람은 더 위 구간을 받는다(실측: C4 20% 컷이 5,681 인데
           // 점수 5,346 앵커를 넣었더니 80% 가 아니라 20% 가 나왔다). 문턱 **바로 아래**여야 한다.
           //
-          // list 는 score.desc 라 인덱스가 곧 순위다. P% 위치 = list.length * P/100.
-          // 그 지점부터 아래로 몇 명을 후보로 잡는다.
-          const at = Math.min(list.length - 1, Math.max(0, Math.floor((list.length * p) / 100)));
-          const near = list.slice(at, at + 3).filter((s) => !picked.has(s.user_id) && Number(s.score) > 0);
+          // list 는 score.desc 라 인덱스가 곧 순위다. P% 위치 = 전체 인원 * P/100.
+          //
+          // **list.length 로 나누면 안 된다** — list 는 상위 400명뿐이라 p=60 이 400*0.6=240위,
+          // 즉 전체 3,429명 중 7% 자리를 가리켰다. 그 사람은 이미 10%컷 위라 TikTok 이 1% 목표를
+          // 안내한다(실측 2026-08-07 A2: 240위 점수 88,983 > 10%컷 63,456). 유지컷(60~80%)이
+          // 만성 공백이던 진짜 원인. 전체 인원 기준 60% 자리는 2,057위(5,388점)로 문턱 아래다.
+          const at = Math.min(total - 1, Math.max(0, Math.floor((total * p) / 100)));
+          const near = at < list.length
+            ? list.slice(at, at + 3).filter((s) => !picked.has(s.user_id) && Number(s.score) > 0)
+            : await fetchSeedsAt(supabaseUrl, headers, ct, at, picked);
           for (const s of near) picked.set(s.user_id, s);
         }
       }
