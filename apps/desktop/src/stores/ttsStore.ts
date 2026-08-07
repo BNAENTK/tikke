@@ -141,6 +141,11 @@ export interface TTSQueueItem {
   timestamp: number;
   isMvp?: boolean;
   mvpUniqueId?: string; // MVP 큐에서 어떤 사용자 설정을 쓸지
+  // 랜덤 보이스로 굴린 음성 id. 재생 차례가 아니라 **큐에 넣을 때** 정해야
+  // 미리 합성(prefetch)이 같은 음성으로 돌아 그 결과를 쓸 수 있다.
+  voiceId?: string;
+  // 굴릴 때의 provider. 재생 전에 provider 가 바뀌면 그 id 는 남의 것이라 버려야 한다.
+  voiceProvider?: string;
 }
 
 export const TTS_CONFIG_DEFAULTS: TTSConfig = {

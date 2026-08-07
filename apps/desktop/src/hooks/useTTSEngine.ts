@@ -241,7 +241,7 @@ const RATE_BAKED_PROVIDERS = new Set(["tikketonic", "supertone", "supertone-clon
 // 랜덤 보이스 — 현재 provider 음성 풀에서 무작위로 하나 골라 해당 voiceId 필드를 덮어쓴 cfg 반환.
 // TikTok/Edge/브라우저(webspeech)만 지원. 동적·기타 provider는 풀이 없어 고정 음성 그대로 유지(폴백).
 // rolled id는 기존 cfg 필드를 그대로 덮으므로 isWebSpeechTiktok 등 후속 분기가 정상 동작.
-function applyRandomVoice(cfg: TTSConfig): TTSConfig {
+export function applyRandomVoice(cfg: TTSConfig): TTSConfig {
   let field: "tiktokVoiceId" | "edgeVoiceName" | "voiceName";
   let pool: string[];
   switch (cfg.provider) {
@@ -255,19 +255,39 @@ function applyRandomVoice(cfg: TTSConfig): TTSConfig {
   return { ...cfg, [field]: pick };
 }
 
-function makeAudioCacheKey(text: string, cfg: TTSConfig): string {
-  let voiceId: string;
+// 지금 cfg 가 가리키는 음성 id. 캐시 키의 재료다.
+export function voiceIdOf(cfg: TTSConfig): string {
   switch (cfg.provider) {
-    case "tiktok": voiceId = cfg.tiktokVoiceId ?? ""; break;
-    case "edge": voiceId = cfg.edgeVoiceName ?? ""; break;
-    case "webspeech": voiceId = cfg.voiceName ?? ""; break;
-    case "supertone": voiceId = cfg.supertoneVoiceId ?? ""; break;
-    case "supertone-clone": voiceId = cfg.supertoneCloneVoiceId ?? ""; break;
-    case "tikketone": voiceId = cfg.tikketoneVoiceId ?? ""; break;
-    case "tikketonic": voiceId = `${cfg.tikketonicVoice ?? ""}:${cfg.tikketonicStyle ?? ""}:${cfg.tikketonicLang ?? ""}`; break;
-    default: voiceId = `${cfg.googleSpeechV2Lang ?? ""}:${cfg.googleSpeechV2Gender ?? ""}`;
+    case "tiktok": return cfg.tiktokVoiceId ?? "";
+    case "edge": return cfg.edgeVoiceName ?? "";
+    case "webspeech": return cfg.voiceName ?? "";
+    case "supertone": return cfg.supertoneVoiceId ?? "";
+    case "supertone-clone": return cfg.supertoneCloneVoiceId ?? "";
+    case "tikketone": return cfg.tikketoneVoiceId ?? "";
+    case "tikketonic": return `${cfg.tikketonicVoice ?? ""}:${cfg.tikketonicStyle ?? ""}:${cfg.tikketonicLang ?? ""}`;
+    default: return `${cfg.googleSpeechV2Lang ?? ""}:${cfg.googleSpeechV2Gender ?? ""}`;
   }
-  return `${cfg.provider}|${voiceId}|${cfg.rate}|${cfg.pitch}|${text}`;
+}
+
+// 랜덤으로 굴린 음성 id 를 cfg 에 다시 박는다. applyRandomVoice 와 같은 필드 대응.
+export function applyVoiceId(cfg: TTSConfig, voiceId: string): TTSConfig {
+  switch (cfg.provider) {
+    case "tiktok": return { ...cfg, tiktokVoiceId: voiceId };
+    case "edge": return { ...cfg, edgeVoiceName: voiceId };
+    case "webspeech": return { ...cfg, voiceName: voiceId };
+    default: return cfg;
+  }
+}
+
+// 합성 캐시 키. 예전 키는 음성 id 를 안 담아 랜덤 보이스에서 남의 음성 결과가 나올 수 있었고,
+// 그래서 랜덤이면 캐시를 통째로 건너뛰었다. 건너뛰면 미리 합성이 무용지물이 되어
+// **모든 합성이 재생 차례에(큐를 잠근 채) 일어난다** — 느린 응답 하나가 뒤 채팅을 다 날리는 원인.
+export function makeSynthCacheKey(text: string, cfg: TTSConfig): string {
+  return `${cfg.provider}|${voiceIdOf(cfg)}|${text}`;
+}
+
+export function makeAudioCacheKey(text: string, cfg: TTSConfig): string {
+  return `${cfg.provider}|${voiceIdOf(cfg)}|${cfg.rate}|${cfg.pitch}|${text}`;
 }
 
 function saveToAudioCache(key: string, blob: Blob): void {
@@ -291,20 +311,20 @@ function speakFromAudioCache(
   const audio = new Audio(blobUrl);
   audio.volume = cfg.volume;
   const cleanup = () => { URL.revokeObjectURL(blobUrl); stopAudioRef.current = null; };
-  stopAudioRef.current = () => { audio.pause(); audio.src = ""; cleanup(); isSpeakingRef.current = false; onDone(); };
-  audio.onended = () => { cleanup(); isSpeakingRef.current = false; onDone(); };
-  audio.onerror = () => {
-    console.error("[tts] audio cache playback error, evicting and retrying:", cacheKey.slice(0, 60));
-    audioCache.delete(cacheKey);
-    cleanup();
-    onFallback();
-  };
-  void audio.play().catch(() => {
-    console.error("[tts] audio cache play() rejected, evicting and retrying:", cacheKey.slice(0, 60));
+  // onerror 와 play() 거부는 **둘 다** 날 수 있다. 가드가 없으면 onFallback 이 두 번 돌아
+  // speakExternal 이 동시에 두 개 뜨고, 뒤엣것이 stopAudioRef 를 덮어써 한 발화가 통째로 사라진다.
+  let done = false;
+  const once = (fn: () => void) => (): void => { if (done) return; done = true; fn(); };
+  stopAudioRef.current = once(() => { audio.pause(); audio.src = ""; cleanup(); isSpeakingRef.current = false; onDone(); });
+  audio.onended = once(() => { cleanup(); isSpeakingRef.current = false; onDone(); });
+  const failOver = once(() => {
+    console.error("[tts] audio cache playback failed, evicting and retrying:", cacheKey.slice(0, 60));
     audioCache.delete(cacheKey);
     cleanup();
     onFallback();
   });
+  audio.onerror = failOver;
+  void audio.play().catch(failOver);
 }
 
 // MDN 패턴: Chrome은 voiceschanged 이벤트 전까지 getVoices() → [] 반환
@@ -330,10 +350,15 @@ function prefetchSynth(text: string, cfg: TTSConfig): void {
   // Supertone은 호출 비용이 높아 prefetch가 rate limit 악화 — 차례 올 때 합성
   if (cfg.provider === "supertone" || cfg.provider === "supertone-clone") return;
   if ((cfg.provider as string) === "google" && !cfg.googleSpeechV2Key?.trim()) return;
-  // 캐시에 이미 8개 이상 대기 중이면 스킵 (rate limit 방지)
-  if (synthCache.size >= 8) return;
-  const voiceIdForKey = cfg.supertoneVoiceId ?? "";
-  const cacheKey = `${cfg.provider}|${voiceIdForKey}|${text}`;
+  // 8개까지만 미리 합성해 둔다(rate limit 방지). 넘치면 **가장 오래된 것을 버린다** —
+  // 예전처럼 그냥 return 하면 스테일 드롭으로 재생되지 못한 항목의 결과가 캐시에 영영 남아
+  // 8칸이 차고, 그 뒤로 미리 합성이 세션 내내 죽는다(= 원래 증상으로 되돌아감).
+  while (synthCache.size >= 8) {
+    const oldest = synthCache.keys().next().value;
+    if (oldest === undefined) break;
+    synthCache.delete(oldest);
+  }
+  const cacheKey = makeSynthCacheKey(text, cfg);
   if (synthCache.has(cacheKey)) return;
   const tikke = (window as unknown as TikkeWindow).tikke;
   if (!tikke?.tts?.synthesize) return;
@@ -352,11 +377,9 @@ function prefetchSynth(text: string, cfg: TTSConfig): void {
     tikketoneVoiceId: cfg.tikketoneVoiceId,
     typecastVoiceId: cfg.typecastVoiceId,
   });
-  synthCache.set(cacheKey, promise);
-  if (synthCache.size > 20) {
-    const first = synthCache.keys().next().value;
-    if (first) synthCache.delete(first);
-  }
+  // 거부를 여기서 삼킨다 — 아무도 안 기다리는 사이(스테일로 버려짐 등) 거부하면
+  // unhandled rejection 이 된다. error 로 바꿔 두면 재생 차례에 평소 경로로 처리된다.
+  synthCache.set(cacheKey, promise.catch((e) => ({ error: String(e) })));
 }
 
 // ── Hook ──────────────────────────────────────────────────────────────────────
@@ -416,13 +439,21 @@ export function useTTSEngine(): void {
     state.setCurrentItem(item);
 
     const baseCfg = configRef.current;
-    // 랜덤 보이스: 이 발화 1회만 음성을 굴려 cfg에 박음. 이후 audioCache 키·합성·재생 분기 모두 동일 cfg를 읽어 일관.
-    const cfg = baseCfg.randomVoice ? applyRandomVoice(baseCfg) : baseCfg;
+    // 음성은 큐에 넣을 때 이미 굴렸다. 그때의 provider 와 지금이 같을 때만 쓴다
+    // (도중에 provider 를 바꾸면 그 id 는 남의 엔진 것이다).
+    const cfg = item.voiceId && item.voiceProvider === baseCfg.provider
+      ? applyVoiceId(baseCfg, item.voiceId)
+      : baseCfg;
 
     // 다음 항목 즉시 prefetch — 현재 재생 중에 미리 합성 완료.
-    // 랜덤 모드는 항목마다 음성이 달라 prefetch 캐시가 어긋나므로(voice-blind 키) 스킵하고 차례에 합성.
+    // 키에 음성 id 가 들어가므로 랜덤 모드도 그 항목이 굴린 음성으로 미리 합성한다.
     const nextItem = useTTSStore.getState().queue[0];
-    if (nextItem && !baseCfg.randomVoice) prefetchSynth(nextItem.text, cfg);
+    if (nextItem) {
+      const nextCfg = nextItem.voiceId && nextItem.voiceProvider === baseCfg.provider
+        ? applyVoiceId(baseCfg, nextItem.voiceId)
+        : baseCfg;
+      prefetchSynth(nextItem.text, nextCfg);
+    }
 
     let text = item.text;
     if (cfg.filterEmoji) text = stripEmoji(text);
@@ -590,6 +621,11 @@ export function useTTSEngine(): void {
       const isMvp = mvpUser !== null;
       const e = event as unknown as Record<string, unknown>;
       const userUniqueId = String((e["user"] as Record<string, unknown> | undefined)?.["uniqueId"] ?? "");
+      // 랜덤 보이스는 **여기서** 굴린다. 재생 차례에 굴리면 미리 합성이 어느 음성으로
+      // 돌지 알 수 없어 그 결과를 못 쓴다 — 그래서 모든 합성이 큐를 잠근 채 일어났다.
+      // MVP 는 사용자별 고정 음성이므로 굴리지 않는다(MVP 재생 경로는 자기 설정만 읽는다).
+      const doRoll = cfg.randomVoice && !isMvp;
+      const rolled = doRoll ? applyRandomVoice(cfg) : cfg;
       const item: TTSQueueItem = {
         id: event.id,
         text,
@@ -597,10 +633,12 @@ export function useTTSEngine(): void {
         timestamp: event.timestamp,
         isMvp,
         mvpUniqueId: isMvp ? userUniqueId : undefined,
+        voiceId: doRoll ? voiceIdOf(rolled) : undefined,
+        voiceProvider: doRoll ? cfg.provider : undefined,
       };
 
       // 즉시 합성 시작 (큐에 들어오자마자 API 호출 → 재생 차례엔 결과만 await)
-      prefetchSynth(text, cfg);
+      prefetchSynth(text, rolled);
 
       if (isMvp) {
         useTTSStore.getState().enqueueMvp(item);
@@ -800,15 +838,21 @@ function speakWebSpeech(
 
 // suspended AudioContext(앱 백그라운드 중 생성) 방어 — resume + 재생시간 기반 타임아웃.
 // onended가 영원히 안 오면 isSpeakingRef가 true로 고착돼 TTS 큐 전체가 영구 정지하던 버그 방지.
-function playBufferSafe(audioCtx: AudioContext, source: AudioBufferSourceNode): Promise<void> {
-  if (audioCtx.state === "suspended") void audioCtx.resume();
+async function playBufferSafe(audioCtx: AudioContext, source: AudioBufferSourceNode): Promise<void> {
+  // resume() 를 안 기다리면 벽시계 워치독이 재생보다 먼저 돌 수 있다. 방송 중 앱은 계속 뒤에
+  // 있어(backgroundThrottling 유지) 컨텍스트가 suspended 로 시작하는 게 정상 상태다.
+  // 그 사이 워치독이 source.stop() 을 때리면 소리는 안 나고 onDone 만 돌아 발화가 조용히 사라진다.
+  if (audioCtx.state === "suspended") {
+    try { await audioCtx.resume(); } catch { /* 재생은 그래도 시도한다 */ }
+  }
   const durMs = ((source.buffer?.duration ?? 0) / (source.playbackRate.value || 1)) * 1000 + 5000;
   return new Promise<void>((resolve) => {
     let done = false;
     const finish = (): void => { if (done) return; done = true; clearTimeout(t); void audioCtx.close(); resolve(); };
-    const t = setTimeout(() => { console.warn("[tts] playback watchdog fired"); try { source.stop(); } catch { /* already stopped */ } finish(); }, durMs);
     source.onended = finish;
     source.start(0);
+    // 타이머는 start() 뒤에 건다 — resume 대기 시간이 재생 예산을 갉아먹지 않게.
+    const t = setTimeout(() => { console.warn("[tts] playback watchdog fired"); try { source.stop(); } catch { /* already stopped */ } finish(); }, durMs);
   });
 }
 
@@ -844,11 +888,9 @@ async function speakExternalInner(
     return;
   }
 
-  const voiceIdForKey = cfg.provider === "supertone-clone" ? (cfg.supertoneCloneVoiceId ?? "") : (cfg.supertoneVoiceId ?? "");
-  const cacheKey = `${cfg.provider}|${voiceIdForKey}|${text}`;
-  // 랜덤 모드: synthCache 키가 voice-blind(316/772)라 같은 text의 옛 고정 음성을 잘못 내줄 수 있어 읽기 스킵.
-  // audioCache(makeAudioCacheKey)는 voiceId를 반영하므로 그대로 사용.
-  const cached = cfg.randomVoice ? undefined : synthCache.get(cacheKey);
+  // 키에 음성 id 가 들어가므로 랜덤 모드에서도 그대로 읽는다(예전엔 voice-blind 라 통째로 건너뛰었다).
+  const cacheKey = makeSynthCacheKey(text, cfg);
+  const cached = synthCache.get(cacheKey);
   if (cached) synthCache.delete(cacheKey);
   const result = await (cached ?? tikke.tts.synthesize({
     provider: cfg.provider,

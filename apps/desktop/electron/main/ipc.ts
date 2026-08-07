@@ -3046,7 +3046,13 @@ async function synthesizeGoogleSpeechV2(r: SynthesizeRequest): Promise<{ audioBy
   });
   const googleUrl = `https://www.google.com/speech-api/v2/synthesize?${params.toString()}`;
   try {
-    const res = await browserFetch(googleUrl, { headers: { Accept: "audio/mpeg, audio/*;q=0.9" } } as RequestInit);
+    // 이 엔드포인트는 평상시 0.3초인데 열 번에 한 번꼴로 15~42초가 걸린다(2026-08-08 실측 55건).
+    // 그동안 TTS 큐가 잠기고, 20초 넘게 기다린 채팅은 스테일 드롭으로 통째로 버려진다.
+    // 기다려도 이득이 없으므로 다른 TTS 경로와 같은 방식으로 끊는다.
+    const res = await browserFetch(googleUrl, {
+      headers: { Accept: "audio/mpeg, audio/*;q=0.9" },
+      signal: AbortSignal.timeout(8000),
+    } as RequestInit);
     if (!res.ok) return { error: `Google TTS 오류 (${res.status})` };
     const mimeType = res.headers.get("Content-Type") ?? "audio/mpeg";
     const ab = await res.arrayBuffer();
