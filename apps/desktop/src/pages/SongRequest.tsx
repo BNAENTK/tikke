@@ -157,7 +157,7 @@ export function SongRequest(): React.ReactElement {
       <p style={{ fontSize: 12, color: C.dim, margin: "0 0 16px" }}>
         {t("가수 + 제목으로 검색하거나, 유튜브 링크를 그대로 붙여도 됩니다.")}
         <span style={{ color: "var(--text-dim)" }}>
-          {"  ex) !신청 아이유 밤편지  /  !신청 https://youtu.be/..."}
+          {"  "}{t("ex) !신청 아이유 밤편지  /  !신청 https://youtu.be/...")}
         </span>
       </p>
 

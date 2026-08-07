@@ -840,4 +840,12 @@ export const EN: Record<string, string> = {
   "드래그로 크기 조절": "Drag to resize",
   "끄면 1등 한 명만 표시합니다. 켜면 상위 여러 명을 순위 리스트로 보여줍니다. 값은 각자 보낸": "Off shows only the #1 donor. On shows several as a ranking list. The value is each person's",
   "기본 (맑은 고딕)": "Default (Malgun Gothic)",
+  "사용자당 쿨다운": "Per-user cooldown",
+  "큐 최대 곡 수": "Max songs in queue",
+  "1인당 대기 곡 수": "Queued songs per person",
+  "곡 길이 상한": "Max song length",
+  "초": "sec",
+  "곡": "songs",
+  "ex) !신청 아이유 밤편지  /  !신청 https://youtu.be/...": "e.g. !신청 IU Through the Night  /  !신청 https://youtu.be/…",
+  "🔒 자막 시작 — 틱톡 라이브 연결 필요": "🔒 Start subtitles — connect to TikTok LIVE first",
 };

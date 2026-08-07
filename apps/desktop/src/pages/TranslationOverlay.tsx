@@ -642,7 +642,7 @@ function TranslationStartButton({ cloudUrl, chromeOpened }: { cloudUrl: string; 
           fontWeight: 700, fontSize: 13, cursor: locked ? "default" : "pointer",
         }}
       >
-        {locked ? "🔒 자막 시작 — 틱톡 라이브 연결 필요" : active ? t("■ 자막 정지") : t("🎙️ 자막 시작")}
+        {locked ? t("🔒 자막 시작 — 틱톡 라이브 연결 필요") : active ? t("■ 자막 정지") : t("🎙️ 자막 시작")}
       </button>
       {error && (
         <p style={{ fontSize: 11, color: "#FB923C", marginTop: 4 }}>⚠ {error}</p>
