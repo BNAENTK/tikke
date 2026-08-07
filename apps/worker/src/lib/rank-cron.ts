@@ -289,6 +289,18 @@ async function fetchLeagueKrPrevTopScore(
 // (겹침 13~30%가 정상) 이 가드가 마지막 방어선이다. 올릴 때는 반드시 실측을 먼저 볼 것.
 const PREV_TOP_RATIO = 4;
 
+// ── 정지 탈출 조건 ──────────────────────────────────────────────────────────
+// 점수 규모 가드는 기준값이 틀리면 스스로 못 빠져나온다(버림 → 데이터 안 쌓임 → 기준 그대로 → 또 버림).
+// 임계값을 잘 잡아도 기준이 깨지는 날은 또 온다. 그래서 구조로 푼다 —
+// 연속으로 걸리는 리그는 "한국인이 섞여 있다"는 조건 하에 한 번 통과시켜 기준을 다시 세운다.
+// 5분 cron 기준 12회 = 약 1시간. 이보다 짧으면 일시적 이상값에도 문이 열린다.
+const STALL_ESCAPE_TRIES = 12;
+// 해외 보드는 우리 한국 명단과 겹침이 0에 가깝다(실측). 반대로 정상 D 리그 보드는
+// 겹침이 13~30% 다(우리 명단 커버리지가 그 정도라 낮게 나오는 것이지 오염이 아니다).
+// 두 분포 사이에 문턱을 둔다 — 인원 수와 비율을 함께 요구해 작은 보드의 우연 일치를 막는다.
+const STALL_ESCAPE_MIN_MEMBERS = 5;
+const STALL_ESCAPE_MIN_PCT = 0.10;
+
 // 기준선으로 쓸 최고 점수는 **신선한 관측**에서만 뽑는다.
 // 점수는 KST 자정에 0으로 리셋되고 하루 종안 자라므로, 자정 직후 관측을 기준선으로 쓰면
 // 낮의 진짜 보드가 수십 배로 보여 무조건 "다른 지역"으로 폐기된다
@@ -1169,15 +1181,35 @@ export async function runCutoffCron(env: Env): Promise<void> {
         const ratio = incomingTop > knownTop ? incomingTop / knownTop
           : (upperOnly ? 0 : knownTop / incomingTop);
         if (ratio > scaleRatio) {
-          skippedForeign++;
           // 명단 겹침을 함께 남긴다. 점수 단계에 도달했다는 건 명단 검사를 통과했다는 뜻이라
           // "해외 보드인데 명단이 뚫린 것"과 "한국 보드인데 기준값이 틀린 것"을 갈라야 한다.
-          // 유입 행수·앵커도 남긴다 — 유입최고가 몇 시간째 같은 값이면 죽은 방의 옛 응답이다.
           const ov = incoming.filter((id) => known.has(id)).length;
-          skipLog.set(ct, `점수 규모 이탈 유입최고 ${incomingTop} vs 기준 ${knownTop} (허용 ${scaleRatio}배)` +
-            ` | 명단겹침 ${ov}/${incoming.length}, 수립등급 ${canEstablish || "없음"}, 시드일치 ${seedVerifiedKr ? "예" : "아니오"}`);
-          console.log(`[cutoff-cron] 다른 지역 순위표(점수 규모) 폐기 ct=${ct} 최고 ${incomingTop} vs 기준 ${knownTop} (배수 ${scaleRatio})`);
-          return;
+          const ovPct = incoming.length ? ov / incoming.length : 0;
+
+          // ── 정지 탈출 ────────────────────────────────────────────────────
+          // 이 가드는 기준값이 틀리면 스스로 못 빠져나온다: 버리니 오늘 데이터가 안 쌓이고,
+          // 안 쌓이니 기준이 그대로라 또 버린다. 실측으로 D1·D3 588분, D2 898분이 이렇게 묶였고
+          // 그때 버려진 보드는 **전부 진짜 한국 보드**였다(틱두 대조: D2 255,110 = 실제 255,100).
+          // 임계값을 아무리 잘 잡아도 기준값이 깨지는 날은 또 온다. 그래서 임계값이 아니라
+          // **구조**로 푼다 — 같은 리그가 STALL_ESCAPE_TRIES 회 연속 이 가드에 걸리면,
+          // 한국인이 실질적으로 섞여 있는 보드에 한해 한 번 통과시켜 기준을 다시 세운다.
+          // 해외 보드는 우리 명단과 겹침이 0에 가까워(실측) 이 문을 못 탄다.
+          const stallKey = `rank:scale-stall:${ct}`;
+          const tries = (Number(await env.TIKKE_SETTINGS.get(stallKey)) || 0) + 1;
+          const canEscape = tries >= STALL_ESCAPE_TRIES && ov >= STALL_ESCAPE_MIN_MEMBERS && ovPct >= STALL_ESCAPE_MIN_PCT;
+          if (!canEscape) {
+            skippedForeign++;
+            await env.TIKKE_SETTINGS.put(stallKey, String(tries), { expirationTtl: 6 * 3600 });
+            skipLog.set(ct, `점수 규모 이탈 유입최고 ${incomingTop} vs 기준 ${knownTop} (허용 ${scaleRatio}배)` +
+              ` | 명단겹침 ${ov}/${incoming.length}, 연속거부 ${tries}회, 수립등급 ${canEstablish || "없음"}`);
+            console.log(`[cutoff-cron] 다른 지역 순위표(점수 규모) 폐기 ct=${ct} 최고 ${incomingTop} vs 기준 ${knownTop} (배수 ${scaleRatio}, 연속 ${tries})`);
+            return;
+          }
+          await env.TIKKE_SETTINGS.delete(stallKey);
+          skipLog.set(ct, `정지 탈출 — ${tries}회 연속 거부 후 수용 (겹침 ${ov}/${incoming.length}, 유입최고 ${incomingTop} vs 기준 ${knownTop})`);
+          console.log(`[cutoff-cron] 정지 탈출 ct=${ct} — ${tries}회 연속 점수 규모 거부 후 수용 (겹침 ${ov}/${incoming.length})`);
+        } else {
+          await env.TIKKE_SETTINGS.delete(`rank:scale-stall:${ct}`);
         }
       }
     }
