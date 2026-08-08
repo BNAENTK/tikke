@@ -1059,6 +1059,7 @@ export async function runCutoffCron(env: Env): Promise<void> {
   const skipLog = new Map<number, string>();
   // 교차 조회용 살아 있는 방. 리그와 무관하게 어느 방이든 운반책이 된다(실측 확인).
   const vehicleRooms: Array<{ roomId: string; anchorId: string }> = [];
+  const aimLog = new Map<number, string>();
 
   // canEstablish = 그 리그에 아직 한국 기준선이 없을 때 최초 목록을 세울 자격.
   // 기준선이 없으면 명단·점수 가드가 비교할 대상이 없어 먼저 도착한 목록이 그대로 진실이 된다.
@@ -1501,6 +1502,9 @@ export async function runCutoffCron(env: Env): Promise<void> {
     const picks = pickForPercentiles(rows, missing, probeThresholds.get(ct), Math.min(perClass, missing.length + 1));
     // 겨냥이 맞는 자리를 집는지 눈으로 확인할 수단. 안 맞으면 순위만 보면 바로 안다.
     console.log(`[cutoff-cron] 겨냥 ct=${ct} 빠진=${missing.join(",")} 후보=${rows.length}명 선택순위=${picks.map((t) => t.rank).join(",")}`);
+    // 겨냥 진단을 KV 로도 남긴다 — 워커 로그를 볼 수단이 없어(wrangler tail 무응답)
+    // "어느 칸이 비었는지"와 "몇 위를 골랐는지"를 대조해야 겨냥 오류를 특정할 수 있다.
+    aimLog.set(ct, `빠진 ${missing.join(",")} → 순위 ${picks.map((t) => t.rank).join(",") || "없음"} (후보 ${rows.length})`);
     for (const t of picks) {
       if (rankProbed >= probeBudget) break;
       if (!t.broadcaster_unique_id) continue;
@@ -1616,7 +1620,9 @@ export async function runCutoffCron(env: Env): Promise<void> {
   try {
     const reasons: Record<string, string> = {};
     for (const ct of ALL_CLASSES) reasons[String(ct)] = skipLog.get(ct) ?? "미시도(이번 실행에서 이 리그 방을 폴링 안 함)";
-    await env.TIKKE_SETTINGS.put("rank:skip-reasons", JSON.stringify({ at: new Date().toISOString(), polled, reasons }));
+    const aims: Record<string, string> = {};
+    for (const ct of ALL_CLASSES) aims[String(ct)] = aimLog.get(ct) ?? "겨냥 안 함(빠진 칸 없음 또는 예산 소진)";
+    await env.TIKKE_SETTINGS.put("rank:skip-reasons", JSON.stringify({ at: new Date().toISOString(), polled, vehicles: vehicleRooms.length, reasons, aims }));
   } catch { /* 진단 기록 실패가 수집을 막지 않게 */ }
 
   // ── 3) 수집 지속 감시 — 성공 시각 KV 기록, 30분+ 정지 시 Discord 알림(재발 알림은 해소 후부터) ──
