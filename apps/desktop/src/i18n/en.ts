@@ -848,4 +848,8 @@ export const EN: Record<string, string> = {
   "곡": "songs",
   "ex) !신청 아이유 밤편지  /  !신청 https://youtu.be/...": "e.g. !신청 IU Through the Night  /  !신청 https://youtu.be/…",
   "🔒 자막 시작 — 틱톡 라이브 연결 필요": "🔒 Start subtitles — connect to TikTok LIVE first",
+  "TikTok 로그인이 필요합니다": "TikTok sign-in required",
+  "세션이 만료되어 연결할 수 없습니다. TikTok 로그인을 먼저 진행한 뒤 연결하세요.": "Your session expired, so the connection cannot start. Sign in to TikTok first, then connect.",
+  "한 번 로그인하면 이후에는 자동으로 유지됩니다.": "Once you sign in, it stays signed in automatically.",
+  "닫기": "Close",
 };

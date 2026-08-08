@@ -42,6 +42,8 @@ export function Connection(): React.ReactElement {
   const [connectError, setConnectError] = useState<string | null>(null);
   const [signKey, setSignKey] = useState("");
   const [signKeySaved, setSignKeySaved] = useState(false);
+  // 세션 없이 연결을 누르면 뜨는 안내. 로그인에 성공하면 곧바로 연결까지 이어 준다.
+  const [showLoginGate, setShowLoginGate] = useState(false);
 
   useEffect(() => {
     const tikke = (window as unknown as TikkeWindow).tikke;
@@ -65,6 +67,8 @@ export function Connection(): React.ReactElement {
     setLoginBusy(false);
     if (result.sessionId) {
       setSessionReady(true);
+      // 안내를 보고 로그인한 흐름이면 사용자가 다시 누르지 않아도 연결까지 이어 준다.
+      if (showLoginGate) { setShowLoginGate(false); void handleConnect(); }
     } else {
       setConnectError(result.error ?? t("로그인에 실패했습니다."));
     }
@@ -76,6 +80,21 @@ export function Connection(): React.ReactElement {
   async function handleConnect(): Promise<void> {
     const u = input.trim().replace(/^@/, "");
     if (!u) return;
+    // TikTok 세션이 없으면 연결하지 않고 로그인부터 안내한다.
+    // 세션이 있어야 리그 순위·조각컷 조회가 되고(로그인 없이는 서버가 "User doesn't login" 으로
+    // 빈 응답을 준다), 연결 자체도 WebSocket 승급 실패가 줄어든다.
+    //
+    // 잠그기 전에 설정을 **다시 읽는다**. 세션은 main 이 앱 시작 시 쿠키에서 비동기로 채우는데,
+    // 이 화면은 마운트 때 한 번만 읽으므로 순서가 엇갈리면 세션이 있는데도 잠금이 뜬다.
+    if (!sessionReady) {
+      const fresh = await (window as unknown as TikkeWindow).tikke?.settings?.get("tiktokSessionId").catch(() => null);
+      if (typeof fresh === "string" && fresh.trim()) {
+        setSessionReady(true);
+      } else {
+        setShowLoginGate(true);
+        return;
+      }
+    }
     setConnectError(null);
     setStatus("connecting");
     setUsername(u);
@@ -103,6 +122,55 @@ export function Connection(): React.ReactElement {
 
   return (
     <div style={{ padding: 24, flex: 1, overflowY: "auto" }}>
+      {/* 세션 없이 연결을 눌렀을 때 뜨는 안내 */}
+      {showLoginGate && (
+        <div
+          onClick={() => setShowLoginGate(false)}
+          style={{
+            position: "fixed", inset: 0, background: "rgba(0,0,0,0.6)", zIndex: 1000,
+            display: "flex", alignItems: "center", justifyContent: "center", padding: 24,
+          }}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              width: 380, background: "var(--surface, #16161c)", borderRadius: 14,
+              border: "1px solid rgba(255,255,255,0.12)", padding: 24,
+              display: "flex", flexDirection: "column", gap: 14,
+            }}
+          >
+            <div style={{ fontSize: 16, fontWeight: 800 }}>{t("TikTok 로그인이 필요합니다")}</div>
+            <div style={{ fontSize: 13, color: "var(--text-muted)", lineHeight: 1.65 }}>
+              {t("세션이 만료되어 연결할 수 없습니다. TikTok 로그인을 먼저 진행한 뒤 연결하세요.")}
+              <br />
+              {t("한 번 로그인하면 이후에는 자동으로 유지됩니다.")}
+            </div>
+            <div style={{ display: "flex", gap: 8, marginTop: 4 }}>
+              <button
+                onClick={() => void handleTikTokLogin()}
+                disabled={loginBusy}
+                style={{
+                  flex: 1, padding: "10px 0", borderRadius: 8, border: "none",
+                  background: "var(--primary)", color: "#000", fontWeight: 800, fontSize: 13,
+                  cursor: loginBusy ? "not-allowed" : "pointer", opacity: loginBusy ? 0.6 : 1,
+                }}
+              >
+                {loginBusy ? t("로그인 중...") : t("TikTok 로그인")}
+              </button>
+              <button
+                onClick={() => setShowLoginGate(false)}
+                style={{
+                  padding: "10px 16px", borderRadius: 8, fontSize: 13, fontWeight: 700,
+                  background: "transparent", color: "var(--text-muted)",
+                  border: "1px solid rgba(255,255,255,0.15)", cursor: "pointer",
+                }}
+              >
+                {t("닫기")}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
       <h1 style={{ fontSize: 20, fontWeight: 700, marginBottom: 6 }}>{t("TikTok 연결")}</h1>
       <p style={{ color: "var(--text-muted)", fontSize: 13, marginBottom: 24 }}>
         {t("TikTok LIVE 방송 중인 채널의 사용자 이름을 입력하세요.")}
@@ -191,21 +259,28 @@ export function Connection(): React.ReactElement {
                 opacity: isBusy ? 0.5 : 1,
               }}
             />
+            {/* 세션이 없을 때도 버튼은 눌린다 — disabled 로 막으면 왜 안 되는지 알 수 없어
+                사용자가 아이디를 의심하게 된다. 눌렀을 때 이유를 띄우고 로그인으로 안내한다. */}
             <button
               onClick={() => void handleConnect()}
               disabled={isBusy || !input.trim()}
+              title={!sessionReady ? t("TikTok 로그인이 필요합니다") : undefined}
               style={{
                 padding: "10px 24px",
-                background: isBusy || !input.trim() ? "rgba(0,242,234,0.12)" : "var(--primary)",
-                color: isBusy || !input.trim() ? "rgba(0,242,234,0.4)" : "#000",
+                background: isBusy || !input.trim() ? "rgba(0,242,234,0.12)"
+                  : !sessionReady ? "rgba(0,242,234,0.25)" : "var(--primary)",
+                color: isBusy || !input.trim() ? "rgba(0,242,234,0.4)"
+                  : !sessionReady ? "rgba(0,0,0,0.55)" : "#000",
                 border: "none",
                 borderRadius: 7,
                 fontWeight: 700,
                 cursor: isBusy || !input.trim() ? "not-allowed" : "pointer",
                 fontSize: 14,
                 minWidth: 80,
+                display: "flex", alignItems: "center", justifyContent: "center", gap: 5,
               }}
             >
+              {!isBusy && !sessionReady && <span style={{ fontSize: 12 }}>🔒</span>}
               {isBusy ? t("연결 중...") : t("연결")}
             </button>
           </div>
