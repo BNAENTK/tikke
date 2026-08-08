@@ -22,7 +22,10 @@ const API_PATH = "/api/league/cutoffs/all";
 const TIKKE_SB_URL = "https://ihdubmvdpggiecnmhpsu.supabase.co";
 const TIKKE_SB_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImloZHVibXZkcGdnaWVjbm1ocHN1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzcyOTcyNjUsImV4cCI6MjA5Mjg3MzI2NX0._ub-ddK3VMOgDGIfFZxhi4KFwikFWzImvWXNI3J_wcc";
 
-const ENABLE_EXT_MIRROR = true;
+// 2026-08-08 실측으로 끔 — all 엔드포인트가 로그인 회원 전용이라 비회원 파티션에서 401.
+// 켜 둔 채 배포하면 모든 사용자 PC가 한 시간마다 히든 창을 띄워 아무것도 못 받고 요청만 보낸다.
+// 접근 방법이 정리되면 이 줄만 true 로 되돌리면 된다.
+const ENABLE_EXT_MIRROR = false;
 const PAGE_TIMEOUT_MS = 25_000;
 const RUN_INTERVAL_MS = 60 * 60 * 1000;          // 한 시간마다 확인, 실제 실행은 하루 1회
 
