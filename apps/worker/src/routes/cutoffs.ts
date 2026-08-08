@@ -395,10 +395,20 @@ function buildGrowth(yestRows: Row[]): Map<string, Array<{ min: number; cut: num
 function yestShape(ct: number, yestRows: Row[]): Record<number, number> | null {
   const canon = canonOf(ct);
   const byP = new Map<number, number>();
+  // 외부 기준값(source='ext')이 있으면 **그것만 쓴다**. MAX 채택으로 섞으면 우리 값이 더 클 때
+  // 그게 남는데, 자체 수집은 그 순위대 앵커가 밤에 끊기면 저녁 값에 멈춰 있어 신뢰할 수 없다
+  // (실측 2026-08-07: B5 유지 우리 2,900 vs 실제 6,689). 어제 최종은 정답지를 따른다.
+  const ext = new Map<number, number>();
+  for (const r of yestRows) {
+    if (r.class_type !== ct || r.source !== "ext") continue;
+    const c = cutOf(r);
+    if (Number.isFinite(c) && c > 0) ext.set(Number(r.percentile), Math.max(ext.get(Number(r.percentile)) ?? 0, c));
+  }
   for (const r of yestRows) {
     if (r.class_type !== ct) continue;
     const p = Number(r.percentile), c = cutOf(r);
     if (!Number.isFinite(c) || c <= 0) continue;
+    if (ext.has(p)) { byP.set(p, ext.get(p) as number); continue; }
     byP.set(p, Math.max(byP.get(p) ?? 0, c));
   }
   if (!byP.size) return null;
