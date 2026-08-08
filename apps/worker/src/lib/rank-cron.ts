@@ -862,14 +862,16 @@ const DISCOVERY_BUDGET = 20;         // run당 resolveRoomId 호출 상한 (간�
 const MAX_MISS = 3;                  // 쓸 수 있는 컷을 연속 이만큼 못 주면 풀에서 퇴출
 // 18리그가 각자 낡은 구간을 갱신하려면 리그당 2회는 돌아야 한다. 방 찾기 호출이 없어져
 // 그만큼 여유가 생긴 자리를 여기에 쓴다(발견 단계는 대상이 줄어 예산을 다 쓰지 않는다).
-const RANK_PROBE_BUDGET = 40;        // run당 순위표 직접 관측 상한
+// run당 순위표 직접 관측 상한. 40 은 18리그 × 3자리 = 54 보다 작아 뒤쪽 리그가 매번 굶었다.
+// 겨냥이 좋아져도 자리가 없으면 소용이 없어 상시 예산을 올린다(2026-08-09).
+const RANK_PROBE_BUDGET = 80;
 // 23시 이후 마감 모드 예산. 18리그 × 3자리 = 54 라 40으로는 뒤쪽 리그가 굶는다.
 // 하루 마지막 12회 실행(5분 cron)에만 쓰므로 총 호출량 증가는 크지 않다.
 const RANK_PROBE_BUDGET_CLOSING = 120;
 // 마감 모드에서 리그당 관측할 위치 수. 평소 3 이면 유지컷을 채우고 나면 남는 자리가 거의 없어
 // 나머지 캐논 칸이 마지막 두 시간 동안 방치된다.
 const RANK_PROBE_PER_CLASS_CLOSING = 5;
-const RANK_PROBE_PER_CLASS = 3;      // 리그당 관측할 위치 수
+const RANK_PROBE_PER_CLASS = 4;      // 리그당 관측할 위치 수
 // 이보다 오래된 캐논 구간은 "다시 재야 할 구간"으로 본다. 컷은 하루 내내 오르기만 해서
 // 오래된 값은 낮은 쪽으로 틀린다. 3시간이면 외부 대비 ±10% 안에 들어온다(실측 기준).
 const CUTOFF_STALE_MS = 3 * 3600 * 1000;
@@ -1460,8 +1462,10 @@ export async function runCutoffCron(env: Env): Promise<void> {
   const closingTime = kstMinNow >= 22 * 60;
   const probeBudget = closingTime ? RANK_PROBE_BUDGET_CLOSING : RANK_PROBE_BUDGET;
   const maintPctOf = (ct: number): number => Math.max(...canonPctsOf(ct));
+  // 유지컷이 빈 리그를 **항상** 앞에 세운다. 마감 시간에만 하면 낮 동안 비어 있던 유지컷이
+  // 22시까지 방치되고, 그 사이 벌어진 차이는 마감 두 시간으로 못 따라잡는다.
   const probeTargets = [...(await fetchRankProbeTargets(supabaseUrl, supabaseKey))];
-  if (closingTime) {
+  {
     const maintMissing = (ct: number): number =>
       measuredNow.get(ct)?.has(maintPctOf(ct)) ? 0 : 1;
     probeTargets.sort((a, b) => maintMissing(b[0]) - maintMissing(a[0]));
@@ -1472,7 +1476,7 @@ export async function runCutoffCron(env: Env): Promise<void> {
     // 처음엔 유지컷 하나로 좁혔는데, 그러면 그 리그의 나머지 칸이 마감 한 시간 동안
     // 한 번도 안 찔린다(2026-08-08 실측: B1 10% 가 23:38 이후 방치돼 -10%).
     // 겨냥 순서만 바꾸면 pickForPercentiles 가 유지컷 자리를 우선 잡고, 남는 자리로 나머지를 본다.
-    if (closingTime) {
+    {
       const mp = maintPctOf(ct);
       if (missing.includes(mp)) missing = [mp, ...missing.filter((p) => p !== mp)];
     }
