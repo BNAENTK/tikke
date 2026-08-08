@@ -882,6 +882,37 @@ const CUTOFF_STALE_MS = 3 * 3600 * 1000;
 // 따라서 목표가 방송 중이 아니어도 조회할 수 있고, 원하는 순위를 직접 겨냥할 수 있다.
 interface ProbeTarget { broadcaster_unique_id: string; display_id: string; room_id?: string; rank: number; score: number }
 
+// 퍼센타일별로 **실제로 그 값을 받아냈던 앵커 순위**. 오늘 저장된 컷에서 그대로 읽는다.
+//
+// 인원 역산으로 겨냥 위치를 계산하면 추정 오차가 그대로 위치 오차가 된다. 반면 이 값은
+// "그 자리를 찔렀더니 그 퍼센타일이 왔다"는 관측 사실이라 추정이 필요 없다.
+// 실측 매핑 예(B2): 5·10위→1%, 20위→10%, 30~60위→20%. 자리마다 주는 안내가 다르므로
+// 한 번 맞은 자리를 다시 쓰는 편이 매 회차 위치를 흔드는 것보다 훨씬 잘 맞는다.
+async function fetchAimRanks(
+  supabaseUrl: string, supabaseKey: string,
+): Promise<Map<number, Map<number, number>>> {
+  const out = new Map<number, Map<number, number>>();
+  const day = new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10);
+  try {
+    const res = await fetch(
+      `${supabaseUrl}/rest/v1/league_cutoffs?league_date=eq.${day}&anchor_rank=gt.0&select=class_type,percentile,anchor_rank&limit=1000`,
+      { headers: { apikey: supabaseKey, Authorization: `Bearer ${supabaseKey}` } },
+    );
+    if (res.ok) {
+      for (const r of (await res.json()) as Array<{ class_type: number; percentile: number; anchor_rank: number }>) {
+        const ct = Number(r.class_type), p = Number(r.percentile), rank = Number(r.anchor_rank);
+        if (!Number.isFinite(ct) || !(p > 0) || !(rank > 0)) continue;
+        const m = out.get(ct) ?? new Map<number, number>();
+        m.set(p, rank);
+        out.set(ct, m);
+      }
+    }
+  } catch (e) {
+    console.warn("[cutoff-cron] 겨냥 순위 조회 실패:", String(e).slice(0, 120));
+  }
+  return out;
+}
+
 // 리그 인원 추정. 저장된 컷의 (앵커 순위, 퍼센타일)로 N ≈ rank / (p/100) 을 역산해 중앙값을 쓴다.
 //
 // 왜 필요한가: 겨냥은 "N × p/100" 위치를 찌르는데, 예전엔 신선한 캐논 컷이 없으면 N 을
@@ -976,6 +1007,7 @@ function spreadPick<T>(arr: T[], n: number): T[] {
 function pickForPercentiles(
   rows: ProbeTarget[], missing: number[], th: Map<number, number> | undefined, limit: number,
   sizeHint?: number,
+  aimRanks?: Map<number, number>,
 ): ProbeTarget[] {
   if (rows.length <= limit) return rows;
   // **순위(rank)로 판단한다.** rows 는 "방 ID 가 있는 사람"만 걸러진 목록이라 배열 인덱스가
@@ -1027,9 +1059,17 @@ function pickForPercentiles(
   const used = new Set<string>();
   const picked: ProbeTarget[] = [];
   for (const p of missing) {
-    const base = Math.max(1, Math.ceil((total * p) / 100));
-    // 선의 -40% ~ +60% 를 6단계로 훑는다. 역산이 두 배쯤 틀려도 범위 안에 든다.
-    const at = Math.max(1, Math.round(base * (0.6 + spin * 0.2)));
+    // 그 퍼센타일을 실제로 받아냈던 자리가 있으면 **그 자리를 다시 쓴다**.
+    // 추정 대신 관측이라 훨씬 잘 맞는다. 다만 점수가 오르면 자리도 조금씩 밀리므로
+    // 회차마다 ±10% 안에서만 흔든다(고정하면 그 자리가 밀렸을 때 영영 못 따라간다).
+    const known = aimRanks?.get(p);
+    const base = known && known > 0
+      ? Math.max(1, Math.round(known * (0.9 + spin * 0.04)))
+      : Math.max(1, Math.ceil((total * p) / 100));
+    // 관측 자리가 없을 때만 넓게 훑는다 — 선의 -40% ~ +60% 를 6단계로.
+    const at = known && known > 0
+      ? base
+      : Math.max(1, Math.round(base * (0.6 + spin * 0.2)));
     if (at > maxRank) continue;                   // 목록 밖 구간은 여기서 못 겨냥한다
     // 선 **바로 아래** 두 명 — 선 위 사람은 이미 그 구간을 넘겨 더 높은 목표를 안내받는다
     for (let k = 0; k < 2; k++) {
@@ -1505,6 +1545,7 @@ export async function runCutoffCron(env: Env): Promise<void> {
   // 인원 역산에 쓸 신선한 컷. 낡은 값으로 역산하면 겨냥 위치가 통째로 어긋난다.
   const probeThresholds = await fetchCanonThresholds(supabaseUrl, supabaseKey, Date.now() - CUTOFF_STALE_MS);
   const leagueSizes = await fetchLeagueSizeEstimates(supabaseUrl, supabaseKey);
+  const aimRanks = await fetchAimRanks(supabaseUrl, supabaseKey);
   let rankProbed = 0;
   // 자정 마감 모드 — "어제 최종"은 23:59 값이어야 한다.
   // 유지컷(그룹 최대 %)은 순위표 한참 아래(200위대) 앵커에서만 관측되는데 그 사람들이 밤에 먼저
@@ -1540,7 +1581,7 @@ export async function runCutoffCron(env: Env): Promise<void> {
     if (rankProbed >= probeBudget) break;
     // 빠진 구간의 선 바로 아래를 겨냥한다 — 흩뿌리기만 하면 특정 칸이 몇 시간씩 안 채워진다
     const perClass = closingTime ? RANK_PROBE_PER_CLASS_CLOSING : RANK_PROBE_PER_CLASS;
-    const picks = pickForPercentiles(rows, missing, probeThresholds.get(ct), Math.min(perClass, missing.length + 1), leagueSizes.get(ct));
+    const picks = pickForPercentiles(rows, missing, probeThresholds.get(ct), Math.min(perClass, missing.length + 1), leagueSizes.get(ct), aimRanks.get(ct));
     // 겨냥이 맞는 자리를 집는지 눈으로 확인할 수단. 안 맞으면 순위만 보면 바로 안다.
     console.log(`[cutoff-cron] 겨냥 ct=${ct} 빠진=${missing.join(",")} 후보=${rows.length}명 선택순위=${picks.map((t) => t.rank).join(",")}`);
     // 겨냥 진단을 KV 로도 남긴다 — 워커 로그를 볼 수단이 없어(wrangler tail 무응답)
