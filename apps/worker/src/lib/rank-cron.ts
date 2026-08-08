@@ -876,20 +876,26 @@ const RANK_PROBE_PER_CLASS = 4;      // 리그당 관측할 위치 수
 // 오래된 값은 낮은 쪽으로 틀린다. 3시간이면 외부 대비 ±10% 안에 들어온다(실측 기준).
 const CUTOFF_STALE_MS = 3 * 3600 * 1000;
 
-interface ProbeTarget { broadcaster_unique_id: string; display_id: string; room_id: string; rank: number; score: number }
+// room_id 는 선택이다. 2026-08-09 실측으로 **남의 라이브 방 ID + 임의 앵커 ID** 조합이
+// 정상 응답(status 0, ranks 99, owner_rank+gap)을 주는 것을 확인했다. 리그도 교차된다
+// (A1 방으로 B3·C1·D1 조회 시 응답 class_type 이 각각 1300·1000·500 로 정확히 옴).
+// 따라서 목표가 방송 중이 아니어도 조회할 수 있고, 원하는 순위를 직접 겨냥할 수 있다.
+interface ProbeTarget { broadcaster_unique_id: string; display_id: string; room_id?: string; rank: number; score: number }
 
 // 최근 순위표에서 리그별 관측 후보를 가져온다 (방 ID 포함 = 방 찾기 불필요)
 async function fetchRankProbeTargets(
   supabaseUrl: string, supabaseKey: string,
 ): Promise<Map<number, ProbeTarget[]>> {
   const out = new Map<number, ProbeTarget[]>();
-  const since = new Date(Date.now() - 30 * 60 * 1000).toISOString();
   const day = new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10);
   try {
-    for (let offset = 0; offset < 4000; offset += 1000) {
+    for (let offset = 0; offset < 8000; offset += 1000) {
       const res = await fetch(
         // region=kr만 — 해외 방송인이 프로브 대상이 되면 그 지역 컷과 목록이 다시 들어와 고리가 이어진다
-        `${supabaseUrl}/rest/v1/broadcaster_rank_snapshots?snapshot_date=eq.${day}&updated_at=gte.${since}&room_id=not.is.null&region=eq.kr&select=class_type,rank,score,room_id,display_id,broadcaster_unique_id&order=class_type.asc,rank.asc&limit=1000&offset=${offset}`,
+        // 예전엔 room_id 가 있고 30분 내 갱신된 사람(=최근 라이브)만 후보로 썼다. 그러면 겨냥하고
+        // 싶은 순위에 사람이 없을 때 그 칸을 못 채웠다. 이제 순위표 전체를 후보로 두고,
+        // 조회는 살아 있는 방 하나에 태워 보낸다(교차 조회).
+        `${supabaseUrl}/rest/v1/broadcaster_rank_snapshots?snapshot_date=eq.${day}&region=eq.kr&select=class_type,rank,score,room_id,display_id,broadcaster_unique_id&order=class_type.asc,rank.asc&limit=1000&offset=${offset}`,
         { headers: { apikey: supabaseKey, Authorization: `Bearer ${supabaseKey}` } },
       );
       if (!res.ok) break;
@@ -897,7 +903,7 @@ async function fetchRankProbeTargets(
       if (!Array.isArray(rows) || !rows.length) break;
       for (const r of rows) {
         const ct = Number(r.class_type);
-        if (!Number.isFinite(ct) || !r.room_id) continue;
+        if (!Number.isFinite(ct) || !r.broadcaster_unique_id) continue;
         const arr = out.get(ct) ?? [];
         arr.push({ broadcaster_unique_id: r.broadcaster_unique_id, display_id: r.display_id, room_id: r.room_id, rank: Number(r.rank), score: Number((r as unknown as { score?: number }).score ?? 0) });
         out.set(ct, arr);
@@ -1048,6 +1054,8 @@ export async function runCutoffCron(env: Env): Promise<void> {
   // 2026-08-07: D3·D1 408분, D2 358분 정지인데 컷은 1~4분마다 정상 수집돼
   // "앵커는 살아 있는데 순위표만 버려진다"까지는 확인했으나 어느 가드인지 특정 못 함.
   const skipLog = new Map<number, string>();
+  // 교차 조회용 살아 있는 방. 리그와 무관하게 어느 방이든 운반책이 된다(실측 확인).
+  const vehicleRooms: Array<{ roomId: string; anchorId: string }> = [];
 
   // canEstablish = 그 리그에 아직 한국 기준선이 없을 때 최초 목록을 세울 자격.
   // 기준선이 없으면 명단·점수 가드가 비교할 대상이 없어 먼저 도착한 목록이 그대로 진실이 된다.
@@ -1385,6 +1393,9 @@ export async function runCutoffCron(env: Env): Promise<void> {
       polled++;
       const rankView = await fetchClassRankRaw(sessionId, r.room_id, r.anchor_id);
       if (!rankView) continue; // 방 사망 → 퇴출(survivors에 미포함)
+      // 응답이 온 방 = 살아 있는 방. 교차 조회의 운반책으로 쓴다.
+      // 목표 앵커가 방송 중이 아니어도 이 방 ID 로 그 사람 리그 순위·갭을 받을 수 있다.
+      if (vehicleRooms.length < 3) vehicleRooms.push({ roomId: r.room_id, anchorId: r.anchor_id });
       // 권한을 둘로 나눈다. 오염을 퍼뜨리는 건 99명짜리 순위표이지 앵커 한 명의 컷 1건이 아니다.
       //  - 순위표 저장·시드 수확: kr로 확인된 앵커만. 이게 되먹임 고리의 입구다.
       //  - 자기 컷 기록: 사용자가 직접 등록한 방(src='user')도 허용. Tikke 사용자는 한국 방송인이고,
@@ -1489,9 +1500,12 @@ export async function runCutoffCron(env: Env): Promise<void> {
     console.log(`[cutoff-cron] 겨냥 ct=${ct} 빠진=${missing.join(",")} 후보=${rows.length}명 선택순위=${picks.map((t) => t.rank).join(",")}`);
     for (const t of picks) {
       if (rankProbed >= probeBudget) break;
-      if (!t.room_id || !t.broadcaster_unique_id) continue;
+      if (!t.broadcaster_unique_id) continue;
+      // 목표 자신의 방이 있으면 그걸 쓰고, 없으면 살아 있는 아무 방에 태워 보낸다.
+      const via = t.room_id ?? vehicleRooms[rankProbed % Math.max(1, vehicleRooms.length)]?.roomId;
+      if (!via) continue;                       // 이번 실행에 살아 있는 방이 하나도 없다
       rankProbed++;
-      const rv = await fetchClassRankRaw(sessionId, t.room_id, t.broadcaster_unique_id);
+      const rv = await fetchClassRankRaw(sessionId, via, t.broadcaster_unique_id);
       await sleepMs(CALL_SPACING_MS);
       if (!rv) continue;                        // 방송 종료 — 다음 대상으로
       const rec = parseCutoffFromRankView(rv);
