@@ -1,8 +1,8 @@
 // 리그 조각컷 능동 수집기 — 리그별 라이브 앵커를 스스로 찾아 컷오프를 주기 수집.
 // 기존엔 "사용자가 연결한 방 1개"만 수집해 앱 닫으면 정지(stale)했음. 이 모듈은 user_league_data 시드로
 // 18리그 전부를 커버. 호스트 무관(데스크탑/상시 서버 공용). 상세 설계: context-notes-league-harvester.md
-import { net } from "electron";
-import { getSetting } from "./settings";
+import { net, session } from "electron";
+import { getSetting, setSetting } from "./settings";
 import { fetchRoomSnapshot } from "./room-observer";
 import { collectLeagueCutoff } from "./league-cutoff-collector";
 
@@ -212,10 +212,42 @@ export async function collectFromMatchHosts(
   }
 }
 
+// 앱이 이미 갖고 있는 TikTok 로그인 쿠키에서 sessionid 를 가져온다.
+//
+// 왜 필요한가: tiktokSessionId 설정은 사용자가 "TikTok 로그인" 버튼을 **직접 눌렀을 때만**
+// 저장된다. 앱만 켜 두는 사용자는 값이 비어 harvester 가 아예 안 뜨고, 그 PC 는 앵커 수집에
+// 한 번도 참여하지 못한다. TTS·순위 조회 등으로 이미 로그인해 쿠키가 있어도 마찬가지다.
+// 쿠키는 주기적으로 갱신되므로 저장값보다 살아 있는 쿠키를 우선한다 — 저장값이 만료됐는데
+// 쿠키는 멀쩡한 경우 예전엔 만료된 값으로 계속 실패했다.
+const TIKTOK_PARTITIONS = ["persist:tiktok-auth", "persist:tiktok-tts", "persist:tiktok-rank", "persist:tiktok-userinfo"];
+async function resolveSessionId(): Promise<string> {
+  const saved = String(getSetting("tiktokSessionId") ?? "").trim();
+  for (const part of TIKTOK_PARTITIONS) {
+    try {
+      const rows = await session.fromPartition(part).cookies.get({ domain: ".tiktok.com", name: "sessionid" });
+      const v = String(rows?.[0]?.value ?? "").trim();
+      if (!v) continue;
+      if (v !== saved) {
+        setSetting("tiktokSessionId", v);
+        console.log(`[harvester] ${part} 쿠키에서 세션 확보 — 수집 참여`);
+      }
+      return v;
+    } catch { /* 다음 파티션 */ }
+  }
+  return saved;
+}
+
 export function startCutoffHarvester(): void {
   if (running) return;
-  sessionId = String(getSetting("tiktokSessionId") ?? "");
-  if (!sessionId) { console.log("[harvester] sessionId 없음 — 미기동"); return; }
+  void (async () => {
+    sessionId = await resolveSessionId();
+    if (!sessionId) { console.log("[harvester] 세션 없음(로그인 이력 없음) — 미기동"); return; }
+    beginHarvest();
+  })();
+}
+
+function beginHarvest(): void {
+  if (running) return;
   running = true;
   void (async () => { await runDiscovery(); await runPoll(); })();
   discoveryTimer = setInterval(() => void runDiscovery(), DISCOVERY_TTL_MS);
