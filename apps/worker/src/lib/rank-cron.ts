@@ -865,7 +865,10 @@ const MAX_MISS = 3;                  // 쓸 수 있는 컷을 연속 이만큼 �
 const RANK_PROBE_BUDGET = 40;        // run당 순위표 직접 관측 상한
 // 23시 이후 마감 모드 예산. 18리그 × 3자리 = 54 라 40으로는 뒤쪽 리그가 굶는다.
 // 하루 마지막 12회 실행(5분 cron)에만 쓰므로 총 호출량 증가는 크지 않다.
-const RANK_PROBE_BUDGET_CLOSING = 90;
+const RANK_PROBE_BUDGET_CLOSING = 120;
+// 마감 모드에서 리그당 관측할 위치 수. 평소 3 이면 유지컷을 채우고 나면 남는 자리가 거의 없어
+// 나머지 캐논 칸이 마지막 두 시간 동안 방치된다.
+const RANK_PROBE_PER_CLASS_CLOSING = 5;
 const RANK_PROBE_PER_CLASS = 3;      // 리그당 관측할 위치 수
 // 이보다 오래된 캐논 구간은 "다시 재야 할 구간"으로 본다. 컷은 하루 내내 오르기만 해서
 // 오래된 값은 낮은 쪽으로 틀린다. 3시간이면 외부 대비 ±10% 안에 들어온다(실측 기준).
@@ -1451,8 +1454,10 @@ export async function runCutoffCron(env: Env): Promise<void> {
   // 실측(2026-08-07): 18개 중 14개는 23:36~23:59 에 잡혔지만 B5 21:04·C4 21:07·C3 21:17·B3 23:16
   // 에서 끊겼고, 그 4개가 정확히 어제최종 오차 -82%~-22% 인 4개였다.
   // → 23시 이후에는 예산을 늘리고, 유지컷이 빈 리그를 앞에 세우고, 겨냥도 유지컷 하나로 좁힌다.
+  // 22시부터 마감 모드. 23시로 두면 늦다 — 하위 순위대 방송인은 22시 전후로 빠지기 시작한다
+  // (2026-08-08 실측: C3 10% 22:25, C4 10% 22:55 에 끊겨 각각 -9%·-8% 로 남았다).
   const kstMinNow = Math.floor((Date.now() + 9 * 3600 * 1000) / 60000) % 1440;
-  const closingTime = kstMinNow >= 23 * 60;
+  const closingTime = kstMinNow >= 22 * 60;
   const probeBudget = closingTime ? RANK_PROBE_BUDGET_CLOSING : RANK_PROBE_BUDGET;
   const maintPctOf = (ct: number): number => Math.max(...canonPctsOf(ct));
   const probeTargets = [...(await fetchRankProbeTargets(supabaseUrl, supabaseKey))];
@@ -1463,13 +1468,19 @@ export async function runCutoffCron(env: Env): Promise<void> {
   }
   for (const [ct, rows] of probeTargets) {
     let missing = canonPctsOf(ct).filter((p) => !(measuredNow.get(ct)?.has(p)));
-    // 마감 모드에서 유지컷이 비어 있으면 그것만 겨냥한다 — 여러 구간을 흩뿌리면
-    // 예산이 다른 칸으로 새어 정작 유지컷을 못 채운 채 자정을 넘긴다.
-    if (closingTime && missing.includes(maintPctOf(ct))) missing = [maintPctOf(ct)];
+    // 마감 모드에서는 유지컷을 **앞에 세우되 다른 칸을 버리지 않는다**.
+    // 처음엔 유지컷 하나로 좁혔는데, 그러면 그 리그의 나머지 칸이 마감 한 시간 동안
+    // 한 번도 안 찔린다(2026-08-08 실측: B1 10% 가 23:38 이후 방치돼 -10%).
+    // 겨냥 순서만 바꾸면 pickForPercentiles 가 유지컷 자리를 우선 잡고, 남는 자리로 나머지를 본다.
+    if (closingTime) {
+      const mp = maintPctOf(ct);
+      if (missing.includes(mp)) missing = [mp, ...missing.filter((p) => p !== mp)];
+    }
     if (!missing.length) continue;              // 그 리그는 오늘 캐논 구간이 이미 다 찼다
     if (rankProbed >= probeBudget) break;
     // 빠진 구간의 선 바로 아래를 겨냥한다 — 흩뿌리기만 하면 특정 칸이 몇 시간씩 안 채워진다
-    const picks = pickForPercentiles(rows, missing, probeThresholds.get(ct), Math.min(RANK_PROBE_PER_CLASS, missing.length + 1));
+    const perClass = closingTime ? RANK_PROBE_PER_CLASS_CLOSING : RANK_PROBE_PER_CLASS;
+    const picks = pickForPercentiles(rows, missing, probeThresholds.get(ct), Math.min(perClass, missing.length + 1));
     // 겨냥이 맞는 자리를 집는지 눈으로 확인할 수단. 안 맞으면 순위만 보면 바로 안다.
     console.log(`[cutoff-cron] 겨냥 ct=${ct} 빠진=${missing.join(",")} 후보=${rows.length}명 선택순위=${picks.map((t) => t.rank).join(",")}`);
     for (const t of picks) {
