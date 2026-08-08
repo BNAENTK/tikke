@@ -882,6 +882,43 @@ const CUTOFF_STALE_MS = 3 * 3600 * 1000;
 // 따라서 목표가 방송 중이 아니어도 조회할 수 있고, 원하는 순위를 직접 겨냥할 수 있다.
 interface ProbeTarget { broadcaster_unique_id: string; display_id: string; room_id?: string; rank: number; score: number }
 
+// 리그 인원 추정. 저장된 컷의 (앵커 순위, 퍼센타일)로 N ≈ rank / (p/100) 을 역산해 중앙값을 쓴다.
+//
+// 왜 필요한가: 겨냥은 "N × p/100" 위치를 찌르는데, 예전엔 신선한 캐논 컷이 없으면 N 을
+// **순위표 크기(99)** 로 대체했다. A1 은 실제 900명대라 10% 위치가 90위인데 7위를 찔렀고,
+// 그 자리는 "상위 1%까지" 안내를 주므로 10% 칸이 영영 안 채워졌다
+// (2026-08-09 실측: A1·B2·C1·D3·D4·D5 의 10% 가 1~4시간씩 밀림).
+// 앵커 순위는 응답에서 그대로 온 값이라 순위표 99행 밖도 담긴다 — 큰 리그에 특히 강하다.
+async function fetchLeagueSizeEstimates(
+  supabaseUrl: string, supabaseKey: string,
+): Promise<Map<number, number>> {
+  const out = new Map<number, number[]>();
+  const day = new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10);
+  try {
+    const res = await fetch(
+      `${supabaseUrl}/rest/v1/league_cutoffs?league_date=eq.${day}&anchor_rank=gt.0&select=class_type,percentile,anchor_rank&limit=1000`,
+      { headers: { apikey: supabaseKey, Authorization: `Bearer ${supabaseKey}` } },
+    );
+    if (res.ok) {
+      for (const r of (await res.json()) as Array<{ class_type: number; percentile: number; anchor_rank: number }>) {
+        const p = Number(r.percentile), rank = Number(r.anchor_rank), ct = Number(r.class_type);
+        if (!(p >= 10) || !(rank > 0) || !Number.isFinite(ct)) continue;  // 1% 는 위치가 1~2위라 역산이 튄다
+        const arr = out.get(ct) ?? [];
+        arr.push(rank / (p / 100));
+        out.set(ct, arr);
+      }
+    }
+  } catch (e) {
+    console.warn("[cutoff-cron] 리그 인원 추정 실패:", String(e).slice(0, 120));
+  }
+  const med = new Map<number, number>();
+  for (const [ct, arr] of out) {
+    arr.sort((a, b) => a - b);
+    med.set(ct, arr[Math.floor(arr.length / 2)]);
+  }
+  return med;
+}
+
 // 최근 순위표에서 리그별 관측 후보를 가져온다 (방 ID 포함 = 방 찾기 불필요)
 async function fetchRankProbeTargets(
   supabaseUrl: string, supabaseKey: string,
@@ -938,6 +975,7 @@ function spreadPick<T>(arr: T[], n: number): T[] {
  */
 function pickForPercentiles(
   rows: ProbeTarget[], missing: number[], th: Map<number, number> | undefined, limit: number,
+  sizeHint?: number,
 ): ProbeTarget[] {
   if (rows.length <= limit) return rows;
   // **순위(rank)로 판단한다.** rows 는 "방 ID 가 있는 사람"만 걸러진 목록이라 배열 인덱스가
@@ -961,7 +999,9 @@ function pickForPercentiles(
   }
   sizes.sort((a, b) => a - b);
   const maxRank = sorted[sorted.length - 1].rank;
-  const total = sizes.length ? sizes[Math.floor(sizes.length / 2)] : maxRank;
+  // 순위표 크기(maxRank=99)는 리그 인원이 아니다. 그걸 N 으로 쓰면 낮은 퍼센타일 겨냥이
+  // 통째로 위로 쏠려 그 칸을 영영 못 채운다. 앵커 순위 역산값을 우선한다.
+  const total = sizes.length ? sizes[Math.floor(sizes.length / 2)] : (sizeHint && sizeHint > 0 ? sizeHint : maxRank);
 
   /** 목표 순위 바로 아래(같거나 큰 순위) 중 가장 가까운 사람 */
   const nearestBelow = (targetRank: number, used: Set<string>): ProbeTarget | null => {
@@ -1464,6 +1504,7 @@ export async function runCutoffCron(env: Env): Promise<void> {
   const measuredNow = await fetchTodayMeasured(supabaseUrl, supabaseKey, Date.now() - 30 * 60 * 1000);
   // 인원 역산에 쓸 신선한 컷. 낡은 값으로 역산하면 겨냥 위치가 통째로 어긋난다.
   const probeThresholds = await fetchCanonThresholds(supabaseUrl, supabaseKey, Date.now() - CUTOFF_STALE_MS);
+  const leagueSizes = await fetchLeagueSizeEstimates(supabaseUrl, supabaseKey);
   let rankProbed = 0;
   // 자정 마감 모드 — "어제 최종"은 23:59 값이어야 한다.
   // 유지컷(그룹 최대 %)은 순위표 한참 아래(200위대) 앵커에서만 관측되는데 그 사람들이 밤에 먼저
@@ -1499,7 +1540,7 @@ export async function runCutoffCron(env: Env): Promise<void> {
     if (rankProbed >= probeBudget) break;
     // 빠진 구간의 선 바로 아래를 겨냥한다 — 흩뿌리기만 하면 특정 칸이 몇 시간씩 안 채워진다
     const perClass = closingTime ? RANK_PROBE_PER_CLASS_CLOSING : RANK_PROBE_PER_CLASS;
-    const picks = pickForPercentiles(rows, missing, probeThresholds.get(ct), Math.min(perClass, missing.length + 1));
+    const picks = pickForPercentiles(rows, missing, probeThresholds.get(ct), Math.min(perClass, missing.length + 1), leagueSizes.get(ct));
     // 겨냥이 맞는 자리를 집는지 눈으로 확인할 수단. 안 맞으면 순위만 보면 바로 안다.
     console.log(`[cutoff-cron] 겨냥 ct=${ct} 빠진=${missing.join(",")} 후보=${rows.length}명 선택순위=${picks.map((t) => t.rank).join(",")}`);
     // 겨냥 진단을 KV 로도 남긴다 — 워커 로그를 볼 수단이 없어(wrangler tail 무응답)
