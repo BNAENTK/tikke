@@ -967,7 +967,10 @@ function pickForPercentiles(
   const nearestBelow = (targetRank: number, used: Set<string>): ProbeTarget | null => {
     let best: ProbeTarget | null = null;
     for (const r of sorted) {
-      if (r.rank < targetRank || used.has(r.broadcaster_unique_id) || !r.room_id) continue;
+      // room_id 를 요구하지 않는다. 교차 조회로 목표가 방송 중이 아니어도 찌를 수 있는데,
+      // 여기서 거르면 겨냥 위치에 마침 라이브인 사람이 없을 때 그 칸이 영영 안 채워진다
+      // (2026-08-09 실측: 10% 칸만 D3 254분·D4 177분·B2 98분 등으로 계속 밀렸다).
+      if (r.rank < targetRank || used.has(r.broadcaster_unique_id)) continue;
       if (!best || r.rank < best.rank) best = r;
     }
     return best;
