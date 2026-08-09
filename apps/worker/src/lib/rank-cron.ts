@@ -1117,7 +1117,17 @@ function pickForPercentiles(
   };
 
   for (const p of missing) {
-    const hint = cutHints?.get(p);
+    // 힌트 우선순위: **순위표에서 지금 계산한 선** > 저장된 컷.
+    //
+    // 저장된 컷은 그 칸이 낡았을수록 낡은 값이라, 컷이 오른 만큼 겨냥이 아래로 처진다
+    // (실측 2026-08-09: 5시간 전 10% 를 주던 점수 23,031 이 지금은 아무 안내도 안 준다).
+    // 순위표는 5분마다 갱신되므로 선의 현재 위치를 훨씬 잘 반영한다.
+    // N×p/100 위치의 점수가 곧 그 퍼센타일의 컷이다.
+    const posForP = total > 0 ? Math.ceil((total * p) / 100) : 0;
+    const boardCut = posForP > 0
+      ? sorted.find((r) => r.rank >= posForP)?.score ?? 0
+      : 0;
+    const hint = boardCut > 0 ? boardCut : cutHints?.get(p);
     if (hint && hint > 0) {
       const got = pickJustBelow(hint, used);
       if (got.length) {
