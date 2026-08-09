@@ -231,6 +231,11 @@ const KOREAN_VOICE_PRIORITY = [
 type SynthResult = { audioBase64?: string; audioBytes?: Uint8Array<ArrayBuffer>; audioMimeType?: string; audioUrl?: string; error?: string; useWebSpeech?: boolean; wsVoiceName?: string; rateApplied?: boolean; [key: string]: unknown };
 const synthCache = new Map<string, Promise<SynthResult>>();
 
+// 재생 1건 동안 미리 합성해 둘 다음 항목 수. 1이면 채팅 도착 간격이 재생 시간보다
+// 짧을 때 합성이 재생에 가려지지 못해 큐가 밀리고 스테일 드롭으로 이어진다.
+// 캐시 상한(8)보다 낮게 둬서, 스테일로 버려질 항목까지 합성하는 낭비는 피한다.
+const PREFETCH_DEPTH = 3;
+
 // 반복 문구 즉시 재생 캐시 — Blob 최대 100개, LRU 방식
 const audioCache = new Map<string, Blob>();
 
@@ -445,10 +450,9 @@ export function useTTSEngine(): void {
       ? applyVoiceId(baseCfg, item.voiceId)
       : baseCfg;
 
-    // 다음 항목 즉시 prefetch — 현재 재생 중에 미리 합성 완료.
+    // 다음 항목들 즉시 prefetch — 현재 재생 중에 미리 합성 완료.
     // 키에 음성 id 가 들어가므로 랜덤 모드도 그 항목이 굴린 음성으로 미리 합성한다.
-    const nextItem = useTTSStore.getState().queue[0];
-    if (nextItem) {
+    for (const nextItem of useTTSStore.getState().queue.slice(0, PREFETCH_DEPTH)) {
       const nextCfg = nextItem.voiceId && nextItem.voiceProvider === baseCfg.provider
         ? applyVoiceId(baseCfg, nextItem.voiceId)
         : baseCfg;
@@ -517,9 +521,10 @@ export function useTTSEngine(): void {
 
     const cfg = configRef.current;
 
-    // 다음 MVP 항목 즉시 prefetch
-    const nextMvpItem = useTTSStore.getState().mvpQueue[0];
-    if (nextMvpItem) prefetchSynth(nextMvpItem.text, cfg);
+    // 다음 MVP 항목들 즉시 prefetch
+    for (const nextMvpItem of useTTSStore.getState().mvpQueue.slice(0, PREFETCH_DEPTH)) {
+      prefetchSynth(nextMvpItem.text, cfg);
+    }
 
     let text = item.text;
     if (cfg.filterEmoji) text = stripEmoji(text);
