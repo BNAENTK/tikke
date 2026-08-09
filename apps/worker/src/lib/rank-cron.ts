@@ -885,6 +885,43 @@ const CUTOFF_STALE_MS = 3 * 3600 * 1000;
 // 따라서 목표가 방송 중이 아니어도 조회할 수 있고, 원하는 순위를 직접 겨냥할 수 있다.
 interface ProbeTarget { broadcaster_unique_id: string; display_id: string; room_id?: string; rank: number; score: number }
 
+// 퍼센타일별 **마지막으로 알려진 컷**. 신선도를 따지지 않는다 — 겨냥은 "선이 대충 어디인가"만
+// 알면 되고, 낡은 값도 그 역할은 한다.
+//
+// 왜 점수로 겨냥하나(2026-08-09 실측): "상위 N% 까지 얼마 남음" 안내는 **아직 그 선에 못 미친**
+// 사람에게만 온다. B2 에서 10% 컷 24,287 기준으로
+//   컷의 95% 지점(23,031) → 목표 10% 안내 수신 ✓
+//   컷의 85%·70%·55% 지점 → 안내 자체가 없음
+// 띠가 컷 바로 아래로 좁다. 순위로 겨냥하면 이 지점을 못 맞춘다 —
+// 우리가 저장한 순위와 TikTok 의 실제 순위가 어긋나는 경우가 있고(보드 25위가 응답 175위),
+// 인원 역산 오차까지 겹치기 때문이다. 점수는 응답에서 온 값과 같은 축이라 어긋나지 않는다.
+async function fetchCutHints(
+  supabaseUrl: string, supabaseKey: string,
+): Promise<Map<number, Map<number, number>>> {
+  const out = new Map<number, Map<number, number>>();
+  const day = new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10);
+  try {
+    const res = await fetch(
+      `${supabaseUrl}/rest/v1/league_cutoffs?league_date=eq.${day}&select=class_type,percentile,cutoff_score,owner_score,gap_amount&limit=1000`,
+      { headers: { apikey: supabaseKey, Authorization: `Bearer ${supabaseKey}` } },
+    );
+    if (res.ok) {
+      for (const r of (await res.json()) as Array<Record<string, number>>) {
+        const ct = Number(r.class_type), p = Number(r.percentile);
+        const own = Number(r.owner_score), gap = Number(r.gap_amount);
+        const cut = Number.isFinite(own) && Number.isFinite(gap) && own >= 0 && gap >= 0 ? own + gap : Number(r.cutoff_score);
+        if (!Number.isFinite(ct) || !(p > 0) || !(cut > 0)) continue;
+        const m = out.get(ct) ?? new Map<number, number>();
+        m.set(p, cut);
+        out.set(ct, m);
+      }
+    }
+  } catch (e) {
+    console.warn("[cutoff-cron] 겨냥 힌트 조회 실패:", String(e).slice(0, 120));
+  }
+  return out;
+}
+
 // 퍼센타일별로 **실제로 그 값을 받아냈던 앵커 순위**. 오늘 저장된 컷에서 그대로 읽는다.
 //
 // 인원 역산으로 겨냥 위치를 계산하면 추정 오차가 그대로 위치 오차가 된다. 반면 이 값은
@@ -1016,6 +1053,7 @@ function pickForPercentiles(
   rows: ProbeTarget[], missing: number[], th: Map<number, number> | undefined, limit: number,
   sizeHint?: number,
   aimRanks?: Map<number, number>,
+  cutHints?: Map<number, number>,
 ): ProbeTarget[] {
   if (rows.length <= limit) return rows;
   // **순위(rank)로 판단한다.** rows 는 "방 ID 가 있는 사람"만 걸러진 목록이라 배열 인덱스가
@@ -1066,7 +1104,28 @@ function pickForPercentiles(
   const spin = Math.floor(Date.now() / (5 * 60 * 1000)) % 6;
   const used = new Set<string>();
   const picked: ProbeTarget[] = [];
+  // 점수로 고르는 경로 — 컷 바로 아래 두 명. 순위 겨냥보다 훨씬 정확하다(위 주석 근거).
+  const byScoreDesc = [...rows].filter((r) => r.score > 0).sort((a, b) => b.score - a.score);
+  const pickJustBelow = (cut: number, used: Set<string>): ProbeTarget[] => {
+    const out: ProbeTarget[] = [];
+    for (const r of byScoreDesc) {
+      if (r.score > cut || used.has(r.broadcaster_unique_id)) continue;
+      out.push(r);
+      if (out.length >= 2) break;
+    }
+    return out;
+  };
+
   for (const p of missing) {
+    const hint = cutHints?.get(p);
+    if (hint && hint > 0) {
+      const got = pickJustBelow(hint, used);
+      if (got.length) {
+        for (const g of got) { used.add(g.broadcaster_unique_id); picked.push(g); }
+        if (picked.length >= limit) break;
+        continue;                                 // 점수로 잡았으면 순위 겨냥은 건너뛴다
+      }
+    }
     // 그 퍼센타일을 실제로 받아냈던 자리가 있으면 **그 자리를 다시 쓴다**.
     // 추정 대신 관측이라 훨씬 잘 맞는다. 다만 점수가 오르면 자리도 조금씩 밀리므로
     // 회차마다 ±10% 안에서만 흔든다(고정하면 그 자리가 밀렸을 때 영영 못 따라간다).
@@ -1554,6 +1613,7 @@ export async function runCutoffCron(env: Env): Promise<void> {
   const probeThresholds = await fetchCanonThresholds(supabaseUrl, supabaseKey, Date.now() - CUTOFF_STALE_MS);
   const leagueSizes = await fetchLeagueSizeEstimates(supabaseUrl, supabaseKey);
   const aimRanks = await fetchAimRanks(supabaseUrl, supabaseKey);
+  const cutHints = await fetchCutHints(supabaseUrl, supabaseKey);
   let rankProbed = 0;
   // 자정 마감 모드 — "어제 최종"은 23:59 값이어야 한다.
   // 유지컷(그룹 최대 %)은 순위표 한참 아래(200위대) 앵커에서만 관측되는데 그 사람들이 밤에 먼저
@@ -1589,7 +1649,7 @@ export async function runCutoffCron(env: Env): Promise<void> {
     if (rankProbed >= probeBudget) break;
     // 빠진 구간의 선 바로 아래를 겨냥한다 — 흩뿌리기만 하면 특정 칸이 몇 시간씩 안 채워진다
     const perClass = closingTime ? RANK_PROBE_PER_CLASS_CLOSING : RANK_PROBE_PER_CLASS;
-    const picks = pickForPercentiles(rows, missing, probeThresholds.get(ct), Math.min(perClass, missing.length + 1), leagueSizes.get(ct), aimRanks.get(ct));
+    const picks = pickForPercentiles(rows, missing, probeThresholds.get(ct), Math.min(perClass, missing.length + 1), leagueSizes.get(ct), aimRanks.get(ct), cutHints.get(ct));
     // 겨냥이 맞는 자리를 집는지 눈으로 확인할 수단. 안 맞으면 순위만 보면 바로 안다.
     console.log(`[cutoff-cron] 겨냥 ct=${ct} 빠진=${missing.join(",")} 후보=${rows.length}명 선택순위=${picks.map((t) => t.rank).join(",")}`);
     // 겨냥 진단을 KV 로도 남긴다 — 워커 로그를 볼 수단이 없어(wrangler tail 무응답)
