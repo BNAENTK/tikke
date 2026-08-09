@@ -301,6 +301,9 @@ const STALL_ESCAPE_TRIES = 12;
 const STALL_ESCAPE_MIN_MEMBERS = 5;
 const STALL_ESCAPE_MIN_PCT = 0.10;
 
+// 관측된 겨냥 자리를 재사용할 유효 기간. 이보다 낡으면 그 자리를 믿지 않고 다시 훑는다.
+const AIM_RANK_FRESH_MS = 45 * 60 * 1000;
+
 // 기준선으로 쓸 최고 점수는 **신선한 관측**에서만 뽑는다.
 // 점수는 KST 자정에 0으로 리셋되고 하루 종안 자라므로, 자정 직후 관측을 기준선으로 쓰면
 // 낮의 진짜 보드가 수십 배로 보여 무조건 "다른 지역"으로 폐기된다
@@ -894,8 +897,13 @@ async function fetchAimRanks(
   const out = new Map<number, Map<number, number>>();
   const day = new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10);
   try {
+    // **신선한 관측만** 쓴다. 낡은 자리를 계속 재사용하면 그 자리가 더 이상 그 퍼센타일을
+    // 안 줄 때 영영 못 빠져나온다 — 갱신이 안 되니 저장된 자리도 안 바뀌고, 그래서 또 같은
+    // 자리를 찌른다(2026-08-09 실측: D3 10% 가 앵커순위 6 에 묶여 624분 정지, 30분 초과 칸이
+    // 11→18 로 늘었다). 낡은 칸은 넓은 훑기로 되돌려 스스로 자리를 다시 찾게 한다.
+    const since = new Date(Date.now() - AIM_RANK_FRESH_MS).toISOString();
     const res = await fetch(
-      `${supabaseUrl}/rest/v1/league_cutoffs?league_date=eq.${day}&anchor_rank=gt.0&select=class_type,percentile,anchor_rank&limit=1000`,
+      `${supabaseUrl}/rest/v1/league_cutoffs?league_date=eq.${day}&anchor_rank=gt.0&snapshot_at=gte.${since}&select=class_type,percentile,anchor_rank&limit=1000`,
       { headers: { apikey: supabaseKey, Authorization: `Bearer ${supabaseKey}` } },
     );
     if (res.ok) {
