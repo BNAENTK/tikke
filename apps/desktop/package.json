@@ -1,6 +1,6 @@
-{
+﻿{
   "name": "@tikke/desktop",
-  "version": "1.8.298",
+  "version": "1.8.299",
   "private": true,
   "main": "./out/main/index.js",
   "scripts": {
@@ -52,7 +52,7 @@
     "appId": "com.tikke.desktop",
     "productName": "Tikke",
     "npmRebuild": false,
-    "copyright": "Copyright 짤 2024 Tikke",
+    "copyright": "Copyright 吏?2024 Tikke",
     "icon": "build/icon.png",
     "directories": {
       "output": "release",
