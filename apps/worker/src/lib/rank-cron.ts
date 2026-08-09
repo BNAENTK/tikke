@@ -1147,7 +1147,19 @@ function pickForPercentiles(
     const at = known && known > 0
       ? base
       : Math.max(1, Math.round(base * (0.6 + spin * 0.2)));
-    if (at > maxRank) continue;                   // 목록 밖 구간은 여기서 못 겨냥한다
+    // 겨냥 위치가 명단 밖이면 **가장 깊은 사람을 찌른다**. 그 사람 주변 99명이 딸려 오므로
+    // 명단이 그만큼 아래로 늘고, 다음 회차엔 진짜 목표 자리를 겨냥할 수 있다.
+    // 예전엔 여기서 그냥 포기해서 유지컷 자리에 후보가 영영 안 생겼다
+    // (실측: C4 80% 위치 1,048위 vs 명단 최대 ~200위 → 매 회차 건너뜀).
+    if (at > maxRank) {
+      const deepest = sorted[sorted.length - 1];
+      if (deepest && !used.has(deepest.broadcaster_unique_id)) {
+        used.add(deepest.broadcaster_unique_id);
+        picked.push(deepest);
+        if (picked.length >= limit) break;
+      }
+      continue;
+    }
     // 선 **바로 아래** 두 명 — 선 위 사람은 이미 그 구간을 넘겨 더 높은 목표를 안내받는다
     for (let k = 0; k < 2; k++) {
       const t = nearestBelow(at + k, used);
@@ -1677,6 +1689,17 @@ export async function runCutoffCron(env: Env): Promise<void> {
       if (!rv) continue;                        // 방송 종료 — 다음 대상으로
       const rec = parseCutoffFromRankView(rv);
       if (rec && await upsertCutoff(rec, supabaseUrl, supabaseKey)) ok++;
+      // 딸려 온 순위표(앵커 주변 99명)도 저장한다. 예전엔 컷만 챙기고 버렸다.
+      //
+      // 이게 명단 깊이를 결정한다. 우리는 리그당 200명 안팎만 갖고 있는데 유지컷은 60~80%
+      // 지점이라 C4 기준 1,000위대다 — 그 자리를 찌르고 싶어도 **찌를 사람을 모른다**.
+      // 깊은 앵커를 찌르면 그 주변 99명이 오므로, 저장해 두면 다음 회차엔 더 아래를 겨냥할 수 있다.
+      // 실측 근거(2026-08-09 자정): A3 유지컷이 22:04 에 끊겨 -35%, C4 는 20:33 에 끊겼다.
+      // 둘 다 겨냥 위치(243위·1048위)에 후보가 없어서였다.
+      //
+      // 가드는 그대로 탄다 — saveRanksOnce 가 명단·점수 대조를 하고 리그도 응답에서 읽는다.
+      // 등급은 roster: 우리 kr 명단에서 고른 대상이지만 무검증 수립은 계속 막는다.
+      await saveRanksOnce(rv, ct, "roster");
       if (t.display_id) await upsertAnchorState(supabaseUrl, supabaseKey, t.display_id, rv);
     }
   }
