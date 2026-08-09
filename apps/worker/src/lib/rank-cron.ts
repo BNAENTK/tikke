@@ -648,6 +648,34 @@ async function saveLeagueRanks(
       region: "kr",
     });
   }
+  // 찌른 앵커 본인(owner_rank)도 저장한다. 예전엔 버렸다.
+  //
+  // ranks 는 **항상 상위 1~99위**다(실측: 명단 99위 앵커를 찔러도 1~99 가 왔고 owner_rank 는 100).
+  // 즉 한 번의 조회에서 99위 아래 정보는 owner_rank 한 줄뿐이고, 그걸 버리면 명단이
+  // 영원히 99위에서 멈춘다. 유지컷은 60~80% 지점(A3 243위·C4 1,048위)이라 겨냥할 후보가
+  // 생기지 않았다 — 2026-08-09 자정 A3 유지컷 -35% 의 직접 원인이다.
+  // 교차 조회로 아무나 찌를 수 있으므로, 이 한 줄씩 쌓으면 명단이 아래로 자란다.
+  const owner = rankView?.owner_rank as Record<string, unknown> | undefined;
+  if (owner) {
+    const ou = owner.user as Record<string, unknown> | undefined;
+    const oid = String(ou?.id_str ?? "");
+    const orank = Number(owner.rank ?? 0);
+    const oscore = Number(owner.score ?? 0);
+    if (oid && orank > 0 && !entries.some((e) => e.broadcaster_unique_id === oid)) {
+      entries.push({
+        broadcaster_unique_id: oid,
+        display_id: String(ou?.display_id ?? ""),
+        nickname: String(ou?.nickname ?? ""),
+        rank: orank, score: oscore,
+        snapshot_date: snapshotDate,
+        period_end: periodEnd,
+        class_type: classType,
+        updated_at: new Date().toISOString(),
+        room_id: "",
+        region: "kr",
+      });
+    }
+  }
   if (!entries.length) return 0;
   await upsertToSupabase(entries, supabaseUrl, supabaseKey);
   return entries.length;
