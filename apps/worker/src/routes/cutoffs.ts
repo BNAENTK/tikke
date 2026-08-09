@@ -17,7 +17,8 @@ const SB_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJ
 // 응답 구조를 바꿀 때마다 v를 올릴 것 — 안 올리면 배포 후에도 이전 형태가 계속 서빙된다.
 // (v4→v5: 18리그 항상 출력 + class 레벨 tier 필드 추가)
 // v7: 실측 정합성 검사 추가 — 순위표와 어긋나는 썩은 컷을 버리고 순위표로 다시 채운다.
-const CACHE_KEY = "https://tikke-worker.tikke.workers.dev/league/cutoffs?v=14";
+// v15: 어제 대비 과소값 폐기 가드 추가
+const CACHE_KEY = "https://tikke-worker.tikke.workers.dev/league/cutoffs?v=15";
 const CACHE_TTL = 120; // 2분 — 수집 주기(5분)보다 짧게 둬 값이 늦게 반영되지 않게
 
 const SB_HEADERS = { "apikey": SB_KEY, "Authorization": `Bearer ${SB_KEY}` };
@@ -709,10 +710,23 @@ async function fetchFromSupabase(): Promise<string> {
     // 오늘 실측이 하나도 없으면 빈칸으로 둔다. 어제 값을 진행률로 깎아 채우면
     // 리셋 직후 어제 규모의 숫자가 '실시간'으로 표시된다(A1 1%에 463,709가 뜬 원인).
     const drops: Drop[] = [];
-    const today = reconstruct(ct, todayRows, yestRows, growth, nowMin, prior, rankTable, wideRankTable, yestRankTable, drops) ?? [];
+    const todayRaw = reconstruct(ct, todayRows, yestRows, growth, nowMin, prior, rankTable, wideRankTable, yestRankTable, drops) ?? [];
+    // 어제 대비 터무니없이 작은 값은 버린다.
+    //
+    // 칸이 하나뿐인 리그는 단조성 검사에 걸릴 상대가 없어 쓰레기값이 그대로 나간다
+    // (실측 2026-08-09: D3 는 오늘 10% 한 칸뿐이었고 값 9 가 그대로 서빙됐다 — 어제 330,
+    //  같은 시각 정답 221). 컷은 하루 중 상승만 하므로 낮에 어제의 5% 아래면 관측 사고다.
+    // 리셋 직후에는 진짜로 0 근처이므로 **자정 후 3시간이 지난 뒤에만** 적용한다.
+    const yestByP = new Map(yesterdayFinal(ct, yestRows, yestRankTable).map((e) => [e.percentile, e.cutoff_score]));
+    const todayEntries = nowMin < 180 ? todayRaw : todayRaw.filter((e) => {
+      const y = yestByP.get(e.percentile);
+      if (!y || !(y > 0) || e.cutoff_score >= y * 0.05) return true;
+      drops.push({ percentile: e.percentile, cut: e.cutoff_score, reason: `어제 대비 과소 (어제 ${y}의 5% 미만)` });
+      return false;
+    });
     result[String(ct)] = {
       tier: TIER_BY_CLASS[ct],
-      today: dropInversionsTracked(today, drops),
+      today: dropInversionsTracked(todayEntries, drops),
       yesterday: dropInversions(yesterdayFinal(ct, yestRows, yestRankTable)),
       yesterdaySameTime: dropInversions(sameTimeOf(ct)),
       // 왜 빈칸인지 — 캐논 구간 중 오늘 값이 있었는데 버려진 것만 담는다.
