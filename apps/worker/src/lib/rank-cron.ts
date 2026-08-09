@@ -902,6 +902,8 @@ const RANK_PROBE_BUDGET_CLOSING = 120;
 // 마감 모드에서 리그당 관측할 위치 수. 평소 3 이면 유지컷을 채우고 나면 남는 자리가 거의 없어
 // 나머지 캐논 칸이 마지막 두 시간 동안 방치된다.
 const RANK_PROBE_PER_CLASS_CLOSING = 5;
+// 회차당 리그별 깊이 탐색 횟수. 명단이 유지컷 위치보다 얕을 때만 쓴다.
+const DEPTH_PROBES_PER_CLASS = 4;
 const RANK_PROBE_PER_CLASS = 4;      // 리그당 관측할 위치 수
 // 이보다 오래된 캐논 구간은 "다시 재야 할 구간"으로 본다. 컷은 하루 내내 오르기만 해서
 // 오래된 값은 낮은 쪽으로 틀린다. 3시간이면 외부 대비 ±10% 안에 들어온다(실측 기준).
@@ -912,6 +914,35 @@ const CUTOFF_STALE_MS = 3 * 3600 * 1000;
 // (A1 방으로 B3·C1·D1 조회 시 응답 class_type 이 각각 1300·1000·500 로 정확히 옴).
 // 따라서 목표가 방송 중이 아니어도 조회할 수 있고, 원하는 순위를 직접 겨냥할 수 있다.
 interface ProbeTarget { broadcaster_unique_id: string; display_id: string; room_id?: string; rank: number; score: number }
+
+// 깊이 탐색 후보 — 그 리그에서 최근 7일 본 적 있으나 **오늘 순위가 없는** 사람들.
+//
+// 왜 필요한가: 순위표 응답은 항상 상위 1~99위만 준다. 99위 아래는 찌른 사람 본인
+// (owner_rank) 한 줄로만 알 수 있다. 그런데 유지컷은 60~80% 지점이라
+// A3 243위·C4 1,048위다 — 그 깊이에 누가 있는지 모르면 겨냥할 수가 없다.
+// 오늘 순위가 없는 사람은 대개 99위 밖에 있다. 교차 조회로 찔러 owner_rank 를 받으면
+// 그 사람이 몇 위인지 알게 되고, 명단이 그 깊이까지 넓어진다.
+async function fetchDepthCandidates(
+  supabaseUrl: string, supabaseKey: string, classType: number, excludeIds: Set<string>,
+): Promise<string[]> {
+  const day = new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10);
+  const from = new Date(Date.now() + 9 * 3600 * 1000 - 6 * 86400000).toISOString().slice(0, 10);
+  const out: string[] = [];
+  try {
+    const res = await fetch(
+      `${supabaseUrl}/rest/v1/broadcaster_rank_snapshots?snapshot_date=gte.${from}&snapshot_date=lt.${day}` +
+      `&region=eq.kr&class_type=eq.${classType}&select=broadcaster_unique_id&order=rank.desc&limit=300`,
+      { headers: { apikey: supabaseKey, Authorization: `Bearer ${supabaseKey}` } },
+    );
+    if (res.ok) {
+      for (const r of (await res.json()) as Array<{ broadcaster_unique_id: string }>) {
+        const id = String(r.broadcaster_unique_id ?? "");
+        if (id && !excludeIds.has(id) && !out.includes(id)) out.push(id);
+      }
+    }
+  } catch { /* 깊이 탐색은 부가 기능 — 실패해도 본 수집은 계속 */ }
+  return out;
+}
 
 // 퍼센타일별 **마지막으로 알려진 컷**. 신선도를 따지지 않는다 — 겨냥은 "선이 대충 어디인가"만
 // 알면 되고, 낡은 값도 그 역할은 한다.
@@ -1729,6 +1760,31 @@ export async function runCutoffCron(env: Env): Promise<void> {
       // 등급은 roster: 우리 kr 명단에서 고른 대상이지만 무검증 수립은 계속 막는다.
       await saveRanksOnce(rv, ct, "roster");
       if (t.display_id) await upsertAnchorState(supabaseUrl, supabaseKey, t.display_id, rv);
+    }
+
+    // ── 깊이 탐색 ────────────────────────────────────────────────────────
+    // 유지컷 위치가 명단보다 깊으면 그 칸은 후보가 없어 영영 못 채운다.
+    // 오늘 순위가 없는 사람(대개 99위 밖)을 찔러 owner_rank 를 받아 명단을 넓힌다.
+    // 한 회차 몇 명씩만 — 본 수집 예산을 잠식하지 않게.
+    const maxKnown = rows.length ? Math.max(...rows.map((r) => r.rank)) : 0;
+    const maintPos = leagueSizes.get(ct) ? Math.ceil((leagueSizes.get(ct) as number) * maintPctOf(ct) / 100) : 0;
+    if (maintPos > maxKnown && rankProbed < probeBudget) {
+      const known = new Set(rows.map((r) => r.broadcaster_unique_id));
+      const deepCands = await fetchDepthCandidates(supabaseUrl, supabaseKey, ct, known);
+      const spinOff = (Math.floor(Date.now() / (5 * 60 * 1000)) * DEPTH_PROBES_PER_CLASS) % Math.max(1, deepCands.length);
+      for (let k = 0; k < DEPTH_PROBES_PER_CLASS && rankProbed < probeBudget; k++) {
+        const anchorId = deepCands[(spinOff + k) % Math.max(1, deepCands.length)];
+        if (!anchorId) break;
+        const via2 = vehicleRooms[(rankProbed + k) % Math.max(1, vehicleRooms.length)]?.roomId;
+        if (!via2) break;
+        rankProbed++;
+        const rv2 = await fetchClassRankRaw(sessionId, via2, anchorId);
+        await sleepMs(CALL_SPACING_MS);
+        if (!rv2) continue;
+        await saveRanksOnce(rv2, ct, "roster");   // owner_rank 가 명단을 한 줄 깊게 만든다
+        const rec2 = parseCutoffFromRankView(rv2);
+        if (rec2 && await upsertCutoff(rec2, supabaseUrl, supabaseKey)) ok++;
+      }
     }
   }
 
