@@ -18,6 +18,7 @@ import { handleGiphySearch } from "./routes/giphy";
 import { handleAnnouncement } from "./routes/announcement";
 import { handleSounds } from "./routes/sounds";
 import { handleVip } from "./routes/vip";
+import { handleBlocked } from "./routes/blocked";
 import { runRankCron, runCutoffCron, fetchClassRankRaw, registerRoom, updateActiveRoom } from "./lib/rank-cron";
 import { pruneLeagueCutoffs } from "./lib/cutoff-retention";
 import { runTheftWatch } from "./lib/theft-watch";
@@ -419,6 +420,9 @@ export default {
       }
       if (path === "/vip" || path === "/vip/check" || path === "/vip/list") {
         return handleVip(request, env);
+      }
+      if (path === "/blocked" || path === "/blocked/list") {
+        return handleBlocked(request, env);
       }
 
       if (path.startsWith("/voices")) {

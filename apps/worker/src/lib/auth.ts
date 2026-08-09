@@ -36,11 +36,25 @@ export function stripBom(s: string): string {
 }
 
 // 수동 차단 계정 — 인증 필요한 모든 엔드포인트 접근 거부(403). 소문자 비교.
+// 이 목록은 코드 배포로만 바뀐다. 운영 중 추가/해제는 KV(blockedEmails) + /blocked 라우트를 쓴다.
 const BLOCKED_EMAILS = new Set<string>([
   "kimgwangsu910@gmail.com",
+  "lunamobe98@gmail.com",
 ]);
-export function isBlockedEmail(email?: string): boolean {
-  return !!email && BLOCKED_EMAILS.has(email.toLowerCase());
+export const BLOCKED_KV_KEY = "blockedEmails";
+
+// 하드코딩 + KV 병합 판정. KV 조회 실패는 통과로 둔다 —
+// KV 장애가 전체 사용자 로그인 차단으로 번지는 게 차단 누락보다 훨씬 나쁘다.
+export async function isBlockedEmail(email: string | undefined, env: Env): Promise<boolean> {
+  if (!email) return false;
+  const e = email.toLowerCase();
+  if (BLOCKED_EMAILS.has(e)) return true;
+  try {
+    const raw = await env.TIKKE_SETTINGS.get(BLOCKED_KV_KEY);
+    if (!raw) return false;
+    const arr = JSON.parse(raw) as unknown;
+    return Array.isArray(arr) && arr.includes(e);
+  } catch { return false; }
 }
 
 // Verify Supabase JWT by calling the Supabase Auth API.
@@ -85,7 +99,7 @@ export async function requireAuth(request: Request, env: Env): Promise<AuthUser 
       headers: { "Content-Type": "application/json" },
     });
   }
-  if (isBlockedEmail(user.email)) {
+  if (await isBlockedEmail(user.email, env)) {
     return new Response(JSON.stringify({ error: "반복적인 카피 시도로 차단되었습니다. 문의 사항 또는 이의제기는 카카오톡 오픈채팅으로 보내주세요. https://open.kakao.com/o/sbGTDIYh" }), {
       status: 403,
       headers: { "Content-Type": "application/json" },
