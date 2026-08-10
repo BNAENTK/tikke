@@ -529,7 +529,19 @@ const _sc=parseFloat(new URLSearchParams(location.search).get('scale')||'1');if(
     const JOIN_MAX_MS = 1500;        // final이 남의 요청에 합류해 기다려 주는 상한
     function _trKey(text, tl) { return srcLang() + ' ' + tl + ' ' + text; }
 
+    // [STT 노이즈가드] Chrome Web Speech 가 뱉는 깨진 토큰("WELCOme","MISSIon" 처럼
+    // 대문자 2+ 뒤 소문자 2+) 은 사람이 못 만드는 음성인식 실패 잔해다. 이 패턴이 있으면
+    // 그 줄의 라틴은 신뢰 불가 → 라틴만 지우고 한글 등 비ASCII만 번역한다. 번역 입력 전처리라 지연 0.
+    // (?!...) 접미사 예외로 DJing/KOed/MBps 같은 정상 "약어+굴절" 단어는 보호. 정상 문장엔 영향 0.
+    const _BROKEN_CAPS_RE = /\b[A-Z]{2,}(?!(?:es|ed|ing|ers|er|ps)\b)[a-z]{2,}/;
+    function _stripSttNoise(text) {
+      if (!text || typeof text !== 'string' || !_BROKEN_CAPS_RE.test(text)) return text;
+      return text.replace(/[A-Za-z][A-Za-z'’.]*/g, ' ').replace(/\s{2,}/g, ' ').trim();
+    }
+
     async function gtransCached(text, tl, isInterim) {
+      text = _stripSttNoise(text);
+      if (!text.trim()) return '';
       const key = _trKey(text, tl);
       const hit = _trCache.get(key);
       if (hit) return hit;
