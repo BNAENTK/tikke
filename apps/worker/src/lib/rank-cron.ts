@@ -1704,7 +1704,13 @@ export async function runCutoffCron(env: Env): Promise<void> {
   // 한 리그의 여러 구간이 한 번에 채워진다. 예전엔 시드에서 방을 찾느라(resolveRoomId) 예산을
   // 다 썼고 그마저 대부분 이미 방송이 끝난 사람이었다.
   // 최근 30분 내 측정된 구간만 "커버됨"으로 본다 — 낡은 값이 재관측을 막지 못하게 한다
-  const measuredNow = await fetchTodayMeasured(supabaseUrl, supabaseKey, Date.now() - 30 * 60 * 1000);
+  //
+  // 단 자정 30분 전부터는 **10분**으로 조인다. 어제 최종은 23:59:59 값이어야 하는데
+  // 30분 창이면 23:24 에 잰 값이 그대로 최종이 된다(실측 2026-08-09: B5 70% 가 23:24 값 4,590 으로
+  // 굳어 실제 6,100 과 25% 벌어졌다). 마지막 30분은 모든 칸을 한 번 더 재고 끝낸다.
+  const kstMinForWindow = Math.floor(((Date.now() + 9 * 3600 * 1000) % 86400000) / 60000);
+  const measureWindowMs = (kstMinForWindow >= 23 * 60 + 30 ? 10 : 30) * 60 * 1000;
+  const measuredNow = await fetchTodayMeasured(supabaseUrl, supabaseKey, Date.now() - measureWindowMs);
   // 인원 역산에 쓸 신선한 컷. 낡은 값으로 역산하면 겨냥 위치가 통째로 어긋난다.
   const probeThresholds = await fetchCanonThresholds(supabaseUrl, supabaseKey, Date.now() - CUTOFF_STALE_MS);
   const leagueSizes = await fetchLeagueSizeEstimates(supabaseUrl, supabaseKey);
