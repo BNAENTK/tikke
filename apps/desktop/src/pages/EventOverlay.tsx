@@ -2422,10 +2422,8 @@ export function EventOverlay({ category, onNavigatePage }: { category?: OverlayC
             <div style={{ display: "flex", flexDirection: "column", gap: 8, borderTop: "1px solid var(--border)", paddingTop: 12 }}>
               <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
                 <div style={{ fontWeight: 700, fontSize: 12, color: "var(--text)", flex: 1 }}>🎖 상패 목록 — 하나당 개별 URL</div>
-                {!isBar && (
-                  <button type="button" onClick={addInst}
-                    style={{ padding: "5px 12px", borderRadius: 6, border: "none", background: "var(--primary)", color: "#fff", fontSize: 12, fontWeight: 700, cursor: "pointer" }}>+ 추가</button>
-                )}
+                <button type="button" onClick={addInst}
+                  style={{ padding: "5px 12px", borderRadius: 6, border: "none", background: "var(--primary)", color: "#fff", fontSize: 12, fontWeight: 700, cursor: "pointer" }}>+ 추가</button>
               </div>
               <div style={{ fontSize: 11, color: "var(--text-dim)" }}>[+ 추가]로 상패를 하나씩 만들고 닉네임·레벨 등록. 각 상패는 개별 URL(선택 후 위 <b>URL 복사</b>) → TTLS에 각각 배치. 시간 제한 없이 상시 표시.</div>
 
@@ -2481,10 +2479,6 @@ export function EventOverlay({ category, onNavigatePage }: { category?: OverlayC
                 </button>
                 <div style={{ fontSize: 11, color: "var(--text-dim)" }}>
                   켜면 방송에서 {bk === "sponsor" ? "선물 후원자" : "팀멤버"} 레벨업이 발생할 때마다 그 사람으로 자동 갱신됩니다. 직접 입력할 필요 없습니다.
-                </div>
-                <div style={{ display: "flex", justifyContent: "flex-end" }}>
-                  <button type="button" onClick={addInst}
-                    style={{ padding: "6px 14px", borderRadius: 6, border: "none", background: "var(--primary)", color: "#fff", fontSize: 12, fontWeight: 700, cursor: "pointer" }}>+ 추가</button>
                 </div>
                 </>); })()}
 
