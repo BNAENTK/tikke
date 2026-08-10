@@ -13,6 +13,7 @@ import { collectUser, resetSession } from "./league-collector";
 import { startSession, endSession, recordGift, recordLike, recordViewers } from "./session-tracker";
 import { collectRankSnapshot } from "./rank-collector";
 import { collectLeagueCutoff } from "./league-cutoff-collector";
+import { fetchGiftGallery } from "./gift-gallery";
 import { getSetting, setSetting } from "./settings";
 import { handleBattleMessage, handleArmiesMessage, handleLinkUsersMessage, setOnMatchHostsSeen, setSelfUniqueId } from "./match-observer";
 import { collectFromMatchHosts } from "./league-cutoff-harvester";
@@ -66,6 +67,26 @@ function loadStaticGiftCatalog(): Record<number, string> {
 function staticGiftDiamond(giftId: number): number {
   loadStaticGiftCatalog();
   return _staticGiftDiamonds[giftId] ?? 0;
+}
+
+// ── gift/gallery 로 수집한 다이아 캐시 영구 저장 (재시작·미연결 상태 폴백) ───────
+function giftDiamondCachePath(): string {
+  return path.join(app.getPath("userData"), "gift-diamond-cache.json");
+}
+function loadPersistedGiftDiamonds(): Record<number, number> {
+  try {
+    const p = giftDiamondCachePath();
+    if (fs.existsSync(p)) return JSON.parse(fs.readFileSync(p, "utf-8")) as Record<number, number>;
+  } catch (e) { console.warn("[tiklive] gift-diamond-cache 로드 실패:", e); }
+  return {};
+}
+let _giftDiamondSaveTimer: ReturnType<typeof setTimeout> | null = null;
+function savePersistedGiftDiamonds(cache: Record<number, number>): void {
+  if (_giftDiamondSaveTimer) clearTimeout(_giftDiamondSaveTimer);
+  _giftDiamondSaveTimer = setTimeout(() => {
+    try { fs.writeFileSync(giftDiamondCachePath(), JSON.stringify(cache)); }
+    catch (e) { console.warn("[tiklive] gift-diamond-cache 저장 실패:", e); }
+  }, 2000);
 }
 
 // ── 선물 effect asset 캐시 (라이브에서 받은 zip/video URL 영구 저장) ───────────
@@ -162,9 +183,11 @@ class TikLiveService {
   private connectedUsername: string | null = null;
   private giftImageCache: Record<number, string> = loadStaticGiftCatalog();
   private giftEffectCache: Record<number, { animated?: string; panel?: string; goldEffect?: string }> = {};
-  // giftId → 다이아값. fetchAvailableGifts(연결 시 방 선물 목록)에서 채운다. 신규 선물 포함 최신.
-  // diamondCount=0 으로 오는 선물(전용 등) 보정 시 정적 gifts.json 보다 우선.
-  private giftDiamondCache: Record<number, number> = {};
+  // giftId → 다이아값. fetchAvailableGifts + gift/gallery 로 채운다. 신규 선물 포함 최신.
+  // diamondCount=0 으로 오는 선물(전용 등) 보정 시 정적 gifts.json 보다 우선. 영구 저장분으로 시드.
+  private giftDiamondCache: Record<number, number> = loadPersistedGiftDiamonds();
+  private lastSessionId: string | null = null;
+  private giftGalleryLogged = false;
   private giftAssetCache: Record<number, { name: string; diamond: number; picUrl?: string; zipUrl?: string; videoUrl?: string; capturedAt: number }> = loadGiftAssetCache();
   private giftStructLogged = false;
   private giftEventRawLogged = false;
@@ -597,6 +620,7 @@ class TikLiveService {
         this.lastRoomId = roomId;
         this.lastAnchorId = ownerId;
       }
+      this.lastSessionId = sessionId ?? null;   // gift/gallery 자체 세션 호출용
 
       this.setStatus("connected");
       void this.fetchAndEmitGiftImages();
@@ -693,6 +717,7 @@ class TikLiveService {
       const list = Array.isArray(result) ? result : (result as { gifts?: unknown[] })?.gifts ?? [];
       const map: Record<number, string> = {};
       const fxMap: Record<number, { animated?: string; panel?: string; goldEffect?: string }> = {};
+      let diaChanged = false;
 
       // 첫 1개 구조 1회 로그 (URL 필드명 파악용)
       if (!this.giftStructLogged && list.length > 0) {
@@ -765,7 +790,7 @@ class TikLiveService {
         if (staticUrl) map[id] = staticUrl;
         // 다이아값 수집 — 신규 선물 포함 최신값. diamondCount=0 보정용.
         const dia = Number(g.diamond_count ?? g.diamondCount ?? g.coins);
-        if (dia > 0) this.giftDiamondCache[id] = dia;
+        if (dia > 0 && this.giftDiamondCache[id] !== dia) { this.giftDiamondCache[id] = dia; diaChanged = true; }
         if (animatedUrl || panelUrl || goldEffect) {
           fxMap[id] = {
             ...(animatedUrl ? { animated: animatedUrl } : {}),
@@ -785,9 +810,42 @@ class TikLiveService {
         this.giftEffectCache = { ...this.giftEffectCache, ...fxMap };
         console.log(`[tiklive] gift FX cache: ${Object.keys(fxMap).length}개 (animated=${Object.values(fxMap).filter(f => f.animated).length}, panel=${Object.values(fxMap).filter(f => f.panel).length}, gold=${Object.values(fxMap).filter(f => f.goldEffect).length})`);
       }
+      if (diaChanged) savePersistedGiftDiamonds(this.giftDiamondCache);
+
+      // gift/gallery 직접 호출 — 전용/신규 선물 다이아값 보강 (자체 세션, availableGifts 누락분 커버)
+      void this.fetchGiftGalleryAndMerge();
     } catch (err) {
       // 선물 목록 API 403 등 — 선물 이미지만 못 받음(연결/이벤트엔 영향 없음). 메시지만 로깅 (전체 객체 덤프=sessionid 누출 방지).
       console.warn("[tiklive] fetchAvailableGifts 실패 (무시):", err instanceof Error ? err.message : String(err));
+    }
+  }
+
+  // gift/gallery 자체 세션 호출 → 다이아 캐시·이미지 캐시 병합·영구 저장. 실패해도 무해(폴백 유지).
+  private async fetchGiftGalleryAndMerge(): Promise<void> {
+    const sessionId = this.lastSessionId;
+    const roomId = this.lastRoomId;
+    const anchorId = this.lastAnchorId ?? "";
+    if (!sessionId || !roomId) return;
+    try {
+      const gifts = await fetchGiftGallery(sessionId, roomId, anchorId, !this.giftGalleryLogged);
+      this.giftGalleryLogged = true;
+      if (gifts.length === 0) return;
+      let changed = false;
+      const imgMap: Record<number, string> = {};
+      for (const g of gifts) {
+        if (this.giftDiamondCache[g.id] !== g.diamond) { this.giftDiamondCache[g.id] = g.diamond; changed = true; }
+        if (g.img && !this.giftImageCache[g.id]) imgMap[g.id] = g.img;
+      }
+      if (Object.keys(imgMap).length > 0) {
+        this.giftImageCache = { ...this.giftImageCache, ...imgMap };
+        for (const h of this.giftImagesHandlers) { try { h(imgMap); } catch {} }
+      }
+      if (changed) {
+        savePersistedGiftDiamonds(this.giftDiamondCache);
+        console.log(`[gift-gallery] 다이아 캐시 갱신 — 총 ${Object.keys(this.giftDiamondCache).length}개`);
+      }
+    } catch (err) {
+      console.warn("[gift-gallery] 실패 (무시):", err instanceof Error ? err.message : String(err));
     }
   }
 
