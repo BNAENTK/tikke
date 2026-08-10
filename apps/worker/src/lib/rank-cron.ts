@@ -1211,6 +1211,17 @@ function pickForPercentiles(
       : (boardCut > 0 ? boardCut : cutHints?.get(p));
     if (hint && hint > 0) {
       const got = pickJustBelow(hint, used);
+      // 유지컷은 **더 아래로도 함께 찌른다**. 힌트(직전 컷)가 실제 유지선보다 높으면
+      // 바로 아래 사람이 아직 선 위라 20% 안내가 오고 유지컷은 계속 빈다
+      // (실측 2026-08-10 23:59: B1 anchor_rank 179 → p=20, B3 147 → p=20. 둘 다 유지컷 못 채움).
+      // 컷의 절반·1/4 지점도 후보로 넣어 그중 하나가 선 아래에 떨어지게 한다.
+      // 선 아래 사람에게만 avoidLosingFragments("조각을 잃지 않으려면 X")가 온다.
+      if (p === maintPct) {
+        for (const frac of [0.5, 0.25]) {
+          const deeper = pickJustBelow(Math.round(hint * frac), used);
+          if (deeper.length) { const g = deeper[0]; used.add(g.broadcaster_unique_id); got.push(g); }
+        }
+      }
       if (got.length) {
         for (const g of got) { used.add(g.broadcaster_unique_id); picked.push(g); }
         if (picked.length >= limit) break;
