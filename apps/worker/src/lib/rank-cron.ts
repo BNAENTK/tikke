@@ -1119,6 +1119,7 @@ function pickForPercentiles(
   sizeHint?: number,
   aimRanks?: Map<number, number>,
   cutHints?: Map<number, number>,
+  maintPct?: number,          // 이 리그의 유지컷 퍼센타일(그룹 최대 %). 겨냥 방식이 다르다 — 아래 참고.
 ): ProbeTarget[] {
   if (rows.length <= limit) return rows;
   // **순위(rank)로 판단한다.** rows 는 "방 ID 가 있는 사람"만 걸러진 목록이라 배열 인덱스가
@@ -1192,7 +1193,15 @@ function pickForPercentiles(
     const boardCut = posForP > 0
       ? sorted.find((r) => r.rank >= posForP)?.score ?? 0
       : 0;
-    const hint = boardCut > 0 ? boardCut : cutHints?.get(p);
+    // 유지컷(각 그룹 최대 %)은 **직전 컷값을 먼저 쓴다**.
+    // boardCut 은 "리그 인원 × p%" 위치의 점수인데, 유지컷 위치는 60~80% 지점이라
+    // (A3 243위·C4 1,048위) 우리 명단 밖인 경우가 많고 그러면 명단 맨 끝 점수가 잡혀
+    // 엉뚱하게 얕은 사람을 겨냥한다. 직전 컷 바로 아래를 노리면 유지선 아래 사람이 잡히고,
+    // 그 사람에게는 TikTok 이 avoidLosingFragments("조각을 잃지 않으려면 X") 안내를 준다
+    // — 유지컷은 이 문구로만 나온다(2026-08-10 실측: B5 70%=1,396 을 5명이 동일 확인).
+    const hint = p === maintPct
+      ? (cutHints?.get(p) ?? (boardCut > 0 ? boardCut : undefined))
+      : (boardCut > 0 ? boardCut : cutHints?.get(p));
     if (hint && hint > 0) {
       const got = pickJustBelow(hint, used);
       if (got.length) {
@@ -1736,7 +1745,7 @@ export async function runCutoffCron(env: Env): Promise<void> {
     if (rankProbed >= probeBudget) break;
     // 빠진 구간의 선 바로 아래를 겨냥한다 — 흩뿌리기만 하면 특정 칸이 몇 시간씩 안 채워진다
     const perClass = closingTime ? RANK_PROBE_PER_CLASS_CLOSING : RANK_PROBE_PER_CLASS;
-    const picks = pickForPercentiles(rows, missing, probeThresholds.get(ct), Math.min(perClass, missing.length + 1), leagueSizes.get(ct), aimRanks.get(ct), cutHints.get(ct));
+    const picks = pickForPercentiles(rows, missing, probeThresholds.get(ct), Math.min(perClass, missing.length + 1), leagueSizes.get(ct), aimRanks.get(ct), cutHints.get(ct), maintPctOf(ct));
     // 겨냥이 맞는 자리를 집는지 눈으로 확인할 수단. 안 맞으면 순위만 보면 바로 안다.
     console.log(`[cutoff-cron] 겨냥 ct=${ct} 빠진=${missing.join(",")} 후보=${rows.length}명 선택순위=${picks.map((t) => t.rank).join(",")}`);
     // 겨냥 진단을 KV 로도 남긴다 — 워커 로그를 볼 수단이 없어(wrangler tail 무응답)
