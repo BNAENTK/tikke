@@ -1727,6 +1727,11 @@ export async function runCutoffCron(env: Env): Promise<void> {
   // (2026-08-08 실측: C3 10% 22:25, C4 10% 22:55 에 끊겨 각각 -9%·-8% 로 남았다).
   const kstMinNow = Math.floor((Date.now() + 9 * 3600 * 1000) / 60000) % 1440;
   const closingTime = kstMinNow >= 22 * 60;
+  // 자정 넘김 방지 — 측정의 league_date 는 파싱 시각으로 정해진다. 마감 스윕이 자정을 넘기면
+  // 그 뒤 측정은 새 날짜로 찍혀 **어제 최종에서 빠진다**(그 칸은 23:50 값에 멈춘다).
+  // KST 자정 15초 전부터는 새 조회를 멈추고 이번 회차를 끝낸다.
+  const kstMidnightMs = Date.now() + (86400000 - ((Date.now() + 9 * 3600 * 1000) % 86400000));
+  const probeDeadline = kstMidnightMs - 15 * 1000;
   const probeBudget = closingTime ? RANK_PROBE_BUDGET_CLOSING : RANK_PROBE_BUDGET;
   const maintPctOf = (ct: number): number => Math.max(...canonPctsOf(ct));
   // 유지컷이 빈 리그를 **항상** 앞에 세운다. 마감 시간에만 하면 낮 동안 비어 있던 유지컷이
@@ -1759,6 +1764,7 @@ export async function runCutoffCron(env: Env): Promise<void> {
     aimLog.set(ct, `빠진 ${missing.join(",")} → 순위 ${picks.map((t) => t.rank).join(",") || "없음"} (후보 ${rows.length})`);
     for (const t of picks) {
       if (rankProbed >= probeBudget) break;
+      if (Date.now() >= probeDeadline) break;   // 자정 직전 — 여기서 끊어야 어제 최종에 남는다
       if (!t.broadcaster_unique_id) continue;
       // 목표 자신의 방이 있으면 그걸 쓰고, 없으면 살아 있는 아무 방에 태워 보낸다.
       const via = t.room_id ?? vehicleRooms[rankProbed % Math.max(1, vehicleRooms.length)]?.roomId;

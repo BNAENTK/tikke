@@ -31,7 +31,9 @@ export { GameRoom } from "./durable/GameRoom";
 
 export default {
   async scheduled(event: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
-    if (event.cron === "*/5 * * * *") {
+    // 마감 전용(KST 23:45~23:58)도 같은 수집을 돈다. 어제 최종은 자정 직전 값이어야 하는데
+    // 5분 간격만으로는 마지막 측정이 23:50 을 넘기지 못하는 칸이 생긴다.
+    if (event.cron === "*/5 * * * *" || event.cron === "45,50,53,56,58 14 * * *") {
       ctx.waitUntil(runCutoffCron(env));
       // 5분마다 컷오프 수집(풀 폴링 + 라이브 앵커 부족 리그 자체 발견).
       // 보존 정책은 내부에 하루 1회 가드가 있어 매 run 호출해도 안전.
