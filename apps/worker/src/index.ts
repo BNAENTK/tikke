@@ -494,6 +494,27 @@ export default {
         return jsonResponse({ ok: true, message: "rank cron triggered" });
       }
 
+      // 수집용 틱톡 세션 갱신 — 만료가 수집 전체를 멈추는 단일 급소라, 재배포 없이 갱신할 길을 둔다.
+      // 시크릿(TIKTOK_SESSION_ID)은 정적이라 만료되면 손으로 고칠 때까지 멈춘다.
+      // 관리자 시크릿을 가진 데스크탑(=운영자 본인 설치본)만 올릴 수 있다.
+      if (path === "/admin/rank/session" && request.method === "POST") {
+        // **ADMIN_SECRET 을 쓰지 않는다.** 그 값은 데스크탑 클라이언트에 하드코딩돼 있어
+        // 앱을 뜯으면 누구나 읽을 수 있고, 그러면 아무나 수집 세션을 바꿔치기할 수 있다.
+        // 클라이언트에 없는 별도 시크릿으로만 연다(운영자 설치본 설정에만 존재).
+        const secret = request.headers.get("x-rank-secret");
+        if (!env.RANK_SESSION_SECRET || secret !== env.RANK_SESSION_SECRET) return errorResponse("Forbidden", 403);
+        let body: { session_id?: unknown };
+        try { body = await request.json() as { session_id?: unknown }; }
+        catch { return errorResponse("bad json", 400); }
+        const sid = String(body.session_id ?? "").trim();
+        // 형식만 본다 — 값 자체는 로그·응답 어디에도 남기지 않는다.
+        if (!/^[A-Za-z0-9]{16,128}$/.test(sid)) return errorResponse("invalid session", 400);
+        await env.TIKKE_SETTINGS.put("rank:session", sid);
+        await env.TIKKE_SETTINGS.delete("rank:session-bad");
+        await env.TIKKE_SETTINGS.delete("rank:session-alerted");
+        return jsonResponse({ ok: true, updated: true });
+      }
+
       // 데스크탑 연결 시 활성 room 업데이트
       if (path === "/admin/rank/update-room" && request.method === "POST") {
         const secret = request.headers.get("x-admin-secret");

@@ -234,6 +234,9 @@ export interface AppSettings {
   tiktokStudioCookies: string;
   // TikTok 세션 ID
   tiktokSessionId: string;
+  // 수집 세션 자동 갱신용 시크릿. 운영자 설치본에만 값이 있고, 비어 있으면 아무것도 보내지 않는다.
+  // (일반 사용자의 틱톡 세션은 절대 서버로 나가지 않는다)
+  rankSessionSecret: string;
   // TikTok 데이터센터 (alisg/useast1a/useast2a)
   tiktokTargetIdc: string;
   // 이 IP/지역에서 extended gift info API가 403 → 처음부터 끄고 연결(재연결 생략). 한 번 403나면 true.
@@ -546,6 +549,7 @@ const DEFAULTS: AppSettings = {
   rouletteTheme: 5,
   tiktokStudioCookies: "",
   tiktokSessionId: "",
+  rankSessionSecret: "",
   tiktokTargetIdc: "alisg",
   tiktokExtendedGiftFailed: false,
   appPresets: "[]",

@@ -231,10 +231,34 @@ async function resolveSessionId(): Promise<string> {
         setSetting("tiktokSessionId", v);
         console.log(`[harvester] ${part} 쿠키에서 세션 확보 — 수집 참여`);
       }
+      void pushCronSession(v);
       return v;
     } catch { /* 다음 파티션 */ }
   }
   return saved;
+}
+
+// 서버(크론) 수집 세션을 살아 있는 쿠키로 갱신한다.
+//
+// 왜 필요한가: 워커는 정적 시크릿(TIKTOK_SESSION_ID)으로 수집하는데, 그게 만료되면
+// 재배포 전까지 18개 리그 수집이 통째로 멈춘다 — 단일 급소다.
+// 앱은 로그인 쿠키를 늘 최신으로 들고 있으므로, 값이 바뀔 때마다 올려 두면 서버가 알아서 최신이 된다.
+//
+// **일반 사용자에게는 아무 일도 일어나지 않는다.** rankSessionSecret 이 비어 있으면 즉시 반환한다.
+// 그 시크릿은 클라이언트에 하드코딩된 ADMIN_SECRET 과 별개이고, 운영자 설치본 설정에만 존재한다.
+let lastPushedSession = "";
+async function pushCronSession(sessionId: string): Promise<void> {
+  const secret = String(getSetting("rankSessionSecret") ?? "").trim();
+  if (!secret || !sessionId || sessionId === lastPushedSession) return;
+  try {
+    const res = await net.fetch("https://api.tikke.kr/admin/rank/session", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-rank-secret": secret },
+      body: JSON.stringify({ session_id: sessionId }),
+    });
+    if (res.ok) { lastPushedSession = sessionId; console.log("[harvester] 서버 수집 세션 갱신 완료"); }
+    else console.warn("[harvester] 서버 수집 세션 갱신 실패:", res.status);
+  } catch (e) { console.warn("[harvester] 서버 수집 세션 갱신 오류:", String(e).slice(0, 80)); }
 }
 
 export function startCutoffHarvester(): void {

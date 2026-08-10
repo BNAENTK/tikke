@@ -16,6 +16,9 @@ export interface Env {
   SUPABASE_SERVICE_ROLE_KEY?: string;
   TIKKE_APP_VERSION: string;
   TIKTOK_SESSION_ID: string;  // wrangler secret put TIKTOK_SESSION_ID
+  // 수집 세션 갱신 전용 시크릿 — ADMIN_SECRET 은 클라이언트에 하드코딩돼 있어 쓰면 안 된다.
+  // wrangler secret put RANK_SESSION_SECRET
+  RANK_SESSION_SECRET: string;
   TIKTOK_ROOM_ID: string;    // wrangler secret put TIKTOK_ROOM_ID
   TIKTOK_ANCHOR_ID: string;  // wrangler secret put TIKTOK_ANCHOR_ID
   ADMIN_SECRET?: string;    // wrangler secret put ADMIN_SECRET

@@ -764,7 +764,14 @@ export async function fetchClassRankRaw(sessionId: string, roomId: string, ancho
   if (!res.ok) { console.error(`[cutoff-cron] rank_type=16 HTTP ${res.status}`); return null; }
   const json = await res.json() as Record<string, unknown>;
   const rankView = (json?.data as Record<string, unknown>)?.rank_view as Record<string, unknown> | undefined;
-  if (!rankView) { console.error("[cutoff-cron] no rank_view", JSON.stringify(json).slice(0, 200)); return null; }
+  if (!rankView) {
+    // 세션 만료의 정체 — 서버는 rank_view 없이 status_code 20003("User doesn't login")을 준다.
+    // 예전엔 그냥 "no rank_view" 로 묻혀, 세션이 죽어도 수집이 조용히 0건이 될 뿐 아무도 몰랐다.
+    const code = Number((json as { status_code?: unknown })?.status_code ?? 0);
+    if (code === 20003) { sessionAuthFailed = true; console.error("[cutoff-cron] 세션 만료(20003) — 갱신 필요"); }
+    else console.error("[cutoff-cron] no rank_view", JSON.stringify(json).slice(0, 200));
+    return null;
+  }
   rankView.__requested_at = requestedAt;     // 날짜 도장용(위 주석)
   return rankView;
 }
@@ -1273,9 +1280,26 @@ function pickForPercentiles(
 const CALL_SPACING_MS = 1300;
 const sleepMs = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
+// 이번 실행에서 세션 만료를 만났는지. fetchClassRankRaw 가 세우고 runCutoffCron 이 처리한다.
+let sessionAuthFailed = false;
+
+// 수집용 틱톡 세션 — **KV 가 우선이고 시크릿은 폴백**이다.
+// 시크릿(TIKTOK_SESSION_ID)은 정적이라 만료되면 재배포 전까지 수집이 통째로 멈춘다.
+// K 의 데스크탑 앱이 살아 있는 쿠키를 /admin/rank/session 으로 올려 KV 를 갱신하므로,
+// 앱을 가끔 켜기만 하면 서버 세션이 알아서 최신으로 유지된다.
+export async function resolveCronSession(env: Env): Promise<string> {
+  const stripBom = (s: string) => s.replace(/^﻿/, "");
+  try {
+    const fromKv = stripBom(String((await env.TIKKE_SETTINGS.get("rank:session")) ?? "")).trim();
+    if (fromKv) return fromKv;
+  } catch { /* KV 실패 시 시크릿으로 */ }
+  return stripBom(env.TIKTOK_SESSION_ID ?? "").trim();
+}
+
 export async function runCutoffCron(env: Env): Promise<void> {
   const stripBom = (s: string) => s.replace(/^﻿/, "");
-  const sessionId = stripBom(env.TIKTOK_SESSION_ID ?? "");
+  sessionAuthFailed = false;
+  const sessionId = await resolveCronSession(env);
   const supabaseUrl = stripBom(env.SUPABASE_URL || "https://ihdubmvdpggiecnmhpsu.supabase.co");
   const supabaseKey = stripBom(env.SUPABASE_ANON_KEY ?? "");
 
@@ -1962,6 +1986,27 @@ export async function runCutoffCron(env: Env): Promise<void> {
       }
     }
   } catch (e) { console.error("[cutoff-cron] stale-watch error", e); }
+
+  // ── 4) 세션 만료 감시 ─────────────────────────────────────────────
+  // 수집 세션이 죽으면 위의 정지 감시에도 걸리지만, 그건 "왜 멈췄는지"를 말해 주지 않는다.
+  // 20003 을 직접 잡아 원인을 지목해야 복구(세션 갱신)가 바로 된다.
+  // 앱에서 세션이 올라오면 rank:session-bad 가 지워지므로 다음 만료 때 다시 알린다.
+  try {
+    if (sessionAuthFailed) {
+      await env.TIKKE_SETTINGS.put("rank:session-bad", new Date().toISOString());
+      const alerted = await env.TIKKE_SETTINGS.get("rank:session-alerted");
+      if (!alerted && env.DISCORD_WEBHOOK) {
+        await sendDiscordAlert(env.DISCORD_WEBHOOK, {
+          type: "RANK_SESSION_EXPIRED",
+          detail: "수집용 틱톡 세션 만료(20003). 데스크탑 앱을 켜면 자동 갱신되고, 아니면 KV rank:session 을 갱신해야 한다.",
+        } as unknown as Parameters<typeof sendDiscordAlert>[1]);
+        await env.TIKKE_SETTINGS.put("rank:session-alerted", "1", { expirationTtl: 21600 });
+      }
+    } else if (ok > 0) {
+      await env.TIKKE_SETTINGS.delete("rank:session-bad");
+      await env.TIKKE_SETTINGS.delete("rank:session-alerted");
+    }
+  } catch (e) { console.error("[cutoff-cron] session-watch error", e); }
 }
 
 export async function runRankCron(env: Env): Promise<void> {

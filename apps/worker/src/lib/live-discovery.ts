@@ -15,6 +15,7 @@
 import puppeteer from "@cloudflare/puppeteer";
 import type { Env } from "./auth";
 import { resolveRoomId } from "./league-discovery";
+import { resolveCronSession } from "./rank-cron";
 
 export interface DiscoveredRoom { uniqueId: string; roomId: string; anchorId: string }
 
@@ -82,7 +83,8 @@ export async function runLiveDiscovery(env: Env): Promise<DiscoveredRoom[]> {
   await env.TIKKE_SETTINGS.put(STATE_KEY, JSON.stringify({ ...state, lastRunMs: now }));
 
   // 세션 값은 로그에 절대 남기지 않는다. 존재 여부만 판단에 쓴다.
-  const sessionId = (env.TIKTOK_SESSION_ID ?? "").replace(/^﻿/, "");
+  // KV 우선(만료 시 앱이 갱신) → 시크릿 폴백. rank-cron 과 같은 규칙.
+  const sessionId = await resolveCronSession(env);
   const useLogin = state.useLogin === true;
   const startedAt = Date.now();
   let browser: Awaited<ReturnType<typeof puppeteer.launch>> | null = null;
