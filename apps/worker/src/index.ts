@@ -508,7 +508,8 @@ export default {
         catch { return errorResponse("bad json", 400); }
         const sid = String(body.session_id ?? "").trim();
         // 형식만 본다 — 값 자체는 로그·응답 어디에도 남기지 않는다.
-        if (!/^[A-Za-z0-9]{16,128}$/.test(sid)) return errorResponse("invalid session", 400);
+        // 실제 sessionid 는 영숫자 외에 -_ 도 섞여 온다. 너무 좁게 잡으면 정상 세션이 거부된다.
+        if (!/^[A-Za-z0-9_-]{16,256}$/.test(sid)) return errorResponse("invalid session", 400);
         await env.TIKKE_SETTINGS.put("rank:session", sid);
         await env.TIKKE_SETTINGS.delete("rank:session-bad");
         await env.TIKKE_SETTINGS.delete("rank:session-alerted");
