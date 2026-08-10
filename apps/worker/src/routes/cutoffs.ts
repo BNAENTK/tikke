@@ -18,7 +18,7 @@ const SB_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJ
 // (v4→v5: 18리그 항상 출력 + class 레벨 tier 필드 추가)
 // v7: 실측 정합성 검사 추가 — 순위표와 어긋나는 썩은 컷을 버리고 순위표로 다시 채운다.
 // v15: 어제 대비 과소값 폐기 가드 추가
-const CACHE_KEY = "https://tikke-worker.tikke.workers.dev/league/cutoffs?v=16";
+const CACHE_KEY = "https://tikke-worker.tikke.workers.dev/league/cutoffs?v=17";
 const CACHE_TTL = 120; // 2분 — 수집 주기(5분)보다 짧게 둬 값이 늦게 반영되지 않게
 
 const SB_HEADERS = { "apikey": SB_KEY, "Authorization": `Bearer ${SB_KEY}` };
@@ -247,6 +247,10 @@ const isRankTargetRow = (r: Row): boolean =>
 // 컷 = 앵커 점수 + 남은 다이아. 저장된 cutoff_score가 다른 시점 값으로 덮여 어긋난 행이 있어
 // (실측: 오늘 386행 중 69행 불일치, 최대 9배) 원자료로 다시 계산한다.
 const cutOf = (r: Row): number => {
+  // null 을 먼저 걸러야 한다 — Number(null) 은 0 이라 isFinite·>=0 을 그대로 통과한다.
+  // 그래서 owner_score/gap_amount 가 없는 행(외부 기준값 등)이 전부 컷 0 으로 평가돼
+  // `c > 0` 필터에서 사라졌다(실측 2026-08-10: 어제 B5 70% ext 6,100 이 무시되고 자체값 4,590 이 남음).
+  if (r.owner_score == null || r.gap_amount == null) return Number(r.cutoff_score);
   const own = Number(r.owner_score);
   const gap = Number(r.gap_amount);
   if (Number.isFinite(own) && Number.isFinite(gap) && own >= 0 && gap >= 0) return own + gap;
