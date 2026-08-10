@@ -1163,6 +1163,14 @@ export function registerIpcHandlers(
       const t = (overlayMsg as { target?: string }).target;
       if (t) lastSyncCache.set(`overlay-config-${t}`, overlayMsg);
     }
+    else if (/^(card|plaque|bar)-config$/.test(overlayMsg.type)) {
+      // 레벨업 상패/카드/표시 — 슬롯(inst)마다 설정이 다르므로 inst 별로 캐시한다.
+      // 예전엔 SYNC_TYPES 에 없어 로컬 재연결·새로고침 때 슬롯 설정이 복원되지 않았다
+      // (클라우드 OverlayRoom 은 이미 inst 별로 재전송하고 있었다 — 로컬만 빠져 있던 비대칭).
+      const inst = String((overlayMsg as { inst?: string; slot?: string }).inst
+        ?? (overlayMsg as { slot?: string }).slot ?? "1");
+      lastSyncCache.set(`${overlayMsg.type}-${inst}`, overlayMsg);
+    }
     else if (SYNC_TYPES.has(overlayMsg.type)) lastSyncCache.set(overlayMsg.type, overlayMsg);
     overlayServer.broadcast(overlayMsg);
     void cloudOverlayService.broadcastMessage(overlayMsg);

@@ -124,6 +124,10 @@ let HEART_STYLE=(P.get('heart')||'heart6').toLowerCase();  // 지정 하트(레�
 let SHOW_HEART=P.get('heart')!=='off';
 let LEVEL_COLOR=P.get('levelColor')||'';   // 레벨 숫자 색 커스텀 (비우면 테마 골드)
 // URL 폴백: ?nickname=&level=
+// 미리보기(test=1) — 설정 push 로 닉네임이 비면 화면이 통째로 사라지던 버그를 막는 샘플.
+// 테마·배지만 바꿔 보려는데 미리보기가 빈 화면이 되면 뭘 고르는지 볼 수가 없다.
+const TEST=P.get('test')==='1';
+const sample=()=>({nickname:'후원자',level:50});
 let ENTRY=(()=>{const n=(P.get('nickname')||'').trim();if(!n)return null;
   return {nickname:decodeURIComponent(n).slice(0,40),level:Math.max(0,Math.floor(Number(P.get('level'))||0))};})();
 const sc=parseFloat(P.get('scale')||'1'); if(sc!==1) document.getElementById('stage').style.zoom=String(sc);
@@ -226,7 +230,7 @@ function handleEvent(ev){
   if(ev.type==='plaque-config'){
     if(String(ev.inst??ev.slot??'1')!==MY_INST)return;
     if('nickname' in ev){const n=String(ev.nickname??'').trim();
-      ENTRY=n?{nickname:n.slice(0,40),level:Math.max(0,Math.floor(Number(ev.level)||0))}:null;}
+      ENTRY=n?{nickname:n.slice(0,40),level:Math.max(0,Math.floor(Number(ev.level)||0))}:(TEST?sample():null);}
     if(typeof ev.theme==='string'&&THEMES.includes(ev.theme)) THEME=ev.theme;
     if(typeof ev.heart==='string'){SHOW_HEART=ev.heart!=='off';if(ev.heart!=='off')HEART_STYLE=ev.heart;}
     if(typeof ev.levelColor==='string') LEVEL_COLOR=ev.levelColor;
@@ -242,7 +246,7 @@ if(!isLocal || window.self===window.top) connect();
 window.addEventListener('message',e=>{try{const m=typeof e.data==='string'?JSON.parse(e.data):e.data;handleEvent(m);}catch{}});
 
 // ?test=1 — 샘플 상패 즉시 표시
-if(P.get('test')==='1'&&!ENTRY){ ENTRY={nickname:'후원자',level:50}; }
+if(TEST&&!ENTRY){ ENTRY=sample(); }
 renderAll();
 </script>
 <!--tkwm:31229efb1b-->

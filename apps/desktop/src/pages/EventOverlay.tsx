@@ -1115,6 +1115,14 @@ export function EventOverlay({ category, onNavigatePage }: { category?: OverlayC
       const s = existing.get("scale");
       if (s) params.set("scale", s);
     }
+    // 레벨업 표시: 선택한 종류(팀멤버/선물 후원자)를 미리보기에도 반영.
+    // 이게 없으면 종류 버튼을 눌러도 미리보기는 계속 멤버 이미지였다.
+    if (card.id === "level-up-bar") {
+      const insts = parsePlaqueInsts(config.barInsts);
+      const activeId = String(config.barActiveInst ?? insts[0]?.id ?? "");
+      const s2 = insts.find((x) => x.id === activeId);
+      if (s2?.barKind === "sponsor") params.set("kind", "sponsor");
+    }
     // 네온 항아리: 선택된 색상 동적 주입
     if (card.id === "coinjar" && activeVariant(card)?.id === "coinjar-neon") {
       params.set("color", String(config.coinjarNeonColor ?? "purple"));
@@ -2414,8 +2422,10 @@ export function EventOverlay({ category, onNavigatePage }: { category?: OverlayC
             <div style={{ display: "flex", flexDirection: "column", gap: 8, borderTop: "1px solid var(--border)", paddingTop: 12 }}>
               <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
                 <div style={{ fontWeight: 700, fontSize: 12, color: "var(--text)", flex: 1 }}>🎖 상패 목록 — 하나당 개별 URL</div>
-                <button type="button" onClick={addInst}
-                  style={{ padding: "5px 12px", borderRadius: 6, border: "none", background: "var(--primary)", color: "#fff", fontSize: 12, fontWeight: 700, cursor: "pointer" }}>+ 추가</button>
+                {!isBar && (
+                  <button type="button" onClick={addInst}
+                    style={{ padding: "5px 12px", borderRadius: 6, border: "none", background: "var(--primary)", color: "#fff", fontSize: 12, fontWeight: 700, cursor: "pointer" }}>+ 추가</button>
+                )}
               </div>
               <div style={{ fontSize: 11, color: "var(--text-dim)" }}>[+ 추가]로 상패를 하나씩 만들고 닉네임·레벨 등록. 각 상패는 개별 URL(선택 후 위 <b>URL 복사</b>) → TTLS에 각각 배치. 시간 제한 없이 상시 표시.</div>
 
@@ -2471,6 +2481,10 @@ export function EventOverlay({ category, onNavigatePage }: { category?: OverlayC
                 </button>
                 <div style={{ fontSize: 11, color: "var(--text-dim)" }}>
                   켜면 방송에서 {bk === "sponsor" ? "선물 후원자" : "팀멤버"} 레벨업이 발생할 때마다 그 사람으로 자동 갱신됩니다. 직접 입력할 필요 없습니다.
+                </div>
+                <div style={{ display: "flex", justifyContent: "flex-end" }}>
+                  <button type="button" onClick={addInst}
+                    style={{ padding: "6px 14px", borderRadius: 6, border: "none", background: "var(--primary)", color: "#fff", fontSize: 12, fontWeight: 700, cursor: "pointer" }}>+ 추가</button>
                 </div>
                 </>); })()}
 

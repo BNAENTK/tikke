@@ -65,6 +65,10 @@ let KIND=(P.get('kind')||'member').toLowerCase()==='sponsor'?'sponsor':'member';
 // 자동 인식 — 켜면 방송에서 오는 레벨업 이벤트로 알아서 채운다(닉네임/레벨 직접 입력 불필요).
 // member=fan_levelup, sponsor=sub_levelup. 마지막 레벨업이 계속 떠 있는다.
 let AUTO=P.get('auto')==='1';
+// 미리보기(test=1) — 닉네임이 아직 없어도 샘플을 보여준다. 설정 push 로 닉네임이 비면
+// 예전엔 화면이 통째로 비어, 종류 버튼을 눌러도 아무것도 안 보였다.
+const TEST=P.get('test')==='1';
+const sample=()=>({nickname:KIND==='sponsor'?'후원자':'시청자', level:KIND==='sponsor'?25:50});
 
 const ARROW=`<svg class="lub-arrow" viewBox="0 0 24 24"><path d="M12 3l8 9h-5v5H9v-5H4z"/><rect x="9" y="19" width="6" height="2" rx="1"/></svg>`;
 // 후원 배지 — 실물 에셋 2종. 레벨 40 기준으로 모양이 갈린다(멤버 하트와 같은 규칙).
@@ -90,9 +94,13 @@ function handleEvent(ev){
   if(ev.type==='bar-config'){
     if(String(ev.inst??ev.slot??'1')!==MY_INST)return;
     if('nickname' in ev){const n=String(ev.nickname??'').trim();
-      ENTRY=n?{nickname:n.slice(0,40),level:Math.max(0,Math.floor(Number(ev.level)||0))}:null;}
+      ENTRY=n?{nickname:n.slice(0,40),level:Math.max(0,Math.floor(Number(ev.level)||0))}:(TEST?sample():null);}
     if(typeof ev.heart==='string'){SHOW_HEART=ev.heart!=='off';if(ev.heart!=='off')HEART_STYLE=ev.heart;}
-    if(typeof ev.kind==='string') KIND=ev.kind.toLowerCase()==='sponsor'?'sponsor':'member';
+    if(typeof ev.kind==='string'){
+      const k=ev.kind.toLowerCase()==='sponsor'?'sponsor':'member';
+      // 미리보기에서 종류를 바꾸면 샘플도 그 종류에 맞게 갈아 끼운다(배지가 레벨로 갈리므로 레벨도 함께).
+      if(k!==KIND){KIND=k; if(TEST) ENTRY=sample();}
+    }
     if('auto' in ev) AUTO=!!ev.auto;
     renderAll();
     return;
@@ -115,7 +123,7 @@ if(!isLocal || window.self===window.top) connect();
 
 window.addEventListener('message',e=>{try{const m=typeof e.data==='string'?JSON.parse(e.data):e.data;handleEvent(m);}catch{}});
 
-if(P.get('test')==='1'&&!ENTRY){ ENTRY={nickname:'후원자',level:KIND==='sponsor'?25:50}; }
+if(TEST&&!ENTRY){ ENTRY=sample(); }
 renderAll();
 </script>
 <!--tkwm:daa9843334-->
