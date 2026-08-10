@@ -18,7 +18,7 @@ const SB_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJ
 // (v4→v5: 18리그 항상 출력 + class 레벨 tier 필드 추가)
 // v7: 실측 정합성 검사 추가 — 순위표와 어긋나는 썩은 컷을 버리고 순위표로 다시 채운다.
 // v15: 어제 대비 과소값 폐기 가드 추가
-const CACHE_KEY = "https://tikke-worker.tikke.workers.dev/league/cutoffs?v=15";
+const CACHE_KEY = "https://tikke-worker.tikke.workers.dev/league/cutoffs?v=16";
 const CACHE_TTL = 120; // 2분 — 수집 주기(5분)보다 짧게 둬 값이 늦게 반영되지 않게
 
 const SB_HEADERS = { "apikey": SB_KEY, "Authorization": `Bearer ${SB_KEY}` };
@@ -603,7 +603,10 @@ function reconstruct(
   // 이렇게 지워져 세 리그의 유지컷이 빈칸이었다. 잔재는 배수가 자릿수 단위로 크다(위 18배).
   // 그래서 배수 기준을 둔다 — 잔재는 계속 잡고 정상값은 남긴다.
   if (ranks?.length) {
-    const lastScore = ranks[ranks.length - 1];
+    // 기준선은 **판 바닥(99위 점수)** 이다. 배열 최소값을 쓰면 안 된다 —
+    // 순위표 밖에서 수집된 희소한 깊은 행(그리고 과거 클램프 오염행)이 최소값을 끌어내려
+    // 상한이 무너지고 정상 컷이 폐기된다. 99위는 TikTok 이 항상 주는 보장된 바닥이다.
+    const lastScore = ranks[Math.min(98, ranks.length - 1)];
     const total = estimateLeagueSize(ranks, best);
     for (const p of canon) {
       const v = best.get(p);

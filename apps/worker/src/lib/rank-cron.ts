@@ -661,7 +661,13 @@ async function saveLeagueRanks(
     const oid = String(ou?.id_str ?? "");
     const orank = Number(owner.rank ?? 0);
     const oscore = Number(owner.score ?? 0);
-    if (oid && orank > 0 && !entries.some((e) => e.broadcaster_unique_id === oid)) {
+    // **판 밖일 때만** 저장한다. TikTok 은 순위표 밖 사람의 owner_rank.rank 를 99(=마지막 표시 순위)로
+    // 뭉개서 준다. 그대로 저장했더니 99위 자리에 점수 2·12·31 짜리가 수십 개 쌓여
+    // 순위-점수 단조성이 깨졌고, 서빙의 "목록 밖 상한" 가드가 최하위를 2로 읽어
+    // 정상 유지컷을 폐기했다(B5 70%·C4 80%·D2·D3·D5 20% 빈칸, 2026-08-10 실측).
+    // ranks 길이보다 깊은 순위만 진짜 새 정보다(실측 100·111·181위는 정상 저장됨).
+    const beyondBoard = orank > ranks.length;
+    if (oid && orank > 0 && beyondBoard && !entries.some((e) => e.broadcaster_unique_id === oid)) {
       entries.push({
         broadcaster_unique_id: oid,
         display_id: String(ou?.display_id ?? ""),
