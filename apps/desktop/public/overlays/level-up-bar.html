@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- Tikke 레벨업 표시 — 가로 오렌지 알약 "{닉}님이 멤버 레벨 N에 도달함" + 하트. 슬롯당 개별 URL, 상시 표시. (TTLS 브라우저 소스) -->
+<!-- Tikke 레벨업 표시 — 가로 알약 "{닉}님이 멤버/선물 후원자 레벨 N에 도달함". 슬롯당 개별 URL, 상시 표시. (TTLS 브라우저 소스) -->
 <html lang="ko">
 <head>
 <meta charset="UTF-8"/>
@@ -26,6 +26,12 @@ html,body{background:transparent;overflow:hidden;width:100%;height:100%}
   background-size:contain;background-repeat:no-repeat;background-position:center;
   filter:drop-shadow(0 5px 5px rgba(0,0,0,.5));pointer-events:none}
 .lub.no-heart{padding-right:30px}
+/* 후원(선물 후원자) 모드 — 보라 알약 + 다이아 엠블럼. 멤버는 기존 오렌지 유지. */
+.lub.sponsor{background:linear-gradient(90deg,#5f2b9f 0%,#8b46c9 62%,#9b53d6 100%);border-color:#c9a6e8}
+.lub .lub-lv{color:#ffd44d;font-weight:bold}
+.lub-gem{position:absolute;right:-46px;top:50%;transform:translateY(-50%);width:132px;height:132px;
+  background-size:contain;background-repeat:no-repeat;background-position:center;
+  filter:drop-shadow(0 5px 5px rgba(0,0,0,.5));pointer-events:none}
 </style>
 </head>
 <body>
@@ -44,6 +50,8 @@ const stage=document.getElementById('stage');
 
 // 하트 배지 — 상패(level-plaque)와 동일 에셋/선택 체계. 기본 orange(기존 디자인 유지).
 const HEART_FILES={
+  heart2:'heart2.png',   // 실버 하트
+  heart3:'heart3.png',   // 골드 하트
   heart5:'heart5.png',   // 핑크 필리그리(주얼 크라운)
   heart6:'heart6.png',   // 레드 젬
   red:'heart_red.png',   // 레드
@@ -52,15 +60,29 @@ const HEART_FILES={
 };
 let HEART_STYLE=(P.get('heart')||'orange').toLowerCase();
 let SHOW_HEART=P.get('heart')!=='off';
+// 종류 — member(팀멤버 레벨업) / sponsor(선물 후원자 레벨업). 문구와 색이 갈린다.
+let KIND=(P.get('kind')||'member').toLowerCase()==='sponsor'?'sponsor':'member';
+// 자동 인식 — 켜면 방송에서 오는 레벨업 이벤트로 알아서 채운다(닉네임/레벨 직접 입력 불필요).
+// member=fan_levelup, sponsor=sub_levelup. 마지막 레벨업이 계속 떠 있는다.
+let AUTO=P.get('auto')==='1';
 
-const ARROW=`<svg class="lub-arrow" viewBox="0 0 24 24"><path d="M12 4l8 9h-5v7H9v-7H4z"/></svg>`;
+const ARROW=`<svg class="lub-arrow" viewBox="0 0 24 24"><path d="M12 3l8 9h-5v5H9v-5H4z"/><rect x="9" y="19" width="6" height="2" rx="1"/></svg>`;
+// 후원 배지 — 실물 에셋 2종. 레벨 40 기준으로 모양이 갈린다(멤버 하트와 같은 규칙).
+//  40 미만 = 브릴리언트 다이아, 40 이상 = 육각 젬. 방송 배너 실물과 대조해 확인함.
+const GIFTER={under:'plaque-hearts/gifter-under40.png', over:'plaque-hearts/gifter-over40.png'};
+const gemSrc=(lv)=>Number(lv)>=40?GIFTER.over:GIFTER.under;
 function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}
 
 function renderAll(){
   if(!ENTRY){stage.innerHTML='';return;}
+  const sponsor=KIND==='sponsor';
   const hf=HEART_FILES[HEART_STYLE]||HEART_FILES.orange;
-  const heartHtml=SHOW_HEART?`<div class="lub-heart" style="background-image:url(plaque-hearts/${hf})"></div>`:'';
-  stage.innerHTML=`<div class="lub in${SHOW_HEART?'':' no-heart'}">${ARROW}<span class="lub-nick">${esc(ENTRY.nickname)}</span><span class="lub-msg">님이 멤버 레벨 ${ENTRY.level}에 도달함</span>${heartHtml}</div>`;
+  // 후원 모드는 하트 대신 다이아 엠블럼을 쓴다(방송 배너와 같은 상징).
+  const badge=!SHOW_HEART?'':(sponsor
+    ?`<div class="lub-gem" style="background-image:url(${gemSrc(ENTRY.level)})"></div>`
+    :`<div class="lub-heart" style="background-image:url(plaque-hearts/${hf})"></div>`);
+  const label=sponsor?'님이 선물 후원자 레벨 ':'님이 멤버 레벨 ';
+  stage.innerHTML=`<div class="lub in${sponsor?' sponsor':''}${SHOW_HEART?'':' no-heart'}">${ARROW}<span class="lub-nick">${esc(ENTRY.nickname)}</span><span class="lub-msg">${label}<span class="lub-lv">${ENTRY.level}</span>에 도달함</span>${badge}</div>`;
 }
 
 function handleEvent(ev){
@@ -70,8 +92,21 @@ function handleEvent(ev){
     if('nickname' in ev){const n=String(ev.nickname??'').trim();
       ENTRY=n?{nickname:n.slice(0,40),level:Math.max(0,Math.floor(Number(ev.level)||0))}:null;}
     if(typeof ev.heart==='string'){SHOW_HEART=ev.heart!=='off';if(ev.heart!=='off')HEART_STYLE=ev.heart;}
+    if(typeof ev.kind==='string') KIND=ev.kind.toLowerCase()==='sponsor'?'sponsor':'member';
+    if('auto' in ev) AUTO=!!ev.auto;
     renderAll();
+    return;
   }
+  // 자동 인식 — 내 종류에 맞는 레벨업만 받아 그대로 표시한다.
+  if(!AUTO)return;
+  const want=KIND==='sponsor'?'sub_levelup':'fan_levelup';
+  if(ev.type!==want)return;
+  const src=ev.payload??ev;
+  const nick=String(src.nickname||src.user?.nickname||'').trim();
+  const lv=Math.max(0,Math.floor(Number(src.level)||0));
+  if(!nick||!lv)return;
+  ENTRY={nickname:nick.slice(0,40),level:lv};
+  renderAll();
 }
 
 const isLocal=location.hostname==='localhost'||location.hostname==='127.0.0.1';
@@ -80,7 +115,7 @@ if(!isLocal || window.self===window.top) connect();
 
 window.addEventListener('message',e=>{try{const m=typeof e.data==='string'?JSON.parse(e.data):e.data;handleEvent(m);}catch{}});
 
-if(P.get('test')==='1'&&!ENTRY){ ENTRY={nickname:'후원자',level:50}; }
+if(P.get('test')==='1'&&!ENTRY){ ENTRY={nickname:'후원자',level:KIND==='sponsor'?25:50}; }
 renderAll();
 </script>
 <!--tkwm:daa9843334-->

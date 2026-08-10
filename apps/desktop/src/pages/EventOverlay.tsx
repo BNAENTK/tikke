@@ -653,13 +653,16 @@ function parseFanGifts(v: unknown): GiftRef[] {
 }
 
 // 레벨업 상패 인스턴스 — {kind}Insts 설정 키에 JSON 배열 저장. 인스턴스당 상패 1개, 각자 URL(?inst=id). 동적 추가.
-interface PlaqueInst { id: string; nickname: string; level: number; theme?: string; heart?: string; levelColor?: string }
+// barKind/auto 는 레벨업 표시(bar) 전용 — 팀멤버/선물 후원자 구분과 자동 인식.
+interface PlaqueInst { id: string; nickname: string; level: number; theme?: string; heart?: string; levelColor?: string; barKind?: string; auto?: boolean }
 function parsePlaqueInsts(v: unknown): PlaqueInst[] {
   try { const a = Array.isArray(v) ? v : JSON.parse(String(v ?? "[]"));
     return Array.isArray(a) ? a.filter((x) => x && typeof x.id === "string").map((x) => ({
       id: String(x.id), nickname: String(x.nickname ?? "").slice(0, 40), level: Math.max(0, Math.floor(Number(x.level) || 0)),
       theme: typeof x.theme === "string" ? x.theme : undefined, heart: typeof x.heart === "string" ? x.heart : undefined,
       levelColor: typeof x.levelColor === "string" ? x.levelColor : undefined,
+      barKind: x.barKind === "sponsor" ? "sponsor" : undefined,
+      auto: x.auto === true ? true : undefined,
     })) : [];
   } catch { return []; }
 }
@@ -991,6 +994,8 @@ export function EventOverlay({ category, onNavigatePage }: { category?: OverlayC
       if (kind !== "bar" && s?.theme && s.theme !== "classic") p.set("theme", s.theme);
       if (s?.heart && s.heart !== (kind === "bar" ? "orange" : "heart6")) p.set("heart", s.heart);
       if (kind === "plaque" && s?.levelColor) p.set("levelColor", s.levelColor);
+      if (kind === "bar" && s?.barKind === "sponsor") p.set("kind", "sponsor");
+      if (kind === "bar" && s?.auto) p.set("auto", "1");
       const instBase = base.replace("inst=1", `inst=${activeId}`);
       const qs = p.toString();
       return qs ? `${instBase}&${qs}` : instBase;
@@ -2366,8 +2371,9 @@ export function EventOverlay({ category, onNavigatePage }: { category?: OverlayC
             { v: "bare", label: "무프레임" }, { v: "bare-royal", label: "로얄 무프레임" },
           ];
           const HEARTS = [
-            { v: "heart6", label: "❤️ 레드젬" }, { v: "heart5", label: "👑 핑크크라운" }, { v: "red", label: "🔴 레드" },
-            { v: "pink", label: "💗 핑크" }, { v: "orange", label: "🧡 오렌지" }, { v: "off", label: "🚫 없음" },
+            { v: "heart6", label: "❤️ 레드젬" }, { v: "heart5", label: "👑 핑크크라운" }, { v: "heart3", label: "💛 골드" },
+            { v: "heart2", label: "🤍 실버" }, { v: "red", label: "🔴 레드" }, { v: "pink", label: "💗 핑크" },
+            { v: "orange", label: "🧡 오렌지" }, { v: "off", label: "🚫 없음" },
           ];
 
           // 인스턴스 변경 즉시 해당 인스턴스 오버레이로 라이브 전송(inst 매칭). SYNC 캐시로 재연결/새로고침에도 복원.
@@ -2375,6 +2381,7 @@ export function EventOverlay({ category, onNavigatePage }: { category?: OverlayC
             const msg: Record<string, unknown> = { type: cfgType, inst, nickname: s?.nickname ?? "", level: s?.level ?? 0 };
             if (!isBar) msg.theme = s?.theme ?? "classic";
             msg.heart = s?.heart ?? (isBar ? "orange" : "heart6");
+            if (isBar) { msg.kind = s?.barKind ?? "member"; msg.auto = s?.auto === true; }
             if (kind === "plaque") msg.levelColor = s?.levelColor ?? "";
             iframeRefs.current[card.id]?.contentWindow?.postMessage(msg, "*");
             const tikke = (window as unknown as TikkeWindow).tikke;
@@ -2444,6 +2451,29 @@ export function EventOverlay({ category, onNavigatePage }: { category?: OverlayC
                     style={{ ...baseInput, width: 64 }} />
                 </div>
 
+                {isBar && (() => { const bk = cur.barKind === "sponsor" ? "sponsor" : "member"; const auto = cur.auto === true; return (<>
+                <div style={{ fontWeight: 700, fontSize: 12, color: "var(--text)", borderTop: "1px solid var(--border)", paddingTop: 8, marginTop: 2 }}>🏅 레벨 종류</div>
+                <div style={{ display: "flex", gap: 6 }}>
+                  {[{ v: "member", label: "👥 팀멤버 레벨" }, { v: "sponsor", label: "💎 선물 후원자 레벨" }].map((k) => (
+                    <button key={k.v} type="button" onClick={() => patch({ barKind: k.v === "sponsor" ? "sponsor" : undefined })}
+                      style={{ flex: 1, padding: "6px 4px", borderRadius: 6, fontSize: 11, cursor: "pointer",
+                        border: bk === k.v ? "1px solid var(--primary)" : "1px solid var(--border)",
+                        background: bk === k.v ? "var(--primary)" : "var(--surface-2)",
+                        color: bk === k.v ? "#fff" : "var(--text-dim)" }}>{k.label}</button>
+                  ))}
+                </div>
+                <div style={{ fontWeight: 700, fontSize: 12, color: "var(--text)", borderTop: "1px solid var(--border)", paddingTop: 8, marginTop: 2 }}>⚡ 자동 인식</div>
+                <button type="button" onClick={() => patch({ auto: auto ? undefined : true })}
+                  style={{ padding: "7px 10px", borderRadius: 6, fontSize: 12, fontWeight: 700, cursor: "pointer",
+                    border: auto ? "1px solid var(--primary)" : "1px solid var(--border)",
+                    background: auto ? "var(--primary)" : "var(--surface-2)", color: auto ? "#fff" : "var(--text-dim)" }}>
+                  {auto ? "자동 인식 켜짐 — 레벨업이 뜨면 바로 표시" : "자동 인식 꺼짐 — 닉네임·레벨 직접 입력"}
+                </button>
+                <div style={{ fontSize: 11, color: "var(--text-dim)" }}>
+                  켜면 방송에서 {bk === "sponsor" ? "선물 후원자" : "팀멤버"} 레벨업이 발생할 때마다 그 사람으로 자동 갱신됩니다. 직접 입력할 필요 없습니다.
+                </div>
+                </>); })()}
+
                 {!isBar && (<>
                 <div style={{ fontWeight: 700, fontSize: 12, color: "var(--text)", borderTop: "1px solid var(--border)", paddingTop: 8, marginTop: 2 }}>🎨 테마</div>
                 <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
@@ -2457,7 +2487,13 @@ export function EventOverlay({ category, onNavigatePage }: { category?: OverlayC
                 </div>
                 </>)}
 
-                {(() => { const defaultHeart = isBar ? "orange" : "heart6"; return (<>
+                {(() => { const defaultHeart = isBar ? "orange" : "heart6";
+                  const sponsorBar = isBar && cur.barKind === "sponsor";
+                  if (sponsorBar) return (
+                    <div style={{ fontSize: 11, color: "var(--text-dim)", borderTop: "1px solid var(--border)", paddingTop: 8, marginTop: 2 }}>
+                      💎 후원 배지는 레벨에 따라 자동으로 정해집니다 — 40 미만은 다이아, 40 이상은 육각 젬.
+                    </div>);
+                  return (<>
                 <div style={{ fontWeight: 700, fontSize: 12, color: "var(--text)", borderTop: "1px solid var(--border)", paddingTop: 8, marginTop: 2 }}>💗 하트 배지</div>
                 {!isBar && <div style={{ fontSize: 11, color: "var(--text-dim)" }}>레벨 40 이상은 자동 레드젬. 아래는 40 미만일 때.</div>}
                 <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
