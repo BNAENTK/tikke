@@ -1016,6 +1016,8 @@ export function EventOverlay({ category, onNavigatePage }: { category?: OverlayC
       if (minTier !== "regular") p.set("minTier", minTier);
       const duration = Number(config.redCarpetDuration ?? 6500);
       if (duration !== 6500) p.set("duration", String(duration));
+      const dedup = Number(config.redCarpetDedupMs ?? 60000);
+      if (dedup !== 60000) p.set("dedup", String(dedup));
       const qs = p.toString();
       const sep = base.includes("?") ? "&" : "?";
       return qs ? `${base}${sep}${qs}` : base;
@@ -1166,6 +1168,9 @@ export function EventOverlay({ category, onNavigatePage }: { category?: OverlayC
       if (minTier !== "regular") params.set("minTier", minTier);
       const duration = Number(config.redCarpetDuration ?? 6500);
       if (duration !== 6500) params.set("duration", String(duration));
+      const dedup = Number(config.redCarpetDedupMs ?? 60000);
+      if (dedup !== 60000) params.set("dedup", String(dedup));
+      else params.delete("dedup");
     }
     return `${base}?${params.toString()}`;
   }
@@ -2687,6 +2692,7 @@ export function EventOverlay({ category, onNavigatePage }: { category?: OverlayC
           const showVisit = config.redCarpetShowVisit !== false && config.redCarpetShowVisit !== "false";
           const minTier = String(config.redCarpetMinTier ?? "regular");
           const duration = Number(config.redCarpetDuration ?? 6500);
+          const dedupSec = Math.round(Number(config.redCarpetDedupMs ?? 60000) / 1000);
           const baseInput: React.CSSProperties = { background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: 5, padding: "5px 8px", color: "var(--text)", fontSize: 12 };
           return (
             <div style={{ display: "flex", flexDirection: "column", gap: 10, borderTop: "1px solid var(--border)", paddingTop: 12 }}>
@@ -2709,6 +2715,13 @@ export function EventOverlay({ category, onNavigatePage }: { category?: OverlayC
                     onBlurNum={(n) => saveAndPush("redCarpetDuration", n, "red-carpet", "duration")}
                     style={baseInput} />
                 </div>
+                <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
+                  <label style={{ fontSize: 10, color: "var(--text-dim)" }}>재등장 쿨타임 (초)</label>
+                  <NumberInput min={10} max={3600} step={10} value={dedupSec}
+                    onChangeNum={(n) => setConfig(prev => ({ ...prev, redCarpetDedupMs: n * 1000 }))}
+                    onBlurNum={(n) => saveAndPush("redCarpetDedupMs", Math.max(10, n) * 1000, "red-carpet", "dedupMs")}
+                    style={baseInput} />
+                </div>
               </div>
               <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12, color: "var(--text)", cursor: "pointer" }}>
                 <input type="checkbox" checked={showDiamond}
@@ -2726,7 +2739,7 @@ export function EventOverlay({ category, onNavigatePage }: { category?: OverlayC
                 ✓ TikTok 인증/팔로워 수 표시 (24h 캐시)
               </label>
               <div style={{ fontSize: 11, color: "var(--text-dim)" }}>
-                누적 다이아/방문 횟수는 단골 자존심상 숨기고 싶을 때 끄세요. tier 배지/태그는 항상 표시. 인증/팔로워는 시청자 입장 시 백그라운드로 TikTok 프로필 자동 페치.
+                누적 다이아/방문 횟수는 단골 자존심상 숨기고 싶을 때 끄세요. tier 배지/태그는 항상 표시. 인증/팔로워는 시청자 입장 시 백그라운드로 TikTok 프로필 자동 페치. 재등장 쿨타임은 같은 시청자가 재입장해도 이 시간 안에는 다시 안 뜨게 막는 값 (최소 10초).
               </div>
             </div>
           );
