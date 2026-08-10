@@ -13,6 +13,7 @@ type TikkeWindow = {
       disconnect: () => Promise<void>;
     };
     tiktokLogin?: () => Promise<{ sessionId?: string; error?: string }>;
+    tiktokSessionStatus?: () => Promise<{ valid: boolean; reason?: string }>;
     settings?: {
       get: (key: string) => Promise<unknown>;
       set: (key: string, value: unknown) => Promise<void>;
@@ -315,6 +316,13 @@ export function Dashboard(): React.ReactElement {
       const fresh = await (window as unknown as TikkeWindow).tikke?.settings?.get("tiktokSessionId").catch(() => null);
       if (typeof fresh === "string" && fresh.trim()) setSessionReady(true);
       else { setShowLoginGate(true); return; }
+    }
+    // 저장값이 있어도 **만료됐을 수 있다** — 값은 남고 쿠키만 사라진다.
+    // 그대로 두면 방송은 붙는데 리그 순위·조각컷만 조용히 실패한다.
+    // 판정 실패(undefined)는 통과시킨다 — 확인 못 했다고 연결을 막으면 손해가 더 크다.
+    {
+      const st = await (window as unknown as TikkeWindow).tikke?.tiktokSessionStatus?.().catch(() => undefined);
+      if (st && st.valid === false) { setSessionReady(false); setShowLoginGate(true); return; }
     }
     setConnectError(null);
     setStatus("connecting");

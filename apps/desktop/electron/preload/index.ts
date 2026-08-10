@@ -682,6 +682,9 @@ contextBridge.exposeInMainWorld("tikke", {
   },
   tiktokLogin: (): Promise<{ sessionId?: string; error?: string }> =>
     ipcRenderer.invoke("tikke:tiktok:login"),
+  // 세션 만료 확인 — 연결 직전 게이트 판정에 쓴다(쿠키 유무로만 본다, 네트워크 안 탐).
+  tiktokSessionStatus: (): Promise<{ valid: boolean; reason?: string }> =>
+    ipcRenderer.invoke("tikke:tiktok:session-status"),
   openExternal: (url: string): Promise<void> =>
     ipcRenderer.invoke("tikke:shell:openExternal", url),
   telegram: {

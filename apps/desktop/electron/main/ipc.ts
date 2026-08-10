@@ -400,6 +400,34 @@ export function registerIpcHandlers(
 
   // ── TikTok LIVE ───────────────────────────────────────────────────────────
   // TikTok 로그인 창 — sessionid 쿠키 자동 캡처
+  // 세션이 아직 살아 있는지 판정 — 연결 직전에 렌더러가 부른다.
+  //
+  // 저장된 tiktokSessionId 는 **만료돼도 문자열이 그대로 남는다.** 그래서 "값이 있는가"만 보면
+  // 만료된 세션으로 연결이 진행되고, 방송은 붙는데 리그 순위·조각컷만 조용히 실패한다
+  // (서버가 status_code 20003 "User doesn't login" 을 준다).
+  //
+  // 판정 근거는 **쿠키**다. 세션이 만료되면 브라우저 세션에서 sessionid 쿠키가 사라지므로,
+  // 저장값만 남고 쿠키가 없는 상태가 곧 만료다. 로그인 창이 쓰는 파티션 전부를 본다
+  // (하이드레이션이 이 순서로 돌기 때문에 같은 목록을 쓴다).
+  //
+  // 네트워크를 타지 않으므로 오프라인·일시 장애로 연결이 막히는 일이 없다.
+  ipcMain.handle("tikke:tiktok:session-status", async () => {
+    const parts = ["persist:tiktok-auth", "persist:tiktok-tts", "persist:tiktok-rank", "persist:tiktok-userinfo"];
+    const saved = String(getSetting("tiktokSessionId") ?? "").trim();
+    for (const part of parts) {
+      try {
+        const rows = await session.fromPartition(part).cookies.get({ domain: ".tiktok.com", name: "sessionid" });
+        const v = String(rows?.[0]?.value ?? "").trim();
+        if (!v) continue;
+        // 쿠키가 저장값보다 새 것이면 갱신해 둔다(로그인 창 없이 재로그인한 경우).
+        if (v !== saved) setSetting("tiktokSessionId", v);
+        return { valid: true };
+      } catch { /* 다음 파티션 */ }
+    }
+    // 저장값도 없으면 애초에 로그인한 적이 없는 것 — 둘 다 같은 안내로 처리한다.
+    return { valid: false, reason: saved ? "expired" : "none" };
+  });
+
   ipcMain.handle("tikke:tiktok:login", async () => {
     const tikTokSession = session.fromPartition("persist:tiktok-auth");
 
