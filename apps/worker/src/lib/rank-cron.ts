@@ -723,7 +723,11 @@ export async function updateActiveRoom(env: Env, roomId: string, anchorId: strin
 // 한 번의 호출은 **항상 99명**이다. count/page_size/limit 을 얹어 봤지만 전부 무시됐다
 // (2026-08-04 실측: wide ranks=99 로 변화 없음). 목록을 늘리는 길은 여러 앵커의 관측을
 // 하루 단위로 합치는 것뿐이고, 그건 이미 하고 있다(리그당 139~309행 누적).
+// 조회 시작 시각을 응답에 새겨 둔다(__requested_at). 컷의 league_date 를 이 시각으로 찍기 위해서다.
+// 파싱 시각으로 찍으면 23:59:5x 에 시작한 조회의 응답이 자정을 넘겨 도착했을 때 새 날짜로 들어가
+// 어제 최종에서 빠진다. 측정 대상은 조회를 건 순간의 판이므로 시작 시각이 옳다.
 export async function fetchClassRankRaw(sessionId: string, roomId: string, anchorId: string): Promise<Record<string, unknown> | null> {
+  const requestedAt = Date.now();
   const body = new URLSearchParams({
     room_id: roomId,
     rank_type: "16",
@@ -761,6 +765,7 @@ export async function fetchClassRankRaw(sessionId: string, roomId: string, ancho
   const json = await res.json() as Record<string, unknown>;
   const rankView = (json?.data as Record<string, unknown>)?.rank_view as Record<string, unknown> | undefined;
   if (!rankView) { console.error("[cutoff-cron] no rank_view", JSON.stringify(json).slice(0, 200)); return null; }
+  rankView.__requested_at = requestedAt;     // 날짜 도장용(위 주석)
   return rankView;
 }
 
@@ -808,7 +813,9 @@ function parseCutoffFromRankView(rankView: Record<string, unknown>): {
   const anchorRank = Number(ownerRank?.rank);
 
   const now = new Date().toISOString();
-  const leagueDate = new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10);
+  // 조회를 건 시각 기준(위 fetchClassRankRaw 주석 참고). 없으면 지금 시각.
+  const measuredAt = Number(rankView?.__requested_at) || Date.now();
+  const leagueDate = new Date(measuredAt + 9 * 3600 * 1000).toISOString().slice(0, 10);
   return {
     class_type: classType, percentile: targetPercentile, cutoff_score: cutoffScore,
     league_tier_id: tierTip ?? "", league_date: leagueDate, created_at: now, source: "tikke",
@@ -1731,7 +1738,8 @@ export async function runCutoffCron(env: Env): Promise<void> {
   // 그 뒤 측정은 새 날짜로 찍혀 **어제 최종에서 빠진다**(그 칸은 23:50 값에 멈춘다).
   // KST 자정 15초 전부터는 새 조회를 멈추고 이번 회차를 끝낸다.
   const kstMidnightMs = Date.now() + (86400000 - ((Date.now() + 9 * 3600 * 1000) % 86400000));
-  const probeDeadline = kstMidnightMs - 15 * 1000;
+  // 날짜 도장이 조회 시작 시각이므로 자정 직전까지 재도 어제에 남는다. 1초만 남긴다.
+  const probeDeadline = kstMidnightMs - 1000;
   const probeBudget = closingTime ? RANK_PROBE_BUDGET_CLOSING : RANK_PROBE_BUDGET;
   const maintPctOf = (ct: number): number => Math.max(...canonPctsOf(ct));
   // 유지컷이 빈 리그를 **항상** 앞에 세운다. 마감 시간에만 하면 낮 동안 비어 있던 유지컷이
