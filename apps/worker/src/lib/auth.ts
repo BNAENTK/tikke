@@ -19,6 +19,9 @@ export interface Env {
   // 수집 세션 갱신 전용 시크릿 — ADMIN_SECRET 은 클라이언트에 하드코딩돼 있어 쓰면 안 된다.
   // wrangler secret put RANK_SESSION_SECRET
   RANK_SESSION_SECRET: string;
+  // 활성 방 등록 전용 저권한 토큰 — 모든 사용자 앱에 들어가므로 관리자 시크릿과 분리한다.
+  // wrangler secret put ROOM_REPORT_SECRET
+  ROOM_REPORT_SECRET: string;
   TIKTOK_ROOM_ID: string;    // wrangler secret put TIKTOK_ROOM_ID
   TIKTOK_ANCHOR_ID: string;  // wrangler secret put TIKTOK_ANCHOR_ID
   ADMIN_SECRET?: string;    // wrangler secret put ADMIN_SECRET

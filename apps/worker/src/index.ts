@@ -517,14 +517,25 @@ export default {
       }
 
       // 데스크탑 연결 시 활성 room 업데이트
+      //
+      // 이건 **모든 사용자의 앱**이 부르는 저권한 경로다. 그래서 토큰이 클라이언트에 들어갈 수밖에 없고,
+      // 관리자 시크릿을 같이 쓰면 그 값으로 /league/_prune 같은 파괴적 엔드포인트까지 열린다.
+      // 전용 토큰(ROOM_REPORT_SECRET)으로 분리한다. 권한은 "활성 방 등록" 하나뿐이다.
+      // ADMIN_SECRET 도 계속 받는다 — 운영자 도구가 쓰던 경로를 깨지 않기 위해서다.
       if (path === "/admin/rank/update-room" && request.method === "POST") {
-        const secret = request.headers.get("x-admin-secret");
-        if (!secret || secret !== env.ADMIN_SECRET) {
+        const secret = request.headers.get("x-admin-secret") ?? "";
+        const okRoom = env.ROOM_REPORT_SECRET && secret === env.ROOM_REPORT_SECRET;
+        const okAdmin = env.ADMIN_SECRET && secret === env.ADMIN_SECRET;
+        if (!okRoom && !okAdmin) {
           return errorResponse("Forbidden", 403);
         }
         const body = await request.json<{ roomId?: string; anchorId?: string }>();
         if (!body.roomId || !body.anchorId) {
           return errorResponse("roomId and anchorId required", 400);
+        }
+        // 저권한 경로라 형식을 확인한다 — 아무 문자열이나 풀에 들어가면 조회가 헛돈다.
+        if (!/^\d{6,32}$/.test(String(body.roomId)) || !/^\d{6,32}$/.test(String(body.anchorId))) {
+          return errorResponse("invalid room/anchor", 400);
         }
         await updateActiveRoom(env, body.roomId, body.anchorId);
         return jsonResponse({ ok: true });

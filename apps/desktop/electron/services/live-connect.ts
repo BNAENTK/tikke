@@ -7,6 +7,11 @@ import { pingWorker } from "./ping";
 
 const IDC_LIST = ["alisg", "useast1a", "useast2a"];
 
+// 활성 방 등록 전용 저권한 토큰. 클라이언트에 들어가는 값이라 관리자 시크릿과 분리돼 있고,
+// 이 토큰으로는 방 등록 외에 아무것도 못 한다(워커 /admin/rank/update-room 만 허용).
+// 예전에는 관리자 시크릿을 그대로 박아 뒀는데, 값이 맞지 않아 방 등록이 계속 403 으로 실패하고 있었다.
+const ROOM_REPORT_TOKEN = "rr_4Yy6yvmEvL8u0IBG6AUI19ea";
+
 export async function connectLive(username: string): Promise<{ ok: true } | { error: string }> {
   const clean = username.trim().replace(/^@/, "");
   if (!clean) return { error: "유효한 사용자 이름을 입력하세요." };
@@ -57,7 +62,7 @@ export async function connectLive(username: string): Promise<{ ok: true } | { er
     if (roomInfo) {
       void net.fetch("https://api.tikke.kr/admin/rank/update-room", {
         method: "POST",
-        headers: { "Content-Type": "application/json", "x-admin-secret": "tikke-admin-2024" },
+        headers: { "Content-Type": "application/json", "x-admin-secret": ROOM_REPORT_TOKEN },
         body: JSON.stringify(roomInfo),
       }).catch((e) => console.error("[live-connect] update-room failed:", e));
     }
