@@ -288,10 +288,14 @@ class TikLiveService {
       void cloudOverlayService.broadcastMessage(msg as Parameters<typeof cloudOverlayService.broadcastMessage>[0]);
       return;
     }
-    // 후원 레벨업 — 시청자 후원 등급 상승(subType='user_level_upgrade', userGradeParam.currentGrade).
-    if (d.subType === "user_level_upgrade") {
-      const grade = Number(d.userGradeParam?.currentGrade ?? 0);
-      if (!grade) return;
+    // 후원 레벨업 — 시청자 후원 등급 상승(userGradeParam.currentGrade).
+    // 예전엔 subType==='user_level_upgrade' 정확 일치로만 잡았는데, 멤버 쪽에서 이미 겪은 함정이다
+    // (화이트리스트로 거르면 변종 subType 이 통째로 누락 — 슈퍼팬 레벨업이 그렇게 빠졌다).
+    // 실제 방송 배너 "선물 후원자 레벨 25에 도달함"이 안 잡혀 확인됨.
+    // 등급 값 존재로 판별하고, 입장/join 만 제외한다.
+    const grade = Number(d.userGradeParam?.currentGrade ?? 0);
+    if (grade) console.log(`[sub-levelup] subType=${subType} grade=${grade} ${isEntranceOrJoin ? "→ 입장/join 제외" : "→ 발사"} nick=${nickname}`);
+    if (grade && !isEntranceOrJoin) {
       const msg = { type: "sub_levelup" as const, payload: { nickname, level: grade } };
       overlayServer.broadcast(msg as Parameters<typeof overlayServer.broadcast>[0]);
       void cloudOverlayService.broadcastMessage(msg as Parameters<typeof cloudOverlayService.broadcastMessage>[0]);
