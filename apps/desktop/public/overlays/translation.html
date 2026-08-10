@@ -740,14 +740,21 @@ const _sc=parseFloat(new URLSearchParams(location.search).get('scale')||'1');if(
         while (i < Math.min(interimKoShown.length, text.length) && interimKoShown[i] === text[i]) i++;
         interimKoShown = text.slice(0, i);
       }
-      buildLine(srcLang(), '<span class="ko-type"></span>', false);
-      interimKoEl = interimCard.querySelector('.ko-type');
-      interimKoEl.textContent = interimKoShown;
-      if (!interimTypeTimer && interimKoShown.length < text.length) interimTypeTimer = setTimeout(stepTypewriter, TYPE_MS);
+      // 원문 표시: showOriginal 끄면 interim 원어는 절대 안 그린다 (번역 도착 전 잠깐 뜨던 것도 제거).
+      if (s.showOriginal !== false) {
+        buildLine(srcLang(), '<span class="ko-type"></span>', false);
+        interimKoEl = interimCard.querySelector('.ko-type');
+        interimKoEl.textContent = interimKoShown;
+        if (!interimTypeTimer && interimKoShown.length < text.length) interimTypeTimer = setTimeout(stepTypewriter, TYPE_MS);
+      } else {
+        interimKoEl = null;
+      }
       for (const lang of targetLangs()) {
         const tr = interimTrans[lang];
         if (tr) buildLine(lang, esc(tr), false);   // 번역 도착한 언어만 표시 ("…" 안 씀)
       }
+      // 원문 끄고 번역도 아직 없으면 빈 카드 — 숨겨서 검은 상자 노출 방지 (상태 유지 → 번역 도착 시 다시 보임)
+      interimCard.style.display = interimCard.children.length ? '' : 'none';
       applyAlign();
     }
 
