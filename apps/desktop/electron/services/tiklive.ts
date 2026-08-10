@@ -23,6 +23,9 @@ import { eventApiServer } from "./event-api-server";
 // ── 정적 선물 카탈로그 (gifts.json) — 라이브 fetch 실패/누락 보완 ───────────────
 
 let _staticGiftCatalog: Record<number, string> | null = null;
+// giftId → 다이아 가격. 레벨 잠금 "전용" 선물(레벨 우주선/불사조/페가수스 등)은 라이브 이벤트에
+// diamondCount=0 으로 오는 경우가 있어, 카탈로그 값으로 보정해 최고후원자 집계에서 안 빠지게 한다.
+let _staticGiftDiamonds: Record<number, number> = {};
 
 function loadStaticGiftCatalog(): Record<number, string> {
   if (_staticGiftCatalog) return _staticGiftCatalog;
@@ -35,14 +38,19 @@ function loadStaticGiftCatalog(): Record<number, string> {
     try {
       if (!fs.existsSync(p)) continue;
       const raw = fs.readFileSync(p, "utf-8");
-      const list = JSON.parse(raw) as { i?: number; img?: string }[];
+      const list = JSON.parse(raw) as { i?: number; img?: string; d?: number }[];
       const map: Record<number, string> = {};
+      const diamonds: Record<number, number> = {};
       for (const g of list) {
         if (typeof g.i === "number" && typeof g.img === "string" && g.img) {
           map[g.i] = g.img;
         }
+        if (typeof g.i === "number" && typeof g.d === "number" && g.d > 0) {
+          diamonds[g.i] = g.d;
+        }
       }
       _staticGiftCatalog = map;
+      _staticGiftDiamonds = diamonds;
       console.log(`[tiklive] gifts.json 로드: ${Object.keys(map).length}개 (${p})`);
       return map;
     } catch (e) {
@@ -52,6 +60,12 @@ function loadStaticGiftCatalog(): Record<number, string> {
   console.warn("[tiklive] gifts.json 없음 — 정적 카탈로그 fallback 비활성");
   _staticGiftCatalog = {};
   return _staticGiftCatalog;
+}
+
+// 카탈로그의 giftId 다이아 값 (없으면 0). 최고후원자/CRM 집계 diamondCount 보정용.
+function staticGiftDiamond(giftId: number): number {
+  loadStaticGiftCatalog();
+  return _staticGiftDiamonds[giftId] ?? 0;
 }
 
 // ── 선물 effect asset 캐시 (라이브에서 받은 zip/video URL 영구 저장) ───────────
@@ -148,6 +162,9 @@ class TikLiveService {
   private connectedUsername: string | null = null;
   private giftImageCache: Record<number, string> = loadStaticGiftCatalog();
   private giftEffectCache: Record<number, { animated?: string; panel?: string; goldEffect?: string }> = {};
+  // giftId → 다이아값. fetchAvailableGifts(연결 시 방 선물 목록)에서 채운다. 신규 선물 포함 최신.
+  // diamondCount=0 으로 오는 선물(전용 등) 보정 시 정적 gifts.json 보다 우선.
+  private giftDiamondCache: Record<number, number> = {};
   private giftAssetCache: Record<number, { name: string; diamond: number; picUrl?: string; zipUrl?: string; videoUrl?: string; capturedAt: number }> = loadGiftAssetCache();
   private giftStructLogged = false;
   private giftEventRawLogged = false;
@@ -355,6 +372,16 @@ class TikLiveService {
 
     const makeEventHandler = (eventType: typeof LIVE_EVENTS[number]) => (data: unknown) => {
       try {
+          // 전용(레벨 잠금) 선물은 diamondCount=0 으로 오는 경우가 있어 카탈로그 값으로 보정.
+          // normalizeEvent·recordGift·틱피니티 릴레이보다 먼저 두어 모든 소비자가 보정값을 본다.
+          if (eventType === "gift") {
+            const gd = data as { giftId?: number; diamondCount?: number };
+            if (!(Number(gd.diamondCount) > 0) && Number(gd.giftId) > 0) {
+              // 런타임 방 선물 목록(신규 포함) 우선, 없으면 정적 gifts.json.
+              const fallback = this.giftDiamondCache[Number(gd.giftId)] || staticGiftDiamond(Number(gd.giftId));
+              if (fallback > 0) gd.diamondCount = fallback;
+            }
+          }
           // 틱피니티 호환 Event API(ws://localhost:21213)로 원본 페이로드 그대로 릴레이
           eventApiServer.broadcast(eventType, data);
           // 멤버 레벨업 감지용 — member 이벤트 raw 1회 로그 (badge에 팬클럽 레벨 필드 있는지 확인)
@@ -732,6 +759,9 @@ class TikLiveService {
         const goldEffect = rawGold && rawGold !== "0" && rawGold !== "" ? rawGold : undefined;
 
         if (staticUrl) map[id] = staticUrl;
+        // 다이아값 수집 — 신규 선물 포함 최신값. diamondCount=0 보정용.
+        const dia = Number(g.diamond_count ?? g.diamondCount ?? g.coins);
+        if (dia > 0) this.giftDiamondCache[id] = dia;
         if (animatedUrl || panelUrl || goldEffect) {
           fxMap[id] = {
             ...(animatedUrl ? { animated: animatedUrl } : {}),
