@@ -67,6 +67,7 @@ function sendStyleConfig(config: ReturnType<typeof useTranslationStore.getState>
     srcLang: config.sourceLang,
     showOriginal: config.showOriginal,
     showFlags: config.showFlags,
+    typewriter: config.typewriter,
     stackLines: config.stackLines,
     maxLines: config.maxLines,
     enabledLangs: {
@@ -399,6 +400,10 @@ export function TranslationOverlay(): React.ReactElement {
             <label style={{ display: "flex", alignItems: "center", gap: 8, cursor: "pointer", fontSize: 13, color: "var(--text-muted)", whiteSpace: "nowrap", marginBottom: 4 }}>
               <input type="checkbox" checked={config.showFlags} onChange={(e) => updateConfig({ showFlags: e.target.checked })} style={{ accentColor: "var(--primary)", flexShrink: 0 }} />
               <span>{t("언어 표시(국기) 보이기 — 자막 앞 🇰🇷🇺🇸🇯🇵 아이콘")}</span>
+            </label>
+            <label style={{ display: "flex", alignItems: "center", gap: 8, cursor: "pointer", fontSize: 13, color: "var(--text-muted)", whiteSpace: "nowrap", marginBottom: 4 }}>
+              <input type="checkbox" checked={config.typewriter} onChange={(e) => updateConfig({ typewriter: e.target.checked })} style={{ accentColor: "var(--primary)", flexShrink: 0 }} />
+              <span>{t("타자기 효과 — 자막을 한 글자씩 표시(원문·번역 모두)")}</span>
             </label>
             <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, color: "var(--text-muted)", marginBottom: 4 }}>
               <span style={{ whiteSpace: "nowrap" }}>{t("자막 줄 쌓기")}</span>

@@ -217,6 +217,8 @@ const _sc=parseFloat(new URLSearchParams(location.search).get('scale')||'1');if(
       srcLang: 'ko',      // 원어. ko / en / ja / zh-CN
       showOriginal: true,
       showFlags: true,
+      typewriter: true,   // 타자기 효과(한 글자씩) on/off. off면 전체 즉시 표시
+
       enabledLangs: { en:true, ja:true, 'zh-CN':false, 'zh-TW':false, fr:false, ar:false, th:false, de:false, es:false, pt:false, ru:false, vi:false, id:false },
       fontSizes: { ko:28, en:24, ja:22, 'zh-CN':22, 'zh-TW':22, fr:24, ar:24, th:22, de:24, es:24, pt:24, ru:24, vi:22, id:22 },
       colors: { ko:'#FFFFFF', en:'#A7F3D0', ja:'#BAE6FD', 'zh-CN':'#FDE68A', 'zh-TW':'#FCD34D', fr:'#C4B5FD', ar:'#FCA5A5', th:'#86EFAC', de:'#FDE68A', es:'#FCA5A5', pt:'#86EFAC', ru:'#C4B5FD', vi:'#BAE6FD', id:'#A7F3D0' },
@@ -348,6 +350,7 @@ const _sc=parseFloat(new URLSearchParams(location.search).get('scale')||'1');if(
         if (s.enabledLangs) Object.assign(currentStyle.enabledLangs, s.enabledLangs);
         if (s.showOriginal !== undefined) currentStyle.showOriginal = s.showOriginal;
         if (s.showFlags !== undefined) currentStyle.showFlags = s.showFlags;
+        if (s.typewriter !== undefined) currentStyle.typewriter = s.typewriter;
         if (s.strokeWidth !== undefined) currentStyle.strokeWidth = s.strokeWidth;
         if (s.shadowBlur !== undefined) currentStyle.shadowBlur = s.shadowBlur;
         if (s.shadowColor !== undefined) currentStyle.shadowColor = s.shadowColor;
@@ -654,6 +657,9 @@ const _sc=parseFloat(new URLSearchParams(location.search).get('scale')||'1');if(
       _interimSendTimer = null;
       clearTimeout(interimTypeTimer);
       interimTypeTimer = null;
+      clearTimeout(interimTransTimer);
+      interimTransTimer = null;
+      interimTransShown = {};
       interimKoShown = '';
       interimKoEl = null;
       interimPending = null;
@@ -684,6 +690,8 @@ const _sc=parseFloat(new URLSearchParams(location.search).get('scale')||'1');if(
     let interimKoEl = null;        // 원문 텍스트 span (renderInterim이 재생성 시 갱신)
     let interimTypeTimer = null;
     const TYPE_MS = 24;            // 글자당 간격 (~40자/초)
+    let interimTransShown = {};    // lang → 화면에 찍힌 번역 프리픽스 (번역줄도 한 글자씩 드러내는 모션용)
+    let interimTransTimer = null;  // 번역 타자기 스텝 타이머
 
     function stepTypewriter() {
       interimTypeTimer = null;
@@ -700,6 +708,29 @@ const _sc=parseFloat(new URLSearchParams(location.search).get('scale')||'1');if(
         interimKoEl.textContent = interimKoShown;
         interimTypeTimer = setTimeout(stepTypewriter, TYPE_MS);
       }
+    }
+
+    // ── 번역 타자기 — 원문처럼 번역줄도 한 글자씩 드러낸다. 실제 번역은 통째로 도착하고,
+    // 여기서는 "보이는 모션"만 만든다. 번역이 갱신되면 공통 프리픽스까지 스냅 후 이어서 타자.
+    function stepTransTypewriter() {
+      interimTransTimer = null;
+      if (!interimCard) return;
+      let more = false;
+      for (const lang of targetLangs()) {
+        const target = interimTrans[lang];
+        const el = interimCard.querySelector('.tr-type[data-lang="' + lang + '"]');
+        if (!target || !el) continue;
+        let shown = interimTransShown[lang] || '';
+        if (!target.startsWith(shown)) {
+          let i = 0;
+          while (i < Math.min(shown.length, target.length) && shown[i] === target[i]) i++;
+          shown = target.slice(0, i);
+        }
+        if (shown.length < target.length) { shown = target.slice(0, shown.length + 1); more = true; }
+        interimTransShown[lang] = shown;
+        el.textContent = shown;
+      }
+      if (more) interimTransTimer = setTimeout(stepTransTypewriter, TYPE_MS);
     }
 
     // interim 신선도 — 12초 무갱신이면 발화가 끝났는데 final을 못 받은 비정상 상태.
@@ -756,14 +787,34 @@ const _sc=parseFloat(new URLSearchParams(location.search).get('scale')||'1');if(
       if (s.showOriginal !== false) {
         buildLine(srcLang(), '<span class="ko-type"></span>', false);
         interimKoEl = interimCard.querySelector('.ko-type');
-        interimKoEl.textContent = interimKoShown;
-        if (!interimTypeTimer && interimKoShown.length < text.length) interimTypeTimer = setTimeout(stepTypewriter, TYPE_MS);
+        if (s.typewriter === false) {
+          interimKoShown = text;                 // 타자기 off — 전체 즉시 표시
+          interimKoEl.textContent = text;
+        } else {
+          interimKoEl.textContent = interimKoShown;
+          if (!interimTypeTimer && interimKoShown.length < text.length) interimTypeTimer = setTimeout(stepTypewriter, TYPE_MS);
+        }
       } else {
         interimKoEl = null;
       }
       for (const lang of targetLangs()) {
         const tr = interimTrans[lang];
-        if (tr) buildLine(lang, esc(tr), false);   // 번역 도착한 언어만 표시 ("…" 안 씀)
+        if (!tr) continue;                          // 번역 도착한 언어만 표시 ("…" 안 씀)
+        // 번역줄도 타자기 span — 프리픽스만 찍고 stepper가 한 글자씩 이어붙인다.
+        buildLine(lang, '<span class="tr-type" data-lang="' + lang + '"></span>', false);
+        const el = interimCard.querySelector('.tr-type[data-lang="' + lang + '"]');
+        let shown = (s.typewriter === false) ? tr : (interimTransShown[lang] || '');
+        if (s.typewriter !== false && !tr.startsWith(shown)) {   // 번역 갱신 시 공통 프리픽스까지 스냅
+          let i = 0;
+          while (i < Math.min(shown.length, tr.length) && shown[i] === tr[i]) i++;
+          shown = tr.slice(0, i);
+        }
+        interimTransShown[lang] = shown;
+        if (el) el.textContent = shown;
+      }
+      // 아직 덜 드러난 번역 있으면 타자기 시작
+      if (!interimTransTimer && targetLangs().some(l => interimTrans[l] && (interimTransShown[l] || '').length < interimTrans[l].length)) {
+        interimTransTimer = setTimeout(stepTransTypewriter, TYPE_MS);
       }
       // 원문 끄고 번역도 아직 없으면 빈 카드 — 숨겨서 검은 상자 노출 방지 (상태 유지 → 번역 도착 시 다시 보임)
       interimCard.style.display = interimCard.children.length ? '' : 'none';

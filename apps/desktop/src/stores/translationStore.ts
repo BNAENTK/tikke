@@ -14,6 +14,7 @@ export interface TranslationConfig {
   sourceLang: "ko" | "en" | "ja" | "zh-CN";
   showOriginal: boolean;
   showFlags: boolean;
+  typewriter: boolean;   // 타자기 효과(한 글자씩 표시) on/off
   stackLines: boolean;   // 구 설정 (하위호환)
   maxLines: number;      // 쌓을 줄 수: 1=안쌓기 / 2 / 3
   langEn: boolean;
@@ -73,6 +74,7 @@ export const DEFAULT_CONFIG: TranslationConfig = {
   sourceLang: "ko",
   showOriginal: true,
   showFlags: true,
+  typewriter: true,
   stackLines: true,
   maxLines: 3,
   langEn: true,
