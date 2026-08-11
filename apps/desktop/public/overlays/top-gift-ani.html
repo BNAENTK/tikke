@@ -172,6 +172,7 @@ html{--tkwm:"86f954174c"}
       font-weight: 900;
       letter-spacing: 2px;
       line-height: 1;
+      white-space: nowrap;   /* 만 단위(5자리+) 에서 다이아 아이콘이 아랫줄로 내려가는 것 방지 */
       background: linear-gradient(180deg,
         #ffffff    0%,
         #ffccff   50%,
@@ -332,6 +333,20 @@ html{--tkwm:"86f954174c"}
       </div>
 
     </div>
+    <!-- 멀티 탑기프트 배치(가로/세로) — 1위만 왕관, 나머지는 경량 카드 -->
+    <div id="mgCards" style="display:none"></div>
+    <style>
+      /* 멀티 배치 시 원본 단일 카드 숨기고, 같은 카드를 복제해 N개 나열 (1위만 왕관) */
+      #topGiftOverlay.mg-on #topGiftInner { display:none; }
+      /* 컨테이너 전체를 크기 슬라이더(--topgift-scale) + 자동맞춤(--topgift-fit)으로 스케일 → 미리보기/소스에 맞게 축소 */
+      #mgCards { display:flex; gap:70px; align-items:center; justify-content:center; flex-wrap:nowrap;
+        transform: scale(calc(var(--topgift-scale) * var(--topgift-fit, 1))); transform-origin: center center; }
+      #mgCards.col { flex-direction:column; align-items:center; }
+      /* 복제 카드: 자연 크기 유지, 위치만 흐름에(컨테이너가 스케일 담당). 진입 애니는 제거(정적 목록). */
+      #mgCards > .mg-clone { position:relative !important; margin:0 !important; animation:none !important; }
+      /* "TOP GIFT" 타이틀은 카드마다 반복되면 지저분 → 멀티에선 카드별 타이틀 숨김 */
+      #mgCards > .mg-clone .top-gift-title { display:none !important; }
+    </style>
   </div>
 
   <script>
@@ -480,10 +495,14 @@ html{--tkwm:"86f954174c"}
     const FIT_MARGIN = 0.94; // 발광/여백 고려 안전 여백
     const GLOW_BLEED = 60;   // drop-shadow 발광이 레이아웃 박스 밖으로 번지는 양(px). offsetWidth/scrollHeight엔 안 잡혀 별도 보정 — TTLS overflow:hidden 박스 끝 잘림 방지
     function fitToSource() {
+      // 멀티 배치(mg-on)면 #mgCards 를, 아니면 단일 카드(#topGiftInner)를 기준으로 맞춘다.
+      const ov = document.getElementById('topGiftOverlay');
+      const el = (ov && ov.classList.contains('mg-on')) ? document.getElementById('mgCards') : inner;
+      if (!el) return;
       // offsetWidth/Height 는 transform 무시한 자연 레이아웃 크기. glow 번짐을 양쪽에 더해 그만큼 더 축소.
-      const natW = inner.offsetWidth + GLOW_BLEED * 2;
-      const natH = inner.scrollHeight + GLOW_BLEED * 2; // 선물이미지 margin 넘침까지 포함
-      if (!inner.offsetWidth) return;
+      const natW = el.offsetWidth + GLOW_BLEED * 2;
+      const natH = el.scrollHeight + GLOW_BLEED * 2; // 선물이미지 margin 넘침까지 포함
+      if (!el.offsetWidth) return;
       const vw = window.innerWidth, vh = window.innerHeight;
       const us = _userScale || 1;
       const scaledW = natW * us, scaledH = natH * us;
@@ -617,6 +636,7 @@ html{--tkwm:"86f954174c"}
         if (!m) return;
         if ((m.type === 'top-gift' || m.type === 'top-gift-ani' || m.type === 'tikke:top-gift') && m.action === 'settings') {
           applySettingsMessage(m.data);
+          reapplyMode();   // multiGift 등 토글 즉시 반영
           return;
         }
         if ((m.type === 'top-gift' || m.type === 'top-gift-ani' || m.type === 'tikke:top-gift') && m.action === 'reset') {
@@ -660,6 +680,8 @@ html{--tkwm:"86f954174c"}
     let _multiTimer = null;
     let _multiEntries = [];
     let _multiIdx = 0;
+    let _lastEntries = [];   // 마지막 update 의 entries — multiGift 토글 즉시 반영용
+    let _lastSingle = null;  // 마지막 update 의 단일(1등) 데이터 — 멀티 끌 때 복원용
 
     function multiEnabled() { return !!(_donorSettings && _donorSettings.multiGift); }
     function multiCount() {
@@ -682,7 +704,61 @@ html{--tkwm:"86f954174c"}
       });
     }
 
+    // 멀티 배치: 'cycle'(순환, 기본) | 'row'(가로) | 'column'(세로)
+    function multiLayout() {
+      const v = _donorSettings && _donorSettings.multiGiftLayout;
+      return (v === 'row' || v === 'column') ? v : 'cycle';
+    }
+    // 가로/세로 배치 — 기존 단일 카드(#topGiftInner)를 그대로 복제해 N개 나열. 1위만 왕관.
+    function renderMultiLayout(entries, col) {
+      const box = document.getElementById('mgCards');
+      const tpl = document.getElementById('topGiftInner');
+      if (!box || !tpl) return;
+      const rows = (entries || []).slice(0, multiCount());
+      box.className = col ? 'col' : '';
+      box.innerHTML = '';
+      const alias = (_donorSettings ? (_donorSettings.coinsAlias ?? '💎') : '💎');
+      const giftEnabled = !_donorSettings || _donorSettings.giftEnabled !== false;
+      rows.forEach((e, i) => {
+        const card = tpl.cloneNode(true);
+        card.removeAttribute('id');
+        card.classList.add('mg-clone');
+        card.style.display = '';
+        // id 를 지우면 SVG 그라데이션 정의(id="cb" 등)가 사라져 fill=url(#cb) 가 깨진다(왕관이 외곽선만).
+        // 대신 클론마다 고유 접두어로 id + url(#..) 참조를 함께 rename → 그라데이션 유지 + 충돌 방지.
+        const uid = 'mg' + i + '_';
+        card.innerHTML = card.innerHTML
+          .replace(/\bid="([^"]+)"/g, (m, p1) => 'id="' + uid + p1 + '"')
+          .replace(/url\(#([^)]+)\)/g, (m, p1) => 'url(#' + uid + p1 + ')');
+        // 왕관: 1위만. 나머지는 아예 제거(빈 공간 남기지 않음 → 컴팩트한 카드)
+        const crown = card.querySelector('.crown-wrapper');
+        if (crown && i > 0) crown.remove();
+        const suffix = (e.count || 1) > 1 ? ' ×' + e.count : '';
+        const nm = card.querySelector('.top-gift-name');
+        const co = card.querySelector('.top-gift-coins');
+        const im = card.querySelector('.top-gift-image');
+        if (nm) tdNameFx(nm, (e.nickname || '---') + suffix);   // 이름 효과 원본과 동일
+        if (co) co.textContent = formatCoins(e.coins || 0) + ' ' + alias;
+        if (im) {
+          if (e.giftPictureUrl && giftEnabled) { im.src = e.giftPictureUrl; im.classList.add('visible'); }
+          else { im.classList.remove('visible'); im.removeAttribute('src'); }
+        }
+        box.appendChild(card);
+      });
+      document.getElementById('topGiftOverlay').classList.add('mg-on');
+      box.style.display = 'flex';
+      // 레이아웃 정착 후 소스/미리보기에 맞게 자동 축소 + 크기 슬라이더 반영
+      requestAnimationFrame(() => { applyScale(); fitToSource(); });
+    }
+
     function startMultiRotation(entries) {
+      // 가로/세로 배치면 순환 대신 다중 카드로 한 번에 렌더
+      const lay = multiLayout();
+      if (lay === 'row' || lay === 'column') {
+        if (_multiTimer) { clearInterval(_multiTimer); _multiTimer = null; }
+        renderMultiLayout(entries, lay === 'column');
+        return;
+      }
       _multiEntries = entries.slice(0, multiCount());
       // 한 명뿐이면 순환 없이 고정 표시
       if (_multiIdx >= _multiEntries.length) _multiIdx = 0;
@@ -699,6 +775,19 @@ html{--tkwm:"86f954174c"}
       if (_multiTimer) { clearInterval(_multiTimer); _multiTimer = null; }
       _multiEntries = [];
       _multiIdx = 0;
+      // 가로/세로 배치 컨테이너 숨기고 단일 카드 복귀
+      const ov = document.getElementById('topGiftOverlay');
+      if (ov) ov.classList.remove('mg-on');
+      const box = document.getElementById('mgCards');
+      if (box) { box.style.display = 'none'; box.innerHTML = ''; }
+    }
+
+    // 설정 변경 즉시 반영 — multiGift 토글 시 새 gift 를 기다리지 않고 마지막 데이터로 재렌더.
+    function reapplyMode() {
+      if (multiEnabled() && _lastEntries.length > 0) { startMultiRotation(_lastEntries); return; }
+      stopMultiRotation();
+      // 멀티 끄면 마지막 단일(1등) 데이터로 복원 (멀티 순환값이 currentData 를 덮었을 수 있음)
+      if (_lastSingle && _lastSingle.name) window.showTopGiftOverlay(_lastSingle);
     }
 
     function applyDonorSettings(s) {
@@ -881,6 +970,7 @@ html{--tkwm:"86f954174c"}
       }
       if ((ev.type === 'top-gift' || ev.type === 'top-gift-ani' || ev.type === 'tikke:top-gift') && ev.action === 'settings') {
         applySettingsMessage(ev.data);
+        reapplyMode();   // multiGift 등 토글 즉시 반영
         return;
       }
       if ((ev.type === 'top-gift' || ev.type === 'top-gift-ani' || ev.type === 'tikke:top-gift') && ev.action === 'reset') {
@@ -894,6 +984,8 @@ html{--tkwm:"86f954174c"}
       // top-donor-service에서 오는 update (action === "update", data = payload)
       if ((ev.type === 'top-gift' || ev.type === 'top-gift-ani' || ev.type === 'tikke:top-gift') && ev.action === 'update' && ev.data) {
         const d = ev.data;
+        if (Array.isArray(d.entries)) _lastEntries = d.entries;   // 토글 즉시 반영용 캐시
+        _lastSingle = { name: d.nickname, coins: d.maxGiftCoins || 0, giftImageUrl: d.maxGiftPictureUrl || d.lastGiftPictureUrl || '' };
         // 멀티 탑기프트: 이 오버레이는 단일 카드 애니메이션이라 리스트를 넣으면 레이아웃이 깨진다.
         // 대신 상위 N명을 일정 간격으로 순환 표시한다(카드 연출을 그대로 살림).
         if (multiEnabled() && Array.isArray(d.entries) && d.entries.length > 0) {

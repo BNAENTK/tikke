@@ -62,7 +62,7 @@ interface DonorSettings {
   multiGiftShowRank?: boolean;  // 순위 숫자 표시 (기본형·수직 전용)
   multiGiftIntervalMs?: number; // 순환 전환 간격 (애니 전용 — 단일 카드라 리스트 대신 순환)
   // 배치 6종 (기본형·수직 전용). conveyor는 무한 흐름, transition은 1명씩 교체.
-  multiGiftLayout?: "list" | "vstack" | "hstack" | "conveyor-h" | "conveyor-v" | "transition";
+  multiGiftLayout?: "list" | "vstack" | "hstack" | "conveyor-h" | "conveyor-v" | "transition" | "cycle" | "row" | "column";
   multiGiftConveyorDirection?: "normal" | "reverse";
   multiGiftConveyorSpeed?: number;   // px/s, 10~200
   multiGiftTransition?: "none" | "fade" | "slide_left" | "slide_right" | "slide_up" | "slide_down" | "glitch" | "flip" | "zoom";
@@ -356,6 +356,7 @@ function defaultsAnim(): DonorSettings {
     multiGift: false,
     multiGiftCount: 3,
     multiGiftShowRank: true,
+    multiGiftLayout: "cycle",
     giftEnabled: true,
     giftOpacity: 100,
     giftSize: 128,
@@ -727,9 +728,21 @@ function SettingsPanel({ settings, update, type, tabKind, gifts, previewGiftId, 
                   </>
                 )}
                 {tabKind === "anim" && (
-                  <Row label={t("전환 간격")}>
-                    <NumInput value={settings.multiGiftIntervalMs ?? 3000} onChange={(v) => update({ multiGiftIntervalMs: v })} min={1000} max={15000} step={500} suffix="ms" />
-                  </Row>
+                  <>
+                    <Row label={t("배치")}>
+                      <select value={settings.multiGiftLayout ?? "cycle"}
+                        onChange={(e) => update({ multiGiftLayout: e.target.value as DonorSettings["multiGiftLayout"] })}
+                        style={{ width: 168, background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: 5, padding: "5px 8px", color: "var(--text)", fontSize: 12 }}>
+                        <option value="cycle">{t("순환 (한 명씩 번갈아)")}</option>
+                        <option value="column">{t("세로 나열 (1위만 왕관)")}</option>
+                      </select>
+                    </Row>
+                    {(settings.multiGiftLayout ?? "cycle") === "cycle" && (
+                      <Row label={t("전환 간격")}>
+                        <NumInput value={settings.multiGiftIntervalMs ?? 3000} onChange={(v) => update({ multiGiftIntervalMs: v })} min={1000} max={15000} step={500} suffix="ms" />
+                      </Row>
+                    )}
+                  </>
                 )}
               </>
             )}
