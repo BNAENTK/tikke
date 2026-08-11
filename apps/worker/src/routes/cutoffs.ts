@@ -18,7 +18,7 @@ const SB_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJ
 // (v4→v5: 18리그 항상 출력 + class 레벨 tier 필드 추가)
 // v7: 실측 정합성 검사 추가 — 순위표와 어긋나는 썩은 컷을 버리고 순위표로 다시 채운다.
 // v15: 어제 대비 과소값 폐기 가드 추가
-const CACHE_KEY = "https://tikke-worker.tikke.workers.dev/league/cutoffs?v=17";
+const CACHE_KEY = "https://tikke-worker.tikke.workers.dev/league/cutoffs?v=18";
 const CACHE_TTL = 120; // 2분 — 수집 주기(5분)보다 짧게 둬 값이 늦게 반영되지 않게
 
 const SB_HEADERS = { "apikey": SB_KEY, "Authorization": `Bearer ${SB_KEY}` };
@@ -110,9 +110,15 @@ function dropIncoherentMeasures(
     while (pos < scores.length && scores[pos] >= cut) pos++;
     return pos;
   };
+  // 기준은 **캐논 퍼센타일로만** 세운다.
+  // owner_rank.gap 의 목표%는 앵커마다 제각각이라 22·25·67·85% 같은 임의 퍼센타일 행이 정상적으로 쌓이는데,
+  // 그 값들은 서빙에 쓰지도 않으면서 기준 산출에는 섞여 들어와 중앙값을 무너뜨렸다.
+  // 실측(2026-08-11 A2): 기준이 43 으로 내려앉아 정상 캐논값 4개(1·10·20·60%)가 전부 폐기되고
+  // 순위표 파생값이 대신 나갔다 — 1%·60% 는 빈칸, 20% 는 외부 대비 -15%.
+  const canonSet = new Set(canonOf(ct));
   const votes: number[] = [];
   for (const [pct, v] of best) {
-    if (pct < 10 || !(v.cut > 0)) continue;
+    if (!canonSet.has(pct) || pct < 10 || !(v.cut > 0)) continue;
     const pos = posOf(v.cut);
     if (pos <= 0 || pos >= scores.length) continue;
     votes.push(pos / (pct / 100));
@@ -122,7 +128,7 @@ function dropIncoherentMeasures(
   const n = votes[Math.floor(votes.length / 2)];
   const x = votes.length >= 2 ? MEASURE_SUSPECT_X : MEASURE_SUSPECT_X1;
   for (const [pct, v] of [...best]) {
-    if (!(v.cut > 0)) continue;
+    if (!canonSet.has(pct) || !(v.cut > 0)) continue;   // 판정도 캐논만 — 임의 %는 서빙 대상이 아니다
     const pos = posOf(v.cut);
     if (pos <= 0 || pos >= scores.length) continue; // 목록 밖은 판정 불가 — 건드리지 않는다
     const implied = pos / (pct / 100);
