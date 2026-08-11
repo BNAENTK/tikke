@@ -19,7 +19,9 @@ interface DonorEntry {
   maxSingleGiftKey?: string;
   topFreqGiftName: string;
   topFreqGiftPictureUrl: string;
-  giftFreq: Record<string, { count: number; name: string; pictureUrl: string }>;
+  // coins = 그 선물 1개의 다이아. 멀티 탑기프트를 **선물 기준**으로 줄 세우려면 필요하다.
+  // 구버전 저장 데이터엔 없어 optional — 없는 항목은 최고가 선물일 때만 값을 알 수 있다.
+  giftFreq: Record<string, { count: number; name: string; pictureUrl: string; coins?: number }>;
   lastGiftName: string;
   lastGiftPictureUrl: string;
   lastUpdatedAt: number;
@@ -60,20 +62,6 @@ interface MultiGiftEntry {
 }
 
 const STORE_KEY = "topDonorAggregator";
-
-// 최고가 선물을 몇 번 보냈는지. giftFreq는 선물 ID로 집계하므로 저장해둔 키로 찾고,
-// 그 키가 없는 구버전 데이터는 선물 이름이 같은 항목으로 폴백한다.
-function maxGiftCount(e: DonorEntry): number {
-  const freq = e.giftFreq ?? {};
-  const byKey = e.maxSingleGiftKey ? freq[e.maxSingleGiftKey]?.count : undefined;
-  if (byKey) return byKey;
-  const name = e.maxSingleGiftName;
-  if (name) {
-    const hit = Object.values(freq).find((f) => f.name === name);
-    if (hit?.count) return hit.count;
-  }
-  return 1;
-}
 
 function todayKey(): string {
   // 한국 시간(KST, UTC+9) 기준 날짜 — 방송인 PC 로컬 시간과 무관하게 KST 자정 경계
@@ -224,7 +212,12 @@ class TopDonorService {
     const prevEntry = prevFreq[giftKey] ?? { count: 0, name: gift.giftName || "", pictureUrl: gift.giftPictureUrl || "" };
     const newFreq = {
       ...prevFreq,
-      [giftKey]: { count: prevEntry.count + effectiveRepeat, name: gift.giftName || prevEntry.name, pictureUrl: gift.giftPictureUrl || prevEntry.pictureUrl },
+      [giftKey]: {
+        count: prevEntry.count + effectiveRepeat,
+        name: gift.giftName || prevEntry.name,
+        pictureUrl: gift.giftPictureUrl || prevEntry.pictureUrl,
+        coins: diamonds,
+      },
     };
     const topFreqEntry = Object.values(newFreq).reduce((a, b) => b.count > a.count ? b : a);
 
@@ -371,25 +364,40 @@ class TopDonorService {
    * 정렬 규칙은 recomputeTop의 1등 선정과 동일하게 유지한다(최고가 → totalCoins → 먼저 등록된 쪽).
    * 그래야 멀티 모드 1등과 단일 모드 표시 대상이 항상 같은 사람이 된다.
    */
+  /**
+   * 멀티 탑기프트 목록 — **선물 기준**으로 줄 세운다.
+   *
+   * 예전엔 사람 기준이었다(사람당 한 줄, 그 사람의 최고 선물). 그래서 한 사람이 1·2위 선물을
+   * 다 보내면 2위 선물이 목록에서 사라졌다 — 실측 2026-08-11: 고래 다이빙(2,150)과
+   * 구미호(1,800)를 같은 사람이 보내 화면엔 2·3등에 1다이아 선물이 올라왔다.
+   * 지금은 같은 사람이 여러 줄을 차지할 수 있다. 같은 선물을 여러 번 보낸 건 한 줄로 묶어 ×N.
+   */
   getMultiGiftTop(limit = 5): MultiGiftEntry[] {
     const n = Math.max(1, Math.min(5, Math.floor(limit) || 1));
-    return Object.values(this.state.entries)
-      .filter((e) => (e.maxSingleCoins ?? 0) > 0)
-      .sort((a, b) =>
-        (b.maxSingleCoins ?? 0) - (a.maxSingleCoins ?? 0) ||
-        (b.totalCoins ?? 0) - (a.totalCoins ?? 0) ||
-        (a.lastUpdatedAt ?? 0) - (b.lastUpdatedAt ?? 0))
+    const rows: Array<MultiGiftEntry & { _at: number }> = [];
+    for (const e of Object.values(this.state.entries)) {
+      for (const [key, f] of Object.entries(e.giftFreq ?? {})) {
+        // 구버전 데이터엔 선물별 다이아가 없다. 최고가 선물이면 그 값을 알고,
+        // 나머지는 값을 모르므로 넣지 않는다(틀린 숫자를 띄우느니 빠지는 편이 낫다).
+        // 새 선물이 한 번 오면 그 선물부터 정확해지고, 집계는 하루마다 리셋된다.
+        const coins = f.coins ?? (key === e.maxSingleGiftKey ? (e.maxSingleCoins ?? 0) : 0);
+        if (coins <= 0) continue;
+        rows.push({
+          nickname: e.nickname,
+          uniqueId: e.uniqueId,
+          profilePictureUrl: e.profilePictureUrl,
+          coins,
+          giftName: f.name || "",
+          giftPictureUrl: f.pictureUrl || "",
+          count: f.count || 1,
+          _at: e.lastUpdatedAt ?? 0,
+        });
+      }
+    }
+    return rows
+      .sort((a, b) => b.coins - a.coins || b.count - a.count || a._at - b._at)
       .slice(0, n)
-      .map((e) => ({
-        nickname: e.nickname,
-        uniqueId: e.uniqueId,
-        profilePictureUrl: e.profilePictureUrl,
-        coins: e.maxSingleCoins ?? 0,
-        giftName: e.maxSingleGiftName,
-        giftPictureUrl: e.maxSingleGiftPictureUrl,
-        // ×N 콤보 — 최고가 선물을 몇 번 보냈는지
-        count: maxGiftCount(e),
-      }));
+      .map(({ _at, ...r }) => { void _at; return r; });
   }
 
   getCurrentTop(): TopDonorPayload | null {
