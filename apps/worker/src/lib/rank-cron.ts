@@ -1295,11 +1295,21 @@ let sessionAuthFailed = false;
 // 앱을 가끔 켜기만 하면 서버 세션이 알아서 최신으로 유지된다.
 export async function resolveCronSession(env: Env): Promise<string> {
   const stripBom = (s: string) => s.replace(/^﻿/, "");
+  const secret = stripBom(env.TIKTOK_SESSION_ID ?? "").trim();
   try {
     const fromKv = stripBom(String((await env.TIKKE_SETTINGS.get("rank:session")) ?? "")).trim();
-    if (fromKv) return fromKv;
+    if (fromKv) {
+      // KV 세션이 만료로 표시돼 있으면 시크릿으로 되돌아간다.
+      //
+      // KV 우선만 두면 새로운 단일 급소가 생긴다 — 앱이 올린 세션이 만료됐는데 PC 가 꺼져 있으면
+      // 갱신할 사람이 없어 수집이 통째로 멈춘다. 시크릿은 살아 있을 수 있으므로 그쪽으로 넘긴다.
+      // (앱이 새 세션을 올리면 rank:session-bad 가 지워져 다시 KV 를 쓴다)
+      const bad = await env.TIKKE_SETTINGS.get("rank:session-bad");
+      if (bad && secret) { console.warn("[cutoff-cron] KV 세션 만료 표시 — 시크릿으로 대체"); return secret; }
+      return fromKv;
+    }
   } catch { /* KV 실패 시 시크릿으로 */ }
-  return stripBom(env.TIKTOK_SESSION_ID ?? "").trim();
+  return secret;
 }
 
 export async function runCutoffCron(env: Env): Promise<void> {
