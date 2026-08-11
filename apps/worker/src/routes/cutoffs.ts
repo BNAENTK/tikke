@@ -18,7 +18,7 @@ const SB_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJ
 // (v4→v5: 18리그 항상 출력 + class 레벨 tier 필드 추가)
 // v7: 실측 정합성 검사 추가 — 순위표와 어긋나는 썩은 컷을 버리고 순위표로 다시 채운다.
 // v15: 어제 대비 과소값 폐기 가드 추가
-const CACHE_KEY = "https://tikke-worker.tikke.workers.dev/league/cutoffs?v=18";
+const CACHE_KEY = "https://tikke-worker.tikke.workers.dev/league/cutoffs?v=19";
 const CACHE_TTL = 120; // 2분 — 수집 주기(5분)보다 짧게 둬 값이 늦게 반영되지 않게
 
 const SB_HEADERS = { "apikey": SB_KEY, "Authorization": `Bearer ${SB_KEY}` };
@@ -67,9 +67,17 @@ async function fetchRankTable(day: string, freshOnly = true): Promise<Map<number
 // (99명 기준으로 계산하면 실제의 2배쯤 높게 나온다). 그래서 실측 컷으로 N을 역산한다:
 // 어떤 실측이 "상위 P%의 컷 = C"라고 알려주면, 순위표에서 C의 위치가 곧 P%의 위치이므로
 // N ≈ 그 위치 ÷ (P/100). 여러 실측이 있으면 중위값을 쓴다.
-function estimateLeagueSize(scores: number[], measured: Map<number, { cut: number }>): number | null {
+// ct 를 받아 **캐논 퍼센타일만** 재료로 쓴다.
+//
+// owner_rank.gap 의 목표%는 앵커마다 달라서 22·25·67·85% 같은 임의 퍼센타일 행이 정상적으로 쌓인다.
+// 그 값들은 서빙에 쓰지 않는데도 인원 역산에는 섞여 들어와 N 을 무너뜨렸고, N 이 무너지면
+// 위치 계산·상한 가드·정합성 가드가 줄줄이 틀린다(2026-08-11 A2: 정상값 4개가 전부 폐기됨).
+// 호출부마다 걸러 주기를 기대하면 언젠가 빠뜨린다 — 함수 안에서 강제한다.
+function estimateLeagueSize(ct: number, scores: number[], measured: Map<number, { cut: number }>): number | null {
+  const canonSet = new Set(canonOf(ct));
   const sizes: number[] = [];
   for (const [pct, v] of measured) {
+    if (!canonSet.has(pct)) continue;
     // 1% 구간은 위치가 1~2위라 인원이 조금만 달라도 역산이 수천까지 튄다 — 재료로 쓰지 않는다.
     // (실측: 같은 리그에서 10%·20%는 N≈140으로 일치하는데 1%만 N≈4600이 나왔다.)
     if (!(v.cut > 0) || pct < 10) continue;
@@ -557,7 +565,7 @@ function reconstruct(
   // 즉 컷은 순위표에서 읽는 값이 아니라 안내 문구에서 나오는 독립 측정값이고,
   // 순위표 기반 값은 리그 인원 역산이 어긋나면 그대로 틀린다(실측: 최대 3.7배).
   if (ranks?.length) {
-    let total = estimateLeagueSize(ranks, freshBest.size ? freshBest : best);
+    let total = estimateLeagueSize(ct, ranks, freshBest.size ? freshBest : best);
     // 인원 역산은 "실측 컷이 순위표 안에 있어야" 성립한다. 상위권 리그는 신선 목록(최근 30분)이
     // 상위 100명뿐이라 20% 컷조차 목록 아래로 내려가 역산이 통째로 실패한다
     // (실측 2026-08-02 A1: 신선 103행 최저 102,211인데 20%컷은 78,956).
@@ -567,7 +575,7 @@ function reconstruct(
     if (!total) {
       const wide = wideRankTable?.get(ct);
       if (wide?.length) {
-        total = estimateLeagueSize(wide, freshBest.size ? freshBest : best);
+        total = estimateLeagueSize(ct, wide, freshBest.size ? freshBest : best);
         coarse = total != null;
       }
     }
@@ -586,7 +594,7 @@ function reconstruct(
         const cur = yMeasured.get(pct);
         if (!cur || c > cur.cut) yMeasured.set(pct, { cut: c });
       }
-      total = estimateLeagueSize(yRanks, yMeasured);
+      total = estimateLeagueSize(ct, yRanks, yMeasured);
       coarse = total != null;
     }
     if (total) {
@@ -617,7 +625,7 @@ function reconstruct(
     // 순위표 밖에서 수집된 희소한 깊은 행(그리고 과거 클램프 오염행)이 최소값을 끌어내려
     // 상한이 무너지고 정상 컷이 폐기된다. 99위는 TikTok 이 항상 주는 보장된 바닥이다.
     const lastScore = ranks[Math.min(98, ranks.length - 1)];
-    const total = estimateLeagueSize(ranks, best);
+    const total = estimateLeagueSize(ct, ranks, best);
     for (const p of canon) {
       const v = best.get(p);
       if (!v) continue;
@@ -659,7 +667,7 @@ function yesterdayFinal(ct: number, yestRows: Row[], yestRanks?: Map<number, num
   const ranks = yestRanks?.get(ct);
   if (ranks?.length) {
     const measured = new Map([...best].map(([p, cut]) => [p, { cut }]));
-    const total = estimateLeagueSize(ranks, measured);
+    const total = estimateLeagueSize(ct, ranks, measured);
     if (total) {
       for (const p of canon) {
         if (best.has(p)) continue;

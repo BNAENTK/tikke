@@ -990,6 +990,8 @@ async function fetchCutHints(
         const own = Number(r.owner_score), gap = Number(r.gap_amount);
         const cut = Number.isFinite(own) && Number.isFinite(gap) && own >= 0 && gap >= 0 ? own + gap : Number(r.cutoff_score);
         if (!Number.isFinite(ct) || !(p > 0) || !(cut > 0)) continue;
+        // 겨냥 힌트도 캐논만 — 임의 % 힌트로 겨냥하면 엉뚱한 자리를 찌른다.
+        if (!canonPctsOf(ct).includes(p)) continue;
         const m = out.get(ct) ?? new Map<number, number>();
         m.set(p, cut);
         out.set(ct, m);
@@ -1058,6 +1060,10 @@ async function fetchLeagueSizeEstimates(
       for (const r of (await res.json()) as Array<{ class_type: number; percentile: number; anchor_rank: number }>) {
         const p = Number(r.percentile), rank = Number(r.anchor_rank), ct = Number(r.class_type);
         if (!(p >= 10) || !(rank > 0) || !Number.isFinite(ct)) continue;  // 1% 는 위치가 1~2위라 역산이 튄다
+        // **캐논 퍼센타일만** 재료로 쓴다. gap 의 목표%는 앵커마다 달라 22·67·85% 같은 행이 정상적으로
+        // 쌓이는데, 그게 인원 역산에 섞이면 N 이 무너지고 겨냥 위치가 통째로 틀어진다
+        // (서빙 쪽에서 같은 오염으로 A2 정상값 4개가 폐기된 사례가 있다).
+        if (!canonPctsOf(ct).includes(p)) continue;
         const arr = out.get(ct) ?? [];
         arr.push(rank / (p / 100));
         out.set(ct, arr);
