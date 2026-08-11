@@ -175,6 +175,9 @@ export default {
       if (path === "/health") return handleHealth(request, env);
 
       if (path === "/ping") {
+        // 접속 알림 중복 억제 수명(초). 하트비트(5분)가 계속 연장하므로 앱을 켜 둔 동안엔 만료되지 않는다.
+        // 앱이 이 시간보다 오래 꺼져 있다가 다시 연결될 때만 새 알림이 나간다.
+        const CONNECT_ALERT_TTL = 21600;   // 6시간
         if (env.DISCORD_WEBHOOK && env.TIKKE_SETTINGS) {
           const cfMeta = request.cf as Record<string, unknown> | undefined;
           const webhook = env.DISCORD_WEBHOOK;
@@ -205,17 +208,33 @@ export default {
                 { expirationTtl: 720 },
               );
             }
-            // 하트비트는 presence 갱신만 — Discord 알림 로직 태우면 dedup 키(30분) 만료마다
+            // 하트비트는 presence 갱신만 — Discord 알림 로직 태우면 dedup 키 만료마다
             // 같은 연결에 알림이 반복 발사되므로 스킵.
-            if (request.headers.get("X-Tikke-Heartbeat") === "1") return;
+            //
+            // 다만 **dedup 키의 수명은 하트비트가 연장한다**(아래). 그러지 않으면
+            // 앱을 계속 켜 둔 사용자도 키가 만료된 뒤 재연결이 한 번만 일어나면 알림이 다시 뜬다.
+            // 실제로 방송 중 일시중지·WS 끊김으로 live-monitor 가 자동 재연결하므로,
+            // 사용자는 아무것도 안 했는데 30분마다 알림이 반복됐다.
+            if (request.headers.get("X-Tikke-Heartbeat") === "1") {
+              if (tiktokId) {
+                const k = `tiktok_connected:${userId}:${tiktokId}`;
+                if (await env.TIKKE_SETTINGS.get(k)) {
+                  await env.TIKKE_SETTINGS.put(k, "1", { expirationTtl: CONNECT_ALERT_TTL });
+                }
+              }
+              return;
+            }
             // 구글 로그인(틱톡 미연결)과 틱톡 연결을 type·dedup 키 모두 분리.
             // 같은 prefix를 쓰면 로그인 알림이 먼저 키를 점유해 틱톡 알림을 묻어버림(누락 원인).
             if (tiktokId) {
-              // 틱톡 연결 — userId+tiktokId별 dedup(새 틱톡 계정 연결 시 별도 알림). 30분.
+              // 틱톡 연결 — userId+tiktokId별 dedup(새 틱톡 계정 연결 시 별도 알림).
               const alertKey = `tiktok_connected:${userId}:${tiktokId}`;
               const alreadyAlerted = await env.TIKKE_SETTINGS.get(alertKey);
-              if (!alreadyAlerted) {
-                await env.TIKKE_SETTINGS.put(alertKey, "1", { expirationTtl: 1800 });
+              // 이미 알린 연결이면 수명만 연장하고 조용히 넘어간다(자동 재연결이 알림을 만들지 않게).
+              if (alreadyAlerted) {
+                await env.TIKKE_SETTINGS.put(alertKey, "1", { expirationTtl: CONNECT_ALERT_TTL });
+              } else {
+                await env.TIKKE_SETTINGS.put(alertKey, "1", { expirationTtl: CONNECT_ALERT_TTL });
                 await sendDiscordAlert(webhook, {
                   type: "TIKTOK_CONNECTED",
                   email,
