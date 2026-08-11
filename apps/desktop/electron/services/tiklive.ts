@@ -27,6 +27,8 @@ let _staticGiftCatalog: Record<number, string> | null = null;
 // giftId → 다이아 가격. 레벨 잠금 "전용" 선물(레벨 우주선/불사조/페가수스 등)은 라이브 이벤트에
 // diamondCount=0 으로 오는 경우가 있어, 카탈로그 값으로 보정해 최고후원자 집계에서 안 빠지게 한다.
 let _staticGiftDiamonds: Record<number, number> = {};
+let _staticGiftNames: Record<number, string> = {};   // giftId → 한글 이름(n). 오버레이/TTS 영어 이름 → 한글 보정용
+let _giftCanonicalId: Record<number, number> = {};    // 완전 동일 중복 선물(이름+다이아+이미지)의 대표(최소) id로 매핑
 
 function loadStaticGiftCatalog(): Record<number, string> {
   if (_staticGiftCatalog) return _staticGiftCatalog;
@@ -39,19 +41,30 @@ function loadStaticGiftCatalog(): Record<number, string> {
     try {
       if (!fs.existsSync(p)) continue;
       const raw = fs.readFileSync(p, "utf-8");
-      const list = JSON.parse(raw) as { i?: number; img?: string; d?: number }[];
+      const list = JSON.parse(raw) as { i?: number; n?: string; img?: string; d?: number }[];
       const map: Record<number, string> = {};
       const diamonds: Record<number, number> = {};
+      const names: Record<number, string> = {};
+      // 그룹(이름+다이아+이미지)별 최소 id = 대표. 렌더러 giftDedup 과 동일 규칙.
+      const minId = new Map<string, number>();
       for (const g of list) {
-        if (typeof g.i === "number" && typeof g.img === "string" && g.img) {
-          map[g.i] = g.img;
-        }
-        if (typeof g.i === "number" && typeof g.d === "number" && g.d > 0) {
-          diamonds[g.i] = g.d;
-        }
+        if (typeof g.i !== "number") continue;
+        if (typeof g.img === "string" && g.img) map[g.i] = g.img;
+        if (typeof g.d === "number" && g.d > 0) diamonds[g.i] = g.d;
+        if (typeof g.n === "string" && g.n) names[g.i] = g.n;
+        const key = `${g.n ?? ""}|${g.d ?? ""}|${g.img ?? ""}`;
+        const cur = minId.get(key);
+        if (cur === undefined || g.i < cur) minId.set(key, g.i);
+      }
+      const canonical: Record<number, number> = {};
+      for (const g of list) {
+        if (typeof g.i !== "number") continue;
+        canonical[g.i] = minId.get(`${g.n ?? ""}|${g.d ?? ""}|${g.img ?? ""}`) ?? g.i;
       }
       _staticGiftCatalog = map;
       _staticGiftDiamonds = diamonds;
+      _staticGiftNames = names;
+      _giftCanonicalId = canonical;
       console.log(`[tiklive] gifts.json 로드: ${Object.keys(map).length}개 (${p})`);
       return map;
     } catch (e) {
@@ -67,6 +80,18 @@ function loadStaticGiftCatalog(): Record<number, string> {
 function staticGiftDiamond(giftId: number): number {
   loadStaticGiftCatalog();
   return _staticGiftDiamonds[giftId] ?? 0;
+}
+
+// 카탈로그 한글 이름 (없으면 빈 문자열). 오버레이/TTS 가 영어 이름으로 뜨는 것 보정.
+function staticGiftName(giftId: number): string {
+  loadStaticGiftCatalog();
+  return _staticGiftNames[giftId] ?? "";
+}
+
+// 완전 동일 중복 선물의 대표(최소) id. 숨긴 중복 id 로 온 선물도 선택한 대표 id 로 매칭되게 정규화.
+function canonicalGiftId(giftId: number): number {
+  loadStaticGiftCatalog();
+  return _giftCanonicalId[giftId] ?? giftId;
 }
 
 // ── gift/gallery 로 수집한 다이아 캐시 영구 저장 (재시작·미연결 상태 폴백) ───────
@@ -443,6 +468,19 @@ class TikLiveService {
           if (/sub|fan/i.test(eventType) && !this.subEventLogged.has(eventType)) {
             this.subEventLogged.add(eventType);
             console.log(`[sub-diag] event=${eventType} raw=`, JSON.stringify(data)?.slice(0, 1200));
+          }
+          // 선물 정규화 — 틱피니티 릴레이(위) 뒤, 앱 소비 전에만 적용해 틱피니티는 원본 유지.
+          //  1) 완전 동일 중복 선물은 대표(최소) id 로 정규화 → 숨긴 중복 id 로 와도 선택 매칭됨.
+          //  2) 영어로 오는 giftName 을 카탈로그 한글 이름으로 보정 → 오버레이·TTS 한글 표시.
+          if (eventType === "gift") {
+            const gd = data as { giftId?: number; giftName?: string };
+            const gid = Number(gd.giftId);
+            if (gid > 0) {
+              const canon = canonicalGiftId(gid);
+              if (canon !== gid) gd.giftId = canon;
+              const ko = staticGiftName(canon) || staticGiftName(gid);
+              if (ko) gd.giftName = ko;
+            }
           }
           const event = normalizeEvent(eventType, data);
           if (event) {

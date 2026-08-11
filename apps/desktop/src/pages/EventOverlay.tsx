@@ -7,7 +7,7 @@ import { NumberInput } from "../components/NumberInput";
 import { useGiftImageStore } from "../stores/giftImageStore";
 import { useLiveStore } from "../stores/liveStore";
 import { useTikfinityGiftStore } from "../stores/tikfinityGiftStore";
-import { TIKTOK_GIFTS } from "../data/tiktokGifts";
+import { TIKTOK_GIFTS_UNIQUE } from "../data/giftDedup";
 import { GiftPicker, type GiftRef } from "../components/GiftPicker";
 
 type TikkeWindow = {
@@ -728,7 +728,7 @@ export function EventOverlay({ category, onNavigatePage }: { category?: OverlayC
   const runtimeImages = useGiftImageStore((s) => s.images);
   const bigSpenderGifts = React.useMemo(() => {
     const tikfinityMap = new Map(tikfinityGifts.map((g) => [g.id, g]));
-    const base: { id: number; name: string; diamondCount: number; imageUrl: string }[] = TIKTOK_GIFTS.map((g) => {
+    const base: { id: number; name: string; diamondCount: number; imageUrl: string }[] = TIKTOK_GIFTS_UNIQUE.map((g) => {
       const tf = tikfinityMap.get(g.id);
       return tf ? { id: g.id, name: tf.name, diamondCount: tf.diamondCount, imageUrl: tf.imageUrl }
                 : { id: g.id, name: g.name, diamondCount: g.diamondCount, imageUrl: g.image };

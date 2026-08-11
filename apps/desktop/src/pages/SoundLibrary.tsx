@@ -5,7 +5,7 @@ import { createPortal } from "react-dom";
 import { useSoundStore, type SoundFile, type SoundRule } from "../stores/soundStore";
 import { useTikfinityGiftStore } from "../stores/tikfinityGiftStore";
 import { useGiftImageStore } from "../stores/giftImageStore";
-import { TIKTOK_GIFTS } from "../data/tiktokGifts";
+import { TIKTOK_GIFTS_UNIQUE } from "../data/giftDedup";
 import { SoundPicker, type PickedSound } from "../components/SoundPicker";
 
 // ── IPC 타입 ────────────────────────────────────────────────────────────────────
@@ -59,7 +59,7 @@ function useAllGifts(): GiftEntry[] {
   const runtimeImages = useGiftImageStore((s) => s.images);
   return useMemo(() => {
     const tfMap = new Map(tikfinityGifts.map((g) => [g.id, g]));
-    const base: GiftEntry[] = TIKTOK_GIFTS.map((g) => {
+    const base: GiftEntry[] = TIKTOK_GIFTS_UNIQUE.map((g) => {
       const tf = tfMap.get(g.id);
       return tf
         ? { id: g.id, name: tf.name, diamondCount: tf.diamondCount, imageUrl: tf.imageUrl }

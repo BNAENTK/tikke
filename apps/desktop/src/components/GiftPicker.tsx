@@ -1,12 +1,14 @@
 // 선물 선택 — 검색 가능한 드롭다운 (다이아 오름차순). 트리거 설정용 공용 컴포넌트.
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { TIKTOK_GIFTS } from "../data/tiktokGifts";
+import { TIKTOK_GIFTS_UNIQUE } from "../data/giftDedup";
 
 export interface GiftRef { giftId: number; giftName: string; }
 
-// 다이아 오름차순(낮은→높은). 모듈 1회 정렬.
-const GIFT_OPTIONS = [...TIKTOK_GIFTS].sort((a, b) => a.diamondCount - b.diamondCount || a.name.localeCompare(b.name));
-const NAME_BY_ID = new Map<number, string>(GIFT_OPTIONS.map((g) => [g.id, g.name]));
+// 표시는 중복 제거 목록(대표만). 다이아 오름차순(낮은→높은). 모듈 1회 정렬.
+const GIFT_OPTIONS = [...TIKTOK_GIFTS_UNIQUE].sort((a, b) => a.diamondCount - b.diamondCount || a.name.localeCompare(b.name));
+// id→이름 조회는 원본 전체(숨은 중복 id 도 이름 해석돼야 함).
+const NAME_BY_ID = new Map<number, string>(TIKTOK_GIFTS.map((g) => [g.id, g.name]));
 
 export function GiftPicker({ label, value, onChange, placeholder = "선물 없음" }: {
   label?: string;

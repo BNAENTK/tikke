@@ -5,6 +5,7 @@ import JSZip from "jszip";
 import { buildGoogleFontsUrl } from "../config/fonts";
 import { FontSelect } from "../components/FontSelect";
 import { TIKTOK_GIFTS } from "../data/tiktokGifts";
+import { TIKTOK_GIFTS_UNIQUE } from "../data/giftDedup";
 import { useGiftImageStore } from "../stores/giftImageStore";
 import { useMenuBoardStore, type MenuCell, DEFAULT_CELL_STYLE, FONT_OPTIONS } from "../stores/menuBoardStore";
 import { useEventStore } from "../stores/eventStore";
@@ -178,7 +179,7 @@ function GiftListTab(): React.ReactElement {
   const allGifts = useMemo(() => {
     // TikFinity 파싱 선물을 정적 데이터에 병합 (id 일치 시 이름/이미지 덮어씀)
     const tikfinityMap = new Map(tikfinityGifts.map((g) => [g.id, g]));
-    const base: { id: number; name: string; diamondCount: number; image: string }[] = TIKTOK_GIFTS.map((g) => {
+    const base: { id: number; name: string; diamondCount: number; image: string }[] = TIKTOK_GIFTS_UNIQUE.map((g) => {
       const tf = tikfinityMap.get(g.id);
       return tf ? { ...g, name: tf.name, image: tf.imageUrl } : g;
     });
@@ -362,7 +363,7 @@ function GiftPicker({ onSelect, onClose }: GiftPickerProps): React.ReactElement 
 
   const gifts = useMemo(() => {
     const q = search.toLowerCase();
-    return TIKTOK_GIFTS.filter((g) => !q || g.name.toLowerCase().includes(q)).slice(0, 100);
+    return TIKTOK_GIFTS_UNIQUE.filter((g) => !q || g.name.toLowerCase().includes(q)).slice(0, 100);
   }, [search]);
 
   return (

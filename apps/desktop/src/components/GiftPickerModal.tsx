@@ -1,6 +1,6 @@
 // 선물 선택 모달 — 메뉴판과 동일한 검색 + 그리드(이미지·이름·다이아) UI. 공용 컴포넌트.
 import React, { useMemo, useState } from "react";
-import { TIKTOK_GIFTS } from "../data/tiktokGifts";
+import { TIKTOK_GIFTS_UNIQUE } from "../data/giftDedup";
 import { useGiftImageStore } from "../stores/giftImageStore";
 
 function diamondColor(count: number): string {
@@ -21,7 +21,7 @@ export function GiftPickerModal({ onSelect, onClose }: GiftPickerModalProps): Re
 
   const gifts = useMemo(() => {
     const q = search.toLowerCase();
-    return TIKTOK_GIFTS.filter((g) => !q || g.name.toLowerCase().includes(q)).slice(0, 100);
+    return TIKTOK_GIFTS_UNIQUE.filter((g) => !q || g.name.toLowerCase().includes(q)).slice(0, 100);
   }, [search]);
 
   return (
