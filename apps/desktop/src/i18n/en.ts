@@ -1,6 +1,10 @@
 // English dictionary — keys are the original Korean strings.
 // Anything missing falls back to Korean, so partially translated screens still work.
 export const EN: Record<string, string> = {
+  "홈": "Home",
+  "탑기프트": "Top Gift",
+  "탑기프트 갤러리": "Top Gift Gallery",
+  "번역기": "Translator",
   // Sidebar sections
   "즐겨찾기": "Favorites",
   "오버레이": "Overlays",

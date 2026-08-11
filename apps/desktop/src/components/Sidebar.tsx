@@ -70,7 +70,7 @@ interface NavSection {
 const NAV_SECTIONS: NavSection[] = [
   {
     items: [
-      { id: "dashboard", label: "대시보드", icon: "📊" },
+      { id: "dashboard", label: "홈", icon: "📊" },
       { id: "roomobserver", label: "매치정보", icon: "⚔️" },
       { id: "whatsnew", label: "새 기능 둘러보기", icon: "✨" },
     ],
@@ -79,10 +79,10 @@ const NAV_SECTIONS: NavSection[] = [
     title: "오버레이",
     items: [
       { id: "eventoverlay", label: "이벤트 오버레이", icon: "🎬" },
-      { id: "topdonor", label: "최고 후원자", icon: "👑" },
-      { id: "designgallery", label: "디자인 갤러리", icon: "🎨" },
-      { id: "subtitle", label: "텍스트 자막", icon: "📜" },
-      { id: "translation", label: "번역 자막", icon: "🌐" },
+      { id: "topdonor", label: "탑기프트", icon: "👑" },
+      { id: "designgallery", label: "탑기프트 갤러리", icon: "🎨" },
+      { id: "subtitle", label: "텍스트", icon: "📜" },
+      { id: "translation", label: "번역기", icon: "🌐" },
       { id: "menuboard", label: "메뉴판 설정", icon: "🎛" },
       { id: "timer", label: "타이머", icon: "⏱️" },
       { id: "giphybrowser", label: "GIF 브라우저", icon: "🎞" },
@@ -94,7 +94,7 @@ const NAV_SECTIONS: NavSection[] = [
     title: "사운드",
     items: [
       {
-        id: "sounds", label: "사운드 관리", icon: "🎵",
+        id: "sounds", label: "선물 사운드", icon: "🎵",
         children: [
           { id: "soundbrowser", label: "사운드 브라우저", icon: "🌐" },
           { id: "giftsound", label: "선물 사운드", icon: "🔊" },
