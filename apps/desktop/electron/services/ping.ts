@@ -17,14 +17,19 @@ export async function pingWorker(token?: string | null, tiktokIdOverride?: strin
     const tiktokId = (typeof tiktokIdOverride === "string" ? tiktokIdOverride : null) ?? tikLiveService.getUsername();
     if (tiktokId) headers["X-Tikke-Tiktok-Id"] = tiktokId;
     if (heartbeat) headers["X-Tikke-Heartbeat"] = "1";
+    // 결과를 남긴다 — 예전엔 성공/실패가 흔적 없이 사라져 "알림이 안 온다"를 만났을 때
+    // 앱이 안 보낸 건지 워커가 못 받은 건지 가릴 수가 없었다.
+    const tag = `[ping] tiktokId=${tiktokId || "(없음)"} token=${accessToken ? "O" : "X"} heartbeat=${heartbeat ? "1" : "0"}`;
     // 네트워크 흔들림으로 알림이 조용히 누락되던 것 방지 — 실패 시 1회 재시도.
     try {
       const res = await net.fetch("https://api.tikke.kr/ping", { headers });
-      if (res.ok) return;
-    } catch { /* fall through to retry */ }
+      if (res.ok) { if (!heartbeat) console.log(`${tag} → ${res.status}`); return; }
+      console.error(`${tag} → ${res.status} (재시도)`);
+    } catch (e) { console.error(`${tag} → 실패 (재시도):`, String(e).slice(0, 120)); }
     await new Promise((r) => setTimeout(r, 3000));
-    await net.fetch("https://api.tikke.kr/ping", { headers });
-  } catch { /* 알림 실패 무시 */ }
+    const res2 = await net.fetch("https://api.tikke.kr/ping", { headers });
+    if (!res2.ok) console.error(`${tag} → 재시도도 ${res2.status}`);
+  } catch (e) { console.error("[ping] 전송 실패:", String(e).slice(0, 160)); }
 }
 
 // 온라인 사용자 presence 하트비트 — 틱톡 연결 중일 때만 5분마다 /ping 재전송.

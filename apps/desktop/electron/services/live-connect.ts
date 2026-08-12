@@ -54,7 +54,10 @@ export async function connectLive(username: string): Promise<{ ok: true } | { er
     // 접속 알림(Discord) — 수동(IPC)·자동(live-monitor) 연결 모두 여기서 전송.
     // 자동 연결 경로가 ping을 안 거쳐 틱톡 연결 알림이 누락되던 문제 방지.
     // tiktokId를 연결 직후 캡처해 넘김(getUsername() race 회피). 중복은 워커가 30분 dedup.
-    const connectedId = tikLiveService.getUsername();
+    // getUsername() 이 비면 워커는 tiktokId 없는 ping 으로 보고 "구글 로그인" 분기로 샌다.
+    // 그 분기는 1시간 dedup 이라, 직전에 로그인 알림이 나갔으면 틱톡 연결이 통째로 침묵한다.
+    // 연결에 성공한 아이디는 clean 으로 이미 갖고 있으므로 그걸 폴백으로 쓴다.
+    const connectedId = tikLiveService.getUsername() || clean;
     void pingWorker(undefined, connectedId);
 
     // Worker KV에 활성 room 저장 — Cron이 읽어서 전수 수집
