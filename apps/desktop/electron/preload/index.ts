@@ -405,6 +405,8 @@ contextBridge.exposeInMainWorld("tikke", {
       ipcRenderer.invoke("tikke:gifts:stopPolling"),
     isPolling: (): Promise<boolean> =>
       ipcRenderer.invoke("tikke:gifts:isPolling"),
+    cached: (): Promise<{ gifts: { id: number; name: string; diamondCount: number; imageUrl: string }[]; updatedAt: number | null }> =>
+      ipcRenderer.invoke("tikke:gifts:cached"),
     onUpdated: (callback: (gifts: { id: number; name: string; diamondCount: number; imageUrl: string }[]) => void) => {
       const handler = (_: Electron.IpcRendererEvent, gifts: { id: number; name: string; diamondCount: number; imageUrl: string }[]) => callback(gifts);
       ipcRenderer.on("tikke:gifts:updated", handler);

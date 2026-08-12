@@ -43,6 +43,7 @@ type TikkeWindow = {
       startPolling: (intervalMs?: number) => Promise<{ ok: boolean }>;
       stopPolling: () => Promise<{ ok: boolean }>;
       isPolling: () => Promise<boolean>;
+      cached: () => Promise<{ gifts: { id: number; name: string; diamondCount: number; imageUrl: string }[]; updatedAt: number | null }>;
       onUpdated: (cb: (gifts: { id: number; name: string; diamondCount: number; imageUrl: string }[]) => void) => () => void;
     };
     settings?: {
@@ -138,14 +139,27 @@ function GiftListTab(): React.ReactElement {
     const gifts = (window as unknown as TikkeWindow).tikke?.tikfinityGifts;
     if (!gifts) return;
     let cancelled = false;
+    let gotLive = false;
     const unsub = gifts.onUpdated((list) => {
+      gotLive = true;
       setTikfinityGifts(list);
       setTikfinityLastUpdated(Date.now());
     });
-    void gifts.isPolling().then((running) => {
+    // 저장해 둔 마지막 수집분을 먼저 깔아 화면이 비지 않게 한다.
+    // 이 응답이 첫 수집 결과보다 늦게 올 수 있으므로, 그때는 덮어쓰지 않는다.
+    void gifts.cached?.().then((c) => {
+      if (cancelled || gotLive || !c || c.gifts.length === 0) return;
+      if (useTikfinityGiftStore.getState().gifts.length > 0) return;
+      setTikfinityGifts(c.gifts);
+      if (c.updatedAt) setTikfinityLastUpdated(c.updatedAt);
+    }).catch(() => {});
+    void gifts.isPolling().then(async (running) => {
       if (cancelled) return;
       if (running) { setTikfinityWatching(true); return; }
       if (useTikfinityGiftStore.getState().autoStartDisabled) return;
+      // 저장된 "꺼짐"도 존중한다. 예전엔 이 값이 메모리에만 있어 앱을 껐다 켜면 다시 켜졌다.
+      const saved = await ((window as unknown as TikkeWindow).tikke?.settings?.get("tikfinityGiftAutoStart") ?? Promise.resolve(undefined));
+      if (cancelled || saved === false) { setAutoStartDisabled(true); return; }
       return gifts.startPolling(POLL_INTERVAL_MS).then(() => {
         if (!cancelled) setTikfinityWatching(true);
       });
@@ -165,14 +179,17 @@ function GiftListTab(): React.ReactElement {
   async function handleTogglePolling(): Promise<void> {
     const tikke = (window as unknown as TikkeWindow).tikke;
     if (!tikke?.tikfinityGifts) return;
+    // 껐다는 사실을 저장해야 다음 실행에도 유지된다 — 안 하면 부팅 시 자동 수집이 다시 켠다.
     if (tikfinityWatching) {
       await tikke.tikfinityGifts.stopPolling();
       setTikfinityWatching(false);
       setAutoStartDisabled(true);
+      void tikke.settings?.set("tikfinityGiftAutoStart", false);
     } else {
       await tikke.tikfinityGifts.startPolling(POLL_INTERVAL_MS);
       setTikfinityWatching(true);
       setAutoStartDisabled(false);
+      void tikke.settings?.set("tikfinityGiftAutoStart", true);
     }
   }
 

@@ -1,5 +1,12 @@
 // TikFinity 공개 API에서 선물 카탈로그를 가져오는 서비스
+import { getDb } from "./db";
+
 const GIFTS_API = "https://tikfinity.zerody.one/api/getAllGifts?lang=ko";
+
+// 수집 결과 보관 키. 예전엔 렌더러 메모리에만 있어 앱을 끄면 사라졌고,
+// 선물 브라우저 화면을 다시 열기 전까지 다른 화면들이 정적 목록만 보고 있었다.
+const CACHE_KEY = "tikfinityGiftsCache";
+const CACHE_AT_KEY = "tikfinityGiftsUpdatedAt";
 
 export interface TikfinityGift {
   id: number;
@@ -52,6 +59,28 @@ export async function fetchTikfinityGifts(): Promise<TikfinityGift[]> {
   return gifts;
 }
 
+/** 마지막으로 받아 둔 목록. 없으면 빈 배열. */
+export function getCachedGifts(): { gifts: TikfinityGift[]; updatedAt: number | null } {
+  try {
+    const raw = getDb().getSettings(CACHE_KEY);
+    const at = getDb().getSettings(CACHE_AT_KEY);
+    if (!raw) return { gifts: [], updatedAt: null };
+    const parsed = JSON.parse(raw) as TikfinityGift[];
+    if (!Array.isArray(parsed)) return { gifts: [], updatedAt: null };
+    return { gifts: parsed, updatedAt: at ? Number(at) || null : null };
+  } catch {
+    // 저장분이 깨졌으면 없는 셈 친다 — 다음 수집이 덮어쓴다
+    return { gifts: [], updatedAt: null };
+  }
+}
+
+function saveCache(gifts: TikfinityGift[]): void {
+  try {
+    getDb().setSettings(CACHE_KEY, JSON.stringify(gifts));
+    getDb().setSettings(CACHE_AT_KEY, String(Date.now()));
+  } catch { /* 저장 실패해도 이번 수집분은 그대로 쓴다 */ }
+}
+
 export function startPolling(
   intervalMs: number,
   onChange: (gifts: TikfinityGift[]) => void
@@ -60,7 +89,7 @@ export function startPolling(
   const run = async () => {
     try {
       const gifts = await fetchTikfinityGifts();
-      if (gifts.length > 0) onChange(gifts);
+      if (gifts.length > 0) { saveCache(gifts); onChange(gifts); }
     } catch {}
   };
   void run();

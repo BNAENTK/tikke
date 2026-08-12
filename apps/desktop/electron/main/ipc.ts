@@ -38,7 +38,7 @@ import { eventApiServer } from "../services/event-api-server";
 import { overlayRulesService, type OverlayRule } from "../services/overlay-rules-service";
 import { commandService, type Command } from "../services/command-service";
 import { recognizePCM } from "../services/stt-service";
-import { initTikfinityGifts, fetchTikfinityGifts, startPolling, stopPolling, isPolling } from "../services/tikfinity-gift-service";
+import { initTikfinityGifts, fetchTikfinityGifts, startPolling, stopPolling, isPolling, getCachedGifts } from "../services/tikfinity-gift-service";
 import { topDonorService } from "../services/top-donor-service";
 import { semantleService } from "../services/semantle-service";
 import { fruitBoxService } from "../services/fruitbox-service";
@@ -1086,6 +1086,9 @@ export function registerIpcHandlers(
   });
 
   ipcMain.handle("tikke:gifts:isPolling", () => isPolling());
+
+  // 마지막 수집분 — 화면이 켜지자마자 빈 목록 대신 이걸 먼저 보여준다.
+  ipcMain.handle("tikke:gifts:cached", () => getCachedGifts());
 
   // ── Overlay ───────────────────────────────────────────────────────────────
   // --- 스트림덱 액션 ---
