@@ -332,7 +332,8 @@ const _sc=parseFloat(new URLSearchParams(location.search).get('scale')||'1');if(
         // 그때 새 카드를 만들면 같은 문장이 두 줄로 뜬다 → 그 카드를 찾아 갱신한다.
         const _sub = ev.payload.subtitle ?? ev.payload;
         const _sid = _sub && _sub.sid;
-        const _same = _sid ? stack.querySelector('.card[data-sid="' + String(_sid).replace(/"/g, '') + '"]') : null;
+        // 사라지는 중인 카드는 제외 — 되살리면 흐려지던 자막이 도로 선명해진다(송신측 backfill과 같은 이유).
+        const _same = _sid ? stack.querySelector('.card[data-sid="' + String(_sid).replace(/"/g, '') + '"]:not(.fading)') : null;
         if (_same) { render(ev.payload, _same); return; }
         // 수신측(Live Studio): 진행 중 interim 카드가 있으면 final로 승격(재사용) → 이중 자막 방지
         const promote = interimCard;
@@ -664,6 +665,9 @@ const _sc=parseFloat(new URLSearchParams(location.search).get('scale')||'1');if(
           new Promise(r => setTimeout(r, BACKFILL_MAX_MS)),
         ]).then(() => {
           if (!card.parentNode) return;                        // 표시 시간이 끝난 카드엔 그리지 않는다
+          // 사라지는 중(fading)인 카드도 건드리지 않는다 — render 가 opacity 를 1로 되돌려
+          // 이미 흐려지던 자막이 도로 선명해졌다 사라진다(표시시간을 짧게 잡으면 실제로 그렇게 보인다).
+          if (card.classList.contains('fading')) return;
           if (!missing.some(l => translations[l])) return;      // 늦게 온 것도 없으면 그대로 둔다
           try { render({ subtitle: { original, sid, translations } }, card); } catch {}
           sendFinal({ type:'translation', payload:{ subtitle:{ original, sid, translations } } });

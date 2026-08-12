@@ -51,3 +51,14 @@ Live Studio 로 **영영 안 갔다**. 진행중 자막은 이미 갔으므로 �
 `scratchpad/trsim*.mjs`. 가짜 WebSocket 에는 `addEventListener` 가 반드시 있어야 한다 —
 페이지 상단 reload-patch 가 그걸 쓰는데 없으면 스크립트가 죽어서 STT 가 아예 안 켜진다(내가 이걸로 한 번 헤맸다).
 끊김을 재현할 땐 **모든 소켓**을 닫아야 한다(로컬 WS 와 클라우드 WS 두 개가 열린다).
+
+## 사라지는 중인 카드에는 채우지 않는다 (추가 발견)
+
+`card.parentNode` 가 있다고 "아직 보이는 카드"는 아니다. `removeCard()` 는 `.fading` 을 붙이고
+`FADE_MS` 뒤에야 실제로 떼어낸다 — 그 사이엔 parentNode 가 그대로 있다. 그때 backfill 이 그리면
+`render()` 가 `card.style.opacity='1'` 을 다시 박아(인라인이라 `.fading` 을 이긴다) **흐려지던 자막이
+도로 선명해졌다가** 사라진다. 게다가 `setTimeout(removeCard)` 이 한 번 더 걸린다.
+
+기본값(표시 15초)에서는 backfill 상한이 먼저 끝나 안 부딪히지만, 표시시간은 사용자가 바꿀 수 있고
+URL 로도 받는다(`?duration=`). `?duration=4000` + 번역 지연 14초로 재현했다.
+→ backfill 과 수신측 sid 갱신 **양쪽 모두** fading 카드를 제외한다(`:not(.fading)`).
