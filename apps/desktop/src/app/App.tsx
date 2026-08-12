@@ -22,6 +22,7 @@ import { FruitBoxPip } from "../pages/FruitBoxPip";
 import { GiftViewer } from "../pages/GiftViewer";
 import { GiftBrowser, GiftSoundTab, MenuBoard } from "../pages/GiftBrowser";
 import { GiphyBrowser } from "../pages/GiphyBrowser";
+import AdminBlocked from "../pages/AdminBlocked";
 import { TopDonor } from "../pages/TopDonor";
 import { Semantle } from "../pages/Semantle";
 import { ChoseongQuiz } from "../pages/ChoseongQuiz";
@@ -472,6 +473,8 @@ export function App(): React.ReactElement {
       case "gifts": return <GiftViewer />;
       case "giftbrowser": return <GiftBrowser />;
       case "giphybrowser": return <GiphyBrowser />;
+      // 개발 빌드에서만 사이드바에 뜬다(Sidebar 의 import.meta.env.DEV 구간).
+      case "adminblocked": return <AdminBlocked />;
       case "ytmp3": return <YtMp3 />;
       case "songrequest": return <SongRequest />;
       case "menuboard": return <MenuBoard />;

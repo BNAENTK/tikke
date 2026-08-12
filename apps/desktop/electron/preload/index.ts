@@ -407,6 +407,11 @@ contextBridge.exposeInMainWorld("tikke", {
       ipcRenderer.invoke("tikke:gifts:isPolling"),
     cached: (): Promise<{ gifts: { id: number; name: string; diamondCount: number; imageUrl: string }[]; updatedAt: number | null }> =>
       ipcRenderer.invoke("tikke:gifts:cached"),
+  },
+  // 차단 계정 관리 — 개발 빌드 화면 전용. 관리자 키는 저장하지 않고 호출마다 넘긴다.
+  admin: {
+    blocked: (req: { secret: string; action: "list" | "add" | "remove"; email?: string }): Promise<{ emails?: string[]; error?: string }> =>
+      ipcRenderer.invoke("tikke:admin:blocked", req),
     onUpdated: (callback: (gifts: { id: number; name: string; diamondCount: number; imageUrl: string }[]) => void) => {
       const handler = (_: Electron.IpcRendererEvent, gifts: { id: number; name: string; diamondCount: number; imageUrl: string }[]) => callback(gifts);
       ipcRenderer.on("tikke:gifts:updated", handler);

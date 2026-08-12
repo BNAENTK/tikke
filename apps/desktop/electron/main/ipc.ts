@@ -1087,6 +1087,35 @@ export function registerIpcHandlers(
 
   ipcMain.handle("tikke:gifts:isPolling", () => isPolling());
 
+  // ── 차단 계정 관리 (개발 빌드 전용 화면) ───────────────────────────────────
+  // 시크릿은 화면에서 그때그때 받아 이 호출에만 쓴다. 설정에 저장하지 않는다 —
+  // 저장하면 클라우드 동기화를 타고 나가고, 배포본에도 남는다.
+  ipcMain.handle("tikke:admin:blocked", async (_e: IpcMainInvokeEvent, req: unknown) => {
+    const r = (req ?? {}) as { secret?: string; action?: string; email?: string };
+    const secret = String(r.secret ?? "").trim();
+    if (!secret) return { error: "관리자 키가 필요합니다." };
+    const action = r.action === "add" ? "add" : r.action === "remove" ? "remove" : "list";
+    const email = String(r.email ?? "").trim().toLowerCase();
+    if (action !== "list" && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      return { error: `이메일 형식이 아닙니다: ${email || "(빈 값)"}` };
+    }
+    const url = `${WORKER_BASE}${action === "list" ? "/blocked/list" : "/blocked"}`;
+    const method = action === "list" ? "GET" : action === "add" ? "POST" : "DELETE";
+    try {
+      const res = await browserFetch(url, {
+        method,
+        headers: { Authorization: `Bearer ${secret}`, "Content-Type": "application/json" },
+        body: action === "list" ? undefined : JSON.stringify({ email }),
+      } as RequestInit);
+      if (res.status === 403) return { error: "관리자 키가 맞지 않습니다." };
+      if (!res.ok) return { error: `서버 응답 ${res.status}` };
+      const j = (await res.json()) as { emails?: unknown };
+      return { emails: Array.isArray(j.emails) ? (j.emails as string[]) : [] };
+    } catch (err) {
+      return { error: err instanceof Error ? err.message : String(err) };
+    }
+  });
+
   // 마지막 수집분 — 화면이 켜지자마자 빈 목록 대신 이걸 먼저 보여준다.
   ipcMain.handle("tikke:gifts:cached", () => getCachedGifts());
 

@@ -6,6 +6,7 @@ import { useTTSStore } from "../stores/ttsStore";
 
 export type SidebarPage =
   | "broadcasthistory"
+  | "adminblocked"
   | "dashboard"
   | "connection"
   | "eventlog"
@@ -148,6 +149,7 @@ const NAV_SECTIONS: NavSection[] = [
     items: [
       { id: "broadcasthistory" as SidebarPage, label: "방송 기록", icon: "📈" },
       { id: "giftfx" as SidebarPage, label: "선물 이펙트", icon: "🎁" },
+      { id: "adminblocked" as SidebarPage, label: "차단 계정", icon: "🚫" },
     ],
   }] : []),
   {
