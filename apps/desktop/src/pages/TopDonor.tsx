@@ -1843,7 +1843,8 @@ const WAVE_DUR_PREVIEW: Record<string, string> = { slow: "2.2s", normal: "1.4s",
 // 닉네임 쪽엔 아예 없어서 웨이브를 켜도 미리보기가 그대로였고, 제목은 속도 설정을 무시하고 1.4s 고정이었다.
 function waveLettersPreview(text: string, speed?: WaveSpeed): React.ReactNode {
   const dur = WAVE_DUR_PREVIEW[speed ?? "normal"] ?? "1.4s";
-  return text.split("").map((ch, i) => (
+  // 렌더 경로에서 던지면 앱 전체가 하얘진다 — 저장된 설정에 titleText 가 없을 수도 있으니 방어한다.
+  return String(text ?? "").split("").map((ch, i) => (
     <span key={i} style={{ display: "inline-block", animation: `tdWave ${dur} ease-in-out infinite`, animationDelay: `${i * 0.08}s` }}>
       {ch === " " ? " " : ch}
     </span>
