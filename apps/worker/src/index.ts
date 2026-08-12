@@ -95,7 +95,7 @@ export default {
               asn,
               asOrg: String(cfMeta?.asOrganization ?? "?"),
               url: request.url,
-            });
+            }, env.TIKKE_SETTINGS);
           }
         })());
       }
@@ -132,7 +132,7 @@ export default {
             asn,
             asOrg: String(cfMeta?.asOrganization ?? "?"),
             url: request.url,
-          }));
+          }, env.TIKKE_SETTINGS));
         }
         return new Response("429 Too Many Requests", { status: 429 });
       }
@@ -243,7 +243,7 @@ export default {
                   tiktokId,
                   ip: clientIp,
                   country,
-                });
+                }, env.TIKKE_SETTINGS);
               }
             } else {
               // 구글 로그인 — userId별 dedup. 1시간.
@@ -258,7 +258,7 @@ export default {
                   userId,
                   ip: clientIp,
                   country,
-                });
+                }, env.TIKKE_SETTINGS);
               }
             }
           })());

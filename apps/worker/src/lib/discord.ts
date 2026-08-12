@@ -48,9 +48,14 @@ type CutoffStaleAlert = {
   stalledMinutes: number;
 };
 
+// 마지막 전송 성공/실패 기록 키. wrangler kv key get 으로 바로 읽어 진단한다.
+export const DISCORD_OK_KEY = "discord:last_ok";
+export const DISCORD_ERR_KEY = "discord:last_error";
+
 export async function sendDiscordAlert(
   webhookUrl: string,
-  data: SecurityAlert | UserConnectedAlert | LoginAlert | TiktokConnectedAlert | CutoffStaleAlert
+  data: SecurityAlert | UserConnectedAlert | LoginAlert | TiktokConnectedAlert | CutoffStaleAlert,
+  kv?: KVNamespace
 ): Promise<void> {
   let embed: Record<string, unknown>;
 
@@ -118,9 +123,24 @@ export async function sendDiscordAlert(
     };
   }
 
-  await fetch(webhookUrl, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ embeds: [embed] }),
-  });
+  // 응답을 안 보면 웹훅이 삭제·만료돼도 조용히 사라진다. 그러면 "알림이 안 온다"를 만났을 때
+  // 언제부터 안 왔는지, 워커 문제인지 앱 문제인지 가릴 근거가 하나도 안 남는다.
+  // 마지막 성공/실패를 KV에 남겨 두면 그걸 읽는 것만으로 판별된다.
+  const stamp = async (key: string, value: Record<string, unknown>): Promise<void> => {
+    try { await kv?.put(key, JSON.stringify({ at: new Date().toISOString(), type: data.type, ...value })); } catch { /* 기록 실패로 알림을 막지 않는다 */ }
+  };
+  try {
+    const res = await fetch(webhookUrl, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ embeds: [embed] }),
+    });
+    if (res.ok) { await stamp(DISCORD_OK_KEY, {}); return; }
+    const body = await res.text().catch(() => "");
+    console.error(`[discord] ${res.status} type=${data.type} ${body.slice(0, 200)}`);
+    await stamp(DISCORD_ERR_KEY, { status: res.status, body: body.slice(0, 300) });
+  } catch (e) {
+    console.error(`[discord] 전송 실패 type=${data.type}:`, String(e).slice(0, 200));
+    await stamp(DISCORD_ERR_KEY, { status: 0, body: String(e).slice(0, 300) });
+  }
 }

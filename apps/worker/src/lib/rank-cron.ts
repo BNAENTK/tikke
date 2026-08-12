@@ -1996,7 +1996,7 @@ export async function runCutoffCron(env: Env): Promise<void> {
       if (stalledMin >= threshold && env.DISCORD_WEBHOOK) {
         const alerted = await env.TIKKE_SETTINGS.get("cutoff:stale_alerted");
         if (!alerted) {
-          await sendDiscordAlert(env.DISCORD_WEBHOOK, { type: "CUTOFF_STALE", lastSuccessAt: last ?? "(기록 없음)", stalledMinutes: stalledMin });
+          await sendDiscordAlert(env.DISCORD_WEBHOOK, { type: "CUTOFF_STALE", lastSuccessAt: last ?? "(기록 없음)", stalledMinutes: stalledMin }, env.TIKKE_SETTINGS);
           await env.TIKKE_SETTINGS.put("cutoff:stale_alerted", "1", { expirationTtl: 21600 }); // 6시간 dedupe(미해소 시 재알림)
         }
       }
