@@ -18,7 +18,7 @@ const SB_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJ
 // (v4→v5: 18리그 항상 출력 + class 레벨 tier 필드 추가)
 // v7: 실측 정합성 검사 추가 — 순위표와 어긋나는 썩은 컷을 버리고 순위표로 다시 채운다.
 // v15: 어제 대비 과소값 폐기 가드 추가
-const CACHE_KEY = "https://tikke-worker.tikke.workers.dev/league/cutoffs?v=19";
+const CACHE_KEY = "https://tikke-worker.tikke.workers.dev/league/cutoffs?v=20";
 const CACHE_TTL = 120; // 2분 — 수집 주기(5분)보다 짧게 둬 값이 늦게 반영되지 않게
 
 const SB_HEADERS = { "apikey": SB_KEY, "Authorization": `Bearer ${SB_KEY}` };
@@ -738,11 +738,27 @@ async function fetchFromSupabase(): Promise<string> {
     // (실측 2026-08-09: D3 는 오늘 10% 한 칸뿐이었고 값 9 가 그대로 서빙됐다 — 어제 330,
     //  같은 시각 정답 221). 컷은 하루 중 상승만 하므로 낮에 어제의 5% 아래면 관측 사고다.
     // 리셋 직후에는 진짜로 0 근처이므로 **자정 후 3시간이 지난 뒤에만** 적용한다.
+    // 문턱은 **시간에 따라 자란다**. 컷은 하루 종일 오르므로 아침의 정상값은 어제 최종의 몇 %에 불과하다.
+    // 5% 고정이면 아침에 정상값이 버려진다(실측 2026-08-13 07:04: C1 80%=108 이 어제 2,695 의 4% 라
+    // 폐기됐다 — 그 시각엔 정상값이다. C3 80% 도 같이 폐기).
+    // 저녁에는 5% 가까이 올라가 원래 목적(관측 사고 차단)을 유지한다.
+    // 제곱근 곡선을 쓰는 이유: 선형이면 낮 시간대 문턱이 너무 낮아져 실제 사고를 놓친다
+    // (2026-08-09 D3 10%=9, 어제 330 의 2.7% — 낮에 발생했고 이 곡선에서는 계속 걸린다).
     const yestByP = new Map(yesterdayFinal(ct, yestRows, yestRankTable).map((e) => [e.percentile, e.cutoff_score]));
+    const sameByP = new Map(sameTimeOf(ct).map((e) => [e.percentile, e.cutoff_score]));
+    const dayRatio = Math.max(0, Math.min(1, (nowMin - 180) / (1440 - 180)));
+    const minFrac = 0.05 * Math.sqrt(dayRatio);
     const todayEntries = nowMin < 180 ? todayRaw : todayRaw.filter((e) => {
+      // 어제 같은 시각 값이 있으면 그게 가장 정확한 잣대다(시간 보정이 저절로 된다).
+      const same = sameByP.get(e.percentile);
+      if (same && same > 0) {
+        if (e.cutoff_score >= same * 0.25) return true;
+        drops.push({ percentile: e.percentile, cut: e.cutoff_score, reason: `어제 같은 시각 대비 과소 (${same}의 25% 미만)` });
+        return false;
+      }
       const y = yestByP.get(e.percentile);
-      if (!y || !(y > 0) || e.cutoff_score >= y * 0.05) return true;
-      drops.push({ percentile: e.percentile, cut: e.cutoff_score, reason: `어제 대비 과소 (어제 ${y}의 5% 미만)` });
+      if (!y || !(y > 0) || e.cutoff_score >= y * minFrac) return true;
+      drops.push({ percentile: e.percentile, cut: e.cutoff_score, reason: `어제 대비 과소 (어제 ${y}의 ${(minFrac * 100).toFixed(1)}% 미만)` });
       return false;
     });
     result[String(ct)] = {
