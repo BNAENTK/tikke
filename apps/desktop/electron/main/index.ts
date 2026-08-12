@@ -21,6 +21,7 @@ import { stopServer as stopTikketonic } from "../services/tikketonic-service";
 import { startQwenTTSServer, stopQwenTTSServer } from "../services/qwen-tts-manager";
 import { cloudOverlayService } from "../services/cloud-overlay";
 import { getSetting, setOnSettingChanged } from "../services/settings";
+import { startPolling as startGiftPolling } from "../services/tikfinity-gift-service";
 import { pullSettingsFromCloud, schedulePushToCloud } from "../services/cloud-sync";
 import { initTelegram } from "../services/telegram";
 import { initMinecraft } from "../services/minecraft";
@@ -582,6 +583,15 @@ app.whenReady().then(async () => {
   initMinecraft();
   initGtaBridge();
   topDonorService.start();
+  // 선물 목록 수집 — 예전엔 선물 브라우저 화면을 열어야만 시작해서, 그 화면을 안 열면
+  // 5월 정적 목록으로만 돌았다. 사용자가 명시적으로 끈 경우(tikfinityGiftAutoStart=false)는 존중한다.
+  if (getSetting("tikfinityGiftAutoStart") !== false) {
+    startGiftPolling(30 * 60 * 1000, (gifts) => {
+      for (const win of BrowserWindow.getAllWindows()) {
+        try { win.webContents.send("tikke:gifts:updated", gifts); } catch { /* 창이 이미 파괴됨 */ }
+      }
+    });
+  }
   // 리그 조각컷 능동 수집 — 리그별 라이브 앵커를 찾아 18리그 전부 주기 수집(연결 방 1개 의존 해소)
   startCutoffHarvester();
   // 어제 최종 기준값 미러 — 자체 수집이 저녁에 끊긴 칸을 정답지 값으로 메운다

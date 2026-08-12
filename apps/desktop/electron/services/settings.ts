@@ -195,6 +195,8 @@ export interface AppSettings {
   gtaGiftMinDiamonds: number;
   gtaGiftWebhooks: string;
   autoLaunch: boolean; // PC 시작 시 자동 실행 (OS 로그인 항목과 동기)
+  // 선물 목록 자동 수집. 부팅 시 켜지고, 선물 브라우저에서 끄면 다음 실행에도 꺼진 채 남는다.
+  tikfinityGiftAutoStart: boolean;
   giftVideoFiles: string; // JSON — 선물 영상 규칙용 업로드 영상 목록 [{id,name,file}]
   menuBoardData: string;
   interactionCarouselData: string;
@@ -496,6 +498,7 @@ const DEFAULTS: AppSettings = {
   gtaGiftMinDiamonds: 0,
   gtaGiftWebhooks: "",
   autoLaunch: false,
+  tikfinityGiftAutoStart: true,
   giftVideoFiles: "",
   menuBoardData: "",
   interactionCarouselData: "",
