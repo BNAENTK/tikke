@@ -100,3 +100,20 @@ Playwright 로 같은 설정을 그대로 넣으면 세로 3장이 나온다.
 
 1위 카드에서 타이틀이 선물 이미지에 살짝 가리는 건 K 의 `giftYOffset: -18` 설정 그대로다 —
 멀티 끈 원본도 똑같이 가린다. 버그 아님.
+
+## 클론이 원본 카드 스타일을 통째로 놓치고 있었다 (폰트 통일 — K 요청)
+
+K: "일반 설정 폰트와 멀티 폰트를 통일시켜". 실측하니 원본 `.top-gift-name` 은
+`Black Han Sans` 인데 클론은 `Malgun Gothic`(브라우저 기본)이었다.
+
+원인은 폰트만의 문제가 아니다. 카드 스타일이 **`#topGiftInner` (id 셀렉터)** 에 걸려 있는데
+`renderMultiLayout` 이 클론에서 id 를 지우므로(중복 id 방지) **그 규칙 전체가 안 걸린다**.
+그래서 `font-family` 뿐 아니라 `display:flex`·`flex-direction:column`·정렬·`gap:6px` 까지 같이
+빠져 있었다(자식이 block 이라 세로로 보이긴 해서 눈에 안 띄었다).
+
+→ `#mgCards > .mg-clone` 에 그 속성들을 그대로 준다. **`transform` 은 빼야 한다** —
+스케일은 컨테이너(`#mgCards`)가 담당하므로 클론에도 주면 이중으로 적용된다.
+
+검증: 원본과 클론 3장 모두 `"Black Han Sans", "Noto Sans KR", sans-serif` 동일,
+`display:flex` 확인. 세로 활성 중에 `titleText` 를 바꿔도 1위 카드에 즉시 반영된다
+(원본 템플릿이 문서상 먼저라 `document.querySelector('.top-gift-title')` 가 클론을 잡지 않는다 — 확인함).

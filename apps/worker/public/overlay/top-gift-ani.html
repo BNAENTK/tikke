@@ -343,8 +343,12 @@ html{--tkwm:"86f954174c"}
         transform: scale(calc(var(--topgift-scale) * var(--topgift-fit, 1))); transform-origin: center center; }
       /* 선물 이미지가 giftYOffset 으로 카드 밖까지 나와 자연 높이보다 크다 → 간격을 좁히면 카드끼리 겹친다 */
       #mgCards.col { flex-direction:column; align-items:center; }
-      /* 복제 카드: 자연 크기 유지, 위치만 흐름에(컨테이너가 스케일 담당). 진입 애니는 제거(정적 목록). */
-      #mgCards > .mg-clone { position:relative !important; margin:0 !important; animation:none !important; }
+      /* 복제 카드: 자연 크기 유지, 위치만 흐름에(컨테이너가 스케일 담당). 진입 애니는 제거(정적 목록).
+         카드 스타일은 #topGiftInner(id) 에 걸려 있어 id 를 지운 클론이 전부 놓친다(폰트가 기본
+         고딕으로 떨어지고 정렬·간격도 어긋남) → 스케일 담당인 transform 만 빼고 그대로 준다. */
+      #mgCards > .mg-clone { position:relative !important; margin:0 !important; animation:none !important;
+        display:flex; flex-direction:column; align-items:center; justify-content:center; gap:6px;
+        font-family: var(--topgift-font-family); }
       /* 1위 카드는 멀티 켜기 전 단일 카드와 완전히 동일해야 한다(타이틀 포함) → 2위 이하만 타이틀 숨김 */
       #mgCards > .mg-clone:not(:first-child) .top-gift-title { display:none !important; }
     </style>
