@@ -1487,7 +1487,7 @@ export function TopDonor(): React.ReactElement {
     return settingsCard;
   })();
   // 멀티 탑기프트는 네이티브 미리보기(PreviewStage)에 구현이 없다 → 실제 오버레이 iframe으로 대체
-  const multiPreview = tab === "a" && active.multiGift === true;
+  const multiPreview = (tab === "a" || tab === "anim") && active.multiGift === true;
   const updater: (patch: Partial<DonorSettings>) => void = (() => {
     if (tab === "a") return updateA;
     if (tab === "b") return updateB;

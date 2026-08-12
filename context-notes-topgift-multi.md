@@ -59,3 +59,44 @@ K 가 고른 기대 출력과 일치.
 `pnpm check:overlays` 가 `top-gift-ani.html` 의 desktop↔worker 불일치를 잡는데,
 **다른 세션이 그 파일을 수정 중**(working tree, 커밋 전)이라 손대지 않았다. HEAD 기준으론 동일하다.
 그 세션이 양쪽을 맞추면 해소된다.
+
+---
+
+# 애니메이션(anim) 탭 세로 나열 — "순환으로 적용된다" 제보 추적 (2026-08-12)
+
+## 순환은 재현되지 않았다 — 전달 경로는 전부 정상
+
+K 제보: anim 탭에서 "세로 나열"을 골라도 순환이 적용된다. 전 구간 실측:
+
+| 지점 | 실측값 |
+|---|---|
+| DB `app_settings["topDonor:anim:settings"]` | `multiGiftLayout: "column"` |
+| `tikke:topDonor:setSettings` (ipc.ts) | 설정 객체 통째로 local+cloud 브로드캐스트, anim→`top-gift` |
+| 실행 중인 앱의 WS(18182) 캡처 | `SETTINGS top-gift => layout:"column"` |
+| 앱이 서빙하는 HTML(18181) | `renderMultiLayout` 존재 |
+| 라이브 `api.tikke.kr/overlay/top-gift-ani` | `renderMultiLayout` 존재 |
+
+오버레이 `multiLayout()`도 `column`이면 `renderMultiLayout` 로 빠진다. 순환을 강제하는 지점은 없었다.
+Playwright 로 같은 설정을 그대로 넣으면 세로 3장이 나온다.
+
+**주의**: 설치본은 1.8.302 인데 세로 배치는 **v1.8.312 부터**다. 설치 앱으로 보면 실제로 순환한다.
+지금은 dev 앱(electron, 소스 폴더)이 떠 있어 최신이지만, 재발 제보 시 **어느 쪽에서 봤는지(앱 미리보기 / TTLS)와
+앱 버전**을 먼저 확인할 것. 두 경로는 배달 방식이 다르다.
+
+## 대신 찾은 실제 결함 2건 (K 재설명: "켜기 전 디자인 그대로 + 세로 두 개만 추가")
+
+1. **미리보기가 anim 탭에서 짜부라졌다** — `TopDonor.tsx` 의 `multiPreview` 가 `tab === "a"` 만이라
+   anim 탭 멀티에는 높이 420·배율 예외가 안 걸렸다. 220px 안에 세로 3장 → 자동맞춤이 극단 축소.
+   세로로 고른 티가 안 나서 "적용이 안 된다"로 보이기 충분했다. → `(tab === "a" || tab === "anim")`.
+2. **1위 카드가 원본과 달랐다** — `.mg-clone .top-gift-title { display:none }` 이 모든 클론의
+   "TOP GIFT" 타이틀을 지웠다. K 요구는 1위 = 켜기 전 카드 그대로다. → `:not(:first-child)` 로 좁혀
+   1위만 타이틀 유지(왕관 1위 규칙과 같은 결).
+
+## 세로 간격은 70px 그대로 두라
+
+18px 로 줄여봤다가 카드끼리 겹쳤다. 선물 이미지가 `giftYOffset` 으로 카드 밖까지 나와
+**자연 높이가 시각 높이보다 작기** 때문이다. 축소가 심한 건 간격이 아니라 미리보기 높이 문제였고,
+그건 위 1번으로 해결된다. 실측: 70px 일 때 카드 사이 34px 여백, 겹침 없음.
+
+1위 카드에서 타이틀이 선물 이미지에 살짝 가리는 건 K 의 `giftYOffset: -18` 설정 그대로다 —
+멀티 끈 원본도 똑같이 가린다. 버그 아님.
