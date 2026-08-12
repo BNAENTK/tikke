@@ -1839,6 +1839,16 @@ function fxImagePreview(effect?: TextEffect, c1?: string, c2?: string): string {
   }
 }
 const WAVE_DUR_PREVIEW: Record<string, string> = { slow: "2.2s", normal: "1.4s", fast: "0.8s" };
+// 웨이브는 글자마다 지연을 줘야 물결이 된다. 미리보기 4곳(제목·닉네임 × 두 미리보기)이 같은 규칙을 쓴다.
+// 닉네임 쪽엔 아예 없어서 웨이브를 켜도 미리보기가 그대로였고, 제목은 속도 설정을 무시하고 1.4s 고정이었다.
+function waveLettersPreview(text: string, speed?: WaveSpeed): React.ReactNode {
+  const dur = WAVE_DUR_PREVIEW[speed ?? "normal"] ?? "1.4s";
+  return text.split("").map((ch, i) => (
+    <span key={i} style={{ display: "inline-block", animation: `tdWave ${dur} ease-in-out infinite`, animationDelay: `${i * 0.08}s` }}>
+      {ch === " " ? " " : ch}
+    </span>
+  ));
+}
 function fxStylePreview(effect?: TextEffect, c1?: string, c2?: string): React.CSSProperties {
   const img = fxImagePreview(effect, c1, c2);
   if (!img) return {};
@@ -2063,13 +2073,7 @@ function PreviewA({ settings: s, giftImageUrl }: { settings: DonorSettings; gift
         ["--td-glow-color" as string]: s.titleColor,
         ...fxStylePreview(s.titleEffect, s.titleColor, s.titleGrad2),
       } as React.CSSProperties}>
-        {s.titleWave === "wave"
-          ? s.titleText.split("").map((ch, i) => (
-              <span key={i} style={{ display: "inline-block", animation: "tdWave 1.4s ease-in-out infinite", animationDelay: `${i * 0.08}s` }}>
-                {ch === " " ? " " : ch}
-              </span>
-            ))
-          : s.titleText}
+        {s.titleWave === "wave" ? waveLettersPreview(s.titleText, s.titleWaveSpeed) : s.titleText}
       </div>
       {!s.hideUsername && (
         <div style={{
@@ -2085,7 +2089,7 @@ function PreviewA({ settings: s, giftImageUrl }: { settings: DonorSettings; gift
           maxWidth: 360, overflow: "hidden", textOverflow: "ellipsis",
           ...fxStylePreview(s.usernameEffect, s.usernameColor, s.usernameGrad2),
         } as React.CSSProperties}>
-          {MOCK.nickname}
+          {s.usernameWave === "wave" ? waveLettersPreview(MOCK.nickname, s.usernameWaveSpeed) : MOCK.nickname}
         </div>
       )}
       <div style={{
@@ -2175,13 +2179,7 @@ function PreviewB({ settings: s, giftImageUrl }: { settings: DonorSettings; gift
           ...fxStylePreview(s.titleEffect, s.titleColor, s.titleGrad2),
         } as React.CSSProperties}>
           <span style={{ fontSize: s.titleSize * 1.1 }}>👑</span>
-          {s.titleWave === "wave"
-            ? s.titleText.split("").map((ch, i) => (
-                <span key={i} style={{ display: "inline-block", animation: "tdWave 1.4s ease-in-out infinite", animationDelay: `${i * 0.08}s` }}>
-                  {ch === " " ? " " : ch}
-                </span>
-              ))
-            : s.titleText}
+          {s.titleWave === "wave" ? waveLettersPreview(s.titleText, s.titleWaveSpeed) : s.titleText}
         </div>
         {!s.hideUsername && (
           <div style={{
@@ -2193,7 +2191,7 @@ function PreviewB({ settings: s, giftImageUrl }: { settings: DonorSettings; gift
             transform: `translate(${s.usernameXOffset ?? 0}px, ${s.usernameYOffset ?? 0}px)`,
             ...fxStylePreview(s.usernameEffect, s.usernameColor, s.usernameGrad2),
           } as React.CSSProperties}>
-            {MOCK.nickname}
+            {s.usernameWave === "wave" ? waveLettersPreview(MOCK.nickname, s.usernameWaveSpeed) : MOCK.nickname}
           </div>
         )}
         {s.showGiftValue !== false && s.showCoins !== false && (
