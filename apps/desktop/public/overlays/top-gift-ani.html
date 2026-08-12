@@ -719,6 +719,10 @@ html{--tkwm:"86f954174c"}
       box.innerHTML = '';
       const alias = (_donorSettings ? (_donorSettings.coinsAlias ?? '💎') : '💎');
       const giftEnabled = !_donorSettings || _donorSettings.giftEnabled !== false;
+      // 모션 설정 — restartMotion 은 원본(#topGiftImage 등)에만 걸어 클론엔 안 먹으므로 여기서 직접 적용
+      const _s = _donorSettings || {};
+      const mKind = _s.motionAnimation, mSpeed = (typeof _s.motionSpeed === 'number' && _s.motionSpeed > 0) ? _s.motionSpeed : 1;
+      const gKind = _s.giftMotionAnimation, gSpeed = (typeof _s.giftMotionSpeed === 'number' && _s.giftMotionSpeed > 0) ? _s.giftMotionSpeed : 1;
       rows.forEach((e, i) => {
         const card = tpl.cloneNode(true);
         card.removeAttribute('id');
@@ -744,6 +748,11 @@ html{--tkwm:"86f954174c"}
           else { im.classList.remove('visible'); im.removeAttribute('src'); }
         }
         box.appendChild(card);
+        // 모션을 클론 요소에 직접 적용 (선물 이미지 + 텍스트/왕관)
+        const textTargets = [card.querySelector('.top-gift-name'), card.querySelector('.top-gift-coin-row')].filter(Boolean);
+        if (crown && i === 0) textTargets.unshift(crown);
+        applyMotion(textTargets, mKind, mSpeed);
+        if (im) applyMotion([im], gKind, gSpeed);
       });
       document.getElementById('topGiftOverlay').classList.add('mg-on');
       box.style.display = 'flex';
