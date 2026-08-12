@@ -291,6 +291,15 @@ function applySettings(s){
   setVar('--username-x',s.usernameXOffset||0,'px');setVar('--username-y',s.usernameYOffset||0,'px');
   setVar('--counter-x',s.counterXOffset||0,'px');setVar('--counter-y',s.counterYOffset||0,'px');
   setVar('--gift-x',s.giftXOffset||0,'px');setVar('--gift-y',s.giftYOffset||0,'px');
+  // 선물 이미지: 표시/크기/투명도. renderDonor 가 img 의 display 를 직접 건드리므로
+  // 표시 여부는 부모(.gift-zone)에서 끈다 — 그래야 새 선물이 와도 다시 켜지지 않는다(top-donor-c 와 같은 방식).
+  var gz=document.querySelector('.gift-zone');
+  if(gz)gz.style.display=s.giftEnabled===false?'none':'';
+  var gimg=$('giftImg');
+  if(gimg){
+    if(typeof s.giftSize==='number'){gimg.style.width=(68*s.giftSize/100)+'px';gimg.style.height=(68*s.giftSize/100)+'px';}
+    if(typeof s.giftOpacity==='number')gimg.style.opacity=String(s.giftOpacity/100);
+  }
   if(s.titleText)$('titleText').textContent=s.titleText;
   if(s.coinsAlias)$('coinIcon').textContent=s.coinsAlias;
   if(s.fontFamily)document.documentElement.style.fontFamily=s.fontFamily;

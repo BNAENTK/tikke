@@ -54,3 +54,49 @@ shorthand 는 `animation-delay` 를 0 으로 리셋하고, `!important` 라서 �
 `TopDonor.tsx` 네이티브 미리보기(a/b 탭) 두 곳 모두 제목만 글자별 span 을 만들고 닉네임은 평문이었다.
 게다가 `WAVE_DUR_PREVIEW` 는 정의만 되고 안 쓰여서 제목 웨이브 속도도 1.4s 고정이었다.
 `waveLettersPreview(text, speed)` 헬퍼로 4곳(제목·닉네임 × 미리보기 2종)을 통일했다.
+
+---
+
+# 전수 점검 (2026-08-12) — 테스트 환경 오염과 실제 결함
+
+## 먼저: 테스트가 실행 중인 앱에 오염되고 있었다
+
+오버레이를 로컬 http 서버로 띄워 postMessage 로 설정을 주입해 검사했는데, 오버레이는 뜨자마자
+**로컬 앱의 WS(18182)에 자동 접속**한다. 그래서 K 의 실제 설정이 몇백 ms 뒤 내 테스트 값을 덮었고,
+그게 "제목을 바꿔도 안 바뀐다", "top-donor-b 텍스트 효과가 안 먹는다", "웨이브 해제 후 span 이 남는다"
+처럼 **가짜 버그**로 보였다. 제목 되돌림은 textContent setter 를 가로채 스택을 찍어 잡았다 —
+같은 `applySettingsMessage` 경로로 옛 값이 다시 들어왔다.
+
+→ 하네스는 `addInitScript` 로 `window.WebSocket` 을 죽인 뒤 테스트한다. **이 격리 없이 나온 결과는 믿지 마라.**
+격리 후 위 3건은 전부 사라졌다(= 결함 아님).
+
+## 실제로 고친 것
+
+**1. top-gift-ani reset 이 두 경로에서 다르게 동작**
+- postMessage(미리보기) 경로는 `stopMultiRotation()` 을 안 불러 배치 카드가 그대로 남았다.
+- WS(실제 송출) 경로는 멈추긴 했지만 `_lastEntries`/`_lastSingle` 을 안 비웠다.
+- 증상 실측: 순환 중 리셋 → 0.2초 뒤 `---` 로 지워졌다가 **1.2초 뒤 "유저2 ×2" 가 되살아남**(타이머 생존).
+  세로 중 리셋 → 카드 3장 그대로. 리셋 뒤 멀티 토글 → 옛 명단 부활.
+- `handleReset()` 하나로 통일. 선물 이미지는 일부러 그대로 둔다(기존 동작 유지).
+
+**2. top-donor-i / top-donor-j 가 선물 이미지 설정을 통째로 무시**
+`applySettings` 에 `giftEnabled`/`giftSize`/`giftOpacity` 처리가 아예 없었다(위치 오프셋만 있었다).
+UI 에는 "🎁 선물 이미지 → 표시/투명도/크기"가 노출되는데 아무 반응이 없었다.
+`renderDonor` 가 `img.style.display` 를 직접 켜므로 **부모 `.gift-zone` 을 끈다**(top-donor-c 와 같은 방식) —
+그래야 새 선물이 와도 다시 켜지지 않는다. 실측으로 확인.
+
+## 고치지 않기로 한 것 (의도적)
+
+- **c~j 에 웨이브가 안 먹는다**: 그 탭들 UI 에 웨이브 항목 자체가 없다(`showWave = !isTopGift` 조건).
+  a/b/anim 전용 기능이라 결함이 아니다.
+- **"값 표시"(showGiftValue) 해석 차이**: anim 은 카운터를 통째로 숨기고, top-donor-a 는 별칭만 뗀다.
+  어느 쪽이 옳은지는 UI 라벨만으로 단정할 수 없고, 지금 동작을 바꾸면 기존 사용자 화면이 바뀐다 → 보류.
+- **i/j 의 `getAnimations().forEach(cancel)`**: 대상이 선물 이미지 하나뿐이고 거기엔 CSS 애니메이션이
+  없어서 실제 피해가 없다. top-gift-ani 때와 달리 고칠 이유가 없어 두었다.
+
+## 회귀 검증 방법 (다음에도 이렇게)
+
+`scratchpad/overlay-regression.mjs` — 오버레이 11종 × 22시나리오를 돌려 화면 상태를 JSON 으로 남기고
+수정 전/후를 비교한다(playwright-core + 시스템 크롬, `channel:'chrome'`).
+이번 diff 에서 의미 있는 변화는 `top-donor-i/j 선물끔 → img.shown: true→false` 뿐이었다.
+나머지는 폰트 렌더 ±1~3px 과 카운터 애니메이션 진행 숫자(노이즈)다.

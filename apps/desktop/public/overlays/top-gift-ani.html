@@ -653,10 +653,7 @@ html{--tkwm:"86f954174c"}
           return;
         }
         if ((m.type === 'top-gift' || m.type === 'top-gift-ani' || m.type === 'tikke:top-gift') && m.action === 'reset') {
-          currentData.name = '';
-          currentData.coins = 0;
-          nameEl.textContent = '---';
-          coinsEl.textContent = '0';
+          handleReset();
           return;
         }
         if ((m.type === 'top-gift' || m.type === 'top-gift-ani' || m.type === 'tikke:top-gift') && m.action === 'update' && m.data) {
@@ -813,6 +810,19 @@ html{--tkwm:"86f954174c"}
     }
 
     // 설정 변경 즉시 반영 — multiGift 토글 시 새 gift 를 기다리지 않고 마지막 데이터로 재렌더.
+    // 일별 초기화. 두 경로(postMessage 미리보기 / WS 실제 송출)가 같은 일을 해야 한다.
+    // 예전엔 postMessage 쪽이 멀티를 안 껐고(카드가 그대로 남음), WS 쪽도 캐시를 안 비워
+    // 리셋 뒤에도 순환 타이머가 옛 후원자를 계속 돌리고, 멀티를 껐다 켜면 옛 명단이 되살아났다.
+    function handleReset() {
+      stopMultiRotation();
+      _lastEntries = [];
+      _lastSingle = null;
+      currentData.name = '';
+      currentData.coins = 0;
+      nameEl.textContent = '---';
+      coinsEl.textContent = '0';
+    }
+
     function reapplyModeNow() {
       if (multiEnabled() && _lastEntries.length > 0) { startMultiRotation(_lastEntries); return; }
       stopMultiRotation();
@@ -1013,11 +1023,7 @@ html{--tkwm:"86f954174c"}
         return;
       }
       if ((ev.type === 'top-gift' || ev.type === 'top-gift-ani' || ev.type === 'tikke:top-gift') && ev.action === 'reset') {
-        stopMultiRotation();
-        currentData.name = '';
-        currentData.coins = 0;
-        nameEl.textContent = '---';
-        coinsEl.textContent = '0';
+        handleReset();
         return;
       }
       // top-donor-service에서 오는 update (action === "update", data = payload)
