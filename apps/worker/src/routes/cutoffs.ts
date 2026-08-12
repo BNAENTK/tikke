@@ -18,7 +18,7 @@ const SB_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJ
 // (v4→v5: 18리그 항상 출력 + class 레벨 tier 필드 추가)
 // v7: 실측 정합성 검사 추가 — 순위표와 어긋나는 썩은 컷을 버리고 순위표로 다시 채운다.
 // v15: 어제 대비 과소값 폐기 가드 추가
-const CACHE_KEY = "https://tikke-worker.tikke.workers.dev/league/cutoffs?v=20";
+const CACHE_KEY = "https://tikke-worker.tikke.workers.dev/league/cutoffs?v=21";
 const CACHE_TTL = 120; // 2분 — 수집 주기(5분)보다 짧게 둬 값이 늦게 반영되지 않게
 
 const SB_HEADERS = { "apikey": SB_KEY, "Authorization": `Bearer ${SB_KEY}` };
@@ -253,6 +253,16 @@ function dropInversions(entries: Entry[]): Entry[] {
   }
   return keep.reverse();
 }
+
+// 순위표에 없는 앵커(anchor_rank 0)가 만든 유지컷 행 — 리그 유지선이 아니라
+// 그 사람 기준의 다른 문턱이라 실제의 1/8~1/26 크기다(실측 2026-08-12: C3 80% 1,669 vs 64,
+// B5 70% 6,244 vs 691, A2 60% 22,907 vs 2,700). B4 70% 는 이 값만 있어 어제 최종이 빈칸이 됐다.
+// 수집 쪽에서도 막았지만, 이미 쌓인 행이 남아 있으므로 읽을 때도 거른다.
+const isUnrankedMaintRow = (r: Row): boolean => {
+  const p = Number(r.percentile);
+  const maint = Math.max(...canonOf(Number(r.class_type)));
+  return p === maint && r.anchor_rank != null && Number(r.anchor_rank) === 0;
+};
 
 const isRankTargetRow = (r: Row): boolean =>
   (!!r.gap_variant && /beNumberX/i.test(r.gap_variant)) ||
@@ -690,9 +700,9 @@ async function fetchFromSupabase(): Promise<string> {
   const [todayRaw, yestRaw] = await Promise.all([fetchDay(today), fetchDay(yesterday)]);
   // 순위 목표 행 배제가 먼저다 — 이걸 남기면 어제 곡선과 진행률이 통째로 오염된다
   const todayRows = dropAnchorEchoes(
-    todayRaw.filter((r) => !isRankTargetRow(r) && !isPastRoundRow(r, now) && !isOffRoundRow(r)),
+    todayRaw.filter((r) => !isRankTargetRow(r) && !isPastRoundRow(r, now) && !isOffRoundRow(r) && !isUnrankedMaintRow(r)),
   );
-  const yestRows = dropAnchorEchoes(yestRaw.filter((r) => !isRankTargetRow(r) && !isOffRoundRow(r)));
+  const yestRows = dropAnchorEchoes(yestRaw.filter((r) => !isRankTargetRow(r) && !isOffRoundRow(r) && !isUnrankedMaintRow(r)));
 
   // 순위표 — 오늘분은 최근 30분만, 어제분은 기준선 계산용이라 전체를 쓴다
   const [rankTable, wideRankTable, yestRankTable] = await Promise.all([

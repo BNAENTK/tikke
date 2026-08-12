@@ -811,6 +811,20 @@ function parseCutoffFromRankView(rankView: Record<string, unknown>): {
   const ownerScore = Number(ownerRank?.score ?? 0) || 0;
   const cutoffScore = ownerScore + diamondsNeeded;
 
+  // 순위표에 없는 앵커(rank 0)의 유지컷 안내는 버린다.
+  //
+  // 그런 앵커는 리그 유지선이 아니라 자기 기준의 다른 문턱을 안내받는다. 실측(2026-08-12~13)에서
+  // 같은 칸을 순위>0 앵커와 비교하면 1/8~1/26 크기였다:
+  //   C3 80% 1,669 vs 64 · B5 70% 6,244 vs 691 · A2 60% 22,907 vs 2,700
+  // B4 70% 는 이 값(712)만 있어 어제 최종이 통째로 빈칸이 됐다(정답 5,522).
+  // 조각컷(1·10·20%)은 순위표 안 앵커에서만 나오므로 유지컷에만 적용한다.
+  const maintPct = Math.max(...canonPctsOf(classType));
+  const ownerRankNo = Number(ownerRank?.rank);
+  if (targetPercentile === maintPct && !(Number.isFinite(ownerRankNo) && ownerRankNo > 0)) {
+    console.log(`[cutoff-cron] 순위 없는 앵커의 유지컷 폐기 ct=${classType} ${targetPercentile}%=${cutoffScore}`);
+    return null;
+  }
+
 
   const tierTip = ((((gap.gap_extra as Record<string, unknown>)?.class_rank_extra as Record<string, unknown>)?.class_title as Record<string, unknown>)?.class_label as Record<string, unknown>)?.tip_text as string | undefined;
 
