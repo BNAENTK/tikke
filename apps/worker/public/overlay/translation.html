@@ -271,6 +271,9 @@ const _sc=parseFloat(new URLSearchParams(location.search).get('scale')||'1');if(
       // interim 카드 승격: 같은 DOM 재사용 → 사라졌다 튀어나오는 끊김 제거
       const reused = !!(reuseEl && reuseEl.parentNode === stack);
       const card = reused ? reuseEl : document.createElement('div');
+      // 발화 식별자 — 늦게 도착한 번역을 "그 발화의 카드"에만 채워 넣기 위한 표식.
+      // 없으면 늦은 응답이 다른 문장 카드에 덮어써진다(카드는 재사용·재활용된다).
+      if (subtitle.sid) card.dataset.sid = String(subtitle.sid);
       if (!reused) card.className = 'card';
       card.style.opacity = '1';            // interim 0.55 → 확정 1 (승격 시 .22s로 sharpen)
       card.style.background = `rgba(0,0,0,${alpha})`;
@@ -302,7 +305,7 @@ const _sc=parseFloat(new URLSearchParams(location.search).get('scale')||'1');if(
       }
       if (card.children.length === 0) {
         if (reused && card.parentNode) card.parentNode.removeChild(card);
-        return;
+        return null;
       }
 
       if (!card.parentNode) stack.appendChild(card);
@@ -320,10 +323,17 @@ const _sc=parseFloat(new URLSearchParams(location.search).get('scale')||'1');if(
           gsap.from(Array.from(card.children), { opacity: 0, y: 8, duration: 0.3, stagger: 0.07, ease: 'power2.out', delay: 0.12 });
         }
       }
+      return card;   // 늦게 도착한 번역을 이 카드에 채워 넣기 위해 돌려준다
     }
 
     function handleEvent(ev) {
       if (ev.type === 'translation' && ev.payload) {
+        // 늦게 온 번역을 채우려고 같은 발화(sid)가 한 번 더 오는 경우가 있다.
+        // 그때 새 카드를 만들면 같은 문장이 두 줄로 뜬다 → 그 카드를 찾아 갱신한다.
+        const _sub = ev.payload.subtitle ?? ev.payload;
+        const _sid = _sub && _sub.sid;
+        const _same = _sid ? stack.querySelector('.card[data-sid="' + String(_sid).replace(/"/g, '') + '"]') : null;
+        if (_same) { render(ev.payload, _same); return; }
         // 수신측(Live Studio): 진행 중 interim 카드가 있으면 final로 승격(재사용) → 이중 자막 방지
         const promote = interimCard;
         releaseInterim();
@@ -383,12 +393,37 @@ const _sc=parseFloat(new URLSearchParams(location.search).get('scale')||'1');if(
     let mainWs = null;
     let pingTimer;
 
+    // 확정 자막 송출 큐 — 끊김(재연결까지 3초) 중에 확정된 문장은 예전엔 그냥 버려졌다.
+    // 그러면 Live Studio 쪽엔 진행중 자막만 갔다가 완성 자막이 영영 안 와서 그 문장이 통째로 빠진다.
+    // 재연결되면 밀린 것을 보낸다. 자막은 실시간이라 너무 늦은 건 오히려 방해 → 오래된 건 버린다.
+    const _sendQueue = [];
+    const SEND_QUEUE_MAX = 5;
+    const SEND_QUEUE_TTL_MS = 12000;
+    function sendFinal(msg) {
+      if (mainWs && mainWs.readyState === 1) {
+        try { mainWs.send(JSON.stringify(msg)); return; } catch {}
+      }
+      if (!room) return;   // 클라우드 송출을 안 쓰는 창이면 쌓을 이유가 없다
+      _sendQueue.push({ at: Date.now(), msg });
+      while (_sendQueue.length > SEND_QUEUE_MAX) _sendQueue.shift();
+    }
+    function flushSendQueue() {
+      if (!mainWs || mainWs.readyState !== 1) return;
+      const now = Date.now();
+      while (_sendQueue.length) {
+        const item = _sendQueue.shift();
+        if (now - item.at > SEND_QUEUE_TTL_MS) continue;   // 너무 늦은 자막은 지금 띄우면 어긋난다
+        try { mainWs.send(JSON.stringify(item.msg)); } catch { break; }
+      }
+    }
+
     function connectWs() {
       if (!room) return;
       mainWs = new WebSocket(`${WORKER}/overlay/rooms/${room}/ws`);
       mainWs.onopen = () => {
         clearInterval(pingTimer);
         pingTimer = setInterval(() => { if (mainWs.readyState === 1) mainWs.send('{"type":"ping"}'); }, 25000);
+        flushSendQueue();   // 끊긴 사이 확정된 자막 밀어내기
       };
       mainWs.onmessage = e => {
         try {
@@ -578,15 +613,24 @@ const _sc=parseFloat(new URLSearchParams(location.search).get('scale')||'1');if(
     // 넘으면 그때까지 도착한 번역으로 확정. 늦게 온 응답은 이미 확정된 카드라 무시된다.
     const FINAL_TRANSLATE_MAX_MS = 8000;
 
+    // 늦게 온 번역을 어느 카드에 채울지 가리키는 발화 식별자. 창마다 달라야 수신측에서 안 섞인다.
+    let _sidSeq = 0;
+    const _sidBase = Math.random().toString(36).slice(2, 8);
+    // 상한(FINAL_TRANSLATE_MAX_MS)을 넘겨 확정한 뒤에도 이만큼은 늦은 응답을 기다렸다가 채운다.
+    // gtx(5s) + MyMemory(5s) 가 직렬로 물린 최악을 덮되, 카드 표시시간(기본 15s) 안에 끝난다.
+    const BACKFILL_MAX_MS = 12000;
+
     async function onRecognized(original, promoteEl) {
       if (!original.trim()) return;
       const translations = {};
+      const sid = _sidBase + (++_sidSeq);
+      let jobs = [];
       try {
         // 활성화된 모든 언어로 번역
         const targets = targetLangs();
         if (targets.length > 0) {
           // 한 언어가 실패해도 나머지를 막지 않게 개별 catch + 전체 타임아웃
-          const jobs = targets.map(async lang => {
+          jobs = targets.map(async lang => {
             try {
               const t = await gtransCached(original, lang, false);
               if (t) translations[lang] = t;
@@ -600,16 +644,30 @@ const _sc=parseFloat(new URLSearchParams(location.search).get('scale')||'1');if(
       } catch {}
       // 번역 성패와 무관하게 반드시 확정 렌더. 여기 도달 못 하면 승격 카드가 "인식중"인 채로
       // 영구 잔존한다(releaseInterim이 stale 타이머를 이미 껐다) — 실패해도 원문만이라도 확정.
+      let card = null;
       try {
-        render({ subtitle: { original, translations } }, promoteEl);
+        card = render({ subtitle: { original, sid, translations } }, promoteEl);
       } catch {
         if (promoteEl && promoteEl.parentNode) promoteEl.parentNode.removeChild(promoteEl);
       }
-      // WS로 broadcast → Live Studio에도 표시
-      if (mainWs && mainWs.readyState === 1) {
-        try {
-          mainWs.send(JSON.stringify({ type:'translation', payload:{ subtitle:{ original, translations } } }));
-        } catch {}
+      // WS로 broadcast → Live Studio에도 표시 (끊겨 있으면 큐에 넣었다가 재연결 시 보낸다)
+      sendFinal({ type:'translation', payload:{ subtitle:{ original, sid, translations } } });
+
+      // ── 늦은 번역 채우기 ────────────────────────────────────────────────
+      // 상한 안에 못 온 번역은 예전엔 그대로 버려져서, 원문만 뜬 자막이 사라질 때까지 남았다
+      // ("번역이 안 되고 멈춘다"의 정체). 이미 날아간 요청이므로 **새 요청은 하지 않고**
+      // 도착만 기다렸다가 같은 발화(sid)의 카드에 채운다. 카드가 이미 사라졌으면 아무것도 하지 않는다.
+      const missing = targetLangs().filter(l => !translations[l]);
+      if (card && missing.length && jobs.length) {
+        void Promise.race([
+          Promise.all(jobs),
+          new Promise(r => setTimeout(r, BACKFILL_MAX_MS)),
+        ]).then(() => {
+          if (!card.parentNode) return;                        // 표시 시간이 끝난 카드엔 그리지 않는다
+          if (!missing.some(l => translations[l])) return;      // 늦게 온 것도 없으면 그대로 둔다
+          try { render({ subtitle: { original, sid, translations } }, card); } catch {}
+          sendFinal({ type:'translation', payload:{ subtitle:{ original, sid, translations } } });
+        });
       }
     }
 
