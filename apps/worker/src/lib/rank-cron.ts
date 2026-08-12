@@ -1206,10 +1206,15 @@ function pickForPercentiles(
   const picked: ProbeTarget[] = [];
   // 점수로 고르는 경로 — 컷 바로 아래 두 명. 순위 겨냥보다 훨씬 정확하다(위 주석 근거).
   const byScoreDesc = [...rows].filter((r) => r.score > 0).sort((a, b) => b.score - a.score);
-  const pickJustBelow = (cut: number, used: Set<string>): ProbeTarget[] => {
+  // needRanked: 순위표 안(rank>0) 앵커만 고른다. 유지컷 겨냥에 쓴다.
+  // 순위 없는 앵커는 유지선이 아니라 자기 기준의 다른 문턱을 안내받아 값이 1/8~1/26 로 나온다.
+  // 저장 단계에서 버리긴 하지만, 애초에 그런 사람을 찌르면 그 회차 예산만 날리고 칸은 계속 빈다
+  // (실측 2026-08-13 아침: 유지컷 값이 전부 순위 없는 앵커에서 와 가드 적용 후 7칸이 빈칸이 됐다).
+  const pickJustBelow = (cut: number, used: Set<string>, needRanked = false): ProbeTarget[] => {
     const out: ProbeTarget[] = [];
     for (const r of byScoreDesc) {
       if (r.score > cut || used.has(r.broadcaster_unique_id)) continue;
+      if (needRanked && !(r.rank > 0)) continue;
       out.push(r);
       if (out.length >= 2) break;
     }
@@ -1237,7 +1242,7 @@ function pickForPercentiles(
       ? (cutHints?.get(p) ?? (boardCut > 0 ? boardCut : undefined))
       : (boardCut > 0 ? boardCut : cutHints?.get(p));
     if (hint && hint > 0) {
-      const got = pickJustBelow(hint, used);
+      const got = pickJustBelow(hint, used, p === maintPct);
       // 유지컷은 **더 아래로도 함께 찌른다**. 힌트(직전 컷)가 실제 유지선보다 높으면
       // 바로 아래 사람이 아직 선 위라 20% 안내가 오고 유지컷은 계속 빈다
       // (실측 2026-08-10 23:59: B1 anchor_rank 179 → p=20, B3 147 → p=20. 둘 다 유지컷 못 채움).
@@ -1245,7 +1250,7 @@ function pickForPercentiles(
       // 선 아래 사람에게만 avoidLosingFragments("조각을 잃지 않으려면 X")가 온다.
       if (p === maintPct) {
         for (const frac of [0.5, 0.25]) {
-          const deeper = pickJustBelow(Math.round(hint * frac), used);
+          const deeper = pickJustBelow(Math.round(hint * frac), used, true);
           if (deeper.length) { const g = deeper[0]; used.add(g.broadcaster_unique_id); got.push(g); }
         }
       }
