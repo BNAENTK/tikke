@@ -811,19 +811,13 @@ function parseCutoffFromRankView(rankView: Record<string, unknown>): {
   const ownerScore = Number(ownerRank?.score ?? 0) || 0;
   const cutoffScore = ownerScore + diamondsNeeded;
 
-  // 순위표에 없는 앵커(rank 0)의 유지컷 안내는 버린다.
+  // 순위표에 없는 앵커(rank 0)의 유지컷도 **저장한다**. 예전엔 여기서 버렸는데 그건 틀렸다.
   //
-  // 그런 앵커는 리그 유지선이 아니라 자기 기준의 다른 문턱을 안내받는다. 실측(2026-08-12~13)에서
-  // 같은 칸을 순위>0 앵커와 비교하면 1/8~1/26 크기였다:
-  //   C3 80% 1,669 vs 64 · B5 70% 6,244 vs 691 · A2 60% 22,907 vs 2,700
-  // B4 70% 는 이 값(712)만 있어 어제 최종이 통째로 빈칸이 됐다(정답 5,522).
-  // 조각컷(1·10·20%)은 순위표 안 앵커에서만 나오므로 유지컷에만 적용한다.
-  const maintPct = Math.max(...canonPctsOf(classType));
-  const ownerRankNo = Number(ownerRank?.rank);
-  if (targetPercentile === maintPct && !(Number.isFinite(ownerRankNo) && ownerRankNo > 0)) {
-    console.log(`[cutoff-cron] 순위 없는 앵커의 유지컷 폐기 ct=${classType} ${targetPercentile}%=${cutoffScore}`);
-    return null;
-  }
+  // D 리그처럼 인원이 많은 곳은 유지선(20%)이 순위 표시 범위 밖이라, 그 선을 아는 사람은
+  // 순위 0 으로만 나온다(실측 2026-08-13: D2 20% 를 순위 0 앵커 3명이 153 으로 일치 보고,
+  // 순위 있는 앵커는 900위대까지 전부 10% 안내만 줬다).
+  // 반대로 B·C 리그에서는 순위 있는 앵커가 유지선을 알고, 그때 순위 0 값은 1/8~1/26 로 작다.
+  // 그래서 판단은 서빙에서 한다 — 같은 칸에 순위 있는 값이 있으면 그걸 쓰고, 없을 때만 순위 0 값을 쓴다.
 
 
   const tierTip = ((((gap.gap_extra as Record<string, unknown>)?.class_rank_extra as Record<string, unknown>)?.class_title as Record<string, unknown>)?.class_label as Record<string, unknown>)?.tip_text as string | undefined;
