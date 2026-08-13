@@ -1091,6 +1091,28 @@ export function registerIpcHandlers(
   // ── 차단 계정 관리 (개발 빌드 전용 화면) ───────────────────────────────────
   // 시크릿은 화면에서 그때그때 받아 이 호출에만 쓴다. 설정에 저장하지 않는다 —
   // 저장하면 클라우드 동기화를 타고 나가고, 배포본에도 남는다.
+  // ── 계정 공유 (yukke) ────────────────────────────────────────────────
+  // 매니저에게 넘길 초대 토큰을 워커에서 발급/조회/취소한다.
+  // 룸 키를 그대로 주면 취소할 방법이 없어서 토큰을 따로 둔다.
+  async function shareFetch(path: string, init: RequestInit): Promise<unknown> {
+    const { data } = await getSupabaseClient().auth.getSession();
+    const token = data.session?.access_token;
+    const res = await browserFetch(`${WORKER_BASE}${path}`, {
+      ...init,
+      headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+    } as RequestInit);
+    if (!res.ok) return { error: `서버 응답 ${res.status}` };
+    return await res.json();
+  }
+  ipcMain.handle("tikke:share:list", () => shareFetch("/share/list", { method: "GET" }));
+  ipcMain.handle("tikke:share:create", (_e: IpcMainInvokeEvent, req: unknown) => {
+    const r = (req ?? {}) as { label?: string; days?: number };
+    const room = cloudOverlayService.getOrCreateRoomKey();
+    return shareFetch("/share", { method: "POST", body: JSON.stringify({ room, label: r.label, days: r.days }) });
+  });
+  ipcMain.handle("tikke:share:revoke", (_e: IpcMainInvokeEvent, token: unknown) =>
+    shareFetch(`/share/${encodeURIComponent(String(token ?? ""))}`, { method: "DELETE" }));
+
   // ── 엔딩 크레딧 (yukke) ───────────────────────────────────────────────
   // 방송 요약을 만들어 오버레이로 보낸다. 로컬·클라우드 양쪽에 보내야 TTLS 에서도 보인다.
   ipcMain.handle("tikke:credits:start", (_e: IpcMainInvokeEvent, limit: unknown) => {

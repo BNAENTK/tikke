@@ -20,6 +20,7 @@ import { handleSounds } from "./routes/sounds";
 import { handleVip } from "./routes/vip";
 import { handleBlocked } from "./routes/blocked";
 import { handleYukkeUnlock } from "./routes/yukke";
+import { handleShare } from "./routes/share";
 import { runRankCron, runCutoffCron, fetchClassRankRaw, registerRoom, updateActiveRoom } from "./lib/rank-cron";
 import { pruneLeagueCutoffs } from "./lib/cutoff-retention";
 import { runTheftWatch } from "./lib/theft-watch";
@@ -272,6 +273,7 @@ export default {
       if (path === "/download") return handleDownload();
       if (path === "/download/yukke") return handleDownload("yukke");
       if (path === "/yukke/unlock") return handleYukkeUnlock(request, env);
+      if (path === "/share" || path.startsWith("/share/")) return handleShare(request, env);
       if (path === "/league/_harvest-run") {
         // [관리자] 강화된 컷오프 cron(자체 발견 포함)을 1회 트리거 — 검증용. 비블로킹(발견 최대 ~90s).
         const secret = request.headers.get("Authorization");

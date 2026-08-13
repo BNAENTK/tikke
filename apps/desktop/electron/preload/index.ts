@@ -408,6 +408,15 @@ contextBridge.exposeInMainWorld("tikke", {
     cached: (): Promise<{ gifts: { id: number; name: string; diamondCount: number; imageUrl: string }[]; updatedAt: number | null }> =>
       ipcRenderer.invoke("tikke:gifts:cached"),
   },
+  // 계정 공유(yukke) — 매니저에게 넘길 초대 링크.
+  share: {
+    list: (): Promise<{ shares?: { token: string; label: string; createdAt: number; expiresAt: number }[]; error?: string }> =>
+      ipcRenderer.invoke("tikke:share:list"),
+    create: (req: { label?: string; days?: number }): Promise<{ ok?: boolean; token?: string; expiresAt?: number; error?: string }> =>
+      ipcRenderer.invoke("tikke:share:create", req),
+    revoke: (token: string): Promise<{ ok?: boolean; error?: string }> =>
+      ipcRenderer.invoke("tikke:share:revoke", token),
+  },
   // 엔딩 크레딧(yukke) — 방송 요약을 오버레이로 띄운다.
   credits: {
     start: (limit?: number): Promise<{ ok: boolean; summary?: unknown }> => ipcRenderer.invoke("tikke:credits:start", limit),

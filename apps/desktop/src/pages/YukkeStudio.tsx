@@ -11,10 +11,18 @@ type CreditsApi = {
   summary: (limit?: number) => Promise<unknown>;
   setExcluded: (names: string[]) => Promise<{ ok: boolean }>;
 };
+type ShareApi = {
+  list: () => Promise<{ shares?: ShareRow[]; error?: string }>;
+  create: (req: { label?: string; days?: number }) => Promise<{ ok?: boolean; token?: string; error?: string }>;
+  revoke: (token: string) => Promise<{ ok?: boolean; error?: string }>;
+};
+interface ShareRow { token: string; label: string; createdAt: number; expiresAt: number }
+
 type TikkeWindow = {
   tikke?: {
     overlay?: { send: OverlaySend };
     credits?: CreditsApi;
+    share?: ShareApi;
     settings?: { get: (k: string) => Promise<unknown>; set: (k: string, v: unknown) => Promise<void> };
   };
 };
@@ -26,10 +34,10 @@ interface Summary {
   newSubs: { name: string; value: number }[];
 }
 
-const TABS = ["credits", "bingo", "score", "avatar"] as const;
+const TABS = ["credits", "bingo", "score", "avatar", "share"] as const;
 type Tab = typeof TABS[number];
 const TAB_LABEL: Record<Tab, string> = {
-  credits: "엔딩 크레딧", bingo: "후원 빙고", score: "스코어보드", avatar: "아바타 채팅",
+  credits: "엔딩 크레딧", bingo: "후원 빙고", score: "스코어보드", avatar: "아바타 채팅", share: "계정 공유",
 };
 
 const send = (msg: { type: string; payload?: unknown }): void => {
@@ -77,6 +85,7 @@ export default function YukkeStudio(): React.JSX.Element {
       {tab === "bingo" && <BingoPanel />}
       {tab === "score" && <ScorePanel />}
       {tab === "avatar" && <AvatarPanel />}
+      {tab === "share" && <SharePanel />}
     </div>
   );
 }
@@ -306,6 +315,71 @@ function AvatarPanel(): React.JSX.Element {
       <div style={{ ...box, fontSize: 12, color: "var(--text-muted)", lineHeight: 1.7 }}>
         {t("채팅 명령")}: <code>!점프</code> · <code>!회전</code> · <code>!흔들</code><br />
         {t("OX 퀴즈: O / X · 똥피하기: ← → 또는 좌 / 우")}
+      </div>
+    </div>
+  );
+}
+
+/* ── 계정 공유 ───────────────────────────────────────────────── */
+function SharePanel(): React.JSX.Element {
+  const [rows, setRows] = useState<ShareRow[]>([]);
+  const [labelText, setLabelText] = useState("");
+  const [days, setDays] = useState(7);
+  const [msg, setMsg] = useState("");
+  const api = (window as unknown as TikkeWindow).tikke?.share;
+
+  const refresh = useCallback(async () => {
+    const r = await api?.list();
+    setRows(r?.shares ?? []);
+  }, [api]);
+  useEffect(() => { void refresh(); }, [refresh]);
+
+  const linkOf = (token: string): string => `https://tikke.kr/remote?k=${token}`;
+
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+      <div style={{ ...box, fontSize: 12, color: "var(--text-muted)", lineHeight: 1.7 }}>
+        {t("매니저에게 오버레이 조작 권한을 넘깁니다. 링크를 받은 사람은 리모컨으로 조작할 수 있고, 룸 키는 모릅니다.")}
+        <br />{t("필요 없어지면 언제든 취소할 수 있습니다.")}
+      </div>
+
+      <div style={{ display: "grid", gridTemplateColumns: "2fr 1fr auto", gap: 10, alignItems: "end" }}>
+        <label><span style={label}>{t("누구에게 주는지 (메모)")}</span>
+          <input style={inp} value={labelText} placeholder={t("예: 매니저 A")} onChange={(e) => setLabelText(e.target.value)} />
+        </label>
+        <label><span style={label}>{t("유효 기간 (일)")}</span>
+          <input style={inp} type="number" min={1} max={90} value={days} onChange={(e) => setDays(Number(e.target.value) || 7)} />
+        </label>
+        <button style={btn("#FF0033")} onClick={async () => {
+          const r = await api?.create({ label: labelText, days });
+          if (r?.error) { setMsg(r.error); return; }
+          setLabelText(""); setMsg(t("링크를 만들었습니다.")); void refresh();
+        }}>{t("링크 만들기")}</button>
+      </div>
+
+      {msg && <div style={{ ...box, fontSize: 12, color: "var(--text-muted)" }}>{msg}</div>}
+
+      <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+        <span style={label}>{t("발급한 링크")} {rows.length ? `(${rows.length})` : ""}</span>
+        {rows.length === 0 ? (
+          <div style={{ ...box, fontSize: 13, color: "var(--text-muted)" }}>{t("아직 없습니다.")}</div>
+        ) : rows.map((r) => (
+          <div key={r.token} style={{ ...box, display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+            <div style={{ flex: 1, minWidth: 180 }}>
+              <div style={{ fontSize: 14, fontWeight: 700, color: "var(--text)" }}>{r.label}</div>
+              <div style={{ fontSize: 11, color: "var(--text-muted)", fontFamily: "monospace", wordBreak: "break-all" }}>{linkOf(r.token)}</div>
+              <div style={{ fontSize: 11, color: "var(--text-muted)" }}>
+                {t("만료")} {new Date(r.expiresAt).toLocaleDateString()}
+              </div>
+            </div>
+            <button style={btn("#475569")} onClick={() => { void navigator.clipboard.writeText(linkOf(r.token)); setMsg(t("링크를 복사했습니다.")); }}>
+              {t("복사")}
+            </button>
+            <button style={btn("#B91C1C")} onClick={async () => { await api?.revoke(r.token); void refresh(); setMsg(t("취소했습니다.")); }}>
+              {t("취소")}
+            </button>
+          </div>
+        ))}
       </div>
     </div>
   );

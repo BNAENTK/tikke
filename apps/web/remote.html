@@ -54,7 +54,7 @@
     <label>룸 키 — 앱의 <b>오버레이 URL 설정</b>에서 주소 끝의 <code>room=</code> 값</label>
     <input id="room" placeholder="예: a1b2c3d4e5" autocapitalize="off" autocorrect="off" spellcheck="false" />
     <div class="row"><button class="red" id="save">저장</button></div>
-    <div class="note">이 키를 아는 사람은 오버레이를 조작할 수 있습니다. 공유하지 마세요.</div>
+    <div class="note">이 키를 아는 사람은 오버레이를 조작할 수 있습니다. 공유하지 마세요.<br />매니저에게는 앱의 <b>yukke 스튜디오 → 계정 공유</b>에서 만든 초대 링크를 주세요. 그 링크는 취소할 수 있습니다.</div>
   </div>
 
   <div id="main" class="hide">
@@ -150,8 +150,10 @@
     (function () {
       var API = "https://api.tikke.kr";
       var KEY = "yukke_remote_room";
+      var TKEY = "yukke_remote_token";
       var $ = function (id) { return document.getElementById(id); };
-      var room = "";
+      var room = "";     // 방송인 본인 — 룸 키를 직접 씀
+      var share = "";    // 매니저 — 초대 토큰. 룸 키를 모른다.
 
       function toast(msg) {
         var el = $("toast"); el.textContent = msg; el.classList.add("on");
@@ -161,19 +163,39 @@
       // 오버레이가 듣는 것과 같은 broadcast 엔드포인트로 보낸다.
       // 앱을 거치지 않으므로 PC 가 꺼져 있어도 오버레이만 살아 있으면 동작한다.
       function send(msg) {
-        if (!room) { toast("먼저 룸 키를 저장하세요"); return; }
-        fetch(API + "/overlay/rooms/" + encodeURIComponent(room) + "/broadcast", {
+        // 초대 토큰이 있으면 그 경로로 — 매니저는 룸 키를 모른 채 조작한다.
+        var url = share
+          ? API + "/share/" + encodeURIComponent(share) + "/broadcast"
+          : (room ? API + "/overlay/rooms/" + encodeURIComponent(room) + "/broadcast" : "");
+        if (!url) { toast("먼저 연결하세요"); return; }
+        fetch(url, {
           method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(msg)
-        }).then(function (r) { toast(r.ok ? "보냈습니다" : "실패 " + r.status); })
-          .catch(function () { toast("연결 실패"); });
+        }).then(function (r) {
+          if (r.status === 403) { toast("링크가 만료되었거나 취소되었습니다"); return; }
+          toast(r.ok ? "보냈습니다" : "실패 " + r.status);
+        }).catch(function () { toast("연결 실패"); });
       }
 
       function show() {
-        $("setup").classList.toggle("hide", !!room);
-        $("main").classList.toggle("hide", !room);
+        var on = !!room || !!share;
+        $("setup").classList.toggle("hide", on);
+        $("main").classList.toggle("hide", !on);
       }
 
-      try { room = localStorage.getItem(KEY) || ""; } catch (e) {}
+      try { room = localStorage.getItem(KEY) || ""; share = localStorage.getItem(TKEY) || ""; } catch (e) {}
+
+      // 초대 링크(?k=토큰)로 들어온 경우 — 방송인이 준 링크다. 룸 키 입력이 필요 없다.
+      var qk = new URLSearchParams(location.search).get("k");
+      if (qk) {
+        share = qk;
+        try { localStorage.setItem(TKEY, qk); } catch (e) {}
+        // 살아 있는 링크인지 먼저 확인해, 만료된 링크로 조작 화면만 띄우지 않는다.
+        fetch(API + "/share/" + encodeURIComponent(qk)).then(function (r) {
+          if (!r.ok) { share = ""; try { localStorage.removeItem(TKEY); } catch (e) {} show(); toast("링크가 만료되었거나 취소되었습니다"); return; }
+          return r.json().then(function (j) { toast((j.label ? j.label + " " : "") + "권한으로 연결했습니다"); });
+        }).catch(function () {});
+        history.replaceState(null, "", location.pathname);
+      }
       if (room) $("room").value = room;
       show();
 
@@ -184,7 +206,8 @@
         show(); toast("연결했습니다");
       });
       $("forget").addEventListener("click", function () {
-        room = ""; try { localStorage.removeItem(KEY); } catch (e) {}
+        room = ""; share = "";
+        try { localStorage.removeItem(KEY); localStorage.removeItem(TKEY); } catch (e) {}
         show(); toast("해제했습니다");
       });
 
