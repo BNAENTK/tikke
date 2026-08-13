@@ -282,6 +282,8 @@ const OVERLAYS: OverlayCard[] = [
       { label: "OX 퀴즈 시작", color: "#FFD54A", send: { type: "avatar-game", payload: { game: "ox", question: "고구마는 채소다", answer: "O" } } },
       { label: "정답 공개", color: "#00F2EA", send: { type: "avatar-game", payload: { game: "ox-end" } } },
       { label: "경주 시작", color: "#FF7A00", send: { type: "avatar-game", payload: { game: "race" } } },
+      { label: "배틀로얄", color: "#8B5CF6", send: { type: "avatar-game", payload: { game: "royale" } } },
+      { label: "똥피하기", color: "#A0522D", send: { type: "avatar-game", payload: { game: "dodge" } } },
       { label: "모두 내보내기", color: "#94A3B8", send: { type: "avatar-clear" } },
     ],
   },

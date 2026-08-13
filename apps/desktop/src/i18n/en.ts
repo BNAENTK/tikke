@@ -912,4 +912,8 @@ export const EN: Record<string, string> = {
   "최대 인원": "Max avatars",
   "조용하면 사라지기 (분)": "Idle timeout (min)",
   "채팅 명령": "Chat commands",
+  "⚔ 배틀로얄": "⚔ Battle royale",
+  "💩 똥피하기": "💩 Dodge",
+  "게임 중단": "Stop game",
+  "OX 퀴즈: O / X · 똥피하기: ← → 또는 좌 / 우": "O/X quiz: O or X · Dodge: ← → or left/right",
 };

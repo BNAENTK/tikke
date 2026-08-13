@@ -55,6 +55,12 @@ html{--tkwm:"7873c7186b"}
     justify-content:center; padding-top:70px; font-size:44px; font-weight:900; opacity:.5 }
   .zone.on { display:flex }
   .zone.o { left:0; color:#4ade80 } .zone.x { right:0; color:#ff5470 }
+
+  .drop { position:absolute; width:26px; height:26px; border-radius:50%;
+    background:radial-gradient(circle at 35% 30%, #a0522d, #4a2b12);
+    box-shadow:0 2px 8px rgba(0,0,0,.5); pointer-events:none }
+  .av.out { opacity:.28; filter:grayscale(1) }
+  .av.win .body { box-shadow:0 0 0 4px #ffd54a, 0 0 26px rgba(255,213,74,.8) }
 </style>
 </head>
 <body>
@@ -231,6 +237,107 @@ function startRace() {
   requestAnimationFrame(step);
 }
 
+/** 배틀로얄 — 주기적으로 무작위 탈락. 마지막 한 명이 남으면 끝난다. */
+function startRoyale() {
+  const players = [...avatars.values()];
+  if (players.length < 2) { hudShow('참가자가 부족합니다'); setTimeout(hudHide, 2000); return; }
+  game.mode = 'royale';
+  game.alive = new Set(players.map((p) => p.id));
+  players.forEach((p) => p.el.classList.remove('out', 'win'));
+  hudShow(`<span class="q">배틀로얄</span> ${game.alive.size}명 생존`);
+
+  const timer = setInterval(() => {
+    if (game.mode !== 'royale') { clearInterval(timer); return; }
+    const ids = [...game.alive].filter((id) => avatars.has(id));
+    if (ids.length <= 1) {
+      clearInterval(timer);
+      const win = ids[0] ? avatars.get(ids[0]) : null;
+      game.mode = null;
+      if (win) { win.el.classList.add('win'); emote(win, 'jump'); hudShow(`🏆 <span class="q">${win.name}</span> 우승!`); }
+      else hudHide();
+      setTimeout(() => { for (const a of avatars.values()) a.el.classList.remove('out', 'win'); hudHide(); }, 5000);
+      return;
+    }
+    // 한 번에 최대 3명까지 — 인원이 많으면 빨리 줄인다
+    const kill = Math.max(1, Math.min(3, Math.floor(ids.length / 6)));
+    for (let i = 0; i < kill && game.alive.size > 1; i++) {
+      const id = ids[Math.floor(Math.random() * ids.length)];
+      if (!game.alive.has(id)) continue;
+      game.alive.delete(id);
+      const a = avatars.get(id);
+      if (a) { a.el.classList.add('out'); emote(a, 'shake'); }
+    }
+    hudShow(`<span class="q">배틀로얄</span> ${game.alive.size}명 생존`);
+  }, 1600);
+}
+
+/** 똥피하기 — 위에서 떨어지는 것에 맞으면 탈락. 채팅으로 좌/우 이동. */
+function startDodge() {
+  const players = [...avatars.values()];
+  if (!players.length) { hudShow('참가자가 없습니다'); setTimeout(hudHide, 2000); return; }
+  game.mode = 'dodge';
+  game.alive = new Set(players.map((p) => p.id));
+  players.forEach((p) => p.el.classList.remove('out', 'win'));
+  hudShow(`<span class="q">똥피하기</span> ${game.alive.size}명 · 채팅에 ← → 또는 좌/우`);
+
+  const drops = [];
+  const spawnTimer = setInterval(() => {
+    if (game.mode !== 'dodge') { clearInterval(spawnTimer); return; }
+    const d = document.createElement('div');
+    d.className = 'drop';
+    const xPct = 4 + Math.random() * 92;
+    d.style.left = xPct + '%';
+    d.style.top = '-30px';
+    stage.appendChild(d);
+    drops.push({ el: d, x: xPct, y: -30, v: 180 + Math.random() * 220 });
+  }, 420);
+
+  let last = 0;
+  function step(ts) {
+    if (game.mode !== 'dodge') {
+      drops.forEach((d) => d.el.remove()); drops.length = 0;
+      return;
+    }
+    if (!last) last = ts;
+    const dt = Math.min(0.05, (ts - last) / 1000); last = ts;
+    const hitY = window.innerHeight - cfg.ground - cfg.size;
+    for (let i = drops.length - 1; i >= 0; i--) {
+      const d = drops[i];
+      d.y += d.v * dt;
+      d.el.style.top = d.y + 'px';
+      if (d.y >= hitY) {
+        // 같은 x 근처(아바타 폭)에 있는 생존자를 맞힌다
+        for (const id of [...game.alive]) {
+          const a = avatars.get(id);
+          if (!a) { game.alive.delete(id); continue; }
+          const halfPct = (cfg.size / 2) / window.innerWidth * 100;
+          if (Math.abs(a.x - d.x) <= halfPct) {
+            game.alive.delete(id);
+            a.el.classList.add('out');
+            emote(a, 'shake');
+          }
+        }
+        d.el.remove(); drops.splice(i, 1);
+      } else if (d.y > window.innerHeight + 60) { d.el.remove(); drops.splice(i, 1); }
+    }
+    const n = game.alive.size;
+    if (n <= 1) {
+      clearInterval(spawnTimer);
+      drops.forEach((d) => d.el.remove()); drops.length = 0;
+      const winId = [...game.alive][0];
+      const win = winId ? avatars.get(winId) : null;
+      game.mode = null;
+      if (win) { win.el.classList.add('win'); emote(win, 'jump'); hudShow(`🏆 <span class="q">${win.name}</span> 생존!`); }
+      else hudShow('전멸!');
+      setTimeout(() => { for (const a of avatars.values()) a.el.classList.remove('out', 'win'); hudHide(); }, 5000);
+      return;
+    }
+    hudShow(`<span class="q">똥피하기</span> ${n}명 생존`);
+    requestAnimationFrame(step);
+  }
+  requestAnimationFrame(step);
+}
+
 // ── 채팅 명령 ───────────────────────────────────────────────────────
 function onChat(user, message) {
   const id = user?.userId || user?.uniqueId;
@@ -240,6 +347,11 @@ function onChat(user, message) {
     { photo: user?.profilePictureUrl, badge });
   const msg = String(message || '').trim();
 
+  if (game.mode === 'dodge' && game.alive.has(a.id)) {
+    // 채팅으로 피한다. 한 번에 화면 폭의 9% 씩.
+    if (/^(←|좌|왼|left|a)$/i.test(msg)) { a.x = Math.max(3, a.x - 9); place(a); return; }
+    if (/^(→|우|오|right|d)$/i.test(msg)) { a.x = Math.min(97, a.x + 9); place(a); return; }
+  }
   if (game.mode === 'ox') {
     const up = msg.toUpperCase();
     if (up === 'O' || up === 'ㅇ') { moveZone(a, 'O'); return; }
@@ -266,6 +378,9 @@ function handleEvent(d) {
     if (p.game === 'ox') startOX(p.question || '', p.answer || 'O');
     else if (p.game === 'ox-end') endOX();
     else if (p.game === 'race') startRace();
+    else if (p.game === 'royale') startRoyale();
+    else if (p.game === 'dodge') startDodge();
+    else if (p.game === 'stop') { game.mode = null; hudHide(); for (const a of avatars.values()) a.el.classList.remove('out','win'); }
     return;
   }
   if (d.type === 'chat') { const p = d.payload || d; onChat(p.user, p.message); return; }

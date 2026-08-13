@@ -287,6 +287,9 @@ function AvatarPanel(): React.JSX.Element {
 
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
         <button style={btn("#FF7A00")} onClick={() => send({ type: "avatar-game", payload: { game: "race" } })}>{t("🏁 경주 시작")}</button>
+        <button style={btn("#8B5CF6")} onClick={() => send({ type: "avatar-game", payload: { game: "royale" } })}>{t("⚔ 배틀로얄")}</button>
+        <button style={btn("#A0522D")} onClick={() => send({ type: "avatar-game", payload: { game: "dodge" } })}>{t("💩 똥피하기")}</button>
+        <button style={btn("#475569")} onClick={() => send({ type: "avatar-game", payload: { game: "stop" } })}>{t("게임 중단")}</button>
         <button style={btn("#475569")} onClick={() => send({ type: "avatar-clear" })}>{t("모두 내보내기")}</button>
       </div>
 
@@ -301,7 +304,8 @@ function AvatarPanel(): React.JSX.Element {
       </button>
 
       <div style={{ ...box, fontSize: 12, color: "var(--text-muted)", lineHeight: 1.7 }}>
-        {t("채팅 명령")}: <code>!점프</code> · <code>!회전</code> · <code>!흔들</code>
+        {t("채팅 명령")}: <code>!점프</code> · <code>!회전</code> · <code>!흔들</code><br />
+        {t("OX 퀴즈: O / X · 똥피하기: ← → 또는 좌 / 우")}
       </div>
     </div>
   );
