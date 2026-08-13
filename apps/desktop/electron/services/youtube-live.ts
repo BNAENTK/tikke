@@ -137,3 +137,136 @@ export function viewersToEvent(text: string | number | null | undefined): TikkeE
   if (!Number.isFinite(n) || n < 0) return null;
   return { id: randomUUID(), type: "roomUser", timestamp: Date.now(), viewerCount: n } as unknown as TikkeEvent;
 }
+
+// ── 연결 서비스 ────────────────────────────────────────────────────────────
+// tiklive.ts 와 같은 계약(연결/해제/상태/이벤트)을 제공해 live-connect 가 둘을 바꿔 낄 수 있게 한다.
+
+import { Innertube } from "youtubei.js";
+
+export type YoutubeStatus = "idle" | "connecting" | "connected" | "disconnected" | "error";
+type StatusHandler = (status: YoutubeStatus, error?: string) => void;
+
+/** 입력 문자열에서 유튜브 영상 ID 를 뽑는다. 없으면 null(= 채널 핸들로 취급). */
+export function extractVideoId(input: string): string | null {
+  const s = input.trim();
+  if (/^[\w-]{11}$/.test(s)) return s;                       // 영상 ID 그대로
+  const m =
+    /[?&]v=([\w-]{11})/.exec(s) ??                            // watch?v=
+    /youtu\.be\/([\w-]{11})/.exec(s) ??                       // 단축 URL
+    /\/live\/([\w-]{11})/.exec(s) ??                          // /live/
+    /\/shorts\/([\w-]{11})/.exec(s);                          // /shorts/
+  return m ? m[1] : null;
+}
+
+/** 채널 핸들 정규화 — "@handle", "youtube.com/@handle", "handle" 전부 "@handle" 로. */
+export function normalizeHandle(input: string): string {
+  const s = input.trim().replace(/^https?:\/\/(www\.)?youtube\.com\//i, "").replace(/\/.*$/, "");
+  return s.startsWith("@") ? s : `@${s}`;
+}
+
+// 검색·채널 결과의 항목 타입이 여러 가지라(LockupView 등) 좁게 훑어 라이브 영상 ID 만 꺼낸다.
+function pickLive(list: unknown): string | null {
+  if (!Array.isArray(list)) return null;
+  for (const v of list as Array<Record<string, unknown>>) {
+    const id = typeof v?.id === "string" ? v.id : undefined;
+    if (id && v?.is_live === true) return id;
+  }
+  return null;
+}
+
+class YoutubeLiveService {
+  private yt: InstanceType<typeof Innertube> | null = null;
+  private chat: { start(): void; stop(): void; on(t: string, cb: (...a: unknown[]) => void): void } | null = null;
+  private status: YoutubeStatus = "idle";
+  private connectedId: string | null = null;    // 채널 핸들 또는 영상 ID — 화면·알림 표시용
+  private statusHandlers = new Set<StatusHandler>();
+  private eventHandlers = new Set<YoutubeEventSink>();
+
+  onStatus(h: StatusHandler): () => void { this.statusHandlers.add(h); return () => this.statusHandlers.delete(h); }
+  onEvent(h: YoutubeEventSink): () => void { this.eventHandlers.add(h); return () => this.eventHandlers.delete(h); }
+  getStatus(): YoutubeStatus { return this.status; }
+  getUsername(): string | null { return this.connectedId; }
+
+  private setStatus(status: YoutubeStatus, error?: string): void {
+    this.status = status;
+    for (const h of this.statusHandlers) { try { h(status, error); } catch { /* 구독자 예외는 삼킨다 */ } }
+  }
+  private emit(event: TikkeEvent): void {
+    for (const h of this.eventHandlers) { try { h(event); } catch { /* 구독자 예외는 삼킨다 */ } }
+  }
+
+  private async client(): Promise<InstanceType<typeof Innertube>> {
+    if (!this.yt) this.yt = await Innertube.create({ generate_session_locally: true, lang: "ko", location: "KR" });
+    return this.yt;
+  }
+
+  /** 채널 핸들로 지금 켜져 있는 라이브의 영상 ID 를 찾는다. 없으면 null. */
+  async findLiveVideoId(handleOrId: string): Promise<string | null> {
+    const direct = extractVideoId(handleOrId);
+    if (direct) return direct;
+    const yt = await this.client();
+    const handle = normalizeHandle(handleOrId);
+    try {
+      const ch = await yt.resolveURL(`https://www.youtube.com/${handle}`);
+      const id = ch?.payload?.browseId as string | undefined;
+      if (!id) return null;
+      const channel = await yt.getChannel(id);
+      // 라이브 탭이 있으면 거기서, 없으면 검색으로 보조
+      const live = await channel.getLiveStreams().catch(() => null);
+      const first = pickLive(live?.videos);
+      if (first) return first;
+    } catch { /* 아래 검색 폴백 */ }
+    try {
+      const res = await yt.search(handle.replace(/^@/, ""), { type: "video" });
+      return pickLive(res.videos);
+    } catch { return null; }
+  }
+
+  async connect(handleOrId: string): Promise<void> {
+    await this.disconnect();
+    this.setStatus("connecting");
+    const yt = await this.client();
+    const videoId = await this.findLiveVideoId(handleOrId);
+    if (!videoId) {
+      this.setStatus("error", "라이브를 찾을 수 없습니다. 방송이 시작된 뒤에 연결하세요.");
+      throw new Error("라이브를 찾을 수 없습니다.");
+    }
+    const info = await yt.getInfo(videoId);
+    if (!info.basic_info.is_live) {
+      this.setStatus("error", "지금 라이브 중이 아닙니다.");
+      throw new Error("지금 라이브 중이 아닙니다.");
+    }
+
+    // 표시용 식별자는 채널 핸들을 우선한다(영상 ID 는 방송마다 바뀐다).
+    this.connectedId = extractVideoId(handleOrId) ? videoId : normalizeHandle(handleOrId);
+
+    const chat = info.getLiveChat() as unknown as NonNullable<typeof this.chat>;
+    this.chat = chat;
+    chat.on("chat-update", (action: unknown) => {
+      const e = toTikkeEvent(action as ChatAction);
+      if (e) this.emit(e);
+    });
+    chat.on("metadata-update", (meta: unknown) => {
+      const m = meta as { views?: { view_count?: { text?: string }; original_view_count?: number } };
+      const e = viewersToEvent(m.views?.view_count?.text ?? m.views?.original_view_count);
+      if (e) this.emit(e);
+    });
+    chat.on("end", () => {
+      this.setStatus("disconnected");
+      this.emit({ id: randomUUID(), type: "streamEnd", timestamp: Date.now() } as TikkeEvent);
+    });
+    // 파싱 경고는 흔하다(유튜브가 새 노드를 계속 추가한다). 연결을 끊지는 않는다.
+    chat.on("error", (err: unknown) => console.warn("[youtube-live] chat error:", String(err).slice(0, 160)));
+
+    chat.start();
+    this.setStatus("connected");
+  }
+
+  async disconnect(): Promise<void> {
+    if (this.chat) { try { this.chat.stop(); } catch { /* 이미 멈춤 */ } this.chat = null; }
+    this.connectedId = null;
+    if (this.status !== "idle") this.setStatus("disconnected");
+  }
+}
+
+export const youtubeLiveService = new YoutubeLiveService();

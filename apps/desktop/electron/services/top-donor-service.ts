@@ -21,7 +21,8 @@ interface DonorEntry {
   topFreqGiftPictureUrl: string;
   // coins = 그 선물 1개의 다이아. 멀티 탑기프트를 **선물 기준**으로 줄 세우려면 필요하다.
   // 구버전 저장 데이터엔 없어 optional — 없는 항목은 최고가 선물일 때만 값을 알 수 있다.
-  giftFreq: Record<string, { count: number; name: string; pictureUrl: string; coins?: number }>;
+  // tierColor = 유튜브 슈퍼챗 등급 색. 선물 이미지가 없는 플랫폼에서 그 자리를 대신한다.
+  giftFreq: Record<string, { count: number; name: string; pictureUrl: string; coins?: number; tierColor?: string }>;
   lastGiftName: string;
   lastGiftPictureUrl: string;
   lastUpdatedAt: number;
@@ -59,6 +60,8 @@ interface MultiGiftEntry {
   giftName: string;
   giftPictureUrl: string;
   count: number;
+  /** 유튜브 슈퍼챗 등급 색(#RRGGBB). 선물 이미지가 없을 때 오버레이가 이걸로 그린다. */
+  tierColor?: string;
 }
 
 const STORE_KEY = "topDonorAggregator";
@@ -174,6 +177,7 @@ class TopDonorService {
       isStreakEnd?: boolean;
       giftPictureUrl?: string;
       groupId?: string;
+      ytTierColor?: string;
     };
 
     const user = event.user;
@@ -209,7 +213,7 @@ class TopDonorService {
     const isNewMax = diamonds > (existing?.maxSingleCoins ?? 0);
     const giftKey = String(gift.giftId ?? gift.giftName ?? "?");
     const prevFreq = existing?.giftFreq ?? {};
-    const prevEntry = prevFreq[giftKey] ?? { count: 0, name: gift.giftName || "", pictureUrl: gift.giftPictureUrl || "" };
+    const prevEntry = prevFreq[giftKey] ?? { count: 0, name: gift.giftName || "", pictureUrl: gift.giftPictureUrl || "", tierColor: gift.ytTierColor };
     const newFreq = {
       ...prevFreq,
       [giftKey]: {
@@ -217,6 +221,7 @@ class TopDonorService {
         name: gift.giftName || prevEntry.name,
         pictureUrl: gift.giftPictureUrl || prevEntry.pictureUrl,
         coins: diamonds,
+        tierColor: gift.ytTierColor || prevEntry.tierColor,
       },
     };
     const topFreqEntry = Object.values(newFreq).reduce((a, b) => b.count > a.count ? b : a);
@@ -389,6 +394,7 @@ class TopDonorService {
           coins,
           giftName: f.name || "",
           giftPictureUrl: f.pictureUrl || "",
+          tierColor: f.tierColor,
           count: f.count || 1,
           _at: e.lastUpdatedAt ?? 0,
         });

@@ -20,12 +20,13 @@ import { initUpdater, checkForUpdates } from "../services/updater";
 import { stopServer as stopTikketonic } from "../services/tikketonic-service";
 import { startQwenTTSServer, stopQwenTTSServer } from "../services/qwen-tts-manager";
 import { cloudOverlayService } from "../services/cloud-overlay";
-import { getSetting, setOnSettingChanged } from "../services/settings";
+import { getSetting, setSetting, setOnSettingChanged } from "../services/settings";
 import { startPolling as startGiftPolling } from "../services/tikfinity-gift-service";
 import { pullSettingsFromCloud, schedulePushToCloud } from "../services/cloud-sync";
 import { initTelegram } from "../services/telegram";
 import { initMinecraft } from "../services/minecraft";
 import { initGtaBridge } from "../services/gta-bridge";
+import { youtubeLiveService } from "../services/youtube-live";
 import { topDonorService } from "../services/top-donor-service";
 import { startCutoffHarvester } from "../services/league-cutoff-harvester";
 import { startExtCutoffMirror } from "../services/ext-cutoff-mirror";
@@ -582,6 +583,11 @@ app.whenReady().then(async () => {
   initTelegram();
   initMinecraft();
   initGtaBridge();
+  // yukke 빌드는 유튜브 전용 제품이다 — 제품명으로 판별해 platform 을 못 박는다.
+  // userData 는 Electron 이 제품명 기준으로 나눠 주므로 tikke 설정과 섞이지 않는다.
+  if (app.getName().toLowerCase() === "yukke" && getSetting("platform") !== "youtube") {
+    setSetting("platform", "youtube");
+  }
   topDonorService.start();
   // 선물 목록 수집 — 예전엔 선물 브라우저 화면을 열어야만 시작해서, 그 화면을 안 열면
   // 5월 정적 목록으로만 돌았다. 사용자가 명시적으로 끈 경우(tikfinityGiftAutoStart=false)는 존중한다.
@@ -694,6 +700,11 @@ app.whenReady().then(async () => {
 
   // TikTok LIVE 이벤트 → 파이프라인
   tikLiveService.onEvent((event) => {
+    enqueueEvent(event);
+  });
+  // 유튜브(yukke)도 같은 입구로 넣는다 — 소비자 전부가 TikkeEvent 만 보므로
+  // 오버레이·TTS·게임·사운드룰이 플랫폼을 몰라도 그대로 돈다.
+  youtubeLiveService.onEvent((event) => {
     enqueueEvent(event);
   });
 

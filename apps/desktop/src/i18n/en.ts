@@ -856,4 +856,8 @@ export const EN: Record<string, string> = {
   "세션이 만료되어 연결할 수 없습니다. TikTok 로그인을 먼저 진행한 뒤 연결하세요.": "Your session expired, so the connection cannot start. Sign in to TikTok first, then connect.",
   "한 번 로그인하면 이후에는 자동으로 유지됩니다.": "Once you sign in, it stays signed in automatically.",
   "닫기": "Close",
+  "유튜브 채널 또는 라이브 주소": "YouTube channel or live URL",
+  "⚠ 채널 핸들(@채널명) 또는 라이브 영상 주소를 넣으세요": "⚠ Enter a channel handle (@name) or a live video URL",
+  "슈퍼챗": "Super Chat",
+  "슈퍼스티커": "Super Sticker",
 };

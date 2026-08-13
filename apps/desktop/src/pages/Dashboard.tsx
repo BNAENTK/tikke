@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from "react";
 import { t, useLang } from "../i18n";
+import { usePlatform, CONNECT_LABEL, CONNECT_HINT } from "../hooks/usePlatform";
 import { useEventStore } from "../stores/eventStore";
 import { useLiveStore } from "../stores/liveStore";
 import type { TikkeEvent } from "@tikke/shared";
@@ -157,7 +158,8 @@ const MOCK_TYPES = [
 ];
 
 export function Dashboard(): React.ReactElement {
-  useLang();   // 언어를 구독해야 바꿨을 때 다시 그려진다 — t() 만으로는 리렌더가 안 일어난다
+  useLang();
+  const platform = usePlatform();   // 언어를 구독해야 바꿨을 때 다시 그려진다 — t() 만으로는 리렌더가 안 일어난다
   const events = useEventStore((s) => s.events);
   const { status, username: connectedUsername, error: liveError, setStatus, setUsername } = useLiveStore();
   const [inputUsername, setInputUsername] = useState("");
@@ -633,10 +635,10 @@ export function Dashboard(): React.ReactElement {
           borderRadius: 10, padding: "20px 24px", marginBottom: 20,
         }}>
           <label style={{ fontSize: 13, fontWeight: 600, display: "block", marginBottom: 4 }}>
-            {t("TikTok 사용자 이름")}
+            {t(CONNECT_LABEL[platform])}
           </label>
           <div style={{ fontSize: 11, marginBottom: 8, padding: "4px 8px", borderRadius: 5, background: "rgba(251,191,36,0.1)", border: "1px solid rgba(251,191,36,0.3)", color: "#FBBF24", fontWeight: 600 }}>
-            {t("⚠ @ 없이 아이디만 입력 (예: tiktoklive123)")} &nbsp;·&nbsp; <span style={{ color: "#94A3B8", fontWeight: 500 }}>{t("*라이브 스타트 후에 연결*")}</span>
+            {t(CONNECT_HINT[platform])} &nbsp;·&nbsp; <span style={{ color: "#94A3B8", fontWeight: 500 }}>{t("*라이브 스타트 후에 연결*")}</span>
           </div>
           <div style={{ display: "flex", gap: 8 }}>
             <div ref={dropdownRef} style={{ flex: 1, position: "relative" }}>
