@@ -8,6 +8,7 @@ import { useTTSStore } from "../stores/ttsStore";
 export type SidebarPage =
   | "broadcasthistory"
   | "adminblocked"
+  | "yukkestudio"
   | "dashboard"
   | "connection"
   | "eventlog"
@@ -81,6 +82,7 @@ const NAV_SECTIONS: NavSection[] = [
     title: "오버레이",
     items: [
       { id: "eventoverlay", label: "이벤트 오버레이", icon: "🎬" },
+      { id: "yukkestudio", label: "yukke 스튜디오", icon: "🎛" },
       { id: "topdonor", label: "탑기프트", icon: "👑" },
       { id: "designgallery", label: "탑기프트 갤러리", icon: "🎨" },
       { id: "subtitle", label: "텍스트", icon: "📜" },
