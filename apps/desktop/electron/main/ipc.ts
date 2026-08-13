@@ -1176,13 +1176,27 @@ export function registerIpcHandlers(
   });
 
   ipcMain.handle("tikke:admin:blocked", async (_e: IpcMainInvokeEvent, req: unknown) => {
-    const r = (req ?? {}) as { secret?: string; action?: string; email?: string };
+    const r = (req ?? {}) as { secret?: string; action?: string; kind?: string; value?: string; email?: string };
     const secret = String(r.secret ?? "").trim();
     if (!secret) return { error: "관리자 키가 필요합니다." };
     const action = r.action === "add" ? "add" : r.action === "remove" ? "remove" : "list";
-    const email = String(r.email ?? "").trim().toLowerCase();
-    if (action !== "list" && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      return { error: `이메일 형식이 아닙니다: ${email || "(빈 값)"}` };
+    // kind 가 없으면 예전 호출(이메일 전용)로 본다 — 화면이 구버전이어도 그대로 동작한다.
+    const kind = r.kind === "ip" ? "ip" : r.kind === "tiktokId" ? "tiktokId" : "email";
+    const raw = String(r.value ?? r.email ?? "").trim();
+    const value = kind === "email" ? raw.toLowerCase()
+      : kind === "tiktokId" ? raw.replace(/^@/, "").toLowerCase()
+      : raw;
+    if (action !== "list") {
+      if (kind === "email" && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) {
+        return { error: `이메일 형식이 아닙니다: ${value || "(빈 값)"}` };
+      }
+      // IPv4 / IPv6 둘 다 받는다 — 접속 알림에 IPv6 로 찍히는 사용자가 실제로 있다.
+      if (kind === "ip" && !/^[0-9.]+$|^[0-9a-fA-F:]+$/.test(value)) {
+        return { error: `IP 형식이 아닙니다: ${value || "(빈 값)"}` };
+      }
+      if (kind === "tiktokId" && !/^[a-z0-9._]{1,32}$/.test(value)) {
+        return { error: `틱톡 아이디 형식이 아닙니다: ${value || "(빈 값)"}` };
+      }
     }
     const url = `${WORKER_BASE}${action === "list" ? "/blocked/list" : "/blocked"}`;
     const method = action === "list" ? "GET" : action === "add" ? "POST" : "DELETE";
@@ -1190,12 +1204,36 @@ export function registerIpcHandlers(
       const res = await browserFetch(url, {
         method,
         headers: { Authorization: `Bearer ${secret}`, "Content-Type": "application/json" },
-        body: action === "list" ? undefined : JSON.stringify({ email }),
+        body: action === "list" ? undefined : JSON.stringify({ [kind]: value }),
       } as RequestInit);
       if (res.status === 403) return { error: "관리자 키가 맞지 않습니다." };
       if (!res.ok) return { error: `서버 응답 ${res.status}` };
-      const j = (await res.json()) as { emails?: unknown };
-      return { emails: Array.isArray(j.emails) ? (j.emails as string[]) : [] };
+      const j = (await res.json()) as { emails?: unknown; tiktokIds?: unknown; ips?: unknown };
+      const arr = (v: unknown): string[] => (Array.isArray(v) ? (v as string[]) : []);
+      return { emails: arr(j.emails), tiktokIds: arr(j.tiktokIds), ips: arr(j.ips) };
+    } catch (err) {
+      return { error: err instanceof Error ? err.message : String(err) };
+    }
+  });
+
+  // 접속 기록 역추적 — 이메일/IP/틱톡 아이디 중 하나로 최근 접속을 찾는다.
+  // 차단할 대상의 IP 를 앱 안에서 바로 확인하기 위한 것(예전엔 Discord 를 뒤져야 했다).
+  ipcMain.handle("tikke:admin:lookup", async (_e: IpcMainInvokeEvent, req: unknown) => {
+    const r = (req ?? {}) as { secret?: string; kind?: string; value?: string };
+    const secret = String(r.secret ?? "").trim();
+    if (!secret) return { error: "관리자 키가 필요합니다." };
+    const kind = r.kind === "ip" ? "ip" : r.kind === "tiktokId" ? "tiktokId" : "email";
+    const value = String(r.value ?? "").trim();
+    if (!value) return { error: "검색어가 필요합니다." };
+    try {
+      const res = await browserFetch(
+        `${WORKER_BASE}/blocked/lookup?${kind}=${encodeURIComponent(value)}`,
+        { headers: { Authorization: `Bearer ${secret}` } } as RequestInit,
+      );
+      if (res.status === 403) return { error: "관리자 키가 맞지 않습니다." };
+      if (!res.ok) return { error: `서버 응답 ${res.status}` };
+      const j = (await res.json()) as { rows?: unknown };
+      return { rows: Array.isArray(j.rows) ? j.rows : [] };
     } catch (err) {
       return { error: err instanceof Error ? err.message : String(err) };
     }

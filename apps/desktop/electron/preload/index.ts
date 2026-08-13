@@ -448,8 +448,12 @@ contextBridge.exposeInMainWorld("tikke", {
   },
   // 차단 계정 관리 — 개발 빌드 화면 전용. 관리자 키는 저장하지 않고 호출마다 넘긴다.
   admin: {
-    blocked: (req: { secret: string; action: "list" | "add" | "remove"; email?: string }): Promise<{ emails?: string[]; error?: string }> =>
+    // kind 를 안 넘기면 이메일로 본다(기존 호출 그대로 동작).
+    blocked: (req: { secret: string; action: "list" | "add" | "remove"; kind?: "email" | "tiktokId" | "ip"; value?: string; email?: string }): Promise<{ emails?: string[]; tiktokIds?: string[]; ips?: string[]; error?: string }> =>
       ipcRenderer.invoke("tikke:admin:blocked", req),
+    // 접속 기록 역추적 — 차단할 대상의 IP 를 앱 안에서 바로 확인한다.
+    lookup: (req: { secret: string; kind: "email" | "tiktokId" | "ip"; value: string }): Promise<{ rows?: { email: string | null; tiktok_id: string | null; ip: string | null; country: string | null; platform: string | null; created_at: string }[]; error?: string }> =>
+      ipcRenderer.invoke("tikke:admin:lookup", req),
     onUpdated: (callback: (gifts: { id: number; name: string; diamondCount: number; imageUrl: string }[]) => void) => {
       const handler = (_: Electron.IpcRendererEvent, gifts: { id: number; name: string; diamondCount: number; imageUrl: string }[]) => callback(gifts);
       ipcRenderer.on("tikke:gifts:updated", handler);
