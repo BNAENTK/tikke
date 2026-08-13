@@ -46,6 +46,7 @@ export type OverlayMessageType =
   | "led-board-config" | "led-board-clear"
   | "ending-credits" | "ending-credits-config" | "ending-credits-stop"
   | "bingo-config" | "bingo-reset" | "bingo-pick"
+  | "score-config" | "score-set" | "score-timer" | "score-reset"
   | "reload";
 
 export interface OverlayMessage {

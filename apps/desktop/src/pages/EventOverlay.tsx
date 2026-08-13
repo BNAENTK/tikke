@@ -97,6 +97,7 @@ const CATEGORY_MAP: Record<string, OverlayCategory> = {
   "led-board": "gift",
   "ending-credits": "info",
   "bingo": "gift",
+  "scoreboard": "info",
   "giphy": "media",
 };
 function getCategory(card: OverlayCard): OverlayCategory | null {
@@ -227,6 +228,7 @@ const RECOMMENDED_SIZE: Record<string, string> = {
   "led-board":            "1920 × 160",
   "ending-credits":       "1920 × 1080",
   "bingo":                "700 × 760",
+  "scoreboard":           "900 × 120",
   "giphy":               "1920 × 1080",
 };
 
@@ -264,6 +266,21 @@ const OVERLAYS: OverlayCard[] = [
       { label: "+다이아 2000", color: "#FF0050", send: { type: "live-pet", action: "addDiamond", value: 2000 } },
       { label: "◀ 이전 단계", color: "#6B7280", send: { type: "live-pet", action: "devolve" } },
       { label: "다음 단계로 ▶", color: "#00F2EA", send: { type: "live-pet", action: "evolve" } },
+    ],
+  },
+  {
+    id: "scoreboard",
+    name: "🏅 스코어보드",
+    description: "팀 점수·세트·타이머를 표시합니다. 게임 대전, 스포츠 시청, 내기 방송에 씁니다.\n국기 이미지, 카운트업/다운, 세트 표시를 설정할 수 있습니다.",
+    path: "/overlay/scoreboard",
+    testQuery: "?test=1",
+    tags: ["정보"],
+    youtubeOnly: true,
+    testActions: [
+      { label: "A팀 +1", color: "#FF0033", send: { type: "score-set", payload: { side: "a", delta: 1 } } },
+      { label: "B팀 +1", color: "#00F2EA", send: { type: "score-set", payload: { side: "b", delta: 1 } } },
+      { label: "타이머 시작", color: "#FFD54A", send: { type: "score-timer", payload: { action: "start" } } },
+      { label: "초기화", color: "#94A3B8", send: { type: "score-reset" } },
     ],
   },
   {
@@ -900,6 +917,7 @@ export function EventOverlay({ category, onNavigatePage }: { category?: OverlayC
     "led-board":           "전광판",
     "ending-credits":      "엔딩 크레딧",
     "bingo":               "후원 빙고",
+    "scoreboard":          "스코어보드",
     "giphy":               "GIF 1",
   };
 

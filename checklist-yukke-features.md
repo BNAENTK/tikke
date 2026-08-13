@@ -21,12 +21,12 @@
 - [x] 트리거: IPC(`tikke:credits:start`) — **화면 버튼은 아직 없음**
 
 ## 3. 시그니처 빙고판
-- [ ] `public/overlays/bingo.html` — 5×5, 후원 금액대로 칸 뽑기
-- [ ] 자동/수동 선택, 빙고 판정·연출
+- [x] `public/overlays/bingo.html` — 5×5, 후원 금액대로 칸 뽑기
+- [x] 자동/수동 선택, 빙고 판정·연출
 
 ## 4. 스코어보드
-- [ ] `public/overlays/scoreboard.html` — 팀명·점수·타이머·세트
-- [ ] 축구/게임 프리셋
+- [x] `public/overlays/scoreboard.html` — 팀명·점수·타이머·세트
+- [x] 국기 이미지·카운트업/다운·세트 표시 (프리셋 UI 는 아직 없음)
 
 ## 5. 위플챗형 아바타 채팅 (제일 큼)
 - [ ] `public/overlays/avatar-chat.html` — 시청자별 아바타, 말풍선
