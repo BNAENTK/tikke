@@ -55,7 +55,7 @@ export function lineToEvent(line: string): TikkeEvent | null {
       ytPlatform: "twitch",
     } as unknown as TikkeEvent;
   }
-  return { ...base, type: "chat", message: m[4] } as TikkeEvent;
+  return { ...base, type: "chat", message: m[4], ytPlatform: "twitch" } as unknown as TikkeEvent;
 }
 
 class TwitchLiveService {

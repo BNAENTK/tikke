@@ -42,9 +42,9 @@
 
 ## 검증 (매 기능마다)
 - [x] `pnpm --filter @tikke/desktop typecheck`
-- [ ] `pnpm check:overlays` (desktop↔worker 동일 + postMessage 핸들러 + 클라우드 전송)
+- [x] `pnpm check:overlays` — 통과(기존 menu-board 경고 1건만, 이번 작업과 무관)
 - [x] 브라우저 실측 `?test=1` — 통합 채팅 9행(5플랫폼) 렌더, 높이 0 없음
-- [ ] tikke 빌드에서 안 보이는지 확인
+- [x] tikke 빌드에서 안 보이는지 확인 — 카드 `youtubeOnly: true` + 페이지 `YOUTUBE_ONLY_PAGES`. 새 게이팅 면 없음
 
 ## 통합 채팅 — 지원 범위
 

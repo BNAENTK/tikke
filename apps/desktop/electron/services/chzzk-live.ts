@@ -31,8 +31,9 @@ export function chzzkToEvent(m: ChatBody, isDonation: boolean): TikkeEvent | nul
     id: randomUUID(),
     timestamp: m.msgTime || Date.now(),
     user: {
-      userId: m.uid || profile.userIdHash,
-      uniqueId: m.uid || profile.userIdHash,
+      // 익명 후원은 uid·profile 이 둘 다 없다. 빈 값이면 집계(탑기프트/CRM)에서 키가 undefined 가 된다.
+      userId: m.uid || profile.userIdHash || "anon",
+      uniqueId: m.uid || profile.userIdHash || "anon",
       nickname: profile.nickname || "익명",
       profilePictureUrl: profile.profileImageUrl,
     },
@@ -52,7 +53,7 @@ export function chzzkToEvent(m: ChatBody, isDonation: boolean): TikkeEvent | nul
     } as unknown as TikkeEvent;
   }
   if (!text.trim()) return null;
-  return { ...base, type: "chat", message: text } as unknown as TikkeEvent;
+  return { ...base, type: "chat", message: text, ytPlatform: "chzzk" } as unknown as TikkeEvent;
 }
 
 async function getJson(url: string): Promise<Record<string, unknown> | null> {

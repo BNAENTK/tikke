@@ -16,7 +16,9 @@ const F = "\x0c";
 const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/136.0.0.0 Safari/537.36";
 
 // 실측으로 확인한 명령 번호. 0004/0127 은 초당 여러 번 오는 잡음이라 버린다.
-const CMD = { LOGIN: "0001", JOIN: "0002", PING: "0000", CHAT: "0005", BALLOON: "0018", ADBALLOON: "0087" } as const;
+// 핑은 안 보낸다 — 240초 관찰 동안 핑 없이 연결이 유지됐고, 형식이 확인 안 된 패킷을
+// 보냈다가 거부당하면 재연결 루프에 가려져 "가끔 끊기는" 증상이 된다.
+const CMD = { LOGIN: "0001", JOIN: "0002", CHAT: "0005", BALLOON: "0018", ADBALLOON: "0087" } as const;
 
 export type SoopSink = (event: TikkeEvent) => void;
 
@@ -46,6 +48,7 @@ export function chatToEvent(fields: string[]): TikkeEvent | null {
     id: randomUUID(), type: "chat", timestamp: Date.now(),
     user: { userId, uniqueId: userId, nickname, profilePictureUrl: undefined },
     message,
+    ytPlatform: "soop",
     raw: { platform: "soop" },
   } as unknown as TikkeEvent;
 }
@@ -118,7 +121,6 @@ class SoopLiveService {
   private bid: string | null = null;
   private sinks = new Set<SoopSink>();
   private retry: NodeJS.Timeout | null = null;
-  private ping: NodeJS.Timeout | null = null;
   private closing = false;
 
   onEvent(h: SoopSink): () => void { this.sinks.add(h); return () => this.sinks.delete(h); }
@@ -159,22 +161,14 @@ class SoopLiveService {
       if (cmd === CMD.BALLOON) { const e = balloonToEvent(fields); if (e) this.emit(e); return; }
       if (cmd === CMD.ADBALLOON) { const e = adBalloonToEvent(fields); if (e) this.emit(e); }
     });
-    ws.on("close", () => { this.stopPing(); this.ws = null; if (!this.closing) this.scheduleRetry(); });
+    ws.on("close", () => { this.ws = null; if (!this.closing) this.scheduleRetry(); });
     ws.on("error", (err) => {
       console.warn("[soop-live] 오류:", String(err).slice(0, 120));
       try { ws.close(); } catch { /* 이미 닫힘 */ }
     });
 
-    this.stopPing();
-    // 조용한 방에서 끊기지 않게 주기적으로 핑을 보낸다.
-    this.ping = setInterval(() => {
-      if (ws.readyState !== WebSocket.OPEN) return;
-      try { ws.send(pack(CMD.PING, [""])); } catch { /* 곧 재연결 */ }
-    }, 60000);
     return true;
   }
-
-  private stopPing(): void { if (this.ping) { clearInterval(this.ping); this.ping = null; } }
 
   private scheduleRetry(): void {
     if (this.retry || this.closing) return;
@@ -183,7 +177,6 @@ class SoopLiveService {
 
   disconnect(): void {
     this.closing = true;
-    this.stopPing();
     if (this.retry) { clearTimeout(this.retry); this.retry = null; }
     if (this.ws) { try { this.ws.close(); } catch { /* 이미 닫힘 */ } this.ws = null; }
     this.bid = null;
