@@ -2,7 +2,7 @@
 import React from "react";
 import { t, useLang } from "../i18n";
 import { useHasLockAccess } from "../hooks/useAccessTier";
-import { usePlatform, TIKTOK_ONLY_PAGES } from "../hooks/usePlatform";
+import { usePlatform, TIKTOK_ONLY_PAGES, YOUTUBE_ONLY_PAGES } from "../hooks/usePlatform";
 import { useTTSStore } from "../stores/ttsStore";
 
 export type SidebarPage =
@@ -270,7 +270,9 @@ export function Sidebar({ current, onNavigate, hasUpdate }: SidebarProps): React
   const sections = React.useMemo<NavSection[]>(() => {
     // 유튜브(yukke) 빌드에서는 틱톡 전용 화면을 아예 뺀다. 남겨두면 빈 화면이 떠 버그로 보인다.
     // 여기서 한 번 거르면 즐겨찾기·검색·드래그 순서까지 전부 따라온다.
-    const hidden = platform === "youtube" ? new Set<string>(TIKTOK_ONLY_PAGES) : new Set<string>();
+    const hidden = platform === "youtube"
+      ? new Set<string>(TIKTOK_ONLY_PAGES)
+      : new Set<string>(YOUTUBE_ONLY_PAGES);
     const visible = (it: NavItem): boolean => !hidden.has(it.id);
     const byId = new Map<SidebarPage, NavItem>();
     for (const sec of NAV_SECTIONS) for (const it of sec.items) if (visible(it)) byId.set(it.id, it);

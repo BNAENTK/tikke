@@ -43,6 +43,7 @@ export type OverlayMessageType =
   | "minigame_versus"
   | "giphy-show" | "giphy-clear"
   | "song-request" | "song-request-control"
+  | "led-board-config" | "led-board-clear"
   | "reload";
 
 export interface OverlayMessage {

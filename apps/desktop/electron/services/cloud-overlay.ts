@@ -132,6 +132,7 @@ class CloudOverlayService {
       "좋아요 마일스톤":   `${base}/like-milestone?room=${key}`,
       "톱 라이커":         `${base}/top-liker?room=${key}`,
       "상호작용 슬라이더": `${base}/interaction-carousel?room=${key}`,
+      "전광판":            `${base}/led-board?room=${key}`,
       "GIF 1":             `${base}/giphy?room=${key}&slot=1`,
       "GIF 2":             `${base}/giphy?room=${key}&slot=2`,
       "GIF 3":             `${base}/giphy?room=${key}&slot=3`,

@@ -7,6 +7,7 @@ import { NumberInput } from "../components/NumberInput";
 import { useGiftImageStore } from "../stores/giftImageStore";
 import { useLiveStore } from "../stores/liveStore";
 import { useTikfinityGiftStore } from "../stores/tikfinityGiftStore";
+import { usePlatform } from "../hooks/usePlatform";
 import { TIKTOK_GIFTS_UNIQUE } from "../data/giftDedup";
 import { GiftPicker, type GiftRef } from "../components/GiftPicker";
 
@@ -54,6 +55,8 @@ interface OverlayCard {
   testActions?: TestAction[];
   variants?: OverlayVariant[]; // 복수 변형 지원
   category?: OverlayCategory; // optional — CATEGORY_MAP fallback
+  /** yukke(유튜브) 전용 카드 — tikke 빌드에서는 목록에서 뺀다. */
+  youtubeOnly?: boolean;
 }
 
 // 카드 id → 카테고리 매핑 (각 카드의 category prop 미지정 시 사용)
@@ -91,6 +94,7 @@ const CATEGORY_MAP: Record<string, OverlayCategory> = {
   "song-request": "media",
   "anchor-badge": "info",
   "interaction-carousel": "gift",
+  "led-board": "gift",
   "giphy": "media",
 };
 function getCategory(card: OverlayCard): OverlayCategory | null {
@@ -218,6 +222,7 @@ const RECOMMENDED_SIZE: Record<string, string> = {
   "gift-fx":             "1920 × 1080",
   "anchor-badge":        "400 × 240",
   "interaction-carousel": "1920 × 280",
+  "led-board":            "1920 × 160",
   "giphy":               "1920 × 1080",
 };
 
@@ -255,6 +260,19 @@ const OVERLAYS: OverlayCard[] = [
       { label: "+다이아 2000", color: "#FF0050", send: { type: "live-pet", action: "addDiamond", value: 2000 } },
       { label: "◀ 이전 단계", color: "#6B7280", send: { type: "live-pet", action: "devolve" } },
       { label: "다음 단계로 ▶", color: "#00F2EA", send: { type: "live-pet", action: "evolve" } },
+    ],
+  },
+  {
+    id: "led-board",
+    name: "📟 전광판",
+    description: "후원(슈퍼챗) 메시지를 전광판처럼 옆으로 흘려보냅니다. 응원 문구·공지·광고로도 씁니다.\n설정에서 최소 금액, 속도, 글자 크기·색, 배경, 대기 문구를 바꿀 수 있습니다.",
+    path: "/overlay/led-board",
+    testQuery: "?test=1",
+    tags: ["선물", "정보"],
+    youtubeOnly: true,
+    testActions: [
+      { label: "후원 흘리기", color: "#FF0033", send: { type: "gift", payload: { user: { nickname: "테스트후원" }, diamondCount: 30000, ytAmountRaw: "₩30,000", ytTierColor: "#ff7a00", message: "전광판 시험 문구" } } },
+      { label: "비우기", color: "#94A3B8", send: { type: "led-board-clear" } },
     ],
   },
   {
@@ -696,6 +714,7 @@ function parseCarouselData(v: unknown): CarouselData {
 
 
 export function EventOverlay({ category, onNavigatePage }: { category?: OverlayCategory; onNavigatePage?: (page: GamePage) => void } = {}): React.ReactElement {
+  const platform = usePlatform();
   const [cloudUrls, setCloudUrls] = useState<Record<string, string>>({});
   const [httpPort, setHttpPort] = useState(18181);
   const [copied, setCopied] = useState<string | null>(null);
@@ -848,6 +867,7 @@ export function EventOverlay({ category, onNavigatePage }: { category?: OverlayC
     "like-milestone":      "좋아요 마일스톤",
     "top-liker":           "톱 라이커",
     "interaction-carousel": "상호작용 슬라이더",
+    "led-board":           "전광판",
     "giphy":               "GIF 1",
   };
 
@@ -2918,7 +2938,8 @@ export function EventOverlay({ category, onNavigatePage }: { category?: OverlayC
 
       {/* 메인 브라우저 모드 — 좌측 카테고리 인덱스 + 우측 섹션 그리드 */}
       {!category && !selectedId && (() => {
-        const browsable = OVERLAYS.filter((c) => c.id !== "gift-fx");
+        // yukke 전용 카드는 tikke 빌드에서 안 보인다(주소를 얻을 수 없어야 한다).
+        const browsable = OVERLAYS.filter((c) => c.id !== "gift-fx" && (!c.youtubeOnly || platform === "youtube"));
         const q = browseQuery.trim().toLowerCase();
         const matches = (c: OverlayCard): boolean =>
           !q || c.name.toLowerCase().includes(q) || (c.description || "").toLowerCase().includes(q) || (c.tags || []).some((t) => t.toLowerCase().includes(q));
@@ -3082,6 +3103,7 @@ export function EventOverlay({ category, onNavigatePage }: { category?: OverlayC
       <div style={{ display: "grid", gridTemplateColumns: "1fr", gap: 16 }}>
         {OVERLAYS.filter((card) => {
           if (card.id === "gift-fx") return false;
+          if (card.youtubeOnly && platform !== "youtube") return false;
           const cat = getCategory(card);
           if (category) return cat === category;
           // 메인 eventoverlay: 브라우저에서 선택한 오버레이만 상세 표시

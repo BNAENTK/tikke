@@ -40,5 +40,8 @@ export const CONNECT_HINT: Record<Platform, string> = {
   youtube: "⚠ 채널 핸들(@채널명) 또는 라이브 영상 주소를 넣으세요",
 };
 
+/** 유튜브(yukke) 전용 화면 — tikke 빌드에서는 숨긴다. */
+export const YOUTUBE_ONLY_PAGES = ["ledboard", "endingcredits", "bingo", "scoreboard", "avatarchat"] as const;
+
 /** 틱톡 전용 화면 — 유튜브 빌드에서는 숨긴다(빈 화면은 버그로 보인다). */
 export const TIKTOK_ONLY_PAGES = ["leaguecutoffs", "leagueranking", "roomobserver", "autolike"] as const;
