@@ -87,6 +87,9 @@ class ChzzkLiveService {
   private sinks = new Set<ChzzkSink>();
   private retry: NodeJS.Timeout | null = null;
   private closing = false;
+  // 연결 세대. open() 이 await 중일 때 disconnect/connect 가 끼어들면
+  // 뒤늦게 깨어난 open() 이 WS 를 또 만들어 이벤트가 두 번 들어온다(선물 이중 집계).
+  private gen = 0;
 
   onEvent(h: ChzzkSink): () => void { this.sinks.add(h); return () => this.sinks.delete(h); }
   getChannel(): string | null { return this.channel; }
@@ -95,6 +98,7 @@ class ChzzkLiveService {
   async connect(input: string): Promise<boolean> {
     this.disconnect();
     this.closing = false;
+    this.gen++;
     const id = input.trim().replace(/^https?:\/\/chzzk\.naver\.com\/(live\/)?/i, "").split(/[/?]/)[0];
     this.channel = id;
     return this.open();
@@ -102,12 +106,17 @@ class ChzzkLiveService {
 
   private async open(): Promise<boolean> {
     if (!this.channel) return false;
+    const gen = this.gen;
     const info = await resolveChzzk(this.channel);
+    // 기다리는 사이 끊겼거나 다른 채널로 다시 연결됐다 — 이 open 은 버린다.
+    if (gen !== this.gen) return false;
     if (!info) {
       // 방송 전이거나 잘못된 채널 — 재시도는 걸어 둔다(방송이 곧 시작될 수 있다).
       this.scheduleRetry();
       return false;
     }
+    // 이전 소켓이 남아 있으면 먼저 닫는다 — 둘이 같이 살면 이벤트가 두 번 들어온다.
+    if (this.ws) { try { this.ws.close(); } catch { /* 이미 닫힘 */ } this.ws = null; }
     let ws: WebSocket;
     try {
       ws = new WebSocket(WS_URL, { headers: { Origin: "https://chzzk.naver.com", "User-Agent": UA } });
@@ -121,6 +130,7 @@ class ChzzkLiveService {
       }));
     });
     ws.on("message", (raw) => {
+      if (gen !== this.gen) { try { ws.close(); } catch { /* 이미 닫힘 */ } return; }
       let d: { cmd?: number; bdy?: unknown };
       try { d = JSON.parse(String(raw)); } catch { return; }
       // PING 에 답하지 않으면 서버가 끊는다.
@@ -132,7 +142,11 @@ class ChzzkLiveService {
         if (e) this.emit(e);
       }
     });
-    ws.on("close", () => { this.ws = null; if (!this.closing) this.scheduleRetry(); });
+    ws.on("close", () => {
+      if (this.ws !== ws) return;   // 이미 대체된 옛 소켓 — 재시도를 걸면 안 된다
+      this.ws = null;
+      if (!this.closing) this.scheduleRetry();
+    });
     ws.on("error", (err) => {
       console.warn("[chzzk-live] 오류:", String(err).slice(0, 120));
       try { ws.close(); } catch { /* 이미 닫힘 */ }
@@ -143,11 +157,13 @@ class ChzzkLiveService {
   private scheduleRetry(): void {
     if (this.retry || this.closing) return;
     // 방송 시작을 기다리는 경우가 많아 넉넉히 둔다. 공개 API 라 쿼터 걱정은 없다.
-    this.retry = setTimeout(() => { this.retry = null; void this.open(); }, 15000);
+    const gen = this.gen;
+    this.retry = setTimeout(() => { this.retry = null; if (gen === this.gen) void this.open(); }, 15000);
   }
 
   disconnect(): void {
     this.closing = true;
+    this.gen++;
     if (this.retry) { clearTimeout(this.retry); this.retry = null; }
     if (this.ws) { try { this.ws.close(); } catch { /* 이미 닫힘 */ } this.ws = null; }
     this.channel = null;

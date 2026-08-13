@@ -122,6 +122,9 @@ class SoopLiveService {
   private sinks = new Set<SoopSink>();
   private retry: NodeJS.Timeout | null = null;
   private closing = false;
+  // 연결 세대. open() 이 await 중일 때 disconnect/connect 가 끼어들면
+  // 뒤늦게 깨어난 open() 이 WS 를 또 만들어 이벤트가 두 번 들어온다(선물 이중 집계).
+  private gen = 0;
 
   onEvent(h: SoopSink): () => void { this.sinks.add(h); return () => this.sinks.delete(h); }
   getChannel(): string | null { return this.bid; }
@@ -130,15 +133,21 @@ class SoopLiveService {
   async connect(input: string): Promise<boolean> {
     this.disconnect();
     this.closing = false;
+    this.gen++;
     this.bid = input.trim().replace(/^https?:\/\/(play|ch)\.sooplive\.co\.kr\//i, "").split(/[/?]/)[0].toLowerCase();
     return this.open();
   }
 
   private async open(): Promise<boolean> {
     if (!this.bid) return false;
+    const gen = this.gen;
     const ch = await resolveSoop(this.bid);
+    // 기다리는 사이 끊겼거나 다른 채널로 다시 연결됐다 — 이 open 은 버린다.
+    if (gen !== this.gen) return false;
     if (!ch) { this.scheduleRetry(); return false; }
 
+    // 이전 소켓이 남아 있으면 먼저 닫는다 — 둘이 같이 살면 이벤트가 두 번 들어온다.
+    if (this.ws) { try { this.ws.close(); } catch { /* 이미 닫힘 */ } this.ws = null; }
     let ws: WebSocket;
     try {
       ws = new WebSocket(`wss://${ch.domain}:${ch.port}/Websocket/${this.bid}`, ["chat"], {
@@ -152,6 +161,7 @@ class SoopLiveService {
       try { ws.send(pack(CMD.LOGIN, ["", "", "16"])); } catch { /* 곧 재연결 */ }
     });
     ws.on("message", (raw) => {
+      if (gen !== this.gen) { try { ws.close(); } catch { /* 이미 닫힘 */ } return; }
       const { cmd, fields } = unpack(String(raw));
       if (cmd === CMD.LOGIN) {
         try { ws.send(pack(CMD.JOIN, [ch.chatNo, "", "0", "", "", "", "", "", "", "", ""])); } catch { /* 곧 재연결 */ }
@@ -161,7 +171,11 @@ class SoopLiveService {
       if (cmd === CMD.BALLOON) { const e = balloonToEvent(fields); if (e) this.emit(e); return; }
       if (cmd === CMD.ADBALLOON) { const e = adBalloonToEvent(fields); if (e) this.emit(e); }
     });
-    ws.on("close", () => { this.ws = null; if (!this.closing) this.scheduleRetry(); });
+    ws.on("close", () => {
+      if (this.ws !== ws) return;   // 이미 대체된 옛 소켓 — 재시도를 걸면 안 된다
+      this.ws = null;
+      if (!this.closing) this.scheduleRetry();
+    });
     ws.on("error", (err) => {
       console.warn("[soop-live] 오류:", String(err).slice(0, 120));
       try { ws.close(); } catch { /* 이미 닫힘 */ }
@@ -172,11 +186,13 @@ class SoopLiveService {
 
   private scheduleRetry(): void {
     if (this.retry || this.closing) return;
-    this.retry = setTimeout(() => { this.retry = null; void this.open(); }, 15000);
+    const gen = this.gen;
+    this.retry = setTimeout(() => { this.retry = null; if (gen === this.gen) void this.open(); }, 15000);
   }
 
   disconnect(): void {
     this.closing = true;
+    this.gen++;
     if (this.retry) { clearTimeout(this.retry); this.retry = null; }
     if (this.ws) { try { this.ws.close(); } catch { /* 이미 닫힘 */ } this.ws = null; }
     this.bid = null;

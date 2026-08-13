@@ -58,7 +58,7 @@ export default defineConfig(({ mode }) => {
         },
       },
       plugins: [
-        externalizeDepsPlugin({ exclude: ["@tikke/shared"] }),
+        externalizeDepsPlugin({ exclude: ["@tikke/shared", "youtubei.js"] }),
         ...(mode === "production" ? [viteObfuscateFile(NODE_OBFUSCATE_OPTS)] : []),
       ],
       define: mainEnvDefines,
