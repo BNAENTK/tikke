@@ -5,6 +5,8 @@ export interface AuthUser {
 }
 
 export interface Env {
+  /** yukke 다운로드 잠금 암호. 서버에서만 검사한다 — 페이지 소스에는 없다. */
+  YUKKE_PASSWORD?: string;
   ASSETS: Fetcher;
   TIKKE_SETTINGS: KVNamespace;
   TIKKE_OVERLAY: DurableObjectNamespace;

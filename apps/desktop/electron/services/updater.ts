@@ -1,4 +1,5 @@
 import { autoUpdater } from "electron-updater";
+import { app } from "electron";
 import type { BrowserWindow } from "electron";
 import { getDb } from "./db";
 
@@ -19,9 +20,13 @@ export interface UpdaterState {
 }
 
 // 설치 파일 직접 내려받는 주소 — 업데이트가 막힌 사용자의 탈출구.
-// 공개 저장소(tikke-download)라 로그인 없이 받아진다.
-export const MANUAL_DOWNLOAD_URL =
-  "https://github.com/BNAENTK/tikke-download/releases/latest/download/Tikke-Setup.exe";
+// 공개 저장소라 로그인 없이 받아진다.
+//
+// ⚠ 제품마다 저장소가 달라야 한다. 같은 저장소를 보면 latest.yml 이 하나라
+// Tikke 사용자가 Yukke 로 업데이트되는 사고가 난다(빌드 설정의 publish 도 같은 이유로 분리).
+export const MANUAL_DOWNLOAD_URL = app.getName().toLowerCase() === "yukke"
+  ? "https://github.com/BNAENTK/yukke-download/releases/latest/download/Yukke-Setup.exe"
+  : "https://github.com/BNAENTK/tikke-download/releases/latest/download/Tikke-Setup.exe";
 
 // 이 시간 동안 진행률이 한 번도 안 오면 멈춘 것으로 보고 오류로 전환한다.
 // 진행 표시줄만 얼어붙은 채 방치되면 사용자는 앱을 강제 종료하는 수밖에 없다.

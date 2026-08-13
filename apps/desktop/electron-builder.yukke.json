@@ -29,7 +29,12 @@
   "artifactName": "Yukke-Setup.${ext}",
   "win": {
     "target": [
-      { "target": "nsis", "arch": ["x64"] }
+      {
+        "target": "nsis",
+        "arch": [
+          "x64"
+        ]
+      }
     ],
     "icon": "build/icon.png"
   },
@@ -38,5 +43,11 @@
     "allowToChangeInstallationDirectory": true,
     "createDesktopShortcut": true,
     "shortcutName": "Yukke"
+  },
+  "publish": {
+    "provider": "github",
+    "owner": "BNAENTK",
+    "repo": "yukke-download",
+    "releaseType": "release"
   }
 }

@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="robots" content="noindex, nofollow" />
+  <title>YUKKE — 유튜브 라이브 툴킷</title>
+  <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable.min.css" />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+  <style>
+    :root{
+      --bg:#07070f; --panel:#0e0e1a; --line:rgba(255,255,255,.1);
+      --txt:#e8e8f0; --mut:#8b8b9e; --yt:#ff0033; --mono:'JetBrains Mono',monospace;
+    }
+    *{box-sizing:border-box;margin:0;padding:0}
+    body{background:var(--bg);color:var(--txt);font-family:'Pretendard Variable',Pretendard,sans-serif;
+      min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px}
+    a{color:inherit;text-decoration:none}
+
+    .card{width:min(560px,100%);background:var(--panel);border:1px solid var(--line);
+      border-radius:18px;padding:38px 32px;text-align:center}
+    .mark{font-family:var(--mono);font-size:34px;font-weight:600;letter-spacing:.06em;
+      background:linear-gradient(92deg,#ff0033,#ff7a00);-webkit-background-clip:text;background-clip:text;color:transparent}
+    .sub{color:var(--mut);font-size:13px;margin-top:8px;line-height:1.7}
+
+    /* 암호 게이트 */
+    .gate{margin-top:26px}
+    .gate input{width:100%;padding:13px 15px;border-radius:10px;border:1px solid var(--line);
+      background:#000;color:var(--txt);font-size:15px;font-family:var(--mono);text-align:center;letter-spacing:.12em}
+    .gate input:focus{outline:none;border-color:var(--yt)}
+    .gate button{width:100%;margin-top:10px;padding:13px;border:0;border-radius:10px;cursor:pointer;
+      background:linear-gradient(92deg,#ff0033,#ff7a00);color:#fff;font-weight:700;font-size:15px}
+    .err{color:#ff6b6b;font-size:13px;margin-top:10px;min-height:18px}
+
+    /* 다운로드 */
+    .dl{display:none}
+    .dl.on{display:block}
+    .gate.off{display:none}
+    .dlbtn{display:block;margin-top:24px;padding:17px;border-radius:12px;
+      background:linear-gradient(92deg,#ff0033,#ff7a00);color:#fff;font-weight:800;font-size:17px}
+    .meta{color:var(--mut);font-size:12px;margin-top:14px;font-family:var(--mono)}
+    .feat{margin-top:26px;text-align:left;display:grid;gap:9px}
+    .feat div{color:var(--mut);font-size:13px;line-height:1.6}
+    .feat b{color:var(--txt);font-weight:600}
+    .back{display:inline-block;margin-top:26px;color:var(--mut);font-size:12px;font-family:var(--mono)}
+    .back:hover{color:var(--txt)}
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="mark">YUKKE</div>
+    <div class="sub">유튜브 라이브 방송용 툴킷<br />채팅·슈퍼챗·멤버십을 오버레이와 TTS로</div>
+
+    <form class="gate" id="gate" autocomplete="off">
+      <input id="pw" type="password" placeholder="암호" aria-label="암호" autofocus />
+      <button type="submit">확인</button>
+      <div class="err" id="err"></div>
+    </form>
+
+    <div class="dl" id="dl">
+      <a class="dlbtn" id="dlbtn" href="#">⬇ Yukke 다운로드 (Windows)</a>
+      <div class="meta">Windows 10/11 · 64bit</div>
+      <div class="feat">
+        <div><b>채팅 TTS</b> — 슈퍼챗·멤버십도 읽어 줍니다</div>
+        <div><b>탑기프트</b> — 슈퍼챗 금액 기준 순위, 등급 색 배지</div>
+        <div><b>오버레이</b> — 자막·타이머·목표치·룰렛 그대로</div>
+        <div><b>게임</b> — 시맨틀·초성퀴즈·그림퀴즈·사과게임</div>
+      </div>
+    </div>
+
+    <a class="back" href="/">← tikke.kr</a>
+  </div>
+
+  <script>
+    // 암호는 **서버에서** 검사한다. 이 파일에는 암호도 다운로드 주소도 없다 —
+    // 페이지 소스를 봐도 아무것도 안 나온다. 맞을 때에만 서버가 주소를 돌려준다.
+    (function () {
+      var API = "https://api.tikke.kr/yukke/unlock";
+      var gate = document.getElementById("gate");
+      var dl = document.getElementById("dl");
+      var err = document.getElementById("err");
+      var pw = document.getElementById("pw");
+      var btn = gate.querySelector("button");
+      var dlbtn = document.getElementById("dlbtn");
+
+      gate.addEventListener("submit", function (e) {
+        e.preventDefault();
+        var v = pw.value.trim();
+        if (!v) return;
+        btn.disabled = true; err.textContent = "확인 중...";
+        fetch(API, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ password: v })
+        }).then(function (r) {
+          return r.json().then(function (j) { return { ok: r.ok, j: j }; });
+        }).then(function (res) {
+          if (!res.ok || !res.j.url) {
+            err.textContent = res.j.error || "암호가 맞지 않습니다.";
+            pw.value = ""; pw.focus();
+            return;
+          }
+          err.textContent = "";
+          dlbtn.setAttribute("href", res.j.url);
+          gate.classList.add("off");
+          dl.classList.add("on");
+        }).catch(function () {
+          err.textContent = "연결에 실패했습니다. 잠시 후 다시 시도하세요.";
+        }).finally(function () { btn.disabled = false; });
+      });
+    })();
+  </script>
+</body>
+</html>
