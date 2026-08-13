@@ -96,7 +96,7 @@ const CATEGORY_MAP: Record<string, OverlayCategory> = {
   "interaction-carousel": "gift",
   "led-board": "gift",
   "ending-credits": "info",
-  "bingo": "game",
+  "bingo": "gift",
   "giphy": "media",
 };
 function getCategory(card: OverlayCard): OverlayCategory | null {
