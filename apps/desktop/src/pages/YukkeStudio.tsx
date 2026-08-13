@@ -23,6 +23,11 @@ type TikkeWindow = {
     overlay?: { send: OverlaySend };
     credits?: CreditsApi;
     share?: ShareApi;
+    twitch?: {
+      connect: (channel: string) => Promise<{ ok?: boolean; channel?: string | null; error?: string }>;
+      disconnect: () => Promise<{ ok: boolean }>;
+      status: () => Promise<{ channel: string | null }>;
+    };
     settings?: { get: (k: string) => Promise<unknown>; set: (k: string, v: unknown) => Promise<void> };
   };
 };
@@ -34,10 +39,10 @@ interface Summary {
   newSubs: { name: string; value: number }[];
 }
 
-const TABS = ["credits", "bingo", "score", "avatar", "share"] as const;
+const TABS = ["credits", "bingo", "score", "avatar", "chat", "share"] as const;
 type Tab = typeof TABS[number];
 const TAB_LABEL: Record<Tab, string> = {
-  credits: "엔딩 크레딧", bingo: "후원 빙고", score: "스코어보드", avatar: "아바타 채팅", share: "계정 공유",
+  credits: "엔딩 크레딧", bingo: "후원 빙고", score: "스코어보드", avatar: "아바타 채팅", chat: "통합 채팅", share: "계정 공유",
 };
 
 const send = (msg: { type: string; payload?: unknown }): void => {
@@ -85,6 +90,7 @@ export default function YukkeStudio(): React.JSX.Element {
       {tab === "bingo" && <BingoPanel />}
       {tab === "score" && <ScorePanel />}
       {tab === "avatar" && <AvatarPanel />}
+      {tab === "chat" && <ChatPanel />}
       {tab === "share" && <SharePanel />}
     </div>
   );
@@ -380,6 +386,49 @@ function SharePanel(): React.JSX.Element {
             </button>
           </div>
         ))}
+      </div>
+    </div>
+  );
+}
+
+/* ── 통합 채팅 ───────────────────────────────────────────────── */
+function ChatPanel(): React.JSX.Element {
+  const [channel, setChannel] = useState("");
+  const [connected, setConnected] = useState<string | null>(null);
+  const [msg, setMsg] = useState("");
+  const api = (window as unknown as TikkeWindow).tikke?.twitch;
+
+  useEffect(() => { void api?.status().then((s) => setConnected(s.channel)); }, [api]);
+
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+      <div style={{ ...box, fontSize: 12, color: "var(--text-muted)", lineHeight: 1.7 }}>
+        {t("유튜브 채팅은 자동으로 들어갑니다. 트위치도 함께 띄우려면 채널을 연결하세요.")}
+        <br />{t("트위치는 로그인 없이 읽기만 합니다.")}
+      </div>
+
+      <div style={{ display: "grid", gridTemplateColumns: "1fr auto auto", gap: 10, alignItems: "end" }}>
+        <label><span style={label}>{t("트위치 채널")}</span>
+          <input style={inp} value={channel} placeholder="예: zackrawrr 또는 twitch.tv/zackrawrr"
+            onChange={(e) => setChannel(e.target.value)} />
+        </label>
+        <button style={btn("#9146FF")} onClick={async () => {
+          const r = await api?.connect(channel);
+          if (r?.error) { setMsg(r.error); return; }
+          setConnected(r?.channel ?? null); setMsg(t("연결했습니다."));
+        }}>{t("연결")}</button>
+        <button style={btn("#475569")} onClick={async () => {
+          await api?.disconnect(); setConnected(null); setMsg(t("끊었습니다."));
+        }}>{t("끊기")}</button>
+      </div>
+
+      <div style={{ ...box, fontSize: 13, color: "var(--text)" }}>
+        {connected ? `${t("연결됨")}: #${connected}` : t("트위치 연결 안 됨")}
+      </div>
+      {msg && <div style={{ ...box, fontSize: 12, color: "var(--text-muted)" }}>{msg}</div>}
+
+      <div style={{ display: "flex", gap: 8 }}>
+        <button style={btn("#475569")} onClick={() => send({ type: "unified-chat-clear" })}>{t("채팅창 비우기")}</button>
       </div>
     </div>
   );

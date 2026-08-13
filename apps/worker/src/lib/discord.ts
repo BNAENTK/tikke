@@ -90,8 +90,10 @@ export async function sendDiscordAlert(
       title: isYt ? "🔴 유튜브 연결" : "🟢 틱톡 연결",
       color: isYt ? 0xff0000 : 0x00cc66,
       fields: [
-        { name: "이름", value: data.name || "(없음)", inline: true },
-        { name: "이메일", value: data.email || "(없음)", inline: true },
+        // 앱은 로그인해야 연결 화면에 갈 수 있다. 그런데도 비어 있다면 토큰이 안 실려 온 것이므로
+        // "없음"이 아니라 원인을 적는다 — 구버전 앱이거나 세션이 끊긴 상태다.
+        { name: "이름", value: data.name || "(토큰 없음)", inline: true },
+        { name: "이메일", value: data.email || "(토큰 없음 — 구버전/세션끊김)", inline: true },
         { name: isYt ? "유튜브 채널" : "틱톡 아이디", value: data.tiktokId, inline: true },
         { name: "IP", value: `${data.ip} (${data.country})`, inline: false },
       ],

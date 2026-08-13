@@ -1,6 +1,7 @@
 // 접속 알림(worker /ping) 전송 — 로그인 토큰 + 연결된 틱톡 아이디를 헤더로 보냄. IPC 핸들러와 연결 로직 공용.
 import { net } from "electron";
-import { isSupabaseConfigured, getSupabaseClient } from "./supabase";
+import { isSupabaseConfigured, getSupabaseClient, restoreSession } from "./supabase";
+import { loadStoredTokens, saveSession } from "./session-store";
 import { tikLiveService } from "./tiklive";
 import { getSetting } from "./settings";
 import { youtubeLiveService } from "./youtube-live";
@@ -20,6 +21,23 @@ export async function pingWorker(token?: string | null, tiktokIdOverride?: strin
     if (!accessToken && isSupabaseConfigured()) {
       const { data } = await getSupabaseClient().auth.getSession();
       accessToken = data.session?.access_token ?? null;
+      // 메인 프로세스 세션이 비어 있을 수 있다. 시작 시 restoreSession 이 네트워크 오류로 한 번 실패하면
+      // 그 실행 내내 비어 있는데, 렌더러는 자기 세션으로 계속 로그인 상태를 보여줘서 아무도 눈치채지 못한다.
+      // 그대로 보내면 접속 알림에 이름·이메일이 통째로 빠진다(틱톡 아이디만 오는 알림의 정체).
+      // 여기서 저장 토큰으로 한 번 복원한 뒤 **보내기 전에** 채운다 — 보내고 나서 재시도하면
+      // 워커의 dedup 키가 userId(sub) 기준이라 IP 키로 한 번, sub 키로 또 한 번 알림이 나간다.
+      if (!accessToken) {
+        try {
+          const stored = loadStoredTokens();
+          if (stored) {
+            const s = await restoreSession(stored.accessToken, stored.refreshToken);
+            accessToken = s?.access_token ?? null;
+            // 복원 과정에서 토큰이 회전됐을 수 있다 — 저장해 두지 않으면 다음 실행이 옛 refresh 토큰으로 또 실패한다.
+            if (s) saveSession(s);
+            if (accessToken) console.log("[ping] 메인 세션이 비어 있어 저장 토큰으로 복원했다");
+          }
+        } catch (e) { console.error("[ping] 세션 복원 실패:", String(e).slice(0, 120)); }
+      }
     }
     const headers: Record<string, string> = {};
     if (accessToken) headers["Authorization"] = `Bearer ${accessToken}`;

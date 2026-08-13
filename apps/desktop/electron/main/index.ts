@@ -27,6 +27,7 @@ import { initTelegram } from "../services/telegram";
 import { initMinecraft } from "../services/minecraft";
 import { initGtaBridge } from "../services/gta-bridge";
 import { youtubeLiveService } from "../services/youtube-live";
+import { twitchLiveService } from "../services/twitch-live";
 import { topDonorService } from "../services/top-donor-service";
 import { sessionSummary } from "../services/session-summary";
 import { startCutoffHarvester } from "../services/league-cutoff-harvester";
@@ -707,6 +708,11 @@ app.whenReady().then(async () => {
   // 유튜브(yukke)도 같은 입구로 넣는다 — 소비자 전부가 TikkeEvent 만 보므로
   // 오버레이·TTS·게임·사운드룰이 플랫폼을 몰라도 그대로 돈다.
   youtubeLiveService.onEvent((event) => {
+    enqueueEvent(event);
+  });
+  // 통합 채팅용 보조 소스 — 트위치도 같은 입구로. 이벤트에 platform 표식이 있어
+  // 통합 채팅 오버레이가 어디서 온 말인지 구분한다.
+  twitchLiveService.onEvent((event) => {
     enqueueEvent(event);
   });
 

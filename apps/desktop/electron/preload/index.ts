@@ -408,6 +408,13 @@ contextBridge.exposeInMainWorld("tikke", {
     cached: (): Promise<{ gifts: { id: number; name: string; diamondCount: number; imageUrl: string }[]; updatedAt: number | null }> =>
       ipcRenderer.invoke("tikke:gifts:cached"),
   },
+  // 통합 채팅 보조 소스(yukke) — 트위치 채널을 함께 띄운다.
+  twitch: {
+    connect: (channel: string): Promise<{ ok?: boolean; channel?: string | null; error?: string }> =>
+      ipcRenderer.invoke("tikke:twitch:connect", channel),
+    disconnect: (): Promise<{ ok: boolean }> => ipcRenderer.invoke("tikke:twitch:disconnect"),
+    status: (): Promise<{ channel: string | null }> => ipcRenderer.invoke("tikke:twitch:status"),
+  },
   // 계정 공유(yukke) — 매니저에게 넘길 초대 링크.
   share: {
     list: (): Promise<{ shares?: { token: string; label: string; createdAt: number; expiresAt: number }[]; error?: string }> =>

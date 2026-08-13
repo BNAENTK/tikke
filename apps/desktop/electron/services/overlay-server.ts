@@ -48,6 +48,7 @@ export type OverlayMessageType =
   | "bingo-config" | "bingo-reset" | "bingo-pick"
   | "score-config" | "score-set" | "score-timer" | "score-reset"
   | "avatar-config" | "avatar-clear" | "avatar-game"
+  | "unified-chat-config" | "unified-chat-clear"
   | "reload";
 
 export interface OverlayMessage {

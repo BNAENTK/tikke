@@ -19,6 +19,7 @@ import { pushSettingsToCloud, pullSettingsFromCloud } from "../services/cloud-sy
 import { cloudOverlayService } from "../services/cloud-overlay";
 import { getSetting, setSetting, getAllSettings } from "../services/settings";
 import { sessionSummary } from "../services/session-summary";
+import { twitchLiveService } from "../services/twitch-live";
 import { setDeckCatalog, getDeckToken, rotateDeckToken, runDeckAction, type DeckActionInfo } from "../services/deck";
 import { connectLive } from "../services/live-connect";
 import { pingWorker } from "../services/ping";
@@ -59,7 +60,7 @@ let mockEventCallback: ((event: TikkeEvent) => void) | null = null;
 let pushSession: ((session: Session | null) => void) | null = null;
 
 // 신규 WS 연결 시 재전송할 sync 상태 캐시
-const SYNC_TYPES = new Set(["menu_board_sync", "timer_sync", "interaction_carousel_sync", "roulette-config", "roulette-circular-config", "fan-config", "welcome_config", "minigame_versus", "led-board-config", "ending-credits-config", "bingo-config", "score-config", "avatar-config"]);
+const SYNC_TYPES = new Set(["menu_board_sync", "timer_sync", "interaction_carousel_sync", "roulette-config", "roulette-circular-config", "fan-config", "welcome_config", "minigame_versus", "led-board-config", "ending-credits-config", "bingo-config", "score-config", "avatar-config", "unified-chat-config"]);
 const lastSyncCache = new Map<string, OverlayMessage>();
 
 // TOP GIFT 추적 — 세션 내 최고 다이아 선물
@@ -1091,6 +1092,18 @@ export function registerIpcHandlers(
   // ── 차단 계정 관리 (개발 빌드 전용 화면) ───────────────────────────────────
   // 시크릿은 화면에서 그때그때 받아 이 호출에만 쓴다. 설정에 저장하지 않는다 —
   // 저장하면 클라우드 동기화를 타고 나가고, 배포본에도 남는다.
+  // ── 통합 채팅 보조 소스 (yukke) ──────────────────────────────────────
+  // 트위치는 익명 IRC 라 로그인·키가 필요 없다. 본 방송(유튜브)과 별개로 붙였다 뗀다.
+  ipcMain.handle("tikke:twitch:connect", (_e: IpcMainInvokeEvent, channel: unknown) => {
+    const ch = String(channel ?? "").trim();
+    if (!ch) return { error: "채널을 입력하세요." };
+    twitchLiveService.connect(ch);
+    setSetting("twitchChannel", ch);
+    return { ok: true, channel: twitchLiveService.getChannel() };
+  });
+  ipcMain.handle("tikke:twitch:disconnect", () => { twitchLiveService.disconnect(); return { ok: true }; });
+  ipcMain.handle("tikke:twitch:status", () => ({ channel: twitchLiveService.getChannel() }));
+
   // ── 계정 공유 (yukke) ────────────────────────────────────────────────
   // 매니저에게 넘길 초대 토큰을 워커에서 발급/조회/취소한다.
   // 룸 키를 그대로 주면 취소할 방법이 없어서 토큰을 따로 둔다.

@@ -99,6 +99,7 @@ const CATEGORY_MAP: Record<string, OverlayCategory> = {
   "bingo": "gift",
   "scoreboard": "info",
   "avatar-chat": "chat",
+  "unified-chat": "chat",
   "giphy": "media",
 };
 function getCategory(card: OverlayCard): OverlayCategory | null {
@@ -231,6 +232,7 @@ const RECOMMENDED_SIZE: Record<string, string> = {
   "bingo":                "700 × 760",
   "scoreboard":           "900 × 120",
   "avatar-chat":          "1920 × 1080",
+  "unified-chat":         "460 × 900",
   "giphy":               "1920 × 1080",
 };
 
@@ -268,6 +270,19 @@ const OVERLAYS: OverlayCard[] = [
       { label: "+다이아 2000", color: "#FF0050", send: { type: "live-pet", action: "addDiamond", value: 2000 } },
       { label: "◀ 이전 단계", color: "#6B7280", send: { type: "live-pet", action: "devolve" } },
       { label: "다음 단계로 ▶", color: "#00F2EA", send: { type: "live-pet", action: "evolve" } },
+    ],
+  },
+  {
+    id: "unified-chat",
+    name: "💬 통합 채팅",
+    description: "유튜브와 트위치 채팅을 한 창에 모아 보여줍니다. 어디서 온 말인지 색과 표식으로 구분합니다.\n슈퍼챗·비트는 금액과 함께 강조됩니다. 트위치 채널은 yukke 스튜디오에서 연결하세요.",
+    path: "/overlay/unified-chat",
+    testQuery: "?test=1",
+    tags: ["채팅"],
+    youtubeOnly: true,
+    testActions: [
+      { label: "샘플 채팅", color: "#00F2EA", send: { type: "chat", payload: { user: { nickname: "시청자" }, message: "안녕하세요" } } },
+      { label: "비우기", color: "#94A3B8", send: { type: "unified-chat-clear" } },
     ],
   },
   {
@@ -938,6 +953,7 @@ export function EventOverlay({ category, onNavigatePage }: { category?: OverlayC
     "bingo":               "후원 빙고",
     "scoreboard":          "스코어보드",
     "avatar-chat":         "아바타 채팅",
+    "unified-chat":        "통합 채팅",
     "giphy":               "GIF 1",
   };
 

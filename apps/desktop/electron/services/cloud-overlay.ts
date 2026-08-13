@@ -137,6 +137,7 @@ class CloudOverlayService {
       "후원 빙고":         `${base}/bingo?room=${key}`,
       "스코어보드":        `${base}/scoreboard?room=${key}`,
       "아바타 채팅":       `${base}/avatar-chat?room=${key}`,
+      "통합 채팅":         `${base}/unified-chat?room=${key}`,
       "GIF 1":             `${base}/giphy?room=${key}&slot=1`,
       "GIF 2":             `${base}/giphy?room=${key}&slot=2`,
       "GIF 3":             `${base}/giphy?room=${key}&slot=3`,
