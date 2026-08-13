@@ -1,0 +1,219 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="robots" content="noindex, nofollow" />
+  <title>YUKKE 리모컨</title>
+  <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable.min.css" />
+  <style>
+    :root{ --bg:#07070f; --panel:#11111f; --line:rgba(255,255,255,.11);
+      --txt:#e9e9f2; --mut:#8b8b9e; --yt:#ff0033; }
+    *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+    body{background:var(--bg);color:var(--txt);font-family:'Pretendard Variable',Pretendard,sans-serif;
+      padding:16px 14px calc(24px + env(safe-area-inset-bottom)); max-width:640px; margin:0 auto}
+    h1{font-size:19px;font-weight:800;margin-bottom:2px}
+    .sub{font-size:12px;color:var(--mut);margin-bottom:16px}
+
+    .card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px}
+    .card h2{font-size:13px;color:var(--mut);font-weight:700;margin-bottom:10px;letter-spacing:.04em}
+    label{display:block;font-size:12px;color:var(--mut);margin-bottom:5px}
+    input,select,textarea{width:100%;padding:11px 12px;border-radius:9px;border:1px solid var(--line);
+      background:#000;color:var(--txt);font-size:15px;font-family:inherit}
+    input:focus,select:focus,textarea:focus{outline:none;border-color:var(--yt)}
+    textarea{min-height:96px;resize:vertical;font-size:14px}
+
+    .row{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+    button{flex:1 1 auto;min-width:96px;padding:13px 12px;border:0;border-radius:10px;font-size:15px;
+      font-weight:800;color:#fff;background:#2a2a3d;cursor:pointer}
+    button:active{transform:scale(.98)}
+    button.red{background:linear-gradient(92deg,#ff0033,#ff7a00)}
+    button.blue{background:#0ea5e9} button.gold{background:#eab308;color:#111}
+    button.grey{background:#334155}
+    button:disabled{opacity:.45}
+
+    .tabs{display:flex;gap:6px;margin-bottom:12px;overflow-x:auto;padding-bottom:2px}
+    .tabs button{flex:0 0 auto;min-width:0;padding:9px 15px;font-size:14px;background:#1b1b2b}
+    .tabs button.on{background:var(--yt)}
+    .hide{display:none}
+    .toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%) translateY(20px);
+      background:#1b1b2b;border:1px solid var(--line);color:var(--txt);padding:11px 20px;border-radius:999px;
+      font-size:14px;opacity:0;transition:.25s;pointer-events:none;z-index:9}
+    .toast.on{opacity:1;transform:translateX(-50%) translateY(0)}
+    .note{font-size:11px;color:var(--mut);line-height:1.65;margin-top:8px}
+  </style>
+</head>
+<body>
+  <h1>YUKKE 리모컨</h1>
+  <div class="sub">폰에서 오버레이를 조작합니다.</div>
+
+  <!-- 룸키 -->
+  <div class="card" id="setup">
+    <h2>연결</h2>
+    <label>룸 키 — 앱의 <b>오버레이 URL 설정</b>에서 주소 끝의 <code>room=</code> 값</label>
+    <input id="room" placeholder="예: a1b2c3d4e5" autocapitalize="off" autocorrect="off" spellcheck="false" />
+    <div class="row"><button class="red" id="save">저장</button></div>
+    <div class="note">이 키를 아는 사람은 오버레이를 조작할 수 있습니다. 공유하지 마세요.</div>
+  </div>
+
+  <div id="main" class="hide">
+    <div class="tabs" id="tabs">
+      <button data-t="score" class="on">스코어</button>
+      <button data-t="bingo">빙고</button>
+      <button data-t="avatar">아바타</button>
+      <button data-t="board">전광판</button>
+    </div>
+
+    <!-- 스코어 -->
+    <section data-p="score">
+      <div class="card">
+        <h2>점수</h2>
+        <div class="row">
+          <button class="red" data-send='{"type":"score-set","payload":{"side":"a","delta":1}}'>A +1</button>
+          <button class="grey" data-send='{"type":"score-set","payload":{"side":"a","delta":-1}}'>A −1</button>
+          <button class="blue" data-send='{"type":"score-set","payload":{"side":"b","delta":1}}'>B +1</button>
+          <button class="grey" data-send='{"type":"score-set","payload":{"side":"b","delta":-1}}'>B −1</button>
+        </div>
+        <div class="row">
+          <button class="grey" data-send='{"type":"score-set","payload":{"side":"a","setDelta":1}}'>A 세트</button>
+          <button class="grey" data-send='{"type":"score-set","payload":{"side":"b","setDelta":1}}'>B 세트</button>
+        </div>
+      </div>
+      <div class="card">
+        <h2>타이머</h2>
+        <div class="row">
+          <button class="gold" data-send='{"type":"score-timer","payload":{"action":"start"}}'>시작</button>
+          <button class="grey" data-send='{"type":"score-timer","payload":{"action":"stop"}}'>정지</button>
+          <button class="grey" data-send='{"type":"score-reset"}'>전체 초기화</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 빙고 -->
+    <section data-p="bingo" class="hide">
+      <div class="card">
+        <h2>빙고</h2>
+        <div class="row">
+          <button class="gold" data-send='{"type":"bingo-pick","payload":{"by":""}}'>한 칸 뽑기</button>
+          <button class="grey" data-send='{"type":"bingo-reset"}'>초기화</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 아바타 -->
+    <section data-p="avatar" class="hide">
+      <div class="card">
+        <h2>OX 퀴즈</h2>
+        <label>문제</label>
+        <input id="q" placeholder="예: 고구마는 채소다" />
+        <div class="row">
+          <button class="gold" id="oxO">O 정답으로 시작</button>
+          <button class="gold" id="oxX">X 정답으로 시작</button>
+        </div>
+        <div class="row">
+          <button class="blue" data-send='{"type":"avatar-game","payload":{"game":"ox-end"}}'>정답 공개</button>
+        </div>
+      </div>
+      <div class="card">
+        <h2>게임</h2>
+        <div class="row">
+          <button class="red" data-send='{"type":"avatar-game","payload":{"game":"race"}}'>경주</button>
+          <button class="red" data-send='{"type":"avatar-game","payload":{"game":"royale"}}'>배틀로얄</button>
+          <button class="red" data-send='{"type":"avatar-game","payload":{"game":"dodge"}}'>똥피하기</button>
+        </div>
+        <div class="row">
+          <button class="grey" data-send='{"type":"avatar-game","payload":{"game":"stop"}}'>중단</button>
+          <button class="grey" data-send='{"type":"avatar-clear"}'>모두 내보내기</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 전광판 -->
+    <section data-p="board" class="hide">
+      <div class="card">
+        <h2>전광판</h2>
+        <div class="row">
+          <button class="grey" data-send='{"type":"led-board-clear"}'>비우기</button>
+        </div>
+      </div>
+    </section>
+
+    <div class="card">
+      <div class="row"><button class="grey" id="forget">연결 해제</button></div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    (function () {
+      var API = "https://api.tikke.kr";
+      var KEY = "yukke_remote_room";
+      var $ = function (id) { return document.getElementById(id); };
+      var room = "";
+
+      function toast(msg) {
+        var el = $("toast"); el.textContent = msg; el.classList.add("on");
+        clearTimeout(toast._t); toast._t = setTimeout(function () { el.classList.remove("on"); }, 1600);
+      }
+
+      // 오버레이가 듣는 것과 같은 broadcast 엔드포인트로 보낸다.
+      // 앱을 거치지 않으므로 PC 가 꺼져 있어도 오버레이만 살아 있으면 동작한다.
+      function send(msg) {
+        if (!room) { toast("먼저 룸 키를 저장하세요"); return; }
+        fetch(API + "/overlay/rooms/" + encodeURIComponent(room) + "/broadcast", {
+          method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(msg)
+        }).then(function (r) { toast(r.ok ? "보냈습니다" : "실패 " + r.status); })
+          .catch(function () { toast("연결 실패"); });
+      }
+
+      function show() {
+        $("setup").classList.toggle("hide", !!room);
+        $("main").classList.toggle("hide", !room);
+      }
+
+      try { room = localStorage.getItem(KEY) || ""; } catch (e) {}
+      if (room) $("room").value = room;
+      show();
+
+      $("save").addEventListener("click", function () {
+        var v = $("room").value.trim();
+        if (!v) { toast("룸 키를 입력하세요"); return; }
+        room = v; try { localStorage.setItem(KEY, v); } catch (e) {}
+        show(); toast("연결했습니다");
+      });
+      $("forget").addEventListener("click", function () {
+        room = ""; try { localStorage.removeItem(KEY); } catch (e) {}
+        show(); toast("해제했습니다");
+      });
+
+      // data-send 버튼 일괄 처리 — 버튼마다 코드를 쓰지 않는다
+      document.addEventListener("click", function (e) {
+        var b = e.target.closest("button[data-send]");
+        if (!b) return;
+        try { send(JSON.parse(b.getAttribute("data-send"))); } catch (x) {}
+      });
+
+      $("oxO").addEventListener("click", function () { startOx("O"); });
+      $("oxX").addEventListener("click", function () { startOx("X"); });
+      function startOx(ans) {
+        var q = $("q").value.trim();
+        if (!q) { toast("문제를 입력하세요"); return; }
+        send({ type: "avatar-game", payload: { game: "ox", question: q, answer: ans } });
+      }
+
+      // 탭
+      $("tabs").addEventListener("click", function (e) {
+        var b = e.target.closest("button[data-t]");
+        if (!b) return;
+        var t = b.getAttribute("data-t");
+        [].forEach.call($("tabs").children, function (c) { c.classList.toggle("on", c === b); });
+        [].forEach.call(document.querySelectorAll("section[data-p]"), function (s) {
+          s.classList.toggle("hide", s.getAttribute("data-p") !== t);
+        });
+      });
+    })();
+  </script>
+</body>
+</html>
