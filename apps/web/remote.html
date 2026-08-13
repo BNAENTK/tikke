@@ -6,47 +6,89 @@
   <meta name="robots" content="noindex, nofollow" />
   <title>YUKKE 리모컨</title>
   <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable.min.css" />
   <style>
-    :root{ --bg:#07070f; --panel:#11111f; --line:rgba(255,255,255,.11);
-      --txt:#e9e9f2; --mut:#8b8b9e; --yt:#ff0033; }
+    /* tikke 토큰 체계. 액센트만 유튜브 레드.
+       폰에서 쓰는 화면이라 스캔라인·그레인·커스텀 커서는 안 쓴다 —
+       작은 화면에서 가독성만 깎고 배터리를 먹는다. */
+    :root{
+      --yt:#FF0033; --yt2:#FF4D00;
+      --bg:#07070F; --s1:#0D0D18; --panel:#121220; --s3:#181826;
+      --line:rgba(255,255,255,.09); --line2:rgba(255,255,255,.15);
+      --txt:#EEEEF4; --mut:rgba(238,238,244,.45); --dim:rgba(238,238,244,.22);
+      --brand:linear-gradient(100deg,#FF0033 0%,#FF4D00 100%);
+      --display:"Space Grotesk","Pretendard Variable",sans-serif;
+      --mono:"JetBrains Mono",monospace;
+    }
     *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
-    body{background:var(--bg);color:var(--txt);font-family:'Pretendard Variable',Pretendard,sans-serif;
-      padding:16px 14px calc(24px + env(safe-area-inset-bottom)); max-width:640px; margin:0 auto}
-    h1{font-size:19px;font-weight:800;margin-bottom:2px}
-    .sub{font-size:12px;color:var(--mut);margin-bottom:16px}
+    body{background:var(--bg);color:var(--txt);
+      font-family:'Pretendard Variable',Pretendard,sans-serif;
+      padding:18px 14px calc(24px + env(safe-area-inset-bottom));max-width:640px;margin:0 auto;
+      -webkit-font-smoothing:antialiased;
+      background-image:radial-gradient(80% 40% at 50% 0%, rgba(255,0,51,.13) 0%, transparent 70%);
+      background-repeat:no-repeat;background-attachment:fixed}
+    ::selection{background:rgba(255,0,51,.3)}
 
-    .card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px}
-    .card h2{font-size:13px;color:var(--mut);font-weight:700;margin-bottom:10px;letter-spacing:.04em}
+    /* 헤더 */
+    .top{display:flex;align-items:center;gap:9px;margin-bottom:3px}
+    h1{font-family:var(--display);font-size:20px;font-weight:700;letter-spacing:.16em;
+      background:var(--brand);-webkit-background-clip:text;background-clip:text;color:transparent}
+    .live{width:7px;height:7px;border-radius:50%;background:var(--yt);
+      box-shadow:0 0 8px var(--yt);animation:blink 1.4s steps(1) infinite}
+    @keyframes blink{0%,60%{opacity:1}61%,100%{opacity:.25}}
+    .sub{font-size:11.5px;color:var(--dim);margin-bottom:16px}
+    /* 라틴 조각만 mono + 자간 */
+    .sub .en{font-family:var(--mono);letter-spacing:.14em;text-transform:uppercase}
+
+    .card{position:relative;background:var(--panel);border:1px solid var(--line);
+      border-radius:14px;padding:14px;margin-bottom:12px}
+    /* 카드 위쪽 레드 헤어라인 — yukke.html 과 같은 장치 */
+    .card::before{content:"";position:absolute;top:-1px;left:16px;right:16px;height:1px;
+      background:linear-gradient(90deg,transparent,rgba(255,0,51,.7),transparent)}
+    /* 한글 라벨이라 자간을 벌리지 않는다 — mono 자간(.16em)에 걸리면 "점 수"처럼 흩어진다. */
+    .card h2{font-size:11.5px;color:var(--mut);font-weight:600;margin-bottom:11px;letter-spacing:.01em}
+    .card h2::before{content:"";display:inline-block;width:3px;height:11px;margin-right:7px;
+      vertical-align:-1px;border-radius:2px;background:var(--yt);opacity:.85}
     label{display:block;font-size:12px;color:var(--mut);margin-bottom:5px}
-    input,select,textarea{width:100%;padding:11px 12px;border-radius:9px;border:1px solid var(--line);
-      background:#000;color:var(--txt);font-size:15px;font-family:inherit}
-    input:focus,select:focus,textarea:focus{outline:none;border-color:var(--yt)}
+    input,select,textarea{width:100%;padding:12px;border-radius:9px;border:1px solid var(--line2);
+      background:#050509;color:var(--txt);font-size:15px;font-family:inherit;transition:border-color .18s,box-shadow .18s}
+    input:focus,select:focus,textarea:focus{outline:none;border-color:var(--yt);
+      box-shadow:0 0 0 3px rgba(255,0,51,.15)}
     textarea{min-height:96px;resize:vertical;font-size:14px}
 
     .row{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
     button{flex:1 1 auto;min-width:96px;padding:13px 12px;border:0;border-radius:10px;font-size:15px;
-      font-weight:800;color:#fff;background:#2a2a3d;cursor:pointer}
+      font-weight:800;color:#fff;background:var(--s3);cursor:pointer;font-family:inherit;
+      border:1px solid var(--line);transition:transform .1s,filter .18s}
     button:active{transform:scale(.98)}
-    button.red{background:linear-gradient(92deg,#ff0033,#ff7a00)}
-    button.blue{background:#0ea5e9} button.gold{background:#eab308;color:#111}
-    button.grey{background:#334155}
+    button.red{background:var(--brand);border-color:transparent;
+      box-shadow:0 8px 22px rgba(255,0,51,.26)}
+    button.blue{background:#0EA5E9;border-color:transparent}
+    button.gold{background:#EAB308;color:#111;border-color:transparent}
+    button.grey{background:var(--s3)}
+    button:hover{filter:brightness(1.12)}
     button:disabled{opacity:.45}
 
     .tabs{display:flex;gap:6px;margin-bottom:12px;overflow-x:auto;padding-bottom:2px}
-    .tabs button{flex:0 0 auto;min-width:0;padding:9px 15px;font-size:14px;background:#1b1b2b}
-    .tabs button.on{background:var(--yt)}
+    .tabs button{flex:0 0 auto;min-width:0;padding:9px 15px;font-size:14px;
+      background:var(--s1);font-weight:700;color:var(--mut)}
+    .tabs button.on{background:var(--brand);border-color:transparent;color:#fff;
+      box-shadow:0 6px 18px rgba(255,0,51,.24)}
     .hide{display:none}
     .toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%) translateY(20px);
-      background:#1b1b2b;border:1px solid var(--line);color:var(--txt);padding:11px 20px;border-radius:999px;
-      font-size:14px;opacity:0;transition:.25s;pointer-events:none;z-index:9}
+      background:var(--s3);border:1px solid var(--line2);color:var(--txt);padding:11px 20px;
+      border-radius:999px;font-size:14px;opacity:0;transition:.25s;pointer-events:none;z-index:9;
+      box-shadow:0 10px 30px rgba(0,0,0,.5)}
     .toast.on{opacity:1;transform:translateX(-50%) translateY(0)}
     .note{font-size:11px;color:var(--mut);line-height:1.65;margin-top:8px}
+    code{font-family:var(--mono);color:var(--yt);font-size:11.5px}
   </style>
 </head>
 <body>
-  <h1>YUKKE 리모컨</h1>
-  <div class="sub">폰에서 오버레이를 조작합니다.</div>
+  <div class="top"><span class="live"></span><h1>YUKKE</h1></div>
+  <div class="sub"><span class="en">Remote</span> · 폰에서 오버레이 조작</div>
 
   <!-- 룸키 -->
   <div class="card" id="setup">
