@@ -45,6 +45,7 @@ export type OverlayMessageType =
   | "song-request" | "song-request-control"
   | "led-board-config" | "led-board-clear"
   | "ending-credits" | "ending-credits-config" | "ending-credits-stop"
+  | "bingo-config" | "bingo-reset" | "bingo-pick"
   | "reload";
 
 export interface OverlayMessage {

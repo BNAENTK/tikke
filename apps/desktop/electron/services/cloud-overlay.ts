@@ -134,6 +134,7 @@ class CloudOverlayService {
       "상호작용 슬라이더": `${base}/interaction-carousel?room=${key}`,
       "전광판":            `${base}/led-board?room=${key}`,
       "엔딩 크레딧":       `${base}/ending-credits?room=${key}`,
+      "후원 빙고":         `${base}/bingo?room=${key}`,
       "GIF 1":             `${base}/giphy?room=${key}&slot=1`,
       "GIF 2":             `${base}/giphy?room=${key}&slot=2`,
       "GIF 3":             `${base}/giphy?room=${key}&slot=3`,

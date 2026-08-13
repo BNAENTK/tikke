@@ -96,6 +96,7 @@ const CATEGORY_MAP: Record<string, OverlayCategory> = {
   "interaction-carousel": "gift",
   "led-board": "gift",
   "ending-credits": "info",
+  "bingo": "game",
   "giphy": "media",
 };
 function getCategory(card: OverlayCard): OverlayCategory | null {
@@ -225,6 +226,7 @@ const RECOMMENDED_SIZE: Record<string, string> = {
   "interaction-carousel": "1920 × 280",
   "led-board":            "1920 × 160",
   "ending-credits":       "1920 × 1080",
+  "bingo":                "700 × 760",
   "giphy":               "1920 × 1080",
 };
 
@@ -262,6 +264,19 @@ const OVERLAYS: OverlayCard[] = [
       { label: "+다이아 2000", color: "#FF0050", send: { type: "live-pet", action: "addDiamond", value: 2000 } },
       { label: "◀ 이전 단계", color: "#6B7280", send: { type: "live-pet", action: "devolve" } },
       { label: "다음 단계로 ▶", color: "#00F2EA", send: { type: "live-pet", action: "evolve" } },
+    ],
+  },
+  {
+    id: "bingo",
+    name: "🎱 후원 빙고",
+    description: "후원이 들어올 때마다 칸이 하나씩 열리고 빙고를 판정합니다. 칸 문구는 공약·벌칙·미션으로 채우세요.\n판 크기(3~5), 최소 금액, 자동/수동, 가운데 프리칸을 설정할 수 있습니다.",
+    path: "/overlay/bingo",
+    testQuery: "?test=1",
+    tags: ["게임", "선물"],
+    youtubeOnly: true,
+    testActions: [
+      { label: "한 칸 뽑기", color: "#FFD54A", send: { type: "bingo-pick", payload: { by: "테스트" } } },
+      { label: "초기화", color: "#94A3B8", send: { type: "bingo-reset" } },
     ],
   },
   {
@@ -884,6 +899,7 @@ export function EventOverlay({ category, onNavigatePage }: { category?: OverlayC
     "interaction-carousel": "상호작용 슬라이더",
     "led-board":           "전광판",
     "ending-credits":      "엔딩 크레딧",
+    "bingo":               "후원 빙고",
     "giphy":               "GIF 1",
   };
 
