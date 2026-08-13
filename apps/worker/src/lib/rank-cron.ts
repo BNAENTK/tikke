@@ -1884,7 +1884,11 @@ export async function runCutoffCron(env: Env): Promise<void> {
       const known = new Set(rows.map((r) => r.broadcaster_unique_id));
       const deepCands = await fetchDepthCandidates(supabaseUrl, supabaseKey, ct, known);
       const spinOff = (Math.floor(Date.now() / (5 * 60 * 1000)) * DEPTH_PROBES_PER_CLASS) % Math.max(1, deepCands.length);
-      for (let k = 0; k < DEPTH_PROBES_PER_CLASS && rankProbed < probeBudget; k++) {
+      // 유지컷이 비어 있으면 깊이 탐색을 두 배로 돌린다. 그 칸은 명단이 유지선(대개 250~300위)까지
+      // 내려가야만 채워지는데, 기본 4회로는 하루가 가도 깊이가 안 붙는다
+      // (실측 2026-08-13 12시: B1 명단 최대 136위, 유지선은 286위 부근 — 6시간 동안 못 채움).
+      const depthTries = maintMissing ? DEPTH_PROBES_PER_CLASS * 2 : DEPTH_PROBES_PER_CLASS;
+      for (let k = 0; k < depthTries && rankProbed < probeBudget; k++) {
         const anchorId = deepCands[(spinOff + k) % Math.max(1, deepCands.length)];
         if (!anchorId) break;
         const via2 = vehicleRooms[(rankProbed + k) % Math.max(1, vehicleRooms.length)]?.roomId;
