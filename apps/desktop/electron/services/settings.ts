@@ -200,6 +200,8 @@ export interface AppSettings {
   platform: "tiktok" | "youtube";
   // 통합 채팅에 함께 띄울 트위치 채널(선택). 비면 안 붙는다.
   twitchChannel: string;
+  chzzkChannel: string;
+  soopChannel: string;
   // 선물 목록 자동 수집. 부팅 시 켜지고, 선물 브라우저에서 끄면 다음 실행에도 꺼진 채 남는다.
   tikfinityGiftAutoStart: boolean;
   giftVideoFiles: string; // JSON — 선물 영상 규칙용 업로드 영상 목록 [{id,name,file}]
@@ -505,6 +507,8 @@ const DEFAULTS: AppSettings = {
   autoLaunch: false,
   platform: "tiktok",
   twitchChannel: "",
+  chzzkChannel: "",
+  soopChannel: "",
   tikfinityGiftAutoStart: true,
   giftVideoFiles: "",
   menuBoardData: "",

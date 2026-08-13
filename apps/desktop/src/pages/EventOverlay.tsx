@@ -275,7 +275,7 @@ const OVERLAYS: OverlayCard[] = [
   {
     id: "unified-chat",
     name: "💬 통합 채팅",
-    description: "유튜브와 트위치 채팅을 한 창에 모아 보여줍니다. 어디서 온 말인지 색과 표식으로 구분합니다.\n슈퍼챗·비트는 금액과 함께 강조됩니다. 트위치 채널은 yukke 스튜디오에서 연결하세요.",
+    description: "유튜브·트위치·치지직·SOOP 채팅을 한 창에 모아 보여줍니다. 어디서 온 말인지 색과 표식으로 구분합니다.\n슈퍼챗·비트·치즈·별풍선은 금액과 함께 강조됩니다. 채널 연결은 yukke 스튜디오에서 하세요.",
     path: "/overlay/unified-chat",
     testQuery: "?test=1",
     tags: ["채팅"],

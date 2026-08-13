@@ -28,6 +28,16 @@ type TikkeWindow = {
       disconnect: () => Promise<{ ok: boolean }>;
       status: () => Promise<{ channel: string | null }>;
     };
+    chzzk?: {
+      connect: (channel: string) => Promise<{ ok?: boolean; channel?: string | null; live?: boolean; error?: string }>;
+      disconnect: () => Promise<{ ok: boolean }>;
+      status: () => Promise<{ channel: string | null }>;
+    };
+    soop?: {
+      connect: (channel: string) => Promise<{ ok?: boolean; channel?: string | null; live?: boolean; error?: string }>;
+      disconnect: () => Promise<{ ok: boolean }>;
+      status: () => Promise<{ channel: string | null }>;
+    };
     settings?: { get: (k: string) => Promise<unknown>; set: (k: string, v: unknown) => Promise<void> };
   };
 };
@@ -392,39 +402,83 @@ function SharePanel(): React.JSX.Element {
 }
 
 /* ── 통합 채팅 ───────────────────────────────────────────────── */
-function ChatPanel(): React.JSX.Element {
+// 트위치·치지직은 붙이는 방식만 다르고 화면은 같다 — 한 컴포넌트로 쓴다.
+interface SubSourceApi {
+  connect: (ch: string) => Promise<{ ok?: boolean; channel?: string | null; live?: boolean; error?: string }>;
+  disconnect: () => Promise<{ ok: boolean }>;
+  status: () => Promise<{ channel: string | null }>;
+}
+function SubSource(props: {
+  name: string; color: string; placeholder: string; offLabel: string; prefix: string;
+  api: SubSourceApi | undefined; onMsg: (m: string) => void; hint?: string;
+}): React.JSX.Element {
+  const { api, onMsg } = props;
   const [channel, setChannel] = useState("");
   const [connected, setConnected] = useState<string | null>(null);
-  const [msg, setMsg] = useState("");
-  const api = (window as unknown as TikkeWindow).tikke?.twitch;
 
   useEffect(() => { void api?.status().then((s) => setConnected(s.channel)); }, [api]);
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-      <div style={{ ...box, fontSize: 12, color: "var(--text-muted)", lineHeight: 1.7 }}>
-        {t("유튜브 채팅은 자동으로 들어갑니다. 트위치도 함께 띄우려면 채널을 연결하세요.")}
-        <br />{t("트위치는 로그인 없이 읽기만 합니다.")}
-      </div>
-
+    <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
       <div style={{ display: "grid", gridTemplateColumns: "1fr auto auto", gap: 10, alignItems: "end" }}>
-        <label><span style={label}>{t("트위치 채널")}</span>
-          <input style={inp} value={channel} placeholder="예: zackrawrr 또는 twitch.tv/zackrawrr"
+        <label><span style={label}>{props.name}</span>
+          <input style={inp} value={channel} placeholder={props.placeholder}
             onChange={(e) => setChannel(e.target.value)} />
         </label>
-        <button style={btn("#9146FF")} onClick={async () => {
+        <button style={btn(props.color)} onClick={async () => {
           const r = await api?.connect(channel);
-          if (r?.error) { setMsg(r.error); return; }
-          setConnected(r?.channel ?? null); setMsg(t("연결했습니다."));
+          if (r?.error) { onMsg(r.error); return; }
+          setConnected(r?.channel ?? null);
+          // live 가 false 면 지금은 방송 전이다 — 실패가 아니라 대기 중이라고 알린다.
+          onMsg(r?.live === false ? t("연결했습니다. 방송이 시작되면 자동으로 붙습니다.") : t("연결했습니다."));
         }}>{t("연결")}</button>
         <button style={btn("#475569")} onClick={async () => {
-          await api?.disconnect(); setConnected(null); setMsg(t("끊었습니다."));
+          await api?.disconnect(); setConnected(null); onMsg(t("끊었습니다."));
         }}>{t("끊기")}</button>
       </div>
-
       <div style={{ ...box, fontSize: 13, color: "var(--text)" }}>
-        {connected ? `${t("연결됨")}: #${connected}` : t("트위치 연결 안 됨")}
+        {connected ? `${t("연결됨")}: ${props.prefix}${connected}` : props.offLabel}
       </div>
+      {props.hint && <div style={{ fontSize: 11, color: "var(--text-muted)" }}>{props.hint}</div>}
+    </div>
+  );
+}
+
+
+function ChatPanel(): React.JSX.Element {
+  const [msg, setMsg] = useState("");
+  const tw = (window as unknown as TikkeWindow).tikke?.twitch;
+  const cz = (window as unknown as TikkeWindow).tikke?.chzzk;
+  const sp = (window as unknown as TikkeWindow).tikke?.soop;
+
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+      <div style={{ ...box, fontSize: 12, color: "var(--text-muted)", lineHeight: 1.7 }}>
+        {t("유튜브 채팅은 자동으로 들어갑니다. 트위치·치지직·SOOP도 함께 띄우려면 채널을 연결하세요.")}
+        <br />{t("둘 다 로그인 없이 읽기만 합니다.")}
+      </div>
+
+      <SubSource
+        name={t("트위치 채널")} color="#9146FF"
+        placeholder="예: zackrawrr 또는 twitch.tv/zackrawrr"
+        offLabel={t("트위치 연결 안 됨")} prefix="#"
+        api={tw} onMsg={setMsg}
+      />
+      <SubSource
+        name={t("치지직 채널")} color="#00FFA3"
+        placeholder="예: chzzk.naver.com/live/<채널 id> 또는 id 32자"
+        offLabel={t("치지직 연결 안 됨")} prefix=""
+        api={cz} onMsg={setMsg}
+        hint={t("방송 전이면 연결해 두어도 됩니다. 방송이 켜지면 알아서 붙습니다.")}
+      />
+      <SubSource
+        name={t("SOOP 채널")} color="#1749FF"
+        placeholder="예: 아프리카 BJ 아이디"
+        offLabel={t("SOOP 연결 안 됨")} prefix=""
+        api={sp} onMsg={setMsg}
+        hint={t("방송 전이면 연결해 두어도 됩니다. 방송이 켜지면 알아서 붙습니다.")}
+      />
+
       {msg && <div style={{ ...box, fontSize: 12, color: "var(--text-muted)" }}>{msg}</div>}
 
       <div style={{ display: "flex", gap: 8 }}>

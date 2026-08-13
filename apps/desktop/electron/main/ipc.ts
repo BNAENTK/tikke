@@ -20,6 +20,8 @@ import { cloudOverlayService } from "../services/cloud-overlay";
 import { getSetting, setSetting, getAllSettings } from "../services/settings";
 import { sessionSummary } from "../services/session-summary";
 import { twitchLiveService } from "../services/twitch-live";
+import { chzzkLiveService } from "../services/chzzk-live";
+import { soopLiveService } from "../services/soop-live";
 import { setDeckCatalog, getDeckToken, rotateDeckToken, runDeckAction, type DeckActionInfo } from "../services/deck";
 import { connectLive } from "../services/live-connect";
 import { pingWorker } from "../services/ping";
@@ -1103,6 +1105,29 @@ export function registerIpcHandlers(
   });
   ipcMain.handle("tikke:twitch:disconnect", () => { twitchLiveService.disconnect(); return { ok: true }; });
   ipcMain.handle("tikke:twitch:status", () => ({ channel: twitchLiveService.getChannel() }));
+
+  // 치지직도 공개 API 라 로그인·키가 필요 없다. 채널 id 는 32자 hex.
+  // 방송 전이면 connect 가 false 를 돌려주지만 서비스는 재시도를 걸어 둔다.
+  ipcMain.handle("tikke:chzzk:connect", async (_e: IpcMainInvokeEvent, channel: unknown) => {
+    const ch = String(channel ?? "").trim();
+    if (!ch) return { error: "채널을 입력하세요." };
+    const live = await chzzkLiveService.connect(ch);
+    setSetting("chzzkChannel", ch);
+    return { ok: true, channel: chzzkLiveService.getChannel(), live };
+  });
+  ipcMain.handle("tikke:chzzk:disconnect", () => { chzzkLiveService.disconnect(); return { ok: true }; });
+  ipcMain.handle("tikke:chzzk:status", () => ({ channel: chzzkLiveService.getChannel() }));
+
+  // SOOP 도 같은 방식. 아이디는 BJ 아이디(영문/숫자).
+  ipcMain.handle("tikke:soop:connect", async (_e: IpcMainInvokeEvent, channel: unknown) => {
+    const ch = String(channel ?? "").trim();
+    if (!ch) return { error: "채널을 입력하세요." };
+    const live = await soopLiveService.connect(ch);
+    setSetting("soopChannel", ch);
+    return { ok: true, channel: soopLiveService.getChannel(), live };
+  });
+  ipcMain.handle("tikke:soop:disconnect", () => { soopLiveService.disconnect(); return { ok: true }; });
+  ipcMain.handle("tikke:soop:status", () => ({ channel: soopLiveService.getChannel() }));
 
   // ── 계정 공유 (yukke) ────────────────────────────────────────────────
   // 매니저에게 넘길 초대 토큰을 워커에서 발급/조회/취소한다.

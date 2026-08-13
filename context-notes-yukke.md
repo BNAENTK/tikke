@@ -122,3 +122,70 @@ runs 구조(실측):
 - **슈퍼챗·멤버십 실물 미확인** — 금액 파싱은 방어적으로 짰지만 실제 후원으로 검증 필요
 - **앱에 통합된 상태로는 미실측** — 단위/서비스 단위로만 확인했다
 - 유튜브 전용 화면(멤버십 등급별 기능 등)은 없음. 틱톡 화면을 숨기기만 했다
+
+## 통합 채팅 — 치지직·SOOP 리버스 (2026-08-13)
+
+둘 다 로그인·API 키·서명이 필요 없다. 유튜브·트위치와 같은 입구(`enqueueEvent`)로 넣어
+오버레이·TTS·사운드룰이 플랫폼을 몰라도 그대로 돈다. 이벤트에 `ytPlatform` 표식만 붙인다.
+
+### 치지직 (`chzzk-live.ts`)
+
+공개 API 세 번 → WebSocket. 전부 인증 없이 열려 있다.
+
+```
+GET api.chzzk.naver.com/service/v2/channels/{채널id}/live-detail
+    → content.chatChannelId, content.status ("OPEN" 이어야 방송 중)
+GET comm-api.game.naver.com/nng_main/v1/chats/access-token?channelId={chatChannelId}&chatType=STREAMING
+    → content.accessToken (64자)
+WSS kr-ss1.chat.naver.com/chat   (Origin: https://chzzk.naver.com 필요)
+```
+
+명령 번호: 100 접속(보냄) / 10100 접속성공 / 93101 채팅 / 93102 후원 / 0 PING → 10000 PONG.
+**PING 에 답하지 않으면 서버가 끊는다.**
+
+함정 — `profile`/`extras` 는 객체가 아니라 **JSON 문자열**이다. 익명 후원은 `profile` 이
+`null` 이라 `JSON.parse` 가 터진다. 둘 다 try/catch 로 감싸고 닉네임은 "익명" 으로 떨어뜨린다.
+채널 id 는 32자 hex. 후원 단위 "치즈" 는 원화와 1:1 이라 `diamondCount` 에 그대로 넣는다.
+
+### SOOP (`soop-live.ts`)
+
+문서도 쓸 만한 라이브러리도 없어 전부 실측으로 맞췄다.
+
+```
+POST live.sooplive.co.kr/afreeca/player_live_api.php?bjid={bid}
+     bid, type=live, player_type=html5, mode=landing, from_api=0, stream_type=common
+     → CHANNEL.RESULT=1, CHDOMAIN, CHPT, CHATNO
+WSS  wss://{CHDOMAIN}:{CHPT+1}/Websocket/{bid}   서브프로토콜 ["chat"], Origin: https://play.sooplive.co.kr
+```
+
+패킷 = `ESC(\x1b\t)` + 명령 4자리 + **본문 바이트수** 6자리 + `"00"` + 본문.
+본문은 `\x0c` 로 감싸고 필드도 `\x0c` 로 나눈다.
+
+**막혔던 지점** — 로그인 본문을 `["", "16"]` 로 보내면 서버가
+`프로토콜 정의와 맞지 않는 패킷이 도착했습니다` 로 거부한다. 빈 필드가 **하나 더** 필요하다:
+`["", "", "16"]`. 이거 하나 때문에 오래 막혔다. 로그인 응답(0001)을 받은 뒤
+`0002` 로 `[CHATNO, "", "0", ...]` 를 보내야 채팅이 흐른다.
+
+길이 칸은 글자 수가 아니라 **UTF-8 바이트 수**다. 한글이 섞이면 값이 달라진다.
+
+명령 번호(실측): 0005 채팅 / 0018 별풍선 / 0087 애드벌룬 / 0004·0127 하트비트(초당 여러 번, 버림).
+0012·0013·0054·0090·0094·0104·0109·0110 은 용도 미상이라 안 쓴다.
+
+필드 자리(실측 프레임으로 확정):
+- 0005 채팅 — 1=메시지, 2=아이디, 6=닉네임
+- 0018 별풍선 — 1=**BJ 아이디**, 2=후원자 아이디, 3=후원자 닉, 4=개수. (표본 3건 일치)
+  1번을 후원자로 착각하면 BJ 가 자기한테 후원한 것처럼 나온다.
+- 0087 애드벌룬 — 3=후원자 아이디, 4=닉, 5="애드벌룬 N개 선물!".
+  개수 칸이 따로 있지만 표본이 한 건뿐이라 문구에서 뽑는 쪽이 안전하다.
+
+별풍선 1개 = 100원. 애드벌룬 단가는 확인 못 해 같은 100원으로 뒀다.
+
+### 실측 결과
+
+| | 단위 | 실제 방송 |
+|---|---|---|
+| 치지직 | 13/13 | 채팅 149건 |
+| SOOP | 19/19 + 선물 프레임 14/14 | 채팅 45건 |
+
+선물은 실제 프레임을 잡아 그대로 넣어 검증했다(치지직 후원 프레임은 못 잡았다 —
+변환이 필드명 기준이라 자리 이동에는 안 깨지지만 실물 확인은 안 된 상태다).

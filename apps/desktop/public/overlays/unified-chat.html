@@ -21,10 +21,12 @@ html{--tkwm:"7873c7186b"}
     align-items:center; justify-content:center; font-size:12px; font-weight:900; margin-top:1px }
   .pf.youtube { background:#ff0033; color:#fff }
   .pf.twitch  { background:#9146ff; color:#fff }
+  .pf.chzzk   { background:#00ffa3; color:#04231a }
+  .pf.soop    { background:#1749ff; color:#fff }
 
   .who { font-weight:800; flex:0 0 auto; max-width:190px; overflow:hidden;
     text-overflow:ellipsis; white-space:nowrap }
-  .who.youtube { color:#ff7a7a } .who.twitch { color:#c4a2ff }
+  .who.youtube { color:#ff7a7a } .who.twitch { color:#c4a2ff } .who.chzzk { color:#6ff5cd } .who.soop { color:#9ab4ff }
   .txt { flex:1; word-break:break-word }
   .badge { font-size:11px; padding:0 6px; border-radius:999px; margin-left:2px; font-weight:800;
     background:#00c853; color:#fff; flex:0 0 auto; align-self:center }
@@ -53,12 +55,12 @@ let cfg = {
   fadeMs: 0,          // 0 이면 안 사라짐
 };
 
-const PF = { youtube: 'Y', twitch: 'T' };
+const PF = { youtube: 'Y', twitch: 'T', chzzk: 'C', soop: 'S' };
 
 function platformOf(d) {
   // 이벤트에 표시가 있으면 그걸 쓰고, 없으면 유튜브(본 방송)로 본다.
   const p = d.ytPlatform || d.platform || (d.raw && d.raw.platform);
-  return p === 'twitch' ? 'twitch' : 'youtube';
+  return p === 'twitch' || p === 'chzzk' || p === 'soop' ? p : 'youtube';
 }
 
 function add(d) {
@@ -137,6 +139,10 @@ if (TEST) {
    { type: 'chat', payload: { user: { nickname: 'TwitchUser' }, message: 'Hello from Twitch', ytPlatform: 'twitch' } },
    { type: 'gift', payload: { user: { nickname: '큰손' }, message: '응원합니다', diamondCount: 30000, ytAmountRaw: '₩30,000' } },
    { type: 'gift', payload: { user: { nickname: 'BitGiver' }, message: 'Cheer100', diamondCount: 1400, ytAmountRaw: '100 bits', ytPlatform: 'twitch' } },
+   { type: 'chat', payload: { user: { nickname: '치지직시청자' }, message: '치지직에서 왔습니다', ytPlatform: 'chzzk' } },
+   { type: 'gift', payload: { user: { nickname: '치즈후원' }, message: '응원해요', diamondCount: 10000, ytAmountRaw: '10,000원', ytPlatform: 'chzzk' } },
+   { type: 'chat', payload: { user: { nickname: 'SOOP시청자' }, message: '숲에서 왔습니다', ytPlatform: 'soop' } },
+   { type: 'gift', payload: { user: { nickname: '별풍선맨' }, diamondCount: 5000, ytAmountRaw: '별풍선 50개', ytPlatform: 'soop' } },
    { type: 'chat', payload: { user: { nickname: '단골손님' }, message: '오늘도 재밌네요' } }]
     .forEach((e, i) => setTimeout(() => handleEvent(e), 200 + i * 260));
 }

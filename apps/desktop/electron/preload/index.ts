@@ -415,6 +415,20 @@ contextBridge.exposeInMainWorld("tikke", {
     disconnect: (): Promise<{ ok: boolean }> => ipcRenderer.invoke("tikke:twitch:disconnect"),
     status: (): Promise<{ channel: string | null }> => ipcRenderer.invoke("tikke:twitch:status"),
   },
+  // 통합 채팅 보조 소스(yukke) — 치지직 채널.
+  chzzk: {
+    connect: (channel: string): Promise<{ ok?: boolean; channel?: string | null; live?: boolean; error?: string }> =>
+      ipcRenderer.invoke("tikke:chzzk:connect", channel),
+    disconnect: (): Promise<{ ok: boolean }> => ipcRenderer.invoke("tikke:chzzk:disconnect"),
+    status: (): Promise<{ channel: string | null }> => ipcRenderer.invoke("tikke:chzzk:status"),
+  },
+  // 통합 채팅 보조 소스(yukke) — SOOP 채널.
+  soop: {
+    connect: (channel: string): Promise<{ ok?: boolean; channel?: string | null; live?: boolean; error?: string }> =>
+      ipcRenderer.invoke("tikke:soop:connect", channel),
+    disconnect: (): Promise<{ ok: boolean }> => ipcRenderer.invoke("tikke:soop:disconnect"),
+    status: (): Promise<{ channel: string | null }> => ipcRenderer.invoke("tikke:soop:status"),
+  },
   // 계정 공유(yukke) — 매니저에게 넘길 초대 링크.
   share: {
     list: (): Promise<{ shares?: { token: string; label: string; createdAt: number; expiresAt: number }[]; error?: string }> =>
