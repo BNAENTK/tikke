@@ -47,6 +47,7 @@ export type OverlayMessageType =
   | "ending-credits" | "ending-credits-config" | "ending-credits-stop"
   | "bingo-config" | "bingo-reset" | "bingo-pick"
   | "score-config" | "score-set" | "score-timer" | "score-reset"
+  | "avatar-config" | "avatar-clear" | "avatar-game"
   | "reload";
 
 export interface OverlayMessage {

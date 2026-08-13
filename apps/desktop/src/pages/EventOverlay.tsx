@@ -98,6 +98,7 @@ const CATEGORY_MAP: Record<string, OverlayCategory> = {
   "ending-credits": "info",
   "bingo": "gift",
   "scoreboard": "info",
+  "avatar-chat": "chat",
   "giphy": "media",
 };
 function getCategory(card: OverlayCard): OverlayCategory | null {
@@ -229,6 +230,7 @@ const RECOMMENDED_SIZE: Record<string, string> = {
   "ending-credits":       "1920 × 1080",
   "bingo":                "700 × 760",
   "scoreboard":           "900 × 120",
+  "avatar-chat":          "1920 × 1080",
   "giphy":               "1920 × 1080",
 };
 
@@ -266,6 +268,21 @@ const OVERLAYS: OverlayCard[] = [
       { label: "+다이아 2000", color: "#FF0050", send: { type: "live-pet", action: "addDiamond", value: 2000 } },
       { label: "◀ 이전 단계", color: "#6B7280", send: { type: "live-pet", action: "devolve" } },
       { label: "다음 단계로 ▶", color: "#00F2EA", send: { type: "live-pet", action: "evolve" } },
+    ],
+  },
+  {
+    id: "avatar-chat",
+    name: "🧍 아바타 채팅",
+    description: "시청자가 아바타로 나타나 걸어다니며 채팅합니다. 후원·멤버십은 배지가 붙습니다.\n채팅 명령: !점프 !회전 !흔들 · 미니게임: OX 퀴즈, 경주",
+    path: "/overlay/avatar-chat",
+    testQuery: "?test=1",
+    tags: ["채팅", "게임"],
+    youtubeOnly: true,
+    testActions: [
+      { label: "OX 퀴즈 시작", color: "#FFD54A", send: { type: "avatar-game", payload: { game: "ox", question: "고구마는 채소다", answer: "O" } } },
+      { label: "정답 공개", color: "#00F2EA", send: { type: "avatar-game", payload: { game: "ox-end" } } },
+      { label: "경주 시작", color: "#FF7A00", send: { type: "avatar-game", payload: { game: "race" } } },
+      { label: "모두 내보내기", color: "#94A3B8", send: { type: "avatar-clear" } },
     ],
   },
   {
@@ -918,6 +935,7 @@ export function EventOverlay({ category, onNavigatePage }: { category?: OverlayC
     "ending-credits":      "엔딩 크레딧",
     "bingo":               "후원 빙고",
     "scoreboard":          "스코어보드",
+    "avatar-chat":         "아바타 채팅",
     "giphy":               "GIF 1",
   };
 

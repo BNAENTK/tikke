@@ -59,7 +59,7 @@ let mockEventCallback: ((event: TikkeEvent) => void) | null = null;
 let pushSession: ((session: Session | null) => void) | null = null;
 
 // 신규 WS 연결 시 재전송할 sync 상태 캐시
-const SYNC_TYPES = new Set(["menu_board_sync", "timer_sync", "interaction_carousel_sync", "roulette-config", "roulette-circular-config", "fan-config", "welcome_config", "minigame_versus", "led-board-config", "ending-credits-config", "bingo-config", "score-config"]);
+const SYNC_TYPES = new Set(["menu_board_sync", "timer_sync", "interaction_carousel_sync", "roulette-config", "roulette-circular-config", "fan-config", "welcome_config", "minigame_versus", "led-board-config", "ending-credits-config", "bingo-config", "score-config", "avatar-config"]);
 const lastSyncCache = new Map<string, OverlayMessage>();
 
 // TOP GIFT 추적 — 세션 내 최고 다이아 선물

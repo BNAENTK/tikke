@@ -74,7 +74,7 @@ export class OverlayRoom implements DurableObject {
 
       // sync 타입 이벤트는 마지막 상태 저장 (새 연결자 재전송용)
       // top-donor-*: update 액션만 저장 (reset은 저장 안 함 — 새 연결자에게 빈 상태 강요 방지)
-      const SYNC_TYPES = new Set(["menu_board_sync", "timer_sync", "interaction_carousel_sync", "translation_config", "roulette-config", "roulette-circular-config", "fan-config", "anchor-badge-config", "welcome_config", "song-request", "led-board-config", "ending-credits-config", "bingo-config", "score-config"]);
+      const SYNC_TYPES = new Set(["menu_board_sync", "timer_sync", "interaction_carousel_sync", "translation_config", "roulette-config", "roulette-circular-config", "fan-config", "anchor-badge-config", "welcome_config", "song-request", "led-board-config", "ending-credits-config", "bingo-config", "score-config", "avatar-config"]);
       const TOP_DONOR_TYPES = new Set([
         "top-donor-a","top-donor-b","top-donor-c","top-donor-d","top-donor-e",
         "top-donor-f","top-donor-g","top-donor-h","top-donor-i","top-donor-j","top-gift",
