@@ -33,3 +33,30 @@ KV 키는 `TIKKE_SETTINGS` 네임스페이스의 `blockedEmails` (문자열 배�
 ## 주의
 
 `lunamobe98@gmail.com`은 하드코딩 쪽에 들어감(요청 시점에 KV 경로가 아직 없었음). 배포 후 런타임 관리로 옮기려면 코드에서 빼고 `POST /blocked`로 다시 넣어야 함 — 순서를 바꾸면 차단이 끊김.
+
+## 차단은 **두 계층 + 세션 정리**를 항상 같이 한다 (2026-08-14)
+
+KV(또는 하드코딩) 목록만 넣으면 **워커 API 만** 막힌다. 앱 로그인은 Supabase 가 직접 처리하므로
+계정이 살아 있으면 그 사람은 앱을 계속 쓴다. 실제로 `jhtps2@gmail.com` 은 KV 에 들어 있었는데도
+`auth.users.banned_until` 이 null 이라 로그인이 됐고, 그래서 K 가 "차단하라고" 를 다시 말해야 했다.
+
+빠뜨리기 쉬운 게 하나 더 있다 — **ban 을 걸어도 이미 발급된 세션/리프레시 토큰은 살아 있다.**
+`kimgwangsu910@gmail.com` 은 하드코딩 목록에 있으면서 세션이 1건 붙어 있었다.
+
+그래서 차단 요청이 오면 세 가지를 같이 한다:
+
+1. 워커 목록 — 런타임은 `POST /blocked` (KV), 영구는 `auth.ts` 하드코딩.
+2. Supabase 계정 정지 — `update auth.users set banned_until = '2999-12-31 00:00:00+00'`.
+3. 기존 접속 끊기 — `auth.sessions`, `auth.refresh_tokens` 에서 그 user_id 삭제.
+   (`refresh_tokens.user_id` 는 **varchar** 라 uuid 와 비교하려면 `::text` 캐스팅이 필요하다.)
+
+확인 쿼리(차단자 상태 한눈에):
+
+```sql
+select u.email, u.banned_until,
+       (select count(*) from auth.sessions s where s.user_id = u.id) as sessions,
+       (select count(*) from auth.refresh_tokens r where r.user_id = u.id::text) as refresh_tokens
+from auth.users u where lower(u.email) in ('...') order by u.email;
+```
+
+현재 차단 상태(전부 ban + 세션 0): jhtps2, kimgwangsu910, lunamobe98.
