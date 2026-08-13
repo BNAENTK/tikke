@@ -27,9 +27,46 @@ import { runTheftWatch } from "./lib/theft-watch";
 import { handleVoices } from "./routes/voices";
 import { sendDiscordAlert } from "./lib/discord";
 import type { Env } from "./lib/auth";
+// 이 파일엔 이미 하드코딩 IP 목록용 지역 변수 isBlockedIp 가 있어 이름이 겹친다 → 별칭으로 받는다.
+import { isBlockedIp as isManuallyBlockedIp, isBlockedTiktokId, adminKey } from "./lib/auth";
 
 export { OverlayRoom } from "./durable/OverlayRoom";
 export { GameRoom } from "./durable/GameRoom";
+
+/**
+ * 접속 기록 저장(public.connect_logs). 차단 대상의 IP·틱톡 아이디를 나중에 조회하기 위한 것이다.
+ * 예전엔 Discord 알림에만 남아서, 계정을 차단하려 할 때 그 사람 IP 를 우리 쪽에서 알 방법이 없었다.
+ * 실패해도 접속 알림 흐름을 막지 않는다 — 기록은 부가 기능이고 알림이 본 기능이다.
+ */
+async function logConnect(
+  env: Env,
+  row: { userId: string; email: string; name: string; tiktokId: string; ip: string; country: string; platform: string },
+): Promise<void> {
+  const url = (env.SUPABASE_URL ?? "").replace(/^﻿/, "");
+  const key = adminKey(env);
+  if (!url || !key) return;
+  try {
+    // userId 는 토큰이 없으면 IP 가 들어온다(uuid 가 아니면 null 로 둔다 — 컬럼 타입이 uuid).
+    const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(row.userId);
+    await fetch(`${url}/rest/v1/connect_logs`, {
+      method: "POST",
+      headers: {
+        apikey: key,
+        Authorization: `Bearer ${key}`,
+        "Content-Type": "application/json",
+        Prefer: "return=minimal",
+      },
+      body: JSON.stringify({
+        user_id: isUuid ? row.userId : null,
+        email: row.email || null,
+        tiktok_id: row.tiktokId || null,
+        ip: row.ip || null,
+        country: row.country || null,
+        platform: row.platform || null,
+      }),
+    });
+  } catch { /* 기록 실패는 조용히 넘어간다 */ }
+}
 
 export default {
   async scheduled(event: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
@@ -112,10 +149,19 @@ export default {
       const rateKey = `ratelimit:${clientIp}:${minuteBucket}`;
       const blockKey = `blocked:${clientIp}`;
 
-      const [blocked, countStr] = await Promise.all([
+      const [blocked, countStr, ipBanned] = await Promise.all([
         env.TIKKE_SETTINGS.get(blockKey),
         env.TIKKE_SETTINGS.get(rateKey),
+        // 수동 IP 차단(영구). rate limiter 의 blocked:{ip} 와 키를 나눠 둔다 —
+        // 같은 키를 쓰면 속도 제한이 1시간 TTL 로 덮어써서 영구 차단이 조용히 풀린다.
+        isManuallyBlockedIp(clientIp, env),
       ]);
+      if (ipBanned) {
+        return new Response(JSON.stringify({ error: "반복적인 카피 시도로 차단되었습니다. 문의 사항 또는 이의제기는 카카오톡 오픈채팅으로 보내주세요. https://open.kakao.com/o/sbGTDIYh" }), {
+          status: 403,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
 
       if (blocked) {
         return new Response("403 Forbidden", { status: 403 });
@@ -177,6 +223,14 @@ export default {
       if (path === "/health") return handleHealth(request, env);
 
       if (path === "/ping") {
+        // 차단된 틱톡 아이디면 여기서 끊는다 — presence(온라인 목록)와 접속 알림이 오염되지 않게.
+        // 실제 기능 차단은 requireAuth 쪽이 담당한다(이메일을 바꿔도 방송 계정으로 걸린다).
+        if (await isBlockedTiktokId(request.headers.get("X-Tikke-Tiktok-Id"), env)) {
+          return new Response(JSON.stringify({ error: "반복적인 카피 시도로 차단되었습니다. 문의 사항 또는 이의제기는 카카오톡 오픈채팅으로 보내주세요. https://open.kakao.com/o/sbGTDIYh" }), {
+            status: 403,
+            headers: { "Content-Type": "application/json" },
+          });
+        }
         // 접속 알림 중복 억제 수명(초). 하트비트(5분)가 계속 연장하므로 앱을 켜 둔 동안엔 만료되지 않는다.
         // 앱이 이 시간보다 오래 꺼져 있다가 다시 연결될 때만 새 알림이 나간다.
         const CONNECT_ALERT_TTL = 21600;   // 6시간
@@ -228,6 +282,11 @@ export default {
               }
               return;
             }
+            // 접속 기록을 남긴다. 예전엔 IP 가 Discord 알림에만 찍히고 어디에도 저장되지 않아,
+            // 차단할 때 그 사람 IP 를 우리 쪽에서 조회할 방법이 아예 없었다(세션을 지우면 auth.sessions.ip 도 사라진다).
+            // 하트비트는 제외 — 5분마다 쌓이면 같은 내용이 폭증한다. 새 연결(알림 발사 시점)만 남긴다.
+            await logConnect(env, { userId, email, name, tiktokId, ip: clientIp, country, platform });
+
             // 구글 로그인(틱톡 미연결)과 틱톡 연결을 type·dedup 키 모두 분리.
             // 같은 prefix를 쓰면 로그인 알림이 먼저 키를 점유해 틱톡 알림을 묻어버림(누락 원인).
             if (tiktokId) {
@@ -250,7 +309,13 @@ export default {
                   country,
                 }, env.TIKKE_SETTINGS);
               }
-            } else {
+            }
+
+            // 로그인 알림은 틱톡 연결 여부와 **독립**이다. 예전엔 else 였는데, 앱을 켤 때
+            // 틱톡 자동 재연결이 먼저 붙으면 ping 에 틱톡 아이디가 실려 이 분기를 아예 안 탔고,
+            // 그 틱톡 알림마저 6시간 dedup 에 걸려 스킵되면 **아무 알림도 안 갔다**(로그인 알림 누락).
+            // 로그인 사실과 방송 연결 사실은 서로 다른 정보라 각자 판정한다.
+            {
               // 구글 로그인 — userId별 dedup. 1시간.
               const alertKey = `login:${userId}`;
               const alreadyAlerted = await env.TIKKE_SETTINGS.get(alertKey);
@@ -450,7 +515,7 @@ export default {
       if (path === "/vip" || path === "/vip/check" || path === "/vip/list") {
         return handleVip(request, env);
       }
-      if (path === "/blocked" || path === "/blocked/list") {
+      if (path === "/blocked" || path === "/blocked/list" || path === "/blocked/lookup") {
         return handleBlocked(request, env);
       }
 

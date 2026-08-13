@@ -50,19 +50,44 @@ const BLOCKED_EMAILS = new Set<string>([
   "lunamobe98@gmail.com",
 ]);
 export const BLOCKED_KV_KEY = "blockedEmails";
+// 이메일은 얼마든지 새로 만들 수 있다. 방송인이 못 버리는 건 **틱톡 계정**이라(팔로워·방송 이력이 자산)
+// 같은 사람을 계속 막으려면 이쪽이 본줄이다. 앱이 매 접속마다 X-Tikke-Tiktok-Id 로 보내 준다.
+export const BLOCKED_TIKTOK_KV_KEY = "blockedTiktokIds";
+// IP 는 보조 수단이다 — 가정용은 유동이라 며칠이면 풀리고, 모바일은 NAT 라 무고한 사용자가 같이 막힌다.
+// **rate limiter 의 `blocked:{ip}` 키를 재사용하면 안 된다**(1시간 TTL 로 계속 덮어써서 영구 차단이 풀린다).
+export const BLOCKED_IP_KV_KEY = "blockedIps";
 
-// 하드코딩 + KV 병합 판정. KV 조회 실패는 통과로 둔다 —
-// KV 장애가 전체 사용자 로그인 차단으로 번지는 게 차단 누락보다 훨씬 나쁘다.
+// KV 목록 조회 — 조회 실패는 빈 목록으로 둔다.
+// KV 장애가 전체 사용자 차단으로 번지는 게 차단 누락보다 훨씬 나쁘다(fail open).
+async function readBlockList(env: Env, key: string): Promise<string[]> {
+  try {
+    const raw = await env.TIKKE_SETTINGS.get(key);
+    if (!raw) return [];
+    const arr = JSON.parse(raw) as unknown;
+    return Array.isArray(arr) ? arr.filter((x): x is string => typeof x === "string") : [];
+  } catch { return []; }
+}
+
+// 하드코딩 + KV 병합 판정.
 export async function isBlockedEmail(email: string | undefined, env: Env): Promise<boolean> {
   if (!email) return false;
   const e = email.toLowerCase();
   if (BLOCKED_EMAILS.has(e)) return true;
-  try {
-    const raw = await env.TIKKE_SETTINGS.get(BLOCKED_KV_KEY);
-    if (!raw) return false;
-    const arr = JSON.parse(raw) as unknown;
-    return Array.isArray(arr) && arr.includes(e);
-  } catch { return false; }
+  return (await readBlockList(env, BLOCKED_KV_KEY)).includes(e);
+}
+
+/** 차단된 틱톡 아이디인가. 앱은 @ 없이 보내지만 관리자가 붙여 넣을 수 있어 양쪽 다 벗겨 비교한다. */
+export async function isBlockedTiktokId(tiktokId: string | undefined | null, env: Env): Promise<boolean> {
+  const id = (tiktokId ?? "").trim().replace(/^@/, "").toLowerCase();
+  if (!id) return false;
+  return (await readBlockList(env, BLOCKED_TIKTOK_KV_KEY)).includes(id);
+}
+
+/** 차단된 IP 인가. */
+export async function isBlockedIp(ip: string | undefined | null, env: Env): Promise<boolean> {
+  const v = (ip ?? "").trim();
+  if (!v) return false;
+  return (await readBlockList(env, BLOCKED_IP_KV_KEY)).includes(v);
 }
 
 // Verify Supabase JWT by calling the Supabase Auth API.
@@ -107,7 +132,12 @@ export async function requireAuth(request: Request, env: Env): Promise<AuthUser 
       headers: { "Content-Type": "application/json" },
     });
   }
-  if (await isBlockedEmail(user.email, env)) {
+  // 이메일 차단 + 틱톡 아이디 차단. 새 지메일로 갈아타도 방송 계정은 그대로라 이쪽에서 걸린다.
+  const [emailBlocked, tiktokBlocked] = await Promise.all([
+    isBlockedEmail(user.email, env),
+    isBlockedTiktokId(request.headers.get("X-Tikke-Tiktok-Id"), env),
+  ]);
+  if (emailBlocked || tiktokBlocked) {
     return new Response(JSON.stringify({ error: "반복적인 카피 시도로 차단되었습니다. 문의 사항 또는 이의제기는 카카오톡 오픈채팅으로 보내주세요. https://open.kakao.com/o/sbGTDIYh" }), {
       status: 403,
       headers: { "Content-Type": "application/json" },
