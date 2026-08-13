@@ -1873,7 +1873,14 @@ export async function runCutoffCron(env: Env): Promise<void> {
     // 한 회차 몇 명씩만 — 본 수집 예산을 잠식하지 않게.
     const maxKnown = rows.length ? Math.max(...rows.map((r) => r.rank)) : 0;
     const maintPos = leagueSizes.get(ct) ? Math.ceil((leagueSizes.get(ct) as number) * maintPctOf(ct) / 100) : 0;
-    if (maintPos > maxKnown && rankProbed < probeBudget) {
+    // 유지컷이 아직 없으면 인원 추정이 없어도 깊이를 넓힌다.
+    //
+    // 예전 조건은 maintPos > maxKnown 하나였는데, 아침에는 측정이 적어 인원 추정(N)이 없고
+    // 그러면 maintPos 가 0 이라 조건이 거짓이 된다 — 정작 유지컷이 비어 있는 시간대에
+    // 깊이 탐색이 한 번도 안 돌았다(실측 2026-08-13 08시: 유지컷 6칸 공백).
+    // 유지컷 후보는 유지선 아래(=명단 깊은 곳) 사람이라 깊이가 없으면 영영 못 채운다.
+    const maintMissing = !(measuredNow.get(ct)?.has(maintPctOf(ct)));
+    if ((maintPos > maxKnown || maintMissing) && rankProbed < probeBudget) {
       const known = new Set(rows.map((r) => r.broadcaster_unique_id));
       const deepCands = await fetchDepthCandidates(supabaseUrl, supabaseKey, ct, known);
       const spinOff = (Math.floor(Date.now() / (5 * 60 * 1000)) * DEPTH_PROBES_PER_CLASS) % Math.max(1, deepCands.length);
