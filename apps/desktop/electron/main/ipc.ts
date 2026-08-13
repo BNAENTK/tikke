@@ -18,6 +18,7 @@ import { gtaPost, fillWebhookPlaceholders } from "../services/gta-bridge";
 import { pushSettingsToCloud, pullSettingsFromCloud } from "../services/cloud-sync";
 import { cloudOverlayService } from "../services/cloud-overlay";
 import { getSetting, setSetting, getAllSettings } from "../services/settings";
+import { sessionSummary } from "../services/session-summary";
 import { setDeckCatalog, getDeckToken, rotateDeckToken, runDeckAction, type DeckActionInfo } from "../services/deck";
 import { connectLive } from "../services/live-connect";
 import { pingWorker } from "../services/ping";
@@ -58,7 +59,7 @@ let mockEventCallback: ((event: TikkeEvent) => void) | null = null;
 let pushSession: ((session: Session | null) => void) | null = null;
 
 // 신규 WS 연결 시 재전송할 sync 상태 캐시
-const SYNC_TYPES = new Set(["menu_board_sync", "timer_sync", "interaction_carousel_sync", "roulette-config", "roulette-circular-config", "fan-config", "welcome_config", "minigame_versus", "led-board-config"]);
+const SYNC_TYPES = new Set(["menu_board_sync", "timer_sync", "interaction_carousel_sync", "roulette-config", "roulette-circular-config", "fan-config", "welcome_config", "minigame_versus", "led-board-config", "ending-credits-config"]);
 const lastSyncCache = new Map<string, OverlayMessage>();
 
 // TOP GIFT 추적 — 세션 내 최고 다이아 선물
@@ -1090,6 +1091,30 @@ export function registerIpcHandlers(
   // ── 차단 계정 관리 (개발 빌드 전용 화면) ───────────────────────────────────
   // 시크릿은 화면에서 그때그때 받아 이 호출에만 쓴다. 설정에 저장하지 않는다 —
   // 저장하면 클라우드 동기화를 타고 나가고, 배포본에도 남는다.
+  // ── 엔딩 크레딧 (yukke) ───────────────────────────────────────────────
+  // 방송 요약을 만들어 오버레이로 보낸다. 로컬·클라우드 양쪽에 보내야 TTLS 에서도 보인다.
+  ipcMain.handle("tikke:credits:start", (_e: IpcMainInvokeEvent, limit: unknown) => {
+    const n = typeof limit === "number" && limit > 0 ? Math.min(20, Math.floor(limit)) : 10;
+    const payload = sessionSummary.get(n);
+    const msg = { type: "ending-credits" as const, payload };
+    overlayServer.broadcast(msg as Parameters<typeof overlayServer.broadcast>[0]);
+    void cloudOverlayService.broadcastMessage(msg as Parameters<typeof cloudOverlayService.broadcastMessage>[0]);
+    return { ok: true, summary: payload };
+  });
+  ipcMain.handle("tikke:credits:stop", () => {
+    const msg = { type: "ending-credits-stop" as const };
+    overlayServer.broadcast(msg as Parameters<typeof overlayServer.broadcast>[0]);
+    void cloudOverlayService.broadcastMessage(msg as Parameters<typeof cloudOverlayService.broadcastMessage>[0]);
+    return { ok: true };
+  });
+  ipcMain.handle("tikke:credits:reset", () => { sessionSummary.reset(); return { ok: true }; });
+  ipcMain.handle("tikke:credits:summary", (_e: IpcMainInvokeEvent, limit: unknown) =>
+    sessionSummary.get(typeof limit === "number" ? limit : 10));
+  ipcMain.handle("tikke:credits:setExcluded", (_e: IpcMainInvokeEvent, names: unknown) => {
+    sessionSummary.setExcluded(Array.isArray(names) ? names.map(String) : []);
+    return { ok: true };
+  });
+
   ipcMain.handle("tikke:admin:blocked", async (_e: IpcMainInvokeEvent, req: unknown) => {
     const r = (req ?? {}) as { secret?: string; action?: string; email?: string };
     const secret = String(r.secret ?? "").trim();

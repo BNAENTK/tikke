@@ -95,6 +95,7 @@ const CATEGORY_MAP: Record<string, OverlayCategory> = {
   "anchor-badge": "info",
   "interaction-carousel": "gift",
   "led-board": "gift",
+  "ending-credits": "info",
   "giphy": "media",
 };
 function getCategory(card: OverlayCard): OverlayCategory | null {
@@ -223,6 +224,7 @@ const RECOMMENDED_SIZE: Record<string, string> = {
   "anchor-badge":        "400 × 240",
   "interaction-carousel": "1920 × 280",
   "led-board":            "1920 × 160",
+  "ending-credits":       "1920 × 1080",
   "giphy":               "1920 × 1080",
 };
 
@@ -260,6 +262,19 @@ const OVERLAYS: OverlayCard[] = [
       { label: "+다이아 2000", color: "#FF0050", send: { type: "live-pet", action: "addDiamond", value: 2000 } },
       { label: "◀ 이전 단계", color: "#6B7280", send: { type: "live-pet", action: "devolve" } },
       { label: "다음 단계로 ▶", color: "#00F2EA", send: { type: "live-pet", action: "evolve" } },
+    ],
+  },
+  {
+    id: "ending-credits",
+    name: "🎬 엔딩 크레딧",
+    description: "방송을 마치며 오늘의 요약과 순위를 영화 크레딧처럼 올립니다. 후원·채팅 순위, 최고 시청자, 새 멤버를 보여줍니다.\n앱에서 시작 버튼을 누르면 재생되고, 끝나면 자동으로 사라집니다.",
+    path: "/overlay/ending-credits",
+    testQuery: "?test=1",
+    tags: ["정보"],
+    youtubeOnly: true,
+    testActions: [
+      { label: "샘플 재생", color: "#FFD54A", send: { type: "ending-credits", payload: { durationMs: 12300000, peakViewers: 1411, totalDonation: 182000, totalChats: 2043, uniqueViewers: 318, topDonors: [{ name: "서형지", value: 50000 }, { name: "라이브짱", value: 30000 }], topChatters: [{ name: "수다쟁이", value: 214 }], newSubs: [{ name: "새멤버A", value: 1 }] } } },
+      { label: "정지", color: "#94A3B8", send: { type: "ending-credits-stop" } },
     ],
   },
   {
@@ -868,6 +883,7 @@ export function EventOverlay({ category, onNavigatePage }: { category?: OverlayC
     "top-liker":           "톱 라이커",
     "interaction-carousel": "상호작용 슬라이더",
     "led-board":           "전광판",
+    "ending-credits":      "엔딩 크레딧",
     "giphy":               "GIF 1",
   };
 

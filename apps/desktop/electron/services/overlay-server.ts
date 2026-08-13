@@ -44,6 +44,7 @@ export type OverlayMessageType =
   | "giphy-show" | "giphy-clear"
   | "song-request" | "song-request-control"
   | "led-board-config" | "led-board-clear"
+  | "ending-credits" | "ending-credits-config" | "ending-credits-stop"
   | "reload";
 
 export interface OverlayMessage {

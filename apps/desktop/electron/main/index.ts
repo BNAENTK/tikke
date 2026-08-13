@@ -28,6 +28,7 @@ import { initMinecraft } from "../services/minecraft";
 import { initGtaBridge } from "../services/gta-bridge";
 import { youtubeLiveService } from "../services/youtube-live";
 import { topDonorService } from "../services/top-donor-service";
+import { sessionSummary } from "../services/session-summary";
 import { startCutoffHarvester } from "../services/league-cutoff-harvester";
 import { startExtCutoffMirror } from "../services/ext-cutoff-mirror";
 import { semantleService } from "../services/semantle-service";
@@ -589,6 +590,7 @@ app.whenReady().then(async () => {
     setSetting("platform", "youtube");
   }
   topDonorService.start();
+  sessionSummary.start();   // 엔딩 크레딧용 방송 단위 집계
   // 선물 목록 수집 — 예전엔 선물 브라우저 화면을 열어야만 시작해서, 그 화면을 안 열면
   // 5월 정적 목록으로만 돌았다. 사용자가 명시적으로 끈 경우(tikfinityGiftAutoStart=false)는 존중한다.
   if (getSetting("tikfinityGiftAutoStart") !== false) {

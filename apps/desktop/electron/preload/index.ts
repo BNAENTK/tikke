@@ -408,6 +408,14 @@ contextBridge.exposeInMainWorld("tikke", {
     cached: (): Promise<{ gifts: { id: number; name: string; diamondCount: number; imageUrl: string }[]; updatedAt: number | null }> =>
       ipcRenderer.invoke("tikke:gifts:cached"),
   },
+  // 엔딩 크레딧(yukke) — 방송 요약을 오버레이로 띄운다.
+  credits: {
+    start: (limit?: number): Promise<{ ok: boolean; summary?: unknown }> => ipcRenderer.invoke("tikke:credits:start", limit),
+    stop: (): Promise<{ ok: boolean }> => ipcRenderer.invoke("tikke:credits:stop"),
+    reset: (): Promise<{ ok: boolean }> => ipcRenderer.invoke("tikke:credits:reset"),
+    summary: (limit?: number): Promise<unknown> => ipcRenderer.invoke("tikke:credits:summary", limit),
+    setExcluded: (names: string[]): Promise<{ ok: boolean }> => ipcRenderer.invoke("tikke:credits:setExcluded", names),
+  },
   // 차단 계정 관리 — 개발 빌드 화면 전용. 관리자 키는 저장하지 않고 호출마다 넘긴다.
   admin: {
     blocked: (req: { secret: string; action: "list" | "add" | "remove"; email?: string }): Promise<{ emails?: string[]; error?: string }> =>
