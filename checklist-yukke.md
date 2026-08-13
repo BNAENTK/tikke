@@ -21,12 +21,12 @@
 - [x] 금액 정규화 `parseSuperChatAmount()` — **콤마·통화기호 방어**
   - [x] 단위 테스트 먼저 (₩5,000 / US$2.00 / ¥500 / €1.50 / 1,234,567)
 - [x] 채널/URL/핸들 → 라이브 videoId 해석
-- [ ] 재연결·오프라인 처리 — **안 함**. `live-monitor` 는 틱톡 `fetchIsLive` 기반이라 유튜브에선 자동 재연결이 안 돈다
+- [x] 재연결·오프라인 처리 — `live-monitor` 에 `checkLiveYoutube()` 분기. 백오프·일시정지 로직은 그대로 재사용
 
 ## 2. 경계 정리
 - [~] `LiveSource` 인터페이스 — 별도 인터페이스 대신 `live-connect.ts` 분기로 처리(같은 효과, 더 적은 변경)
 - [x] `live-connect.ts` 가 platform 에 따라 tiklive / youtube-live 선택
-- [ ] ping 의 `platform` 필드 — **안 함**. 접속 알림에서 틱톡/유튜브가 구분 안 됨
+- [x] ping 의 `platform` 헤더 + 디스코드 알림 문구 분기(🔴 유튜브 연결)
 
 ## 3. 설정·UI
 - [x] `platform: "tiktok" | "youtube"` 설정 키
@@ -40,7 +40,7 @@
 
 ## 5. 브랜딩
 - [x] 빌드 타깃 yukke (제품명·아이콘·설치 경로·userData 분리)
-- [ ] 접속 알림에 platform 구분
+- [x] 접속 알림에 platform 구분
 
 ## 검증
 - [x] `pnpm --filter @tikke/desktop typecheck`

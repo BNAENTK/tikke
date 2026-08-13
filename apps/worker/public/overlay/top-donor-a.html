@@ -439,7 +439,8 @@ html{--tkwm:"80e238652d"}
                  tdFx var(--fx-speed, 3s) linear infinite;
     }
     @keyframes tdFx { to { background-position: 200% center; } }
-  </style>
+  .mg-tier{width:100%;height:100%;border-radius:8px;box-shadow:inset 0 0 0 2px rgba(255,255,255,.35)}
+</style>
 </head>
 <body>
 <script>/* tikke-reload-patch */(function(){var _W=window.WebSocket;window.WebSocket=function(u){var ws=new _W(u);ws.addEventListener('message',function(e){try{var d=JSON.parse(e.data);var evts=d.type==='events'?d.events:[d];for(var i=0;i<evts.length;i++)if(evts[i]&&evts[i].type==='reload'){var _t=evts[i].target;if(!_t||(location.pathname.split('/').pop()||'').replace(/\.html$/,'')===_t){location.reload();return;}}}catch(x){}});return ws;};window.WebSocket.prototype=_W.prototype;window.WebSocket.CONNECTING=0;window.WebSocket.OPEN=1;window.WebSocket.CLOSING=2;window.WebSocket.CLOSED=3;window.addEventListener('message',function(e){try{var m=typeof e.data==='string'?JSON.parse(e.data):e.data;if(m&&m.type==='reload'&&(!m.target||(location.pathname.split('/').pop()||'').replace(/\.html$/,'')===m.target))location.reload();}catch(x){}});})();</script>
@@ -778,6 +779,13 @@ window.WebSocket.CONNECTING=0;window.WebSocket.OPEN=1;window.WebSocket.CLOSING=2
           img.src = r.giftPictureUrl;
           img.alt = "";
           thumb.appendChild(img);
+        } else if (giftEnabled && r.tierColor) {
+          // 유튜브 슈퍼챗은 선물 이미지가 없다 — 등급 색이 그 자리를 대신한다.
+          // 빈 칸으로 두면 후원인데 아무것도 안 보여 고장처럼 읽힌다.
+          const chip = document.createElement("div");
+          chip.className = "mg-tier";
+          chip.style.background = r.tierColor;
+          thumb.appendChild(chip);
         } else {
           thumb.classList.add("empty");
         }

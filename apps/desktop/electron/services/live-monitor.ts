@@ -3,6 +3,7 @@ import * as TikTokLiveLib from "tiktok-live-connector";
 import { tikLiveService } from "./tiklive";
 import { getSetting } from "./settings";
 import { connectLive } from "./live-connect";
+import { youtubeLiveService } from "./youtube-live";
 
 // 패키지에 v1.2.3(root) / v2.1.1-beta1(app) 혼재 → TS 타입 해석이 깨져 TikTokLiveConnection export를 못 봄.
 // 런타임엔 실재(Object.keys 확인). 네임스페이스 import + cast로 직접 사용. fetchIsLive는 v2 클래스 메서드.
@@ -31,6 +32,21 @@ export function setMonitorPaused(paused: boolean): void {
 // 가벼운 라이브 여부 체크 — tiktok-live-connector(TikFinity 저자 Zerody 라이브러리)의 fetchIsLive().
 // 이벤트 스트림 연결 없이 라이브 여부만 조회. 내부적으로 HTML → api-live → Euler 다중 소스 폴백 (= TikFinity 방식).
 // 생성자 uniqueId로 자동 roomId 해석 + 서명 처리 → net.fetch 봇차단 문제 없음. tikLiveService.status 안 건드림.
+/**
+ * 유튜브 라이브 여부 — 채널 핸들로 지금 켜진 방송이 있는지 본다.
+ * 틱톡의 fetchIsLive 자리. 서명이 없어 호출 비용 걱정이 없다.
+ */
+async function checkLiveYoutube(handleOrId: string): Promise<boolean> {
+  try {
+    const id = await youtubeLiveService.findLiveVideoId(handleOrId);
+    console.log(`[live-monitor] check(youtube) ${handleOrId} live=${!!id}`);
+    return !!id;
+  } catch (err) {
+    console.log(`[live-monitor] check(youtube) ${handleOrId} not-live (${String(err).slice(0, 100)})`);
+    return false;
+  }
+}
+
 async function checkLive(username: string): Promise<boolean> {
   try {
     const sessionId = String(getSetting("tiktokSessionId") ?? "");
@@ -50,7 +66,8 @@ async function tick(): Promise<void> {
   if (ticking) return;
   ticking = true;
   try {
-    const status = tikLiveService.getStatus();
+    const isYoutube = getSetting("platform") === "youtube";
+    const status = isYoutube ? youtubeLiveService.getStatus() : tikLiveService.getStatus();
     if (status === "connected" || status === "connecting") return;
     if (monitorPaused) return;
 
@@ -63,7 +80,7 @@ async function tick(): Promise<void> {
     }
 
     // 게이트: 라이브일 때만 실제 연결. 오프라인이면 connectLive 호출 안 함 → status 안 건드림 → 앱 정상.
-    const live = await checkLive(username);
+    const live = isYoutube ? await checkLiveYoutube(username) : await checkLive(username);
     if (!live) { connectFailCount = 0; nextConnectRetryAt = 0; return; }
 
     if (Date.now() < nextConnectRetryAt) return;

@@ -2,6 +2,15 @@
 import { net } from "electron";
 import { isSupabaseConfigured, getSupabaseClient } from "./supabase";
 import { tikLiveService } from "./tiklive";
+import { getSetting } from "./settings";
+import { youtubeLiveService } from "./youtube-live";
+
+/** 지금 연결된 방송 아이디 — 플랫폼에 맞는 서비스에서 읽는다. 유튜브면 채널 핸들. */
+function currentBroadcastId(): string | null {
+  return getSetting("platform") === "youtube"
+    ? youtubeLiveService.getUsername()
+    : tikLiveService.getUsername();
+}
 
 // tiktokIdOverride: 호출자가 await 전에 캡처한 확정 tiktokId(틱톡 연결 직후 경로). 내부 getUsername() race 회피.
 // heartbeat: true면 worker가 presence만 갱신하고 Discord 알림은 스킵.
@@ -14,9 +23,12 @@ export async function pingWorker(token?: string | null, tiktokIdOverride?: strin
     }
     const headers: Record<string, string> = {};
     if (accessToken) headers["Authorization"] = `Bearer ${accessToken}`;
-    const tiktokId = (typeof tiktokIdOverride === "string" ? tiktokIdOverride : null) ?? tikLiveService.getUsername();
+    const tiktokId = (typeof tiktokIdOverride === "string" ? tiktokIdOverride : null) ?? currentBroadcastId();
     if (tiktokId) headers["X-Tikke-Tiktok-Id"] = tiktokId;
     if (heartbeat) headers["X-Tikke-Heartbeat"] = "1";
+    // 어느 플랫폼 연결인지 — 워커가 알림 문구를 가른다(유튜브 연결이 "틱톡 연결"로 뜨던 것 방지).
+    const platform = String(getSetting("platform") ?? "tiktok");
+    if (platform !== "tiktok") headers["X-Tikke-Platform"] = platform;
     // 결과를 남긴다 — 예전엔 성공/실패가 흔적 없이 사라져 "알림이 안 온다"를 만났을 때
     // 앱이 안 보낸 건지 워커가 못 받은 건지 가릴 수가 없었다.
     const tag = `[ping] tiktokId=${tiktokId || "(없음)"} token=${accessToken ? "O" : "X"} heartbeat=${heartbeat ? "1" : "0"}`;
@@ -38,7 +50,8 @@ let heartbeatTimer: NodeJS.Timeout | null = null;
 export function startPingHeartbeat(): void {
   if (heartbeatTimer) return;
   heartbeatTimer = setInterval(() => {
-    const tiktokId = tikLiveService.getUsername();
-    if (tiktokId) void pingWorker(undefined, tiktokId, true);
+    // 유튜브 연결 중에도 presence 가 유지돼야 한다 — 예전엔 틱톡만 봐서 yukke 는 온라인 목록에서 빠졌다.
+    const id = currentBroadcastId();
+    if (id) void pingWorker(undefined, id, true);
   }, 5 * 60_000);
 }

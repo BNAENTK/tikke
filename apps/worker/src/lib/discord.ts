@@ -33,6 +33,8 @@ type LoginAlert = {
 // 틱톡 아이디 연결 — tiktokId 확정 시점에만 발송.
 type TiktokConnectedAlert = {
   type: "TIKTOK_CONNECTED";
+  /** "tiktok" | "youtube" — yukke 판 연결을 구분한다. 없으면 틱톡(구버전 앱). */
+  platform?: string;
   email: string;
   name?: string;
   userId: string;
@@ -83,13 +85,14 @@ export async function sendDiscordAlert(
       timestamp: new Date().toISOString(),
     };
   } else if (data.type === "TIKTOK_CONNECTED") {
+    const isYt = data.platform === "youtube";
     embed = {
-      title: "🟢 틱톡 연결",
-      color: 0x00cc66,
+      title: isYt ? "🔴 유튜브 연결" : "🟢 틱톡 연결",
+      color: isYt ? 0xff0000 : 0x00cc66,
       fields: [
         { name: "이름", value: data.name || "(없음)", inline: true },
         { name: "이메일", value: data.email || "(없음)", inline: true },
-        { name: "틱톡 아이디", value: data.tiktokId, inline: true },
+        { name: isYt ? "유튜브 채널" : "틱톡 아이디", value: data.tiktokId, inline: true },
         { name: "IP", value: `${data.ip} (${data.country})`, inline: false },
       ],
       timestamp: new Date().toISOString(),

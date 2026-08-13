@@ -198,6 +198,8 @@ export default {
             }
             // 앱에서 연결한 틱톡 아이디(헤더). 미연결이면 빈 문자열.
             const tiktokId = request.headers.get("X-Tikke-Tiktok-Id") ?? "";
+            // yukke(유튜브)판 연결. 없으면 틱톡 — 기존 앱은 이 헤더를 안 보낸다.
+            const platform = request.headers.get("X-Tikke-Platform") ?? "tiktok";
             const country = String(cfMeta?.country ?? "?");
             // 온라인 사용자 presence — 틱톡 연결 중인 앱이 5분 하트비트로 갱신.
             // TTL 12분 = 하트비트 2회 놓치면 자동 소멸(오프라인 처리). /admin/online이 조회.
@@ -237,6 +239,7 @@ export default {
                 await env.TIKKE_SETTINGS.put(alertKey, "1", { expirationTtl: CONNECT_ALERT_TTL });
                 await sendDiscordAlert(webhook, {
                   type: "TIKTOK_CONNECTED",
+                  platform,
                   email,
                   name: name || undefined,
                   userId,

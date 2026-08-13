@@ -92,3 +92,33 @@ runs 구조(실측):
 
 `checklist-yukke.md` 의 2~5단계 — 경계 정리(`LiveSource`), platform 설정·연결 UI,
 기능 게이팅(리그·매치정보·자동좋아요 숨김), 오버레이 색 배지 폴백, yukke 브랜딩 빌드.
+
+## 2차 (플랫폼 분기 완료)
+
+- `live-connect.ts` 가 `platform` 으로 tiklive / youtube-live 를 바꿔 낀다.
+  유튜브는 서명·IDC 순회가 없어 경로가 훨씬 짧다.
+- 이벤트는 tiklive 와 **같은 입구**(`enqueueEvent`)로 들어간다 → 소비자 20여 개가 그대로 돈다.
+- `live-monitor` 에 `checkLiveYoutube()` 분기. 백오프·일시정지 로직은 재사용.
+  유튜브는 서명 쿼터가 없어 폴링 비용 걱정이 없다.
+- `ping` 이 플랫폼에 맞는 서비스에서 아이디를 읽는다.
+  **하트비트도 고쳤다** — 예전 코드는 `tikLiveService.getUsername()` 만 봐서
+  유튜브 연결 중에는 presence 가 안 잡히고 온라인 목록에서 빠졌을 것이다.
+- 워커가 `X-Tikke-Platform` 을 읽어 알림을 가른다: **🔴 유튜브 연결** / 🟢 틱톡 연결.
+  구버전 앱은 헤더를 안 보내므로 자동으로 틱톡으로 처리된다(하위호환).
+- 사이드바 게이팅은 `sections` 조립부 **한 곳**에서 건다 → 즐겨찾기·검색·드래그 순서까지 따라온다.
+- yukke 는 `electron-builder.yukke.json` 으로 빌드(`pnpm --filter @tikke/desktop dist:yukke`).
+  제품명이 "Yukke" 면 부팅 시 `platform` 을 youtube 로 못 박고, userData 도 Electron 이 제품명
+  기준으로 나눠 tikke 설정과 안 섞인다.
+
+### 검증 (전부 실행함)
+- 금액 회귀 **19/19**
+- 유튜브 풀체인 **9/9** — 슈퍼챗 → 어댑터 → 탑기프트 집계 → 오버레이 payload 까지 `tierColor` 도달
+- 연결 서비스 **13/14** — 실패 1건은 대상 방송에 30초간 채팅이 없어서(서비스 문제 아님)
+- 어댑터 실측 **10/10** — 실제 한국 라이브, 채널ID 누출 없음
+- 게이팅 id 검사 통과, 순환 import 없음, 프로덕션 빌드 성공
+- desktop·worker typecheck, `check:overlays` 통과
+
+### 아직 안 된 것
+- **슈퍼챗·멤버십 실물 미확인** — 금액 파싱은 방어적으로 짰지만 실제 후원으로 검증 필요
+- **앱에 통합된 상태로는 미실측** — 단위/서비스 단위로만 확인했다
+- 유튜브 전용 화면(멤버십 등급별 기능 등)은 없음. 틱톡 화면을 숨기기만 했다
