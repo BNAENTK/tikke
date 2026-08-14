@@ -1242,7 +1242,11 @@ function pickForPercentiles(
       // (실측 2026-08-10 23:59: B1 anchor_rank 179 → p=20, B3 147 → p=20. 둘 다 유지컷 못 채움).
       // 컷의 절반·1/4 지점도 후보로 넣어 그중 하나가 선 아래에 떨어지게 한다.
       // 선 아래 사람에게만 avoidLosingFragments("조각을 잃지 않으려면 X")가 온다.
-      if (p === maintPct) {
+      // 유지컷 보조 후보(0.5·0.25배)는 예산을 3배로 먹는다. 빠진 칸이 유지컷뿐일 때만 쓴다.
+      // 안 그러면 마감 시간에 유지컷이 예산을 독점해 1% 가 밀린다
+      // (실측 2026-08-14 A1: 10·20·60% 는 23:57~23:58 에 잡혔는데 1% 만 23:10 에 멈춰
+      //  어제 최종이 외부 대비 -17% 였다. B3 1% 도 같은 이유로 22:24).
+      if (p === maintPct && missing.length === 1) {
         for (const frac of [0.5, 0.25]) {
           const deeper = pickJustBelow(Math.round(hint * frac), used, true);
           if (deeper.length) { const g = deeper[0]; used.add(g.broadcaster_unique_id); got.push(g); }
@@ -1823,6 +1827,12 @@ export async function runCutoffCron(env: Env): Promise<void> {
     {
       const mp = maintPctOf(ct);
       if (missing.includes(mp)) missing = [mp, ...missing.filter((p) => p !== mp)];
+      // 마감 시간에는 1% 를 유지컷 바로 다음에 둔다. 1% 는 상위 몇 자리라 후보가 적어
+      // 뒤로 밀리면 그 회차에 아예 못 잡고, 그대로 어제 최종으로 굳는다.
+      if (closingTime && missing.includes(1)) {
+        const rest = missing.filter((p) => p !== 1 && p !== mp);
+        missing = missing.includes(mp) ? [mp, 1, ...rest] : [1, ...rest];
+      }
     }
     if (!missing.length) continue;              // 그 리그는 오늘 캐논 구간이 이미 다 찼다
     if (rankProbed >= probeBudget) break;
