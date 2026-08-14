@@ -17,7 +17,7 @@ import { eventApiServer } from "../services/event-api-server";
 import { overlayRulesService } from "../services/overlay-rules-service";
 import { autoLikeService } from "../services/auto-like";
 import { commandService } from "../services/command-service";
-import { initUpdater, checkForUpdates } from "../services/updater";
+import { initUpdater, checkForUpdates, APP_BRAND } from "../services/updater";
 import { stopServer as stopTikketonic } from "../services/tikketonic-service";
 import { startQwenTTSServer, stopQwenTTSServer } from "../services/qwen-tts-manager";
 import { cloudOverlayService } from "../services/cloud-overlay";
@@ -604,9 +604,11 @@ app.whenReady().then(async () => {
   initTelegram();
   initMinecraft();
   initGtaBridge();
-  // yukke 빌드는 유튜브 전용 제품이다 — 제품명으로 판별해 platform 을 못 박는다.
-  // userData 는 Electron 이 제품명 기준으로 나눠 주므로 tikke 설정과 섞이지 않는다.
-  if (app.getName().toLowerCase() === "yukke" && getSetting("platform") !== "youtube") {
+  // yukke 빌드는 유튜브 전용 제품이다 — platform 을 못 박는다.
+  // app.getName() 을 쓰면 안 된다: extraMetadata 가 없던 시절 두 제품 모두 "@tikke/desktop"
+  // 이라 이 조건이 한 번도 참이 안 됐고, yukke 가 틱톡 화면으로 떴다.
+  // APP_BRAND 는 빌드 주입값 + 실행 파일 이름 두 겹이라 그 함정을 안 밟는다.
+  if (APP_BRAND === "Yukke" && getSetting("platform") !== "youtube") {
     setSetting("platform", "youtube");
   }
   topDonorService.start();
