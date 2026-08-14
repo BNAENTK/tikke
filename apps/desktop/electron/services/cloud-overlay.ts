@@ -138,6 +138,7 @@ class CloudOverlayService {
       "스코어보드":        `${base}/scoreboard?room=${key}`,
       "아바타 채팅":       `${base}/avatar-chat?room=${key}`,
       "통합 채팅":         `${base}/unified-chat?room=${key}`,
+      "통합 포인트 게이지": `${base}/point-gauge?room=${key}`,
       "GIF 1":             `${base}/giphy?room=${key}&slot=1`,
       "GIF 2":             `${base}/giphy?room=${key}&slot=2`,
       "GIF 3":             `${base}/giphy?room=${key}&slot=3`,

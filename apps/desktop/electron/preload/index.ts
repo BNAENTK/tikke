@@ -429,6 +429,23 @@ contextBridge.exposeInMainWorld("tikke", {
     disconnect: (): Promise<{ ok: boolean }> => ipcRenderer.invoke("tikke:soop:disconnect"),
     status: (): Promise<{ channel: string | null }> => ipcRenderer.invoke("tikke:soop:status"),
   },
+  // 투네이션 후원 알림창
+  toonation: {
+    connect: (url: string): Promise<{ ok?: boolean; url?: string | null; error?: string }> =>
+      ipcRenderer.invoke("tikke:toonation:connect", url),
+    disconnect: (): Promise<{ ok: boolean }> => ipcRenderer.invoke("tikke:toonation:disconnect"),
+    status: (): Promise<{ url: string | null; connected: boolean }> => ipcRenderer.invoke("tikke:toonation:status"),
+  },
+  // 통합 포인트
+  points: {
+    getConfig: (): Promise<Record<string, unknown>> => ipcRenderer.invoke("tikke:points:getConfig"),
+    setConfig: (patch: Record<string, unknown>): Promise<Record<string, unknown>> =>
+      ipcRenderer.invoke("tikke:points:setConfig", patch),
+    getState: (): Promise<Record<string, unknown>> => ipcRenderer.invoke("tikke:points:getState"),
+    reset: (): Promise<{ ok: boolean }> => ipcRenderer.invoke("tikke:points:reset"),
+    setDepositToken: (token: string): Promise<{ ok: boolean }> =>
+      ipcRenderer.invoke("tikke:points:setDepositToken", token),
+  },
   // 계정 공유(yukke) — 매니저에게 넘길 초대 링크.
   share: {
     list: (): Promise<{ shares?: { token: string; label: string; createdAt: number; expiresAt: number }[]; error?: string }> =>

@@ -19,6 +19,7 @@ export type SidebarPage =
   | "menuboard"
   | "giftsound"
   | "topdonor"
+  | "points"
   | "sounds"
   | "soundbrowser"
   | "tts"
@@ -84,6 +85,7 @@ const NAV_SECTIONS: NavSection[] = [
       { id: "eventoverlay", label: "이벤트 오버레이", icon: "🎬" },
       { id: "yukkestudio", label: "yukke 스튜디오", icon: "🎛" },
       { id: "topdonor", label: "탑기프트", icon: "👑" },
+      { id: "points", label: "통합 포인트", icon: "🎯" },
       { id: "designgallery", label: "탑기프트 갤러리", icon: "🎨" },
       { id: "subtitle", label: "텍스트", icon: "📜" },
       { id: "translation", label: "번역기", icon: "🌐" },

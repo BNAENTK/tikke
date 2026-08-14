@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<!-- 통합 포인트 게이지 — 틱톡 선물·투네이션·계좌 입금을 한 점수로 합쳐 보여준다. -->
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<title>Tikke Point Gauge</title>
+<style>
+html{--tkwm:"9d41c2e7f5"}
+  * { margin:0; padding:0; box-sizing:border-box }
+  html, body { width:100%; height:100%; overflow:hidden; background:transparent;
+    font-family:system-ui,-apple-system,'Apple SD Gothic Neo','Malgun Gothic',sans-serif; }
+
+  .wrap { position:fixed; inset:0; display:flex; flex-direction:column; justify-content:center;
+    gap:var(--gap,12px); padding:16px }
+
+  .row { display:flex; align-items:center; gap:10px }
+  .name { flex:0 0 auto; min-width:var(--namew,54px); font-weight:900; font-size:var(--size,20px);
+    color:var(--tcolor,#fff); text-align:right;
+    paint-order:stroke fill; -webkit-text-stroke:3px rgba(0,0,0,.55);
+    text-shadow:0 2px 6px rgba(0,0,0,.6) }
+  .bar { position:relative; flex:1; height:var(--barh,26px); border-radius:999px;
+    background:rgba(8,8,18,.62); overflow:hidden; box-shadow:inset 0 0 0 1px rgba(255,255,255,.14) }
+  .fill { position:absolute; inset:0 auto 0 0; width:0%; border-radius:999px;
+    background:var(--tcolor,#00F2EA); transition:width .5s cubic-bezier(.2,.7,.2,1);
+    box-shadow:0 0 14px var(--tcolor,#00F2EA) }
+  /* 게이지 위를 훑는 광택 — 값이 안 변해도 살아 있어 보인다 */
+  .fill::after { content:""; position:absolute; inset:0; opacity:.5;
+    background:linear-gradient(100deg,transparent 30%,rgba(255,255,255,.35) 50%,transparent 70%);
+    background-size:220% 100%; animation:sheen 2.6s linear infinite }
+  @keyframes sheen { to { background-position:-220% 0 } }
+  .val { flex:0 0 auto; min-width:var(--valw,72px); text-align:left; font-weight:900;
+    font-size:var(--size,20px); color:#fff;
+    paint-order:stroke fill; -webkit-text-stroke:3px rgba(0,0,0,.55);
+    text-shadow:0 2px 6px rgba(0,0,0,.6); font-variant-numeric:tabular-nums }
+  /* 점수 바로 뒤에 붙으면 "7208명" 처럼 한 덩어리로 읽힌다. 가운뎃점으로 끊는다. */
+  .sub { font-size:11px; color:rgba(255,255,255,.62); margin-left:7px; font-weight:700 }
+  .sub::before { content:"· " }
+
+  /* 토탈은 한 줄이라 크게 */
+  .wrap.total .name, .wrap.total .val { font-size:calc(var(--size,20px) * 1.15) }
+
+  .title { text-align:center; font-weight:900; font-size:var(--size,20px); color:#fff;
+    paint-order:stroke fill; -webkit-text-stroke:3px rgba(0,0,0,.55);
+    text-shadow:0 2px 6px rgba(0,0,0,.6); margin-bottom:2px }
+  .hide { display:none }
+  .bump { animation:bump .42s cubic-bezier(.2,.7,.2,1) }
+  @keyframes bump { 0%{transform:scale(1)} 35%{transform:scale(1.09)} 100%{transform:scale(1)} }
+</style>
+</head>
+<body>
+<script>/* tikke-reload-patch */(function(){var _W=window.WebSocket;window.WebSocket=function(u){var ws=new _W(u);ws.addEventListener('message',function(e){try{var d=JSON.parse(e.data);var evts=d.type==='events'?d.events:[d];for(var i=0;i<evts.length;i++)if(evts[i]&&evts[i].type==='reload'){var _t=evts[i].target;if(!_t||(location.pathname.split('/').pop()||'').replace(/\.html$/,'')===_t){location.reload();return;}}}catch(x){}});return ws;};window.WebSocket.prototype=_W.prototype;window.WebSocket.CONNECTING=0;window.WebSocket.OPEN=1;window.WebSocket.CLOSING=2;window.WebSocket.CLOSED=3;window.addEventListener('message',function(e){try{var m=typeof e.data==='string'?JSON.parse(e.data):e.data;if(m&&m.type==='reload'&&(!m.target||(location.pathname.split('/').pop()||'').replace(/\.html$/,'')===m.target))location.reload();}catch(x){}});})();</script>
+
+<div class="wrap" id="wrap">
+  <div class="title hide" id="title"></div>
+  <div id="rows"></div>
+</div>
+
+<script>
+const params = new URLSearchParams(location.search);
+const ROOM = params.get('room') || '';
+const TEST = params.get('test') === '1';
+const WORKER_WS = 'wss://api.tikke.kr';
+const wrap = document.getElementById('wrap');
+const rowsEl = document.getElementById('rows');
+const titleEl = document.getElementById('title');
+
+// 팀 색 — 틱톡 네온 계열. 팀 수가 늘면 순서대로 돈다.
+const COLORS = ['#00F2EA', '#FF0050', '#FFD700', '#7C3AED'];
+
+let cfg = {
+  size: 20,        // 글자 크기
+  barh: 26,        // 막대 두께
+  gap: 12,
+  title: '',       // 위에 띄울 문구. 비면 안 보임
+  showCount: true, // 참여자 수 표시
+  colors: null,    // 사용자가 지정하면 COLORS 대신 씀
+};
+let last = null;   // 직전 상태 — 늘어난 팀만 튀게 하려고 들고 있는다
+
+function fmt(n) { return Number(n || 0).toLocaleString(); }
+
+function render(state) {
+  if (!state || !Array.isArray(state.teams)) return;
+  const teams = state.teams;
+  const goal = Number(state.goal) || 1;
+  wrap.classList.toggle('total', state.mode === 'total');
+
+  titleEl.textContent = cfg.title || '';
+  titleEl.classList.toggle('hide', !cfg.title);
+
+  // 줄 수가 바뀔 때만 다시 만든다 — 매번 새로 만들면 트랜지션이 끊긴다.
+  if (rowsEl.children.length !== teams.length) {
+    rowsEl.innerHTML = '';
+    rowsEl.style.display = 'flex';
+    rowsEl.style.flexDirection = 'column';
+    rowsEl.style.gap = (cfg.gap || 12) + 'px';
+    teams.forEach(() => {
+      const row = document.createElement('div');
+      row.className = 'row';
+      row.innerHTML = '<div class="name"></div><div class="bar"><div class="fill"></div></div>'
+                    + '<div class="val"></div>';
+      rowsEl.appendChild(row);
+    });
+  }
+
+  teams.forEach((t, i) => {
+    const row = rowsEl.children[i];
+    if (!row) return;
+    const color = (cfg.colors && cfg.colors[i]) || COLORS[i % COLORS.length];
+    row.style.setProperty('--tcolor', color);
+    row.querySelector('.name').textContent = t.name ?? String.fromCharCode(65 + i);
+    const pct = Math.max(0, Math.min(100, (Number(t.points) || 0) / goal * 100));
+    row.querySelector('.fill').style.width = pct + '%';
+    const val = row.querySelector('.val');
+    val.innerHTML = fmt(t.points)
+      + (cfg.showCount && t.contributors ? '<span class="sub">' + t.contributors + '명</span>' : '');
+    // 점수가 오른 팀만 튄다. 전부 튀면 뭐가 올랐는지 안 보인다.
+    const before = last && last.teams && last.teams[i] ? Number(last.teams[i].points) || 0 : 0;
+    if ((Number(t.points) || 0) > before) {
+      val.classList.remove('bump');
+      void val.offsetWidth;   // 애니메이션 재시작
+      val.classList.add('bump');
+    }
+  });
+  last = state;
+}
+
+function applyCfg() {
+  document.documentElement.style.setProperty('--size', (cfg.size || 20) + 'px');
+  document.documentElement.style.setProperty('--barh', (cfg.barh || 26) + 'px');
+  document.documentElement.style.setProperty('--gap', (cfg.gap || 12) + 'px');
+  rowsEl.style.gap = (cfg.gap || 12) + 'px';
+}
+
+function handleEvent(d) {
+  if (!d) return;
+  if (d.type === 'point-gauge-config' && d.payload) {
+    cfg = { ...cfg, ...d.payload };
+    applyCfg();
+    if (last) { rowsEl.innerHTML = ''; render(last); }   // 색·문구 즉시 반영
+    return;
+  }
+  if (d.type === 'point-gauge' && d.payload) render(d.payload);
+}
+
+window.addEventListener('message', e => {
+  try { const m = typeof e.data === 'string' ? JSON.parse(e.data) : e.data; (m && m.type === 'events' ? m.events : [m]).forEach(handleEvent); } catch {}
+});
+
+const isLocal = location.hostname === 'localhost' || location.hostname === '127.0.0.1';
+function connect() {
+  if (!ROOM && !isLocal) return;
+  let ws;
+  try {
+    ws = isLocal ? new WebSocket(`ws://${location.hostname}:18182`)
+                 : new WebSocket(`${WORKER_WS}/overlay/rooms/${ROOM}/ws`);
+  } catch { setTimeout(connect, 3000); return; }
+  ws.onmessage = e => { try { const d = JSON.parse(e.data); (d.type === 'events' ? d.events : [d]).forEach(handleEvent); } catch {} };
+  ws.onclose = () => setTimeout(connect, 3000);
+  ws.onerror = () => { try { ws.close(); } catch {} };
+}
+
+applyCfg();
+if (TEST) {
+  handleEvent({ type: 'point-gauge-config', payload: { title: '오늘의 목표' } });
+  const demo = [
+    { mode: '1v1', goal: 1000, total: 900, teams: [
+      { name: 'A', points: 620, contributors: 7 }, { name: 'B', points: 280, contributors: 3 }] },
+    { mode: '1v1', goal: 1000, total: 1180, teams: [
+      { name: 'A', points: 700, contributors: 8 }, { name: 'B', points: 480, contributors: 5 }] },
+    { mode: '1v1', goal: 1000, total: 1600, teams: [
+      { name: 'A', points: 720, contributors: 8 }, { name: 'B', points: 880, contributors: 9 }] },
+  ];
+  demo.forEach((s, i) => setTimeout(() => handleEvent({ type: 'point-gauge', payload: s }), 400 + i * 1300));
+}
+if (!isLocal || window.self === window.top) connect();
+</script>
+<!--tkwm:9d41c2e7f5-->
+</body>
+</html>

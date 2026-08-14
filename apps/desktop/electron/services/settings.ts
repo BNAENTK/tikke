@@ -202,6 +202,9 @@ export interface AppSettings {
   twitchChannel: string;
   chzzkChannel: string;
   soopChannel: string;
+  toonationAlertUrl: string;
+  depositToken: string;
+  pointsConfig: string;      // PointsConfig JSON
   // 선물 목록 자동 수집. 부팅 시 켜지고, 선물 브라우저에서 끄면 다음 실행에도 꺼진 채 남는다.
   tikfinityGiftAutoStart: boolean;
   giftVideoFiles: string; // JSON — 선물 영상 규칙용 업로드 영상 목록 [{id,name,file}]
@@ -509,6 +512,9 @@ const DEFAULTS: AppSettings = {
   twitchChannel: "",
   chzzkChannel: "",
   soopChannel: "",
+  toonationAlertUrl: "",
+  depositToken: "",
+  pointsConfig: "",
   tikfinityGiftAutoStart: true,
   giftVideoFiles: "",
   menuBoardData: "",

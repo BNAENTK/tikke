@@ -1,0 +1,292 @@
+// 통합 포인트 설정 — 후원 소스 연결(투네이션·계좌 입금) + 환산 비율 + 팀 배정.
+import React, { useCallback, useEffect, useState } from "react";
+import { t, useLang } from "../i18n";
+
+type TeamRule = "source" | "manual" | "tag";
+type GaugeMode = "total" | "1v1" | "2v2";
+
+interface PointsConfig {
+  enabled: boolean; mode: GaugeMode; teamRule: TeamRule;
+  perDiamond: number; perWon: number;
+  sourceTeam: Record<string, number>;
+  manualTeam: Record<string, number>;
+  teamNames: string[];
+  goal: number;
+}
+interface TeamState { name: string; points: number; contributors: number }
+interface PointsState { mode: GaugeMode; teams: TeamState[]; total: number; goal: number }
+
+type TikkeWindow = {
+  tikke?: {
+    points?: {
+      getConfig: () => Promise<PointsConfig>;
+      setConfig: (p: Partial<PointsConfig>) => Promise<PointsConfig>;
+      getState: () => Promise<PointsState>;
+      reset: () => Promise<{ ok: boolean }>;
+      setDepositToken: (t: string) => Promise<{ ok: boolean }>;
+    };
+    toonation?: {
+      connect: (url: string) => Promise<{ ok?: boolean; url?: string | null; error?: string }>;
+      disconnect: () => Promise<{ ok: boolean }>;
+      status: () => Promise<{ url: string | null; connected: boolean }>;
+    };
+    settings?: { get: (k: string) => Promise<unknown>; set: (k: string, v: unknown) => Promise<void> };
+  };
+};
+
+const box: React.CSSProperties = {
+  background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: 10, padding: 16,
+};
+const inp: React.CSSProperties = {
+  padding: "8px 10px", background: "var(--surface)", color: "var(--text)",
+  border: "1px solid var(--border)", borderRadius: 6, fontSize: 13, width: "100%",
+};
+const btn = (bg: string): React.CSSProperties => ({
+  padding: "9px 16px", background: bg, color: "#fff", border: "none", borderRadius: 6,
+  fontSize: 13, fontWeight: 700, cursor: "pointer",
+});
+const label: React.CSSProperties = { fontSize: 12, color: "var(--text-muted)", display: "block", marginBottom: 5 };
+const h2: React.CSSProperties = { fontSize: 14, fontWeight: 700, color: "var(--text)", marginBottom: 12 };
+
+const MODE_LABEL: Record<GaugeMode, string> = { total: "토탈 (한 줄)", "1v1": "1 vs 1", "2v2": "2 vs 2" };
+const RULE_LABEL: Record<TeamRule, string> = {
+  source: "소스별 고정 — 슈퍼챗은 A, 투네이션은 B 처럼",
+  manual: "후원자 수동 배정 — 이름으로 지정",
+  tag: "후원 메시지 태그 — 후원자가 !A 로 고름",
+};
+const SOURCES: { key: string; name: string }[] = [
+  { key: "youtube", name: "유튜브 슈퍼챗" },
+  { key: "tiktok", name: "틱톡 선물" },
+  { key: "toonation", name: "투네이션" },
+  { key: "deposit", name: "계좌 입금" },
+];
+
+export function PointsSettings(): React.JSX.Element {
+  useLang();
+  const [cfg, setCfg] = useState<PointsConfig | null>(null);
+  const [state, setState] = useState<PointsState | null>(null);
+  const [alertUrl, setAlertUrl] = useState("");
+  const [toonConnected, setToonConnected] = useState(false);
+  const [token, setToken] = useState("");
+  const [msg, setMsg] = useState("");
+  const api = (window as unknown as TikkeWindow).tikke?.points;
+  const toon = (window as unknown as TikkeWindow).tikke?.toonation;
+  const settings = (window as unknown as TikkeWindow).tikke?.settings;
+
+  useEffect(() => {
+    void api?.getConfig().then(setCfg);
+    void toon?.status().then((s) => { setAlertUrl(s.url ?? ""); setToonConnected(s.connected); });
+    void settings?.get("depositToken").then((v) => setToken(String(v ?? "")));
+  }, [api, toon, settings]);
+
+  // 게이지가 실제로 오르는지 화면에서 보이게 — 방송 중에 여기만 봐도 확인된다.
+  const refresh = useCallback(() => { void api?.getState().then(setState); }, [api]);
+  useEffect(() => { refresh(); const id = setInterval(refresh, 2000); return () => clearInterval(id); }, [refresh]);
+
+  const patch = (p: Partial<PointsConfig>): void => {
+    void api?.setConfig(p).then(setCfg);
+  };
+
+  if (!cfg) return <div style={{ padding: 24, color: "var(--text-muted)" }}>{t("불러오는 중...")}</div>;
+
+  const teamCount = cfg.mode === "1v1" ? 2 : cfg.mode === "2v2" ? 4 : 1;
+
+  return (
+    <div style={{ padding: 24, maxWidth: 900, display: "flex", flexDirection: "column", gap: 16 }}>
+      <div>
+        <h1 style={{ fontSize: 20, fontWeight: 700, color: "var(--text)", margin: 0 }}>{t("통합 포인트")}</h1>
+        <p style={{ fontSize: 12, color: "var(--text-muted)", marginTop: 6 }}>
+          {t("유튜브 슈퍼챗·투네이션 후원·계좌 입금을 한 점수로 합쳐 게이지에 띄웁니다. 음원은 기존 선물 사운드 규칙이 그대로 동작합니다.")}
+        </p>
+      </div>
+
+      {/* 현재 점수 */}
+      <div style={box}>
+        <div style={h2}>{t("지금 점수")}</div>
+        {state && state.teams.length ? (
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(110px,1fr))", gap: 12 }}>
+            {state.teams.map((tm, i) => (
+              <div key={i}>
+                <div style={{ fontSize: 22, fontWeight: 800, color: "var(--text)" }}>{tm.points.toLocaleString()}</div>
+                <div style={{ fontSize: 11, color: "var(--text-muted)" }}>{tm.name} · {tm.contributors}{t("명")}</div>
+              </div>
+            ))}
+            <div>
+              <div style={{ fontSize: 22, fontWeight: 800, color: "var(--text)" }}>{state.total.toLocaleString()}</div>
+              <div style={{ fontSize: 11, color: "var(--text-muted)" }}>{t("합계")}</div>
+            </div>
+          </div>
+        ) : <div style={{ fontSize: 13, color: "var(--text-muted)" }}>{t("아직 점수가 없습니다.")}</div>}
+        <div style={{ display: "flex", gap: 8, marginTop: 12 }}>
+          <button style={btn("#475569")} onClick={async () => { await api?.reset(); refresh(); setMsg(t("점수를 초기화했습니다.")); }}>
+            {t("점수 초기화")}
+          </button>
+        </div>
+      </div>
+
+      {/* 켜기 + 모드 */}
+      <div style={box}>
+        <div style={h2}>{t("게이지")}</div>
+        <label style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 12, cursor: "pointer" }}>
+          <input type="checkbox" checked={cfg.enabled} onChange={(e) => patch({ enabled: e.target.checked })} />
+          <span style={{ fontSize: 13, color: "var(--text)" }}>{t("포인트 집계 켜기")}</span>
+        </label>
+        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+          <label><span style={label}>{t("모드")}</span>
+            <select style={inp} value={cfg.mode} onChange={(e) => patch({ mode: e.target.value as GaugeMode })}>
+              {(Object.keys(MODE_LABEL) as GaugeMode[]).map((m) => <option key={m} value={m}>{t(MODE_LABEL[m])}</option>)}
+            </select>
+          </label>
+          <label><span style={label}>{t("목표 점수 (0 = 1등에 맞춰 자동)")}</span>
+            <input style={inp} type="number" min={0} value={cfg.goal}
+              onChange={(e) => patch({ goal: Math.max(0, Number(e.target.value) || 0) })} />
+          </label>
+        </div>
+        {teamCount > 1 && (
+          <div style={{ display: "grid", gridTemplateColumns: `repeat(${teamCount},1fr)`, gap: 8, marginTop: 12 }}>
+            {Array.from({ length: teamCount }, (_, i) => (
+              <label key={i}><span style={label}>{t("팀")} {i + 1}</span>
+                <input style={inp} value={cfg.teamNames[i] ?? ""} placeholder={String.fromCharCode(65 + i)}
+                  onChange={(e) => {
+                    const names = [...cfg.teamNames];
+                    names[i] = e.target.value;
+                    patch({ teamNames: names });
+                  }} />
+              </label>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* 환산 */}
+      <div style={box}>
+        <div style={h2}>{t("환산 비율")}</div>
+        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+          <label><span style={label}>{t("틱톡 다이아 1개 = ? 점")}</span>
+            <input style={inp} type="number" min={0} step={0.1} value={cfg.perDiamond}
+              onChange={(e) => patch({ perDiamond: Math.max(0, Number(e.target.value) || 0) })} />
+          </label>
+          <label><span style={label}>{t("현금 1원 = ? 점 (슈퍼챗·투네이션·입금)")}</span>
+            <input style={inp} type="number" min={0} step={0.001} value={cfg.perWon}
+              onChange={(e) => patch({ perWon: Math.max(0, Number(e.target.value) || 0) })} />
+          </label>
+        </div>
+        <div style={{ fontSize: 11, color: "var(--text-muted)", marginTop: 8, lineHeight: 1.7 }}>
+          {t("기본값은 다이아 1개 = 1점, 100원 = 1점입니다.")}<br />
+          {t("예: 지금 설정이면 장미(1다이아) = ")}{cfg.perDiamond}{t("점, 10,000원 후원 = ")}
+          {Math.round(10000 * cfg.perWon)}{t("점.")}
+        </div>
+      </div>
+
+      {/* 팀 배정 */}
+      {teamCount > 1 && (
+        <div style={box}>
+          <div style={h2}>{t("팀 배정 방식")}</div>
+          {(Object.keys(RULE_LABEL) as TeamRule[]).map((r) => (
+            <label key={r} style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 8, cursor: "pointer" }}>
+              <input type="radio" checked={cfg.teamRule === r} onChange={() => patch({ teamRule: r })} />
+              <span style={{ fontSize: 13, color: "var(--text)" }}>{t(RULE_LABEL[r])}</span>
+            </label>
+          ))}
+
+          {cfg.teamRule === "source" && (
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(160px,1fr))", gap: 10, marginTop: 12 }}>
+              {SOURCES.map((s) => (
+                <label key={s.key}><span style={label}>{t(s.name)}</span>
+                  <select style={inp} value={cfg.sourceTeam[s.key] ?? 0}
+                    onChange={(e) => patch({ sourceTeam: { ...cfg.sourceTeam, [s.key]: Number(e.target.value) } })}>
+                    {Array.from({ length: teamCount }, (_, i) => (
+                      <option key={i} value={i}>{cfg.teamNames[i] || String.fromCharCode(65 + i)}</option>
+                    ))}
+                  </select>
+                </label>
+              ))}
+            </div>
+          )}
+
+          {cfg.teamRule === "manual" && (
+            <div style={{ marginTop: 12 }}>
+              <span style={label}>{t("한 줄에 한 명: 아이디=팀번호 (팀번호는 1부터)")}</span>
+              <textarea style={{ ...inp, minHeight: 90, fontFamily: "monospace" }}
+                defaultValue={Object.entries(cfg.manualTeam).map(([k, v]) => `${k}=${v + 1}`).join("\n")}
+                placeholder={"user123=1\nuser456=2"}
+                onBlur={(e) => {
+                  const next: Record<string, number> = {};
+                  for (const line of e.target.value.split("\n")) {
+                    const m = /^\s*(.+?)\s*=\s*(\d+)\s*$/.exec(line);
+                    if (!m) continue;
+                    const idx = Number(m[2]) - 1;
+                    if (idx >= 0 && idx < teamCount) next[m[1].toLowerCase()] = idx;
+                  }
+                  patch({ manualTeam: next });
+                }} />
+            </div>
+          )}
+
+          {cfg.teamRule === "tag" && (
+            <div style={{ fontSize: 12, color: "var(--text-muted)", marginTop: 10, lineHeight: 1.7 }}>
+              {t("후원 메시지 맨 앞에 팀 이름을 !와 함께 적으면 그 팀으로 갑니다. 예: ")}
+              <code style={{ color: "var(--primary)" }}>!{cfg.teamNames[1] || "B"} 화이팅</code><br />
+              {t("태그가 없으면 첫 번째 팀으로 들어갑니다.")}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* 투네이션 */}
+      <div style={box}>
+        <div style={h2}>{t("투네이션 후원")}</div>
+        <div style={{ fontSize: 12, color: "var(--text-muted)", marginBottom: 10, lineHeight: 1.7 }}>
+          {t("투네이션 관리자 페이지의 알림창(Alertbox) 주소를 붙여 넣으세요. 그 주소로 후원을 받아옵니다.")}
+        </div>
+        <div style={{ display: "grid", gridTemplateColumns: "1fr auto auto", gap: 10, alignItems: "end" }}>
+          <label><span style={label}>{t("알림창 주소")}</span>
+            <input style={inp} value={alertUrl} placeholder="https://toon.at/widget/alertbox/..."
+              onChange={(e) => setAlertUrl(e.target.value)} />
+          </label>
+          <button style={btn("#00C2A8")} onClick={async () => {
+            const r = await toon?.connect(alertUrl);
+            if (r?.error) { setMsg(r.error); return; }
+            setToonConnected(true); setMsg(t("연결했습니다."));
+          }}>{t("연결")}</button>
+          <button style={btn("#475569")} onClick={async () => {
+            await toon?.disconnect(); setToonConnected(false); setMsg(t("끊었습니다."));
+          }}>{t("끊기")}</button>
+        </div>
+        <div style={{ fontSize: 13, color: "var(--text)", marginTop: 10 }}>
+          {toonConnected ? t("연결됨") : t("연결 안 됨")}
+        </div>
+      </div>
+
+      {/* 계좌 입금 */}
+      <div style={box}>
+        <div style={h2}>{t("계좌 입금 (폰 알림)")}</div>
+        <div style={{ fontSize: 12, color: "var(--text-muted)", marginBottom: 10, lineHeight: 1.8 }}>
+          {t("PC 는 은행 알림을 볼 수 없어 폰에서 보내야 합니다. 안드로이드의 MacroDroid 나 Tasker 로 은행 알림을 감지해 아래 주소로 보내세요.")}<br />
+          {t("아이폰은 알림 내용을 읽을 수 없어 지원하지 않습니다.")}<br />
+          <b style={{ color: "var(--text)" }}>{t("금액과 보낸사람만 보내세요. 알림 원문은 저장하지 않습니다.")}</b>
+        </div>
+        <label><span style={label}>{t("수신 토큰 (아무 문자열. 비우면 받지 않습니다)")}</span>
+          <input style={inp} value={token} placeholder="예: my-secret-1234"
+            onChange={(e) => setToken(e.target.value)}
+            onBlur={() => { void api?.setDepositToken(token); setMsg(t("토큰을 저장했습니다.")); }} />
+        </label>
+        <div style={{ marginTop: 12, fontSize: 12, color: "var(--text-muted)" }}>
+          <div style={{ marginBottom: 6 }}>{t("폰에서 보낼 요청")}</div>
+          <pre style={{
+            background: "var(--surface)", border: "1px solid var(--border)", borderRadius: 6,
+            padding: 12, fontSize: 11.5, overflowX: "auto", color: "var(--text)", lineHeight: 1.6,
+          }}>{`POST http://<PC 아이피>:18181/ingest/deposit
+Content-Type: application/json
+
+{"token":"${token || "위에서 정한 토큰"}","amount":"{알림 금액}","sender":"{보낸사람}"}`}</pre>
+          <div style={{ marginTop: 6 }}>
+            {t("금액은 5,000원 처럼 콤마가 있어도 됩니다. PC 와 폰이 같은 와이파이여야 합니다.")}
+          </div>
+        </div>
+      </div>
+
+      {msg && <div style={{ ...box, fontSize: 12, color: "var(--text-muted)" }}>{msg}</div>}
+    </div>
+  );
+}

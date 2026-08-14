@@ -1,6 +1,7 @@
 import { app, BrowserWindow, shell, protocol, Notification } from "electron";
 import { join, resolve } from "path";
 import { readFileSync } from "fs";
+import { randomUUID } from "crypto";
 import { registerIpcHandlers } from "./ipc";
 import { restoreSession, isSupabaseConfigured, setupSessionPersistence } from "../services/supabase";
 import { saveSession, loadStoredTokens, clearSession } from "../services/session-store";
@@ -30,6 +31,8 @@ import { youtubeLiveService } from "../services/youtube-live";
 import { twitchLiveService } from "../services/twitch-live";
 import { chzzkLiveService } from "../services/chzzk-live";
 import { soopLiveService } from "../services/soop-live";
+import { toonationLiveService } from "../services/toonation-live";
+import { pointsService, DEFAULT_POINTS, type PointsConfig } from "../services/points-service";
 import { topDonorService } from "../services/top-donor-service";
 import { sessionSummary } from "../services/session-summary";
 import { startCutoffHarvester } from "../services/league-cutoff-harvester";
@@ -400,6 +403,20 @@ function setupEventPipeline(): void {
     }
   });
 
+  // 16-2. 통합 포인트 — 저장된 설정 복원. 앱을 껐다 켜도 이어져야 한다.
+  try {
+    const saved = String(getSetting("pointsConfig") ?? "");
+    if (saved) {
+      // 필드를 나중에 추가하면 구 설정에는 그 칸이 없다 — 기본값과 머지한다.
+      pointsService.setConfig({ ...DEFAULT_POINTS, ...(JSON.parse(saved) as Partial<PointsConfig>) });
+    }
+  } catch { /* 손상된 설정이 부팅을 막지 않게 */ }
+  overlayServer.setDepositToken(String(getSetting("depositToken") ?? ""));
+  {
+    const alertUrl = String(getSetting("toonationAlertUrl") ?? "");
+    if (alertUrl) toonationLiveService.connect(alertUrl);
+  }
+
   // 16. P2 — 다중 룸 관찰
   startRoomObserver();
 
@@ -722,6 +739,39 @@ app.whenReady().then(async () => {
   });
   soopLiveService.onEvent((event) => {
     enqueueEvent(event);
+  });
+  // 투네이션 후원도 같은 입구로 — 사운드 규칙·TTS 가 소스를 몰라도 그대로 돈다.
+  toonationLiveService.onEvent((event) => {
+    enqueueEvent(event);
+  });
+
+  // 폰이 보낸 계좌 입금 → 선물 이벤트. 원문 알림 텍스트는 여기까지 오지 않는다.
+  overlayServer.onDeposit((amount, sender) => {
+    enqueueEvent({
+      id: randomUUID(),
+      type: "gift",
+      timestamp: Date.now(),
+      user: { userId: `deposit:${sender}`, uniqueId: sender, nickname: sender },
+      giftName: "계좌 입금",
+      diamondCount: amount,
+      repeatCount: 1,
+      isStreakEnd: true,
+      message: "",
+      ytAmountRaw: `${amount.toLocaleString()}원`,
+      ytPlatform: "deposit",
+      raw: { platform: "deposit" },
+    } as unknown as TikkeEvent);
+  });
+
+  // 통합 포인트 — 선물이면 소스 상관없이 환산해 게이지로 보낸다.
+  eventBus.subscribe("gift", (event) => {
+    pointsService.handleEvent(event);
+  });
+  pointsService.onChange((state) => {
+    // 로컬만 보내면 TTLS(클라우드 주소)에서 게이지가 안 움직인다. 양쪽 다 보낸다.
+    const msg = { type: "point-gauge", payload: state } as unknown as import("../services/overlay-server").OverlayMessage;
+    overlayServer.broadcast(msg);
+    void cloudOverlayService.broadcastMessage(msg);
   });
 
   // 신청곡 오버레이의 재생 상태 보고 → 큐 진행

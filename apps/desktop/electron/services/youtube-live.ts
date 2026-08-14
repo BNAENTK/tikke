@@ -108,6 +108,8 @@ export function toTikkeEvent(action: ChatAction): TikkeEvent | null {
         giftPictureUrl: undefined,
         message: messageText(item.message),
         ytAmountRaw: amt.raw,
+        // 표식이 없으면 포인트 환산이 이 값을 다이아 개수로 본다(원화인데). 반드시 붙인다.
+        ytPlatform: "youtube",
         ytCurrency: amt.currency,
         ytTierColor: tierColor(item),
         ytIsSticker: sticker,

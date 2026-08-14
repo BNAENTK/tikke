@@ -25,6 +25,7 @@ import { GiphyBrowser } from "../pages/GiphyBrowser";
 import AdminBlocked from "../pages/AdminBlocked";
 import YukkeStudio from "../pages/YukkeStudio";
 import { TopDonor } from "../pages/TopDonor";
+import { PointsSettings } from "../pages/PointsSettings";
 import { Semantle } from "../pages/Semantle";
 import { ChoseongQuiz } from "../pages/ChoseongQuiz";
 import { DrawQuiz } from "../pages/DrawQuiz";
@@ -500,6 +501,7 @@ export function App(): React.ReactElement {
       case "menuboard": return <MenuBoard />;
       case "giftsound": return <GiftSoundTab />;
       case "topdonor": return <TopDonor />;
+      case "points": return <PointsSettings />;
       case "semantle": return <Semantle />;
       case "choseong": return <ChoseongQuiz />;
       case "drawquiz": return <DrawQuiz />;

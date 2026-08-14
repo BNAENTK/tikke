@@ -30,7 +30,7 @@ export class OverlayRoom implements DurableObject {
       // 저장된 sync 상태 재전송
       // SYNC_ALWAYS: UI 설정값 (menu_board_sync, timer_sync 등) — TTL 없이 항상 재전송
       // TOP_DONOR 계열: 12시간 TTL — 이전 세션 데이터가 다음 라이브에 나타나는 오염 방지
-      const SYNC_ALWAYS = new Set(["menu_board_sync", "timer_sync", "interaction_carousel_sync", "translation_config", "roulette-config", "roulette-circular-config", "fan-config", "anchor-badge-config", "welcome_config", "song-request"]);
+      const SYNC_ALWAYS = new Set(["menu_board_sync", "timer_sync", "interaction_carousel_sync", "translation_config", "roulette-config", "roulette-circular-config", "fan-config", "anchor-badge-config", "welcome_config", "song-request", "point-gauge", "point-gauge-config"]);
       const TTL_MS = 12 * 60 * 60 * 1000;
       const now = Date.now();
       const syncEvents: unknown[] = [];
@@ -74,7 +74,7 @@ export class OverlayRoom implements DurableObject {
 
       // sync 타입 이벤트는 마지막 상태 저장 (새 연결자 재전송용)
       // top-donor-*: update 액션만 저장 (reset은 저장 안 함 — 새 연결자에게 빈 상태 강요 방지)
-      const SYNC_TYPES = new Set(["menu_board_sync", "timer_sync", "interaction_carousel_sync", "translation_config", "roulette-config", "roulette-circular-config", "fan-config", "anchor-badge-config", "welcome_config", "song-request", "led-board-config", "ending-credits-config", "bingo-config", "score-config", "avatar-config", "unified-chat-config"]);
+      const SYNC_TYPES = new Set(["menu_board_sync", "timer_sync", "interaction_carousel_sync", "translation_config", "roulette-config", "roulette-circular-config", "fan-config", "anchor-badge-config", "welcome_config", "song-request", "led-board-config", "ending-credits-config", "bingo-config", "score-config", "avatar-config", "unified-chat-config", "point-gauge", "point-gauge-config"]);
       const TOP_DONOR_TYPES = new Set([
         "top-donor-a","top-donor-b","top-donor-c","top-donor-d","top-donor-e",
         "top-donor-f","top-donor-g","top-donor-h","top-donor-i","top-donor-j","top-gift",

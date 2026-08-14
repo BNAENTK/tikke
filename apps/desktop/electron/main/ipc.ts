@@ -21,6 +21,8 @@ import { getSetting, setSetting, getAllSettings } from "../services/settings";
 import { sessionSummary } from "../services/session-summary";
 import { twitchLiveService } from "../services/twitch-live";
 import { chzzkLiveService } from "../services/chzzk-live";
+import { toonationLiveService, isAlertBoxUrl } from "../services/toonation-live";
+import { pointsService, DEFAULT_POINTS, type PointsConfig } from "../services/points-service";
 import { soopLiveService } from "../services/soop-live";
 import { setDeckCatalog, getDeckToken, rotateDeckToken, runDeckAction, type DeckActionInfo } from "../services/deck";
 import { connectLive } from "../services/live-connect";
@@ -62,7 +64,7 @@ let mockEventCallback: ((event: TikkeEvent) => void) | null = null;
 let pushSession: ((session: Session | null) => void) | null = null;
 
 // 신규 WS 연결 시 재전송할 sync 상태 캐시
-const SYNC_TYPES = new Set(["menu_board_sync", "timer_sync", "interaction_carousel_sync", "roulette-config", "roulette-circular-config", "fan-config", "welcome_config", "minigame_versus", "led-board-config", "ending-credits-config", "bingo-config", "score-config", "avatar-config", "unified-chat-config"]);
+const SYNC_TYPES = new Set(["menu_board_sync", "timer_sync", "interaction_carousel_sync", "roulette-config", "roulette-circular-config", "fan-config", "welcome_config", "minigame_versus", "led-board-config", "ending-credits-config", "bingo-config", "score-config", "avatar-config", "unified-chat-config", "point-gauge", "point-gauge-config"]);
 const lastSyncCache = new Map<string, OverlayMessage>();
 
 // TOP GIFT 추적 — 세션 내 최고 다이아 선물
@@ -1117,6 +1119,34 @@ export function registerIpcHandlers(
   });
   ipcMain.handle("tikke:chzzk:disconnect", () => { chzzkLiveService.disconnect(); return { ok: true }; });
   ipcMain.handle("tikke:chzzk:status", () => ({ channel: chzzkLiveService.getChannel() }));
+
+  // ── 투네이션 ───────────────────────────────────────────────────────
+  ipcMain.handle("tikke:toonation:connect", (_e: IpcMainInvokeEvent, url: unknown) => {
+    const u = String(url ?? "").trim();
+    if (!isAlertBoxUrl(u)) return { error: "알림창 주소가 아닙니다. toon.at/widget/alertbox/... 형태여야 합니다." };
+    toonationLiveService.connect(u);
+    setSetting("toonationAlertUrl", u);
+    return { ok: true, url: toonationLiveService.getUrl() };
+  });
+  ipcMain.handle("tikke:toonation:disconnect", () => { toonationLiveService.disconnect(); return { ok: true }; });
+  ipcMain.handle("tikke:toonation:status", () => ({ url: toonationLiveService.getUrl(), connected: toonationLiveService.isConnected() }));
+
+  // ── 통합 포인트 ────────────────────────────────────────────────────
+  ipcMain.handle("tikke:points:getConfig", () => pointsService.getConfig());
+  ipcMain.handle("tikke:points:setConfig", (_e: IpcMainInvokeEvent, patch: unknown) => {
+    const next = (patch ?? {}) as Partial<PointsConfig>;
+    pointsService.setConfig(next);
+    setSetting("pointsConfig", JSON.stringify(pointsService.getConfig()));
+    return pointsService.getConfig();
+  });
+  ipcMain.handle("tikke:points:getState", () => pointsService.getState());
+  ipcMain.handle("tikke:points:reset", () => { pointsService.reset(); return { ok: true }; });
+  ipcMain.handle("tikke:points:setDepositToken", (_e: IpcMainInvokeEvent, token: unknown) => {
+    const t = String(token ?? "").trim();
+    setSetting("depositToken", t);
+    overlayServer.setDepositToken(t);
+    return { ok: true };
+  });
 
   // SOOP 도 같은 방식. 아이디는 BJ 아이디(영문/숫자).
   ipcMain.handle("tikke:soop:connect", async (_e: IpcMainInvokeEvent, channel: unknown) => {

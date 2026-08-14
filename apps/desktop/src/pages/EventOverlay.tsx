@@ -100,6 +100,7 @@ const CATEGORY_MAP: Record<string, OverlayCategory> = {
   "scoreboard": "info",
   "avatar-chat": "chat",
   "unified-chat": "chat",
+  "point-gauge": "gift",
   "giphy": "media",
 };
 function getCategory(card: OverlayCard): OverlayCategory | null {
@@ -233,6 +234,7 @@ const RECOMMENDED_SIZE: Record<string, string> = {
   "scoreboard":           "900 × 120",
   "avatar-chat":          "1920 × 1080",
   "unified-chat":         "460 × 900",
+  "point-gauge":          "620 × 200",
   "giphy":               "1920 × 1080",
 };
 
@@ -270,6 +272,21 @@ const OVERLAYS: OverlayCard[] = [
       { label: "+다이아 2000", color: "#FF0050", send: { type: "live-pet", action: "addDiamond", value: 2000 } },
       { label: "◀ 이전 단계", color: "#6B7280", send: { type: "live-pet", action: "devolve" } },
       { label: "다음 단계로 ▶", color: "#00F2EA", send: { type: "live-pet", action: "evolve" } },
+    ],
+  },
+  {
+    id: "point-gauge",
+    name: "🎯 통합 포인트 게이지",
+    description: "유튜브 슈퍼챗·투네이션 후원·계좌 입금을 한 점수로 합쳐 막대로 보여줍니다.\n토탈·1vs1·2vs2 를 고를 수 있고, 환산 비율과 팀 배정은 설정에서 정합니다.",
+    path: "/overlay/point-gauge",
+    testQuery: "?test=1",
+    tags: ["후원"],
+    youtubeOnly: true,
+    testActions: [
+      { label: "샘플 점수", color: "#00F2EA", send: { type: "point-gauge", payload: { mode: "1v1", goal: 1000, total: 900,
+        teams: [{ name: "A", points: 620, contributors: 7 }, { name: "B", points: 280, contributors: 3 }] } } },
+      { label: "초기화", color: "#94A3B8", send: { type: "point-gauge", payload: { mode: "1v1", goal: 100, total: 0,
+        teams: [{ name: "A", points: 0, contributors: 0 }, { name: "B", points: 0, contributors: 0 }] } } },
     ],
   },
   {
@@ -954,6 +971,7 @@ export function EventOverlay({ category, onNavigatePage }: { category?: OverlayC
     "scoreboard":          "스코어보드",
     "avatar-chat":         "아바타 채팅",
     "unified-chat":        "통합 채팅",
+    "point-gauge":         "통합 포인트 게이지",
     "giphy":               "GIF 1",
   };
 
