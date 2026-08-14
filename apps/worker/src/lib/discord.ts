@@ -54,11 +54,15 @@ type CutoffStaleAlert = {
 export const DISCORD_OK_KEY = "discord:last_ok";
 export const DISCORD_ERR_KEY = "discord:last_error";
 
+/**
+ * @returns 전송 성공 여부. 호출부가 "보냈을 때만 dedup 키를 남기는" 데 쓴다 —
+ * 키를 먼저 쓰고 보내면, 전송이 실패했을 때 키만 남아 그 사용자의 알림이 영구히 막힌다.
+ */
 export async function sendDiscordAlert(
   webhookUrl: string,
   data: SecurityAlert | UserConnectedAlert | LoginAlert | TiktokConnectedAlert | CutoffStaleAlert,
   kv?: KVNamespace
-): Promise<void> {
+): Promise<boolean> {
   let embed: Record<string, unknown>;
 
   if (data.type === "CUTOFF_STALE") {
@@ -131,8 +135,12 @@ export async function sendDiscordAlert(
   // 응답을 안 보면 웹훅이 삭제·만료돼도 조용히 사라진다. 그러면 "알림이 안 온다"를 만났을 때
   // 언제부터 안 왔는지, 워커 문제인지 앱 문제인지 가릴 근거가 하나도 안 남는다.
   // 마지막 성공/실패를 KV에 남겨 두면 그걸 읽는 것만으로 판별된다.
+  // 공용 키 하나만 남기면 나중에 온 알림이 덮어써서 "틱톡 알림은 언제 마지막으로 갔나"를 알 수 없다
+  // (실제로 그것 때문에 이번 누락을 판별하지 못했다) → 타입별로도 같이 남긴다.
   const stamp = async (key: string, value: Record<string, unknown>): Promise<void> => {
-    try { await kv?.put(key, JSON.stringify({ at: new Date().toISOString(), type: data.type, ...value })); } catch { /* 기록 실패로 알림을 막지 않는다 */ }
+    const payload = JSON.stringify({ at: new Date().toISOString(), type: data.type, ...value });
+    try { await kv?.put(key, payload); } catch { /* 기록 실패로 알림을 막지 않는다 */ }
+    try { await kv?.put(`${key}:${data.type}`, payload); } catch { /* 위와 같음 */ }
   };
   try {
     const res = await fetch(webhookUrl, {
@@ -140,12 +148,14 @@ export async function sendDiscordAlert(
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ embeds: [embed] }),
     });
-    if (res.ok) { await stamp(DISCORD_OK_KEY, {}); return; }
+    if (res.ok) { await stamp(DISCORD_OK_KEY, {}); return true; }
     const body = await res.text().catch(() => "");
     console.error(`[discord] ${res.status} type=${data.type} ${body.slice(0, 200)}`);
     await stamp(DISCORD_ERR_KEY, { status: res.status, body: body.slice(0, 300) });
+    return false;
   } catch (e) {
     console.error(`[discord] 전송 실패 type=${data.type}:`, String(e).slice(0, 200));
     await stamp(DISCORD_ERR_KEY, { status: 0, body: String(e).slice(0, 300) });
+    return false;
   }
 }

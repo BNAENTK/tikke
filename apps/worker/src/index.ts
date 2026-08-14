@@ -282,10 +282,8 @@ export default {
               }
               return;
             }
-            // 접속 기록을 남긴다. 예전엔 IP 가 Discord 알림에만 찍히고 어디에도 저장되지 않아,
-            // 차단할 때 그 사람 IP 를 우리 쪽에서 조회할 방법이 아예 없었다(세션을 지우면 auth.sessions.ip 도 사라진다).
-            // 하트비트는 제외 — 5분마다 쌓이면 같은 내용이 폭증한다. 새 연결(알림 발사 시점)만 남긴다.
-            await logConnect(env, { userId, email, name, tiktokId, ip: clientIp, country, platform });
+            // 접속 기록은 **알림 뒤에** 남긴다. 알림 앞에 두면 Supabase 왕복이 알림보다 먼저 걸려
+            // waitUntil 이 잘릴 때 알림을 통째로 잃는다 — 기록은 부가 기능이고 알림이 본 기능이다.
 
             // 구글 로그인(틱톡 미연결)과 틱톡 연결을 type·dedup 키 모두 분리.
             // 같은 prefix를 쓰면 로그인 알림이 먼저 키를 점유해 틱톡 알림을 묻어버림(누락 원인).
@@ -297,8 +295,11 @@ export default {
               if (alreadyAlerted) {
                 await env.TIKKE_SETTINGS.put(alertKey, "1", { expirationTtl: CONNECT_ALERT_TTL });
               } else {
-                await env.TIKKE_SETTINGS.put(alertKey, "1", { expirationTtl: CONNECT_ALERT_TTL });
-                await sendDiscordAlert(webhook, {
+                // **보낸 뒤에 키를 쓴다.** 예전엔 키를 먼저 썼는데, 전송이 실패하거나 waitUntil 이
+                // 잘리면 키만 남아 그 사용자의 연결 알림이 영영 안 나갔다. 게다가 하트비트가
+                // 5분마다 그 키를 연장해서 침묵이 영구화됐다(= "간헐적으로 누락"의 정체).
+                // 실패하면 키를 안 남기므로 다음 ping 때 다시 시도된다.
+                const sent = await sendDiscordAlert(webhook, {
                   type: "TIKTOK_CONNECTED",
                   platform,
                   email,
@@ -308,6 +309,7 @@ export default {
                   ip: clientIp,
                   country,
                 }, env.TIKKE_SETTINGS);
+                if (sent) await env.TIKKE_SETTINGS.put(alertKey, "1", { expirationTtl: CONNECT_ALERT_TTL });
               }
             }
 
@@ -320,8 +322,8 @@ export default {
               const alertKey = `login:${userId}`;
               const alreadyAlerted = await env.TIKKE_SETTINGS.get(alertKey);
               if (!alreadyAlerted) {
-                await env.TIKKE_SETTINGS.put(alertKey, "1", { expirationTtl: 3600 });
-                await sendDiscordAlert(webhook, {
+                // 틱톡 알림과 같은 이유로 **보낸 뒤에** 키를 쓴다(실패하면 다음 ping 이 다시 시도).
+                const sent = await sendDiscordAlert(webhook, {
                   type: "LOGIN",
                   email,
                   name: name || undefined,
@@ -329,8 +331,12 @@ export default {
                   ip: clientIp,
                   country,
                 }, env.TIKKE_SETTINGS);
+                if (sent) await env.TIKKE_SETTINGS.put(alertKey, "1", { expirationTtl: 3600 });
               }
             }
+
+            // 접속 기록 — 알림을 다 보낸 뒤에 남긴다(위 주석 참고). 실패해도 알림엔 영향 없다.
+            await logConnect(env, { userId, email, name, tiktokId, ip: clientIp, country, platform });
           })());
         }
         return new Response("ok");
