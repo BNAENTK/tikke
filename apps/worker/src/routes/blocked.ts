@@ -4,7 +4,7 @@
 //  - 틱톡 아이디: 방송인이 못 버리는 자산이라 **가장 확실**하다.
 //  - IP: 유동·NAT·VPN 때문에 보조 수단이다(잘못 넣으면 무고한 사용자가 같이 막힌다).
 import { CORS_HEADERS, jsonResponse, errorResponse } from "../lib/cors";
-import { BLOCKED_KV_KEY, BLOCKED_TIKTOK_KV_KEY, BLOCKED_IP_KV_KEY, adminKey } from "../lib/auth";
+import { BLOCKED_KV_KEY, BLOCKED_TIKTOK_KV_KEY, BLOCKED_IP_KV_KEY, adminKey, stripBom } from "../lib/auth";
 import type { Env } from "../lib/auth";
 
 interface AdminEnv extends Env { ADMIN_SECRET?: string; }
@@ -56,7 +56,8 @@ function pickKind(body: Record<string, unknown>): { kind: Kind; value: string } 
 
 /** 접속 기록 역추적 — IP 로 계정을 찾거나, 계정으로 쓰던 IP 를 찾는다. */
 async function lookup(env: AdminEnv, url: URL): Promise<Response> {
-  const supabaseUrl = env.SUPABASE_URL ?? "";
+  // 시크릿에 BOM 이 섞여 들어오는 일이 있다 — 안 벗기면 URL 이 깨져 fetch 가 던지고 워커가 1101 로 죽는다.
+  const supabaseUrl = stripBom(env.SUPABASE_URL ?? "");
   const key = adminKey(env);
   if (!supabaseUrl || !key) return errorResponse("Supabase 미설정", 500);
 
@@ -69,12 +70,17 @@ async function lookup(env: AdminEnv, url: URL): Promise<Response> {
   else if (tiktokId) filter = `tiktok_id=ilike.${encodeURIComponent(tiktokId.trim().replace(/^@/, ""))}`;
   else return errorResponse("email | ip | tiktokId 중 하나 필요", 400);
 
-  const res = await fetch(
-    `${supabaseUrl}/rest/v1/connect_logs?${filter}&select=email,tiktok_id,ip,country,platform,created_at&order=created_at.desc&limit=100`,
-    { headers: { apikey: key, Authorization: `Bearer ${key}` } },
-  );
-  if (!res.ok) return errorResponse(`조회 실패 ${res.status}`, 502);
-  return jsonResponse({ rows: await res.json() });
+  // 예외를 그대로 두면 워커가 통째로 죽어(1101) 원인조차 안 보인다 → 메시지로 돌려준다.
+  try {
+    const res = await fetch(
+      `${supabaseUrl}/rest/v1/connect_logs?${filter}&select=email,tiktok_id,ip,country,platform,created_at&order=created_at.desc&limit=100`,
+      { headers: { apikey: key, Authorization: `Bearer ${key}` } },
+    );
+    if (!res.ok) return errorResponse(`조회 실패 ${res.status}: ${(await res.text()).slice(0, 200)}`, 502);
+    return jsonResponse({ rows: await res.json() });
+  } catch (err) {
+    return errorResponse(`조회 예외: ${err instanceof Error ? err.message : String(err)}`, 502);
+  }
 }
 
 // vip 와 달리 공개 check 엔드포인트를 두지 않는다 —
