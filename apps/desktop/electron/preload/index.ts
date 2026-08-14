@@ -767,6 +767,8 @@ contextBridge.exposeInMainWorld("tikke", {
   app: {
     getVersion: (): Promise<string> =>
       ipcRenderer.invoke("tikke:app:getVersion"),
+    getBrand: (): Promise<{ name: string; downloadUrl: string }> =>
+      ipcRenderer.invoke("tikke:app:getBrand"),
     getAutoLaunch: (): Promise<boolean> =>
       ipcRenderer.invoke("tikke:app:getAutoLaunch"),
     setAutoLaunch: (enabled: boolean): Promise<void> =>

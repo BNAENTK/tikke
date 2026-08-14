@@ -46,6 +46,9 @@ export default defineConfig(({ mode }) => {
     "process.env.CLOUDFLARE_API_BASE_URL": JSON.stringify(env.CLOUDFLARE_API_BASE_URL ?? ""),
     "process.env.TIKKE_ADMIN_SECRET": JSON.stringify(env.TIKKE_ADMIN_SECRET ?? ""),
     "process.env.GOOGLE_TTS_API_KEY": JSON.stringify(env.GOOGLE_TTS_API_KEY ?? ""),
+    // 어느 제품으로 빌드하는지. yukke 릴리즈 워크플로가 APP_BRAND=Yukke 로 넣는다.
+    // 이게 없으면 Yukke 앱이 Tikke 설치 파일을 받는다.
+    "process.env.APP_BRAND": JSON.stringify(process.env.APP_BRAND ?? env.APP_BRAND ?? "Tikke"),
   };
 
   return {

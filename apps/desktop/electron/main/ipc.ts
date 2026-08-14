@@ -5,7 +5,7 @@ import { readFileSync, existsSync, writeFileSync, mkdirSync } from "fs";
 import { tmpdir } from "os";
 import { join as pathJoin } from "path";
 import JSZip from "jszip";
-import { checkForUpdates, downloadUpdate, installUpdate } from "../services/updater";
+import { checkForUpdates, downloadUpdate, installUpdate, MANUAL_DOWNLOAD_URL, APP_BRAND } from "../services/updater";
 import * as tikketonic from "../services/tikketonic-service";
 import * as ytmp3 from "../services/ytmp3-service";
 import { sendTelegramMessage } from "../services/telegram";
@@ -2231,6 +2231,9 @@ export function registerIpcHandlers(
 
   // ── App / Updater ─────────────────────────────────────────────────────────
   ipcMain.handle("tikke:app:getVersion", () => app.getVersion());
+  // 렌더러는 자기가 Tikke 인지 Yukke 인지 모른다. 주소를 렌더러에 박아 두면
+  // Yukke 에서 Tikke 설치 파일을 받는 사고가 난다(실제로 났다).
+  ipcMain.handle("tikke:app:getBrand", () => ({ name: APP_BRAND, downloadUrl: MANUAL_DOWNLOAD_URL }));
 
   // PC 시작 시 자동 실행 — OS 로그인 항목(레지스트리 Run)이 진실의 원천, 설정은 부팅 시 경로 갱신용
   ipcMain.handle("tikke:app:getAutoLaunch", () => {

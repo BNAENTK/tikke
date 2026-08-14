@@ -73,6 +73,8 @@ jobs:
           pnpm exec electron-vite build
           pnpm exec electron-builder --win --config electron-builder.yukke.json --publish always
         env:
+          # 이게 빠지면 Yukke 앱이 Tikke 설치 파일을 받는다.
+          APP_BRAND: Yukke
           GH_TOKEN: ${{ secrets.RELEASE_TOKEN }}
           VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
           VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}

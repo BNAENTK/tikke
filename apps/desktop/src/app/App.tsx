@@ -71,11 +71,15 @@ import type { UpdaterState } from "../../electron/services/updater";
 
 // 설치 파일 직접 내려받는 주소. updater.ts에도 같은 값이 있지만 그쪽은 electron-updater를 import하므로
 // 렌더러에서 값으로 가져오면 번들에 끌려들어가 화면이 죽는다(과거 @tikke/shared에서 겪은 그 문제).
-const MANUAL_DOWNLOAD_URL =
+//
+// ⚠ 제품마다 주소가 다르다. 여기 박아 두면 Yukke 에서 Tikke 설치 파일을 받는다(실제로 그랬다).
+// 그래서 시작할 때 main 에서 받아 채운다. 아래 값은 못 받았을 때의 기본값이다.
+let manualDownloadUrl =
   "https://github.com/BNAENTK/tikke-download/releases/latest/download/Tikke-Setup.exe";
 
-function UpdateModal({ state, onDownload, onInstall, onDismiss }: {
+function UpdateModal({ state, brandName, onDownload, onInstall, onDismiss }: {
   state: UpdaterState;
+  brandName: string;
   onDownload: () => void;
   onInstall: () => void;
   onDismiss: () => void;
@@ -95,7 +99,7 @@ function UpdateModal({ state, onDownload, onInstall, onDismiss }: {
         display: "flex", flexDirection: "column", gap: 16,
       }}>
         <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-          <img src="logo.png" alt="Tikke" className="logo-anim" style={{ width: 40, height: 40, borderRadius: 10, flexShrink: 0, objectFit: "cover" }} />
+          <img src="logo.png" alt={brandName} className="logo-anim" style={{ width: 40, height: 40, borderRadius: 10, flexShrink: 0, objectFit: "cover" }} />
           <div>
             <div style={{ fontWeight: 800, fontSize: 15 }}>
               {state.status === "checking" ? "업데이트 확인 중..." : "새 업데이트 가능"}
@@ -143,7 +147,7 @@ function UpdateModal({ state, onDownload, onInstall, onDismiss }: {
           {state.status === "error" && (
             <button onClick={() => {
               const tikke = (window as unknown as { tikke?: { shell?: { openExternal: (u: string) => Promise<void> } } }).tikke;
-              void tikke?.shell?.openExternal(MANUAL_DOWNLOAD_URL);
+              void tikke?.shell?.openExternal(manualDownloadUrl);
             }} style={{
               padding: "8px 18px", borderRadius: 7, border: "none",
               background: "var(--primary)", color: "#000",
@@ -194,6 +198,9 @@ type TikkeWindow = {
       getProfile: (userId: string) => Promise<TikkeProfile | null>;
       signOut: () => Promise<void>;
       onSession: (cb: (s: Session | null) => void) => () => void;
+    };
+    app?: {
+      getBrand?: () => Promise<{ name: string; downloadUrl: string }>;
     };
     live?: {
       getStatus: () => Promise<{ status: TikLiveStatus; username: string | null }>;
@@ -288,6 +295,16 @@ export function App(): React.ReactElement {
   const { session, profile, loading, setSession, setProfile, setLoading, setError, reset } = useAuthStore();
   const { setStatus: setLiveStatus, setUsername: setLiveUsername } = useLiveStore();
   const { announcement, visible: annVisible, setAnnouncement, show: showAnn, dismiss: dismissAnn } = useAnnouncementStore();
+
+  // 이 앱이 Tikke 인지 Yukke 인지는 main 만 안다(app.getName()).
+  // 받아서 다운로드 주소·창 제목·로고 설명을 맞춘다.
+  const [brandName, setBrandName] = useState("Tikke");
+  useEffect(() => {
+    void (window as unknown as TikkeWindow).tikke?.app?.getBrand?.().then((b) => {
+      if (b?.downloadUrl) manualDownloadUrl = b.downloadUrl;
+      if (b?.name) { setBrandName(b.name); document.title = b.name; }
+    }).catch(() => { /* 못 받으면 기본값(Tikke) 그대로 */ });
+  }, []);
 
   // Initialize auth and subscribe to session changes
   useEffect(() => {
@@ -549,7 +566,7 @@ export function App(): React.ReactElement {
           gap: 16,
         }}
       >
-        <img src="logo.png" alt="Tikke" className="logo-anim" style={{ width: 52, height: 52, borderRadius: 13, objectFit: "cover" }} />
+        <img src="logo.png" alt={brandName} className="logo-anim" style={{ width: 52, height: 52, borderRadius: 13, objectFit: "cover" }} />
         <span
           style={{
             fontSize: 22,
@@ -720,6 +737,7 @@ export function App(): React.ReactElement {
       {showModal && updaterState && (
         <UpdateModal
           state={updaterState}
+          brandName={brandName}
           onDownload={() => {
             const tikke = (window as unknown as TikkeWindow).tikke;
             void tikke?.updater?.downloadUpdate();

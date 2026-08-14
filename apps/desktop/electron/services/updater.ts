@@ -24,7 +24,16 @@ export interface UpdaterState {
 //
 // ⚠ 제품마다 저장소가 달라야 한다. 같은 저장소를 보면 latest.yml 이 하나라
 // Tikke 사용자가 Yukke 로 업데이트되는 사고가 난다(빌드 설정의 publish 도 같은 이유로 분리).
-export const MANUAL_DOWNLOAD_URL = app.getName().toLowerCase() === "yukke"
+//
+// 제품 판별은 app.getName() 으로 하면 안 된다 — electron-builder 의 productName 은
+// 설치 정보일 뿐 앱 이름에 안 들어가서 두 제품 다 "@tikke/desktop" 이 나온다.
+// 그래서 빌드 때 주입한 APP_BRAND 를 쓰고, 실행 파일 이름으로 한 번 더 확인한다
+// (워크플로에서 주입을 빠뜨려도 제품이 섞이지 않게).
+export const APP_BRAND: "Tikke" | "Yukke" =
+  /yukke/i.test(process.env.APP_BRAND ?? "") || /yukke/i.test(app.getPath("exe"))
+    ? "Yukke" : "Tikke";
+
+export const MANUAL_DOWNLOAD_URL = APP_BRAND === "Yukke"
   ? "https://github.com/BNAENTK/yukke-download/releases/latest/download/Yukke-Setup.exe"
   : "https://github.com/BNAENTK/tikke-download/releases/latest/download/Tikke-Setup.exe";
 
