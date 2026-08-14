@@ -248,3 +248,49 @@ ESM 패키지를 `require` 로 부르면 로드 자체가 실패한다. **앱이
 **함정** — 오버레이 WS(18182)로 검증하려다 한참 헤맸다. 설치된 Tikke 가 포트를 잡고 있어
 테스트 인스턴스는 `EADDRINUSE` 로 바인드에 실패하고, 내 클라이언트는 **설치 앱**에 붙어 있었다.
 테스트 인스턴스는 `--user-data-dir` 을 따로 주고, 검증은 포트를 안 타는 렌더러 쪽으로 하는 게 맞다.
+
+## Tikke 와 Yukke 가 사실은 같은 앱이었다 (2026-08-15)
+
+K 확인 요청: "tikke 앱 안에 유케를 넣어둔 거 아니지?" — **부분적으로 맞았다.**
+
+설치본의 `package.json` 에 `productName` 이 없어 `app.getName()` 이 **둘 다 `@tikke/desktop`** 이었다.
+(설치된 Tikke 의 asar 를 직접 열어 확인. `app-update.yml` 의
+`updaterCacheDirName: '@tikkedesktop-updater'` 도 같은 이름에서 나온 값이다.)
+
+Electron 의 `userData` 는 `%APPDATA%\<app.getName()>` 이다. 이름이 같으면 —
+
+- **설정·DB·로그인 세션을 공유**한다. `platform` 설정이 하나라 서로 덮어쓴다
+- `requestSingleInstanceLock()` 이 userData 기준이라 **둘을 동시에 못 켠다**.
+  나중에 켠 쪽이 즉시 종료된다(검은 화면처럼 보임)
+- 업데이터 캐시도 같은 폴더를 쓴다
+
+`appId`·`productName`·설치 경로는 이미 갈려 있었지만 그건 **설치 정보**일 뿐,
+실행 중 앱 정체성과는 무관하다. 앞서 `app.getName()==="yukke"` 판별이 안 먹던 것도 같은 뿌리다.
+
+### 고친 방법
+
+`electron-builder.yukke.json` 에 `extraMetadata` 를 넣어 패키징된 package.json 을 덮어쓴다.
+
+```json
+"extraMetadata": { "name": "yukke-desktop", "productName": "Yukke" }
+```
+
+**tikke 쪽은 건드리지 않았다.** tikke 에 `productName` 을 넣으면 userData 경로가
+`@tikke\desktop` → `Tikke` 로 바뀌어 **기존 사용자 설정이 전부 날아간다.**
+
+주의 — `"//extraMetadata"` 같은 주석 키를 루트에 두면 electron-builder 스키마 검증이 거부한다.
+
+### 실측
+
+패키징(`--dir`)해서 산출물을 직접 확인했다.
+```
+package.json  name yukke-desktop / productName Yukke
+app.getName() Yukke        →  userData %APPDATA%\Yukke
+실행 파일      Yukke.exe
+띄워서 확인    getBrand {name:"Yukke", downloadUrl:.../Yukke-Setup.exe}, 창 제목 Yukke
+폴더          %APPDATA%\Yukke 새로 생성 / %APPDATA%\@tikke\desktop 그대로
+동시 실행      Yukke + 다른 userData 인스턴스 둘 다 살아 있음(락 분리 확인)
+```
+
+**여파** — 기존 Yukke 설치본(v1.8.318/319)은 tikke 폴더를 쓰고 있었다.
+이 버전부터 Yukke 는 자기 폴더를 쓰므로 **설정이 빈 상태로 시작한다.** 다시 넣어야 한다.

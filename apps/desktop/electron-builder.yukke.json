@@ -3,6 +3,10 @@
   "appId": "com.yukke.desktop",
   "productName": "Yukke",
   "npmRebuild": false,
+  "extraMetadata": {
+    "name": "yukke-desktop",
+    "productName": "Yukke"
+  },
   "copyright": "Copyright 2026 Yukke",
   "icon": "build/icon.png",
   "directories": {
