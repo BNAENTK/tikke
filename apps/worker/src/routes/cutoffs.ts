@@ -18,7 +18,7 @@ const SB_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJ
 // (v4→v5: 18리그 항상 출력 + class 레벨 tier 필드 추가)
 // v7: 실측 정합성 검사 추가 — 순위표와 어긋나는 썩은 컷을 버리고 순위표로 다시 채운다.
 // v15: 어제 대비 과소값 폐기 가드 추가
-const CACHE_KEY = "https://tikke-worker.tikke.workers.dev/league/cutoffs?v=25";
+const CACHE_KEY = "https://tikke-worker.tikke.workers.dev/league/cutoffs?v=26";
 const CACHE_TTL = 120; // 2분 — 수집 주기(5분)보다 짧게 둬 값이 늦게 반영되지 않게
 
 const SB_HEADERS = { "apikey": SB_KEY, "Authorization": `Bearer ${SB_KEY}` };
@@ -269,6 +269,8 @@ function makeUnrankedMaintFilter(
   // 무조건 버리면 새벽 내내 유지컷이 빈칸으로 남는다(실측 2026-08-16 04시: 4칸 공백).
   // 쓰레기 값은 실제의 1/8~1/26 이라 "어제 같은 시각의 절반" 문턱을 못 넘는다.
   sameTime?: Map<string, number>,
+  yestFinal?: Map<string, number>,
+  nowMinRef = 0,
 ): (r: Row) => boolean {
   const rankedCells = new Set<string>();
   for (const r of rows) {
@@ -288,10 +290,18 @@ function makeUnrankedMaintFilter(
     if (ct > 500) {
       // 순위 있는 값이 이미 있으면 그걸 쓰므로 버린다.
       if (rankedCells.has(`${ct}|${p}`)) return true;
-      // 대안이 없을 때는 타당성으로 판단한다 — 어제 같은 시각의 절반 이상이면 살린다.
-      const ref = sameTime?.get(`${ct}|${p}`);
+      // 대안이 없을 때는 타당성으로 판단한다.
       const cut = cutOf(r);
-      if (ref && ref > 0 && cut >= ref * 0.5) return false;
+      const ref = sameTime?.get(`${ct}|${p}`);
+      if (ref && ref > 0) return !(cut >= ref * 0.5);          // 어제 같은 시각의 절반 이상이면 살린다
+      // 어제 같은 시각 값이 아예 없는 경우 — 그날 그 칸도 비어 있었다는 뜻이라 흔하다.
+      // 그때는 어제 최종에 시간 비례 문턱을 쓴다(과소값 가드와 같은 제곱근 곡선).
+      // 새벽에는 문턱이 낮아 값이 살아남고, 저녁으로 갈수록 조여 쓰레기를 막는다.
+      const fin = yestFinal?.get(`${ct}|${p}`);
+      if (fin && fin > 0) {
+        const ratio = Math.max(0, Math.min(1, (nowMinRef - 180) / (1440 - 180)));
+        return !(cut >= fin * 0.05 * Math.sqrt(ratio));
+      }
       return true;
     }
     return rankedCells.has(`${ct}|${p}`);   // D 리그는 순위 있는 대안이 있을 때만 버린다
@@ -750,7 +760,14 @@ async function fetchFromSupabase(): Promise<string> {
     if (v > 0) sameTimeRef.set(k, v);
   }
   // 순위 목표 행 배제가 먼저다 — 이걸 남기면 어제 곡선과 진행률이 통째로 오염된다
-  const dropUnrankedToday = makeUnrankedMaintFilter(todayRaw, sameTimeRef);
+  // 어제 최종값(cell -> cut) — 같은 시각 기준이 없을 때의 대안.
+  const yestFinalRef = new Map<string, number>();
+  for (const r of yestRaw) {
+    const k = `${r.class_type}|${r.percentile}`;
+    const c = cutOf(r);
+    if (c > 0) yestFinalRef.set(k, Math.max(yestFinalRef.get(k) ?? 0, c));
+  }
+  const dropUnrankedToday = makeUnrankedMaintFilter(todayRaw, sameTimeRef, yestFinalRef, nowMinEarly);
   const todayRows = dropAnchorEchoes(
     todayRaw.filter((r) => !isRankTargetRow(r) && !isPastRoundRow(r, now) && !isOffRoundRow(r) && !dropUnrankedToday(r)),
   );
