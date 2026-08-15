@@ -75,7 +75,7 @@ jobs:
         env:
           # 이게 빠지면 Yukke 앱이 Tikke 설치 파일을 받는다.
           APP_BRAND: Yukke
-          GH_TOKEN: ${{ secrets.RELEASE_TOKEN }}
+          GH_TOKEN: ${{ secrets.DOWNLOAD_REPO_TOKEN }}
           VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
           VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
           GOOGLE_TTS_API_KEY: ${{ secrets.GOOGLE_TTS_API_KEY }}
@@ -87,7 +87,7 @@ jobs:
       - name: 발행 확인 (조용한 건너뛰기 방지)
         shell: pwsh
         env:
-          GH_TOKEN: ${{ secrets.RELEASE_TOKEN }}
+          GH_TOKEN: ${{ secrets.DOWNLOAD_REPO_TOKEN }}
         run: |
           $ver = (Get-Content apps/desktop/package.json | ConvertFrom-Json).version
           $rel = gh api "repos/BNAENTK/yukke-download/releases/tags/v$ver" | ConvertFrom-Json
