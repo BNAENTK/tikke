@@ -1,6 +1,7 @@
 // 통합 포인트 설정 — 후원 소스 연결(투네이션·계좌 입금) + 환산 비율 + 팀 배정.
 import React, { useCallback, useEffect, useState } from "react";
 import { t, useLang } from "../i18n";
+import QRCode from "qrcode";
 
 type TeamRule = "source" | "manual" | "tag";
 type GaugeMode = "total" | "1v1" | "2v2";
@@ -71,6 +72,9 @@ export function PointsSettings(): React.JSX.Element {
   const [token, setToken] = useState("");
   const [lan, setLan] = useState<{ ips: string[]; port: number }>({ ips: [], port: 18181 });
   const [msg, setMsg] = useState("");
+  // 폰에 옮겨 적을 값을 QR 로 준다. IP·토큰은 손으로 치면 오타가 나기 쉽다.
+  const [qrKind, setQrKind] = useState<"url" | "body" | null>(null);
+  const [qrImg, setQrImg] = useState("");
   const api = (window as unknown as TikkeWindow).tikke?.points;
   const toon = (window as unknown as TikkeWindow).tikke?.toonation;
   const settings = (window as unknown as TikkeWindow).tikke?.settings;
@@ -91,10 +95,25 @@ export function PointsSettings(): React.JSX.Element {
     void api?.setConfig(p).then(setCfg);
   };
 
+  // 폰 카메라로 찍어 붙여넣게 — IP·토큰을 손으로 치면 오타로 한참 헤맨다.
+  const showQr = async (kind: "url" | "body", text: string): Promise<void> => {
+    if (qrKind === kind) { setQrKind(null); return; }   // 같은 걸 다시 누르면 닫는다
+    try {
+      // 어두운 배경 위라 바탕 흰색/모듈 검정을 고정한다. 반전되면 카메라가 못 읽는다.
+      const img = await QRCode.toDataURL(text, {
+        width: 240, margin: 2, errorCorrectionLevel: "M",
+        color: { dark: "#000000", light: "#ffffff" },
+      });
+      setQrImg(img); setQrKind(kind);
+    } catch { setQrKind(null); }
+  };
+
   if (!cfg) return <div style={{ padding: 24, color: "var(--text-muted)" }}>{t("불러오는 중...")}</div>;
 
   const teamCount = cfg.mode === "1v1" ? 2 : cfg.mode === "2v2" ? 4 : 1;
   const depositUrl = `http://${lan.ips[0] ?? "<PC 아이피>"}:${lan.port}/ingest/deposit`;
+  // MacroDroid 의 HTTP 동작에 그대로 넣는 본문. {notification_text} 는 MacroDroid 가 채운다.
+  const depositBody = `{"token":"${token || "위에서 정한 토큰"}","amount":"{notification_text}","sender":"입금"}`;
 
   return (
     <div style={{ padding: 24, maxWidth: 900, display: "flex", flexDirection: "column", gap: 16 }}>
@@ -303,7 +322,38 @@ export function PointsSettings(): React.JSX.Element {
               onClick={() => { void navigator.clipboard?.writeText(depositUrl); setMsg(t("주소를 복사했습니다.")); }}>
               {t("주소 복사")}
             </button>
+            <button style={{ ...btn(qrKind === "url" ? "#0EA5E9" : "#334155"), padding: "4px 10px", fontSize: 11 }}
+              onClick={() => { void showQr("url", depositUrl); }}>
+              {t("주소 QR")}
+            </button>
+            <button style={{ ...btn(qrKind === "body" ? "#0EA5E9" : "#334155"), padding: "4px 10px", fontSize: 11 }}
+              onClick={() => { void showQr("body", depositBody); }}>
+              {t("본문 QR")}
+            </button>
           </div>
+
+          {qrKind && (
+            <div style={{
+              display: "flex", alignItems: "center", gap: 14, flexWrap: "wrap",
+              background: "var(--surface)", border: "1px solid var(--border)",
+              borderRadius: 8, padding: 12, marginBottom: 10,
+            }}>
+              <img src={qrImg} alt={t("설정값 QR")} width={160} height={160}
+                style={{ borderRadius: 8, background: "#fff", flexShrink: 0 }} />
+              <div style={{ flex: 1, minWidth: 200, fontSize: 12, lineHeight: 1.8, color: "var(--text-muted)" }}>
+                <b style={{ color: "var(--text)" }}>
+                  {qrKind === "url" ? t("MacroDroid 의 URL 칸에 넣을 값") : t("MacroDroid 의 본문(Body) 칸에 넣을 값")}
+                </b><br />
+                {t("폰 카메라나 QR 스캐너로 찍으면 글자가 뜹니다. 복사해서 붙여 넣으세요.")}<br />
+                {qrKind === "body" && (
+                  <>{t("{notification_text} 는 MacroDroid 가 알림 내용으로 바꿔 줍니다 — 그대로 두세요.")}<br /></>
+                )}
+                <span style={{ fontFamily: "monospace", fontSize: 10.5, wordBreak: "break-all", color: "var(--text-dim)" }}>
+                  {qrKind === "url" ? depositUrl : depositBody}
+                </span>
+              </div>
+            </div>
+          )}
           <pre style={{
             background: "var(--surface)", border: "1px solid var(--border)", borderRadius: 6,
             padding: 12, fontSize: 11.5, overflowX: "auto", color: "var(--text)", lineHeight: 1.6,
