@@ -36,7 +36,6 @@ import { pointsService, DEFAULT_POINTS, type PointsConfig } from "../services/po
 import { topDonorService } from "../services/top-donor-service";
 import { sessionSummary } from "../services/session-summary";
 import { startCutoffHarvester } from "../services/league-cutoff-harvester";
-import { startExtCutoffMirror } from "../services/ext-cutoff-mirror";
 import { semantleService } from "../services/semantle-service";
 import { recordVisit as crmRecordVisit, recordGift as crmRecordGift, getCard as crmGetCard, resetSession as crmResetSession, updateProfile as crmUpdateProfile } from "../services/crm-collector";
 import { fetchUserProfile } from "../services/user-info-fetcher";
@@ -624,8 +623,6 @@ app.whenReady().then(async () => {
   }
   // 리그 조각컷 능동 수집 — 리그별 라이브 앵커를 찾아 18리그 전부 주기 수집(연결 방 1개 의존 해소)
   startCutoffHarvester();
-  // 어제 최종 기준값 미러 — 자체 수집이 저녁에 끊긴 칸을 정답지 값으로 메운다
-  startExtCutoffMirror();
 
   // Qwen3-TTS 로컬 서버 시작 (ttsProvider가 qwen3-tts일 때만)
   const ttsProvider = String(getSetting("ttsProvider") ?? "");

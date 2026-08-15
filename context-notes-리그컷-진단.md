@@ -23,7 +23,7 @@ serve `clean()`은 낮은 %부터 훑으며 단조성을 강제하므로 p1=1,08
 
 ## gap→cutoff 공식은 정확함 (검증 완료)
 덤프 ct=1300(B3): owner score 10,270 + gap "3.9K" → **14,170**
-tikdo B3 20% today = **14,128** → 오차 0.3% (축약 "3.9K"의 반올림 손실분)
+외부 대조 사이트 B3 20% today = **14,128** → 오차 0.3% (축약 "3.9K"의 반올림 손실분)
 → 공식·파싱 정상. 문제는 샘플링 방식.
 
 ## 틱톡 응답에 실제로 있는 것 (rank_type=16, 덤프 22개 실측)
@@ -43,13 +43,13 @@ midday_peak_time_stamp, next_period_time_stamp, owner_rank, rank_extra_info, ran
 - **`cut_off_line`** — 필드 존재하나 덤프 22개 **전부 빈 배열**. 특정 조건(라운드 종료 등)에만 채워질 가능성. 미확인.
 - `midday_peak_time_stamp`, `next_period_time_stamp`, `is_position_safe`, `countdown` — 라운드 메타.
 
-## tikdo 방식 (외부 관측 결과)
+## 외부 대조 사이트 방식 (외부 관측 결과)
 - 자체 Supabase + 자체 Next.js API. 남의 API 중계 아님. tikke 카나리 미노출 = 도용 아님.
 - **리그 그룹 단위 배치 삽입** (동일 created_at + 연속 id), ~5분 주기, 캐논 % 전부, 단조 정합.
 - → 한 시점 스냅샷에서 전 퍼센타일을 동시 산출하는 구조. `ranks` 순서통계량 방식과 부합(추정, 미확증).
 
 ## ext 피드 중단 원인 (확정)
-`scripts/migrate-league-cutoffs.ts`의 base64 `SRC_URL` = tikdo Supabase.
+`scripts/migrate-league-cutoffs.ts`의 base64 `SRC_URL` = 외부 대조 사이트 Supabase.
 `ext-migration` 5,661행(2/26~6/27) + `ext` 57행(6/28 1회) 후 중단.
 **원인: 해당 anon 키가 현재 401 (로테이션).** 죽은 코드 아니라 키 만료.
 

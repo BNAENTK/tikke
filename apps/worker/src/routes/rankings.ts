@@ -86,7 +86,7 @@ async function fetchSnapshots(day: string): Promise<SnapRow[]> {
   return rows;
 }
 
-// display_id → 누적 보유 조각. 틱두가 행마다 보여 주는 "조각: N" 과 같은 값이다.
+// display_id → 누적 보유 조각. 외부 순위 사이트가 행마다 보여 주는 "조각: N" 과 같은 값이다.
 //
 // 이건 순위표 점수로 계산할 수 없다 — 이번 라운드에 딴 조각(score vs 컷)과 달리 누적 보유량이라
 // TikTok 이 준 것만 쓸 수 있다. 앵커 자신의 rank_view 에서만 나오므로 커버리지가 낮다
