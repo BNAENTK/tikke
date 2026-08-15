@@ -31,4 +31,8 @@ jobs:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           workingDirectory: apps/web
-          command: pages deploy dist --project-name tikke-web --commit-message "deploy from CI"
+          # **dist 를 올리면 안 된다.** vite 빌드는 index.html 하나만 dist 로 내보내는데
+          # 이 사이트는 guide·yukke·about·contact 등 raw HTML 12개와 하위 폴더 7개로 이뤄져 있다.
+          # dist 를 배포하면 그 전부가 사라진다(실측: dist 안 html = 1개, 루트 = 13개).
+          # 그래서 폴더를 통째로(raw) 올린다 — 로컬 수동 배포와 같은 방식이다.
+          command: pages deploy . --project-name tikke-web --branch main --commit-message "deploy from CI"
