@@ -18,7 +18,7 @@ const SB_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJ
 // (v4→v5: 18리그 항상 출력 + class 레벨 tier 필드 추가)
 // v7: 실측 정합성 검사 추가 — 순위표와 어긋나는 썩은 컷을 버리고 순위표로 다시 채운다.
 // v15: 어제 대비 과소값 폐기 가드 추가
-const CACHE_KEY = "https://tikke-worker.tikke.workers.dev/league/cutoffs?v=22";
+const CACHE_KEY = "https://tikke-worker.tikke.workers.dev/league/cutoffs?v=23";
 const CACHE_TTL = 120; // 2분 — 수집 주기(5분)보다 짧게 둬 값이 늦게 반영되지 않게
 
 const SB_HEADERS = { "apikey": SB_KEY, "Authorization": `Bearer ${SB_KEY}` };
@@ -269,11 +269,18 @@ function makeUnrankedMaintFilter(rows: Row[]): (r: Row) => boolean {
     if (r.anchor_rank != null && Number(r.anchor_rank) > 0) rankedCells.add(`${r.class_type}|${r.percentile}`);
   }
   return (r: Row): boolean => {
+    const ct = Number(r.class_type);
     const p = Number(r.percentile);
-    const maint = Math.max(...canonOf(Number(r.class_type)));
+    const maint = Math.max(...canonOf(ct));
     if (p !== maint) return false;
     if (!(r.anchor_rank != null && Number(r.anchor_rank) === 0)) return false;
-    return rankedCells.has(`${r.class_type}|${p}`);   // 순위 있는 대안이 있을 때만 버린다
+    // D 리그(class_type <= 500)만 예외다. 인원이 많아 유지선(20%)이 순위 표시 범위 밖이라
+    // 그 선을 아는 사람은 순위 0 으로만 나온다(실측: D2 20% 를 순위 0 앵커 3명이 153 으로 일치).
+    // A·B·C 는 순위 있는 앵커가 유지선을 안다. 그쪽 순위 0 값은 실제의 1/8~1/26 이라 항상 버린다.
+    // 대안이 있을 때만 버리는 규칙으로는, 그 회차에 대안이 없으면 쓰레기가 그대로 나간다
+    // (실측 2026-08-15: A1 60% 가 순위 0 값 35,733 뿐이라 통과 — 실제 49,707, -28%).
+    if (ct > 500) return true;
+    return rankedCells.has(`${ct}|${p}`);   // D 리그는 순위 있는 대안이 있을 때만 버린다
   };
 }
 
