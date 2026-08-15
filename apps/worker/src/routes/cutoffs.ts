@@ -18,7 +18,7 @@ const SB_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJ
 // (v4→v5: 18리그 항상 출력 + class 레벨 tier 필드 추가)
 // v7: 실측 정합성 검사 추가 — 순위표와 어긋나는 썩은 컷을 버리고 순위표로 다시 채운다.
 // v15: 어제 대비 과소값 폐기 가드 추가
-const CACHE_KEY = "https://tikke-worker.tikke.workers.dev/league/cutoffs?v=23";
+const CACHE_KEY = "https://tikke-worker.tikke.workers.dev/league/cutoffs?v=24";
 const CACHE_TTL = 120; // 2분 — 수집 주기(5분)보다 짧게 둬 값이 늦게 반영되지 않게
 
 const SB_HEADERS = { "apikey": SB_KEY, "Authorization": `Bearer ${SB_KEY}` };
@@ -424,9 +424,16 @@ function dropAnchorEchoes(rows: Row[]): Row[] {
 }
 
 // 어제 intraday 성장곡선 (ct|pct → 시각순 누적최대)
+// 어제의 시간대별 성장 곡선. **외부 보정값(source='ext')은 제외한다.**
+//
+// ext 행은 "그날 최종값"을 사후에 적어 넣은 것이라 created_at 이 자정 이후다.
+// 곡선에 넣으면 "어제 00시대에 이미 최종값이었다"가 되어, 오늘 새벽 값이 전부 과소로 폐기된다
+// (실측 2026-08-16 03:07: A1 60% 가 "어제 같은 시각 49,707 의 25% 미만"으로 폐기 — 그 49,707 은
+//  전날 23:59 최종값이고, 03시대 정상값은 그보다 훨씬 작다).
 function buildGrowth(yestRows: Row[]): Map<string, Array<{ min: number; cut: number }>> {
   const m = new Map<string, Array<{ min: number; cut: number }>>();
   for (const r of yestRows) {
+    if (r.source === "ext") continue;
     const k = `${r.class_type}|${r.percentile}`;
     let arr = m.get(k);
     if (!arr) { arr = []; m.set(k, arr); }
