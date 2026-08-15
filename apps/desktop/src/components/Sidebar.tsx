@@ -20,6 +20,7 @@ export type SidebarPage =
   | "giftsound"
   | "topdonor"
   | "points"
+  | "yukkeguide"
   | "sounds"
   | "soundbrowser"
   | "tts"
@@ -83,6 +84,7 @@ const NAV_SECTIONS: NavSection[] = [
     title: "오버레이",
     items: [
       { id: "eventoverlay", label: "이벤트 오버레이", icon: "🎬" },
+      { id: "yukkeguide", label: "yukke 사용법", icon: "📖" },
       { id: "yukkestudio", label: "yukke 스튜디오", icon: "🎛" },
       { id: "topdonor", label: "탑기프트", icon: "👑" },
       { id: "points", label: "통합 포인트", icon: "🎯" },

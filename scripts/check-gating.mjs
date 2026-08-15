@@ -34,7 +34,7 @@ const fail = (m) => problems.push(m);
 // 여기 없는 id 가 나타나면 검사가 실패한다. 새로 만들면 둘 중 하나에 넣어라.
 
 /** 유튜브(yukke) 전용 화면 — tikke 에서 숨겨야 한다 */
-const YUKKE_PAGES = new Set(["yukkestudio", "points"]);
+const YUKKE_PAGES = new Set(["yukkestudio", "points", "yukkeguide"]);
 
 /** 틱톡(tikke) 전용 화면 — yukke 에서 숨겨야 한다 */
 const TIKTOK_PAGES = new Set(["leaguecutoffs", "leagueranking", "roomobserver", "autolike"]);
