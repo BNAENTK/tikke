@@ -18,7 +18,7 @@ const SB_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJ
 // (v4→v5: 18리그 항상 출력 + class 레벨 tier 필드 추가)
 // v7: 실측 정합성 검사 추가 — 순위표와 어긋나는 썩은 컷을 버리고 순위표로 다시 채운다.
 // v15: 어제 대비 과소값 폐기 가드 추가
-const CACHE_KEY = "https://tikke-worker.tikke.workers.dev/league/cutoffs?v=24";
+const CACHE_KEY = "https://tikke-worker.tikke.workers.dev/league/cutoffs?v=25";
 const CACHE_TTL = 120; // 2분 — 수집 주기(5분)보다 짧게 둬 값이 늦게 반영되지 않게
 
 const SB_HEADERS = { "apikey": SB_KEY, "Authorization": `Bearer ${SB_KEY}` };
@@ -263,7 +263,13 @@ function dropInversions(entries: Entry[]): Entry[] {
 // 무조건 버리면 D 리그가 통째로 빈다 — 인원이 많아 유지선(20%)이 순위 표시 범위 밖이라
 // 그 선을 아는 사람은 순위 0 으로만 나온다(실측 2026-08-13: D2 20% 를 순위 0 앵커 3명이 153 으로 일치).
 // 반대로 B·C 리그는 순위 있는 앵커가 유지선을 알고, 그때 순위 0 값은 1/8~1/26 로 작다.
-function makeUnrankedMaintFilter(rows: Row[]): (r: Row) => boolean {
+function makeUnrankedMaintFilter(
+  rows: Row[],
+  // 어제 같은 시각 값(cell -> cut). 있으면 그 절반 이상인 순위 0 값은 살린다.
+  // 무조건 버리면 새벽 내내 유지컷이 빈칸으로 남는다(실측 2026-08-16 04시: 4칸 공백).
+  // 쓰레기 값은 실제의 1/8~1/26 이라 "어제 같은 시각의 절반" 문턱을 못 넘는다.
+  sameTime?: Map<string, number>,
+): (r: Row) => boolean {
   const rankedCells = new Set<string>();
   for (const r of rows) {
     if (r.anchor_rank != null && Number(r.anchor_rank) > 0) rankedCells.add(`${r.class_type}|${r.percentile}`);
@@ -279,7 +285,15 @@ function makeUnrankedMaintFilter(rows: Row[]): (r: Row) => boolean {
     // A·B·C 는 순위 있는 앵커가 유지선을 안다. 그쪽 순위 0 값은 실제의 1/8~1/26 이라 항상 버린다.
     // 대안이 있을 때만 버리는 규칙으로는, 그 회차에 대안이 없으면 쓰레기가 그대로 나간다
     // (실측 2026-08-15: A1 60% 가 순위 0 값 35,733 뿐이라 통과 — 실제 49,707, -28%).
-    if (ct > 500) return true;
+    if (ct > 500) {
+      // 순위 있는 값이 이미 있으면 그걸 쓰므로 버린다.
+      if (rankedCells.has(`${ct}|${p}`)) return true;
+      // 대안이 없을 때는 타당성으로 판단한다 — 어제 같은 시각의 절반 이상이면 살린다.
+      const ref = sameTime?.get(`${ct}|${p}`);
+      const cut = cutOf(r);
+      if (ref && ref > 0 && cut >= ref * 0.5) return false;
+      return true;
+    }
     return rankedCells.has(`${ct}|${p}`);   // D 리그는 순위 있는 대안이 있을 때만 버린다
   };
 }
@@ -725,8 +739,18 @@ async function fetchFromSupabase(): Promise<string> {
   const yesterday = kstDate(now - 86400000);
 
   const [todayRaw, yestRaw] = await Promise.all([fetchDay(today), fetchDay(yesterday)]);
+  const nowMinEarly = Math.floor(((now + KST_OFFSET) % 86400000) / 60000);
+  // 어제 같은 시각 값 — 순위 0 유지컷의 타당성 판단에 쓴다(아래 필터 주석 참고).
+  // 곡선은 ext 를 빼고 만들므로 보정값이 기준을 밀어 올리지 않는다.
+  const growthEarly = buildGrowth(yestRaw.filter((r) => !isRankTargetRow(r) && !isOffRoundRow(r)));
+  const sameTimeRef = new Map<string, number>();
+  for (const [k, arr] of growthEarly) {
+    let v = 0;
+    for (const pt of arr) { if (pt.min <= nowMinEarly) v = pt.cut; else break; }
+    if (v > 0) sameTimeRef.set(k, v);
+  }
   // 순위 목표 행 배제가 먼저다 — 이걸 남기면 어제 곡선과 진행률이 통째로 오염된다
-  const dropUnrankedToday = makeUnrankedMaintFilter(todayRaw);
+  const dropUnrankedToday = makeUnrankedMaintFilter(todayRaw, sameTimeRef);
   const todayRows = dropAnchorEchoes(
     todayRaw.filter((r) => !isRankTargetRow(r) && !isPastRoundRow(r, now) && !isOffRoundRow(r) && !dropUnrankedToday(r)),
   );
