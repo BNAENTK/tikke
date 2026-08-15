@@ -2,6 +2,7 @@
 // 오버레이 카드의 테스트 버튼만으로는 실제 진행을 못 한다(문구·점수·팀명을 못 바꾼다).
 import React, { useCallback, useEffect, useState } from "react";
 import { t, useLang } from "../i18n";
+import QRCode from "qrcode";
 
 type OverlaySend = (msg: { type: string; payload?: unknown }) => Promise<unknown>;
 type CreditsApi = {
@@ -339,6 +340,8 @@ function AvatarPanel(): React.JSX.Element {
 /* ── 계정 공유 ───────────────────────────────────────────────── */
 function SharePanel(): React.JSX.Element {
   const [rows, setRows] = useState<ShareRow[]>([]);
+  // 폰 카메라로 찍어 바로 열게 — 링크를 폰에 옮기는 가장 짧은 길이다.
+  const [qr, setQr] = useState<{ link: string; img: string } | null>(null);
   const [labelText, setLabelText] = useState("");
   const [days, setDays] = useState(7);
   const [msg, setMsg] = useState("");
@@ -351,6 +354,17 @@ function SharePanel(): React.JSX.Element {
   useEffect(() => { void refresh(); }, [refresh]);
 
   const linkOf = (token: string): string => `https://tikke.kr/remote?k=${token}`;
+
+  const showQr = useCallback(async (link: string) => {
+    try {
+      // 어두운 배경에 얹히므로 밝은 바탕/검은 모듈로 고정한다 — 반전되면 카메라가 못 읽는다.
+      const img = await QRCode.toDataURL(link, {
+        width: 220, margin: 2, errorCorrectionLevel: "M",
+        color: { dark: "#000000", light: "#ffffff" },
+      });
+      setQr({ link, img });
+    } catch { setQr(null); }
+  }, []);
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
@@ -372,10 +386,11 @@ function SharePanel(): React.JSX.Element {
           if (r?.error) { setMsg(r.error); return; }
           if (r?.token) {
             void navigator.clipboard.writeText(linkOf(r.token));
-            setMsg(t("내 폰용 링크를 복사했습니다. 카톡 등으로 폰에 보내 열면 바로 연결됩니다."));
+            void showQr(linkOf(r.token));
+            setMsg(t("QR 을 폰 카메라로 찍으면 바로 연결됩니다. 링크도 복사해 뒀습니다."));
           }
           void refresh();
-        }}>{t("내 폰 링크 만들고 복사")}</button>
+        }}>{t("내 폰 연결 (QR)")}</button>
       </div>
 
       <div style={{ display: "grid", gridTemplateColumns: "2fr 1fr auto", gap: 10, alignItems: "end" }}>
@@ -394,6 +409,23 @@ function SharePanel(): React.JSX.Element {
 
       {msg && <div style={{ ...box, fontSize: 12, color: "var(--text-muted)" }}>{msg}</div>}
 
+      {qr && (
+        <div style={{ ...box, display: "flex", alignItems: "center", gap: 16, flexWrap: "wrap" }}>
+          <img src={qr.img} alt={t("리모컨 연결 QR")} width={220} height={220}
+            style={{ borderRadius: 10, background: "#fff", flexShrink: 0 }} />
+          <div style={{ flex: 1, minWidth: 200, fontSize: 12, color: "var(--text-muted)", lineHeight: 1.8 }}>
+            <b style={{ color: "var(--text)", fontSize: 13 }}>{t("폰 카메라로 찍으세요")}</b><br />
+            {t("기본 카메라 앱으로 비추면 링크가 뜹니다. 열면 바로 리모컨입니다 — 룸 키를 칠 필요가 없습니다.")}<br />
+            <span style={{ fontFamily: "monospace", fontSize: 10.5, wordBreak: "break-all", color: "var(--text-dim)" }}>{qr.link}</span>
+            <div style={{ marginTop: 10 }}>
+              <button style={{ ...btn("#475569"), padding: "6px 12px", fontSize: 12 }} onClick={() => setQr(null)}>
+                {t("닫기")}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
         <span style={label}>{t("발급한 링크")} {rows.length ? `(${rows.length})` : ""}</span>
         {rows.length === 0 ? (
@@ -407,6 +439,9 @@ function SharePanel(): React.JSX.Element {
                 {t("만료")} {new Date(r.expiresAt).toLocaleDateString()}
               </div>
             </div>
+            <button style={btn("#0EA5E9")} onClick={() => { void showQr(linkOf(r.token)); }}>
+              {t("QR")}
+            </button>
             <button style={btn("#475569")} onClick={() => { void navigator.clipboard.writeText(linkOf(r.token)); setMsg(t("링크를 복사했습니다.")); }}>
               {t("복사")}
             </button>
