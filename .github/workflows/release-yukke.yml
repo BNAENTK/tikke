@@ -80,6 +80,25 @@ jobs:
           VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
           GOOGLE_TTS_API_KEY: ${{ secrets.GOOGLE_TTS_API_KEY }}
 
+      # electron-builder 는 "2시간 넘게 전에 발행된 릴리즈" 를 덮지 않고 조용히 건너뛴다.
+      # 릴리즈 버전은 git 태그가 아니라 package.json 에서 오므로, 버전을 안 올리고
+      # 태그만 새로 달면 CI 는 초록인데 아무것도 안 올라간다(실제로 겪었다).
+      # 자산이 방금 갱신됐는지 확인해 그 경우를 실패로 만든다.
+      - name: 발행 확인 (조용한 건너뛰기 방지)
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.RELEASE_TOKEN }}
+        run: |
+          $ver = (Get-Content apps/desktop/package.json | ConvertFrom-Json).version
+          $rel = gh api "repos/BNAENTK/yukke-download/releases/tags/v$ver" | ConvertFrom-Json
+          $exe = $rel.assets | Where-Object { $_.name -eq 'Yukke-Setup.exe' }
+          if (-not $exe) { throw "Yukke-Setup.exe 가 릴리즈 v$ver 에 없다" }
+          $age = (New-TimeSpan -Start ([datetime]$exe.updated_at).ToUniversalTime() -End (Get-Date).ToUniversalTime()).TotalMinutes
+          echo "Yukke-Setup.exe updated $($exe.updated_at) ($([math]::Round($age,1))분 전)"
+          if ($age -gt 30) {
+            throw "자산이 갱신되지 않았다 — package.json 버전을 올리지 않아 electron-builder 가 발행을 건너뛴 것으로 보인다 (현재 v$ver)"
+          }
+
       - name: Get version from tag
         id: version
         shell: pwsh
