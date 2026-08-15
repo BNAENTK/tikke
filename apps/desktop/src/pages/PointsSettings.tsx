@@ -24,6 +24,7 @@ type TikkeWindow = {
       getState: () => Promise<PointsState>;
       reset: () => Promise<{ ok: boolean }>;
       setDepositToken: (t: string) => Promise<{ ok: boolean }>;
+      getLanUrl: () => Promise<{ ips: string[]; port: number }>;
     };
     toonation?: {
       connect: (url: string) => Promise<{ ok?: boolean; url?: string | null; error?: string }>;
@@ -68,6 +69,7 @@ export function PointsSettings(): React.JSX.Element {
   const [alertUrl, setAlertUrl] = useState("");
   const [toonConnected, setToonConnected] = useState(false);
   const [token, setToken] = useState("");
+  const [lan, setLan] = useState<{ ips: string[]; port: number }>({ ips: [], port: 18181 });
   const [msg, setMsg] = useState("");
   const api = (window as unknown as TikkeWindow).tikke?.points;
   const toon = (window as unknown as TikkeWindow).tikke?.toonation;
@@ -77,6 +79,8 @@ export function PointsSettings(): React.JSX.Element {
     void api?.getConfig().then(setCfg);
     void toon?.status().then((s) => { setAlertUrl(s.url ?? ""); setToonConnected(s.connected); });
     void settings?.get("depositToken").then((v) => setToken(String(v ?? "")));
+    // 폰이 칠 주소를 앱이 알려준다 — 사용자가 ipconfig 를 뒤지게 하면 안 된다.
+    void api?.getLanUrl().then(setLan).catch(() => { /* 못 찾으면 안내에서 알린다 */ });
   }, [api, toon, settings]);
 
   // 게이지가 실제로 오르는지 화면에서 보이게 — 방송 중에 여기만 봐도 확인된다.
@@ -90,6 +94,7 @@ export function PointsSettings(): React.JSX.Element {
   if (!cfg) return <div style={{ padding: 24, color: "var(--text-muted)" }}>{t("불러오는 중...")}</div>;
 
   const teamCount = cfg.mode === "1v1" ? 2 : cfg.mode === "2v2" ? 4 : 1;
+  const depositUrl = `http://${lan.ips[0] ?? "<PC 아이피>"}:${lan.port}/ingest/deposit`;
 
   return (
     <div style={{ padding: 24, maxWidth: 900, display: "flex", flexDirection: "column", gap: 16 }}>
@@ -261,27 +266,63 @@ export function PointsSettings(): React.JSX.Element {
       {/* 계좌 입금 */}
       <div style={box}>
         <div style={h2}>{t("계좌 입금 (폰 알림)")}</div>
-        <div style={{ fontSize: 12, color: "var(--text-muted)", marginBottom: 10, lineHeight: 1.8 }}>
-          {t("PC 는 은행 알림을 볼 수 없어 폰에서 보내야 합니다. 안드로이드의 MacroDroid 나 Tasker 로 은행 알림을 감지해 아래 주소로 보내세요.")}<br />
-          {t("아이폰은 알림 내용을 읽을 수 없어 지원하지 않습니다.")}<br />
-          <b style={{ color: "var(--text)" }}>{t("금액과 보낸사람만 보내세요. 알림 원문은 저장하지 않습니다.")}</b>
+
+        {/* 앱이 따로 필요한 유일한 기능이다. 먼저 크게 알린다 — 안 그러면 왜 안 되는지 한참 헤맨다. */}
+        <div style={{
+          background: "rgba(251,191,36,.10)", border: "1px solid rgba(251,191,36,.35)",
+          borderRadius: 8, padding: "11px 13px", marginBottom: 12, lineHeight: 1.75, fontSize: 12.5,
+        }}>
+          <b style={{ color: "#FBBF24" }}>{t("⚠ 이 기능만 폰에 앱을 하나 깔아야 합니다.")}</b><br />
+          <span style={{ color: "var(--text-muted)" }}>
+            {t("PC 는 은행 알림을 볼 수 없습니다. 폰이 알림을 읽어 PC 로 보내야 하는데, 그걸 하는 건 ")}
+            <b style={{ color: "var(--text)" }}>MacroDroid</b>
+            {t(" (또는 Tasker) 입니다. 플레이스토어 무료 앱이고, 매크로 하나만 만들면 끝입니다.")}<br />
+            <b style={{ color: "var(--text)" }}>{t("아이폰은 지원하지 않습니다")}</b>
+            {t(" — iOS 는 다른 앱이 알림 내용을 읽는 걸 막아놨습니다. 안드로이드만 됩니다.")}
+          </span>
         </div>
-        <label><span style={label}>{t("수신 토큰 (아무 문자열. 비우면 받지 않습니다)")}</span>
+
+        <div style={{ fontSize: 12.5, color: "var(--text-muted)", lineHeight: 1.9, marginBottom: 12 }}>
+          <b style={{ color: "var(--text)" }}>{t("순서")}</b><br />
+          {t("1. 아래 수신 토큰을 아무 문자열로 정합니다.")}<br />
+          {t("2. 폰에 MacroDroid 를 설치합니다.")}<br />
+          {t("3. 매크로를 만듭니다 — 트리거: 알림 표시(은행 앱 선택) / 동작: HTTP 요청.")}<br />
+          {t("4. 아래 주소와 본문을 그대로 넣습니다.")}
+        </div>
+
+        <label><span style={label}>{t("수신 토큰 (비우면 받지 않습니다)")}</span>
           <input style={inp} value={token} placeholder="예: my-secret-1234"
             onChange={(e) => setToken(e.target.value)}
             onBlur={() => { void api?.setDepositToken(token); setMsg(t("토큰을 저장했습니다.")); }} />
         </label>
-        <div style={{ marginTop: 12, fontSize: 12, color: "var(--text-muted)" }}>
-          <div style={{ marginBottom: 6 }}>{t("폰에서 보낼 요청")}</div>
+
+        <div style={{ marginTop: 14, fontSize: 12, color: "var(--text-muted)" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 6 }}>
+            <span>{t("폰에서 보낼 요청")}</span>
+            <button style={{ ...btn("#334155"), padding: "4px 10px", fontSize: 11 }}
+              onClick={() => { void navigator.clipboard?.writeText(depositUrl); setMsg(t("주소를 복사했습니다.")); }}>
+              {t("주소 복사")}
+            </button>
+          </div>
           <pre style={{
             background: "var(--surface)", border: "1px solid var(--border)", borderRadius: 6,
             padding: 12, fontSize: 11.5, overflowX: "auto", color: "var(--text)", lineHeight: 1.6,
-          }}>{`POST http://<PC 아이피>:18181/ingest/deposit
+          }}>{`POST ${depositUrl}
 Content-Type: application/json
 
-{"token":"${token || "위에서 정한 토큰"}","amount":"{알림 금액}","sender":"{보낸사람}"}`}</pre>
-          <div style={{ marginTop: 6 }}>
-            {t("금액은 5,000원 처럼 콤마가 있어도 됩니다. PC 와 폰이 같은 와이파이여야 합니다.")}
+{"token":"${token || "위에서 정한 토큰"}","amount":"{notification_text}","sender":"{보낸사람}"}`}</pre>
+          <div style={{ marginTop: 8, lineHeight: 1.8 }}>
+            {lan.ips.length > 1 && (
+              <>{t("이 PC 의 주소가 여러 개입니다. 위 주소로 안 되면 다른 것도 써보세요: ")}
+                {lan.ips.slice(1).join(", ")}<br /></>
+            )}
+            {lan.ips.length === 0 && (
+              <><b style={{ color: "#FBBF24" }}>{t("이 PC 의 와이파이 주소를 찾지 못했습니다.")}</b>
+                {t(" 네트워크에 연결됐는지 확인하세요.")}<br /></>
+            )}
+            {t("금액은 5,000원 처럼 콤마가 있어도 됩니다. 알림 문구 전체를 넣어도 숫자만 뽑아 씁니다.")}<br />
+            <b style={{ color: "var(--text)" }}>{t("PC 와 폰이 같은 와이파이여야 합니다.")}</b><br />
+            🔒 {t("금액과 이름만 보내세요. 알림 원문은 저장도 전송도 하지 않습니다.")}
           </div>
         </div>
       </div>

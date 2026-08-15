@@ -359,6 +359,25 @@ function SharePanel(): React.JSX.Element {
         <br />{t("필요 없어지면 언제든 취소할 수 있습니다.")}
       </div>
 
+      {/* 내 폰도 같은 방식이 제일 편하다 — 룸 키를 폰에서 손으로 칠 이유가 없다. */}
+      <div style={{ ...box, display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+        <div style={{ flex: 1, minWidth: 220, fontSize: 12, color: "var(--text-muted)", lineHeight: 1.7 }}>
+          <b style={{ color: "var(--text)", fontSize: 13 }}>{t("내 폰으로 연결")}</b><br />
+          {t("리모컨은 설치할 앱이 없습니다 — 링크를 폰으로 보내 열면 끝입니다.")}<br />
+          {t("폰 브라우저에서 홈 화면에 추가하면 아이콘이 생겨 앱처럼 열립니다.")}
+        </div>
+        <button style={btn("#0EA5E9")} onClick={async () => {
+          // 만료가 길어야 매번 다시 만들지 않는다. 내 폰이라 최대치로 준다.
+          const r = await api?.create({ label: t("내 폰"), days: 90 });
+          if (r?.error) { setMsg(r.error); return; }
+          if (r?.token) {
+            void navigator.clipboard.writeText(linkOf(r.token));
+            setMsg(t("내 폰용 링크를 복사했습니다. 카톡 등으로 폰에 보내 열면 바로 연결됩니다."));
+          }
+          void refresh();
+        }}>{t("내 폰 링크 만들고 복사")}</button>
+      </div>
+
       <div style={{ display: "grid", gridTemplateColumns: "2fr 1fr auto", gap: 10, alignItems: "end" }}>
         <label><span style={label}>{t("누구에게 주는지 (메모)")}</span>
           <input style={inp} value={labelText} placeholder={t("예: 매니저 A")} onChange={(e) => setLabelText(e.target.value)} />

@@ -4,6 +4,14 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <meta name="robots" content="noindex, nofollow" />
+  <!-- 홈 화면에 추가하면 앱처럼 열린다(주소창 없이). 설치할 앱은 없다 — 이게 전부다. -->
+  <link rel="manifest" href="yukke-remote.webmanifest" />
+  <meta name="theme-color" content="#FF0033" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="YUKKE" />
+  <link rel="apple-touch-icon" href="logo.png" />
   <title>YUKKE 리모컨</title>
   <link rel="icon" type="image/svg+xml" href="favicon.svg" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -96,7 +104,7 @@
     <label>룸 키 — 앱의 <b>오버레이 URL 설정</b>에서 주소 끝의 <code>room=</code> 값</label>
     <input id="room" placeholder="예: a1b2c3d4e5" autocapitalize="off" autocorrect="off" spellcheck="false" />
     <div class="row"><button class="red" id="save">저장</button></div>
-    <div class="note">이 키를 아는 사람은 오버레이를 조작할 수 있습니다. 공유하지 마세요.<br />매니저에게는 앱의 <b>yukke 스튜디오 → 계정 공유</b>에서 만든 초대 링크를 주세요. 그 링크는 취소할 수 있습니다.</div>
+    <div class="note"><b>설치할 앱은 없습니다.</b> 이 페이지가 리모컨입니다. 브라우저 메뉴에서 <b>홈 화면에 추가</b>하면 아이콘이 생겨 앱처럼 열립니다.<br />이 키를 아는 사람은 오버레이를 조작할 수 있습니다. 공유하지 마세요.<br />매니저에게는 앱의 <b>yukke 스튜디오 → 계정 공유</b>에서 만든 초대 링크를 주세요. 그 링크는 취소할 수 있습니다.</div>
   </div>
 
   <div id="main" class="hide">

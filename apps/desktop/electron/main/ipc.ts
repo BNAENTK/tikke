@@ -20,6 +20,7 @@ import { cloudOverlayService } from "../services/cloud-overlay";
 import { getSetting, setSetting, getAllSettings } from "../services/settings";
 import { sessionSummary } from "../services/session-summary";
 import { twitchLiveService } from "../services/twitch-live";
+import { networkInterfaces } from "os";
 import { chzzkLiveService } from "../services/chzzk-live";
 import { toonationLiveService, isAlertBoxUrl } from "../services/toonation-live";
 import { pointsService, DEFAULT_POINTS, type PointsConfig } from "../services/points-service";
@@ -1140,6 +1141,21 @@ export function registerIpcHandlers(
     return pointsService.getConfig();
   });
   ipcMain.handle("tikke:points:getState", () => pointsService.getState());
+  // 폰에서 칠 주소를 만들어 준다. 같은 와이파이의 사설 IP 만 고른다.
+  ipcMain.handle("tikke:points:getLanUrl", () => {
+    const nets = networkInterfaces();
+    const cand: string[] = [];
+    for (const list of Object.values(nets)) {
+      for (const n of list ?? []) {
+        if (n.family !== "IPv4" || n.internal) continue;
+        // 사설 대역만 — 공인 IP 를 안내하면 폰이 못 찾는다
+        if (/^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(n.address)) cand.push(n.address);
+      }
+    }
+    // 192.168.x 가 집 공유기에서 제일 흔하다 — 먼저 보여 준다
+    cand.sort((a, b) => (a.startsWith("192.168.") ? -1 : 0) - (b.startsWith("192.168.") ? -1 : 0));
+    return { ips: cand, port: 18181 };
+  });
   ipcMain.handle("tikke:points:reset", () => { pointsService.reset(); return { ok: true }; });
   ipcMain.handle("tikke:points:setDepositToken", (_e: IpcMainInvokeEvent, token: unknown) => {
     const t = String(token ?? "").trim();

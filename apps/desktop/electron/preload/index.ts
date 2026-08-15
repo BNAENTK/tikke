@@ -442,6 +442,7 @@ contextBridge.exposeInMainWorld("tikke", {
     setConfig: (patch: Record<string, unknown>): Promise<Record<string, unknown>> =>
       ipcRenderer.invoke("tikke:points:setConfig", patch),
     getState: (): Promise<Record<string, unknown>> => ipcRenderer.invoke("tikke:points:getState"),
+    getLanUrl: (): Promise<{ ips: string[]; port: number }> => ipcRenderer.invoke("tikke:points:getLanUrl"),
     reset: (): Promise<{ ok: boolean }> => ipcRenderer.invoke("tikke:points:reset"),
     setDepositToken: (token: string): Promise<{ ok: boolean }> =>
       ipcRenderer.invoke("tikke:points:setDepositToken", token),
