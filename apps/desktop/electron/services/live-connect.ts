@@ -4,7 +4,6 @@ import { tikLiveService } from "./tiklive";
 import { getSetting, setSetting } from "./settings";
 import { setBroadcasterId as crmSetBroadcasterId } from "./crm-collector";
 import { pingWorker } from "./ping";
-import { youtubeLiveService } from "./youtube-live";
 
 const IDC_LIST = ["alisg", "useast1a", "useast2a"];
 
@@ -13,28 +12,9 @@ const IDC_LIST = ["alisg", "useast1a", "useast2a"];
 // 예전에는 관리자 시크릿을 그대로 박아 뒀는데, 값이 맞지 않아 방 등록이 계속 403 으로 실패하고 있었다.
 const ROOM_REPORT_TOKEN = "rr_4Yy6yvmEvL8u0IBG6AUI19ea";
 
-/** 유튜브 연결 — 성공 시 틱톡과 똑같이 ping 을 보내 접속 알림이 나가게 한다. */
-async function connectYoutube(input: string): Promise<{ ok: true } | { error: string }> {
-  try {
-    await youtubeLiveService.connect(input);
-    setSetting("lastConnectedUsername", input);
-    const connectedId = youtubeLiveService.getUsername() || input;
-    crmSetBroadcasterId(connectedId);
-    void pingWorker(undefined, connectedId);
-    return { ok: true };
-  } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
-    console.error("[live-connect] 유튜브 연결 실패:", msg);
-    return { error: msg };
-  }
-}
-
 export async function connectLive(username: string): Promise<{ ok: true } | { error: string }> {
   const clean = username.trim().replace(/^@/, "");
   if (!clean) return { error: "유효한 사용자 이름을 입력하세요." };
-
-  // 유튜브(yukke)는 서명·IDC 순회가 없다. 채널 핸들이나 영상 URL 로 바로 붙는다.
-  if (getSetting("platform") === "youtube") return connectYoutube(username.trim());
 
   try {
     // 시도 시작 시점에 대상 아이디 저장 — 연결이 실패해도 자동 감시(live-monitor)가

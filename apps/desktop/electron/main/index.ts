@@ -17,7 +17,7 @@ import { eventApiServer } from "../services/event-api-server";
 import { overlayRulesService } from "../services/overlay-rules-service";
 import { autoLikeService } from "../services/auto-like";
 import { commandService } from "../services/command-service";
-import { initUpdater, checkForUpdates, APP_BRAND } from "../services/updater";
+import { initUpdater, checkForUpdates } from "../services/updater";
 import { stopServer as stopTikketonic } from "../services/tikketonic-service";
 import { startQwenTTSServer, stopQwenTTSServer } from "../services/qwen-tts-manager";
 import { cloudOverlayService } from "../services/cloud-overlay";
@@ -27,14 +27,7 @@ import { pullSettingsFromCloud, schedulePushToCloud } from "../services/cloud-sy
 import { initTelegram } from "../services/telegram";
 import { initMinecraft } from "../services/minecraft";
 import { initGtaBridge } from "../services/gta-bridge";
-import { youtubeLiveService } from "../services/youtube-live";
-import { twitchLiveService } from "../services/twitch-live";
-import { chzzkLiveService } from "../services/chzzk-live";
-import { soopLiveService } from "../services/soop-live";
-import { toonationLiveService } from "../services/toonation-live";
-import { pointsService, DEFAULT_POINTS, type PointsConfig } from "../services/points-service";
 import { topDonorService } from "../services/top-donor-service";
-import { sessionSummary } from "../services/session-summary";
 import { startCutoffHarvester } from "../services/league-cutoff-harvester";
 import { semantleService } from "../services/semantle-service";
 import { recordVisit as crmRecordVisit, recordGift as crmRecordGift, getCard as crmGetCard, resetSession as crmResetSession, updateProfile as crmUpdateProfile } from "../services/crm-collector";
@@ -402,20 +395,6 @@ function setupEventPipeline(): void {
     }
   });
 
-  // 16-2. 통합 포인트 — 저장된 설정 복원. 앱을 껐다 켜도 이어져야 한다.
-  try {
-    const saved = String(getSetting("pointsConfig") ?? "");
-    if (saved) {
-      // 필드를 나중에 추가하면 구 설정에는 그 칸이 없다 — 기본값과 머지한다.
-      pointsService.setConfig({ ...DEFAULT_POINTS, ...(JSON.parse(saved) as Partial<PointsConfig>) });
-    }
-  } catch { /* 손상된 설정이 부팅을 막지 않게 */ }
-  overlayServer.setDepositToken(String(getSetting("depositToken") ?? ""));
-  {
-    const alertUrl = String(getSetting("toonationAlertUrl") ?? "");
-    if (alertUrl) toonationLiveService.connect(alertUrl);
-  }
-
   // 16. P2 — 다중 룸 관찰
   startRoomObserver();
 
@@ -603,19 +582,7 @@ app.whenReady().then(async () => {
   initTelegram();
   initMinecraft();
   initGtaBridge();
-  // yukke 빌드는 유튜브 전용 제품이다 — platform 을 못 박는다.
-  // app.getName() 을 쓰면 안 된다: extraMetadata 가 없던 시절 두 제품 모두 "@tikke/desktop"
-  // 이라 이 조건이 한 번도 참이 안 됐고, yukke 가 틱톡 화면으로 떴다.
-  // APP_BRAND 는 빌드 주입값 + 실행 파일 이름 두 겹이라 그 함정을 안 밟는다.
-  // 양방향으로 못 박는다. 한쪽만 하면 반대쪽이 오염된 값을 그대로 쓴다 —
-  // Yukke 가 클라우드에 올린 platform=youtube 를 Tikke 가 받아 유튜브 모드로 뜬 적이 있다.
-  const wantPlatform = APP_BRAND === "Yukke" ? "youtube" : "tiktok";
-  if (getSetting("platform") !== wantPlatform) {
-    console.log(`[brand] platform ${String(getSetting("platform"))} → ${wantPlatform} (${APP_BRAND})`);
-    setSetting("platform", wantPlatform);
-  }
   topDonorService.start();
-  sessionSummary.start();   // 엔딩 크레딧용 방송 단위 집계
   // 선물 목록 수집 — 예전엔 선물 브라우저 화면을 열어야만 시작해서, 그 화면을 안 열면
   // 5월 정적 목록으로만 돌았다. 사용자가 명시적으로 끈 경우(tikfinityGiftAutoStart=false)는 존중한다.
   if (getSetting("tikfinityGiftAutoStart") !== false) {
@@ -727,56 +694,6 @@ app.whenReady().then(async () => {
   tikLiveService.onEvent((event) => {
     enqueueEvent(event);
   });
-  // 유튜브(yukke)도 같은 입구로 넣는다 — 소비자 전부가 TikkeEvent 만 보므로
-  // 오버레이·TTS·게임·사운드룰이 플랫폼을 몰라도 그대로 돈다.
-  youtubeLiveService.onEvent((event) => {
-    enqueueEvent(event);
-  });
-  // 통합 채팅용 보조 소스 — 트위치도 같은 입구로. 이벤트에 platform 표식이 있어
-  // 통합 채팅 오버레이가 어디서 온 말인지 구분한다.
-  twitchLiveService.onEvent((event) => {
-    enqueueEvent(event);
-  });
-  chzzkLiveService.onEvent((event) => {
-    enqueueEvent(event);
-  });
-  soopLiveService.onEvent((event) => {
-    enqueueEvent(event);
-  });
-  // 투네이션 후원도 같은 입구로 — 사운드 규칙·TTS 가 소스를 몰라도 그대로 돈다.
-  toonationLiveService.onEvent((event) => {
-    enqueueEvent(event);
-  });
-
-  // 폰이 보낸 계좌 입금 → 선물 이벤트. 원문 알림 텍스트는 여기까지 오지 않는다.
-  overlayServer.onDeposit((amount, sender, source) => {
-    enqueueEvent({
-      id: randomUUID(),
-      type: "gift",
-      timestamp: Date.now(),
-      user: { userId: `${source}:${sender}`, uniqueId: sender, nickname: sender },
-      giftName: source === "paypal" ? "페이팔" : "계좌 입금",
-      diamondCount: amount,
-      repeatCount: 1,
-      isStreakEnd: true,
-      message: "",
-      ytAmountRaw: source === "paypal" ? `$${amount}` : `${amount.toLocaleString()}원`,
-      ytPlatform: source,
-      raw: { platform: source },
-    } as unknown as TikkeEvent);
-  });
-
-  // 통합 포인트 — 선물이면 소스 상관없이 환산해 게이지로 보낸다.
-  eventBus.subscribe("gift", (event) => {
-    pointsService.handleEvent(event);
-  });
-  pointsService.onChange((state) => {
-    // 로컬만 보내면 TTLS(클라우드 주소)에서 게이지가 안 움직인다. 양쪽 다 보낸다.
-    const msg = { type: "point-gauge", payload: state } as unknown as import("../services/overlay-server").OverlayMessage;
-    overlayServer.broadcast(msg);
-    void cloudOverlayService.broadcastMessage(msg);
-  });
-
   // 신청곡 오버레이의 재생 상태 보고 → 큐 진행
   overlayServer.onSongReport((kind, videoId) => {
     void import("../services/song-request").then((m) => m.reportPlayback(kind, videoId));

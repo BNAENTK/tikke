@@ -11,7 +11,7 @@
     "build:desktop": "pnpm --filter @tikke/desktop build",
     "dist:win": "pnpm --filter @tikke/desktop dist:win",
     "lint": "pnpm -r lint",
-    "typecheck": "pnpm -r typecheck && node scripts/check-overlay-wiring.mjs && node scripts/check-gating.mjs",
+    "typecheck": "pnpm -r typecheck && node scripts/check-overlay-wiring.mjs",
     "check:overlays": "node scripts/check-overlay-wiring.mjs",
     "check:canon": "node scripts/check-canon-only.mjs",
     "test": "pnpm -r test",
@@ -20,8 +20,7 @@
     "harness:tts": "pnpm --filter @tikke/desktop harness:tts",
     "harness:overlay": "pnpm --filter @tikke/desktop harness:overlay",
     "harness:stress": "pnpm --filter @tikke/desktop harness:stress",
-    "clean": "node -e \"const fs=require('fs');const p=require('path');['apps/desktop/release','apps/desktop/out','apps/desktop/dist','apps/desktop/dist-electron','apps/tikketone/release','apps/tikketone/out','apps/tikketone/dist','apps/tikketone/dist-electron','apps/web/dist','apps/worker/.wrangler'].forEach(d=>{try{fs.rmSync(d,{recursive:true,force:true});console.log('cleaned',d)}catch(e){}})\"",
-    "check:gating": "node scripts/check-gating.mjs"
+    "clean": "node -e \"const fs=require('fs');const p=require('path');['apps/desktop/release','apps/desktop/out','apps/desktop/dist','apps/desktop/dist-electron','apps/tikketone/release','apps/tikketone/out','apps/tikketone/dist','apps/tikketone/dist-electron','apps/web/dist','apps/worker/.wrangler'].forEach(d=>{try{fs.rmSync(d,{recursive:true,force:true});console.log('cleaned',d)}catch(e){}})\""
   },
   "devDependencies": {
     "typescript": "^5.4.5"

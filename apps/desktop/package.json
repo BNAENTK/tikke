@@ -13,8 +13,7 @@
     "harness:gift": "tsx harness/scenarios/gift-sound.ts",
     "harness:tts": "tsx harness/scenarios/tts-queue.ts",
     "harness:overlay": "tsx harness/scenarios/overlay-marquee.ts",
-    "harness:stress": "tsx harness/runners/queue-stress-runner.ts",
-    "dist:yukke": "electron-vite build && electron-builder --win --config electron-builder.yukke.json"
+    "harness:stress": "tsx harness/runners/queue-stress-runner.ts"
   },
   "dependencies": {
     "@huggingface/transformers": "^4.2.0",
@@ -25,7 +24,6 @@
     "jszip": "^3.10.1",
     "koffi": "^3.1.2",
     "onnxruntime-node": "^1.26.0",
-    "qrcode": "^1.5.4",
     "sql.js": "^1.14.1",
     "tiktok-live-connector": "2.1.1-beta1",
     "ws": "^8.17.0",
@@ -35,7 +33,6 @@
     "@electron/fuses": "^2.1.1",
     "@types/jszip": "^3.4.1",
     "@types/node": "^20.12.7",
-    "@types/qrcode": "^1.5.6",
     "@types/react": "^18.3.1",
     "@types/react-dom": "^18.3.0",
     "@types/sql.js": "^1.4.11",
@@ -44,7 +41,6 @@
     "electron": "30.5.1",
     "electron-builder": "^24.13.3",
     "electron-vite": "^2.2.0",
-    "jsqr": "^1.4.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "tsx": "^4.10.5",
@@ -67,13 +63,6 @@
       "out/**/*",
       "index.html",
       "public/overlays/**/*",
-      "!public/overlays/point-gauge.html",
-      "!public/overlays/unified-chat.html",
-      "!public/overlays/avatar-chat.html",
-      "!public/overlays/scoreboard.html",
-      "!public/overlays/bingo.html",
-      "!public/overlays/ending-credits.html",
-      "!public/overlays/led-board.html",
       "!**/*.map"
     ],
     "asarUnpack": [

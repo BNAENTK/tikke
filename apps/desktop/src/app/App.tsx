@@ -23,10 +23,7 @@ import { GiftViewer } from "../pages/GiftViewer";
 import { GiftBrowser, GiftSoundTab, MenuBoard } from "../pages/GiftBrowser";
 import { GiphyBrowser } from "../pages/GiphyBrowser";
 import AdminBlocked from "../pages/AdminBlocked";
-import YukkeStudio from "../pages/YukkeStudio";
-import { YukkeGuide } from "../pages/YukkeGuide";
 import { TopDonor } from "../pages/TopDonor";
-import { PointsSettings } from "../pages/PointsSettings";
 import { Semantle } from "../pages/Semantle";
 import { ChoseongQuiz } from "../pages/ChoseongQuiz";
 import { DrawQuiz } from "../pages/DrawQuiz";
@@ -73,9 +70,6 @@ import type { UpdaterState } from "../../electron/services/updater";
 
 // 설치 파일 직접 내려받는 주소. updater.ts에도 같은 값이 있지만 그쪽은 electron-updater를 import하므로
 // 렌더러에서 값으로 가져오면 번들에 끌려들어가 화면이 죽는다(과거 @tikke/shared에서 겪은 그 문제).
-//
-// ⚠ 제품마다 주소가 다르다. 여기 박아 두면 Yukke 에서 Tikke 설치 파일을 받는다(실제로 그랬다).
-// 그래서 시작할 때 main 에서 받아 채운다. 아래 값은 못 받았을 때의 기본값이다.
 let manualDownloadUrl =
   "https://github.com/BNAENTK/tikke-download/releases/latest/download/Tikke-Setup.exe";
 
@@ -298,8 +292,7 @@ export function App(): React.ReactElement {
   const { setStatus: setLiveStatus, setUsername: setLiveUsername } = useLiveStore();
   const { announcement, visible: annVisible, setAnnouncement, show: showAnn, dismiss: dismissAnn } = useAnnouncementStore();
 
-  // 이 앱이 Tikke 인지 Yukke 인지는 main 만 안다(app.getName()).
-  // 받아서 다운로드 주소·창 제목·로고 설명을 맞춘다.
+  // 다운로드 주소·창 제목은 main 이 알려준다.
   const [brandName, setBrandName] = useState("Tikke");
   useEffect(() => {
     void (window as unknown as TikkeWindow).tikke?.app?.getBrand?.().then((b) => {
@@ -495,15 +488,11 @@ export function App(): React.ReactElement {
       case "giphybrowser": return <GiphyBrowser />;
       // 개발 빌드에서만 사이드바에 뜬다(Sidebar 의 import.meta.env.DEV 구간).
       case "adminblocked": return <AdminBlocked />;
-      // yukke 전용 조작판(Sidebar 의 YOUTUBE_ONLY_PAGES 게이팅)
-      case "yukkestudio": return <YukkeStudio />;
       case "ytmp3": return <YtMp3 />;
       case "songrequest": return <SongRequest />;
       case "menuboard": return <MenuBoard />;
       case "giftsound": return <GiftSoundTab />;
       case "topdonor": return <TopDonor />;
-      case "points": return <PointsSettings />;
-      case "yukkeguide": return <YukkeGuide />;
       case "semantle": return <Semantle />;
       case "choseong": return <ChoseongQuiz />;
       case "drawquiz": return <DrawQuiz />;

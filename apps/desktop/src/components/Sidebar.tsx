@@ -2,13 +2,11 @@
 import React from "react";
 import { t, useLang } from "../i18n";
 import { useHasLockAccess } from "../hooks/useAccessTier";
-import { usePlatform, TIKTOK_ONLY_PAGES, YOUTUBE_ONLY_PAGES } from "../hooks/usePlatform";
 import { useTTSStore } from "../stores/ttsStore";
 
 export type SidebarPage =
   | "broadcasthistory"
   | "adminblocked"
-  | "yukkestudio"
   | "dashboard"
   | "connection"
   | "eventlog"
@@ -19,8 +17,6 @@ export type SidebarPage =
   | "menuboard"
   | "giftsound"
   | "topdonor"
-  | "points"
-  | "yukkeguide"
   | "sounds"
   | "soundbrowser"
   | "tts"
@@ -84,10 +80,7 @@ const NAV_SECTIONS: NavSection[] = [
     title: "오버레이",
     items: [
       { id: "eventoverlay", label: "이벤트 오버레이", icon: "🎬" },
-      { id: "yukkeguide", label: "yukke 사용법", icon: "📖" },
-      { id: "yukkestudio", label: "yukke 스튜디오", icon: "🎛" },
       { id: "topdonor", label: "탑기프트", icon: "👑" },
-      { id: "points", label: "통합 포인트", icon: "🎯" },
       { id: "designgallery", label: "탑기프트 갤러리", icon: "🎨" },
       { id: "subtitle", label: "텍스트", icon: "📜" },
       { id: "translation", label: "번역기", icon: "🌐" },
@@ -197,7 +190,6 @@ interface SidebarProps {
 export function Sidebar({ current, onNavigate, hasUpdate }: SidebarProps): React.ReactElement {
   useLang(); // 언어가 바뀌면 메뉴 라벨을 다시 그린다
   const hasLockAccess = useHasLockAccess();
-  const platform = usePlatform();
   const guardedNavigate = (page: SidebarPage): void => {
     // 잠금 메뉴 접근 차단
     for (const section of NAV_SECTIONS) {
@@ -274,20 +266,14 @@ export function Sidebar({ current, onNavigate, hasUpdate }: SidebarProps): React
 
   // 즐겨찾기 섹션을 맨 앞에 끼우고, 원래 섹션에서는 해당 항목을 뺀다. 빈 섹션은 감춘다.
   const sections = React.useMemo<NavSection[]>(() => {
-    // 유튜브(yukke) 빌드에서는 틱톡 전용 화면을 아예 뺀다. 남겨두면 빈 화면이 떠 버그로 보인다.
-    // 여기서 한 번 거르면 즐겨찾기·검색·드래그 순서까지 전부 따라온다.
-    const hidden = platform === "youtube"
-      ? new Set<string>(TIKTOK_ONLY_PAGES)
-      : new Set<string>(YOUTUBE_ONLY_PAGES);
-    const visible = (it: NavItem): boolean => !hidden.has(it.id);
     const byId = new Map<SidebarPage, NavItem>();
-    for (const sec of NAV_SECTIONS) for (const it of sec.items) if (visible(it)) byId.set(it.id, it);
+    for (const sec of NAV_SECTIONS) for (const it of sec.items) byId.set(it.id, it);
     const favItems = favorites.map((id) => byId.get(id)).filter((it): it is NavItem => !!it);
     const rest = NAV_SECTIONS
-      .map((sec) => ({ ...sec, items: sec.items.filter((it) => visible(it) && !favSet.has(it.id)) }))
+      .map((sec) => ({ ...sec, items: sec.items.filter((it) => !favSet.has(it.id)) }))
       .filter((sec) => sec.items.length > 0);
     return favItems.length > 0 ? [{ title: "즐겨찾기", items: favItems }, ...rest] : rest;
-  }, [favorites, favSet, platform]);
+  }, [favorites, favSet]);
 
   // ── 드래그 재정렬 (최상위 항목, 같은 섹션 내). 순서 localStorage 저장 ──
   // 키는 섹션 제목 — 즐겨찾기 섹션이 생기고 사라져도 다른 섹션 순서가 어긋나지 않는다.

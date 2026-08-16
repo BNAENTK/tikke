@@ -195,16 +195,9 @@ export interface AppSettings {
   gtaGiftMinDiamonds: number;
   gtaGiftWebhooks: string;
   autoLaunch: boolean; // PC 시작 시 자동 실행 (OS 로그인 항목과 동기)
-  // 어느 방송 플랫폼에 붙을지. yukke 빌드는 "youtube" 로 시작한다.
   // 리그·매치정보 등 틱톡 전용 화면은 이 값으로 숨긴다.
   platform: "tiktok" | "youtube";
   // 통합 채팅에 함께 띄울 트위치 채널(선택). 비면 안 붙는다.
-  twitchChannel: string;
-  chzzkChannel: string;
-  soopChannel: string;
-  toonationAlertUrl: string;
-  depositToken: string;
-  pointsConfig: string;      // PointsConfig JSON
   // 선물 목록 자동 수집. 부팅 시 켜지고, 선물 브라우저에서 끄면 다음 실행에도 꺼진 채 남는다.
   tikfinityGiftAutoStart: boolean;
   giftVideoFiles: string; // JSON — 선물 영상 규칙용 업로드 영상 목록 [{id,name,file}]
@@ -509,12 +502,6 @@ const DEFAULTS: AppSettings = {
   gtaGiftWebhooks: "",
   autoLaunch: false,
   platform: "tiktok",
-  twitchChannel: "",
-  chzzkChannel: "",
-  soopChannel: "",
-  toonationAlertUrl: "",
-  depositToken: "",
-  pointsConfig: "",
   tikfinityGiftAutoStart: true,
   giftVideoFiles: "",
   menuBoardData: "",

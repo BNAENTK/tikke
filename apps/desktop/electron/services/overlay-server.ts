@@ -26,7 +26,6 @@ export type OverlayMessageType =
   | "translation" | "menu_board_sync" | "menu_board_grayscale" | "timer_sync"
   | "interaction_carousel_sync"
   | "slotmachine" | "coinjar_neon_color"
-  | "point-gauge" | "point-gauge-config"
   | "top-donor-a" | "top-donor-b" | "top-donor-c" | "top-donor-d" | "top-donor-e" | "top-donor-f" | "top-donor-g"
   | "top-donor-h" | "top-donor-i" | "top-donor-j"
   | "top-gift"
@@ -44,12 +43,6 @@ export type OverlayMessageType =
   | "minigame_versus"
   | "giphy-show" | "giphy-clear"
   | "song-request" | "song-request-control"
-  | "led-board-config" | "led-board-clear"
-  | "ending-credits" | "ending-credits-config" | "ending-credits-stop"
-  | "bingo-config" | "bingo-reset" | "bingo-pick"
-  | "score-config" | "score-set" | "score-timer" | "score-reset"
-  | "avatar-config" | "avatar-clear" | "avatar-game"
-  | "unified-chat-config" | "unified-chat-clear"
   | "reload";
 
 export interface OverlayMessage {
@@ -116,8 +109,6 @@ class OverlayServer {
   private overlayConnectHandlers: ((overlayId: string, connected: boolean) => void)[] = [];
   private namedClients = new Map<WebSocket, string>(); // ws → overlayId
   private controlHandlers = new Map<string, () => void>();
-  private depositHandler: ((amount: number, sender: string, source: string) => void) | null = null;
-  private depositToken = "";
   /** 신청곡 재생 상태 콜백 — main/index.ts 가 song-request 로 연결한다 */
   private songReport: ((kind: "playing" | "ended" | "blocked" | "paused", videoId?: string) => void) | null = null;
 
@@ -189,14 +180,6 @@ class OverlayServer {
    * 그 창은 Electron이 아니라 IPC가 없고, https 페이지지만 localhost는 브라우저가
    * 신뢰 출처로 취급해 혼합 콘텐츠 차단에 걸리지 않는다.
    */
-  /**
-   * 폰에서 보낸 계좌 입금 알림을 받는다.
-   * 은행 알림 원문은 넘기지 않는다 — 잔액·거래처가 같이 오는 민감정보다.
-   */
-  onDeposit(handler: (amount: number, sender: string, source: string) => void): void {
-    this.depositHandler = handler;
-  }
-
   onSongReport(handler: (kind: "playing" | "ended" | "blocked" | "paused", videoId?: string) => void): void {
     this.songReport = handler;
   }
@@ -236,58 +219,6 @@ class OverlayServer {
     else reply(503, { ok: false, error: "app window not ready" }); // 트레이로 닫혀 있음
   }
 
-  setDepositToken(token: string): void { this.depositToken = String(token ?? ""); }
-
-  /**
-   * `POST /ingest/deposit` — 폰(MacroDroid/Tasker)이 은행 알림을 보고 부른다.
-   * body: { token, amount, sender? }  amount 는 "5,000원" 같은 표시 문자열도 받는다.
-   */
-  private handleDeposit(req: IncomingMessage, res: ServerResponse): void {
-    const head = {
-      "Content-Type": "application/json",
-      "Access-Control-Allow-Origin": "*",
-      "Cache-Control": "no-store",
-    };
-    const reply = (code: number, body: unknown): void => { res.writeHead(code, head); res.end(JSON.stringify(body)); };
-    if (req.method === "OPTIONS") { res.writeHead(204, { ...head, "Access-Control-Allow-Headers": "Content-Type" }); res.end(); return; }
-    if (req.method !== "POST") { reply(405, { ok: false, error: "POST only" }); return; }
-    // 토큰을 안 정했으면 받지 않는다. 같은 와이파이의 아무나 게이지를 올릴 수 있다.
-    if (!this.depositToken) { reply(403, { ok: false, error: "not configured" }); return; }
-
-    let body = "";
-    let tooBig = false;
-    req.on("data", (chunk) => {
-      body += String(chunk);
-      // 알림 한 건은 몇백 바이트다. 그 이상은 받을 이유가 없다.
-      if (body.length > 4096 && !tooBig) { tooBig = true; reply(413, { ok: false, error: "too large" }); req.destroy(); }
-    });
-    req.on("error", () => { /* 끊긴 요청 — 응답할 곳이 없다 */ });
-    req.on("end", () => {
-      if (tooBig) return;
-      let data: { token?: unknown; amount?: unknown; sender?: unknown; source?: unknown };
-      try { data = JSON.parse(body) as typeof data; } catch { reply(400, { ok: false, error: "bad json" }); return; }
-      if (String(data.token ?? "") !== this.depositToken) { reply(403, { ok: false, error: "bad token" }); return; }
-
-      // "5,000원" 같은 표시 문자열이 온다. parseInt 는 콤마에서 끊긴다.
-      // 은행인지 페이팔인지. 소스마다 환산 비율이 달라서 구분이 필요하다.
-      const source = String(data.source ?? "deposit").toLowerCase() === "paypal" ? "paypal" : "deposit";
-
-      // "5,000원" 같은 표시 문자열이 온다. parseInt 는 콤마에서 끊긴다.
-      // 페이팔은 "$12.50" 처럼 소수가 붙어 소수점까지 살린다(달러 단위로 환산하므로).
-      const raw = typeof data.amount === "number" ? String(data.amount) : String(data.amount ?? "");
-      const cleaned = raw.replace(/[,\s]/g, "");
-      const m = source === "paypal" ? /\d+(?:\.\d+)?/.exec(cleaned) : /\d+/.exec(cleaned);
-      const parsed = m ? Number(m[0]) : 0;
-      const amount = source === "paypal" ? parsed : Math.floor(parsed);
-      if (!Number.isFinite(amount) || amount <= 0) { reply(400, { ok: false, error: "bad amount" }); return; }
-
-      const sender = String(data.sender ?? "").slice(0, 20).trim() || (source === "paypal" ? "페이팔" : "입금");
-      // 원문은 여기서 끝. 로그에도 남기지 않는다.
-      reply(200, { ok: true, amount, source });
-      try { this.depositHandler?.(amount, sender, source); } catch { /* 핸들러 실패가 서버를 죽이지 않게 */ }
-    });
-  }
-
   private startHttp(): void {
     this.httpServer = createServer((req: IncomingMessage, res: ServerResponse) => {
       const url = new URL(req.url ?? "/", `http://localhost:${this.httpPort}`);
@@ -308,7 +239,6 @@ class OverlayServer {
         this.serveDeck(res, url);
         return;
       }
-      if (url.pathname === "/ingest/deposit") { this.handleDeposit(req, res); return; }
       if (url.pathname.startsWith("/control/")) {
         const action = url.pathname.replace("/control/", "").replace(/[^a-z-]/g, "");
         const handler = this.controlHandlers.get(action);

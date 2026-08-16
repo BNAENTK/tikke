@@ -11,16 +11,6 @@ const EXCLUDE_KEYS: Set<keyof AppSettings> = new Set([
   "telegramBotToken",
   "telegramChatId",
   "cloudOverlayRoomKey", // 기기별 고유 키 — 공유 시 오버레이 이벤트 혼선 발생
-  // 제품(Tikke/Yukke)이 정하는 값이다. 계정을 따라 동기화되면 Yukke 를 켠 뒤
-  // Tikke 가 유튜브 모드로 뜬다(실제로 났다). 절대 올리지도 받지도 않는다.
-  "platform",
-  // 유튜브(yukke) 전용 설정 — tikke 계정에 섞이면 안 된다
-  "toonationAlertUrl",
-  "depositToken",
-  "pointsConfig",
-  "twitchChannel",
-  "chzzkChannel",
-  "soopChannel",
 ]);
 
 function getToken(): string | null {

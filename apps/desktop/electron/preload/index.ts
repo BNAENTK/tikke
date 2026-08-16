@@ -408,62 +408,6 @@ contextBridge.exposeInMainWorld("tikke", {
     cached: (): Promise<{ gifts: { id: number; name: string; diamondCount: number; imageUrl: string }[]; updatedAt: number | null }> =>
       ipcRenderer.invoke("tikke:gifts:cached"),
   },
-  // 통합 채팅 보조 소스(yukke) — 트위치 채널을 함께 띄운다.
-  twitch: {
-    connect: (channel: string): Promise<{ ok?: boolean; channel?: string | null; error?: string }> =>
-      ipcRenderer.invoke("tikke:twitch:connect", channel),
-    disconnect: (): Promise<{ ok: boolean }> => ipcRenderer.invoke("tikke:twitch:disconnect"),
-    status: (): Promise<{ channel: string | null }> => ipcRenderer.invoke("tikke:twitch:status"),
-  },
-  // 통합 채팅 보조 소스(yukke) — 치지직 채널.
-  chzzk: {
-    connect: (channel: string): Promise<{ ok?: boolean; channel?: string | null; live?: boolean; error?: string }> =>
-      ipcRenderer.invoke("tikke:chzzk:connect", channel),
-    disconnect: (): Promise<{ ok: boolean }> => ipcRenderer.invoke("tikke:chzzk:disconnect"),
-    status: (): Promise<{ channel: string | null }> => ipcRenderer.invoke("tikke:chzzk:status"),
-  },
-  // 통합 채팅 보조 소스(yukke) — SOOP 채널.
-  soop: {
-    connect: (channel: string): Promise<{ ok?: boolean; channel?: string | null; live?: boolean; error?: string }> =>
-      ipcRenderer.invoke("tikke:soop:connect", channel),
-    disconnect: (): Promise<{ ok: boolean }> => ipcRenderer.invoke("tikke:soop:disconnect"),
-    status: (): Promise<{ channel: string | null }> => ipcRenderer.invoke("tikke:soop:status"),
-  },
-  // 투네이션 후원 알림창
-  toonation: {
-    connect: (url: string): Promise<{ ok?: boolean; url?: string | null; error?: string }> =>
-      ipcRenderer.invoke("tikke:toonation:connect", url),
-    disconnect: (): Promise<{ ok: boolean }> => ipcRenderer.invoke("tikke:toonation:disconnect"),
-    status: (): Promise<{ url: string | null; connected: boolean }> => ipcRenderer.invoke("tikke:toonation:status"),
-  },
-  // 통합 포인트
-  points: {
-    getConfig: (): Promise<Record<string, unknown>> => ipcRenderer.invoke("tikke:points:getConfig"),
-    setConfig: (patch: Record<string, unknown>): Promise<Record<string, unknown>> =>
-      ipcRenderer.invoke("tikke:points:setConfig", patch),
-    getState: (): Promise<Record<string, unknown>> => ipcRenderer.invoke("tikke:points:getState"),
-    getLanUrl: (): Promise<{ ips: string[]; port: number }> => ipcRenderer.invoke("tikke:points:getLanUrl"),
-    reset: (): Promise<{ ok: boolean }> => ipcRenderer.invoke("tikke:points:reset"),
-    setDepositToken: (token: string): Promise<{ ok: boolean }> =>
-      ipcRenderer.invoke("tikke:points:setDepositToken", token),
-  },
-  // 계정 공유(yukke) — 매니저에게 넘길 초대 링크.
-  share: {
-    list: (): Promise<{ shares?: { token: string; label: string; createdAt: number; expiresAt: number }[]; error?: string }> =>
-      ipcRenderer.invoke("tikke:share:list"),
-    create: (req: { label?: string; days?: number }): Promise<{ ok?: boolean; token?: string; expiresAt?: number; error?: string }> =>
-      ipcRenderer.invoke("tikke:share:create", req),
-    revoke: (token: string): Promise<{ ok?: boolean; error?: string }> =>
-      ipcRenderer.invoke("tikke:share:revoke", token),
-  },
-  // 엔딩 크레딧(yukke) — 방송 요약을 오버레이로 띄운다.
-  credits: {
-    start: (limit?: number): Promise<{ ok: boolean; summary?: unknown }> => ipcRenderer.invoke("tikke:credits:start", limit),
-    stop: (): Promise<{ ok: boolean }> => ipcRenderer.invoke("tikke:credits:stop"),
-    reset: (): Promise<{ ok: boolean }> => ipcRenderer.invoke("tikke:credits:reset"),
-    summary: (limit?: number): Promise<unknown> => ipcRenderer.invoke("tikke:credits:summary", limit),
-    setExcluded: (names: string[]): Promise<{ ok: boolean }> => ipcRenderer.invoke("tikke:credits:setExcluded", names),
-  },
   // 차단 계정 관리 — 개발 빌드 화면 전용. 관리자 키는 저장하지 않고 호출마다 넘긴다.
   admin: {
     // kind 를 안 넘기면 이메일로 본다(기존 호출 그대로 동작).

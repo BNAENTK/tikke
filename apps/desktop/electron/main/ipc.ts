@@ -5,7 +5,7 @@ import { readFileSync, existsSync, writeFileSync, mkdirSync } from "fs";
 import { tmpdir } from "os";
 import { join as pathJoin } from "path";
 import JSZip from "jszip";
-import { checkForUpdates, downloadUpdate, installUpdate, MANUAL_DOWNLOAD_URL, APP_BRAND } from "../services/updater";
+import { checkForUpdates, downloadUpdate, installUpdate, MANUAL_DOWNLOAD_URL } from "../services/updater";
 import * as tikketonic from "../services/tikketonic-service";
 import * as ytmp3 from "../services/ytmp3-service";
 import { sendTelegramMessage } from "../services/telegram";
@@ -18,13 +18,6 @@ import { gtaPost, fillWebhookPlaceholders } from "../services/gta-bridge";
 import { pushSettingsToCloud, pullSettingsFromCloud } from "../services/cloud-sync";
 import { cloudOverlayService } from "../services/cloud-overlay";
 import { getSetting, setSetting, getAllSettings } from "../services/settings";
-import { sessionSummary } from "../services/session-summary";
-import { twitchLiveService } from "../services/twitch-live";
-import { networkInterfaces } from "os";
-import { chzzkLiveService } from "../services/chzzk-live";
-import { toonationLiveService, isAlertBoxUrl } from "../services/toonation-live";
-import { pointsService, DEFAULT_POINTS, type PointsConfig } from "../services/points-service";
-import { soopLiveService } from "../services/soop-live";
 import { setDeckCatalog, getDeckToken, rotateDeckToken, runDeckAction, type DeckActionInfo } from "../services/deck";
 import { connectLive } from "../services/live-connect";
 import { pingWorker } from "../services/ping";
@@ -65,7 +58,7 @@ let mockEventCallback: ((event: TikkeEvent) => void) | null = null;
 let pushSession: ((session: Session | null) => void) | null = null;
 
 // 신규 WS 연결 시 재전송할 sync 상태 캐시
-const SYNC_TYPES = new Set(["menu_board_sync", "timer_sync", "interaction_carousel_sync", "roulette-config", "roulette-circular-config", "fan-config", "welcome_config", "minigame_versus", "led-board-config", "ending-credits-config", "bingo-config", "score-config", "avatar-config", "unified-chat-config", "point-gauge", "point-gauge-config"]);
+const SYNC_TYPES = new Set(["menu_board_sync", "timer_sync", "interaction_carousel_sync", "roulette-config", "roulette-circular-config", "fan-config", "welcome_config", "minigame_versus"]);
 const lastSyncCache = new Map<string, OverlayMessage>();
 
 // TOP GIFT 추적 — 세션 내 최고 다이아 선물
@@ -1097,129 +1090,6 @@ export function registerIpcHandlers(
   // ── 차단 계정 관리 (개발 빌드 전용 화면) ───────────────────────────────────
   // 시크릿은 화면에서 그때그때 받아 이 호출에만 쓴다. 설정에 저장하지 않는다 —
   // 저장하면 클라우드 동기화를 타고 나가고, 배포본에도 남는다.
-  // ── 통합 채팅 보조 소스 (yukke) ──────────────────────────────────────
-  // 트위치는 익명 IRC 라 로그인·키가 필요 없다. 본 방송(유튜브)과 별개로 붙였다 뗀다.
-  ipcMain.handle("tikke:twitch:connect", (_e: IpcMainInvokeEvent, channel: unknown) => {
-    const ch = String(channel ?? "").trim();
-    if (!ch) return { error: "채널을 입력하세요." };
-    twitchLiveService.connect(ch);
-    setSetting("twitchChannel", ch);
-    return { ok: true, channel: twitchLiveService.getChannel() };
-  });
-  ipcMain.handle("tikke:twitch:disconnect", () => { twitchLiveService.disconnect(); return { ok: true }; });
-  ipcMain.handle("tikke:twitch:status", () => ({ channel: twitchLiveService.getChannel() }));
-
-  // 치지직도 공개 API 라 로그인·키가 필요 없다. 채널 id 는 32자 hex.
-  // 방송 전이면 connect 가 false 를 돌려주지만 서비스는 재시도를 걸어 둔다.
-  ipcMain.handle("tikke:chzzk:connect", async (_e: IpcMainInvokeEvent, channel: unknown) => {
-    const ch = String(channel ?? "").trim();
-    if (!ch) return { error: "채널을 입력하세요." };
-    const live = await chzzkLiveService.connect(ch);
-    setSetting("chzzkChannel", ch);
-    return { ok: true, channel: chzzkLiveService.getChannel(), live };
-  });
-  ipcMain.handle("tikke:chzzk:disconnect", () => { chzzkLiveService.disconnect(); return { ok: true }; });
-  ipcMain.handle("tikke:chzzk:status", () => ({ channel: chzzkLiveService.getChannel() }));
-
-  // ── 투네이션 ───────────────────────────────────────────────────────
-  ipcMain.handle("tikke:toonation:connect", (_e: IpcMainInvokeEvent, url: unknown) => {
-    const u = String(url ?? "").trim();
-    if (!isAlertBoxUrl(u)) return { error: "알림창 주소가 아닙니다. toon.at/widget/alertbox/... 형태여야 합니다." };
-    toonationLiveService.connect(u);
-    setSetting("toonationAlertUrl", u);
-    return { ok: true, url: toonationLiveService.getUrl() };
-  });
-  ipcMain.handle("tikke:toonation:disconnect", () => { toonationLiveService.disconnect(); return { ok: true }; });
-  ipcMain.handle("tikke:toonation:status", () => ({ url: toonationLiveService.getUrl(), connected: toonationLiveService.isConnected() }));
-
-  // ── 통합 포인트 ────────────────────────────────────────────────────
-  ipcMain.handle("tikke:points:getConfig", () => pointsService.getConfig());
-  ipcMain.handle("tikke:points:setConfig", (_e: IpcMainInvokeEvent, patch: unknown) => {
-    const next = (patch ?? {}) as Partial<PointsConfig>;
-    pointsService.setConfig(next);
-    setSetting("pointsConfig", JSON.stringify(pointsService.getConfig()));
-    return pointsService.getConfig();
-  });
-  ipcMain.handle("tikke:points:getState", () => pointsService.getState());
-  // 폰에서 칠 주소를 만들어 준다. 같은 와이파이의 사설 IP 만 고른다.
-  ipcMain.handle("tikke:points:getLanUrl", () => {
-    const nets = networkInterfaces();
-    const cand: string[] = [];
-    for (const list of Object.values(nets)) {
-      for (const n of list ?? []) {
-        if (n.family !== "IPv4" || n.internal) continue;
-        // 사설 대역만 — 공인 IP 를 안내하면 폰이 못 찾는다
-        if (/^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(n.address)) cand.push(n.address);
-      }
-    }
-    // 192.168.x 가 집 공유기에서 제일 흔하다 — 먼저 보여 준다
-    cand.sort((a, b) => (a.startsWith("192.168.") ? -1 : 0) - (b.startsWith("192.168.") ? -1 : 0));
-    return { ips: cand, port: 18181 };
-  });
-  ipcMain.handle("tikke:points:reset", () => { pointsService.reset(); return { ok: true }; });
-  ipcMain.handle("tikke:points:setDepositToken", (_e: IpcMainInvokeEvent, token: unknown) => {
-    const t = String(token ?? "").trim();
-    setSetting("depositToken", t);
-    overlayServer.setDepositToken(t);
-    return { ok: true };
-  });
-
-  // SOOP 도 같은 방식. 아이디는 BJ 아이디(영문/숫자).
-  ipcMain.handle("tikke:soop:connect", async (_e: IpcMainInvokeEvent, channel: unknown) => {
-    const ch = String(channel ?? "").trim();
-    if (!ch) return { error: "채널을 입력하세요." };
-    const live = await soopLiveService.connect(ch);
-    setSetting("soopChannel", ch);
-    return { ok: true, channel: soopLiveService.getChannel(), live };
-  });
-  ipcMain.handle("tikke:soop:disconnect", () => { soopLiveService.disconnect(); return { ok: true }; });
-  ipcMain.handle("tikke:soop:status", () => ({ channel: soopLiveService.getChannel() }));
-
-  // ── 계정 공유 (yukke) ────────────────────────────────────────────────
-  // 매니저에게 넘길 초대 토큰을 워커에서 발급/조회/취소한다.
-  // 룸 키를 그대로 주면 취소할 방법이 없어서 토큰을 따로 둔다.
-  async function shareFetch(path: string, init: RequestInit): Promise<unknown> {
-    const { data } = await getSupabaseClient().auth.getSession();
-    const token = data.session?.access_token;
-    const res = await browserFetch(`${WORKER_BASE}${path}`, {
-      ...init,
-      headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
-    } as RequestInit);
-    if (!res.ok) return { error: `서버 응답 ${res.status}` };
-    return await res.json();
-  }
-  ipcMain.handle("tikke:share:list", () => shareFetch("/share/list", { method: "GET" }));
-  ipcMain.handle("tikke:share:create", (_e: IpcMainInvokeEvent, req: unknown) => {
-    const r = (req ?? {}) as { label?: string; days?: number };
-    const room = cloudOverlayService.getOrCreateRoomKey();
-    return shareFetch("/share", { method: "POST", body: JSON.stringify({ room, label: r.label, days: r.days }) });
-  });
-  ipcMain.handle("tikke:share:revoke", (_e: IpcMainInvokeEvent, token: unknown) =>
-    shareFetch(`/share/${encodeURIComponent(String(token ?? ""))}`, { method: "DELETE" }));
-
-  // ── 엔딩 크레딧 (yukke) ───────────────────────────────────────────────
-  // 방송 요약을 만들어 오버레이로 보낸다. 로컬·클라우드 양쪽에 보내야 TTLS 에서도 보인다.
-  ipcMain.handle("tikke:credits:start", (_e: IpcMainInvokeEvent, limit: unknown) => {
-    const n = typeof limit === "number" && limit > 0 ? Math.min(20, Math.floor(limit)) : 10;
-    const payload = sessionSummary.get(n);
-    const msg = { type: "ending-credits" as const, payload };
-    overlayServer.broadcast(msg as Parameters<typeof overlayServer.broadcast>[0]);
-    void cloudOverlayService.broadcastMessage(msg as Parameters<typeof cloudOverlayService.broadcastMessage>[0]);
-    return { ok: true, summary: payload };
-  });
-  ipcMain.handle("tikke:credits:stop", () => {
-    const msg = { type: "ending-credits-stop" as const };
-    overlayServer.broadcast(msg as Parameters<typeof overlayServer.broadcast>[0]);
-    void cloudOverlayService.broadcastMessage(msg as Parameters<typeof cloudOverlayService.broadcastMessage>[0]);
-    return { ok: true };
-  });
-  ipcMain.handle("tikke:credits:reset", () => { sessionSummary.reset(); return { ok: true }; });
-  ipcMain.handle("tikke:credits:summary", (_e: IpcMainInvokeEvent, limit: unknown) =>
-    sessionSummary.get(typeof limit === "number" ? limit : 10));
-  ipcMain.handle("tikke:credits:setExcluded", (_e: IpcMainInvokeEvent, names: unknown) => {
-    sessionSummary.setExcluded(Array.isArray(names) ? names.map(String) : []);
-    return { ok: true };
-  });
 
   ipcMain.handle("tikke:admin:blocked", async (_e: IpcMainInvokeEvent, req: unknown) => {
     const r = (req ?? {}) as { secret?: string; action?: string; kind?: string; value?: string; email?: string };
@@ -2277,9 +2147,7 @@ export function registerIpcHandlers(
 
   // ── App / Updater ─────────────────────────────────────────────────────────
   ipcMain.handle("tikke:app:getVersion", () => app.getVersion());
-  // 렌더러는 자기가 Tikke 인지 Yukke 인지 모른다. 주소를 렌더러에 박아 두면
-  // Yukke 에서 Tikke 설치 파일을 받는 사고가 난다(실제로 났다).
-  ipcMain.handle("tikke:app:getBrand", () => ({ name: APP_BRAND, downloadUrl: MANUAL_DOWNLOAD_URL }));
+  ipcMain.handle("tikke:app:getBrand", () => ({ name: "Tikke", downloadUrl: MANUAL_DOWNLOAD_URL }));
 
   // PC 시작 시 자동 실행 — OS 로그인 항목(레지스트리 Run)이 진실의 원천, 설정은 부팅 시 경로 갱신용
   ipcMain.handle("tikke:app:getAutoLaunch", () => {

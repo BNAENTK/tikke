@@ -7,7 +7,6 @@ import { NumberInput } from "../components/NumberInput";
 import { useGiftImageStore } from "../stores/giftImageStore";
 import { useLiveStore } from "../stores/liveStore";
 import { useTikfinityGiftStore } from "../stores/tikfinityGiftStore";
-import { usePlatform } from "../hooks/usePlatform";
 import { TIKTOK_GIFTS_UNIQUE } from "../data/giftDedup";
 import { GiftPicker, type GiftRef } from "../components/GiftPicker";
 
@@ -55,8 +54,6 @@ interface OverlayCard {
   testActions?: TestAction[];
   variants?: OverlayVariant[]; // 복수 변형 지원
   category?: OverlayCategory; // optional — CATEGORY_MAP fallback
-  /** yukke(유튜브) 전용 카드 — tikke 빌드에서는 목록에서 뺀다. */
-  youtubeOnly?: boolean;
 }
 
 // 카드 id → 카테고리 매핑 (각 카드의 category prop 미지정 시 사용)
@@ -94,13 +91,6 @@ const CATEGORY_MAP: Record<string, OverlayCategory> = {
   "song-request": "media",
   "anchor-badge": "info",
   "interaction-carousel": "gift",
-  "led-board": "gift",
-  "ending-credits": "info",
-  "bingo": "gift",
-  "scoreboard": "info",
-  "avatar-chat": "chat",
-  "unified-chat": "chat",
-  "point-gauge": "gift",
   "giphy": "media",
 };
 function getCategory(card: OverlayCard): OverlayCategory | null {
@@ -228,13 +218,6 @@ const RECOMMENDED_SIZE: Record<string, string> = {
   "gift-fx":             "1920 × 1080",
   "anchor-badge":        "400 × 240",
   "interaction-carousel": "1920 × 280",
-  "led-board":            "1920 × 160",
-  "ending-credits":       "1920 × 1080",
-  "bingo":                "700 × 760",
-  "scoreboard":           "900 × 120",
-  "avatar-chat":          "1920 × 1080",
-  "unified-chat":         "460 × 900",
-  "point-gauge":          "620 × 200",
   "giphy":               "1920 × 1080",
 };
 
@@ -272,105 +255,6 @@ const OVERLAYS: OverlayCard[] = [
       { label: "+다이아 2000", color: "#FF0050", send: { type: "live-pet", action: "addDiamond", value: 2000 } },
       { label: "◀ 이전 단계", color: "#6B7280", send: { type: "live-pet", action: "devolve" } },
       { label: "다음 단계로 ▶", color: "#00F2EA", send: { type: "live-pet", action: "evolve" } },
-    ],
-  },
-  {
-    id: "point-gauge",
-    name: "🎯 통합 포인트 게이지",
-    description: "유튜브 슈퍼챗·투네이션 후원·계좌 입금을 한 점수로 합쳐 막대로 보여줍니다.\n토탈·1vs1·2vs2 를 고를 수 있고, 환산 비율과 팀 배정은 설정에서 정합니다.",
-    path: "/overlay/point-gauge",
-    testQuery: "?test=1",
-    tags: ["후원"],
-    youtubeOnly: true,
-    testActions: [
-      { label: "샘플 점수", color: "#00F2EA", send: { type: "point-gauge", payload: { mode: "1v1", goal: 1000, total: 900,
-        teams: [{ name: "A", points: 620, contributors: 7 }, { name: "B", points: 280, contributors: 3 }] } } },
-      { label: "초기화", color: "#94A3B8", send: { type: "point-gauge", payload: { mode: "1v1", goal: 100, total: 0,
-        teams: [{ name: "A", points: 0, contributors: 0 }, { name: "B", points: 0, contributors: 0 }] } } },
-    ],
-  },
-  {
-    id: "unified-chat",
-    name: "💬 통합 채팅",
-    description: "유튜브·트위치·치지직·SOOP 채팅을 한 창에 모아 보여줍니다. 어디서 온 말인지 색과 표식으로 구분합니다.\n슈퍼챗·비트·치즈·별풍선은 금액과 함께 강조됩니다. 채널 연결은 yukke 스튜디오에서 하세요.",
-    path: "/overlay/unified-chat",
-    testQuery: "?test=1",
-    tags: ["채팅"],
-    youtubeOnly: true,
-    testActions: [
-      { label: "샘플 채팅", color: "#00F2EA", send: { type: "chat", payload: { user: { nickname: "시청자" }, message: "안녕하세요" } } },
-      { label: "비우기", color: "#94A3B8", send: { type: "unified-chat-clear" } },
-    ],
-  },
-  {
-    id: "avatar-chat",
-    name: "🧍 아바타 채팅",
-    description: "시청자가 아바타로 나타나 걸어다니며 채팅합니다. 후원·멤버십은 배지가 붙습니다.\n채팅 명령: !점프 !회전 !흔들 · 미니게임: OX 퀴즈, 경주",
-    path: "/overlay/avatar-chat",
-    testQuery: "?test=1",
-    tags: ["채팅", "게임"],
-    youtubeOnly: true,
-    testActions: [
-      { label: "OX 퀴즈 시작", color: "#FFD54A", send: { type: "avatar-game", payload: { game: "ox", question: "고구마는 채소다", answer: "O" } } },
-      { label: "정답 공개", color: "#00F2EA", send: { type: "avatar-game", payload: { game: "ox-end" } } },
-      { label: "경주 시작", color: "#FF7A00", send: { type: "avatar-game", payload: { game: "race" } } },
-      { label: "배틀로얄", color: "#8B5CF6", send: { type: "avatar-game", payload: { game: "royale" } } },
-      { label: "똥피하기", color: "#A0522D", send: { type: "avatar-game", payload: { game: "dodge" } } },
-      { label: "모두 내보내기", color: "#94A3B8", send: { type: "avatar-clear" } },
-    ],
-  },
-  {
-    id: "scoreboard",
-    name: "🏅 스코어보드",
-    description: "팀 점수·세트·타이머를 표시합니다. 게임 대전, 스포츠 시청, 내기 방송에 씁니다.\n국기 이미지, 카운트업/다운, 세트 표시를 설정할 수 있습니다.",
-    path: "/overlay/scoreboard",
-    testQuery: "?test=1",
-    tags: ["정보"],
-    youtubeOnly: true,
-    testActions: [
-      { label: "A팀 +1", color: "#FF0033", send: { type: "score-set", payload: { side: "a", delta: 1 } } },
-      { label: "B팀 +1", color: "#00F2EA", send: { type: "score-set", payload: { side: "b", delta: 1 } } },
-      { label: "타이머 시작", color: "#FFD54A", send: { type: "score-timer", payload: { action: "start" } } },
-      { label: "초기화", color: "#94A3B8", send: { type: "score-reset" } },
-    ],
-  },
-  {
-    id: "bingo",
-    name: "🎱 후원 빙고",
-    description: "후원이 들어올 때마다 칸이 하나씩 열리고 빙고를 판정합니다. 칸 문구는 공약·벌칙·미션으로 채우세요.\n판 크기(3~5), 최소 금액, 자동/수동, 가운데 프리칸을 설정할 수 있습니다.",
-    path: "/overlay/bingo",
-    testQuery: "?test=1",
-    tags: ["게임", "선물"],
-    youtubeOnly: true,
-    testActions: [
-      { label: "한 칸 뽑기", color: "#FFD54A", send: { type: "bingo-pick", payload: { by: "테스트" } } },
-      { label: "초기화", color: "#94A3B8", send: { type: "bingo-reset" } },
-    ],
-  },
-  {
-    id: "ending-credits",
-    name: "🎬 엔딩 크레딧",
-    description: "방송을 마치며 오늘의 요약과 순위를 영화 크레딧처럼 올립니다. 후원·채팅 순위, 최고 시청자, 새 멤버를 보여줍니다.\n앱에서 시작 버튼을 누르면 재생되고, 끝나면 자동으로 사라집니다.",
-    path: "/overlay/ending-credits",
-    testQuery: "?test=1",
-    tags: ["정보"],
-    youtubeOnly: true,
-    testActions: [
-      { label: "샘플 재생", color: "#FFD54A", send: { type: "ending-credits", payload: { durationMs: 12300000, peakViewers: 1411, totalDonation: 182000, totalChats: 2043, uniqueViewers: 318, topDonors: [{ name: "서형지", value: 50000 }, { name: "라이브짱", value: 30000 }], topChatters: [{ name: "수다쟁이", value: 214 }], newSubs: [{ name: "새멤버A", value: 1 }] } } },
-      { label: "정지", color: "#94A3B8", send: { type: "ending-credits-stop" } },
-    ],
-  },
-  {
-    id: "led-board",
-    name: "📟 전광판",
-    description: "후원(슈퍼챗) 메시지를 전광판처럼 옆으로 흘려보냅니다. 응원 문구·공지·광고로도 씁니다.\n설정에서 최소 금액, 속도, 글자 크기·색, 배경, 대기 문구를 바꿀 수 있습니다.",
-    path: "/overlay/led-board",
-    testQuery: "?test=1",
-    tags: ["선물", "정보"],
-    youtubeOnly: true,
-    testActions: [
-      { label: "후원 흘리기", color: "#FF0033", send: { type: "gift", payload: { user: { nickname: "테스트후원" }, diamondCount: 30000, ytAmountRaw: "₩30,000", ytTierColor: "#ff7a00", message: "전광판 시험 문구" } } },
-      { label: "비우기", color: "#94A3B8", send: { type: "led-board-clear" } },
     ],
   },
   {
@@ -815,7 +699,6 @@ function parseCarouselData(v: unknown): CarouselData {
 
 
 export function EventOverlay({ category, onNavigatePage }: { category?: OverlayCategory; onNavigatePage?: (page: GamePage) => void } = {}): React.ReactElement {
-  const platform = usePlatform();
   const [cloudUrls, setCloudUrls] = useState<Record<string, string>>({});
   const [httpPort, setHttpPort] = useState(18181);
   const [copied, setCopied] = useState<string | null>(null);
@@ -968,13 +851,6 @@ export function EventOverlay({ category, onNavigatePage }: { category?: OverlayC
     "like-milestone":      "좋아요 마일스톤",
     "top-liker":           "톱 라이커",
     "interaction-carousel": "상호작용 슬라이더",
-    "led-board":           "전광판",
-    "ending-credits":      "엔딩 크레딧",
-    "bingo":               "후원 빙고",
-    "scoreboard":          "스코어보드",
-    "avatar-chat":         "아바타 채팅",
-    "unified-chat":        "통합 채팅",
-    "point-gauge":         "통합 포인트 게이지",
     "giphy":               "GIF 1",
   };
 
@@ -3068,8 +2944,7 @@ export function EventOverlay({ category, onNavigatePage }: { category?: OverlayC
 
       {/* 메인 브라우저 모드 — 좌측 카테고리 인덱스 + 우측 섹션 그리드 */}
       {!category && !selectedId && (() => {
-        // yukke 전용 카드는 tikke 빌드에서 안 보인다(주소를 얻을 수 없어야 한다).
-        const browsable = OVERLAYS.filter((c) => c.id !== "gift-fx" && (!c.youtubeOnly || platform === "youtube"));
+        const browsable = OVERLAYS.filter((c) => c.id !== "gift-fx");
         const q = browseQuery.trim().toLowerCase();
         const matches = (c: OverlayCard): boolean =>
           !q || c.name.toLowerCase().includes(q) || (c.description || "").toLowerCase().includes(q) || (c.tags || []).some((t) => t.toLowerCase().includes(q));
@@ -3233,7 +3108,6 @@ export function EventOverlay({ category, onNavigatePage }: { category?: OverlayC
       <div style={{ display: "grid", gridTemplateColumns: "1fr", gap: 16 }}>
         {OVERLAYS.filter((card) => {
           if (card.id === "gift-fx") return false;
-          if (card.youtubeOnly && platform !== "youtube") return false;
           const cat = getCategory(card);
           if (category) return cat === category;
           // 메인 eventoverlay: 브라우저에서 선택한 오버레이만 상세 표시
