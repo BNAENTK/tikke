@@ -1,6 +1,7 @@
 // yukke 사용법 — 앱 안에서 보는 안내. 밖에 문서만 두면 아무도 안 읽는다.
 import React, { useState } from "react";
 import { t, useLang } from "../i18n";
+import { OverlayUrlList } from "../components/OverlayUrlList";
 
 type SectionId = "start" | "overlay" | "studio" | "points" | "deposit" | "remote";
 
@@ -118,30 +119,11 @@ export function YukkeGuide(): React.JSX.Element {
         <div style={card}>
           <div style={h2}>{t("오버레이 붙이기")}</div>
           <Steps items={[
-            <>{t("사이드바 → ")}{b("이벤트 오버레이")}{t(" 를 엽니다.")}</>,
-            <>{t("쓸 오버레이 카드에서 주소를 복사합니다.")}</>,
-            <>{t("TikTok LIVE Studio 의 브라우저 소스에 붙여 넣고 아래 크기로 맞춥니다.")}</>,
+            <>{t("아래에서 쓸 오버레이의 ")}{b("복사")}{t(" 를 누릅니다.")}</>,
+            <>{t("TikTok LIVE Studio 에 브라우저 소스를 추가하고 붙여 넣습니다.")}</>,
+            <>{t("크기를 옆에 적힌 값으로 맞춥니다. 설정을 바꾸려면 사이드바 → ")}{b("이벤트 오버레이")}{t(" 로 갑니다.")}</>,
           ]} />
-          <table style={{ width: "100%", borderCollapse: "collapse", marginTop: 14 }}>
-            <thead><tr><th style={th}>{t("오버레이")}</th><th style={th}>{t("권장 크기")}</th><th style={th}>{t("하는 일")}</th></tr></thead>
-            <tbody>
-              {[
-                ["🎯 통합 포인트 게이지", "620 × 200", "후원을 한 점수로 합쳐 막대로"],
-                ["💬 통합 채팅", "460 × 900", "유튜브+트위치+치지직+SOOP 한 창에"],
-                ["🧍 아바타 채팅", "1920 × 1080", "시청자 아바타·말풍선·미니게임"],
-                ["🏅 스코어보드", "900 × 120", "팀명·점수·타이머·세트"],
-                ["🎱 후원 빙고", "700 × 760", "후원 금액대로 칸 뽑기"],
-                ["🎬 엔딩 크레딧", "1920 × 1080", "방송 요약 + 순위 롤"],
-                ["📟 전광판", "1920 × 160", "후원 메시지 흘려보내기"],
-              ].map(([n, s, d]) => (
-                <tr key={n}>
-                  <td style={{ ...td, color: "var(--text)", fontWeight: 600, whiteSpace: "nowrap" }}>{t(n)}</td>
-                  <td style={{ ...td, fontFamily: "monospace", whiteSpace: "nowrap" }}>{s}</td>
-                  <td style={td}>{t(d)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <div style={{ marginTop: 14 }}><OverlayUrlList /></div>
         </div>
       )}
 

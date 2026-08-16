@@ -2,6 +2,7 @@
 // 오버레이 카드의 테스트 버튼만으로는 실제 진행을 못 한다(문구·점수·팀명을 못 바꾼다).
 import React, { useCallback, useEffect, useState } from "react";
 import { t, useLang } from "../i18n";
+import { OverlayUrlList } from "../components/OverlayUrlList";
 import QRCode from "qrcode";
 
 type OverlaySend = (msg: { type: string; payload?: unknown }) => Promise<unknown>;
@@ -50,9 +51,10 @@ interface Summary {
   newSubs: { name: string; value: number }[];
 }
 
-const TABS = ["credits", "bingo", "score", "avatar", "chat", "share"] as const;
+const TABS = ["urls", "credits", "bingo", "score", "avatar", "chat", "share"] as const;
 type Tab = typeof TABS[number];
 const TAB_LABEL: Record<Tab, string> = {
+  urls: "오버레이 주소",
   credits: "엔딩 크레딧", bingo: "후원 빙고", score: "스코어보드", avatar: "아바타 채팅", chat: "통합 채팅", share: "계정 공유",
 };
 
@@ -75,14 +77,15 @@ const label: React.CSSProperties = { fontSize: 12, color: "var(--text-muted)", d
 
 export default function YukkeStudio(): React.JSX.Element {
   useLang();
-  const [tab, setTab] = useState<Tab>("credits");
+  // 주소부터 보이는 게 맞다 — 방송 준비할 때 제일 먼저 필요하다.
+  const [tab, setTab] = useState<Tab>("urls");
 
   return (
     <div style={{ padding: 24, maxWidth: 900, display: "flex", flexDirection: "column", gap: 16 }}>
       <div>
         <h1 style={{ fontSize: 20, fontWeight: 700, color: "var(--text)", margin: 0 }}>{t("yukke 스튜디오")}</h1>
         <p style={{ fontSize: 12, color: "var(--text-muted)", marginTop: 6 }}>
-          {t("방송 중에 오버레이를 직접 조작합니다. 오버레이 주소는 이벤트 오버레이 화면에서 복사하세요.")}
+          {t("오버레이 주소를 복사하고, 방송 중에 오버레이를 직접 조작합니다.")}
         </p>
       </div>
 
@@ -97,6 +100,9 @@ export default function YukkeStudio(): React.JSX.Element {
         ))}
       </div>
 
+      {tab === "urls" && (
+        <div style={box}><OverlayUrlList /></div>
+      )}
       {tab === "credits" && <CreditsPanel />}
       {tab === "bingo" && <BingoPanel />}
       {tab === "score" && <ScorePanel />}
