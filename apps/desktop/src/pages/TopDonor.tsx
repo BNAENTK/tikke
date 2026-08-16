@@ -1563,10 +1563,11 @@ export function TopDonor(): React.ReactElement {
         </div>
       )}
       {/* 헤더 */}
-      <div style={{ padding: "10px 16px", borderBottom: "1px solid var(--border)", flexShrink: 0, display: "flex", alignItems: "center", gap: 10 }}>
+      {/* 좁은 창(세로형 모니터)에서 헤더가 한 줄로 강제돼 우측 버튼이 잘려 나갔다 → 줄바꿈 허용 */}
+      <div style={{ padding: "10px 16px", borderBottom: "1px solid var(--border)", flexShrink: 0, display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
         <h1 style={{ fontSize: 15, fontWeight: 700, marginRight: 8 }}>{t("👑 최고 후원자")}</h1>
         <span style={{ fontSize: 11, color: "var(--text-muted)" }}>{t("방송 시작 ~ 종료 (일별) 누적 최고 후원자 오버레이")}</span>
-        <div style={{ flex: 1 }} />
+        <div style={{ flex: 1, minWidth: 0 }} />
         {status && <span style={{ fontSize: 11, color: "var(--primary)", padding: "3px 8px", background: "rgba(0,229,255,0.1)", borderRadius: 5 }}>{status}</span>}
         <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
           {([

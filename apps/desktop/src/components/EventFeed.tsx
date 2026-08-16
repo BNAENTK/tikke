@@ -1,5 +1,5 @@
 // 라이브 이벤트 피드 — 자체 가상화 (windowing). 10000+ 이벤트도 부드럽게.
-import React, { useEffect, useRef, useState, useMemo } from "react";
+import React, { useEffect, useRef, useState, useMemo, useCallback } from "react";
 import { useEventStore } from "../stores/eventStore";
 import type { TikkeEvent, ChatEvent, GiftEvent, LikeEvent } from "@tikke/shared";
 
@@ -55,9 +55,23 @@ function formatTime(ts: number): string {
 const ROW_HEIGHT = 50; // 가상화 — 고정 row height 추정
 const OVERSCAN = 6;
 
+// 접힘 상태는 창을 다시 열어도 유지한다. 세로형 모니터에선 이 270px 때문에
+// 본문 우측(설정)이 잘려서, 접어 둔 사용자가 매번 다시 접어야 하면 의미가 없다.
+const COLLAPSE_KEY = "eventFeedCollapsed";
+
 export function EventFeed(): React.ReactElement {
   const events = useEventStore((s) => s.events);
   const clearEvents = useEventStore((s) => s.clearEvents);
+  const [collapsed, setCollapsed] = useState<boolean>(() => {
+    try { return localStorage.getItem(COLLAPSE_KEY) === "1"; } catch { return false; }
+  });
+  const toggleCollapsed = useCallback((): void => {
+    setCollapsed((v) => {
+      const next = !v;
+      try { localStorage.setItem(COLLAPSE_KEY, next ? "1" : "0"); } catch { /* 저장 실패해도 동작은 유지 */ }
+      return next;
+    });
+  }, []);
   const scrollRef = useRef<HTMLDivElement>(null);
   const [scrollTop, setScrollTop] = useState(0);
   const [clientHeight, setClientHeight] = useState(600);
@@ -100,6 +114,35 @@ export function EventFeed(): React.ReactElement {
   const visibleEvents = filtered.slice(startIdx, endIdx);
   const spacerTop = startIdx * ROW_HEIGHT;
   const spacerBottom = (total - endIdx) * ROW_HEIGHT;
+
+  // 접었을 때 — 세로 손잡이만 남긴다. 완전히 없애면 다시 여는 방법을 못 찾는다.
+  if (collapsed) {
+    return (
+      <div
+        onClick={toggleCollapsed}
+        title="LIVE 이벤트 열기"
+        style={{
+          width: 26, flexShrink: 0, cursor: "pointer",
+          background: "var(--surface)", borderLeft: "1px solid var(--border)",
+          display: "flex", flexDirection: "column", alignItems: "center", gap: 8, paddingTop: 10,
+        }}
+      >
+        <span style={{ fontSize: 12, color: "var(--text-muted)" }}>◀</span>
+        <span
+          style={{
+            width: 6, height: 6, borderRadius: "50%",
+            background: events.length > 0 ? "var(--secondary)" : "var(--text-dim)",
+            boxShadow: events.length > 0 ? "0 0 6px var(--secondary-glow)" : "none",
+          }}
+        />
+        {/* 세로쓰기로 라벨 — 접힌 폭에서도 무엇인지 알 수 있게 */}
+        <span style={{ fontSize: 10, fontWeight: 700, color: "var(--text-muted)", letterSpacing: "0.12em",
+          writingMode: "vertical-rl", textTransform: "uppercase" }}>
+          LIVE
+        </span>
+      </div>
+    );
+  }
 
   return (
     <div
@@ -169,25 +212,41 @@ export function EventFeed(): React.ReactElement {
             >↓ 최신</button>
           )}
         </div>
-        {events.length > 0 && (
+        <div style={{ display: "flex", alignItems: "center", gap: 2, flexShrink: 0 }}>
+          {events.length > 0 && (
+            <button
+              onClick={clearEvents}
+              style={{
+                background: "transparent",
+                border: "none",
+                color: "var(--text-dim)",
+                cursor: "pointer",
+                fontSize: 11,
+                padding: "2px 4px",
+                borderRadius: 4,
+                transition: "color var(--transition)",
+              }}
+              onMouseEnter={(e) => { (e.target as HTMLButtonElement).style.color = "var(--text-muted)"; }}
+              onMouseLeave={(e) => { (e.target as HTMLButtonElement).style.color = "var(--text-dim)"; }}
+            >
+              지우기
+            </button>
+          )}
+          {/* 접기 — 세로형 모니터에선 이 270px 때문에 본문 우측 설정이 잘린다 */}
           <button
-            onClick={clearEvents}
+            onClick={toggleCollapsed}
+            title="LIVE 이벤트 접기 (화면 폭 확보)"
             style={{
-              background: "transparent",
-              border: "none",
-              color: "var(--text-dim)",
-              cursor: "pointer",
-              fontSize: 11,
-              padding: "2px 4px",
-              borderRadius: 4,
+              background: "transparent", border: "none", color: "var(--text-dim)",
+              cursor: "pointer", fontSize: 13, padding: "2px 4px", borderRadius: 4,
               transition: "color var(--transition)",
             }}
-            onMouseEnter={(e) => { (e.target as HTMLButtonElement).style.color = "var(--text-muted)"; }}
-            onMouseLeave={(e) => { (e.target as HTMLButtonElement).style.color = "var(--text-dim)"; }}
+            onMouseEnter={(e) => { (e.currentTarget as HTMLButtonElement).style.color = "var(--text-muted)"; }}
+            onMouseLeave={(e) => { (e.currentTarget as HTMLButtonElement).style.color = "var(--text-dim)"; }}
           >
-            지우기
+            ▶
           </button>
-        )}
+        </div>
       </div>
 
       {/* Feed — 자체 가상화 */}

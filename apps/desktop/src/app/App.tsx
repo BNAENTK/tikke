@@ -776,7 +776,9 @@ export function App(): React.ReactElement {
       />
       <div style={{ display: "flex", flex: 1, minHeight: 0, overflow: "hidden" }}>
         <Sidebar current={page} onNavigate={handleSidebarNavigate} hasUpdate={hasUpdate} />
-        <main key={presetKey} style={{ flex: 1, minHeight: 0, overflow: "hidden", display: "flex" }}>
+        {/* minWidth:0 이 없으면 flex 아이템이 콘텐츠 폭 아래로 안 줄어든다(기본 min-width:auto).
+            세로형 모니터처럼 창이 좁으면 본문이 그대로 버티면서 우측이 잘려 나갔다. */}
+        <main key={presetKey} style={{ flex: 1, minWidth: 0, minHeight: 0, overflow: "hidden", display: "flex" }}>
           <PageErrorBoundary pageKey={page}>{renderPage()}</PageErrorBoundary>
         </main>
         <EventFeed />
