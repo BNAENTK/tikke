@@ -944,8 +944,11 @@
       ['.deploy .btn.agency','cta_agency'],
       ['ALL:.mod-title',['m1t','m2t','m3t','m4t','m5t']],
       ['ALL:.mod-desc',['m1d','m2d','m3d','m4d','m5d']],
-      ['.mobmenu-links a:nth-of-type(1)','nav_features'],['.mobmenu-links a:nth-of-type(2)','nav_guide'],
-      ['.mobmenu-links a:nth-of-type(3)','nav_cutoffs'],['.mobmenu-links a:nth-of-type(4)','foot_download']
+      // href 로 집는다. nth-of-type 으로 잡으면 메뉴에 항목 하나만 끼워 넣어도 라벨이 통째로 밀려
+      // 엉뚱한 버튼에 엉뚱한 이름이 붙는다(팁·YUKKE 추가 때 실제로 그렇게 됐다).
+      // 팁·YUKKE 는 번역 키가 없어 매핑에서 뺀다 — 그래야 원문이 그대로 남는다.
+      ['.mobmenu-links a[href="#features"]','nav_features'],['.mobmenu-links a[href="/guide"]','nav_guide'],
+      ['.mobmenu-links a[href="/cutoffs"]','nav_cutoffs'],['.mobmenu-links a[href="#download"]','foot_download']
     ];
     const HTML_KEYS = new Set(['dep_h2','dep_ver']);
     window.applyLang = function(lang){
