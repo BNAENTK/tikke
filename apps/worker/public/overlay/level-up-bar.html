@@ -19,9 +19,9 @@ html,body{background:transparent;overflow:hidden;width:100%;height:100%}
 .lub.in{animation:lubIn .55s cubic-bezier(.16,1,.3,1) both}
 @keyframes lubIn{0%{opacity:0;transform:translateY(14px) scale(.9)}60%{opacity:1;transform:translateY(0) scale(1.03)}100%{opacity:1;transform:scale(1)}}
 .lub-arrow{width:24px;height:24px;margin-right:12px;fill:#fff;filter:drop-shadow(1px 1px 2px rgba(0,0,0,.3));flex-shrink:0}
-.lub-nick{font-weight:bold;font-size:20px;margin-right:5px;text-shadow:1px 1px 2px rgba(0,0,0,.3);color:#fff;
+.lub-nick{font-weight:bold;font-size:calc(20px * var(--txt,1));margin-right:5px;text-shadow:1px 1px 2px rgba(0,0,0,.3);color:#fff;
   max-width:280px;overflow:hidden;text-overflow:ellipsis}
-.lub-msg{font-size:19px;font-weight:500;text-shadow:1px 1px 2px rgba(0,0,0,.3)}
+.lub-msg{font-size:calc(19px * var(--txt,1));font-weight:500;text-shadow:1px 1px 2px rgba(0,0,0,.3)}
 .lub-heart{position:absolute;right:-55px;top:50%;transform:translateY(-50%);width:150px;height:150px;
   background-size:contain;background-repeat:no-repeat;background-position:center;
   filter:drop-shadow(0 5px 5px rgba(0,0,0,.5));pointer-events:none}
@@ -45,6 +45,10 @@ const WORKER='wss://api.tikke.kr';
 const MY_INST=String(P.get('inst')||P.get('slot')||'1');  // 인스턴스 id (동적 추가, 상패당 개별 URL)
 let ENTRY=(()=>{const n=(P.get('nickname')||'').trim();if(!n)return null;
   return {nickname:decodeURIComponent(n).slice(0,40),level:Math.max(0,Math.floor(Number(P.get('level'))||0))};})();
+// 카드/상패 안 글자 크기 — 앱에서 슬라이더로 조절해 라이브로 내려온다(?txt= 는 초기 폴백).
+// 전체 배율(?scale)과 별개다: scale 은 오버레이 통째, 이건 글자만 키운다.
+function applyTextScale(v){const n=Math.max(0.5,Math.min(2.5,Number(v)||1));document.documentElement.style.setProperty('--txt',String(n));}
+applyTextScale(P.get('txt')||1);
 const sc=parseFloat(P.get('scale')||'1'); if(sc!==1) document.getElementById('stage').style.zoom=String(sc);
 const stage=document.getElementById('stage');
 
@@ -93,6 +97,7 @@ function handleEvent(ev){
   if(!ev||!ev.type)return;
   if(ev.type==='bar-config'){
     if(String(ev.inst??ev.slot??'1')!==MY_INST)return;
+    if('textScale' in ev) applyTextScale(ev.textScale);
     if('nickname' in ev){const n=String(ev.nickname??'').trim();
       ENTRY=n?{nickname:n.slice(0,40),level:Math.max(0,Math.floor(Number(ev.level)||0))}:(TEST?sample():null);}
     if(typeof ev.heart==='string'){SHOW_HEART=ev.heart!=='off';if(ev.heart!=='off')HEART_STYLE=ev.heart;}

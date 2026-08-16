@@ -770,7 +770,7 @@ function parseFanGifts(v: unknown): GiftRef[] {
 
 // 레벨업 상패 인스턴스 — {kind}Insts 설정 키에 JSON 배열 저장. 인스턴스당 상패 1개, 각자 URL(?inst=id). 동적 추가.
 // barKind/auto 는 레벨업 표시(bar) 전용 — 팀멤버/선물 후원자 구분과 자동 인식.
-interface PlaqueInst { id: string; nickname: string; level: number; theme?: string; heart?: string; levelColor?: string; barKind?: string; auto?: boolean }
+interface PlaqueInst { id: string; nickname: string; level: number; theme?: string; heart?: string; levelColor?: string; barKind?: string; auto?: boolean; textScale?: number }
 function parsePlaqueInsts(v: unknown): PlaqueInst[] {
   try { const a = Array.isArray(v) ? v : JSON.parse(String(v ?? "[]"));
     return Array.isArray(a) ? a.filter((x) => x && typeof x.id === "string").map((x) => ({
@@ -779,6 +779,9 @@ function parsePlaqueInsts(v: unknown): PlaqueInst[] {
       levelColor: typeof x.levelColor === "string" ? x.levelColor : undefined,
       barKind: x.barKind === "sponsor" ? "sponsor" : undefined,
       auto: x.auto === true ? true : undefined,
+      // 카드/상패 안 글자 크기 배율. 없으면 1(기존 등록분은 그대로 보인다).
+      textScale: Number.isFinite(Number(x.textScale)) && Number(x.textScale) > 0
+        ? Math.min(2.5, Math.max(0.5, Number(x.textScale))) : undefined,
     })) : [];
   } catch { return []; }
 }
@@ -1120,6 +1123,8 @@ export function EventOverlay({ category, onNavigatePage }: { category?: OverlayC
       if (kind === "plaque" && s?.levelColor) p.set("levelColor", s.levelColor);
       if (kind === "bar" && s?.barKind === "sponsor") p.set("kind", "sponsor");
       if (kind === "bar" && s?.auto) p.set("auto", "1");
+      // 글자 크기도 URL 폴백에 넣는다 — 새 소스를 붙인 직후(설정 push 전)에도 크기가 맞게 뜬다.
+      if (s?.textScale && s.textScale !== 1) p.set("txt", String(s.textScale));
       const instBase = base.replace("inst=1", `inst=${activeId}`);
       const qs = p.toString();
       return qs ? `${instBase}&${qs}` : instBase;
@@ -2511,6 +2516,8 @@ export function EventOverlay({ category, onNavigatePage }: { category?: OverlayC
           // 인스턴스 변경 즉시 해당 인스턴스 오버레이로 라이브 전송(inst 매칭). SYNC 캐시로 재연결/새로고침에도 복원.
           const sendInstConfig = (inst: string, s: PlaqueInst | null) => {
             const msg: Record<string, unknown> = { type: cfgType, inst, nickname: s?.nickname ?? "", level: s?.level ?? 0 };
+            // 글자 크기 배율 — 오버레이가 --txt 로 받아 카드/상패 안 텍스트만 키운다(전체 크기와 별개).
+            msg.textScale = s?.textScale ?? 1;
             if (!isBar) msg.theme = s?.theme ?? "classic";
             msg.heart = s?.heart ?? (isBar ? "orange" : "heart6");
             if (isBar) { msg.kind = s?.barKind ?? "member"; msg.auto = s?.auto === true; }
@@ -2650,6 +2657,25 @@ export function EventOverlay({ category, onNavigatePage }: { category?: OverlayC
                       style={{ fontSize: 11, padding: "4px 8px", borderRadius: 5, border: "1px solid var(--border)", background: "var(--surface-2)", color: "var(--text-dim)", cursor: "pointer" }}>기본값</button>}
                   </div>
                 </>)}
+
+                {/* 글자 크기 — 카드/상패 안 텍스트만 키운다. 전체 크기(?scale)와 별개라
+                    소스 크기는 그대로 두고 닉네임·레벨만 키우고 싶을 때 쓴다. */}
+                <div style={{ fontWeight: 700, fontSize: 12, color: "var(--text)", borderTop: "1px solid var(--border)", paddingTop: 8, marginTop: 2 }}>🔠 글자 크기</div>
+                <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                  <input
+                    type="range" min={0.5} max={2.5} step={0.05}
+                    value={cur.textScale ?? 1}
+                    onChange={(e) => patch({ textScale: parseFloat(e.target.value) })}
+                    style={{ flex: 1, accentColor: "var(--primary)", cursor: "pointer" }}
+                  />
+                  <span style={{ fontSize: 12, color: "var(--text)", minWidth: 42, textAlign: "right", fontVariantNumeric: "tabular-nums" }}>
+                    {(cur.textScale ?? 1).toFixed(2)}x
+                  </span>
+                  {(cur.textScale ?? 1) !== 1 && (
+                    <button type="button" onClick={() => patch({ textScale: 1 })}
+                      style={{ fontSize: 11, padding: "4px 8px", borderRadius: 5, border: "1px solid var(--border)", background: "var(--surface-2)", color: "var(--text-dim)", cursor: "pointer" }}>기본값</button>
+                  )}
+                </div>
               </>)}
 
               <div style={{ fontSize: 11, color: "var(--text-dim)", borderTop: "1px solid var(--border)", paddingTop: 8, marginTop: 2 }}>

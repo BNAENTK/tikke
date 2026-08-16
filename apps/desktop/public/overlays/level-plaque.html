@@ -37,34 +37,34 @@ html,body{background:transparent;overflow:hidden;width:100%;height:100%;font-fam
   display:flex;flex-direction:column;align-items:center;justify-content:flex-start;padding:72px 50px 0;text-align:center}
 .tiktok{display:flex;align-items:center;gap:7px;margin-bottom:4px}
 .tiktok svg{width:26px;height:26px;filter:drop-shadow(0 0 6px rgba(255,255,255,.4))}
-.tiktok .tt-txt{font-family:'Cinzel',serif;font-weight:700;font-size:17px;letter-spacing:.5px;
+.tiktok .tt-txt{font-family:'Cinzel',serif;font-weight:700;font-size:calc(17px * var(--txt,1));letter-spacing:.5px;
   background:var(--gold);-webkit-background-clip:text;background-clip:text;color:transparent}
-.tiktok .live{font-family:'Noto Sans KR';font-weight:900;font-size:10px;color:#111;background:var(--goldSolid);
+.tiktok .live{font-family:'Noto Sans KR';font-weight:900;font-size:calc(10px * var(--txt,1));color:#111;background:var(--goldSolid);
   padding:2px 6px;border-radius:4px;letter-spacing:1px}
 .divider{width:150px;height:14px;margin:6px 0 2px;opacity:.9}
 
 /* 대형 레벨 숫자 */
-.level-num{font-family:'Cinzel',serif;font-weight:900;font-size:112px;line-height:.9;letter-spacing:-2px;
+.level-num{font-family:'Cinzel',serif;font-weight:900;font-size:calc(112px * var(--txt,1));line-height:.9;letter-spacing:-2px;
   background:var(--gold);-webkit-background-clip:text;background-clip:text;color:transparent;
   filter:drop-shadow(0 3px 2px rgba(0,0,0,.55)) drop-shadow(0 0 14px var(--goldGlow));
   -webkit-text-stroke:1px var(--goldEdge)}
-.level-word{font-family:'Cinzel',serif;font-weight:700;font-size:26px;letter-spacing:11px;margin:-4px 0 2px 11px;
+.level-word{font-family:'Cinzel',serif;font-weight:700;font-size:calc(26px * var(--txt,1));letter-spacing:11px;margin:-4px 0 2px 11px;
   background:var(--gold);-webkit-background-clip:text;background-clip:text;color:transparent}
-.congrats{font-family:'Cinzel',serif;font-weight:700;font-size:23px;margin-top:8px;white-space:nowrap;
+.congrats{font-family:'Cinzel',serif;font-weight:700;font-size:calc(23px * var(--txt,1));margin-top:8px;white-space:nowrap;
   background:var(--gold);-webkit-background-clip:text;background-clip:text;color:transparent;
   filter:drop-shadow(0 1px 1px rgba(0,0,0,.5))}
-.nick{font-family:'Noto Sans KR','Apple Color Emoji','Segoe UI Emoji','Noto Color Emoji',sans-serif;font-weight:900;font-size:22px;margin-top:12px;color:#fff;
+.nick{font-family:'Noto Sans KR','Apple Color Emoji','Segoe UI Emoji','Noto Color Emoji',sans-serif;font-weight:900;font-size:calc(22px * var(--txt,1));margin-top:12px;color:#fff;
   max-width:300px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
   text-shadow:0 1px 3px #000,0 0 8px var(--goldGlow);
   display:flex;align-items:center;gap:8px;justify-content:center}
-.thanks{font-family:'Noto Sans KR';font-weight:500;font-size:12px;line-height:1.5;margin-top:9px;
+.thanks{font-family:'Noto Sans KR';font-weight:500;font-size:calc(12px * var(--txt,1));line-height:1.5;margin-top:9px;
   color:var(--thanksClr,#e9c66a);max-width:246px;text-shadow:0 1px 2px rgba(0,0,0,.6)}
-.star{margin-top:7px;font-size:24px;line-height:1;color:var(--goldSolid);filter:drop-shadow(0 0 7px var(--goldGlow))}
+.star{margin-top:7px;font-size:calc(24px * var(--txt,1));line-height:1;color:var(--goldSolid);filter:drop-shadow(0 0 7px var(--goldGlow))}
 
 /* 하단 명판 — svg rect(x70 y60 w200 h42, svg 340×120 bottom:0 기준)와 좌표 정확히 일치 */
 .base{position:absolute;bottom:18px;left:50%;transform:translateX(-50%);z-index:3;width:200px;height:42px;
   display:flex;align-items:center;justify-content:center;text-align:center;padding:0 8px}
-.base .plate{font-family:'Cinzel',serif;font-weight:600;font-size:10.5px;line-height:1.45;white-space:nowrap;
+.base .plate{font-family:'Cinzel',serif;font-weight:600;font-size:calc(10.5px * var(--txt,1));line-height:1.45;white-space:nowrap;
   background:var(--gold);-webkit-background-clip:text;background-clip:text;color:transparent}
 .base-frame{position:absolute;bottom:0;left:50%;transform:translateX(-50%);z-index:2;width:340px;height:120px}
 
@@ -130,6 +130,10 @@ const TEST=P.get('test')==='1';
 const sample=()=>({nickname:'후원자',level:50});
 let ENTRY=(()=>{const n=(P.get('nickname')||'').trim();if(!n)return null;
   return {nickname:decodeURIComponent(n).slice(0,40),level:Math.max(0,Math.floor(Number(P.get('level'))||0))};})();
+// 카드/상패 안 글자 크기 — 앱에서 슬라이더로 조절해 라이브로 내려온다(?txt= 는 초기 폴백).
+// 전체 배율(?scale)과 별개다: scale 은 오버레이 통째, 이건 글자만 키운다.
+function applyTextScale(v){const n=Math.max(0.5,Math.min(2.5,Number(v)||1));document.documentElement.style.setProperty('--txt',String(n));}
+applyTextScale(P.get('txt')||1);
 const sc=parseFloat(P.get('scale')||'1'); if(sc!==1) document.getElementById('stage').style.zoom=String(sc);
 
 const stage=document.getElementById('stage');
@@ -229,6 +233,7 @@ function handleEvent(ev){
   // 설정 라이브 갱신 — 내 슬롯의 plaque-config만 반영
   if(ev.type==='plaque-config'){
     if(String(ev.inst??ev.slot??'1')!==MY_INST)return;
+    if('textScale' in ev) applyTextScale(ev.textScale);
     if('nickname' in ev){const n=String(ev.nickname??'').trim();
       ENTRY=n?{nickname:n.slice(0,40),level:Math.max(0,Math.floor(Number(ev.level)||0))}:(TEST?sample():null);}
     if(typeof ev.theme==='string'&&THEMES.includes(ev.theme)) THEME=ev.theme;
