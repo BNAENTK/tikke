@@ -18,7 +18,7 @@ const SB_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJ
 // (v4→v5: 18리그 항상 출력 + class 레벨 tier 필드 추가)
 // v7: 실측 정합성 검사 추가 — 순위표와 어긋나는 썩은 컷을 버리고 순위표로 다시 채운다.
 // v15: 어제 대비 과소값 폐기 가드 추가
-const CACHE_KEY = "https://tikke-worker.tikke.workers.dev/league/cutoffs?v=28";
+const CACHE_KEY = "https://tikke-worker.tikke.workers.dev/league/cutoffs?v=29";
 const CACHE_TTL = 120; // 2분 — 수집 주기(5분)보다 짧게 둬 값이 늦게 반영되지 않게
 
 const SB_HEADERS = { "apikey": SB_KEY, "Authorization": `Bearer ${SB_KEY}` };
@@ -593,11 +593,16 @@ function reconstruct(
   // 컷은 라운드 안에서 상승만 하므로 잔재는 항상 위쪽에 있다 → 곡선 기준으로 환산한 값이
   // 최솟값 대비 지나치게 큰 항목을 버린다. 정상적인 날은 항목 간 편차가 2배 안쪽이라 영향이 없다.
   //
+  // **리셋 창(KST 03시 이전)에만** 돈다. 잔재는 리셋 직후에만 섞이고, round_end_at 이 있는 행은
+  // 이미 isPastRoundRow 가 걸러낸다. 하루 종일 켜 두면 정상값을 죽인다 — 유지컷은 낮 동안
+  // 조각컷보다 훨씬 늦게 오르므로 환산 기준이 낮게 잡히고, 그 기준으로 10%·20% 실측이 폐기된다
+  // (실측 2026-08-17 05시: C5·C4·B2 의 10%/20% 와 B5 1% 가 전부 이 줄에서 죽고 순위표 파생값으로 대체).
+  //
   // 비율은 **그 리그 어제 곡선**을 먼저 쓴다. 그룹 곡선은 리그마다 형태가 달라 잔재 판정을 뒤집는다 —
   // 실측 2026-08-17 05시 D1: D1 은 그룹 C 곡선(80% 비율 0.12)을 쓰는데 실제 D1 은 0.022 라
   // 유지컷 7 의 환산 기준이 58 로 내려앉아, 정상 실측 10%=1714·20%=647 이 8배 초과로 폐기됐다
   // (10% 는 순위표 파생값 1716 으로 대체되고 20% 는 빈칸이 됐다).
-  {
+  if (nowMin < 180) {
     const gg = groupOf(ct);
     const base = shape?.[BASE_PCT];
     const ratio = (p: number): number => {
