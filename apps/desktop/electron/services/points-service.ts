@@ -6,14 +6,18 @@ import type { TikkeEvent } from "@tikke/shared";
 export type TeamRule = "source" | "manual" | "tag";
 export type GaugeMode = "total" | "1v1" | "2v2";
 
+/**
+ * 소스별 환산. "기준 수량당 몇 점" 으로 받는다 —
+ * "투네이션 100원 = 90점" 을 0.9 로 계산해 넣게 하면 실수한다.
+ */
+export interface Rate { per: number; points: number }
+
 export interface PointsConfig {
   enabled: boolean;
   mode: GaugeMode;
   teamRule: TeamRule;
-  /** 다이아 1개당 점수 (틱톡) */
-  perDiamond: number;
-  /** 현금 1원당 점수 (투네이션·입금) */
-  perWon: number;
+  /** 소스 키 → 환산. 소스마다 단위가 다르다(다이아 개 / 원 / 달러) */
+  rates: Record<string, Rate>;
   /** teamRule="source" 일 때 소스 → 팀. 값은 팀 인덱스(0부터) */
   sourceTeam: Record<string, number>;
   /** teamRule="manual" 일 때 후원자 이름(소문자) → 팀 인덱스 */
@@ -28,10 +32,14 @@ export const DEFAULT_POINTS: PointsConfig = {
   enabled: false,
   mode: "total",
   teamRule: "source",
-  // 틱톡 다이아는 개당 20원 안팎이다. 100원=1p 로 두면 현금 후원이 과하게 세지 않는다.
-  perDiamond: 1,
-  perWon: 0.01,
-  sourceTeam: { tiktok: 0, youtube: 0, toonation: 1, deposit: 1 },
+  rates: {
+    youtube: { per: 1, points: 1 },        // 슈퍼챗 1원
+    tiktok: { per: 1, points: 7 },         // 다이아 1개
+    toonation: { per: 100, points: 90 },   // 투네이션 100원
+    deposit: { per: 1, points: 1 },        // 계좌 입금 1원
+    paypal: { per: 1, points: 1000 },      // 페이팔 1달러
+  },
+  sourceTeam: { tiktok: 0, youtube: 0, toonation: 1, deposit: 1, paypal: 1 },
   manualTeam: {},
   teamNames: ["A", "B", "C", "D"],
   goal: 0,
@@ -57,17 +65,22 @@ export function sourceOf(event: TikkeEvent): string {
  * 이벤트 하나가 몇 점인지. 소스에 따라 단위가 다르다 —
  * 틱톡은 다이아 개수, 투네이션·입금은 원.
  */
+/** 소스의 환산. 설정에 없으면 1:1 로 둔다 — 점수가 통째로 증발하는 것보다 낫다. */
+export function rateOf(src: string, cfg: PointsConfig): Rate {
+  const r = cfg.rates?.[src];
+  if (r && Number.isFinite(r.per) && r.per > 0 && Number.isFinite(r.points)) return r;
+  return { per: 1, points: 1 };
+}
+
 export function pointsOf(event: TikkeEvent, cfg: PointsConfig): number {
   const e = event as unknown as { diamondCount?: number; repeatCount?: number };
   const src = sourceOf(event);
   const amount = Number(e.diamondCount ?? 0);
   if (!Number.isFinite(amount) || amount <= 0) return 0;
-  // 틱톡만 다이아 개수로 온다. 유튜브 슈퍼챗·투네이션·입금은 전부 원 단위다.
-  const isDiamond = src === "tiktok";
-  // 연타(streak)도 틱톡만 있다. 현금 후원은 1회다.
-  const times = isDiamond ? Math.max(1, Number(e.repeatCount ?? 1)) : 1;
-  const rate = isDiamond ? cfg.perDiamond : cfg.perWon;
-  return Math.max(0, Math.round(amount * times * rate));
+  // 연타(streak)는 틱톡만 있다. 현금 후원은 1회다.
+  const times = src === "tiktok" ? Math.max(1, Number(e.repeatCount ?? 1)) : 1;
+  const { per, points } = rateOf(src, cfg);
+  return Math.max(0, Math.round((amount * times * points) / per));
 }
 
 /**
@@ -113,6 +126,20 @@ class PointsService {
     const prevMode = this.cfg.mode;
     // 저장된 설정에 없는 필드는 기본값으로 채운다 — 필드를 추가하면 구 설정에는 undefined 다.
     this.cfg = { ...DEFAULT_POINTS, ...this.cfg, ...next };
+    // 구 설정(perDiamond/perWon)을 쓰던 사용자는 rates 가 없다. 값을 살려 옮긴다.
+    const old = next as unknown as { perDiamond?: number; perWon?: number };
+    if (!next.rates && (typeof old.perDiamond === "number" || typeof old.perWon === "number")) {
+      const d = old.perDiamond, w = old.perWon;
+      this.cfg.rates = {
+        ...this.cfg.rates,
+        ...(typeof d === "number" ? { tiktok: { per: 1, points: d } } : {}),
+        ...(typeof w === "number" ? {
+          youtube: { per: 1, points: w }, toonation: { per: 1, points: w }, deposit: { per: 1, points: w },
+        } : {}),
+      };
+    }
+    // 소스가 빠져 있으면 기본값으로 채운다 — 없는 소스는 1:1 이 되어 점수가 튄다.
+    this.cfg.rates = { ...DEFAULT_POINTS.rates, ...this.cfg.rates };
     if (this.cfg.mode !== prevMode) this.resize();
     this.push();
   }

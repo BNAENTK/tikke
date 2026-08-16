@@ -607,8 +607,12 @@ app.whenReady().then(async () => {
   // app.getName() 을 쓰면 안 된다: extraMetadata 가 없던 시절 두 제품 모두 "@tikke/desktop"
   // 이라 이 조건이 한 번도 참이 안 됐고, yukke 가 틱톡 화면으로 떴다.
   // APP_BRAND 는 빌드 주입값 + 실행 파일 이름 두 겹이라 그 함정을 안 밟는다.
-  if (APP_BRAND === "Yukke" && getSetting("platform") !== "youtube") {
-    setSetting("platform", "youtube");
+  // 양방향으로 못 박는다. 한쪽만 하면 반대쪽이 오염된 값을 그대로 쓴다 —
+  // Yukke 가 클라우드에 올린 platform=youtube 를 Tikke 가 받아 유튜브 모드로 뜬 적이 있다.
+  const wantPlatform = APP_BRAND === "Yukke" ? "youtube" : "tiktok";
+  if (getSetting("platform") !== wantPlatform) {
+    console.log(`[brand] platform ${String(getSetting("platform"))} → ${wantPlatform} (${APP_BRAND})`);
+    setSetting("platform", wantPlatform);
   }
   topDonorService.start();
   sessionSummary.start();   // 엔딩 크레딧용 방송 단위 집계
@@ -745,20 +749,20 @@ app.whenReady().then(async () => {
   });
 
   // 폰이 보낸 계좌 입금 → 선물 이벤트. 원문 알림 텍스트는 여기까지 오지 않는다.
-  overlayServer.onDeposit((amount, sender) => {
+  overlayServer.onDeposit((amount, sender, source) => {
     enqueueEvent({
       id: randomUUID(),
       type: "gift",
       timestamp: Date.now(),
-      user: { userId: `deposit:${sender}`, uniqueId: sender, nickname: sender },
-      giftName: "계좌 입금",
+      user: { userId: `${source}:${sender}`, uniqueId: sender, nickname: sender },
+      giftName: source === "paypal" ? "페이팔" : "계좌 입금",
       diamondCount: amount,
       repeatCount: 1,
       isStreakEnd: true,
       message: "",
-      ytAmountRaw: `${amount.toLocaleString()}원`,
-      ytPlatform: "deposit",
-      raw: { platform: "deposit" },
+      ytAmountRaw: source === "paypal" ? `$${amount}` : `${amount.toLocaleString()}원`,
+      ytPlatform: source,
+      raw: { platform: source },
     } as unknown as TikkeEvent);
   });
 

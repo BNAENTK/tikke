@@ -67,6 +67,13 @@
       "out/**/*",
       "index.html",
       "public/overlays/**/*",
+      "!public/overlays/point-gauge.html",
+      "!public/overlays/unified-chat.html",
+      "!public/overlays/avatar-chat.html",
+      "!public/overlays/scoreboard.html",
+      "!public/overlays/bingo.html",
+      "!public/overlays/ending-credits.html",
+      "!public/overlays/led-board.html",
       "!**/*.map"
     ],
     "asarUnpack": [

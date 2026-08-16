@@ -35,6 +35,42 @@ const RENDERER_OBFUSCATE_OPTS = {
   deadCodeInjectionThreshold: 0.2,
 };
 
+// ── 제품별 코드 분리 ────────────────────────────────────────────────────────
+// "별개 앱" 이면 tikke 설치 파일에 yukke 코드가 들어가 있으면 안 된다.
+// 화면 게이팅만으로는 코드가 그대로 들어간다 — 빌드에서 통째로 뺀다.
+// (게이팅도 그대로 둔다. 두 겹으로 막는다.)
+const IS_YUKKE = /yukke/i.test(process.env.APP_BRAND ?? "");
+
+/**
+ * tikke 빌드일 때 yukke 모듈을 빈 껍데기로 바꿔치기한다. Yukke 빌드면 그대로 둔다.
+ *
+ * resolve.alias 는 **import 로 적은 문자열**을 보므로 절대경로 키가 안 먹는다
+ * (`../services/chzzk-live` 처럼 상대경로로 적혀 있다). 그래서 플러그인으로 잡는다.
+ */
+const YUKKE_MAIN = [
+  "youtube-live", "youtube-amount", "twitch-live", "chzzk-live",
+  "soop-live", "toonation-live", "points-service", "session-summary",
+];
+const YUKKE_RENDERER = ["YukkeStudio", "YukkeGuide", "PointsSettings"];
+
+function yukkeStripPlugin(kind: "main" | "renderer") {
+  const names = kind === "main" ? YUKKE_MAIN : YUKKE_RENDERER;
+  const stub = kind === "main"
+    ? resolve(__dirname, "electron/services/__yukke-excluded.ts")
+    : resolve(__dirname, "src/pages/__yukke-excluded.tsx");
+  const re = new RegExp(`(^|/)(${names.join("|")})(\.tsx?)?$`);
+  return {
+    name: `yukke-strip-${kind}`,
+    enforce: "pre" as const,
+    resolveId(source: string) {
+      if (IS_YUKKE) return null;
+      // 껍데기 자신은 건드리지 않는다(무한 재귀).
+      if (source.includes("__yukke-excluded")) return null;
+      return re.test(source) ? stub : null;
+    },
+  };
+}
+
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode ?? "development", monorepoRoot, "");
 
@@ -61,7 +97,9 @@ export default defineConfig(({ mode }) => {
         },
       },
       plugins: [
-        externalizeDepsPlugin({ exclude: ["@tikke/shared", "youtubei.js"] }),
+        yukkeStripPlugin("main"),
+        // youtubei.js 는 yukke 빌드에서만 번들에 넣는다 — tikke 는 쓰지도 않는데 무겁다.
+        externalizeDepsPlugin({ exclude: IS_YUKKE ? ["@tikke/shared", "youtubei.js"] : ["@tikke/shared"] }),
         ...(mode === "production" ? [viteObfuscateFile(NODE_OBFUSCATE_OPTS)] : []),
       ],
       define: mainEnvDefines,
@@ -95,6 +133,7 @@ export default defineConfig(({ mode }) => {
         },
       },
       plugins: [
+        yukkeStripPlugin("renderer"),
         react(),
         ...(mode === "production" ? [viteObfuscateFile(RENDERER_OBFUSCATE_OPTS)] : []),
       ],

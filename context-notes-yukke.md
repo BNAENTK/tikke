@@ -334,3 +334,61 @@ yukke 전용  10파일 /  2,114줄  (3.6%)
 
 함정 — 윈도우 체크아웃은 CRLF 라 줄바꿈으로 자르는 검사가 조용히 빗나간다.
 처음에 오버레이 카드가 하나도 안 잡혔다. 읽을 때 CR 을 지우고 시작한다.
+
+## tikke 빌드에서 yukke 코드를 통째로 뺐다 (2026-08-16)
+
+K: "yukke 는 tikke 와 별개 앱이라고 했는데 왜 tikke 앱 안에 yukke 기능이 포함돼 있어?"
+
+맞는 지적이었다. 그동안은 **화면만 숨겼고 코드는 그대로 들어갔다.**
+설치 파일·앱 이름·설정 폴더는 갈렸지만 tikke 설치 파일 안에 유튜브·트위치·치지직·
+SOOP·투네이션·포인트 코드가 전부 있었다.
+
+### 방법
+
+`APP_BRAND` 가 Yukke 가 아니면 빌드에서 yukke 모듈을 빈 껍데기로 바꿔친다.
+
+- main: youtube-live / youtube-amount / twitch-live / chzzk-live / soop-live /
+  toonation-live / points-service / session-summary → `electron/services/__yukke-excluded.ts`
+- renderer: YukkeStudio / YukkeGuide / PointsSettings → `src/pages/__yukke-excluded.tsx`
+- 오버레이 HTML 7종은 electron-builder `files` 에서 제외
+- `youtubei.js` 도 yukke 빌드에서만 번들에 넣는다
+
+**함정** — `resolve.alias` 는 **import 로 적은 문자열**을 본다. 절대경로를 키로 주면
+안 먹는다(`../services/chzzk-live` 처럼 상대경로로 적혀 있다). 처음에 이걸로 한 번
+헛돌았다(빌드는 되는데 코드가 그대로 남아 있었다). `resolveId` 플러그인으로 바꿔 해결.
+
+껍데기는 **쓰이는 이름을 전부** 같은 모양으로 내보낸다 — 호출부를 안 고쳐도 되고,
+타입체크는 원본을 보므로 타입도 안 깨진다.
+
+### 실측
+
+| | tikke 빌드 | yukke 빌드 |
+|---|---|---|
+| main 크기 | 2,877KB | 4,122KB |
+| kr-ss1.chat.naver.com (치지직) | 없음 | 있음 |
+| irc-ws.chat.twitch.tv | 없음 | 있음 |
+| sooplive.co.kr | 없음 | 있음 |
+| youtubei | 없음 | 있음 |
+| YUKKE 사용법 화면 | 없음 | 있음 |
+
+둘 다 띄워서 확인했다 — tikke 는 부팅 오류 없이 platform=tiktok, yukke 는 platform=youtube
+에 포인트 환산이 그대로 살아 있다.
+
+**남은 것** — 사이드바 라벨("yukke 스튜디오" 등)과 IPC 핸들러 안내 문구는 문자열로 남는다.
+기능이 아니라 글자라 그대로 뒀다. 화면 게이팅도 같이 유지한다(두 겹).
+
+## platform 이 클라우드 동기화를 타고 있었다
+
+같은 날 K 가 "tikke 를 업데이트했는데 yukke 스튜디오·사용법이 보인다" 고 했다.
+
+`cloud-sync.ts` 의 `EXCLUDE_KEYS` 에 `platform` 이 없었다. Yukke 를 켜면
+`platform=youtube` 가 계정 클라우드로 올라가고, Tikke 가 그걸 받아 유튜브 모드로 뜬다.
+**userData 를 나눠도 클라우드를 통해 다시 오염되는 경로다.**
+
+- `platform` + yukke 전용 설정(투네이션 주소·입금 토큰·포인트 설정·트위치/치지직/SOOP 채널)
+  을 동기화에서 제외
+- 제품이 `platform` 을 **양방향으로** 못 박는다. 전엔 Yukke 만 박아서 반대쪽이
+  오염된 값을 그대로 썼다
+
+확인 시점의 설치 Tikke(v1.8.324)는 platform=tiktok 이라 실제로는 안 보이는 상태였다.
+K 가 본 건 동기화가 값을 덮기 전 시점으로 보인다.

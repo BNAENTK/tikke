@@ -8,7 +8,7 @@ type GaugeMode = "total" | "1v1" | "2v2";
 
 interface PointsConfig {
   enabled: boolean; mode: GaugeMode; teamRule: TeamRule;
-  perDiamond: number; perWon: number;
+  rates: Record<string, { per: number; points: number }>;
   sourceTeam: Record<string, number>;
   manualTeam: Record<string, number>;
   teamNames: string[];
@@ -56,11 +56,12 @@ const RULE_LABEL: Record<TeamRule, string> = {
   manual: "후원자 수동 배정 — 이름으로 지정",
   tag: "후원 메시지 태그 — 후원자가 !A 로 고름",
 };
-const SOURCES: { key: string; name: string }[] = [
-  { key: "youtube", name: "유튜브 슈퍼챗" },
-  { key: "tiktok", name: "틱톡 선물" },
-  { key: "toonation", name: "투네이션" },
-  { key: "deposit", name: "계좌 입금" },
+const SOURCES: { key: string; name: string; unit: string }[] = [
+  { key: "youtube", name: "유튜브 슈퍼챗", unit: "원" },
+  { key: "tiktok", name: "틱톡 선물", unit: "다이아" },
+  { key: "toonation", name: "투네이션", unit: "원" },
+  { key: "deposit", name: "계좌 입금", unit: "원" },
+  { key: "paypal", name: "페이팔", unit: "달러" },
 ];
 
 export function PointsSettings(): React.JSX.Element {
@@ -73,7 +74,7 @@ export function PointsSettings(): React.JSX.Element {
   const [lan, setLan] = useState<{ ips: string[]; port: number }>({ ips: [], port: 18181 });
   const [msg, setMsg] = useState("");
   // 폰에 옮겨 적을 값을 QR 로 준다. IP·토큰은 손으로 치면 오타가 나기 쉽다.
-  const [qrKind, setQrKind] = useState<"url" | "body" | null>(null);
+  const [qrKind, setQrKind] = useState<"url" | "body" | "paypal" | null>(null);
   const [qrImg, setQrImg] = useState("");
   const api = (window as unknown as TikkeWindow).tikke?.points;
   const toon = (window as unknown as TikkeWindow).tikke?.toonation;
@@ -96,7 +97,7 @@ export function PointsSettings(): React.JSX.Element {
   };
 
   // 폰 카메라로 찍어 붙여넣게 — IP·토큰을 손으로 치면 오타로 한참 헤맨다.
-  const showQr = async (kind: "url" | "body", text: string): Promise<void> => {
+  const showQr = async (kind: "url" | "body" | "paypal", text: string): Promise<void> => {
     if (qrKind === kind) { setQrKind(null); return; }   // 같은 걸 다시 누르면 닫는다
     try {
       // 어두운 배경 위라 바탕 흰색/모듈 검정을 고정한다. 반전되면 카메라가 못 읽는다.
@@ -113,7 +114,9 @@ export function PointsSettings(): React.JSX.Element {
   const teamCount = cfg.mode === "1v1" ? 2 : cfg.mode === "2v2" ? 4 : 1;
   const depositUrl = `http://${lan.ips[0] ?? "<PC 아이피>"}:${lan.port}/ingest/deposit`;
   // MacroDroid 의 HTTP 동작에 그대로 넣는 본문. {notification_text} 는 MacroDroid 가 채운다.
-  const depositBody = `{"token":"${token || "위에서 정한 토큰"}","amount":"{notification_text}","sender":"입금"}`;
+  const depositBody = `{"token":"${token || "위에서 정한 토큰"}","amount":"{notification_text}","sender":"입금","source":"deposit"}`;
+  // 페이팔도 같은 통로로 온다. source 만 다르면 환산 비율이 갈린다.
+  const paypalBody = `{"token":"${token || "위에서 정한 토큰"}","amount":"{notification_text}","sender":"페이팔","source":"paypal"}`;
 
   return (
     <div style={{ padding: 24, maxWidth: 900, display: "flex", flexDirection: "column", gap: 16 }}>
@@ -185,20 +188,54 @@ export function PointsSettings(): React.JSX.Element {
       {/* 환산 */}
       <div style={box}>
         <div style={h2}>{t("환산 비율")}</div>
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
-          <label><span style={label}>{t("틱톡 다이아 1개 = ? 점")}</span>
-            <input style={inp} type="number" min={0} step={0.1} value={cfg.perDiamond}
-              onChange={(e) => patch({ perDiamond: Math.max(0, Number(e.target.value) || 0) })} />
-          </label>
-          <label><span style={label}>{t("현금 1원 = ? 점 (슈퍼챗·투네이션·입금)")}</span>
-            <input style={inp} type="number" min={0} step={0.001} value={cfg.perWon}
-              onChange={(e) => patch({ perWon: Math.max(0, Number(e.target.value) || 0) })} />
-          </label>
+        <div style={{ fontSize: 12, color: "var(--text-muted)", marginBottom: 12, lineHeight: 1.7 }}>
+          {t("소스마다 단위가 다릅니다. \"얼마당 몇 점\" 으로 적으세요.")}<br />
+          {t("예: 투네이션 100원 = 90점, 페이팔 1달러 = 1000점")}
         </div>
-        <div style={{ fontSize: 11, color: "var(--text-muted)", marginTop: 8, lineHeight: 1.7 }}>
-          {t("기본값은 다이아 1개 = 1점, 100원 = 1점입니다.")}<br />
-          {t("예: 지금 설정이면 장미(1다이아) = ")}{cfg.perDiamond}{t("점, 10,000원 후원 = ")}
-          {Math.round(10000 * cfg.perWon)}{t("점.")}
+        <table style={{ width: "100%", borderCollapse: "collapse" }}>
+          <thead>
+            <tr>
+              <th style={{ textAlign: "left", fontSize: 11.5, color: "var(--text-dim)", padding: "4px 8px", fontWeight: 700 }}>{t("소스")}</th>
+              <th style={{ textAlign: "left", fontSize: 11.5, color: "var(--text-dim)", padding: "4px 8px", fontWeight: 700 }}>{t("기준")}</th>
+              <th style={{ textAlign: "left", fontSize: 11.5, color: "var(--text-dim)", padding: "4px 8px", fontWeight: 700 }}>{t("점수")}</th>
+              <th style={{ textAlign: "left", fontSize: 11.5, color: "var(--text-dim)", padding: "4px 8px", fontWeight: 700 }}>{t("예시")}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {SOURCES.map((src) => {
+              const r = cfg.rates?.[src.key] ?? { per: 1, points: 1 };
+              const setRate = (next: { per?: number; points?: number }): void =>
+                patch({ rates: { ...cfg.rates, [src.key]: { ...r, ...next } } });
+              // 사람이 감을 잡을 수 있는 크기로 예시를 보여준다
+              const sample = src.unit === "다이아" ? 100 : src.unit === "달러" ? 10 : 10000;
+              const got = r.per > 0 ? Math.round((sample * r.points) / r.per) : 0;
+              return (
+                <tr key={src.key}>
+                  <td style={{ padding: "6px 8px", fontSize: 13, color: "var(--text)", fontWeight: 600, whiteSpace: "nowrap" }}>
+                    {t(src.name)}
+                  </td>
+                  <td style={{ padding: "6px 8px", whiteSpace: "nowrap" }}>
+                    <input style={{ ...inp, width: 90, display: "inline-block" }} type="number" min={0} step="any"
+                      value={r.per}
+                      onChange={(e) => setRate({ per: Math.max(0, Number(e.target.value) || 0) })} />
+                    <span style={{ fontSize: 12, color: "var(--text-muted)", marginLeft: 6 }}>{t(src.unit)}</span>
+                  </td>
+                  <td style={{ padding: "6px 8px", whiteSpace: "nowrap" }}>
+                    <input style={{ ...inp, width: 100, display: "inline-block" }} type="number" min={0} step="any"
+                      value={r.points}
+                      onChange={(e) => setRate({ points: Math.max(0, Number(e.target.value) || 0) })} />
+                    <span style={{ fontSize: 12, color: "var(--text-muted)", marginLeft: 6 }}>{t("점")}</span>
+                  </td>
+                  <td style={{ padding: "6px 8px", fontSize: 12, color: "var(--text-muted)", whiteSpace: "nowrap" }}>
+                    {sample.toLocaleString()}{t(src.unit)} → <b style={{ color: "var(--text)" }}>{got.toLocaleString()}</b>{t("점")}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+        <div style={{ fontSize: 11, color: "var(--text-dim)", marginTop: 10, lineHeight: 1.7 }}>
+          {t("페이팔은 계좌 입금과 같은 통로로 들어옵니다 — 폰에서 보낼 때 source 를 paypal 로 적으면 이 비율이 적용됩니다.")}
         </div>
       </div>
 
@@ -293,7 +330,7 @@ export function PointsSettings(): React.JSX.Element {
         }}>
           <b style={{ color: "#FBBF24" }}>{t("⚠ 이 기능만 폰에 앱을 하나 깔아야 합니다.")}</b><br />
           <span style={{ color: "var(--text-muted)" }}>
-            {t("PC 는 은행 알림을 볼 수 없습니다. 폰이 알림을 읽어 PC 로 보내야 하는데, 그걸 하는 건 ")}
+            {t("PC 는 은행·페이팔 알림을 볼 수 없습니다. 폰이 알림을 읽어 PC 로 보내야 하는데, 그걸 하는 건 ")}
             <b style={{ color: "var(--text)" }}>MacroDroid</b>
             {t(" (또는 Tasker) 입니다. 플레이스토어 무료 앱이고, 매크로 하나만 만들면 끝입니다.")}<br />
             <b style={{ color: "var(--text)" }}>{t("아이폰은 지원하지 않습니다")}</b>
@@ -328,7 +365,11 @@ export function PointsSettings(): React.JSX.Element {
             </button>
             <button style={{ ...btn(qrKind === "body" ? "#0EA5E9" : "#334155"), padding: "4px 10px", fontSize: 11 }}
               onClick={() => { void showQr("body", depositBody); }}>
-              {t("본문 QR")}
+              {t("본문 QR (은행)")}
+            </button>
+            <button style={{ ...btn(qrKind === "paypal" ? "#0EA5E9" : "#334155"), padding: "4px 10px", fontSize: 11 }}
+              onClick={() => { void showQr("paypal", paypalBody); }}>
+              {t("본문 QR (페이팔)")}
             </button>
           </div>
 
@@ -342,14 +383,16 @@ export function PointsSettings(): React.JSX.Element {
                 style={{ borderRadius: 8, background: "#fff", flexShrink: 0 }} />
               <div style={{ flex: 1, minWidth: 200, fontSize: 12, lineHeight: 1.8, color: "var(--text-muted)" }}>
                 <b style={{ color: "var(--text)" }}>
-                  {qrKind === "url" ? t("MacroDroid 의 URL 칸에 넣을 값") : t("MacroDroid 의 본문(Body) 칸에 넣을 값")}
+                  {qrKind === "url" ? t("MacroDroid 의 URL 칸에 넣을 값")
+                    : qrKind === "paypal" ? t("페이팔 알림용 본문(Body) 값")
+                    : t("은행 알림용 본문(Body) 값")}
                 </b><br />
                 {t("폰 카메라나 QR 스캐너로 찍으면 글자가 뜹니다. 복사해서 붙여 넣으세요.")}<br />
-                {qrKind === "body" && (
+                {qrKind !== "url" && (
                   <>{t("{notification_text} 는 MacroDroid 가 알림 내용으로 바꿔 줍니다 — 그대로 두세요.")}<br /></>
                 )}
                 <span style={{ fontFamily: "monospace", fontSize: 10.5, wordBreak: "break-all", color: "var(--text-dim)" }}>
-                  {qrKind === "url" ? depositUrl : depositBody}
+                  {qrKind === "url" ? depositUrl : qrKind === "paypal" ? paypalBody : depositBody}
                 </span>
               </div>
             </div>
