@@ -1783,8 +1783,13 @@ export async function runCutoffCron(env: Env): Promise<void> {
   // 단 자정 30분 전부터는 **10분**으로 조인다. 어제 최종은 23:59:59 값이어야 하는데
   // 30분 창이면 23:24 에 잰 값이 그대로 최종이 된다(실측 2026-08-09: B5 70% 가 23:24 값 4,590 으로
   // 굳어 실제 6,100 과 25% 벌어졌다). 마지막 30분은 모든 칸을 한 번 더 재고 끝낸다.
+  //
+  // 마지막 10분(23:50~)은 다시 **4분**으로 조인다. 10분 창이면 23:50 에 잰 칸이 신선으로 잡혀
+  // 23:56/58/59 마감 회차가 통째로 건너뛴다(실측 2026-08-16: C3 80%·B3 70%·B4 70% 가
+  // 하루 단 한 번 23:50~23:54 에만 잡혀 각각 -17%·-9%·-8% 로 굳었다).
   const kstMinForWindow = Math.floor(((Date.now() + 9 * 3600 * 1000) % 86400000) / 60000);
-  const measureWindowMs = (kstMinForWindow >= 23 * 60 + 30 ? 10 : 30) * 60 * 1000;
+  const measureWindowMs =
+    (kstMinForWindow >= 23 * 60 + 50 ? 4 : kstMinForWindow >= 23 * 60 + 30 ? 10 : 30) * 60 * 1000;
   const measuredNow = await fetchTodayMeasured(supabaseUrl, supabaseKey, Date.now() - measureWindowMs);
   // 인원 역산에 쓸 신선한 컷. 낡은 값으로 역산하면 겨냥 위치가 통째로 어긋난다.
   const probeThresholds = await fetchCanonThresholds(supabaseUrl, supabaseKey, Date.now() - CUTOFF_STALE_MS);
