@@ -18,7 +18,7 @@ const SB_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJ
 // (v4→v5: 18리그 항상 출력 + class 레벨 tier 필드 추가)
 // v7: 실측 정합성 검사 추가 — 순위표와 어긋나는 썩은 컷을 버리고 순위표로 다시 채운다.
 // v15: 어제 대비 과소값 폐기 가드 추가
-const CACHE_KEY = "https://tikke-worker.tikke.workers.dev/league/cutoffs?v=26";
+const CACHE_KEY = "https://tikke-worker.tikke.workers.dev/league/cutoffs?v=27";
 const CACHE_TTL = 120; // 2분 — 수집 주기(5분)보다 짧게 둬 값이 늦게 반영되지 않게
 
 const SB_HEADERS = { "apikey": SB_KEY, "Authorization": `Bearer ${SB_KEY}` };
@@ -287,24 +287,22 @@ function makeUnrankedMaintFilter(
     // A·B·C 는 순위 있는 앵커가 유지선을 안다. 그쪽 순위 0 값은 실제의 1/8~1/26 이라 항상 버린다.
     // 대안이 있을 때만 버리는 규칙으로는, 그 회차에 대안이 없으면 쓰레기가 그대로 나간다
     // (실측 2026-08-15: A1 60% 가 순위 0 값 35,733 뿐이라 통과 — 실제 49,707, -28%).
-    if (ct > 500) {
-      // 순위 있는 값이 이미 있으면 그걸 쓰므로 버린다.
-      if (rankedCells.has(`${ct}|${p}`)) return true;
-      // 대안이 없을 때는 타당성으로 판단한다.
-      const cut = cutOf(r);
-      const ref = sameTime?.get(`${ct}|${p}`);
-      if (ref && ref > 0) return !(cut >= ref * 0.5);          // 어제 같은 시각의 절반 이상이면 살린다
-      // 어제 같은 시각 값이 아예 없는 경우 — 그날 그 칸도 비어 있었다는 뜻이라 흔하다.
-      // 그때는 어제 최종에 시간 비례 문턱을 쓴다(과소값 가드와 같은 제곱근 곡선).
-      // 새벽에는 문턱이 낮아 값이 살아남고, 저녁으로 갈수록 조여 쓰레기를 막는다.
-      const fin = yestFinal?.get(`${ct}|${p}`);
-      if (fin && fin > 0) {
-        const ratio = Math.max(0, Math.min(1, (nowMinRef - 180) / (1440 - 180)));
-        return !(cut >= fin * 0.05 * Math.sqrt(ratio));
-      }
-      return true;
+    // 순위 있는 값이 이미 있으면 그걸 쓴다 — 순위 0 값은 버린다.
+    // 낮에는 이 경우가 대부분이고, 그때 순위 0 값은 실제의 1/8~1/26 로 나온다.
+    if (rankedCells.has(`${ct}|${p}`)) return true;
+    // 대안이 없으면 **쓴다**. 실측(2026-08-16 마감)에서 유지컷 6칸이 순위 0 행 하나뿐이었는데
+    // 값은 전부 정확했다(A1 60% 40,171 vs 외부 39,268 · A3 60% 14,600 vs 14,624 · C4 80% 626 vs 667).
+    // 한때 A·B·C 는 무조건 버리게 했더니 그날 유지컷 5칸이 빈칸이 되고 A3 는 순위표 파생값(-79%)이 나갔다.
+    // 다만 명백한 쓰레기는 막는다 — 어제 같은 시각의 절반, 없으면 어제 최종에 시간 비례 문턱.
+    const cut = cutOf(r);
+    const ref = sameTime?.get(`${ct}|${p}`);
+    if (ref && ref > 0) return !(cut >= ref * 0.5);
+    const fin = yestFinal?.get(`${ct}|${p}`);
+    if (fin && fin > 0) {
+      const ratio = Math.max(0, Math.min(1, (nowMinRef - 180) / (1440 - 180)));
+      return !(cut >= fin * 0.05 * Math.sqrt(ratio));
     }
-    return rankedCells.has(`${ct}|${p}`);   // D 리그는 순위 있는 대안이 있을 때만 버린다
+    return false;   // 비교 기준이 아예 없으면 살린다 — 빈칸보다 낫다
   };
 }
 
