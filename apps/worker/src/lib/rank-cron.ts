@@ -1791,6 +1791,8 @@ export async function runCutoffCron(env: Env): Promise<void> {
   const measureWindowMs =
     (kstMinForWindow >= 23 * 60 + 50 ? 4 : kstMinForWindow >= 23 * 60 + 30 ? 10 : 30) * 60 * 1000;
   const measuredNow = await fetchTodayMeasured(supabaseUrl, supabaseKey, Date.now() - measureWindowMs);
+  // 창 없이 오늘 전체 — 기아(하루 종일 0건) 판정용. 위 measuredNow 는 "최근에 쟀나"라 이걸 못 본다.
+  const everToday = await fetchTodayMeasured(supabaseUrl, supabaseKey);
   // 인원 역산에 쓸 신선한 컷. 낡은 값으로 역산하면 겨냥 위치가 통째로 어긋난다.
   const probeThresholds = await fetchCanonThresholds(supabaseUrl, supabaseKey, Date.now() - CUTOFF_STALE_MS);
   const leagueSizes = await fetchLeagueSizeEstimates(supabaseUrl, supabaseKey);
@@ -1821,7 +1823,15 @@ export async function runCutoffCron(env: Env): Promise<void> {
   {
     const maintMissing = (ct: number): number =>
       measuredNow.get(ct)?.has(maintPctOf(ct)) ? 0 : 1;
-    probeTargets.sort((a, b) => maintMissing(b[0]) - maintMissing(a[0]));
+    // **오늘 한 번도 못 잰 칸**이 있는 리그를 그 무엇보다 앞에 세운다.
+    // 예전엔 유지컷 기준만 봤는데, 유지컷을 채운 리그는 뒤로 밀리고 앞쪽 리그가 예산을 다 써서
+    // 그 리그의 나머지 칸이 하루 종일 0건으로 남았다 — 순회 순서가 class_type 오름차순이라
+    // 늘 같은 리그가 굶는다(실측 2026-08-17 D5 10%: 22시까지 0건, 08-15·08-16 도 23:59 에야 첫 측정).
+    // 창 안의 신선도(measuredNow)와 달리 이건 "오늘 존재 자체"라 기아를 정확히 짚는다.
+    const neverToday = (ct: number): number =>
+      canonPctsOf(ct).filter((p) => !everToday.get(ct)?.has(p)).length;
+    probeTargets.sort((a, b) =>
+      (neverToday(b[0]) - neverToday(a[0])) || (maintMissing(b[0]) - maintMissing(a[0])));
   }
   for (const [ct, rows] of probeTargets) {
     let missing = canonPctsOf(ct).filter((p) => !(measuredNow.get(ct)?.has(p)));
