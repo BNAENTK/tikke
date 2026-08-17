@@ -1148,6 +1148,7 @@ function pickForPercentiles(
   aimRanks?: Map<number, number>,
   cutHints?: Map<number, number>,
   maintPct?: number,          // 이 리그의 유지컷 퍼센타일(그룹 최대 %). 겨냥 방식이 다르다 — 아래 참고.
+  canonPcts: number[] = [],   // 이 리그의 캐논 %. 조각컷 겨냥 하한(한 단계 쉬운 %의 컷)에 쓴다.
 ): ProbeTarget[] {
   if (rows.length <= limit) return rows;
   // **순위(rank)로 판단한다.** rows 는 "방 ID 가 있는 사람"만 걸러진 목록이라 배열 인덱스가
@@ -1204,15 +1205,23 @@ function pickForPercentiles(
   // 순위 없는 앵커는 유지선이 아니라 자기 기준의 다른 문턱을 안내받아 값이 1/8~1/26 로 나온다.
   // 저장 단계에서 버리긴 하지만, 애초에 그런 사람을 찌르면 그 회차 예산만 날리고 칸은 계속 빈다
   // (실측 2026-08-13 아침: 유지컷 값이 전부 순위 없는 앵커에서 와 가드 적용 후 7칸이 빈칸이 됐다).
-  const pickJustBelow = (cut: number, used: Set<string>, needRanked = false): ProbeTarget[] => {
-    const out: ProbeTarget[] = [];
-    for (const r of byScoreDesc) {
-      if (r.score > cut || used.has(r.broadcaster_unique_id)) continue;
-      if (needRanked && !(r.rank > 0)) continue;
-      out.push(r);
-      if (out.length >= 2) break;
-    }
-    return out;
+  // floor: 이 점수 **이하**인 사람은 고르지 않는다. TikTok 은 앵커에게 "다음으로 가까운 목표" 하나만
+  // 안내하므로, 10% 를 겨냥하면서 20% 선조차 못 넘은 사람을 찌르면 20% 안내만 돌아온다
+  // (실측 2026-08-17 D5: 순위 44·45 를 매 회차 찔러 p=20 만 반복 upsert, 10% 는 하루 종일 0건).
+  // 그래서 조각컷 겨냥에는 "한 단계 쉬운 %의 컷"을 하한으로 준다.
+  const pickJustBelow = (cut: number, used: Set<string>, needRanked = false, floor = 0): ProbeTarget[] => {
+    const pick = (lo: number): ProbeTarget[] => {
+      const out: ProbeTarget[] = [];
+      for (const r of byScoreDesc) {
+        if (r.score > cut || r.score <= lo || used.has(r.broadcaster_unique_id)) continue;
+        if (needRanked && !(r.rank > 0)) continue;
+        out.push(r);
+        if (out.length >= 2) break;
+      }
+      return out;
+    };
+    const got = pick(floor);
+    return got.length ? got : (floor > 0 ? pick(0) : got);   // 밴드가 비면 하한 없이 다시 — 빈손보다 낫다
   };
 
   for (const p of missing) {
@@ -1236,7 +1245,16 @@ function pickForPercentiles(
       ? (cutHints?.get(p) ?? (boardCut > 0 ? boardCut : undefined))
       : (boardCut > 0 ? boardCut : cutHints?.get(p));
     if (hint && hint > 0) {
-      const got = pickJustBelow(hint, used, p === maintPct);
+      // 한 단계 쉬운 캐논 %(=더 큰 %)의 컷이 겨냥 하한이다. 그 선도 못 넘은 사람은 그쪽 안내를 받는다.
+      const easier = canonPcts.filter((q) => q > p).sort((a, b) => a - b)[0];
+      const floor = easier
+        ? (() => {
+            const posE = total > 0 ? Math.ceil((total * easier) / 100) : 0;
+            const boardE = posE > 0 ? sorted.find((r) => r.rank >= posE)?.score ?? 0 : 0;
+            return Math.max(boardE, cutHints?.get(easier) ?? 0);
+          })()
+        : 0;
+      const got = pickJustBelow(hint, used, p === maintPct, p === maintPct ? 0 : floor);
       // 유지컷은 **더 아래로도 함께 찌른다**. 힌트(직전 컷)가 실제 유지선보다 높으면
       // 바로 아래 사람이 아직 선 위라 20% 안내가 오고 유지컷은 계속 빈다
       // (실측 2026-08-10 23:59: B1 anchor_rank 179 → p=20, B3 147 → p=20. 둘 다 유지컷 못 채움).
@@ -1853,7 +1871,7 @@ export async function runCutoffCron(env: Env): Promise<void> {
     if (rankProbed >= probeBudget) break;
     // 빠진 구간의 선 바로 아래를 겨냥한다 — 흩뿌리기만 하면 특정 칸이 몇 시간씩 안 채워진다
     const perClass = closingTime ? RANK_PROBE_PER_CLASS_CLOSING : RANK_PROBE_PER_CLASS;
-    const picks = pickForPercentiles(rows, missing, probeThresholds.get(ct), Math.min(perClass, missing.length + 1), leagueSizes.get(ct), aimRanks.get(ct), cutHints.get(ct), maintPctOf(ct));
+    const picks = pickForPercentiles(rows, missing, probeThresholds.get(ct), Math.min(perClass, missing.length + 1), leagueSizes.get(ct), aimRanks.get(ct), cutHints.get(ct), maintPctOf(ct), canonPctsOf(ct));
     // 겨냥이 맞는 자리를 집는지 눈으로 확인할 수단. 안 맞으면 순위만 보면 바로 안다.
     console.log(`[cutoff-cron] 겨냥 ct=${ct} 빠진=${missing.join(",")} 후보=${rows.length}명 선택순위=${picks.map((t) => t.rank).join(",")}`);
     // 겨냥 진단을 KV 로도 남긴다 — 워커 로그를 볼 수단이 없어(wrangler tail 무응답)
