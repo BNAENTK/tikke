@@ -83,6 +83,20 @@ export async function pruneLeagueCutoffs(env: Env, force = false): Promise<{ ran
       console.error("[cutoff-retention] crm prune 실패:", String(e).slice(0, 120));
     }
 
+    // 시청자 롤업(일별/선물별/닉이력)도 같은 하루 1회 흐름에서 정리한다.
+    // 원본 이벤트가 아니라 PK 단위 가산 행이라 증가가 완만하지만, 날짜가 무한 누적되는 구조는 막아둔다.
+    try {
+      const r4 = await fetch(`${supabaseUrl}/rest/v1/rpc/prune_viewer_rollups`, {
+        method: "POST",
+        headers: { apikey: supabaseKey, Authorization: `Bearer ${supabaseKey}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ p_daily_days: 180, p_stale_days: 365 }),
+      });
+      if (r4.ok) console.log(`[cutoff-retention] viewer rollups pruned ${JSON.stringify(await r4.json())}`);
+      else console.error(`[cutoff-retention] rollup prune ${r4.status}: ${(await r4.text()).slice(0, 150)}`);
+    } catch (e) {
+      console.error("[cutoff-retention] rollup prune 실패:", String(e).slice(0, 120));
+    }
+
     await env.TIKKE_SETTINGS.put(STAMP_KEY, today);
     console.log(`[cutoff-retention] pruned ${deleted} rows via rpc`);
     return { ran: true, deleted };

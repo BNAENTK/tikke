@@ -31,6 +31,7 @@ import { topDonorService } from "../services/top-donor-service";
 import { startCutoffHarvester } from "../services/league-cutoff-harvester";
 import { semantleService } from "../services/semantle-service";
 import { recordVisit as crmRecordVisit, recordGift as crmRecordGift, getCard as crmGetCard, resetSession as crmResetSession, updateProfile as crmUpdateProfile } from "../services/crm-collector";
+import { recordGift as rollupRecordGift, resetSession as rollupResetSession } from "../services/viewer-rollup";
 import { fetchUserProfile } from "../services/user-info-fetcher";
 import { startCohost, greetViewerAuto } from "../services/cohost-ai";
 import { interestScoreService, startInterestScore } from "../services/interest-score";
@@ -376,12 +377,22 @@ function setupEventPipeline(): void {
       nickname: u.nickname,
       profilePicUrl: u.profilePictureUrl,
     });
+    // 일별/선물별 롤업 — CRM 누적(합계)만으로는 못 만드는 그래프·선물 top의 재료
+    rollupRecordGift(
+      u.uniqueId,
+      Number(ev["giftId"] ?? 0),
+      String(ev["giftName"] ?? ""),
+      Number(ev["repeatCount"] ?? 1),
+      diamond,
+      u.nickname,
+    );
   });
 
   // 12. 연결 종료 시 CRM 세션 캐시 리셋
   tikLiveService.onStatus((status) => {
     if (status === "disconnected" || status === "error" || status === "idle") {
       crmResetSession();
+      rollupResetSession();
     }
   });
 

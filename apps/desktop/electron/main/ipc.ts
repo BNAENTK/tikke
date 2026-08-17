@@ -10,6 +10,7 @@ import * as tikketonic from "../services/tikketonic-service";
 import * as ytmp3 from "../services/ytmp3-service";
 import { sendTelegramMessage } from "../services/telegram";
 import { listCards as crmListCards, getCard as crmGetCard, updateCard as crmUpdateCard, recomputeAllTiers as crmRecomputeAllTiers, type CrmTier } from "../services/crm-collector";
+import { isLookupAdmin as viewerIsLookupAdmin, searchViewers as viewerSearch, getViewerProfile as viewerGetProfile } from "../services/viewer-lookup";
 import { testRespond as cohostTestRespond, getLastResponse as cohostGetLast } from "../services/cohost-ai";
 import { interestScoreService } from "../services/interest-score";
 import { autoLikeService, type AutoLikeConfig } from "../services/auto-like";
@@ -2699,6 +2700,42 @@ export function registerIpcHandlers(
   ipcMain.handle("tikke:crm:recomputeTiers", async () => {
     try {
       return await crmRecomputeAllTiers();
+    } catch (err) {
+      return { error: err instanceof Error ? err.message : String(err) };
+    }
+  });
+
+  // ── 시청자 크로스 호스트 조회 (dev 빌드 + admin 계정 전용) ──────────────────
+  // 렌더러 게이트만으로는 배포 빌드에서 IPC가 그대로 살아 있다. main에서도 dev가 아니면 닫는다.
+  const isDevBuild = (): boolean =>
+    process.env.NODE_ENV === "development" || !!process.env.ELECTRON_RENDERER_URL;
+
+  ipcMain.handle("tikke:viewer:isAdmin", async () => {
+    if (!isDevBuild()) return { admin: false };
+    return { admin: await viewerIsLookupAdmin() };
+  });
+
+  ipcMain.handle("tikke:viewer:search", async (_e: IpcMainInvokeEvent, query: unknown, limit: unknown) => {
+    if (!isDevBuild()) return { rows: [] };
+    if (typeof query !== "string" || !query.trim()) return { rows: [] };
+    try {
+      const rows = await viewerSearch(query, typeof limit === "number" && limit > 0 ? Math.min(100, Math.floor(limit)) : 20);
+      return { rows };
+    } catch (err) {
+      return { error: err instanceof Error ? err.message : String(err) };
+    }
+  });
+
+  ipcMain.handle("tikke:viewer:profile", async (_e: IpcMainInvokeEvent, uniqueId: unknown, opts: unknown) => {
+    if (!isDevBuild()) return { error: "unavailable" };
+    if (typeof uniqueId !== "string" || !uniqueId) return { error: "invalid uniqueId" };
+    const o = (opts ?? {}) as { broadcasterId?: unknown; days?: unknown };
+    try {
+      const profile = await viewerGetProfile(uniqueId, {
+        broadcasterId: typeof o.broadcasterId === "string" && o.broadcasterId ? o.broadcasterId : undefined,
+        days: typeof o.days === "number" && o.days > 0 ? Math.min(365, Math.floor(o.days)) : undefined,
+      });
+      return { profile };
     } catch (err) {
       return { error: err instanceof Error ? err.message : String(err) };
     }

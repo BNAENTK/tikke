@@ -3,6 +3,7 @@ import { net } from "electron";
 import { tikLiveService } from "./tiklive";
 import { getSetting, setSetting } from "./settings";
 import { setBroadcasterId as crmSetBroadcasterId } from "./crm-collector";
+import { setBroadcasterId as rollupSetBroadcasterId } from "./viewer-rollup";
 import { pingWorker } from "./ping";
 
 const IDC_LIST = ["alisg", "useast1a", "useast2a"];
@@ -50,6 +51,7 @@ export async function connectLive(username: string): Promise<{ ok: true } | { er
     if (!connected) throw lastErr;
 
     crmSetBroadcasterId(clean);
+    rollupSetBroadcasterId(clean);
 
     // 접속 알림(Discord) — 수동(IPC)·자동(live-monitor) 연결 모두 여기서 전송.
     // 자동 연결 경로가 ping을 안 거쳐 틱톡 연결 알림이 누락되던 문제 방지.

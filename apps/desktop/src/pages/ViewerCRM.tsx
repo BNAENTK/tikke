@@ -1,5 +1,6 @@
 // 시청자 CRM — 누적 후원/방문 카드. 메모/태그 편집. red-carpet 오버레이 연동
 import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { ViewerLookupPanel, useIsLookupAdmin } from "../components/ViewerLookupPanel";
 
 type Tier = "new" | "regular" | "vip" | "legend";
 
@@ -100,6 +101,9 @@ export function ViewerCRM(): React.ReactElement {
   const [cfgValues, setCfgValues] = useState<Record<string, string>>({});
   const [cfgSaving, setCfgSaving] = useState(false);
   const [cfgMsg, setCfgMsg] = useState<string | null>(null);
+  // "" = 검색부터, "@id" = 그 시청자 프로필 바로, null = 닫힘
+  const [lookupTarget, setLookupTarget] = useState<string | null>(null);
+  const isLookupAdmin = useIsLookupAdmin();
 
   const api = (window as unknown as TikkeWindow).tikke?.crm;
   const settingsApi = (window as unknown as TikkeWindow).tikke?.settings;
@@ -245,6 +249,15 @@ export function ViewerCRM(): React.ReactElement {
         >
           ⚙️ 등급 기준
         </button>
+
+        {isLookupAdmin && (
+          <button
+            onClick={() => setLookupTarget("")}
+            style={{ padding: "6px 14px", fontSize: 12, borderRadius: 6, background: "var(--surface)", border: "1px solid var(--border)", color: "var(--text)", cursor: "pointer" }}
+          >
+            🔎 시청자 후원 조회
+          </button>
+        )}
 
         <div style={{ flex: 1 }} />
 
@@ -572,6 +585,12 @@ export function ViewerCRM(): React.ReactElement {
               />
 
               <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
+                {isLookupAdmin && (
+                  <button
+                    onClick={() => setLookupTarget(selected.unique_id)}
+                    style={{ padding: "8px 16px", fontSize: 13, borderRadius: 6, background: "var(--surface-2)", border: "1px solid var(--border)", color: "var(--text)", cursor: "pointer", marginRight: "auto" }}
+                  >🔎 다른 방 후원 내역</button>
+                )}
                 <button
                   onClick={() => setSelected(null)}
                   style={{ padding: "8px 16px", fontSize: 13, borderRadius: 6, background: "var(--surface-2)", border: "1px solid var(--border)", color: "var(--text)", cursor: "pointer" }}
@@ -586,6 +605,13 @@ export function ViewerCRM(): React.ReactElement {
           </div>
         );
       })()}
+
+      {lookupTarget !== null && (
+        <ViewerLookupPanel
+          uniqueId={lookupTarget || undefined}
+          onClose={() => setLookupTarget(null)}
+        />
+      )}
     </div>
     </div>
   );

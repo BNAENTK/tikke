@@ -7,6 +7,7 @@ import type { Session, TikkeProfile } from "../services/supabase";
 import type { TikLiveStatus } from "../services/tiklive";
 import type { SoundFile, SoundRule, SoundPlayPayload } from "../services/sound-service";
 import type { CrmCard } from "../services/crm-collector";
+import type { ViewerSearchRow, ViewerProfile } from "../services/viewer-lookup";
 import type { OverlayMessage } from "../services/overlay-server";
 import type { OverlayRule } from "../services/overlay-rules-service";
 import type { Command, CommandLog } from "../services/command-service";
@@ -19,6 +20,7 @@ export interface LiveStatusPayload {
 }
 
 export type { CrmCard } from "../services/crm-collector";
+export type { ViewerSearchRow, ViewerProfile, ViewerHostRow, ViewerDailyRow, ViewerGiftRow, ViewerNicknameRow, ViewerSummary } from "../services/viewer-lookup";
 
 export interface LiveInfo {
   status: TikLiveStatus;
@@ -297,6 +299,14 @@ contextBridge.exposeInMainWorld("tikke", {
       ipcRenderer.invoke("tikke:crm:update", uniqueId, patch),
     recomputeTiers: (): Promise<{ updated?: number; total?: number; error?: string }> =>
       ipcRenderer.invoke("tikke:crm:recomputeTiers"),
+  },
+  viewerLookup: {
+    isAdmin: (): Promise<{ admin: boolean }> =>
+      ipcRenderer.invoke("tikke:viewer:isAdmin"),
+    search: (query: string, limit?: number): Promise<{ rows?: ViewerSearchRow[]; error?: string }> =>
+      ipcRenderer.invoke("tikke:viewer:search", query, limit),
+    profile: (uniqueId: string, opts?: { broadcasterId?: string; days?: number }): Promise<{ profile?: ViewerProfile; error?: string }> =>
+      ipcRenderer.invoke("tikke:viewer:profile", uniqueId, opts ?? {}),
   },
   sound: {
     listFiles: (): Promise<SoundFile[]> =>
