@@ -18,7 +18,7 @@ const SB_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJ
 // (v4→v5: 18리그 항상 출력 + class 레벨 tier 필드 추가)
 // v7: 실측 정합성 검사 추가 — 순위표와 어긋나는 썩은 컷을 버리고 순위표로 다시 채운다.
 // v15: 어제 대비 과소값 폐기 가드 추가
-const CACHE_KEY = "https://tikke-worker.tikke.workers.dev/league/cutoffs?v=29";
+const CACHE_KEY = "https://tikke-worker.tikke.workers.dev/league/cutoffs?v=30";
 const CACHE_TTL = 120; // 2분 — 수집 주기(5분)보다 짧게 둬 값이 늦게 반영되지 않게
 
 const SB_HEADERS = { "apikey": SB_KEY, "Authorization": `Bearer ${SB_KEY}` };
@@ -216,6 +216,23 @@ const isOffRoundRow = (r: Row): boolean => {
 // 실측 2026-08-02 A2: 낡은 10%=3,313(00:16 수집)이 기준이 되어 같은 시각 갓 들어온
 // 20%=65,100·60%=16,061을 둘 다 죽였다. 그래서 서로 모순되지 않는 칸이 가장 많이 남는 조합
 // (최장 비증가 부분수열)을 고른다. 길이가 같으면 낮은 % 쪽을 남긴다.
+// 단조 충돌은 **어느 쪽이 낡았는지**로 갈라야 한다.
+// dropInversions 는 남는 칸 수만 보고 동률이면 낮은 % 를 남기는데, 그러면 몇 시간 전에 멈춘 10% 가
+// 방금 들어온 20% 를 죽인다(실측 2026-08-18 03시: D5·D1·C1 이 전부 이 경우 — 10% 는 00:1x 값,
+// 20% 는 03:0x 실측인데 신선한 20% 가 폐기됐다). 컷은 오르기만 하므로 낡은 쪽이 틀린 쪽이다.
+function dropStaleConflicts(entries: Entry[], drops?: Drop[]): Entry[] {
+  const fresh = entries.filter((e) => e.fresh);
+  if (!fresh.length) return entries;
+  return entries.filter((e) => {
+    if (e.fresh) return true;
+    const conflict = fresh.some((f) =>
+      (f.percentile > e.percentile && f.cutoff_score > e.cutoff_score) ||
+      (f.percentile < e.percentile && f.cutoff_score < e.cutoff_score));
+    if (conflict) drops?.push({ percentile: e.percentile, cut: e.cutoff_score, reason: "낡은 값이 신선 실측과 모순" });
+    return !conflict;
+  });
+}
+
 /** 단조 검사에서 빠진 칸을 사유와 함께 기록한다 */
 function dropInversionsTracked(entries: Entry[], drops?: Drop[]): Entry[] {
   const kept = dropInversions(entries);
@@ -327,6 +344,7 @@ interface Entry {
   percentile: number;
   cutoff_score: number;
   league_tier_id: string;
+  fresh?: boolean;            // 최근 30분 실측에서 온 값인가 — 단조 충돌 판정에 쓴다
 }
 
 // class_type → 리그 라벨. 수집된 league_tier_id가 비어 있어도 항상 정확한 이름을 내보내기 위한
@@ -724,7 +742,10 @@ function reconstruct(
   for (const p of canon) {
     const v = best.get(p);
     if (!v) continue;
-    out.push({ class_type: ct, percentile: p, cutoff_score: v.cut, league_tier_id: tier });
+    out.push({
+      class_type: ct, percentile: p, cutoff_score: v.cut, league_tier_id: tier,
+      fresh: freshBest.get(p)?.cut === v.cut,
+    });
   }
   return out.sort((a, b) => a.percentile - b.percentile);
 }
@@ -864,7 +885,7 @@ async function fetchFromSupabase(): Promise<string> {
     });
     result[String(ct)] = {
       tier: TIER_BY_CLASS[ct],
-      today: dropInversionsTracked(todayEntries, drops),
+      today: dropInversionsTracked(dropStaleConflicts(todayEntries, drops), drops),
       yesterday: dropInversions(yesterdayFinal(ct, yestRows, yestRankTable)),
       yesterdaySameTime: dropInversions(sameTimeOf(ct)),
       // 왜 빈칸인지 — 캐논 구간 중 오늘 값이 있었는데 버려진 것만 담는다.
