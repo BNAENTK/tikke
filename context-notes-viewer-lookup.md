@@ -38,9 +38,8 @@ league_cutoffs가 UNIQUE 제약 누락으로 285만행까지 불어나 Supabase 
 ## 결정 3 — 조회는 K만, 수집은 전원
 K 지시: "1+2단계로 하고 나만 볼 수 있게 해".
 - 수집(bump RPC)은 anon 실행 허용 — 전 유저 앱이 올려야 데이터가 생긴다. 기존 viewer_crm과 동일 수준.
-- 조회 RPC는 SECURITY DEFINER + admin 토큰 검사. 토큰은 `admin_secrets`에 두고 K의 앱 설정에만 넣는다.
-  앱 바이너리에 하드코딩하지 않는다(그러면 배포된 모든 앱이 토큰을 갖게 됨).
-- UI도 토큰이 설정돼 있을 때만 노출.
+- 조회 RPC는 SECURITY DEFINER + admin 게이트 (초안은 토큰 방식 → 결정 4에서 계정 화이트리스트로 교체).
+- UI 노출은 결정 5에 따라 dev 빌드 + admin 계정 둘 다 만족할 때만.
 
 ## 알려진 구멍 (이번 범위 밖, 별도 판단 필요)
 `viewer_crm`의 SELECT 정책이 `qual = true` / roles `{anon, authenticated}`다.
@@ -77,6 +76,21 @@ broadcaster_id·unique_id 1~64자, gift_name·nickname 200자 절단, cnt ≤ 10
 `fn_viewer_lookup_is_admin`은 main 프로세스 Supabase 세션의 JWT로 판정한다.
 세션 복원이 페이지 마운트보다 늦으면 첫 조회가 false가 되어 버튼이 영영 안 뜬다.
 그래서 `useIsLookupAdmin`은 true가 될 때까지 2초 간격 5회 재시도하고, 창 포커스 때도 다시 본다.
+
+## 결정 5 — 노출은 dev 빌드 전용 (2026-08-18, K 지시)
+조회 UI는 `pnpm dev`에서만 뜬다. 렌더러는 `import.meta.env.DEV`, main IPC는 NODE_ENV 검사로 이중 차단.
+프로덕션 번들 실측에서 렌더러 쪽 패널 문자열·브릿지 호출이 전부 사라진 것을 확인했다.
+**수집은 배포 빌드에서도 돈다** — 전 유저 앱이 올려야 크로스 호스트 숫자가 생기기 때문이다.
+
+## 검색 성능 — 부분 trgm 인덱스
+`_`가 ILIKE 단일문자 와일드카드라 `___c__k___` 검색이 매칭 폭발로 timeout(500)을 냈다. 입력을 이스케이프해 리터럴로 바꿨다.
+그 뒤에도 305k행 full scan이라 7.7초가 걸려, **후원 이력 있는 행(17k, 5.6%)만** 대상으로 하는 부분 GIN trgm 인덱스를 걸었다.
+전체 색인은 169MB 표에 GIN을 얹는 셈이라 무료 한도에 부담이고, 후원 0인 시청자는 조회해도 보여줄 내역이 없다.
+결과: 2글자 이상 0.3~0.5초. 1글자는 trigram을 못 써 6초 → 서버·UI 양쪽에 2글자 하한을 뒀다.
+
+## 리터럴 NUL 함정
+`viewer-rollup.ts`의 맵 키 구분자로 리터럴 NUL 문자가 소스에 박혀 git이 파일을 바이너리로 취급했다(diff 불가).
+`\u0000` 이스케이프 시퀀스로 바꿔 해결. 동작은 동일하다.
 
 ## 순서 노출
 K 지시: "그냥 틱두와 똑같이". admin은 실제 내림차순, 그 외는 셔플. 단 조회 자체가 admin 전용이라

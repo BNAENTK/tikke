@@ -26,13 +26,30 @@
 - [x] 패널에 일별 막대 그래프 + 선물 TOP + 닉네임 이력
 - [x] 보존 정책 `prune_viewer_rollups` (일별 180일 / 나머지 365일) — worker cutoff-retention 하루 1회에 편입
 
+## 노출 범위 — dev 전용
+- [x] 렌더러: `import.meta.env.DEV`가 아니면 `useIsLookupAdmin`이 항상 false → 진입점 없음
+- [x] main IPC: `NODE_ENV=development || ELECTRON_RENDERER_URL` 아니면 세 핸들러 모두 빈 응답
+- [x] 프로덕션 번들 실측: 렌더러 번들에 패널 문자열/브릿지 호출 없음, main 번들엔 dev 게이트 존재
+- [x] 수집(롤업)은 배포 빌드에서도 동작 — 데이터가 쌓여야 조회가 의미 있으므로 의도된 것
+
 ## 검증
-- [x] `pnpm --filter @tikke/desktop typecheck` 통과
-- [x] `pnpm --filter @tikke/worker typecheck` 통과
+- [x] `pnpm --filter @tikke/desktop typecheck` / `@tikke/worker typecheck` 통과
+- [x] `pnpm build:desktop` 통과
 - [x] RPC 실측: `___c__k___` → 호스트 33곳 / 27,324 다이아 (K JWT), anon은 0행
 - [x] bump RPC PostgREST 실호출 200 + 세 테이블 가산 확인 후 테스트 행 삭제
 - [x] 롤업 테이블 anon 직접 읽기 401 확인
-- [ ] 실제 방송 연결 후 롤업이 쌓이는지 확인 (앱 실행 필요 — K 확인 대기)
+- [x] **실앱 테스트** (`pnpm dev` + CDP 원격 조작, 2026-08-18 00:20~00:35 KST)
+  - isAdmin → true (main 프로세스 세션 JWT 정상)
+  - 🔎 버튼 노출 → 패널 열림 → 검색 → 프로필 렌더까지 UI 전 구간
+  - 카드 모달 "다른 방 후원 내역" 경로도 정상 (달인 3.7M / 젠 방 1곳)
+  - 실제 라이브 방(jen2eo) 연결 → 선물 수신 → viewer_gift_daily/by_name/nickname 적재 확인
+  - 같은 시청자 5회 선물이 한 행에 누적(coin 5/gift 5), 선물별 4종 분리 확인
+- [x] 검색 성능: 1글자 6.1초 → 부분 trgm 인덱스 + 2글자 하한으로 0.3~0.5초
+
+## 배포 (2026-08-18)
+- [x] v1.8.325 커밋·태그·push
+- [x] Cloudflare Worker 배포 완료 (2026-08-17T15:40:19Z)
+- [x] Supabase 마이그레이션 적용 완료
 
 ## 범위 밖 (하지 않음)
 - 최근 채팅 30건 저장 — 저장량/프라이버시 대비 가치 낮아 보류
