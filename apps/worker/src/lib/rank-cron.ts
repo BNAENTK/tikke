@@ -1270,10 +1270,16 @@ function pickForPercentiles(
           if (deeper.length) { const g = deeper[0]; used.add(g.broadcaster_unique_id); got.push(g); }
         }
       }
-      if (got.length) {
-        for (const g of got) { used.add(g.broadcaster_unique_id); picked.push(g); }
+      // 조각컷은 점수 픽 **한 명만** 쓰고 나머지 한 자리는 순위 겨냥에 넘긴다.
+      // 점수 힌트는 어제 최종값일 때가 많아 오늘 선과 어긋나고, 그러면 같은 사람을 매 회차
+      // 다시 찔러 같은 답만 받는다(실측 2026-08-17 D5 10%: 44·45위를 종일 찔러 p=20 만 반복,
+      // 10% 는 0건. 08-15·08-16 도 23:59 에야 첫 측정). 두 방식을 한 회차에 같이 던지면
+      // 둘 중 하나가 선 아래에 떨어진다 — 예산은 그대로다.
+      const scorePicks = p === maintPct ? got : got.slice(0, 1);
+      if (scorePicks.length) {
+        for (const g of scorePicks) { used.add(g.broadcaster_unique_id); picked.push(g); }
         if (picked.length >= limit) break;
-        continue;                                 // 점수로 잡았으면 순위 겨냥은 건너뛴다
+        if (p === maintPct) continue;             // 유지컷은 점수 겨냥이 정답이라 그대로 둔다
       }
     }
     // 그 퍼센타일을 실제로 받아냈던 자리가 있으면 **그 자리를 다시 쓴다**.
