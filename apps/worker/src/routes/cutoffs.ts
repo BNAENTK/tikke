@@ -18,7 +18,7 @@ const SB_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJ
 // (v4→v5: 18리그 항상 출력 + class 레벨 tier 필드 추가)
 // v7: 실측 정합성 검사 추가 — 순위표와 어긋나는 썩은 컷을 버리고 순위표로 다시 채운다.
 // v15: 어제 대비 과소값 폐기 가드 추가
-const CACHE_KEY = "https://tikke-worker.tikke.workers.dev/league/cutoffs?v=30";
+const CACHE_KEY = "https://tikke-worker.tikke.workers.dev/league/cutoffs?v=31";
 const CACHE_TTL = 120; // 2분 — 수집 주기(5분)보다 짧게 둬 값이 늦게 반영되지 않게
 
 const SB_HEADERS = { "apikey": SB_KEY, "Authorization": `Bearer ${SB_KEY}` };
@@ -659,6 +659,19 @@ function reconstruct(
   const judgeRanks = (wideRankTable?.get(ct)?.length ?? 0) > (ranks?.length ?? 0)
     ? wideRankTable?.get(ct) : ranks;
   if (judgeRanks?.length) dropIncoherentMeasures(judgeRanks, best, freshBest, ct, drops);
+
+  // (4-d) 신선 실측과 모순되는 **낡은 실측**을 여기서 버린다. 컷은 오르기만 하므로 충돌 시 낡은 쪽이 틀렸다.
+  // 서빙 마지막 단계에서 버리면 이미 순위표 보완이 끝난 뒤라 그 칸이 그냥 빈칸이 된다
+  // (실측 2026-08-18 04시: D5 10% 는 00:19, C4 10% 는 01:35 값이 신선한 20% 보다 작아 폐기됐는데
+  //  새벽엔 그 자리 앵커가 방송을 안 해 재측정도 안 됐다). 여기서 버리면 아래 순위표가 대신 채운다.
+  for (const [p, v] of [...best]) {
+    if (freshBest.get(p)?.cut === v.cut) continue;                 // 신선한 값은 그대로
+    const conflict = [...freshBest].some(([q, f]) =>
+      (q > p && f.cut > v.cut) || (q < p && f.cut < v.cut));
+    if (!conflict) continue;
+    best.delete(p);
+    drops?.push({ percentile: p, cut: v.cut, reason: "낡은 값이 신선 실측과 모순" });
+  }
 
   // 순위표는 실측이 없는 칸을 메우는 보조 수단이다 — 실측을 덮지 않는다.
   // 외부 대조로 확인: 그쪽 컷은 순위표 99명 안에 존재하지 않는다(B1 10%·20% 모두 목록 밖).
