@@ -231,9 +231,13 @@ export default {
             headers: { "Content-Type": "application/json" },
           });
         }
-        // 접속 알림 중복 억제 수명(초). 하트비트(5분)가 계속 연장하므로 앱을 켜 둔 동안엔 만료되지 않는다.
-        // 앱이 이 시간보다 오래 꺼져 있다가 다시 연결될 때만 새 알림이 나간다.
-        const CONNECT_ALERT_TTL = 21600;   // 6시간
+        // 접속 알림 중복 억제 수명(초). 하트비트(5분)가 계속 연장하므로 **연결이 살아 있는 동안엔**
+        // 만료되지 않는다. 곧 이 값은 "연결이 끊긴 뒤 얼마나 지나야 새 연결로 보는가"다.
+        //
+        // 6시간이었을 때 실제로 알림이 누락됐다. 앱을 켜 둔 사용자가 방송을 끄고 몇 시간 뒤 다시 켜도
+        // 하트비트가 키를 계속 연장해 새 방송 연결이 통째로 조용했다(= "또 누락").
+        // 하트비트 3회(15분)를 놓치면 만료 — 연결이 실제로 끊겼다는 뜻이다. presence TTL(12분)과 같은 근거.
+        const CONNECT_ALERT_TTL = 900;   // 15분
         if (env.DISCORD_WEBHOOK && env.TIKKE_SETTINGS) {
           const cfMeta = request.cf as Record<string, unknown> | undefined;
           const webhook = env.DISCORD_WEBHOOK;
@@ -278,6 +282,16 @@ export default {
                 const k = `tiktok_connected:${userId}:${tiktokId}`;
                 if (await env.TIKKE_SETTINGS.get(k)) {
                   await env.TIKKE_SETTINGS.put(k, "1", { expirationTtl: CONNECT_ALERT_TTL });
+                } else {
+                  // 키가 없는데 연결은 살아 있다 = **알림이 나가지 못한 연결**이다.
+                  // 연결 시점 ping 이 유실됐거나(앱 재시작·네트워크 순단) 웹훅 전송이 실패해 키를 안 남긴 경우다.
+                  // 예전엔 여기서 그냥 돌아가서, 그 연결은 끊길 때까지 영영 조용했다.
+                  const sent = await sendDiscordAlert(webhook, {
+                    type: "TIKTOK_CONNECTED",
+                    platform, email, name: name || undefined,
+                    userId, tiktokId, ip: clientIp, country,
+                  }, env.TIKKE_SETTINGS);
+                  if (sent) await env.TIKKE_SETTINGS.put(k, "1", { expirationTtl: CONNECT_ALERT_TTL });
                 }
               }
               return;
