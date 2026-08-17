@@ -1158,10 +1158,14 @@ function pickForPercentiles(
   if (sorted.length <= 1) return spreadPick(rows, limit);
 
   // 컷 C 가 "상위 q%" 라면 C 이상인 사람의 마지막 순위가 곧 q% 위치다 → N ≈ 그 순위 ÷ (q/100)
+  // **개수로 센다.** 예전엔 순위 오름차순으로 훑다가 점수가 한 번이라도 역전되면 break 했는데,
+  // 명단은 여러 시점 스냅샷이 섞여 있어 역전이 흔하다. 그래서 위치가 앞에서 잘리고 N 이 과소로 나왔다
+  // (실측 2026-08-17 D5: 28 이상이 251명인데 역산 N≈530, 실제 ≈1,255 → 10% 를 126위 대신
+  //  44·53위로 겨냥해 하루 종일 유지컷 안내만 받았다).
   const rankOfCut = (cut: number): number => {
-    let last = 0;
-    for (const r of sorted) if (r.score >= cut) last = r.rank; else break;
-    return last;
+    let n = 0;
+    for (const r of sorted) if (r.score >= cut) n++;
+    return n;
   };
   const sizes: number[] = [];
   for (const [q, c] of th ?? []) {
