@@ -531,6 +531,17 @@ app.whenReady().then(async () => {
   // 온라인 사용자 presence 하트비트 시작 (틱톡 연결 중일 때만 실제 전송)
   startPingHeartbeat();
 
+  // 신청곡을 쓰는 사용자면 검색 구성요소(yt-dlp, ~17MB)를 미리 받아 둔다.
+  // 예전엔 이 바이너리가 음원 추출 화면의 버튼으로만 깔려서, 그 화면을 안 쓴 사용자는
+  // 신청곡이 통째로 안 됐고 화면에는 "곡을 못 찾았습니다"만 떴다(원인과 무관한 문구).
+  // 첫 신청 때 받아도 되지만 그러면 그 한 곡만 몇 초 늦는다 — 미리 준비한다.
+  if (getSetting("songRequestEnabled" as never) === true) {
+    void import("../services/ytmp3-service")
+      .then((m) => m.ensureYtdlp((l) => console.log("[song]", l.trim())))
+      .then((ok) => { if (!ok) console.warn("[song] 검색 구성요소 준비 실패 — 첫 신청 때 다시 시도한다"); })
+      .catch(() => {});
+  }
+
   // 최고 후원자 Type A 기본값 1회 마이그레이션 — 업데이트하는 모든 사용자에게 새 기본값을 1회만 강제 적용.
   // 플래그가 없을 때만 실행하고 즉시 세워 재실행 방지(이후 사용자가 다시 바꾸면 그대로 유지).
   try {

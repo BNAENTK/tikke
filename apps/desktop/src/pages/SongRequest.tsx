@@ -7,14 +7,16 @@ interface SongItem {
   id: string; videoId: string; title: string; duration: number;
   uploader: string; requestedBy: string; addedAt: number;
 }
+interface SongFailure { at: number; nick: string; query: string; reason: string }
 interface SongWindow {
   tikke?: {
     song?: {
-      getState: () => Promise<{ current: SongItem | null; queue: SongItem[]; playing: boolean; tickets?: Array<{ uid: string; n: number }>; blocked?: string[] }>;
+      getState: () => Promise<{ current: SongItem | null; queue: SongItem[]; playing: boolean; tickets?: Array<{ uid: string; n: number }>; blocked?: string[]; failures?: SongFailure[] }>;
       skip: () => Promise<{ ok: boolean }>;
       remove: (id: string) => Promise<{ ok: boolean }>;
       clear: () => Promise<{ ok: boolean }>;
       clearBlocked: () => Promise<{ ok: boolean }>;
+      clearFailures?: () => Promise<{ ok: boolean }>;
       resend: () => Promise<{ ok: boolean }>;
       control: (action: "play" | "pause") => Promise<{ ok: boolean }>;
       add: (query: string) => Promise<{ ok: boolean; reason?: string }>;
@@ -41,7 +43,7 @@ export function SongRequest(): React.ReactElement {
   useLang();
   const [state, setState] = useState<{
     current: SongItem | null; queue: SongItem[]; playing: boolean;
-    tickets?: Array<{ uid: string; n: number }>; blocked?: string[];
+    tickets?: Array<{ uid: string; n: number }>; blocked?: string[]; failures?: SongFailure[];
   }>({ current: null, queue: [], playing: false });
   const [cfg, setCfg] = useState<Record<string, unknown>>({});
   // 오버레이 주소 — 이 주소를 TikTok LIVE Studio 브라우저 소스에 넣어야 곡이 재생된다.
@@ -66,11 +68,19 @@ export function SongRequest(): React.ReactElement {
     });
   }
 
+  // 시청자 신청 실패도 같은 표를 쓴다 — 사유가 화면에 그대로 보여야 원인을 찾을 수 있다.
   const REASON: Record<string, string> = {
     "not-found": "곡을 못 찾았습니다 — 검색어를 바꾸거나 유튜브 링크를 붙여 보세요.",
     "queue-full": "대기열이 가득 찼습니다.",
     "blocked": "차단한 곡이라 다시 담기지 않습니다. 차단 목록을 비우면 담을 수 있습니다.",
-    "no-ytdlp": "yt-dlp 가 없어 검색할 수 없습니다.",
+    "no-ytdlp": "검색 구성요소를 준비하지 못했습니다. 인터넷 연결을 확인하고 다시 시도하세요(첫 사용 시 약 17MB를 내려받습니다).",
+    "yt-blocked": "유튜브가 검색을 막았습니다. 잠시 후 다시 시도하거나, 유튜브 링크를 직접 붙여 보세요.",
+    "disabled": "‘신청곡 받기’가 꺼져 있습니다. 아래 설정에서 켜세요.",
+    "cooldown": "쿨다운 중입니다.",
+    "user-limit": "1인당 신청 수를 넘었습니다.",
+    "too-long": "곡 길이 제한을 넘었습니다.",
+    "permission": "신청 권한이 없는 등급입니다.",
+    "no-ticket": "선물 티켓이 없습니다.",
   };
 
   async function handleAdd(): Promise<void> {
@@ -149,7 +159,11 @@ export function SongRequest(): React.ReactElement {
   );
 
   return (
-    <div style={{ padding: 20, maxWidth: 900 }}>
+    // 앱 셸의 <main> 이 overflow:hidden 이라 페이지가 **자기 스크롤 컨테이너를 직접 가져야** 한다.
+    // 이게 없어서 아래쪽 설정이 잘리고 휠도 안 먹었다(다른 페이지는 전부 갖고 있다).
+    // minWidth:0 은 flex 아이템이 콘텐츠 폭 아래로 줄어들게 — 없으면 좁은 창에서 우측이 잘린다.
+    <div style={{ padding: 20, overflowY: "auto", flex: 1, minWidth: 0, minHeight: 0 }}>
+      <div style={{ maxWidth: 900 }}>
       <h2 style={{ margin: "0 0 4px", fontSize: 18 }}>🎵 {t("유튜브 신청곡")}</h2>
       <p style={{ fontSize: 12, color: C.dim, margin: "0 0 4px" }}>
         {t("시청자가 채팅으로 신청하면 오버레이에서 순서대로 재생됩니다.")}
@@ -419,6 +433,26 @@ export function SongRequest(): React.ReactElement {
         </div>
         <div style={{ fontSize: 11, color: C.dim, minHeight: 16, marginBottom: 10 }}>{addMsg ? t(addMsg) : ""}</div>
 
+        {/* 시청자 신청이 실패하면 채팅으로 되돌릴 통로가 없어 통째로 사라졌다.
+            방송인은 "명령어를 쳤는데 아무 일도 안 일어난다"만 보고 원인을 알 수 없었다. */}
+        {(state.failures?.length ?? 0) > 0 && (
+          <div style={{ border: "1px solid rgba(255,0,80,0.3)", background: "rgba(255,0,80,0.06)",
+            borderRadius: 8, padding: "8px 10px", marginBottom: 10 }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 4 }}>
+              <div style={{ flex: 1, fontSize: 12, fontWeight: 700 }}>{t("신청 실패")}</div>
+              <button onClick={() => void api()?.song?.clearFailures?.().then(load)}
+                style={{ padding: "2px 8px", borderRadius: 5, fontSize: 11, cursor: "pointer",
+                  background: "transparent", border: `1px solid ${C.line}`, color: C.dim }}>{t("지우기")}</button>
+            </div>
+            {(state.failures ?? []).slice(0, 5).map((f, i) => (
+              <div key={i} style={{ fontSize: 11, color: C.dim, lineHeight: 1.6 }}>
+                <span style={{ color: "var(--text)" }}>{f.nick}</span>
+                {" — "}{t(REASON[f.reason] ?? f.reason)}
+              </div>
+            ))}
+          </div>
+        )}
+
         <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 10 }}>
           <div style={{ flex: 1, fontSize: 14, fontWeight: 700 }}>{t("재생 목록")}</div>
           <button onClick={() => void api()?.song?.control(state.playing ? "pause" : "play")}
@@ -500,6 +534,7 @@ export function SongRequest(): React.ReactElement {
                 background: "transparent", border: "1px solid rgba(255,0,80,0.35)", color: "#FF3B6B" }}>{t("차단")}</button>
           </div>
         ))}
+      </div>
       </div>
     </div>
   );

@@ -9,7 +9,7 @@ import { spawn } from "child_process";
 import { overlayServer } from "./overlay-server";
 import { cloudOverlayService } from "./cloud-overlay";
 import { getSetting } from "./settings";
-import { ytdlpBinary } from "./ytmp3-service";
+import { ytdlpBinary, ensureYtdlp } from "./ytmp3-service";
 import { checkPermission, type CommandPermission } from "./command-service";
 
 export interface SongItem {
@@ -25,7 +25,7 @@ export interface SongItem {
 
 export type AddResult =
   | { ok: true; item: SongItem }
-  | { ok: false; reason: "disabled" | "cooldown" | "queue-full" | "user-limit" | "too-long" | "not-found" | "no-ytdlp" | "permission" | "no-ticket" | "blocked" };
+  | { ok: false; reason: "disabled" | "cooldown" | "queue-full" | "user-limit" | "too-long" | "not-found" | "no-ytdlp" | "yt-blocked" | "permission" | "no-ticket" | "blocked" };
 
 const queue: SongItem[] = [];
 let current: SongItem | null = null;
@@ -104,14 +104,28 @@ function volumePct(): number {
   return Math.max(0, Math.min(100, Math.round(v)));
 }
 
+// 시청자 신청 실패 기록 — 채팅으로 되돌릴 통로가 없어서 실패가 통째로 사라졌다.
+// 방송인은 "명령어를 쳤는데 아무 일도 안 일어난다"만 보고 원인을 알 방법이 없었다.
+// 최근 것만 20건 들고 있다가 신청곡 화면에 보여 준다.
+export interface SongFailure { at: number; nick: string; query: string; reason: string }
+const failures: SongFailure[] = [];
+export function noteFailure(nick: string, query: string, reason: string): void {
+  failures.unshift({ at: Date.now(), nick, query, reason });
+  if (failures.length > 20) failures.length = 20;
+  console.warn(`[song] 신청 실패 ${nick}: ${reason} (${query.slice(0, 40)})`);
+  publish();
+}
+export function clearFailures(): void { failures.length = 0; publish(); }
+
 export function getState(): {
   current: SongItem | null; queue: SongItem[]; playing: boolean;
-  tickets: Array<{ uid: string; n: number }>; blocked: string[];
+  tickets: Array<{ uid: string; n: number }>; blocked: string[]; failures: SongFailure[];
 } {
   return {
     current, queue: [...queue], playing,
     tickets: [...tickets.entries()].filter(([, n]) => n > 0).map(([uid, n]) => ({ uid, n })),
     blocked: [...blocked],
+    failures: [...failures],
   };
 }
 
@@ -261,13 +275,26 @@ function parseVideoId(input: string): string | null {
   } catch { return null; }
 }
 
+// 마지막 검색이 왜 실패했는지 — 호출부가 사용자에게 정확한 사유를 보여주기 위해 읽는다.
+// 예전엔 전부 "not-found" 로 뭉개져서 방송인이 원인을 알 수 없었다.
+let lastSearchError: "no-ytdlp" | "yt-blocked" | null = null;
+
 /**
  * yt-dlp 로 곡 하나를 가져온다.
  * 링크·ID 면 그 영상을 그대로, 아니면 검색 첫 결과를 쓴다. 실패하면 null.
  */
 async function search(query: string): Promise<YtEntry | null> {
+  // 바이너리가 없으면 **여기서 받아 온다**(~17MB, 한 번뿐).
+  // 예전엔 그냥 null 을 돌려줬고, 호출부가 그걸 "곡을 못 찾았습니다"로 바꿔 보여줬다.
+  // 실제 원인은 검색어가 아니라 구성요소 부재였고, 그 바이너리는 음원 추출 화면에서만 깔렸다.
+  if (!ytdlpBinary()) {
+    lastSearchError = "no-ytdlp";
+    const ready = await ensureYtdlp((l) => console.log("[song]", l.trim()));
+    if (!ready) return null;
+  }
   const exe = ytdlpBinary();
-  if (!exe) return null;
+  if (!exe) { lastSearchError = "no-ytdlp"; return null; }
+  lastSearchError = null;
   const vid = parseVideoId(query);
   // --no-playlist: 링크에 &list= 가 붙어 있으면 재생목록 전체가 딸려 온다. 한 곡만 받는다.
   const target = vid ? `https://www.youtube.com/watch?v=${vid}` : `ytsearch1:${query}`;
@@ -276,10 +303,20 @@ async function search(query: string): Promise<YtEntry | null> {
       target, "--dump-single-json", "--no-warnings", "--skip-download", "--no-playlist",
     ], { windowsHide: true });
     let out = "";
+    // stderr 를 안 읽어서 "왜 실패했는지"가 코드 어디에도 안 남았다.
+    // 유튜브 차단("Sign in to confirm you're not a bot")·낡은 바이너리가 여기로만 보고된다.
+    let err = "";
     p.stdout?.on("data", (d: Buffer) => { out += d.toString(); });
+    p.stderr?.on("data", (d: Buffer) => { if (err.length < 2000) err += d.toString(); });
     const done = (v: YtEntry | null): void => resolve(v);
-    p.on("error", () => done(null));
-    p.on("close", () => {
+    p.on("error", (e) => { console.error("[song] 검색 실행 실패:", String(e).slice(0, 200)); done(null); });
+    p.on("close", (code) => {
+      if (code !== 0 && err.trim()) {
+        console.error(`[song] 검색 실패(exit ${code}):`, err.trim().slice(0, 400));
+        // 낡은 바이너리는 유튜브가 추출 로직을 바꿀 때마다 죽는다 — 갱신하라고 알려 준다.
+        lastSearchError = /sign in to confirm|not a bot|unable to extract|update.*yt-dlp/i.test(err)
+          ? "yt-blocked" : lastSearchError;
+      }
       try {
         // 검색이면 { entries: [...] }, 링크면 영상 객체가 그대로 온다
         const j = JSON.parse(out) as YtEntry & { entries?: YtEntry[] };
@@ -288,7 +325,13 @@ async function search(query: string): Promise<YtEntry | null> {
       } catch { done(null); }
     });
     // 검색이 매달리면 채팅 처리가 밀린다 — 상한을 둔다
-    setTimeout(() => { try { p.kill(); } catch { /* 이미 끝남 */ } done(null); }, 15_000);
+    // 첫 실행은 PyInstaller 자체 압축 해제 때문에 느리다(백신 검사까지 겹치면 15초를 넘긴다).
+    // 상한을 40초로 두되 넘으면 남긴다 — 예전엔 조용히 죽어 "검색어 문제"로 보였다.
+    setTimeout(() => {
+      console.error("[song] 검색 시간 초과(40초) — 첫 실행이면 백신 검사로 느릴 수 있다");
+      try { p.kill(); } catch { /* 이미 끝남 */ }
+      done(null);
+    }, 40_000);
   });
 }
 
@@ -314,7 +357,7 @@ export async function requestByHost(query: string, byNick: string): Promise<AddR
   if (queue.length >= num("songRequestMaxQueue", 20)) return { ok: false, reason: "queue-full" };
 
   const e = await search(query);
-  if (!e?.id) return { ok: false, reason: "not-found" };
+  if (!e?.id) return { ok: false, reason: lastSearchError ?? "not-found" };
   if (blocked.has(e.id)) return { ok: false, reason: "blocked" };
 
   const item: SongItem = {
@@ -359,7 +402,7 @@ export async function request(
   }
 
   const e = await search(query);
-  if (!e?.id) return { ok: false, reason: "not-found" };
+  if (!e?.id) return { ok: false, reason: lastSearchError ?? "not-found" };
   if (blocked.has(e.id)) return { ok: false, reason: "blocked" };  // 방송인이 넘긴 곡
   const dur = Number(e.duration ?? 0);
   if (dur > num("songRequestMaxDurationSec", 600)) return { ok: false, reason: "too-long" };

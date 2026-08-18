@@ -1193,6 +1193,11 @@ export function registerIpcHandlers(
     const { remove } = await import("../services/song-request");
     remove(String(id ?? "")); return { ok: true };
   });
+  // 신청 실패 목록 비우기 — 화면에서 확인한 뒤 지운다.
+  ipcMain.handle("tikke:song:clearFailures", async () => {
+    const { clearFailures } = await import("../services/song-request");
+    clearFailures(); return { ok: true };
+  });
   ipcMain.handle("tikke:song:clearBlocked", async () => {
     const { clearBlocked } = await import("../services/song-request");
     clearBlocked(); return { ok: true };

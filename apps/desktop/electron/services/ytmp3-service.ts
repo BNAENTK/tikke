@@ -21,6 +21,35 @@ let _child: ChildProcess | null = null;
 
 export function isInstalling(): boolean { return _installing; }
 
+// 신청곡 전용 경량 준비 — **yt-dlp 만** 받는다(17MB).
+// 신청곡은 검색·메타데이터만 쓰므로 ffmpeg(90MB)가 필요 없다. install() 을 그대로 부르면
+// 곡 한 곡 담자고 90MB 를 받게 된다.
+//
+// 이게 없어서 "나는 되는데 남은 안 된다" 가 났다. 바이너리는 음원 추출 화면의 버튼으로만 깔렸고,
+// 신청곡은 설치 여부를 확인도 안내도 하지 않았다. 개발자 PC 는 추출 기능을 써서 이미 깔려 있었다.
+let _ytdlpReady: Promise<boolean> | null = null;
+export async function ensureYtdlp(onLog: (line: string) => void = () => {}): Promise<boolean> {
+  if (ytdlpBinary()) return true;
+  // 동시에 여러 신청이 들어와도 다운로드는 한 번만 — 같은 파일에 동시 쓰기를 막는다.
+  if (!_ytdlpReady) {
+    _ytdlpReady = (async () => {
+      try {
+        mkdirSync(binDir(), { recursive: true });
+        onLog("신청곡 구성요소 다운로드 (~17MB)\n");
+        await downloadFile(YTDLP_URL, ytdlpPath(), onLog, "신청곡 구성요소");
+        return existsSync(ytdlpPath()) && statSync(ytdlpPath()).size > 0;
+      } catch (e) {
+        console.error("[ytmp3] yt-dlp 자동 설치 실패:", String(e).slice(0, 200));
+        return false;
+      } finally {
+        // 실패했으면 다음 신청에서 다시 시도할 수 있게 캐시를 비운다.
+        setTimeout(() => { if (!ytdlpBinary()) _ytdlpReady = null; }, 0);
+      }
+    })();
+  }
+  return _ytdlpReady;
+}
+
 export function checkInstalled(): boolean {
   return existsSync(ytdlpPath()) && existsSync(ffmpegPath());
 }

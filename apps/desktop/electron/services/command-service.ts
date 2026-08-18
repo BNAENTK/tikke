@@ -6,7 +6,7 @@ import { soundService } from "./sound-service";
 import { cloudOverlayService } from "./cloud-overlay";
 import { topDonorService } from "./top-donor-service";
 import { getSetting } from "./settings";
-import { request as songRequest } from "./song-request";
+import { request as songRequest, noteFailure as noteSongFailure } from "./song-request";
 import { getAnchorLeagueSummary } from "./league-cutoff-collector";
 import type { BrowserWindow } from "electron";
 
@@ -194,8 +194,9 @@ class CommandService {
           if (r.ok && getSetting("songRequestTtsAnnounce" as never) !== false) {
             this.win?.webContents.send("tikke:tts:speak", { text: `${nick} 님 신청곡 ${r.item.title} 담았습니다` });
           }
-          // 실패는 조용히 넘긴다 — 채팅으로 되돌릴 통로가 없고, TTS 로 매번 읽으면 시끄럽다.
-          // 사유는 앱 신청곡 화면에서 확인한다.
+          // 실패는 TTS 로 읽지 않는다(매번 읽으면 시끄럽다). 대신 **기록은 남긴다** —
+          // 예전엔 통째로 버려서 방송인이 "왜 안 되는지" 알 수단이 하나도 없었다.
+          if (!r.ok) noteSongFailure(nick || uid, args.trim(), r.reason);
         });
       }
       return;
