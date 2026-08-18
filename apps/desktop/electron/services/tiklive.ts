@@ -9,6 +9,26 @@ const SignConfig = (TikTokLiveLib as unknown as {
 const DEFAULT_SIGN_BASE = "https://tiktok.eulerstream.com";
 const WORKER_BASE = "https://api.tikke.kr";
 
+// 프록시 가용성 캐시 — 연결마다 확인하면 요청이 두 배가 된다. 5분이면 배포 직후에도 곧 따라잡는다.
+let signProxyOkAt = 0;
+let signProxyOk = false;
+const SIGN_PROXY_TTL_MS = 5 * 60 * 1000;
+
+async function signProxyHealthy(): Promise<boolean> {
+  if (Date.now() - signProxyOkAt < SIGN_PROXY_TTL_MS) return signProxyOk;
+  signProxyOkAt = Date.now();
+  try {
+    const { net } = await import("electron");
+    const res = await net.fetch(`${WORKER_BASE}/sign/webcast/gifts/catalog`, { method: "HEAD" });
+    // 401(비로그인)·2xx·4xx 는 라우트가 살아 있다는 뜻. 404(미배포)·503(키 없음)·5xx 면 못 쓴다.
+    signProxyOk = res.status !== 404 && res.status !== 503 && res.status < 500;
+  } catch {
+    signProxyOk = false;
+  }
+  if (!signProxyOk) console.warn("[tiklive] 서명 프록시 사용 불가 — 익명/개인키 경로 사용");
+  return signProxyOk;
+}
+
 // 워커 프록시는 로그인 사용자만 받는다. 세션이 없으면 프록시를 못 쓰므로 익명으로 떨어진다.
 async function getAccessTokenForSign(): Promise<string | null> {
   try {
@@ -419,7 +439,10 @@ class TikLiveService {
     if (SignConfig) {
       SignConfig.apiKey = signKey || undefined;
       const token = signKey ? null : await getAccessTokenForSign();
-      if (token) {
+      // 워커가 죽었거나 아직 배포 전이면 프록시로 돌렸다가 서명 자체를 못 받아 연결이 통째로 막힌다.
+      // 살아 있는지 먼저 확인하고, 아니면 기본(익명) 경로로 간다 — 지금보다 나빠지지는 않게.
+      const useProxy = !!token && (await signProxyHealthy());
+      if (useProxy) {
         SignConfig.basePath = `${WORKER_BASE}/sign`;
         SignConfig.baseOptions = {
           ...(SignConfig.baseOptions ?? {}),
