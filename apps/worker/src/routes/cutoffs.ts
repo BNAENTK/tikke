@@ -18,10 +18,12 @@ const SB_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJ
 // (v4→v5: 18리그 항상 출력 + class 레벨 tier 필드 추가)
 // v7: 실측 정합성 검사 추가 — 순위표와 어긋나는 썩은 컷을 버리고 순위표로 다시 채운다.
 // v15: 어제 대비 과소값 폐기 가드 추가
-const CACHE_KEY = "https://tikke-worker.tikke.workers.dev/league/cutoffs?v=32";
+const CACHE_KEY = "https://tikke-worker.tikke.workers.dev/league/cutoffs?v=33";
 const CACHE_TTL = 120; // 2분 — 수집 주기(5분)보다 짧게 둬 값이 늦게 반영되지 않게
 
-const SB_HEADERS = { "apikey": SB_KEY, "Authorization": `Bearer ${SB_KEY}` };
+// gzip 을 **명시적으로** 요청한다. Workers fetch 는 Accept-Encoding 을 자동으로 안 붙인다.
+// 실측: 순위표 1000행이 138KB → 32KB. Supabase 전송량이 한도의 4배였던 주된 이유다.
+const SB_HEADERS = { "apikey": SB_KEY, "Authorization": `Bearer ${SB_KEY}`, "Accept-Encoding": "gzip" };
 
 // ── 순위표 기반 컷 산출 ─────────────────────────────────────────────────────
 // 안내 문구 역산은 앵커 한 명당 구간 하나뿐이라 빈칸이 남는다. 순위표가 있으면

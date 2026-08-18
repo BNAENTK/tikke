@@ -2,6 +2,13 @@
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore — nodejs_compat 활성화 시 사용 가능
 import { createHash } from "node:crypto";
+
+// Supabase 응답은 gzip 이 훨씬 작다(실측: 순위표 1000행이 138KB → 32KB, 77% 감소).
+// Workers 의 fetch 는 Accept-Encoding 을 알아서 붙여 주지 않으므로 **직접 요청해야** 한다.
+// 무료 한도 5GB 대비 19.77GB 를 쓰던 원인의 큰 축이 이 압축 누락이었다.
+function sbHeaders(key: string): Record<string, string> {
+  return { apikey: key, Authorization: `Bearer ${key}`, "Accept-Encoding": "gzip" };
+}
 import type { Env } from "./auth";
 import { adminKey } from "./auth";
 import { resolveRoomId, upsertAnchorState, harvestRanksAsSeeds, resolveDisplayId,
@@ -110,7 +117,7 @@ async function fetchFreshRankClasses(supabaseUrl: string, supabaseKey: string): 
     const res = await fetch(
       `${supabaseUrl}/rest/v1/broadcaster_rank_snapshots?snapshot_date=eq.${today}&region=eq.kr` +
       `&updated_at=gte.${since}&select=class_type&limit=5000`,
-      { headers: { apikey: supabaseKey, Authorization: `Bearer ${supabaseKey}` } },
+      { headers: sbHeaders(supabaseKey) },
     );
     if (!res.ok) return out;
     const rows = (await res.json()) as Array<{ class_type: number }>;
@@ -140,7 +147,7 @@ async function fetchKrSeedsByLeague(
   const emptyToday = new Set<number>();
   const today = new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10);
   const yesterday = new Date(Date.now() + 9 * 3600 * 1000 - 86400000).toISOString().slice(0, 10);
-  const headers = { apikey: supabaseKey, Authorization: `Bearer ${supabaseKey}` };
+  const headers = sbHeaders(supabaseKey);
   const pick = async (ct: number, day: string): Promise<string[]> => {
     const res = await fetch(
       `${supabaseUrl}/rest/v1/broadcaster_rank_snapshots?snapshot_date=eq.${day}&region=eq.kr` +
@@ -233,7 +240,7 @@ async function fetchLeagueKrMedianScore(
       const res = await fetch(
         `${supabaseUrl}/rest/v1/broadcaster_rank_snapshots?snapshot_date=eq.${day}&region=eq.kr` +
         `&class_type=eq.${classType}&select=score&order=score.desc&limit=500`,
-        { headers: { apikey: supabaseKey, Authorization: `Bearer ${supabaseKey}` } },
+        { headers: sbHeaders(supabaseKey) },
       );
       if (!res.ok) continue;
       const rows = (await res.json()) as Array<{ score: number }>;
@@ -263,7 +270,7 @@ async function fetchLeagueKrPrevTopScore(
     const res = await fetch(
       `${supabaseUrl}/rest/v1/broadcaster_rank_snapshots?snapshot_date=gte.${from}&snapshot_date=lt.${today}` +
       `&region=eq.kr&class_type=eq.${classType}&select=score&order=score.desc&limit=1`,
-      { headers: { apikey: supabaseKey, Authorization: `Bearer ${supabaseKey}` } },
+      { headers: sbHeaders(supabaseKey) },
     );
     if (!res.ok) return null;
     const rows = (await res.json()) as Array<{ score: number }>;
@@ -320,7 +327,7 @@ async function fetchLeagueKrTopScore(
     const res = await fetch(
       `${supabaseUrl}/rest/v1/broadcaster_rank_snapshots?snapshot_date=eq.${today}&region=eq.kr` +
       `&class_type=eq.${classType}&updated_at=gte.${since}&select=score&order=score.desc&limit=1`,
-      { headers: { apikey: supabaseKey, Authorization: `Bearer ${supabaseKey}` } },
+      { headers: sbHeaders(supabaseKey) },
     );
     if (!res.ok) return null;
     const rows = (await res.json()) as Array<{ score: number }>;
@@ -355,7 +362,7 @@ async function fetchLeagueKrMembersRecent(
       `${supabaseUrl}/rest/v1/broadcaster_rank_snapshots?snapshot_date=gte.${from}&snapshot_date=lt.${today}` +
       `&region=eq.kr&class_type=eq.${classType}&select=broadcaster_unique_id` +
       `&order=snapshot_date.desc&limit=1000`,
-      { headers: { apikey: supabaseKey, Authorization: `Bearer ${supabaseKey}` } },
+      { headers: sbHeaders(supabaseKey) },
     );
     if (!res.ok) return out;
     const rows = (await res.json()) as Array<{ broadcaster_unique_id: string }>;
@@ -393,7 +400,7 @@ async function fetchKrMembersAnyLeague(
         `${supabaseUrl}/rest/v1/broadcaster_rank_snapshots?snapshot_date=gte.${from}&snapshot_date=lte.${today}` +
         `&region=eq.kr&class_type=not.is.null&select=broadcaster_unique_id` +
         `&order=snapshot_date.desc&limit=1000&offset=${offset}`,
-        { headers: { apikey: supabaseKey, Authorization: `Bearer ${supabaseKey}` } },
+        { headers: sbHeaders(supabaseKey) },
       );
       if (!res.ok) break;
       const rows = (await res.json()) as Array<{ broadcaster_unique_id: string }>;
@@ -441,7 +448,7 @@ async function fetchKrStickyBroadcasters(
         `${supabaseUrl}/rest/v1/broadcaster_rank_snapshots?snapshot_date=gte.${from}&snapshot_date=lte.${today}` +
         `&region=eq.kr&class_type=not.is.null&select=broadcaster_unique_id,snapshot_date` +
         `&order=snapshot_date.desc,broadcaster_unique_id.asc&limit=1000&offset=${offset}`,
-        { headers: { apikey: supabaseKey, Authorization: `Bearer ${supabaseKey}` } },
+        { headers: sbHeaders(supabaseKey) },
       );
       if (!res.ok) break;
       const rows = (await res.json()) as Array<{ broadcaster_unique_id: string; snapshot_date: string }>;
@@ -472,7 +479,7 @@ async function fetchLeagueKrMembers(
     const res = await fetch(
       `${supabaseUrl}/rest/v1/broadcaster_rank_snapshots?snapshot_date=eq.${today}&region=eq.kr` +
       `&class_type=eq.${classType}&select=broadcaster_unique_id&limit=1000`,
-      { headers: { apikey: supabaseKey, Authorization: `Bearer ${supabaseKey}` } },
+      { headers: sbHeaders(supabaseKey) },
     );
     if (!res.ok) return out;
     const rows = (await res.json()) as Array<{ broadcaster_unique_id: string }>;
@@ -491,7 +498,7 @@ async function fetchKrAnchors(supabaseUrl: string, supabaseKey: string): Promise
     for (let offset = 0; offset < 20000; offset += 1000) {
       const res = await fetch(
         `${supabaseUrl}/rest/v1/broadcaster_rank_snapshots?snapshot_date=eq.${today}&region=eq.kr&select=broadcaster_unique_id&limit=1000&offset=${offset}`,
-        { headers: { apikey: supabaseKey, Authorization: `Bearer ${supabaseKey}` } },
+        { headers: sbHeaders(supabaseKey) },
       );
       if (!res.ok) break;
       const rows = (await res.json()) as Array<{ broadcaster_unique_id: string }>;
@@ -902,7 +909,7 @@ async function fetchTodayMeasured(
     const freshFilter = sinceMs ? `&created_at=gte.${new Date(sinceMs).toISOString()}` : "";
     const res = await fetch(
       `${supabaseUrl}/rest/v1/league_cutoffs?league_date=eq.${today}&source=neq.canary${freshFilter}&select=class_type,percentile&limit=2000`,
-      { headers: { apikey: supabaseKey, Authorization: `Bearer ${supabaseKey}` } },
+      { headers: sbHeaders(supabaseKey) },
     );
     if (!res.ok) return out;
     for (const r of (await res.json()) as Array<{ class_type: number; percentile: number }>) {
@@ -960,7 +967,7 @@ async function fetchDepthCandidates(
     const res = await fetch(
       `${supabaseUrl}/rest/v1/broadcaster_rank_snapshots?snapshot_date=gte.${from}&snapshot_date=lt.${day}` +
       `&region=eq.kr&class_type=eq.${classType}&select=broadcaster_unique_id&order=rank.desc&limit=300`,
-      { headers: { apikey: supabaseKey, Authorization: `Bearer ${supabaseKey}` } },
+      { headers: sbHeaders(supabaseKey) },
     );
     if (res.ok) {
       for (const r of (await res.json()) as Array<{ broadcaster_unique_id: string }>) {
@@ -990,7 +997,7 @@ async function fetchCutHints(
   try {
     const res = await fetch(
       `${supabaseUrl}/rest/v1/league_cutoffs?league_date=eq.${day}&select=class_type,percentile,cutoff_score,owner_score,gap_amount&limit=1000`,
-      { headers: { apikey: supabaseKey, Authorization: `Bearer ${supabaseKey}` } },
+      { headers: sbHeaders(supabaseKey) },
     );
     if (res.ok) {
       for (const r of (await res.json()) as Array<Record<string, number>>) {
@@ -1030,7 +1037,7 @@ async function fetchAimRanks(
     const since = new Date(Date.now() - AIM_RANK_FRESH_MS).toISOString();
     const res = await fetch(
       `${supabaseUrl}/rest/v1/league_cutoffs?league_date=eq.${day}&anchor_rank=gt.0&snapshot_at=gte.${since}&select=class_type,percentile,anchor_rank&limit=1000`,
-      { headers: { apikey: supabaseKey, Authorization: `Bearer ${supabaseKey}` } },
+      { headers: sbHeaders(supabaseKey) },
     );
     if (res.ok) {
       for (const r of (await res.json()) as Array<{ class_type: number; percentile: number; anchor_rank: number }>) {
@@ -1062,7 +1069,7 @@ async function fetchLeagueSizeEstimates(
   try {
     const res = await fetch(
       `${supabaseUrl}/rest/v1/league_cutoffs?league_date=eq.${day}&anchor_rank=gt.0&select=class_type,percentile,anchor_rank&limit=1000`,
-      { headers: { apikey: supabaseKey, Authorization: `Bearer ${supabaseKey}` } },
+      { headers: sbHeaders(supabaseKey) },
     );
     if (res.ok) {
       for (const r of (await res.json()) as Array<{ class_type: number; percentile: number; anchor_rank: number }>) {
@@ -1102,7 +1109,7 @@ async function fetchRankProbeTargets(
         // 싶은 순위에 사람이 없을 때 그 칸을 못 채웠다. 이제 순위표 전체를 후보로 두고,
         // 조회는 살아 있는 방 하나에 태워 보낸다(교차 조회).
         `${supabaseUrl}/rest/v1/broadcaster_rank_snapshots?snapshot_date=eq.${day}&region=eq.kr&select=class_type,rank,score,room_id,display_id,broadcaster_unique_id&order=class_type.asc,rank.asc&limit=1000&offset=${offset}`,
-        { headers: { apikey: supabaseKey, Authorization: `Bearer ${supabaseKey}` } },
+        { headers: sbHeaders(supabaseKey) },
       );
       if (!res.ok) break;
       const rows = (await res.json()) as Array<ProbeTarget & { class_type: number }>;
