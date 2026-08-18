@@ -1,7 +1,7 @@
 // 유튜브 음원 추출 — yt-dlp + ffmpeg 온디맨드 다운로드 후 로컬 mp3 변환 (tikketonic 다운로드 패턴 재사용)
 import { app, net } from "electron";
 import { spawn, type ChildProcess } from "child_process";
-import { createWriteStream, existsSync, mkdirSync, statSync, rmSync, readdirSync, copyFileSync, openSync, readSync, closeSync } from "fs";
+import { createWriteStream, existsSync, mkdirSync, statSync, rmSync, renameSync, readdirSync, copyFileSync, openSync, readSync, closeSync } from "fs";
 import { Readable } from "stream";
 import { join } from "path";
 
@@ -12,7 +12,8 @@ function binDir(): string { return join(app.getPath("userData"), "ytmp3"); }
 function ytdlpPath(): string { return join(binDir(), "yt-dlp.exe"); }
 /** 신청곡 검색이 같은 바이너리를 쓴다 — 없으면 null(설치 안내는 호출부가 한다) */
 export function ytdlpBinary(): string | null {
-  return existsSync(ytdlpPath()) ? ytdlpPath() : null;
+  // 크기까지 본다: 존재만 확인하면 0바이트/받는 중인 파일도 "설치됨"으로 통과한다.
+  try { return statSync(ytdlpPath()).size > 0 ? ytdlpPath() : null; } catch { return null; }
 }
 function ffmpegPath(): string { return join(binDir(), "ffmpeg.exe"); }
 
@@ -54,8 +55,14 @@ export async function ensureYtdlp(onLog: (line: string) => void = () => {}, forc
       try {
         mkdirSync(binDir(), { recursive: true });
         onLog("신청곡 구성요소 다운로드 (~17MB)\n");
-        await downloadFile(YTDLP_URL, ytdlpPath(), onLog, "신청곡 구성요소");
-        return existsSync(ytdlpPath()) && statSync(ytdlpPath()).size > 0;
+        // 최종 경로에 바로 받으면 받는 도중의 파일을 다른 신청이 "설치됨"으로 보고 실행한다.
+        // .part 로 받아 크기를 확인한 뒤 원자적으로 옮긴다.
+        const tmp = `${ytdlpPath()}.part`;
+        try { rmSync(tmp, { force: true }); } catch { /* 남은 조각 무시 */ }
+        await downloadFile(YTDLP_URL, tmp, onLog, "신청곡 구성요소");
+        if (!(statSync(tmp).size > 0)) throw new Error("받은 파일이 비어 있음");
+        renameSync(tmp, ytdlpPath());
+        return statSync(ytdlpPath()).size > 0;
       } catch (e) {
         console.error("[ytmp3] yt-dlp 자동 설치 실패:", String(e).slice(0, 200));
         return false;

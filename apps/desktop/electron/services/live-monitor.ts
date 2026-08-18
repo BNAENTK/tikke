@@ -32,7 +32,7 @@ export function setMonitorPaused(paused: boolean): void {
 // 가벼운 라이브 여부 체크 — tiktok-live-connector(TikFinity 저자 Zerody 라이브러리)의 fetchIsLive().
 // 이벤트 스트림 연결 없이 라이브 여부만 조회. 내부적으로 HTML → api-live → Euler 다중 소스 폴백 (= TikFinity 방식).
 // 생성자 uniqueId로 자동 roomId 해석 + 서명 처리 → net.fetch 봇차단 문제 없음. tikLiveService.status 안 건드림.
-async function checkLive(username: string): Promise<boolean> {
+async function checkLive(username: string): Promise<{ live: boolean; rateLimited: boolean }> {
   try {
     const sessionId = String(getSetting("tiktokSessionId") ?? "");
     // sessionId 설정 시 ttTargetIdc 필수 (라이브러리 요구). 저장된 idc 사용, 기본 alisg.
@@ -40,10 +40,13 @@ async function checkLive(username: string): Promise<boolean> {
     const conn = new TikTokLiveConnection(username, sessionId ? { sessionId, ttTargetIdc } : {});
     const live = await conn.fetchIsLive();
     console.log(`[live-monitor] check @${username} live=${live}`);
-    return live;
+    return { live, rateLimited: false };
   } catch (err) {
-    console.log(`[live-monitor] check @${username} not-live (${String(err).slice(0, 100)})`);
-    return false;
+    // 예전엔 429 도 그냥 "not-live" 로 삼켰다. 그러면 아래에서 백오프가 리셋돼
+    // 10초마다 계속 서명 서버를 찔러 한도가 영영 안 풀렸다.
+    const rateLimited = isRateLimitError(err);
+    console.log(`[live-monitor] check @${username} ${rateLimited ? "rate-limited" : "not-live"} (${String(err).slice(0, 100)})`);
+    return { live: false, rateLimited };
   }
 }
 
@@ -68,8 +71,15 @@ async function tick(): Promise<void> {
     if (Date.now() < nextConnectRetryAt) return;
 
     // 게이트: 라이브일 때만 실제 연결. 오프라인이면 connectLive 호출 안 함 → status 안 건드림 → 앱 정상.
-    const live = await checkLive(username);
-    if (!live) { connectFailCount = 0; nextConnectRetryAt = 0; return; }
+    const probe = await checkLive(username);
+    if (probe.rateLimited) {
+      // 라이브 여부조차 확인 못 한 상태다. 연결 실패와 같은 지수 백오프를 태운다.
+      connectFailCount += 1;
+      nextConnectRetryAt = Date.now() + Math.min(300_000, 30_000 * 2 ** (connectFailCount - 1));
+      console.warn(`[live-monitor] 라이브 확인이 서명 한도에 걸림(${connectFailCount}회) — ${Math.round((nextConnectRetryAt - Date.now()) / 1000)}초 대기`);
+      return;
+    }
+    if (!probe.live) { connectFailCount = 0; nextConnectRetryAt = 0; return; }
 
     console.log(`[live-monitor] @${username} 라이브 감지 → 자동 연결`);
     const result = await connectLive(username);

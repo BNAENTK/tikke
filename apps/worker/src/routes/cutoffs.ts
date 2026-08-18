@@ -18,7 +18,7 @@ const SB_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJ
 // (v4→v5: 18리그 항상 출력 + class 레벨 tier 필드 추가)
 // v7: 실측 정합성 검사 추가 — 순위표와 어긋나는 썩은 컷을 버리고 순위표로 다시 채운다.
 // v15: 어제 대비 과소값 폐기 가드 추가
-const CACHE_KEY = "https://tikke-worker.tikke.workers.dev/league/cutoffs?v=33";
+const CACHE_KEY = "https://tikke-worker.tikke.workers.dev/league/cutoffs?v=34";
 const CACHE_TTL = 120; // 2분 — 수집 주기(5분)보다 짧게 둬 값이 늦게 반영되지 않게
 
 // gzip 을 **명시적으로** 요청한다. Workers fetch 는 Accept-Encoding 을 자동으로 안 붙인다.
@@ -55,8 +55,10 @@ async function fetchRankTable(day: string, freshOnly = true): Promise<Map<number
         // region=kr만 — 리그 순위표는 지역별로 갈리는데 해외 앵커를 프로브하면 그 지역 목록이
         // 한국 리그로 저장돼 있었다(2026-08-02 A1 1위가 2,197,445, 실제 한국 1위는 585,100).
         `${SB_URL}/rest/v1/broadcaster_rank_snapshots?snapshot_date=eq.${day}&class_type=not.is.null&region=eq.kr${freshFilter}&select=class_type,rank,score&order=class_type.asc,rank.asc&limit=1000&offset=${offset}`,
+        // cacheTtl 을 그냥 걸면 429/5xx 도 같이 캐시된다 — 어제 분은 최대 6시간 동안
+        // 빈 순위표로 계산될 수 있다. 성공 응답만 캐시하고 오류는 즉시 다시 묻는다.
         cacheTtl > 0
-          ? { headers: SB_HEADERS, cf: { cacheTtl, cacheEverything: true } }
+          ? { headers: SB_HEADERS, cf: { cacheTtlByStatus: { "200-299": cacheTtl, "300-399": 0, "400-599": 0 }, cacheEverything: true } }
           : { headers: SB_HEADERS },
       );
       if (!res.ok) break;
@@ -231,22 +233,6 @@ const isOffRoundRow = (r: Row): boolean => {
 // 20%=65,100·60%=16,061을 둘 다 죽였다. 그래서 서로 모순되지 않는 칸이 가장 많이 남는 조합
 // (최장 비증가 부분수열)을 고른다. 길이가 같으면 낮은 % 쪽을 남긴다.
 // 단조 충돌은 **어느 쪽이 낡았는지**로 갈라야 한다.
-// dropInversions 는 남는 칸 수만 보고 동률이면 낮은 % 를 남기는데, 그러면 몇 시간 전에 멈춘 10% 가
-// 방금 들어온 20% 를 죽인다(실측 2026-08-18 03시: D5·D1·C1 이 전부 이 경우 — 10% 는 00:1x 값,
-// 20% 는 03:0x 실측인데 신선한 20% 가 폐기됐다). 컷은 오르기만 하므로 낡은 쪽이 틀린 쪽이다.
-function dropStaleConflicts(entries: Entry[], drops?: Drop[]): Entry[] {
-  const fresh = entries.filter((e) => e.fresh);
-  if (!fresh.length) return entries;
-  return entries.filter((e) => {
-    if (e.fresh) return true;
-    const conflict = fresh.some((f) =>
-      (f.percentile > e.percentile && f.cutoff_score > e.cutoff_score) ||
-      (f.percentile < e.percentile && f.cutoff_score < e.cutoff_score));
-    if (conflict) drops?.push({ percentile: e.percentile, cut: e.cutoff_score, reason: "낡은 값이 신선 실측과 모순" });
-    return !conflict;
-  });
-}
-
 /** 단조 검사에서 빠진 칸을 사유와 함께 기록한다 */
 function dropInversionsTracked(entries: Entry[], drops?: Drop[]): Entry[] {
   const kept = dropInversions(entries);
@@ -912,7 +898,9 @@ async function fetchFromSupabase(): Promise<string> {
     });
     result[String(ct)] = {
       tier: TIER_BY_CLASS[ct],
-      today: dropInversionsTracked(dropStaleConflicts(todayEntries, drops), drops),
+      // dropStaleConflicts 는 reconstruct (4-d) 로 옮겼다. 여기서 한 번 더 돌리면
+      // 순위표로 보완해 채운 칸(fresh=false)까지 "낡은 값"으로 다시 버려 빈칸이 된다.
+      today: dropInversionsTracked(todayEntries, drops),
       yesterday: dropInversions(yesterdayFinal(ct, yestRows, yestRankTable)),
       yesterdaySameTime: dropInversions(sameTimeOf(ct)),
       // 왜 빈칸인지 — 캐논 구간 중 오늘 값이 있었는데 버려진 것만 담는다.
