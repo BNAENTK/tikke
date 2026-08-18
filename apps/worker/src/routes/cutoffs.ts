@@ -18,7 +18,7 @@ const SB_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJ
 // (v4→v5: 18리그 항상 출력 + class 레벨 tier 필드 추가)
 // v7: 실측 정합성 검사 추가 — 순위표와 어긋나는 썩은 컷을 버리고 순위표로 다시 채운다.
 // v15: 어제 대비 과소값 폐기 가드 추가
-const CACHE_KEY = "https://tikke-worker.tikke.workers.dev/league/cutoffs?v=31";
+const CACHE_KEY = "https://tikke-worker.tikke.workers.dev/league/cutoffs?v=32";
 const CACHE_TTL = 120; // 2분 — 수집 주기(5분)보다 짧게 둬 값이 늦게 반영되지 않게
 
 const SB_HEADERS = { "apikey": SB_KEY, "Authorization": `Bearer ${SB_KEY}` };
@@ -37,13 +37,25 @@ async function fetchRankTable(day: string, freshOnly = true): Promise<Map<number
   const byClass = new Map<number, number[]>();
   const since = new Date(Date.now() - RANK_FRESH_MS).toISOString();
   const freshFilter = freshOnly ? `&updated_at=gte.${since}` : "";
+  // 응답을 Cloudflare 쪽에 캐시해 **Supabase 로 나가는 전송량**을 줄인다. 값 계산은 그대로다.
+  //
+  // 어제 순위표는 하루 종일 바뀌지 않는데 매 요청 6페이지(252KB)를 새로 받고 있었다.
+  // 오늘 분도 5분 주기 수집이라 60초 캐시로는 값이 늦지 않는다.
+  // 신선 목록(freshOnly)은 `since` 가 매초 달라져 URL 이 매번 바뀌므로 캐시 대상이 아니다.
+  //
+  // 실측(2026-08-19): Supabase 무료 한도 5GB 대비 19.77GB 사용 중이었고,
+  // 그중 서빙 경로의 순위표 조회가 하루 ~360MB 였다.
+  const isYesterday = day !== new Date(Date.now() + KST_OFFSET).toISOString().slice(0, 10);
+  const cacheTtl = freshOnly ? 0 : (isYesterday ? 21600 : 60);
   try {
     for (let offset = 0; offset < 8000; offset += 1000) {
       const res = await fetch(
         // region=kr만 — 리그 순위표는 지역별로 갈리는데 해외 앵커를 프로브하면 그 지역 목록이
         // 한국 리그로 저장돼 있었다(2026-08-02 A1 1위가 2,197,445, 실제 한국 1위는 585,100).
         `${SB_URL}/rest/v1/broadcaster_rank_snapshots?snapshot_date=eq.${day}&class_type=not.is.null&region=eq.kr${freshFilter}&select=class_type,rank,score&order=class_type.asc,rank.asc&limit=1000&offset=${offset}`,
-        { headers: SB_HEADERS },
+        cacheTtl > 0
+          ? { headers: SB_HEADERS, cf: { cacheTtl, cacheEverything: true } }
+          : { headers: SB_HEADERS },
       );
       if (!res.ok) break;
       const rows = (await res.json()) as RankRow[];
