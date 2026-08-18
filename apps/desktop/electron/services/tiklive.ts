@@ -1,10 +1,8 @@
-// v2.4.4 부터 WebcastPushConnection 은 **/legacy 서브패스**로 옮겼다(루트에는 없다).
-// 루트는 TikTokLiveConnection·SignConfig 만 내보낸다 — 그 둘은 아래에서 네임스페이스로 받는다.
-import { WebcastPushConnection } from "tiktok-live-connector/legacy";
+import { WebcastPushConnection } from "tiktok-live-connector";
 import { koreanConnectMessage } from "./connect-error";
 import * as TikTokLiveLib from "tiktok-live-connector";
 
-// 타입 선언이 번들 체인(index-*.d.ts)을 거쳐 TS 가 SignConfig 를 직접 못 볼 때가 있다 — 런타임엔 실재. cast 로 접근.
+// 패키지에 v1.2.3(root)/v2.1.1-beta1(app) 타입 혼재로 SignConfig export를 TS가 못 봄 — 런타임엔 실재. cast로 접근.
 const SignConfig = (TikTokLiveLib as unknown as { SignConfig: { apiKey?: string } }).SignConfig;
 import * as TikTokLiveConnector from "tiktok-live-connector";
 import { app } from "electron";

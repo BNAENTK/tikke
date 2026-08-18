@@ -29,9 +29,6 @@
     "onlyBuiltDependencies": [
       "electron",
       "esbuild"
-    ],
-    "patchedDependencies": {
-      "tiktok-live-connector@2.4.4": "patches/tiktok-live-connector@2.4.4.patch"
-    }
+    ]
   }
 }
