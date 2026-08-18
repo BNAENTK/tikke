@@ -5,6 +5,7 @@ import { getSetting, setSetting } from "./settings";
 import { setBroadcasterId as crmSetBroadcasterId } from "./crm-collector";
 import { setBroadcasterId as rollupSetBroadcasterId } from "./viewer-rollup";
 import { pingWorker } from "./ping";
+import { koreanConnectError } from "./connect-error";
 
 const IDC_LIST = ["alisg", "useast1a", "useast2a"];
 
@@ -35,18 +36,31 @@ export async function connectLive(username: string): Promise<{ ok: true } | { er
     if (!sessionId) idcList = IDC_LIST.slice(0, 1);
     else if (savedIdc) idcList = [savedIdc];
     else idcList = IDC_LIST;
-    for (const idc of idcList) {
-      try {
-        tikLiveService.setTargetIdc(idc);
-        await tikLiveService.connect(clean, sessionId || undefined);
-        setSetting("tiktokTargetIdc", idc);
-        connected = true;
-        break;
-      } catch (e) {
-        lastErr = e instanceof Error ? e : new Error(String(e));
-        // rate limit이면 다른 idc 재시도해도 같은 서명 서버에 막힘 — 즉시 중단해 429 악화 방지
-        if (/rate limit|429|too many/i.test(lastErr.message)) break;
+    // 서명 응답에 ws 주소가 빠져 나오는 일이 있다. 그러면 커넥터가 주소 없이
+    // `?version_code=...` 만으로 WebSocket 을 만들어 "Invalid URL: ?version_code=..." 로 죽는다
+    // (근거: tiktok-live-connector dist/lib/ws/lib/ws-client.js 가 `${wsUrl}?${params}` 로 조립한다).
+    // 방송은 멀쩡한데 한 번의 서명 응답이 부실했을 뿐이라 잠시 뒤 다시 부르면 대개 붙는다.
+    // 사용자에게 에러를 던지기 전에 여기서 조용히 다시 시도한다.
+    const transient = (msg: string): boolean =>
+      /invalid url|unexpected server response: 200/i.test(msg);
+    for (let attempt = 0; attempt < 3 && !connected; attempt++) {
+      if (attempt > 0) await new Promise((r) => setTimeout(r, 3000));
+      for (const idc of idcList) {
+        try {
+          tikLiveService.setTargetIdc(idc);
+          await tikLiveService.connect(clean, sessionId || undefined);
+          setSetting("tiktokTargetIdc", idc);
+          connected = true;
+          break;
+        } catch (e) {
+          lastErr = e instanceof Error ? e : new Error(String(e));
+          // rate limit이면 다른 idc 재시도해도 같은 서명 서버에 막힘 — 즉시 중단해 429 악화 방지
+          if (/rate limit|429|too many/i.test(lastErr.message)) break;
+        }
       }
+      // 일시적 실패가 아니면(방송 중 아님·로그인 필요 등) 더 시도해도 같은 답이라 그만둔다.
+      if (!connected && !transient(lastErr?.message ?? "")) break;
+      if (!connected) console.warn(`[live-connect] 일시 실패로 재시도 ${attempt + 1}/3:`, lastErr?.message?.slice(0, 120));
     }
     if (!connected) throw lastErr;
 
@@ -75,31 +89,4 @@ export async function connectLive(username: string): Promise<{ ok: true } | { er
   } catch (err) {
     return { error: koreanConnectError(err) };
   }
-}
-
-// 연결 실패 문구를 한국어로 — 라이브러리가 던지는 원문이 그대로 사용자에게 보였다.
-// 원문은 로그로만 남기고 화면에는 이유와 다음 행동이 보이게 한다.
-function koreanConnectError(err: unknown): string {
-  // 메시지가 비는 경우가 있다(커넥터가 문자열로 reject 하거나 빈 Error 를 던진다).
-  // 그때는 클래스 이름이 유일한 단서라 name 까지 합쳐서 본다.
-  const e = err as { message?: unknown; name?: unknown } | null;
-  const parts = [
-    typeof e?.message === "string" ? e.message : "",
-    // 이름이 그냥 Error/TypeError 면 단서가 아니라 잡음이라 버린다.
-    typeof e?.name === "string" && !/^(Error|TypeError|Object)$/.test(e.name) ? e.name : "",
-    err instanceof Error ? "" : String(err ?? ""),
-  ].filter(Boolean);
-  const raw = parts.join(" ").trim();
-  const m = raw.toLowerCase();
-  console.error("[live-connect] 연결 실패 원문:", raw.slice(0, 300));
-  if (/isn'?t online|useroffline|user_not_found|not.*live/.test(m)) return "지금 방송 중이 아닙니다. 방송을 시작한 뒤 연결하세요.";
-  // wsUrl 이 비어 쿼리스트링만 넘어온 경우 — 서명 서버가 주소를 안 준 것이라 잠시 뒤 풀린다.
-  if (/invalid url/.test(m)) return "연결 주소를 받지 못했습니다(서명 서버 응답 문제). 잠시 후 자동으로 다시 시도합니다.";
-  if (/rate limit|429|too many/.test(m)) return "서명 서버 요청 한도를 넘었습니다. 잠시 후 다시 시도하세요.";
-  if (/unexpected server response: 200|ws200/.test(m)) return "방송 서버가 아직 준비되지 않았습니다. 곧 다시 시도합니다.";
-  if (/sign|signature/.test(m)) return "서명 서버 오류로 연결하지 못했습니다. 잠시 후 다시 시도하세요.";
-  if (/timeout|etimedout|network|enotfound|econnreset/.test(m)) return "네트워크 문제로 연결하지 못했습니다. 연결 상태를 확인하세요.";
-  if (/user doesn'?t login|20003/.test(m)) return "TikTok 로그인이 필요합니다. 로그인 후 다시 연결하세요.";
-  // 단서가 아예 없으면 콜론 뒤가 비어 이상하게 보인다 — 문구를 나눠 둔다.
-  return raw ? `연결하지 못했습니다: ${raw.slice(0, 120)}` : "연결하지 못했습니다. 방송 중인지 확인하고 잠시 후 다시 시도하세요.";
 }

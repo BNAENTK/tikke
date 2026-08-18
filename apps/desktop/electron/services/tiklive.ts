@@ -1,4 +1,5 @@
 import { WebcastPushConnection } from "tiktok-live-connector";
+import { koreanConnectMessage } from "./connect-error";
 import * as TikTokLiveLib from "tiktok-live-connector";
 
 // 패키지에 v1.2.3(root)/v2.1.1-beta1(app) 타입 혼재로 SignConfig export를 TS가 못 봄 — 런타임엔 실재. cast로 접근.
@@ -156,16 +157,9 @@ function isTransientWsFailure(msg: string): boolean {
     || (/Websocket connection failed/i.test(msg) && !/429|rate limit/i.test(msg));
 }
 
-function mapTikLiveError(msg: string): string {
-  if (msg.includes("Missing cursor")) return "현재 라이브 중인 방송이 없습니다. 라이브 중인 아이디를 입력하세요.";
-  if (msg.includes("sessionId") || msg.includes("websocket upgrade")) return "TikTok Session ID가 필요합니다. 연결 페이지에서 sessionid 쿠키 값을 입력하세요.";
-  if (msg.includes("ENOTFOUND") || msg.includes("getaddrinfo")) return "네트워크 연결을 확인하세요.";
-  if (msg.includes("not found") || msg.includes("404")) return "존재하지 않는 아이디입니다.";
-  if (msg.includes("timed out") || msg.includes("timeout")) return "연결 시간이 초과되었습니다. 다시 시도하세요.";
-  if (msg.includes("rate limit") || msg.includes("429")) return "요청이 너무 많습니다. 잠시 후 다시 시도하세요.";
-  if (msg.includes("sign server") || msg.includes("socket disconnected before secure TLS")) return "TikTok 서명 서버 연결 실패. 방화벽/보안 프로그램이 연결을 차단하고 있습니다. VPN을 끄거나 보안 소프트웨어 설정을 확인하세요.";
-  return msg;
-}
+// 상태 방송용 번역 — IPC 반환 경로(live-connect)와 **같은 규칙**을 써야 한다.
+// 예전엔 여기 규칙이 따로였고 더 적어서, 상태 방송이 먼저 도착하며 원문이 화면에 그대로 떴다.
+const mapTikLiveError = koreanConnectMessage;
 
 // TikTok API가 서명 없이는 cursor를 반환하지 않음 — 서명 프로바이더 활성화 필요
 
