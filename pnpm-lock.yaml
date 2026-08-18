@@ -4,6 +4,11 @@ settings:
   autoInstallPeers: true
   excludeLinksFromLockfile: false
 
+patchedDependencies:
+  tiktok-live-connector@2.4.4:
+    hash: 8fbc8ec9a1289bd7eaf16a728b9b14436242802d85223f86118a4f4d42e436e8
+    path: patches/tiktok-live-connector@2.4.4.patch
+
 importers:
 
   .:
@@ -43,7 +48,7 @@ importers:
         version: 1.14.1
       tiktok-live-connector:
         specifier: 2.4.4
-        version: 2.4.4(bufferutil@4.1.0)(utf-8-validate@5.0.10)
+        version: 2.4.4(patch_hash=8fbc8ec9a1289bd7eaf16a728b9b14436242802d85223f86118a4f4d42e436e8)(bufferutil@4.1.0)(utf-8-validate@5.0.10)
       ws:
         specifier: ^8.17.0
         version: 8.20.0(bufferutil@4.1.0)(utf-8-validate@5.0.10)
@@ -6778,7 +6783,7 @@ snapshots:
       - debug
       - supports-color
 
-  tiktok-live-connector@2.4.4(bufferutil@4.1.0)(utf-8-validate@5.0.10):
+  tiktok-live-connector@2.4.4(patch_hash=8fbc8ec9a1289bd7eaf16a728b9b14436242802d85223f86118a4f4d42e436e8)(bufferutil@4.1.0)(utf-8-validate@5.0.10):
     dependencies:
       '@bufbuild/protobuf': 2.12.0
       got: 15.1.0
