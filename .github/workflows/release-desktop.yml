@@ -88,7 +88,9 @@ jobs:
         run: echo "VERSION=$($env:GITHUB_REF -replace 'refs/tags/v','')" >> $env:GITHUB_OUTPUT
         shell: pwsh
 
+      # GitHub API 503 이 잦다(2026-08-18 장애). 액션 실패로 잡을 죽이지 않고 다음 스텝에서 검증·재업로드한다.
       - name: Upload release assets to tikke main
+        continue-on-error: true
         uses: softprops/action-gh-release@v2
         with:
           name: "Tikke v${{ steps.version.outputs.VERSION }}"
@@ -99,18 +101,51 @@ jobs:
             apps/desktop/release/latest.yml
           fail_on_unmatched_files: false
 
+      # 자산이 실제로 붙었는지 확인하고 빠졌으면 직접 올린다. 여기서 실패하면 배포가 무의미하므로 잡을 죽인다.
+      - name: Ensure release assets
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: pwsh
+        run: |
+          $tag = "v${{ steps.version.outputs.VERSION }}"
+          # -Recurse 금지: win-unpacked/Tikke.exe 같은 내부 산출물까지 잡혀 엉뚱한 파일을 올리게 된다
+          $files = Get-ChildItem -Path apps/desktop/release/* -Include *.exe,*.exe.blockmap,latest.yml -File
+          for ($i = 1; $i -le 6; $i++) {
+            $names = @(gh release view $tag --repo ${{ github.repository }} --json assets --jq '.assets[].name' 2>$null)
+            if ($LASTEXITCODE -ne 0) {
+              Write-Host "release 조회 실패 ($i/6) — 재시도"
+              Start-Sleep -Seconds (10 * $i); continue
+            }
+            # 부분 문자열 비교 금지: blockmap 이 있으면 exe 누락이 가려진다
+            $missing = $files | Where-Object { $names -notcontains $_.Name }
+            if (-not $missing) { Write-Host "자산 확인 완료: $($names -join ', ')"; exit 0 }
+            Write-Host "누락: $($missing.Name -join ', ') — 업로드 재시도 ($i/6)"
+            gh release upload $tag --repo ${{ github.repository }} --clobber @($missing.FullName) 2>$null
+            Start-Sleep -Seconds (10 * $i)
+          }
+          Write-Error "자산 업로드 실패 — 6회 재시도 소진"
+          exit 1
+
+      # latest 마킹은 실패해도 배포를 막지 않는다. 예전엔 여기서 죽어 deploy-download 까지 스킵됐다.
       - name: Mark latest by semver
+        continue-on-error: true
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         shell: pwsh
         run: |
           $current = "${{ steps.version.outputs.VERSION }}"
-          $releases = gh release list --repo ${{ github.repository }} --limit 100 --json tagName,isPrerelease | ConvertFrom-Json
-          $versions = $releases | Where-Object { -not $_.isPrerelease } | ForEach-Object { $_.tagName -replace '^v','' } | Where-Object { $_ -match '^\d+\.\d+\.\d+$' }
-          $highest = $versions | Sort-Object { [System.Version]$_ } | Select-Object -Last 1
-          if ([System.Version]$current -ge [System.Version]$highest) {
-            gh release edit "v$current" --repo ${{ github.repository }} --latest
+          for ($i = 1; $i -le 5; $i++) {
+            $raw = gh release list --repo ${{ github.repository }} --limit 100 --json tagName,isPrerelease 2>$null
+            if ($LASTEXITCODE -ne 0) { Start-Sleep -Seconds (10 * $i); continue }
+            $releases = $raw | ConvertFrom-Json
+            $versions = $releases | Where-Object { -not $_.isPrerelease } | ForEach-Object { $_.tagName -replace '^v','' } | Where-Object { $_ -match '^\d+\.\d+\.\d+$' }
+            $highest = $versions | Sort-Object { [System.Version]$_ } | Select-Object -Last 1
+            if ([System.Version]$current -lt [System.Version]$highest) { Write-Host "더 높은 릴리즈($highest) 존재 — 마킹 생략"; exit 0 }
+            gh release edit "v$current" --repo ${{ github.repository }} --latest 2>$null
+            if ($LASTEXITCODE -eq 0) { Write-Host "latest 마킹 완료 ($i회차)"; exit 0 }
+            Start-Sleep -Seconds (10 * $i)
           }
+          Write-Host "latest 마킹 실패 — 5회 재시도 소진(배포는 계속)"
 
       - name: Save Windows artifacts
         uses: actions/upload-artifact@v4
@@ -149,13 +184,23 @@ jobs:
             [ -f "$f" ] && FILES="$FILES $f"
           done
 
-          gh release delete "v$VERSION" --repo BNAENTK/tikke-download --yes 2>/dev/null || true
-          gh release create "v$VERSION" \
-            --repo BNAENTK/tikke-download \
-            --title "Tikke v$VERSION" \
-            --notes "" \
-            --latest \
-            $FILES
+          # 503 재시도 — 한 번 실패로 다운로드 페이지가 이전 버전에 머무는 일을 막는다
+          for i in 1 2 3 4 5 6; do
+            gh release delete "v$VERSION" --repo BNAENTK/tikke-download --yes 2>/dev/null || true
+            if gh release create "v$VERSION" \
+              --repo BNAENTK/tikke-download \
+              --title "Tikke v$VERSION" \
+              --notes "" \
+              --latest \
+              $FILES; then
+              echo "tikke-download 배포 완료 ($i회차)"
+              exit 0
+            fi
+            echo "배포 실패 ($i/6) — 재시도"
+            sleep $((10 * i))
+          done
+          echo "tikke-download 배포 실패 — 6회 재시도 소진"
+          exit 1
 
       # 스토리지 쿼터 보호 — 배포 성공 후 잡 간 전달용 artifact 즉시 삭제.
       # retention-days: 1이어도 하루 여러 릴리즈면 0.5GB 무료 한도 초과 → 전체 Actions startup_failure.
