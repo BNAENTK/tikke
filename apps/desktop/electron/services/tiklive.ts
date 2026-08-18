@@ -3,7 +3,22 @@ import { koreanConnectMessage } from "./connect-error";
 import * as TikTokLiveLib from "tiktok-live-connector";
 
 // 패키지에 v1.2.3(root)/v2.1.1-beta1(app) 타입 혼재로 SignConfig export를 TS가 못 봄 — 런타임엔 실재. cast로 접근.
-const SignConfig = (TikTokLiveLib as unknown as { SignConfig: { apiKey?: string } }).SignConfig;
+const SignConfig = (TikTokLiveLib as unknown as {
+  SignConfig: { apiKey?: string; basePath?: string; baseOptions?: { headers?: Record<string, string> } };
+}).SignConfig;
+const DEFAULT_SIGN_BASE = "https://tiktok.eulerstream.com";
+const WORKER_BASE = "https://api.tikke.kr";
+
+// 워커 프록시는 로그인 사용자만 받는다. 세션이 없으면 프록시를 못 쓰므로 익명으로 떨어진다.
+async function getAccessTokenForSign(): Promise<string | null> {
+  try {
+    const { getSupabaseClient } = await import("./supabase");
+    const { data } = await getSupabaseClient().auth.getSession();
+    return data.session?.access_token ?? null;
+  } catch {
+    return null;
+  }
+}
 import * as TikTokLiveConnector from "tiktok-live-connector";
 import { app } from "electron";
 import * as fs from "fs";
@@ -393,10 +408,27 @@ class TikLiveService {
     this.connectedUsername = clean;
     this.setStatus("connecting");
 
-    // EulerStream 서명 API 키 — 익명은 IP당 쿼터가 작아 연결 몇 번이면 429.
+    // EulerStream 서명 — 익명은 IP당 쿼터가 작아 연결 몇 번이면 429.
     // SignConfig는 signer 생성 시 spread되므로 connection 생성 전에 주입해야 함.
+    //
+    // 우선순위:
+    //  1) 사용자가 자기 키를 넣었으면 그대로 직접 호출한다(개인 쿼터라 서로 안 뺏는다).
+    //  2) 키가 없고 로그인돼 있으면 워커 프록시로 돌린다. 키는 워커에만 있고 앱엔 안 온다.
+    //  3) 둘 다 아니면 예전처럼 익명(막힐 수 있음).
     const signKey = String(getSetting("tiktokSignApiKey") ?? "").trim();
-    if (SignConfig) SignConfig.apiKey = signKey || undefined;
+    if (SignConfig) {
+      SignConfig.apiKey = signKey || undefined;
+      const token = signKey ? null : await getAccessTokenForSign();
+      if (token) {
+        SignConfig.basePath = `${WORKER_BASE}/sign`;
+        SignConfig.baseOptions = {
+          ...(SignConfig.baseOptions ?? {}),
+          headers: { ...((SignConfig.baseOptions?.headers as Record<string, string>) ?? {}), Authorization: `Bearer ${token}` },
+        };
+      } else {
+        SignConfig.basePath = DEFAULT_SIGN_BASE;
+      }
+    }
     if (signKey) process.env.SIGN_API_KEY = signKey;
 
     const buildOptions = (extendedGiftInfo: boolean) => ({
