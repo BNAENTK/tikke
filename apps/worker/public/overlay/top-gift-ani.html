@@ -338,11 +338,17 @@ html{--tkwm:"86f954174c"}
     <style>
       /* 멀티 배치 시 원본 단일 카드 숨기고, 같은 카드를 복제해 N개 나열 (1위만 왕관) */
       #topGiftOverlay.mg-on #topGiftInner { display:none; }
+      /* 닉네임·코인 숨김은 오버레이 전체에 걸어 멀티 복제 카드에도 그대로 먹게 한다.
+         예전엔 원본 요소에만 인라인 style 로 걸어서 멀티에서는 닉네임이 안 사라졌다. */
+      #topGiftOverlay.hide-username .top-gift-name { display:none !important; }
+      #topGiftOverlay.hide-counter  .top-gift-coin-row { display:none !important; }
+      #topGiftOverlay.hide-crown    .crown-wrapper { display:none !important; }
       /* 컨테이너 전체를 크기 슬라이더(--topgift-scale) + 자동맞춤(--topgift-fit)으로 스케일 → 미리보기/소스에 맞게 축소 */
-      #mgCards { display:flex; gap:70px; align-items:center; justify-content:center; flex-wrap:nowrap;
+      #mgCards { display:flex; gap:70px; align-items:flex-end; justify-content:center; flex-wrap:nowrap;
         transform: scale(calc(var(--topgift-scale) * var(--topgift-fit, 1))); transform-origin: center center; }
       /* 선물 이미지가 giftYOffset 으로 카드 밖까지 나와 자연 높이보다 크다 → 간격을 좁히면 카드끼리 겹친다 */
       #mgCards.col { flex-direction:column; align-items:center; }
+      /* 세로 배치는 원래대로 가운데. 가로만 아래 정렬(1위 카드가 왕관·타이틀만큼 더 높다). */
       /* 복제 카드: 자연 크기 유지, 위치만 흐름에(컨테이너가 스케일 담당). 진입 애니는 제거(정적 목록).
          카드 스타일은 #topGiftInner(id) 에 걸려 있어 id 를 지운 클론이 전부 놓친다(폰트가 기본
          고딕으로 떨어지고 정렬·간격도 어긋남) → 스케일 담당인 transform 만 빼고 그대로 준다. */
@@ -956,12 +962,21 @@ html{--tkwm:"86f954174c"}
       if (nameEl) {
         nameEl.style.setProperty('--td-wave-dur', WAVE_SPEED[s.usernameWaveSpeed] || '1.4s');
         if (typeof s.usernameSize === 'number') nameEl.style.fontSize = (s.usernameSize * 2.6) + 'px';
-        nameEl.style.display = s.hideUsername ? 'none' : '';
+        // 숨김은 아래에서 오버레이 클래스로 건다(멀티 복제 카드까지 함께 적용).
+        nameEl.style.display = '';
         nameEl.style.animationDuration = s.usernameGlow ? '1.6s' : '2.5s';
       }
       if (coinsEl) {
         if (typeof s.counterSize === 'number') coinsEl.style.fontSize = (s.counterSize * 2.2) + 'px';
-        coinsEl.style.display = (s.showGiftValue === false || s.showCoins === false) ? 'none' : '';
+        coinsEl.style.display = '';
+      }
+
+      // 닉네임·코인 숨김 — 단일·멀티 어디서 그리든 같이 적용된다.
+      const ovRoot = document.getElementById('topGiftOverlay');
+      if (ovRoot) {
+        ovRoot.classList.toggle('hide-username', !!s.hideUsername);
+        ovRoot.classList.toggle('hide-counter', s.showGiftValue === false || s.showCoins === false);
+        ovRoot.classList.toggle('hide-crown', s.crownEnabled === false);
       }
 
       // ── 테두리 ─────────────────────────────────────────────
@@ -978,7 +993,8 @@ html{--tkwm:"86f954174c"}
       // ── 왕관 장식 표시/디자인 ───────────────────────────────
       const crownWrap = document.getElementById('crownWrapper');
       if (crownWrap) {
-        crownWrap.style.display = (s.crownEnabled === false) ? 'none' : '';
+        // 숨김은 클래스로 — 인라인으로 걸면 멀티 복제 카드의 왕관에는 안 먹는다.
+        crownWrap.style.display = '';
         const ck = (typeof s.crownStyle === 'string' && CROWN_SVGS[s.crownStyle]) ? s.crownStyle : 'crystal';
         if (ck !== _prevCrown) {
           _prevCrown = ck;

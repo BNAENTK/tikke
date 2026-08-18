@@ -342,6 +342,10 @@ html{--tkwm:"80e238652d"}
       50%      { filter: drop-shadow(0 0 14px var(--td-glow-color, #fff)) drop-shadow(0 0 22px var(--td-glow-color, #fff)); }
     }
     #username.hidden-flag, #counter.hidden-flag { display: none; }
+    /* 멀티에서도 같은 설정이 먹어야 한다 — 단일 모드에만 걸려 있어서
+       닉네임을 꺼도 멀티 리스트에는 그대로 남아 있었다. */
+    #card.hide-username .mg-name, #card.hide-username .mg-cname { display: none; }
+    #card.hide-counter  .mg-coins, #card.hide-counter  .mg-ccoins { display: none; }
     #counter {
       top: 50%; margin-top: var(--td-counter-y);
       font-size: var(--td-counter-size);
@@ -644,6 +648,8 @@ window.WebSocket.CONNECTING=0;window.WebSocket.OPEN=1;window.WebSocket.CLOSING=2
         setVar("--td-username-stroke-width", s.usernameStrokeWidth, "px");
         usernameEl.classList.toggle("glow-on", !!s.usernameGlow);
         usernameEl.classList.toggle("hidden-flag", !!s.hideUsername);
+        // 멀티 모드 DOM 은 #username 이 아니라 .mg-name 이라 카드에 플래그를 걸어 같이 숨긴다.
+        card.classList.toggle("hide-username", !!s.hideUsername);
 
         setVar("--td-counter-color", s.counterColor);
         setVar("--td-counter-size", s.counterSize, "px");
@@ -662,6 +668,7 @@ window.WebSocket.CONNECTING=0;window.WebSocket.OPEN=1;window.WebSocket.CLOSING=2
 
         if (s.coinsAlias) root.style.setProperty("--td-coins-alias", `"${s.coinsAlias}"`);
         counterEl.classList.toggle("hidden-flag", s.showCoins === false);
+        card.classList.toggle("hide-counter", s.showCoins === false);
         if (typeof s.motionSpeed === "number" && s.motionSpeed > 0) {
           root.style.setProperty("--td-anim-speed", String(s.motionSpeed));
         }
