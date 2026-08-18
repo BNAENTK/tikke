@@ -99,14 +99,11 @@ export default defineConfig(({ mode }) => {
       plugins: [
         yukkeStripPlugin("main"),
         // youtubei.js 는 yukke 빌드에서만 번들에 넣는다 — tikke 는 쓰지도 않는데 무겁다.
-        // tiktok-live-connector 2.4.4 는 ESM("type": "module") 이다. external 로 두면 CJS 인
-        // main 번들이 require() 로 부르다 ERR_REQUIRE_ESM 으로 앱이 로드 단계에서 죽는다.
-        // 번들에 넣어 CJS 로 변환한다(2.1.1-beta1 때는 CJS 라 external 로 문제가 없었다).
-        externalizeDepsPlugin({
-          exclude: IS_YUKKE
-            ? ["@tikke/shared", "youtubei.js", "tiktok-live-connector"]
-            : ["@tikke/shared", "tiktok-live-connector"],
-        }),
+        // 커넥터는 external 로 둔다(2.1.1-beta1 은 CJS 라 require 로 정상 동작).
+        // 2.4.4 는 ESM 이라 external 이면 ERR_REQUIRE_ESM 으로 앱이 죽는데,
+        // 그때는 exclude 에 "tiktok-live-connector" 를 넣어 번들로 돌려야 한다.
+        // 2.4.4 는 daa5e0f6 에서 회귀로 되돌렸으므로 지금은 external 이 맞다.
+        externalizeDepsPlugin({ exclude: IS_YUKKE ? ["@tikke/shared", "youtubei.js"] : ["@tikke/shared"] }),
         ...(mode === "production" ? [viteObfuscateFile(NODE_OBFUSCATE_OPTS)] : []),
       ],
       define: mainEnvDefines,
