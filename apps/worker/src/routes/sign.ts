@@ -25,7 +25,17 @@ function allowed(path: string): boolean {
  * 키는 쿼리 파라미터 `apiKey` 로 전송된다(euler-api-sdk 의 setApiKeyToObject 확인).
  * 앱은 키를 모르고, 대신 로그인 토큰을 실어 보낸다 — 남용 시 계정 단위로 끊을 수 있다.
  */
+// 킬스위치 — 2026-08-19 긴급.
+// 무료 Community 키로 중계했더니 커넥터가 쓰는 /webcast/room_id 가 401 "requires a Business plan" 을
+// 돌려주고, 연결이 "서명 서버 연결 실패" 로 끝났다. 프록시를 켜기 전에는 익명으로 붙던 방들이다.
+// 유료 플랜으로 올리거나 경로별 동작을 확인하기 전까지는 꺼 둔다.
+// 503 을 주면 앱(1.8.328+)이 익명 경로로 폴백한다.
+const PROXY_ENABLED = false;
+
 export async function handleSignProxy(request: Request, env: Env): Promise<Response> {
+  if (!PROXY_ENABLED) {
+    return new Response(JSON.stringify({ error: "sign proxy disabled" }), { status: 503 });
+  }
   const key = stripBom(String(env.EULER_API_KEY ?? "")).trim();
   // 키가 없으면 앱이 익명 EulerStream 으로 폴백해야 하므로, 그 사실이 드러나는 상태코드를 준다.
   if (!key) return new Response(JSON.stringify({ error: "sign proxy unconfigured" }), { status: 503 });
