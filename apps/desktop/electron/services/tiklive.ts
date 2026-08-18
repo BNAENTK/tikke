@@ -12,16 +12,19 @@ const WORKER_BASE = "https://api.tikke.kr";
 // 프록시 가용성 캐시 — 연결마다 확인하면 요청이 두 배가 된다. 5분이면 배포 직후에도 곧 따라잡는다.
 let signProxyOkAt = 0;
 let signProxyOk = false;
-const SIGN_PROXY_TTL_MS = 5 * 60 * 1000;
+// 킬스위치가 늦게 먹지 않도록 짧게 잡는다(예전 5분이라 워커에서 꺼도 5분간 계속 프록시로 갔다)
+const SIGN_PROXY_TTL_MS = 60 * 1000;
 
 async function signProxyHealthy(): Promise<boolean> {
   if (Date.now() - signProxyOkAt < SIGN_PROXY_TTL_MS) return signProxyOk;
   signProxyOkAt = Date.now();
   try {
     const { net } = await import("electron");
-    const res = await net.fetch(`${WORKER_BASE}/sign/webcast/gifts/catalog`, { method: "HEAD" });
-    // 401(비로그인)·2xx·4xx 는 라우트가 살아 있다는 뜻. 404(미배포)·503(키 없음)·5xx 면 못 쓴다.
-    signProxyOk = res.status !== 404 && res.status !== 503 && res.status < 500;
+    // 인증 없이 부르면 401 이 정상이라 "살아 있음"과 구분이 안 된다. 실제로 서명이 되는지는
+    // 이것만으로 알 수 없으므로, 프록시가 스스로 사용 가능 여부를 밝히는 상태만 신뢰한다.
+    // 200(사용 가능) 외에는 전부 불가로 본다 — 이번 장애처럼 애매하게 열려 있느니 익명이 낫다.
+    const res = await net.fetch(`${WORKER_BASE}/sign/health`, { method: "GET" });
+    signProxyOk = res.status === 200;
   } catch {
     signProxyOk = false;
   }
@@ -442,17 +445,23 @@ class TikLiveService {
       // 워커가 죽었거나 아직 배포 전이면 프록시로 돌렸다가 서명 자체를 못 받아 연결이 통째로 막힌다.
       // 살아 있는지 먼저 확인하고, 아니면 기본(익명) 경로로 간다 — 지금보다 나빠지지는 않게.
       const useProxy = !!token && (await signProxyHealthy());
+      // 헤더는 매번 새로 만든다. 예전엔 프록시를 쓸 때 Authorization 을 얹고 끌 때는 basePath 만
+      // 되돌려서, 프록시를 한 번 쓴 앱이 익명 경로로 바뀐 뒤에도 Supabase 토큰을
+      // tiktok.eulerstream.com 으로 그대로 보냈다.
+      const baseHeaders: Record<string, string> = {};
+      const prevUa = (SignConfig.baseOptions?.headers as Record<string, string> | undefined)?.["User-Agent"];
+      if (prevUa) baseHeaders["User-Agent"] = prevUa;
       if (useProxy) {
         SignConfig.basePath = `${WORKER_BASE}/sign`;
-        SignConfig.baseOptions = {
-          ...(SignConfig.baseOptions ?? {}),
-          headers: { ...((SignConfig.baseOptions?.headers as Record<string, string>) ?? {}), Authorization: `Bearer ${token}` },
-        };
+        baseHeaders.Authorization = `Bearer ${token}`;
       } else {
         SignConfig.basePath = DEFAULT_SIGN_BASE;
       }
+      SignConfig.baseOptions = { ...(SignConfig.baseOptions ?? {}), headers: baseHeaders };
     }
+    // 키를 지웠는데 env 에 남아 있으면 라이브러리가 옛 키로 계속 서명한다
     if (signKey) process.env.SIGN_API_KEY = signKey;
+    else delete process.env.SIGN_API_KEY;
 
     const buildOptions = (extendedGiftInfo: boolean) => ({
       processInitialData: false,

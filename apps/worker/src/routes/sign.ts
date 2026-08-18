@@ -33,10 +33,21 @@ function allowed(path: string): boolean {
 const PROXY_ENABLED = false;
 
 export async function handleSignProxy(request: Request, env: Env): Promise<Response> {
+  const url0 = new URL(request.url);
+  const key0 = stripBom(String(env.EULER_API_KEY ?? "")).trim();
+
+  // 앱이 프록시를 쓸지 말지 판단하는 전용 엔드포인트. 인증 없이 부를 수 있고,
+  // "실제로 중계 가능"할 때만 200 을 준다. 앱은 200 외에는 전부 익명으로 폴백한다.
+  // 인증 라우트로 헬스체크를 하면 401 이 "살아 있음"과 구분되지 않아 이번 장애처럼 오판한다.
+  if (url0.pathname === "/sign/health") {
+    const ok = PROXY_ENABLED && !!key0;
+    return new Response(JSON.stringify({ ok, enabled: PROXY_ENABLED }), { status: ok ? 200 : 503 });
+  }
+
   if (!PROXY_ENABLED) {
     return new Response(JSON.stringify({ error: "sign proxy disabled" }), { status: 503 });
   }
-  const key = stripBom(String(env.EULER_API_KEY ?? "")).trim();
+  const key = key0;
   // 키가 없으면 앱이 익명 EulerStream 으로 폴백해야 하므로, 그 사실이 드러나는 상태코드를 준다.
   if (!key) return new Response(JSON.stringify({ error: "sign proxy unconfigured" }), { status: 503 });
 
