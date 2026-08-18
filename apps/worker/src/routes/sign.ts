@@ -3,19 +3,20 @@ import { requireAuth, stripBom, type Env } from "../lib/auth";
 
 const UPSTREAM = "https://tiktok.eulerstream.com";
 
-// 커넥터(tiktok-live-connector)가 부르는 서명 경로만 허용한다.
-// 와일드카드로 다 열면 우리 키로 남의 계정 라우트(모더레이션·랭킹 카탈로그 등)까지 대신 호출해 줄 수 있다.
-const ALLOWED = [
-  /^\/webcast\/rooms\/[^/]+\/connect$/,
-  /^\/webcast\/anchors\/[^/]+\/room_id$/,
-  /^\/webcast\/anchors\/[^/]+\/user_id$/,
-  /^\/webcast\/gifts$/,
-  /^\/webcast\/gifts\/catalog(\/.*)?$/,
-  /^\/webcast\/bulk_live_check$/,
+// 처음엔 화이트리스트로 열었는데, 가격표 문서의 라우트 표(/webcast/rooms/{id}/connect 등)를 보고 짰다가
+// 전 요청이 403 으로 막혔다. euler-api-sdk 가 실제로 부르는 경로는 /webcast/sign_url, /webcast/fetch,
+// /webcast/room_id, /webcast/gift_info, /webcast/rate_limits 처럼 형태가 다르다.
+// 그래서 "우리 키로 대신 해주면 안 되는 것"만 막는 블랙리스트로 간다.
+const DENIED = [
+  /^\/webcast\/chat/,            // 채팅 전송
+  /^\/webcast\/user_earnings/,   // 수익 조회
+  /^\/webcast\/rankings/,        // 랭킹 카탈로그(유료 애드온)
+  /moderation/,                  // 밴/뮤트/모더레이터
 ];
 
 function allowed(path: string): boolean {
-  return ALLOWED.some((re) => re.test(path));
+  if (!path.startsWith("/webcast/")) return false;
+  return !DENIED.some((re) => re.test(path));
 }
 
 /**
