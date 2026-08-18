@@ -283,7 +283,18 @@ let lastSearchError: "no-ytdlp" | "yt-blocked" | null = null;
  * yt-dlp 로 곡 하나를 가져온다.
  * 링크·ID 면 그 영상을 그대로, 아니면 검색 첫 결과를 쓴다. 실패하면 null.
  */
+/** 검색 1회. 유튜브 차단이 잡히면 바이너리를 갱신하고 한 번만 다시 시도한다. */
 async function search(query: string): Promise<YtEntry | null> {
+  const first = await searchOnce(query);
+  if (first || lastSearchError !== "yt-blocked") return first;
+  // 낡은 바이너리는 유튜브 변경 때마다 같은 증상을 낸다 — 갱신하면 대개 바로 풀린다.
+  console.warn("[song] 유튜브 차단 감지 — 구성요소를 갱신하고 다시 시도한다");
+  if (!await ensureYtdlp((l) => console.log("[song]", l.trim()), true)) return null;
+  lastSearchError = null;
+  return searchOnce(query);
+}
+
+async function searchOnce(query: string): Promise<YtEntry | null> {
   // 바이너리가 없으면 **여기서 받아 온다**(~17MB, 한 번뿐).
   // 예전엔 그냥 null 을 돌려줬고, 호출부가 그걸 "곡을 못 찾았습니다"로 바꿔 보여줬다.
   // 실제 원인은 검색어가 아니라 구성요소 부재였고, 그 바이너리는 음원 추출 화면에서만 깔렸다.
@@ -299,9 +310,13 @@ async function search(query: string): Promise<YtEntry | null> {
   // --no-playlist: 링크에 &list= 가 붙어 있으면 재생목록 전체가 딸려 온다. 한 곡만 받는다.
   const target = vid ? `https://www.youtube.com/watch?v=${vid}` : `ytsearch1:${query}`;
   return new Promise((resolve) => {
-    const p = spawn(exe, [
-      target, "--dump-single-json", "--no-warnings", "--skip-download", "--no-playlist",
-    ], { windowsHide: true });
+    // 검색은 --flat-playlist 로 받는다. 없으면 yt-dlp 가 포맷 목록까지 전부 끌고 와
+    // 응답이 592KB / 5.2초가 되는데(실측), 우리가 쓰는 건 id·title·duration·uploader 뿐이다.
+    // flat 이면 1.9KB / 3.3초로 줄어 느린 PC 의 시간 초과가 거의 사라진다.
+    // 링크는 단일 영상이라 flat 이 의미가 없다 — 검색일 때만 붙인다.
+    const args = [target, "--dump-single-json", "--no-warnings", "--skip-download", "--no-playlist"];
+    if (!vid) args.push("--flat-playlist");
+    const p = spawn(exe, args, { windowsHide: true });
     let out = "";
     // stderr 를 안 읽어서 "왜 실패했는지"가 코드 어디에도 안 남았다.
     // 유튜브 차단("Sign in to confirm you're not a bot")·낡은 바이너리가 여기로만 보고된다.

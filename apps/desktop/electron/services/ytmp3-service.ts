@@ -27,9 +27,27 @@ export function isInstalling(): boolean { return _installing; }
 //
 // 이게 없어서 "나는 되는데 남은 안 된다" 가 났다. 바이너리는 음원 추출 화면의 버튼으로만 깔렸고,
 // 신청곡은 설치 여부를 확인도 안내도 하지 않았다. 개발자 PC 는 추출 기능을 써서 이미 깔려 있었다.
+// 유튜브는 수 주 단위로 추출 로직을 바꾸고, 그때마다 낡은 yt-dlp 는 검색까지 통째로 죽는다.
+// 예전엔 존재 여부만 봐서 몇 달 전 바이너리를 영원히 썼다 — "예전엔 됐는데 지금 안 된다"의 정체.
+const YTDLP_MAX_AGE_MS = 21 * 24 * 3600 * 1000;   // 3주
+function ytdlpStale(): boolean {
+  try {
+    const st = statSync(ytdlpPath());
+    return st.size === 0 || Date.now() - st.mtimeMs > YTDLP_MAX_AGE_MS;
+  } catch { return true; }
+}
+
 let _ytdlpReady: Promise<boolean> | null = null;
-export async function ensureYtdlp(onLog: (line: string) => void = () => {}): Promise<boolean> {
-  if (ytdlpBinary()) return true;
+/** force: 낡음·차단이 확인됐을 때 나이와 무관하게 다시 받는다. */
+export async function ensureYtdlp(onLog: (line: string) => void = () => {}, force = false): Promise<boolean> {
+  if (ytdlpBinary() && !force && !ytdlpStale()) return true;
+  // 갱신 대상이면 기존 파일을 지우고 새로 받는다(덮어쓰기는 실행 중 잠김에 걸릴 수 있다).
+  if (existsSync(ytdlpPath()) && (force || ytdlpStale())) {
+    try { rmSync(ytdlpPath(), { force: true }); onLog("검색 구성요소 갱신\n"); }
+    catch { return true; }   // 지우지 못하면(사용 중) 있는 걸 그대로 쓴다 — 빈손보다 낫다
+    // 이전 성공 약속이 남아 있으면 아래에서 그대로 재사용돼 **다시 받지 않는다**.
+    _ytdlpReady = null;
+  }
   // 동시에 여러 신청이 들어와도 다운로드는 한 번만 — 같은 파일에 동시 쓰기를 막는다.
   if (!_ytdlpReady) {
     _ytdlpReady = (async () => {
