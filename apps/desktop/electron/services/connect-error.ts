@@ -5,6 +5,19 @@
 // (실측: "Invalid URL: ?version_code=180800&aid=1988..." 이 사용자 화면에 노출).
 // 상태 방송이 IPC 반환보다 먼저 도착하므로, 두 경로가 같은 문구를 쓰지 않으면 번역이 소용없다.
 
+/**
+ * 서명 서버 요청 한도(429)인지 판정한다.
+ * 원문(영어)과 번역된 한국어 문구를 모두 본다 — 예전엔 호출부가 번역된 문자열을 영어 정규식으로
+ * 검사해 항상 false 가 나왔고, 그래서 429 인데도 "일시적" 으로 분류돼 10초마다 재시도했다.
+ */
+export function isRateLimitError(input: unknown): boolean {
+  const e = input as { message?: unknown } | null;
+  const raw = typeof input === "string"
+    ? input
+    : [typeof e?.message === "string" ? e.message : "", input instanceof Error ? "" : String(input ?? "")].join(" ");
+  return /rate limit|429|too many|요청 한도/i.test(raw);
+}
+
 /** 연결 실패 원인을 한국어 안내로. 모르는 원인은 원문을 잘라 덧붙인다. */
 export function koreanConnectError(err: unknown): string {
   // 메시지가 비는 경우가 있다(커넥터가 문자열로 reject 하거나 빈 Error 를 던진다).
@@ -31,7 +44,7 @@ export function koreanConnectMessage(raw: string): string {
   // wsUrl 이 비어 쿼리스트링만 넘어온 경우 — 서명 서버가 주소를 안 준 것이라 잠시 뒤 풀린다.
   // 커넥터가 `${wsUrl}?${params}` 로 조립해서 주소 없이 "?version_code=..." 가 그대로 URL 이 된다.
   if (/invalid url/.test(m)) return "연결 주소를 받지 못했습니다(서명 서버 응답 문제). 잠시 후 자동으로 다시 시도합니다.";
-  if (/rate limit|429|too many/.test(m)) return "서명 서버 요청 한도를 넘었습니다. 잠시 후 다시 시도하세요.";
+  if (/rate limit|429|too many/.test(m)) return "서명 서버 요청 한도를 넘었습니다. 연결 페이지에서 '서명 API 키'를 입력하면 한도가 크게 늘어납니다(eulerstream.com 무료 발급). 키 없이 쓰면 IP 공용 한도라 자주 막힙니다.";
   if (/unexpected server response: 200|ws200/.test(m)) return "방송 서버가 아직 준비되지 않았습니다. 곧 다시 시도합니다.";
   if (/sessionid|websocket upgrade/.test(m)) return "TikTok Session ID가 필요합니다. 연결 페이지에서 sessionid 쿠키 값을 입력하세요.";
   if (/sign server|socket disconnected before secure tls/.test(m)) {

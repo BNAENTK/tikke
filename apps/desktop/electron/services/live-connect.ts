@@ -5,7 +5,7 @@ import { getSetting, setSetting } from "./settings";
 import { setBroadcasterId as crmSetBroadcasterId } from "./crm-collector";
 import { setBroadcasterId as rollupSetBroadcasterId } from "./viewer-rollup";
 import { pingWorker } from "./ping";
-import { koreanConnectError } from "./connect-error";
+import { koreanConnectError, isRateLimitError } from "./connect-error";
 
 const IDC_LIST = ["alisg", "useast1a", "useast2a"];
 
@@ -14,9 +14,9 @@ const IDC_LIST = ["alisg", "useast1a", "useast2a"];
 // 예전에는 관리자 시크릿을 그대로 박아 뒀는데, 값이 맞지 않아 방 등록이 계속 403 으로 실패하고 있었다.
 const ROOM_REPORT_TOKEN = "rr_4Yy6yvmEvL8u0IBG6AUI19ea";
 
-export async function connectLive(username: string): Promise<{ ok: true } | { error: string }> {
+export async function connectLive(username: string): Promise<{ ok: true } | { error: string; rateLimited: boolean }> {
   const clean = username.trim().replace(/^@/, "");
-  if (!clean) return { error: "유효한 사용자 이름을 입력하세요." };
+  if (!clean) return { error: "유효한 사용자 이름을 입력하세요.", rateLimited: false };
 
   try {
     // 시도 시작 시점에 대상 아이디 저장 — 연결이 실패해도 자동 감시(live-monitor)가
@@ -55,7 +55,7 @@ export async function connectLive(username: string): Promise<{ ok: true } | { er
         } catch (e) {
           lastErr = e instanceof Error ? e : new Error(String(e));
           // rate limit이면 다른 idc 재시도해도 같은 서명 서버에 막힘 — 즉시 중단해 429 악화 방지
-          if (/rate limit|429|too many/i.test(lastErr.message)) break;
+          if (isRateLimitError(lastErr)) break;
         }
       }
       // 일시적 실패가 아니면(방송 중 아님·로그인 필요 등) 더 시도해도 같은 답이라 그만둔다.
@@ -87,6 +87,7 @@ export async function connectLive(username: string): Promise<{ ok: true } | { er
     }
     return { ok: true };
   } catch (err) {
-    return { error: koreanConnectError(err) };
+    // 호출부(live-monitor)가 번역된 문구를 다시 파싱하지 않도록 원문 기준 분류를 같이 준다
+    return { error: koreanConnectError(err), rateLimited: isRateLimitError(err) };
   }
 }

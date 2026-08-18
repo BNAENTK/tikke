@@ -3,6 +3,7 @@ import * as TikTokLiveLib from "tiktok-live-connector";
 import { tikLiveService } from "./tiklive";
 import { getSetting } from "./settings";
 import { connectLive } from "./live-connect";
+import { isRateLimitError } from "./connect-error";
 
 // 패키지에 v1.2.3(root) / v2.1.1-beta1(app) 혼재 → TS 타입 해석이 깨져 TikTokLiveConnection export를 못 봄.
 // 런타임엔 실재(Object.keys 확인). 네임스페이스 import + cast로 직접 사용. fetchIsLive는 v2 클래스 메서드.
@@ -62,11 +63,13 @@ async function tick(): Promise<void> {
       nextConnectRetryAt = 0;
     }
 
+    // 백오프 중이면 라이브 체크조차 하지 않는다. fetchIsLive 도 서명 서버를 쓰므로,
+    // 429 로 쉬는 동안 10초마다 계속 찔러 대면 한도가 영영 안 풀린다.
+    if (Date.now() < nextConnectRetryAt) return;
+
     // 게이트: 라이브일 때만 실제 연결. 오프라인이면 connectLive 호출 안 함 → status 안 건드림 → 앱 정상.
     const live = await checkLive(username);
     if (!live) { connectFailCount = 0; nextConnectRetryAt = 0; return; }
-
-    if (Date.now() < nextConnectRetryAt) return;
 
     console.log(`[live-monitor] @${username} 라이브 감지 → 자동 연결`);
     const result = await connectLive(username);
@@ -74,7 +77,9 @@ async function tick(): Promise<void> {
       connectFailCount += 1;
       // 에러 분류: rate limit(429)만 긴 지수 백오프. WS200 등 일시적 실패는 짧게 재시도.
       // WS200("Unexpected server response: 200") = 감지 직후 방송 WS가 아직 준비 안 됨 → 곧 붙음.
-      const isRateLimit = /rate limit|429|too many/i.test(result.error);
+      // 판정은 connectLive 가 원문 기준으로 준 플래그로 한다. 예전엔 번역된 한국어 문구를
+      // 영어 정규식으로 검사해 항상 false 였고, 그래서 429 인데 10초마다 재시도해 한도가 계속 막혔다.
+      const isRateLimit = result.rateLimited || isRateLimitError(result.error);
       const backoffMs = isRateLimit
         ? Math.min(300_000, 30_000 * 2 ** (connectFailCount - 1))
         : POLL_INTERVAL_MS; // 일시적 실패 → 다음 폴링(10초)에 바로 재시도
