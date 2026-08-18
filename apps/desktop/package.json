@@ -25,7 +25,7 @@
     "koffi": "^3.1.2",
     "onnxruntime-node": "^1.26.0",
     "sql.js": "^1.14.1",
-    "tiktok-live-connector": "2.1.1-beta1",
+    "tiktok-live-connector": "2.4.4",
     "ws": "^8.17.0",
     "youtubei.js": "^18.0.0"
   },
