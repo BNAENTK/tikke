@@ -64,6 +64,9 @@ export async function handleFlags(env: Env): Promise<Response> {
       "Content-Type": "application/json",
       // 끄는 결정이 너무 늦게 퍼지지 않도록 짧게. 앱도 자체 캐시를 둔다.
       "Cache-Control": "public, max-age=60",
+      // 읽기 전용 공개 값이라 열어 둔다. 앱은 main 을 거치지만(CORS 무관),
+      // 렌더러나 웹에서 직접 부를 때 조용히 실패해 "켜짐" 으로 오인하는 걸 막는다.
+      "Access-Control-Allow-Origin": "*",
     },
   });
 }

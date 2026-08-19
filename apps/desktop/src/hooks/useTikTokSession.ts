@@ -14,7 +14,10 @@ export function bypassTikTokGate(): void {
 }
 export function isTikTokGateBypassed(): boolean { return bypassed; }
 
-type SettingsApi = { get: (key: string) => Promise<unknown> };
+type TikkeApi = {
+  tiktokSessionStatus?: () => Promise<{ valid: boolean; reason?: string }>;
+  settings?: { get: (key: string) => Promise<unknown> };
+};
 
 // 원격 스위치 — 배포 없이 게이트를 끌 수 있어야 한다. 실사용에서 잘못 잠기는 사례가
 // 나오면 KV 값 하나로 전 사용자에게 즉시 해제된다.
@@ -23,9 +26,11 @@ let remoteGateOn: boolean | null = null;
 async function fetchRemoteGate(): Promise<boolean> {
   if (remoteGateOn !== null) return remoteGateOn;
   try {
-    const res = await fetch("https://api.tikke.kr/flags");
-    if (!res.ok) return true;
-    const j = (await res.json()) as { tiktokGate?: boolean };
+    // 렌더러에서 직접 fetch 하면 CORS 로 막힌다(워커에 Access-Control-Allow-Origin 없음).
+    // 그러면 catch 로 떨어져 항상 "켜짐" 이 되고 원격 스위치가 무력화된다 — main 을 거친다.
+    const api = (window as unknown as { tikke?: { flags?: { get: () => Promise<{ tiktokGate: boolean }> } } }).tikke?.flags;
+    if (!api) return true;
+    const j = await api.get();
     remoteGateOn = j.tiktokGate !== false;
   } catch {
     remoteGateOn = true;
@@ -33,13 +38,25 @@ async function fetchRemoteGate(): Promise<boolean> {
   return remoteGateOn;
 }
 
+/**
+ * 저장된 tiktokSessionId 는 **만료돼도 문자열이 그대로 남는다**. 값 유무만 보면
+ * 만료된 사용자가 게이트를 그냥 통과해, 정작 안내가 필요한 사람을 못 잡는다.
+ * 그래서 쿠키를 보는 session-status 로 판정한다(네트워크를 타지 않는다).
+ */
 async function readSession(): Promise<boolean> {
   try {
-    const api = (window as unknown as { tikke?: { settings?: SettingsApi } }).tikke?.settings;
-    const v = await api?.get("tiktokSessionId");
-    return typeof v === "string" && v.trim().length > 0;
+    const api = (window as unknown as { tikke?: TikkeApi }).tikke;
+    if (!api?.tiktokSessionStatus) return true; // 브릿지가 없는 구버전이면 잠그지 않는다
+    const r = await api.tiktokSessionStatus();
+    if (r.valid !== true) return false;
+    // 로그인만으로는 부족하다 — 계정 연결까지 마쳐야 앱을 연다.
+    // 단 "지금 연결됨" 이 아니라 "한 번이라도 성공" 이다. 연결은 라이브 중에만 되므로
+    // 현재 상태를 조건으로 걸면 방송을 쉬는 동안 앱 전체가 잠긴다.
+    const once = await api.settings?.get("tiktokConnectedOnce");
+    return once === true;
   } catch {
-    return false;
+    // 판정 자체가 실패하면 잠그지 않는다 — 갇히는 쪽이 못 잡는 쪽보다 나쁘다
+    return true;
   }
 }
 

@@ -64,6 +64,10 @@ export async function connectLive(username: string): Promise<{ ok: true } | { er
     }
     if (!connected) throw lastErr;
 
+    // 최초 연결 성공을 남긴다 — 초기 설정 게이트(로그인→연결)를 여는 조건이다.
+    // 연결은 라이브 중에만 되므로 "지금 연결됨" 을 조건으로 걸면 비방송 시간에 앱을 못 쓴다.
+    setSetting("tiktokConnectedOnce", true);
+
     crmSetBroadcasterId(clean);
     rollupSetBroadcasterId(clean);
 

@@ -162,6 +162,8 @@ export interface AppSettings {
 
   // Connection
   lastConnectedUsername: string;
+  /** 이 PC 에서 TikTok 연결에 한 번이라도 성공했는가 — 초기 설정 게이트 해제 조건 */
+  tiktokConnectedOnce: boolean;
   recentUsernames: string; // JSON 배열
   autoConnect: boolean;
   autoConnectIntervalMs: number; // 폴링 간격 (ms), 기본 30000
@@ -536,6 +538,7 @@ const DEFAULTS: AppSettings = {
   dbMeterAlarmSoundId: "default",
 
   lastConnectedUsername: "",
+  tiktokConnectedOnce: false,
   recentUsernames: "[]",
   autoConnect: false,
   autoConnectIntervalMs: 30000,

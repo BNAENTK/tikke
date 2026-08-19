@@ -139,13 +139,27 @@ export async function signInWithGoogle(): Promise<Session> {
   const supabase = getSupabaseClient();
   const { data, error } = await supabase.auth.signInWithOAuth({
     provider: "google",
-    options: { redirectTo: LOCAL_CALLBACK_URL, skipBrowserRedirect: true },
+    options: {
+      redirectTo: LOCAL_CALLBACK_URL,
+      skipBrowserRedirect: true,
+      // prompt 가 없으면 구글이 기존 세션으로 조용히 로그인해 버려서, 로그아웃 후
+      // 다른 계정으로 바꾸려 해도 원래 계정으로 되돌아간다. 항상 계정 선택을 띄운다.
+      queryParams: { prompt: "select_account" },
+    },
   });
   if (error) throw error;
   if (!data.url) throw new Error("OAuth URL을 받지 못했습니다.");
 
   // 앱 내 팝업 창으로 OAuth 진행
   const { BrowserWindow } = await import("electron");
+  // 전용 파티션 — 기본 세션을 쓰면 구글 쿠키가 앱에 남아 계정 전환이 막힌다.
+  // 로그인 창을 띄울 때마다 이 파티션을 비워 항상 계정 선택부터 시작하게 한다.
+  const { session: electronSession } = await import("electron");
+  const authPartition = "persist:google-auth";
+  try {
+    await electronSession.fromPartition(authPartition).clearStorageData({ storages: ["cookies"] });
+  } catch { /* 비우지 못해도 prompt=select_account 로 계정 선택은 뜬다 */ }
+
   const popup = new BrowserWindow({
     width: 480,
     height: 640,
@@ -157,6 +171,7 @@ export async function signInWithGoogle(): Promise<Session> {
     webPreferences: {
       nodeIntegration: false,
       contextIsolation: true,
+      partition: authPartition,
     },
   });
 
@@ -221,6 +236,11 @@ export async function signOut(): Promise<void> {
   if (!isSupabaseConfigured()) return;
   const supabase = getSupabaseClient();
   await supabase.auth.signOut();
+  // 구글 쿠키가 남으면 다음 로그인이 같은 계정으로 자동 진행된다 — 로그아웃 시 함께 비운다.
+  try {
+    const { session: electronSession } = await import("electron");
+    await electronSession.fromPartition("persist:google-auth").clearStorageData({ storages: ["cookies"] });
+  } catch { /* 실패해도 로그인 창이 계정 선택을 띄운다 */ }
 }
 
 export async function getProfile(userId: string): Promise<TikkeProfile | null> {

@@ -88,9 +88,11 @@ export function Connection(): React.ReactElement {
   // 세션은 이 화면 밖에서도 생긴다 — main 이 앱 시작 시 쿠키에서 늦게 채우거나, 별도 로그인 창에서
   // 돌아오는 경우다. 마운트 때 한 번만 읽으면 로그인이 끝났는데도 "로그인부터" 안내가 남는다.
   useEffect(() => {
+    // 저장값은 만료돼도 남는다 — 쿠키를 보는 session-status 로 판정해야 "로그인됨" 표시가 진실이 된다.
     const sync = (): void => {
-      void (window as unknown as TikkeWindow).tikke?.settings?.get("tiktokSessionId")
-        .then((v) => { if (typeof v === "string" && v.trim()) setSessionReady(true); })
+      const api = (window as unknown as { tikke?: { tiktokSessionStatus?: () => Promise<{ valid: boolean }> } }).tikke;
+      void api?.tiktokSessionStatus?.()
+        .then((r) => setSessionReady(r.valid === true))
         .catch(() => {});
     };
     window.addEventListener(TIKTOK_SESSION_EVENT, sync);
@@ -106,9 +108,9 @@ export function Connection(): React.ReactElement {
     tikke?.settings?.get("lastConnectedUsername").then((v) => {
       if (v && typeof v === "string" && v.trim()) setInput(v);
     }).catch(() => {});
-    tikke?.settings?.get("tiktokSessionId").then((v) => {
-      if (v && typeof v === "string" && v.trim()) setSessionReady(true);
-    }).catch(() => {});
+    // 만료 세션을 "로그인됨" 으로 표시하지 않도록 쿠키 기준으로 본다
+    (tikke as unknown as { tiktokSessionStatus?: () => Promise<{ valid: boolean }> })?.tiktokSessionStatus?.()
+      .then((r) => setSessionReady(r.valid === true)).catch(() => {});
     tikke?.settings?.get("tiktokSignApiKey").then((v) => {
       if (v && typeof v === "string" && v.trim()) { setSignKey(v); setSignKeySaved(true); }
     }).catch(() => {});
@@ -310,7 +312,7 @@ export function Connection(): React.ReactElement {
                 }}
               >
                 <span style={{ fontSize: 15 }}>👇</span>
-                {t("TikTok 로그인 완료. 이제 아이디를 입력하고 연결하세요.")}
+                {t("TikTok 로그인 완료. 아이디를 입력하고 연결하면 다른 메뉴가 열립니다. (라이브 시작 후 연결)")}
                 <span
                   style={{
                     position: "absolute", left: 22, bottom: -7,
@@ -319,6 +321,23 @@ export function Connection(): React.ReactElement {
                   }}
                 />
               </div>
+            </div>
+          )}
+          {/* 안전장치 — 로그인 전이든 연결 전이든, 잠긴 동안에는 항상 빠져나갈 문을 둔다.
+              예전엔 1단계(로그인 전)에만 있어서 "로그인은 했는데 방송이 없어 연결을 못 하는" 사람은
+              갇혔다. 연결은 라이브 중에만 되므로 그 상태가 실제로 자주 생긴다. */}
+          {!isConnected && (
+            <div style={{ marginBottom: 10 }}>
+              <button
+                onClick={() => bypassTikTokGate()}
+                style={{
+                  background: "none", border: "none", padding: 0,
+                  color: "var(--text-muted)", fontSize: 11,
+                  textDecoration: "underline", cursor: "pointer",
+                }}
+              >
+                {t("지금은 건너뛰고 다른 메뉴 둘러보기")}
+              </button>
             </div>
           )}
           <label style={{ fontSize: 13, fontWeight: 600, display: "block", marginBottom: 4 }}>
@@ -410,19 +429,6 @@ export function Connection(): React.ReactElement {
                     transform: "rotate(45deg)", borderRadius: 2,
                   }}
                 />
-              </div>
-              {/* 안전장치 — 세션 판정이 틀려도 앱 전체가 막히지 않게 스스로 빠져나갈 문을 둔다 */}
-              <div style={{ marginTop: 6 }}>
-                <button
-                  onClick={() => bypassTikTokGate()}
-                  style={{
-                    background: "none", border: "none", padding: 0,
-                    color: "var(--text-muted)", fontSize: 11,
-                    textDecoration: "underline", cursor: "pointer",
-                  }}
-                >
-                  {t("로그인 없이 다른 메뉴 둘러보기")}
-                </button>
               </div>
             </div>
           )}
