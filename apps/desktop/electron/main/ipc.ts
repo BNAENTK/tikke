@@ -2711,17 +2711,22 @@ export function registerIpcHandlers(
     }
   });
 
+  // dev 빌드 판정 — 개발자 전용 통로(기능 스위치·시청자 조회)를 배포 앱에서 닫는다
+  const isDevBuild = (): boolean =>
+    process.env.NODE_ENV === "development" || !!process.env.ELECTRON_RENDERER_URL;
+
   // ── 기능 원격 스위치 (조회는 누구나, 변경은 워커가 admin 검증) ─────────────
   ipcMain.handle("tikke:flags:get", async () => getFlags());
+  // 변경은 dev 빌드에서만. 서버(워커)가 admin 화이트리스트로 다시 검증하지만,
+  // 배포 앱에는 이 통로 자체를 두지 않는다 — 사용자 화면에 흔적도 남기지 않는다.
   ipcMain.handle("tikke:flags:set", async (_e: IpcMainInvokeEvent, key: unknown, on: unknown) => {
+    if (!isDevBuild()) return { ok: false, error: "unavailable" };
     if (key !== "tiktokGate") return { ok: false, error: "unknown flag" };
     return setFlag("tiktokGate", on !== false);
   });
 
   // ── 시청자 크로스 호스트 조회 (dev 빌드 + admin 계정 전용) ──────────────────
   // 렌더러 게이트만으로는 배포 빌드에서 IPC가 그대로 살아 있다. main에서도 dev가 아니면 닫는다.
-  const isDevBuild = (): boolean =>
-    process.env.NODE_ENV === "development" || !!process.env.ELECTRON_RENDERER_URL;
 
   ipcMain.handle("tikke:viewer:isAdmin", async () => {
     if (!isDevBuild()) return { admin: false };
