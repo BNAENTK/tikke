@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from "react";
+import { TIKTOK_SESSION_EVENT } from "../hooks/useTikTokSession";
 import { t, useLang } from "../i18n";
 import { useLiveStore, type TikLiveStatus } from "../stores/liveStore";
 
@@ -48,6 +49,32 @@ export function Connection(): React.ReactElement {
   const [rankSecretSaved, setRankSecretSaved] = useState(false);
   // 세션 없이 연결을 누르면 뜨는 안내. 로그인에 성공하면 곧바로 연결까지 이어 준다.
   const [showLoginGate, setShowLoginGate] = useState(false);
+  // 다른 탭으로 가려다 막힌 순간 말풍선을 흔들어 시선을 끈다
+  const [nudge, setNudge] = useState(false);
+  useEffect(() => {
+    const onNudge = (): void => {
+      setNudge(true);
+      setTimeout(() => setNudge(false), 1600);
+    };
+    window.addEventListener(TIKTOK_SESSION_EVENT + ":nudge", onNudge);
+    return () => window.removeEventListener(TIKTOK_SESSION_EVENT + ":nudge", onNudge);
+  }, []);
+
+  // 세션은 이 화면 밖에서도 생긴다 — main 이 앱 시작 시 쿠키에서 늦게 채우거나, 별도 로그인 창에서
+  // 돌아오는 경우다. 마운트 때 한 번만 읽으면 로그인이 끝났는데도 "로그인부터" 안내가 남는다.
+  useEffect(() => {
+    const sync = (): void => {
+      void (window as unknown as TikkeWindow).tikke?.settings?.get("tiktokSessionId")
+        .then((v) => { if (typeof v === "string" && v.trim()) setSessionReady(true); })
+        .catch(() => {});
+    };
+    window.addEventListener(TIKTOK_SESSION_EVENT, sync);
+    window.addEventListener("focus", sync);
+    return () => {
+      window.removeEventListener(TIKTOK_SESSION_EVENT, sync);
+      window.removeEventListener("focus", sync);
+    };
+  }, []);
 
   useEffect(() => {
     const tikke = (window as unknown as TikkeWindow).tikke;
@@ -74,6 +101,8 @@ export function Connection(): React.ReactElement {
     setLoginBusy(false);
     if (result.sessionId) {
       setSessionReady(true);
+      // 사이드바 게이트가 바로 풀리도록 알린다
+      window.dispatchEvent(new Event(TIKTOK_SESSION_EVENT));
       // 안내를 보고 로그인한 흐름이면 사용자가 다시 누르지 않아도 연결까지 이어 준다.
       if (showLoginGate) { setShowLoginGate(false); void handleConnect(); }
     } else {
@@ -242,6 +271,31 @@ export function Connection(): React.ReactElement {
           padding: "20px 24px",
           marginBottom: 20,
         }}>
+          {/* 2단계 안내 — 로그인은 끝났고 아직 연결 전이면 여기를 가리킨다 */}
+          {sessionReady && !isConnected && (
+            <div style={{ marginBottom: 12, position: "relative", display: "inline-block" }}>
+              <div
+                style={{
+                  position: "relative",
+                  display: "inline-flex", alignItems: "center", gap: 7,
+                  padding: "9px 14px", borderRadius: 10,
+                  background: "linear-gradient(135deg, #00C2BC, #00F2EA)",
+                  color: "#00201F", fontSize: 13, fontWeight: 800,
+                  boxShadow: "0 4px 14px rgba(0,242,234,0.28)",
+                }}
+              >
+                <span style={{ fontSize: 15 }}>👇</span>
+                {t("TikTok 로그인 완료. 이제 아이디를 입력하고 연결하세요.")}
+                <span
+                  style={{
+                    position: "absolute", left: 22, bottom: -7,
+                    width: 14, height: 14, background: "#00E0D9",
+                    transform: "rotate(45deg)", borderRadius: 2,
+                  }}
+                />
+              </div>
+            </div>
+          )}
           <label style={{ fontSize: 13, fontWeight: 600, display: "block", marginBottom: 4 }}>
             {t("TikTok 사용자 이름")}
           </label>
@@ -307,6 +361,33 @@ export function Connection(): React.ReactElement {
           </div>
 
           {/* TikTok 로그인 — sessionId 자동 획득 */}
+          {!sessionReady && (
+            <div style={{ marginTop: 14, position: "relative", display: "inline-block" }}>
+              <div
+                style={{
+                  position: "relative",
+                  display: "inline-flex", alignItems: "center", gap: 7,
+                  padding: "9px 14px", borderRadius: 10,
+                  background: "linear-gradient(135deg, #FF0050, #FF4D7E)",
+                  color: "#fff", fontSize: 13, fontWeight: 700,
+                  boxShadow: nudge ? "0 0 0 4px rgba(255,0,80,0.25)" : "0 4px 14px rgba(255,0,80,0.35)",
+                  transform: nudge ? "scale(1.04)" : "none",
+                  transition: "transform 140ms ease, box-shadow 140ms ease",
+                }}
+              >
+                <span style={{ fontSize: 15 }}>👇</span>
+                {t("먼저 TikTok 로그인을 진행하세요. 로그인 전에는 다른 메뉴를 사용할 수 없습니다.")}
+                {/* 말풍선 꼬리 */}
+                <span
+                  style={{
+                    position: "absolute", left: 22, bottom: -7,
+                    width: 14, height: 14, background: "#FF2361",
+                    transform: "rotate(45deg)", borderRadius: 2,
+                  }}
+                />
+              </div>
+            </div>
+          )}
           <div style={{ marginTop: 12, display: "flex", alignItems: "center", gap: 10 }}>
             <button
               onClick={() => void handleTikTokLogin()}

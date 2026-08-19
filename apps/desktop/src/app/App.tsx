@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from "react";
+import { useTikTokSession } from "../hooks/useTikTokSession";
 import { StatusBar } from "../components/StatusBar";
 import { Sidebar, SidebarPage } from "../components/Sidebar";
 import { EventFeed } from "../components/EventFeed";
@@ -264,6 +265,11 @@ export function App(): React.ReactElement {
 
   // hook을 conditional return 전에 다 호출
   const [page, setPage] = useState<SidebarPage>("dashboard");
+  // TikTok 로그인 전이면 연결 화면에 둔다. 사이드바만 막으면 앱 시작 시 대시보드에 남는다.
+  const tiktokReady = useTikTokSession();
+  useEffect(() => {
+    if (tiktokReady === false) setPage("connection");
+  }, [tiktokReady]);
   // 이벤트 오버레이 재클릭 시 목록(브라우저)으로 복귀 — 클릭마다 key 갱신해 리마운트
   const [overlayNavTick, setOverlayNavTick] = useState(0);
   const handleSidebarNavigate = useCallback((p: SidebarPage): void => {

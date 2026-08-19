@@ -1,5 +1,6 @@
 // 좌측 네비게이션 — 섹션별 NavItem 트리. 자식 항목은 expand 토글로 표시.
 import React from "react";
+import { useTikTokSession, TIKTOK_SESSION_EVENT } from "../hooks/useTikTokSession";
 import { t, useLang } from "../i18n";
 import { useHasLockAccess } from "../hooks/useAccessTier";
 import { useTTSStore } from "../stores/ttsStore";
@@ -188,9 +189,20 @@ interface SidebarProps {
 }
 
 export function Sidebar({ current, onNavigate, hasUpdate }: SidebarProps): React.ReactElement {
+  // TikTok 로그인 전에는 연결 화면에 묶어 둔다. 로그인 없이는 연결도 리그 조회도 안 되는데
+  // 사용자는 다른 탭을 헤매다 "앱이 안 된다"고 판단한다.
+  const tiktokReady = useTikTokSession();
   useLang(); // 언어가 바뀌면 메뉴 라벨을 다시 그린다
   const hasLockAccess = useHasLockAccess();
   const guardedNavigate = (page: SidebarPage): void => {
+    // TikTok 미로그인 게이트 — 연결 화면만 열어 둔다.
+    // tiktokReady 가 null 이면 아직 확인 중이라 잠그지 않는다(있는 사용자를 가두면 안 된다).
+    if (tiktokReady === false && page !== "connection") {
+      onNavigate("connection");
+      // 연결 화면의 로그인 말풍선을 흔들어 어디를 눌러야 하는지 알린다.
+      window.dispatchEvent(new CustomEvent(TIKTOK_SESSION_EVENT + ":nudge"));
+      return;
+    }
     // 잠금 메뉴 접근 차단
     for (const section of NAV_SECTIONS) {
       for (const item of section.items) {
