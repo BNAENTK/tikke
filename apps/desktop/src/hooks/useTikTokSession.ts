@@ -4,6 +4,16 @@ import { useEffect, useState } from "react";
 /** 로그인 성공 직후 사이드바 잠금이 바로 풀리도록 Connection 화면이 쏘는 이벤트 */
 export const TIKTOK_SESSION_EVENT = "tikke:tiktok-session";
 
+// 안전장치 — 세션 판정이 틀리면 사용자는 앱 전체를 못 쓴다. 잠금은 안내용이지
+// 사용자를 가두는 장치가 아니므로, 스스로 빠져나갈 문을 항상 남겨 둔다.
+// 이번 실행 동안만 유효하다(앱을 다시 켜면 다시 안내한다).
+let bypassed = false;
+export function bypassTikTokGate(): void {
+  bypassed = true;
+  window.dispatchEvent(new Event(TIKTOK_SESSION_EVENT));
+}
+export function isTikTokGateBypassed(): boolean { return bypassed; }
+
 type SettingsApi = { get: (key: string) => Promise<unknown> };
 
 async function readSession(): Promise<boolean> {
@@ -26,6 +36,7 @@ export function useTikTokSession(): boolean | null {
   useEffect(() => {
     let dead = false;
     const sync = (): void => {
+      if (bypassed) { if (!dead) setReady(true); return; }
       void readSession().then((ok) => { if (!dead) setReady(ok); });
     };
     sync();

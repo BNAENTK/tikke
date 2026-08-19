@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { TIKTOK_SESSION_EVENT } from "../hooks/useTikTokSession";
+import { TIKTOK_SESSION_EVENT, bypassTikTokGate } from "../hooks/useTikTokSession";
 import { t, useLang } from "../i18n";
 import { useLiveStore, type TikLiveStatus } from "../stores/liveStore";
 
@@ -390,6 +390,19 @@ export function Connection(): React.ReactElement {
                     transform: "rotate(45deg)", borderRadius: 2,
                   }}
                 />
+              </div>
+              {/* 안전장치 — 세션 판정이 틀려도 앱 전체가 막히지 않게 스스로 빠져나갈 문을 둔다 */}
+              <div style={{ marginTop: 6 }}>
+                <button
+                  onClick={() => bypassTikTokGate()}
+                  style={{
+                    background: "none", border: "none", padding: 0,
+                    color: "var(--text-muted)", fontSize: 11,
+                    textDecoration: "underline", cursor: "pointer",
+                  }}
+                >
+                  {t("로그인 없이 다른 메뉴 둘러보기")}
+                </button>
               </div>
             </div>
           )}
