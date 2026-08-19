@@ -23,7 +23,6 @@ import { handleYukkeUnlock } from "./routes/yukke";
 import { handleShare } from "./routes/share";
 import { runRankCron, runCutoffCron, fetchClassRankRaw, registerRoom, updateActiveRoom } from "./lib/rank-cron";
 import { pruneLeagueCutoffs } from "./lib/cutoff-retention";
-import { handleSignProxy } from "./routes/sign";
 import { runTheftWatch } from "./lib/theft-watch";
 import { handleVoices } from "./routes/voices";
 import { sendDiscordAlert } from "./lib/discord";
@@ -356,7 +355,6 @@ export default {
         }
         return new Response("ok");
       }
-      if (path.startsWith("/sign/")) return handleSignProxy(request, env);
       if (path === "/download") return handleDownload();
       if (path === "/download/yukke") return handleDownload("yukke");
       if (path === "/yukke/unlock") return handleYukkeUnlock(request, env);

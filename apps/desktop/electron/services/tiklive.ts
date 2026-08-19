@@ -3,45 +3,7 @@ import { koreanConnectMessage } from "./connect-error";
 import * as TikTokLiveLib from "tiktok-live-connector";
 
 // 패키지에 v1.2.3(root)/v2.1.1-beta1(app) 타입 혼재로 SignConfig export를 TS가 못 봄 — 런타임엔 실재. cast로 접근.
-const SignConfig = (TikTokLiveLib as unknown as {
-  SignConfig: { apiKey?: string; basePath?: string; baseOptions?: { headers?: Record<string, string> } };
-}).SignConfig;
-const DEFAULT_SIGN_BASE = "https://tiktok.eulerstream.com";
-const WORKER_BASE = "https://api.tikke.kr";
-
-// 프록시 가용성 캐시 — 연결마다 확인하면 요청이 두 배가 된다. 5분이면 배포 직후에도 곧 따라잡는다.
-let signProxyOkAt = 0;
-let signProxyOk = false;
-// 킬스위치가 늦게 먹지 않도록 짧게 잡는다(예전 5분이라 워커에서 꺼도 5분간 계속 프록시로 갔다)
-const SIGN_PROXY_TTL_MS = 60 * 1000;
-
-async function signProxyHealthy(): Promise<boolean> {
-  if (Date.now() - signProxyOkAt < SIGN_PROXY_TTL_MS) return signProxyOk;
-  signProxyOkAt = Date.now();
-  try {
-    const { net } = await import("electron");
-    // 인증 없이 부르면 401 이 정상이라 "살아 있음"과 구분이 안 된다. 실제로 서명이 되는지는
-    // 이것만으로 알 수 없으므로, 프록시가 스스로 사용 가능 여부를 밝히는 상태만 신뢰한다.
-    // 200(사용 가능) 외에는 전부 불가로 본다 — 이번 장애처럼 애매하게 열려 있느니 익명이 낫다.
-    const res = await net.fetch(`${WORKER_BASE}/sign/health`, { method: "GET" });
-    signProxyOk = res.status === 200;
-  } catch {
-    signProxyOk = false;
-  }
-  if (!signProxyOk) console.warn("[tiklive] 서명 프록시 사용 불가 — 익명/개인키 경로 사용");
-  return signProxyOk;
-}
-
-// 워커 프록시는 로그인 사용자만 받는다. 세션이 없으면 프록시를 못 쓰므로 익명으로 떨어진다.
-async function getAccessTokenForSign(): Promise<string | null> {
-  try {
-    const { getSupabaseClient } = await import("./supabase");
-    const { data } = await getSupabaseClient().auth.getSession();
-    return data.session?.access_token ?? null;
-  } catch {
-    return null;
-  }
-}
+const SignConfig = (TikTokLiveLib as unknown as { SignConfig: { apiKey?: string } }).SignConfig;
 import * as TikTokLiveConnector from "tiktok-live-connector";
 import { app } from "electron";
 import * as fs from "fs";
@@ -439,27 +401,7 @@ class TikLiveService {
     //  2) 키가 없고 로그인돼 있으면 워커 프록시로 돌린다. 키는 워커에만 있고 앱엔 안 온다.
     //  3) 둘 다 아니면 예전처럼 익명(막힐 수 있음).
     const signKey = String(getSetting("tiktokSignApiKey") ?? "").trim();
-    if (SignConfig) {
-      SignConfig.apiKey = signKey || undefined;
-      const token = signKey ? null : await getAccessTokenForSign();
-      // 워커가 죽었거나 아직 배포 전이면 프록시로 돌렸다가 서명 자체를 못 받아 연결이 통째로 막힌다.
-      // 살아 있는지 먼저 확인하고, 아니면 기본(익명) 경로로 간다 — 지금보다 나빠지지는 않게.
-      const useProxy = !!token && (await signProxyHealthy());
-      // 헤더는 매번 새로 만든다. 예전엔 프록시를 쓸 때 Authorization 을 얹고 끌 때는 basePath 만
-      // 되돌려서, 프록시를 한 번 쓴 앱이 익명 경로로 바뀐 뒤에도 Supabase 토큰을
-      // tiktok.eulerstream.com 으로 그대로 보냈다.
-      const baseHeaders: Record<string, string> = {};
-      const prevUa = (SignConfig.baseOptions?.headers as Record<string, string> | undefined)?.["User-Agent"];
-      if (prevUa) baseHeaders["User-Agent"] = prevUa;
-      if (useProxy) {
-        SignConfig.basePath = `${WORKER_BASE}/sign`;
-        baseHeaders.Authorization = `Bearer ${token}`;
-      } else {
-        SignConfig.basePath = DEFAULT_SIGN_BASE;
-      }
-      SignConfig.baseOptions = { ...(SignConfig.baseOptions ?? {}), headers: baseHeaders };
-    }
-    // 키를 지웠는데 env 에 남아 있으면 라이브러리가 옛 키로 계속 서명한다
+    if (SignConfig) SignConfig.apiKey = signKey || undefined;
     if (signKey) process.env.SIGN_API_KEY = signKey;
     else delete process.env.SIGN_API_KEY;
 
