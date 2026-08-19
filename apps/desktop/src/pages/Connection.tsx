@@ -51,6 +51,26 @@ export function Connection(): React.ReactElement {
   const [showLoginGate, setShowLoginGate] = useState(false);
   // 다른 탭으로 가려다 막힌 순간 말풍선을 흔들어 시선을 끈다
   const [nudge, setNudge] = useState(false);
+  // dev 빌드 전용 — 로그인 게이트 원격 스위치. 권한은 워커가 판정하므로 UI 노출은 사고 방지용이다.
+  const [gateFlag, setGateFlag] = useState<boolean | null>(null);
+  const [gateBusy, setGateBusy] = useState(false);
+  const [gateMsg, setGateMsg] = useState<string | null>(null);
+  useEffect(() => {
+    if (!import.meta.env.DEV) return;
+    const api = (window as unknown as { tikke?: { flags?: { get: () => Promise<{ tiktokGate: boolean }> } } }).tikke?.flags;
+    void api?.get().then((f) => setGateFlag(f.tiktokGate)).catch(() => {});
+  }, []);
+
+  async function toggleGate(next: boolean): Promise<void> {
+    const api = (window as unknown as { tikke?: { flags?: { set: (k: "tiktokGate", on: boolean) => Promise<{ ok: boolean; error?: string }> } } }).tikke?.flags;
+    if (!api) return;
+    setGateBusy(true);
+    setGateMsg(null);
+    const r = await api.set("tiktokGate", next);
+    setGateBusy(false);
+    if (r.ok) { setGateFlag(next); setGateMsg(next ? "전 사용자 게이트 켬" : "전 사용자 게이트 끔 (반영 최대 1분)"); }
+    else setGateMsg(r.error ?? "실패");
+  }
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | null = null;
     const onNudge = (): void => {
@@ -427,6 +447,34 @@ export function Connection(): React.ReactElement {
                 : t("TikTok API 정책 변경으로 로그인 필수. 버튼을 눌러 로그인하세요.")}
             </span>
           </div>
+
+          {/* 로그인 게이트 원격 스위치 — dev 빌드에서만 보인다 */}
+          {import.meta.env.DEV && (
+            <div style={{ marginTop: 14, padding: "10px 12px", borderRadius: 8, background: "var(--surface-2)", border: "1px dashed var(--border)" }}>
+              <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 6 }}>
+                🛠 개발자 전용 — 로그인 게이트(전 사용자)
+              </div>
+              <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                <span style={{ fontSize: 12, fontWeight: 700, color: gateFlag === false ? "#FBBF24" : "#34D399" }}>
+                  {gateFlag === null ? "확인 중…" : gateFlag ? "켜짐(로그인 강제)" : "꺼짐(모두 통과)"}
+                </span>
+                <button
+                  onClick={() => void toggleGate(!(gateFlag ?? true))}
+                  disabled={gateBusy || gateFlag === null}
+                  style={{
+                    padding: "5px 12px", fontSize: 12, borderRadius: 6, fontWeight: 700,
+                    background: gateFlag ? "rgba(251,191,36,0.15)" : "rgba(52,211,153,0.15)",
+                    border: `1px solid ${gateFlag ? "rgba(251,191,36,0.4)" : "rgba(52,211,153,0.4)"}`,
+                    color: gateFlag ? "#FBBF24" : "#34D399",
+                    cursor: gateBusy ? "default" : "pointer",
+                  }}
+                >
+                  {gateBusy ? "적용 중…" : gateFlag ? "전 사용자 게이트 끄기" : "다시 켜기"}
+                </button>
+                {gateMsg && <span style={{ fontSize: 11, color: "var(--text-muted)" }}>{gateMsg}</span>}
+              </div>
+            </div>
+          )}
 
           {/* 서명 API 키 (EulerStream) — 익명 쿼터 429 회피 */}
           <div style={{ marginTop: 12 }}>

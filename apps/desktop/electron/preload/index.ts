@@ -301,6 +301,11 @@ contextBridge.exposeInMainWorld("tikke", {
     recomputeTiers: (): Promise<{ updated?: number; total?: number; error?: string }> =>
       ipcRenderer.invoke("tikke:crm:recomputeTiers"),
   },
+  flags: {
+    get: (): Promise<{ tiktokGate: boolean }> => ipcRenderer.invoke("tikke:flags:get"),
+    set: (key: "tiktokGate", on: boolean): Promise<{ ok: boolean; error?: string }> =>
+      ipcRenderer.invoke("tikke:flags:set", key, on),
+  },
   viewerLookup: {
     isAdmin: (): Promise<{ admin: boolean }> =>
       ipcRenderer.invoke("tikke:viewer:isAdmin"),

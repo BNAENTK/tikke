@@ -11,6 +11,7 @@ import * as ytmp3 from "../services/ytmp3-service";
 import { sendTelegramMessage } from "../services/telegram";
 import { listCards as crmListCards, getCard as crmGetCard, updateCard as crmUpdateCard, recomputeAllTiers as crmRecomputeAllTiers, type CrmTier } from "../services/crm-collector";
 import { isLookupAdmin as viewerIsLookupAdmin, searchViewers as viewerSearch, getViewerProfile as viewerGetProfile } from "../services/viewer-lookup";
+import { getFlags, setFlag } from "../services/feature-flags";
 import { testRespond as cohostTestRespond, getLastResponse as cohostGetLast } from "../services/cohost-ai";
 import { interestScoreService } from "../services/interest-score";
 import { autoLikeService, type AutoLikeConfig } from "../services/auto-like";
@@ -2708,6 +2709,13 @@ export function registerIpcHandlers(
     } catch (err) {
       return { error: err instanceof Error ? err.message : String(err) };
     }
+  });
+
+  // ── 기능 원격 스위치 (조회는 누구나, 변경은 워커가 admin 검증) ─────────────
+  ipcMain.handle("tikke:flags:get", async () => getFlags());
+  ipcMain.handle("tikke:flags:set", async (_e: IpcMainInvokeEvent, key: unknown, on: unknown) => {
+    if (key !== "tiktokGate") return { ok: false, error: "unknown flag" };
+    return setFlag("tiktokGate", on !== false);
   });
 
   // ── 시청자 크로스 호스트 조회 (dev 빌드 + admin 계정 전용) ──────────────────
