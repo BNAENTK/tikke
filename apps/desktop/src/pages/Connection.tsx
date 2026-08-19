@@ -52,12 +52,17 @@ export function Connection(): React.ReactElement {
   // 다른 탭으로 가려다 막힌 순간 말풍선을 흔들어 시선을 끈다
   const [nudge, setNudge] = useState(false);
   useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | null = null;
     const onNudge = (): void => {
       setNudge(true);
-      setTimeout(() => setNudge(false), 1600);
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => setNudge(false), 1600);
     };
     window.addEventListener(TIKTOK_SESSION_EVENT + ":nudge", onNudge);
-    return () => window.removeEventListener(TIKTOK_SESSION_EVENT + ":nudge", onNudge);
+    return () => {
+      window.removeEventListener(TIKTOK_SESSION_EVENT + ":nudge", onNudge);
+      if (timer) clearTimeout(timer);
+    };
   }, []);
 
   // 세션은 이 화면 밖에서도 생긴다 — main 이 앱 시작 시 쿠키에서 늦게 채우거나, 별도 로그인 창에서

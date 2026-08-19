@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, useRef } from "react";
 import { useTikTokSession } from "../hooks/useTikTokSession";
 import { StatusBar } from "../components/StatusBar";
 import { Sidebar, SidebarPage } from "../components/Sidebar";
@@ -267,7 +267,10 @@ export function App(): React.ReactElement {
   const [page, setPage] = useState<SidebarPage>("dashboard");
   // TikTok 로그인 전이면 연결 화면에 둔다. 사이드바만 막으면 앱 시작 시 대시보드에 남는다.
   const tiktokReady = useTikTokSession();
+  // 콜백들이 최신 값을 보도록 ref 로도 들고 있는다(deps 를 늘리면 리스너가 매번 재등록된다)
+  const tiktokReadyRef = useRef<boolean | null>(null);
   useEffect(() => {
+    tiktokReadyRef.current = tiktokReady;
     if (tiktokReady === false) setPage("connection");
   }, [tiktokReady]);
   // 이벤트 오버레이 재클릭 시 목록(브라우저)으로 복귀 — 클릭마다 key 갱신해 리마운트
@@ -413,7 +416,8 @@ export function App(): React.ReactElement {
     const w = window as unknown as { tikke?: { settings?: { set: (k: string, v: unknown) => Promise<void> } } };
     void w.tikke?.settings?.set("whatsNewSeenVersion", LATEST_UPDATE.version).catch(() => {});
     setShowReleaseNotes(false);
-    if (goWhatsNew) setPage("whatsnew");
+    // 미로그인이면 게이트를 우회하게 되므로 연결 화면을 유지한다.
+    if (goWhatsNew) setPage(tiktokReadyRef.current === false ? "connection" : "whatsnew");
   }, []);
 
   // Initialize live status and subscribe to changes

@@ -32,13 +32,18 @@ export function useTikTokSession(): boolean | null {
     // 로그인 창은 별도 BrowserWindow 라 포커스가 돌아올 때 다시 본다.
     window.addEventListener(TIKTOK_SESSION_EVENT, sync);
     window.addEventListener("focus", sync);
-    // main 이 쿠키에서 세션을 늦게 채우는 경우가 있어 초반 몇 초는 짧게 다시 확인한다.
+    // main 이 쿠키에서 세션을 늦게 채운다. 초반 재시도만 두면 그 뒤에 채워졌을 때
+    // 이벤트가 없는 한 영영 잠긴 채로 남는다 — 잠금이 걸린 동안에는 계속 확인한다.
     const timers = [1000, 3000, 6000].map((ms) => setTimeout(sync, ms));
+    // ready 를 조건으로 걸면 deps 에 넣어야 하고, 그때마다 리스너가 재등록되며 이벤트를 놓친다.
+    // 5초 폴링은 설정 조회 한 번이라 그냥 항상 돌린다(세션이 사라진 경우도 이걸로 잡힌다).
+    const poll = setInterval(sync, 5000);
     return () => {
       dead = true;
       window.removeEventListener(TIKTOK_SESSION_EVENT, sync);
       window.removeEventListener("focus", sync);
       for (const t of timers) clearTimeout(t);
+      clearInterval(poll);
     };
   }, []);
 
