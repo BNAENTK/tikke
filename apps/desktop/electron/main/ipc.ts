@@ -424,7 +424,9 @@ export function registerIpcHandlers(
         const v = String(rows?.[0]?.value ?? "").trim();
         if (!v) continue;
         // 쿠키가 저장값보다 새 것이면 갱신해 둔다(로그인 창 없이 재로그인한 경우).
-        if (v !== saved) setSetting("tiktokSessionId", v);
+        // 단 로그인 파티션(persist:tiktok-auth)일 때만 저장값을 덮어쓴다 — TTS·랭킹 파티션의
+        // 쿠키로 덮어쓰면 로그아웃 후에도 옛 세션이 되살아나 계정 전환이 새어 나간다.
+        if (v !== saved && part === "persist:tiktok-auth") setSetting("tiktokSessionId", v);
         return { valid: true };
       } catch { /* 다음 파티션 */ }
     }

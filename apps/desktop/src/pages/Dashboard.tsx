@@ -231,6 +231,12 @@ export function Dashboard(): React.ReactElement {
   }
 
   const isConnected = status === "connected";
+  // 말풍선은 "첫 연결 유도" 다. 이미 연결해 본 사용자는 방송을 쉬는 중일 뿐이라 띄우지 않는다.
+  const [connectedOnce, setConnectedOnce] = useState(true);
+  useEffect(() => {
+    const api = (window as unknown as { tikke?: { settings?: { get: (k: string) => Promise<unknown> } } }).tikke?.settings;
+    void api?.get("tiktokConnectedOnce").then((v) => setConnectedOnce(v === true)).catch(() => {});
+  }, [isConnected]);
 
 
   // N1 — 흥미도 점수
@@ -438,7 +444,7 @@ export function Dashboard(): React.ReactElement {
 
       {/* 연결 유도 — 로그인은 끝났고 아직 연결 전이면 여기서 시선을 끈다.
           로그인 직후 사용자가 보는 첫 화면이 홈이라, 연결 화면에만 두면 안내를 못 본다. */}
-      {!isConnected && (
+      {!isConnected && !connectedOnce && (
         <div style={{ marginBottom: 12, position: "relative", display: "inline-block" }}>
           <div
             className="connect-nudge"

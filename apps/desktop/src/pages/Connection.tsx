@@ -51,6 +51,12 @@ export function Connection(): React.ReactElement {
   const [showLoginGate, setShowLoginGate] = useState(false);
   // 다른 탭으로 가려다 막힌 순간 말풍선을 흔들어 시선을 끈다
   const [nudge, setNudge] = useState(false);
+  // 첫 연결 전에만 유도한다 — 이미 연결해 본 사용자에게는 잔소리가 된다.
+  const [connectedOnce, setConnectedOnce] = useState(true);
+  useEffect(() => {
+    const api = (window as unknown as { tikke?: { settings?: { get: (k: string) => Promise<unknown> } } }).tikke?.settings;
+    void api?.get("tiktokConnectedOnce").then((v) => setConnectedOnce(v === true)).catch(() => {});
+  }, [status]);
   // dev 빌드 전용 — 로그인 게이트 원격 스위치. 권한은 워커가 판정하므로 UI 노출은 사고 방지용이다.
   const [gateFlag, setGateFlag] = useState<boolean | null>(null);
   const [gateBusy, setGateBusy] = useState(false);
@@ -301,7 +307,7 @@ export function Connection(): React.ReactElement {
           marginBottom: 20,
         }}>
           {/* 2단계 안내 — 로그인은 끝났고 아직 연결 전이면 여기를 가리킨다 */}
-          {sessionReady && !isConnected && (
+          {sessionReady && !isConnected && !connectedOnce && (
             <div style={{ marginBottom: 12, position: "relative", display: "inline-block" }}>
               <div
                 className="connect-nudge"

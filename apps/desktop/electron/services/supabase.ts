@@ -235,7 +235,13 @@ export async function restoreSession(accessToken: string, refreshToken: string):
 export async function signOut(): Promise<void> {
   if (!isSupabaseConfigured()) return;
   const supabase = getSupabaseClient();
-  await supabase.auth.signOut();
+  // 서버 로그아웃이 실패해도 로컬 정리는 반드시 한다 — 여기서 throw 하면 쿠키·세션이 남아
+  // 다음 로그인이 같은 계정으로 자동 진행되고, 다른 계정이 이전 상태를 물려받는다.
+  try {
+    await supabase.auth.signOut();
+  } catch (e) {
+    console.warn("[auth] 원격 로그아웃 실패(로컬 정리는 계속):", String(e).slice(0, 120));
+  }
   // 구글 쿠키가 남으면 다음 로그인이 같은 계정으로 자동 진행된다 — 로그아웃 시 함께 비운다.
   try {
     const { session: electronSession } = await import("electron");

@@ -574,14 +574,17 @@ app.whenReady().then(async () => {
     if (stored) {
       // 한 번 실패했다고 로그인 화면을 띄우면, 네트워크 순단이나 일시적 오류에도
       // "로그아웃됐다" 로 보인다. 토큰은 그대로 두고 짧게 재시도한다.
-      for (let attempt = 1; attempt <= 3 && !restoredSession; attempt++) {
-        if (attempt > 1) await new Promise((r) => setTimeout(r, attempt === 2 ? 1500 : 4000));
+      // 재시도는 짧게 두 번까지만. 창 띄우기 전에 매달리면 폐기된 토큰일 때 매 실행이 느려진다.
+      // refresh token 이 죽은 경우(invalid/expired)는 재시도해도 같은 답이라 즉시 포기한다.
+      for (let attempt = 1; attempt <= 2 && !restoredSession; attempt++) {
+        if (attempt > 1) await new Promise((r) => setTimeout(r, 1200));
         try {
           restoredSession = await restoreSession(stored.accessToken, stored.refreshToken);
         } catch (e) {
-          console.warn(`[auth] 세션 복원 실패(${attempt}/3):`, String(e).slice(0, 120));
+          const msg = String(e);
+          console.warn(`[auth] 세션 복원 실패(${attempt}/2):`, msg.slice(0, 120));
+          if (/invalid|expired|not found|revoked|400/i.test(msg)) break; // 영구 실패 — 재시도 무의미
         }
-        if (!restoredSession && attempt < 3) console.log(`[auth] 세션 복원 재시도 ${attempt + 1}/3`);
       }
       if (restoredSession) {
         saveSession(restoredSession);
