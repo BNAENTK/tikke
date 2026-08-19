@@ -16,6 +16,23 @@ export function isTikTokGateBypassed(): boolean { return bypassed; }
 
 type SettingsApi = { get: (key: string) => Promise<unknown> };
 
+// 원격 스위치 — 배포 없이 게이트를 끌 수 있어야 한다. 실사용에서 잘못 잠기는 사례가
+// 나오면 KV 값 하나로 전 사용자에게 즉시 해제된다.
+// 조회 실패·워커 장애 시에는 켜진 것으로 본다(원래 동작 유지).
+let remoteGateOn: boolean | null = null;
+async function fetchRemoteGate(): Promise<boolean> {
+  if (remoteGateOn !== null) return remoteGateOn;
+  try {
+    const res = await fetch("https://api.tikke.kr/flags");
+    if (!res.ok) return true;
+    const j = (await res.json()) as { tiktokGate?: boolean };
+    remoteGateOn = j.tiktokGate !== false;
+  } catch {
+    remoteGateOn = true;
+  }
+  return remoteGateOn;
+}
+
 async function readSession(): Promise<boolean> {
   try {
     const api = (window as unknown as { tikke?: { settings?: SettingsApi } }).tikke?.settings;
@@ -37,6 +54,13 @@ export function useTikTokSession(): boolean | null {
     let dead = false;
     const sync = (): void => {
       if (bypassed) { if (!dead) setReady(true); return; }
+      void fetchRemoteGate().then((gateOn) => {
+        if (dead) return;
+        // 원격에서 껐으면 게이트 자체를 없앤 것처럼 통과시킨다
+        if (!gateOn) { setReady(true); return; }
+        void readSession().then((ok) => { if (!dead) setReady(ok); });
+      });
+      return;
       void readSession().then((ok) => { if (!dead) setReady(ok); });
     };
     sync();

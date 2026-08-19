@@ -23,6 +23,7 @@ import { handleYukkeUnlock } from "./routes/yukke";
 import { handleShare } from "./routes/share";
 import { runRankCron, runCutoffCron, fetchClassRankRaw, registerRoom, updateActiveRoom } from "./lib/rank-cron";
 import { pruneLeagueCutoffs } from "./lib/cutoff-retention";
+import { handleFlags } from "./routes/flags";
 import { runTheftWatch } from "./lib/theft-watch";
 import { handleVoices } from "./routes/voices";
 import { sendDiscordAlert } from "./lib/discord";
@@ -465,6 +466,7 @@ export default {
       }
       if (path === "/me") return handleMe(request, env, ctx);
       if (path === "/settings") return handleSettings(request, env, ctx);
+      if (path === "/flags") return handleFlags(env);
       if (path === "/content") return handleContent(request, env);
       if (path.startsWith("/overlay/rooms")) return handleOverlayRooms(request, env);
       if (path === "/game/rooms" || path.startsWith("/game/rooms/")) return handleGameRooms(request, env);
