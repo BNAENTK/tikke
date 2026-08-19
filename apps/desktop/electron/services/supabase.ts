@@ -240,7 +240,17 @@ export async function signOut(): Promise<void> {
   try {
     const { session: electronSession } = await import("electron");
     await electronSession.fromPartition("persist:google-auth").clearStorageData({ storages: ["cookies"] });
+    // TikTok 로그인/연결 이력도 계정에 딸린 상태다. 남겨 두면 새로 로그인한 다른 계정이
+    // 이전 사용자의 "연결 완료" 를 물려받아 초기 설정 게이트를 그냥 통과한다.
+    for (const part of ["persist:tiktok-auth", "persist:tiktok-tts", "persist:tiktok-rank", "persist:tiktok-userinfo"]) {
+      await electronSession.fromPartition(part).clearStorageData({ storages: ["cookies"] });
+    }
   } catch { /* 실패해도 로그인 창이 계정 선택을 띄운다 */ }
+  try {
+    const { setSetting } = await import("./settings");
+    setSetting("tiktokConnectedOnce", false);
+    setSetting("tiktokSessionId", "");
+  } catch { /* 설정 초기화 실패는 로그아웃 자체를 막지 않는다 */ }
 }
 
 export async function getProfile(userId: string): Promise<TikkeProfile | null> {

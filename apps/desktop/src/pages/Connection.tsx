@@ -181,6 +181,8 @@ export function Connection(): React.ReactElement {
       setUsername(null);
     } else {
       void tikke.settings?.set("lastConnectedUsername", u);
+      // 게이트를 즉시 연다. 폴링(5초)만 믿으면 연결 직후 메뉴를 눌렀을 때 다시 튕긴다.
+      window.dispatchEvent(new Event(TIKTOK_SESSION_EVENT));
     }
   }
 
@@ -302,17 +304,17 @@ export function Connection(): React.ReactElement {
           {sessionReady && !isConnected && (
             <div style={{ marginBottom: 12, position: "relative", display: "inline-block" }}>
               <div
+                className="connect-nudge"
                 style={{
                   position: "relative",
                   display: "inline-flex", alignItems: "center", gap: 7,
-                  padding: "9px 14px", borderRadius: 10,
+                  padding: "10px 16px", borderRadius: 10,
                   background: "linear-gradient(135deg, #00C2BC, #00F2EA)",
-                  color: "#00201F", fontSize: 13, fontWeight: 800,
-                  boxShadow: "0 4px 14px rgba(0,242,234,0.28)",
+                  color: "#00201F", fontSize: 13.5, fontWeight: 800,
                 }}
               >
                 <span style={{ fontSize: 15 }}>👇</span>
-                {t("TikTok 로그인 완료. 아이디를 입력하고 연결하면 다른 메뉴가 열립니다. (라이브 시작 후 연결)")}
+                {t("TikTok 로그인 완료! 이제 라이브를 시작하고 아이디를 입력해 연결하세요.")}
                 <span
                   style={{
                     position: "absolute", left: 22, bottom: -7,

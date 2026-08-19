@@ -414,6 +414,8 @@ export function registerIpcHandlers(
   //
   // 네트워크를 타지 않으므로 오프라인·일시 장애로 연결이 막히는 일이 없다.
   ipcMain.handle("tikke:tiktok:session-status", async () => {
+    // 연결에 쓰는 로그인 파티션을 먼저 본다. TTS·랭킹·유저정보 파티션의 쿠키까지 "로그인됨" 으로
+    // 인정하면, 로그아웃으로 auth 를 비워도 다른 파티션 쿠키로 게이트가 열려 계정 전환이 새어 나간다.
     const parts = ["persist:tiktok-auth", "persist:tiktok-tts", "persist:tiktok-rank", "persist:tiktok-userinfo"];
     const saved = String(getSetting("tiktokSessionId") ?? "").trim();
     for (const part of parts) {

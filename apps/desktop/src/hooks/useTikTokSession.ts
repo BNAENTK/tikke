@@ -23,8 +23,12 @@ type TikkeApi = {
 // 나오면 KV 값 하나로 전 사용자에게 즉시 해제된다.
 // 조회 실패·워커 장애 시에는 켜진 것으로 본다(원래 동작 유지).
 let remoteGateOn: boolean | null = null;
+let remoteGateAt = 0;
+// 영구 캐시하면 스위치를 내려도 이미 잠긴 사용자는 재시작 전까지 갇힌다 — 비상용인데 늦으면 소용없다.
+const REMOTE_GATE_TTL_MS = 60 * 1000;
 async function fetchRemoteGate(): Promise<boolean> {
-  if (remoteGateOn !== null) return remoteGateOn;
+  if (remoteGateOn !== null && Date.now() - remoteGateAt < REMOTE_GATE_TTL_MS) return remoteGateOn;
+  remoteGateAt = Date.now();
   try {
     // 렌더러에서 직접 fetch 하면 CORS 로 막힌다(워커에 Access-Control-Allow-Origin 없음).
     // 그러면 catch 로 떨어져 항상 "켜짐" 이 되고 원격 스위치가 무력화된다 — main 을 거친다.
@@ -48,12 +52,10 @@ async function readSession(): Promise<boolean> {
     const api = (window as unknown as { tikke?: TikkeApi }).tikke;
     if (!api?.tiktokSessionStatus) return true; // 브릿지가 없는 구버전이면 잠그지 않는다
     const r = await api.tiktokSessionStatus();
-    if (r.valid !== true) return false;
-    // 로그인만으로는 부족하다 — 계정 연결까지 마쳐야 앱을 연다.
-    // 단 "지금 연결됨" 이 아니라 "한 번이라도 성공" 이다. 연결은 라이브 중에만 되므로
-    // 현재 상태를 조건으로 걸면 방송을 쉬는 동안 앱 전체가 잠긴다.
-    const once = await api.settings?.get("tiktokConnectedOnce");
-    return once === true;
+    // TikTok 로그인까지만 요구한다. 방송 시작 전에 미리 맞춰 둬야 하는 설정이 많아서,
+    // 연결까지 강제하면 라이브를 켜기 전에는 앱을 아예 못 쓰게 된다.
+    // 연결은 게이트가 아니라 말풍선 안내로 유도한다.
+    return r.valid === true;
   } catch {
     // 판정 자체가 실패하면 잠그지 않는다 — 갇히는 쪽이 못 잡는 쪽보다 나쁘다
     return true;

@@ -343,3 +343,10 @@ h1, h2, h3 {
   background-size: 26px 26px;
   background-position: 0 0, 13px 13px;
 }
+
+/* 연결 유도 말풍선 — 로그인은 끝났고 아직 연결 전일 때 시선을 끈다 */
+@keyframes connect-nudge {
+  0%, 100% { transform: scale(1); box-shadow: 0 4px 14px rgba(0, 242, 234, 0.28); }
+  50%      { transform: scale(1.035); box-shadow: 0 0 0 6px rgba(0, 242, 234, 0.18), 0 6px 20px rgba(0, 242, 234, 0.45); }
+}
+.connect-nudge { animation: connect-nudge 1.15s ease-in-out infinite; }

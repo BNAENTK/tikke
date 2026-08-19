@@ -436,6 +436,33 @@ export function Dashboard(): React.ReactElement {
         <StatCard label={t("좋아요")} value={likeCount}   color="#FF6B9D"          icon="♥" />
       </div>
 
+      {/* 연결 유도 — 로그인은 끝났고 아직 연결 전이면 여기서 시선을 끈다.
+          로그인 직후 사용자가 보는 첫 화면이 홈이라, 연결 화면에만 두면 안내를 못 본다. */}
+      {!isConnected && (
+        <div style={{ marginBottom: 12, position: "relative", display: "inline-block" }}>
+          <div
+            className="connect-nudge"
+            style={{
+              position: "relative",
+              display: "inline-flex", alignItems: "center", gap: 7,
+              padding: "10px 16px", borderRadius: 10,
+              background: "linear-gradient(135deg, #00C2BC, #00F2EA)",
+              color: "#00201F", fontSize: 13.5, fontWeight: 800,
+            }}
+          >
+            <span style={{ fontSize: 15 }}>👇</span>
+            {t("라이브를 시작한 뒤 아래에 아이디를 입력해 연결하세요.")}
+            <span
+              style={{
+                position: "absolute", left: 22, bottom: -7,
+                width: 14, height: 14, background: "#00E0D9",
+                transform: "rotate(45deg)", borderRadius: 2,
+              }}
+            />
+          </div>
+        </div>
+      )}
+
       {/* TikTok 연결 — Status card */}
       <div style={{
         background: "var(--surface)",

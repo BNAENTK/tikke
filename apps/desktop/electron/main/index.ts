@@ -572,7 +572,17 @@ app.whenReady().then(async () => {
 
     const stored = loadStoredTokens();
     if (stored) {
-      restoredSession = await restoreSession(stored.accessToken, stored.refreshToken);
+      // 한 번 실패했다고 로그인 화면을 띄우면, 네트워크 순단이나 일시적 오류에도
+      // "로그아웃됐다" 로 보인다. 토큰은 그대로 두고 짧게 재시도한다.
+      for (let attempt = 1; attempt <= 3 && !restoredSession; attempt++) {
+        if (attempt > 1) await new Promise((r) => setTimeout(r, attempt === 2 ? 1500 : 4000));
+        try {
+          restoredSession = await restoreSession(stored.accessToken, stored.refreshToken);
+        } catch (e) {
+          console.warn(`[auth] 세션 복원 실패(${attempt}/3):`, String(e).slice(0, 120));
+        }
+        if (!restoredSession && attempt < 3) console.log(`[auth] 세션 복원 재시도 ${attempt + 1}/3`);
+      }
       if (restoredSession) {
         saveSession(restoredSession);
         // 자동 pull은 로컬 DB가 새로 생성됐을 때만(초기화/신규 기기 → 클라우드에서 복원).
