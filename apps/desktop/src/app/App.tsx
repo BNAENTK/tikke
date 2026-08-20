@@ -318,20 +318,30 @@ export function App(): React.ReactElement {
       return;
     }
 
+    // 세대 카운터 — getProfile 은 비동기라 늦게 끝난 이전 세션의 프로필이
+    // 최신 세션 프로필을 덮어쓸 수 있다. 자기 세대가 아니면 결과를 버린다.
+    let authGen = 0;
+
     tikke.auth.getSession().then(async (s) => {
+      const gen = ++authGen;
       if (s) {
         setSession(s);
         const p = await tikke.auth!.getProfile(s.user.id);
+        if (gen !== authGen) return;
         setProfile(p);
         pingConnectOnce(tikke, s);
       }
-      setLoading(false);
-    }).catch(() => { setLoading(false); });
+      // loading 해제는 finally 에서 한다. 위 조기 return(세대 불일치)으로 빠지면
+      // onSession 쪽은 setLoading 을 부르지 않아 로딩 화면에 영영 갇힌다.
+    }).catch(() => { /* 세션 조회 실패 — finally 에서 로딩 해제 */ })
+      .finally(() => { setLoading(false); });
 
     const unsub = tikke.auth.onSession(async (s) => {
+      const gen = ++authGen;
       if (s) {
         setSession(s);
         const p = await tikke.auth!.getProfile(s.user.id);
+        if (gen !== authGen) return;
         setProfile(p);
         pingConnectOnce(tikke, s);
       } else {
@@ -340,7 +350,10 @@ export function App(): React.ReactElement {
       }
     });
 
-    return unsub;
+    return () => {
+      authGen++; // 언마운트 후 도착하는 결과 무효화
+      unsub();
+    };
   }, [setSession, setProfile, setLoading, setError, reset]);
 
   // 이용약관 동의 여부 — 마운트 시 1회만 확인 (auth와 분리해 세션 복원 레이스로 모달이 깜빡 사라지는 버그 방지)

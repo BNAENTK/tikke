@@ -271,11 +271,16 @@ export function Dashboard(): React.ReactElement {
         return next.length > 60 ? next.slice(next.length - 60) : next;
       });
     });
+    // 제안마다 만드는 타이머를 정리하지 않으면 언마운트 뒤에도 상태를 건드린다
+    const suggTimers: Array<ReturnType<typeof setTimeout>> = [];
     const unsubSugg = tikke.interest.onSuggestion((s) => {
       setInterestSuggestion({ ...s, ts: Date.now() });
-      setTimeout(() => setInterestSuggestion((c) => (c && Date.now() - c.ts > 30000 ? null : c)), 31000);
+      suggTimers.push(setTimeout(() => setInterestSuggestion((c) => (c && Date.now() - c.ts > 30000 ? null : c)), 31000));
     });
-    return () => { unsubSample?.(); unsubSugg?.(); };
+    return () => {
+      unsubSample?.(); unsubSugg?.();
+      for (const t of suggTimers) clearTimeout(t);
+    };
   }, []);
 
   // 클라우드 오버레이 health
@@ -441,33 +446,6 @@ export function Dashboard(): React.ReactElement {
         <StatCard label={t("팔로우")} value={followCount} color="#A78BFA"          icon="+" />
         <StatCard label={t("좋아요")} value={likeCount}   color="#FF6B9D"          icon="♥" />
       </div>
-
-      {/* 연결 유도 — 로그인은 끝났고 아직 연결 전이면 여기서 시선을 끈다.
-          로그인 직후 사용자가 보는 첫 화면이 홈이라, 연결 화면에만 두면 안내를 못 본다. */}
-      {!isConnected && !connectedOnce && (
-        <div style={{ marginBottom: 12, position: "relative", display: "inline-block" }}>
-          <div
-            className="connect-nudge"
-            style={{
-              position: "relative",
-              display: "inline-flex", alignItems: "center", gap: 7,
-              padding: "10px 16px", borderRadius: 10,
-              background: "linear-gradient(135deg, #00C2BC, #00F2EA)",
-              color: "#00201F", fontSize: 13.5, fontWeight: 800,
-            }}
-          >
-            <span style={{ fontSize: 15 }}>👇</span>
-            {t("라이브를 시작한 뒤 아래에 아이디를 입력해 연결하세요.")}
-            <span
-              style={{
-                position: "absolute", left: 22, bottom: -7,
-                width: 14, height: 14, background: "#00E0D9",
-                transform: "rotate(45deg)", borderRadius: 2,
-              }}
-            />
-          </div>
-        </div>
-      )}
 
       {/* TikTok 연결 — Status card */}
       <div style={{
@@ -671,6 +649,32 @@ export function Dashboard(): React.ReactElement {
           <div style={{ fontSize: 11, marginBottom: 8, padding: "4px 8px", borderRadius: 5, background: "rgba(251,191,36,0.1)", border: "1px solid rgba(251,191,36,0.3)", color: "#FBBF24", fontWeight: 600 }}>
             {t("⚠ @ 없이 아이디만 입력 (예: tiktoklive123)")} &nbsp;·&nbsp; <span style={{ color: "#94A3B8", fontWeight: 500 }}>{t("*라이브 스타트 후에 연결*")}</span>
           </div>
+          {/* 연결 유도 — 입력창 바로 위에서 아래(입력창)를 가리킨다.
+              예전엔 통계 카드 밑에 있어 한참 떨어진 곳을 가리켰다. */}
+          {!connectedOnce && (
+            <div style={{ marginBottom: 10, display: "inline-block" }}>
+              <div
+                className="connect-nudge"
+                style={{
+                  position: "relative",
+                  display: "inline-flex", alignItems: "center", gap: 7,
+                  padding: "10px 16px", borderRadius: 10,
+                  background: "linear-gradient(135deg, #00C2BC, #00F2EA)",
+                  color: "#00201F", fontSize: 13.5, fontWeight: 800,
+                }}
+              >
+                <span style={{ fontSize: 15 }}>👇</span>
+                {t("라이브를 시작한 뒤 아래에 아이디를 입력해 연결하세요.")}
+                <span
+                  style={{
+                    position: "absolute", left: 22, bottom: -7,
+                    width: 14, height: 14, background: "#00E0D9",
+                    transform: "rotate(45deg)", borderRadius: 2,
+                  }}
+                />
+              </div>
+            </div>
+          )}
           <div style={{ display: "flex", gap: 8 }}>
             <div ref={dropdownRef} style={{ flex: 1, position: "relative" }}>
               <input

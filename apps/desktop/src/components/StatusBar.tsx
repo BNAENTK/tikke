@@ -45,6 +45,8 @@ export function StatusBar({ status, username, onSignOut, onPresetApplied }: Stat
   const [presets, setPresets] = useState<{ id: string; name: string }[]>([]);
   const [presetOpen, setPresetOpen] = useState(false);
   const [newName, setNewName] = useState("");
+  // 연속 동작 시 이전 타이머가 새 메시지를 먼저 지우는 걸 막는다
+  const presetMsgTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [presetMsg, setPresetMsg] = useState("");
   const presetRef = useRef<HTMLDivElement>(null);
   const lang = useLang();            // 구독해야 언어 변경 시 이 컴포넌트가 다시 그려진다
@@ -87,14 +89,14 @@ export function StatusBar({ status, username, onSignOut, onPresetApplied }: Stat
 
   async function handleApply(id: string): Promise<void> {
     const res = await tikke?.presets?.apply(id);
-    if (res?.ok) { setPresetOpen(false); setPresetMsg(t("적용됨")); setTimeout(() => setPresetMsg(""), 1500); onPresetApplied?.(); }
+    if (res?.ok) { setPresetOpen(false); setPresetMsg(t("적용됨")); (presetMsgTimer.current && clearTimeout(presetMsgTimer.current), presetMsgTimer.current = setTimeout(() => setPresetMsg(""), 1500)); onPresetApplied?.(); }
     else setPresetMsg(res?.error ?? "오류");
   }
 
   async function handleSave(): Promise<void> {
     if (!newName.trim()) return;
     const res = await tikke?.presets?.save(newName.trim());
-    if (res?.ok) { setNewName(""); await loadPresets(); setPresetMsg(t("저장됨")); setTimeout(() => setPresetMsg(""), 1500); }
+    if (res?.ok) { setNewName(""); await loadPresets(); setPresetMsg(t("저장됨")); (presetMsgTimer.current && clearTimeout(presetMsgTimer.current), presetMsgTimer.current = setTimeout(() => setPresetMsg(""), 1500)); }
     else setPresetMsg(res?.error ?? "오류");
   }
 

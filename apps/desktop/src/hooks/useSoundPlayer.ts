@@ -33,6 +33,8 @@ export function useSoundPlayer(): void {
   const addActiveSound = useSoundStore((s) => s.addActiveSound);
   const removeActiveSound = useSoundStore((s) => s.removeActiveSound);
   const clearActiveSounds = useSoundStore((s) => s.clearActiveSounds);
+  // stopAll 세대 — 비동기 재생 준비 중 정지를 감지한다
+  const stopGeneration = useRef(0);
   const activeSounds = useRef<Map<string, { stop: () => void }>>(new Map());
   const audioCtxRef = useRef<AudioContext | null>(null);
   const bufferCache = useRef<Map<string, AudioBuffer>>(new Map());
@@ -96,6 +98,9 @@ export function useSoundPlayer(): void {
         }
       }
 
+      // 정지 시점을 기억한다. readBuffer/decodeAudioData 를 기다리는 동안 stopAll 이 오면
+      // 아래에서 source.start() 를 건너뛴다 — 예전엔 "전체 정지" 후에도 소리가 났다.
+      const genAtStart = stopGeneration.current;
       activeSounds.current.set(instanceId, { stop: cleanup });
       addActiveSound({ id: instanceId, name: payload.name, startedAt: Date.now() });
 
@@ -115,6 +120,7 @@ export function useSoundPlayer(): void {
         source.buffer = decoded;
         source.connect(gain);
         gain.connect(ctx.destination);
+        if (genAtStart !== stopGeneration.current) { cleanup(); return; }   // 대기 중 정지됨
         source.onended = cleanup;
         source.start();
         activeSounds.current.set(instanceId, {
@@ -173,6 +179,7 @@ export function useSoundPlayer(): void {
     });
 
     const unsubStop = tikke.sound.onStopAll(() => {
+      stopGeneration.current += 1;
       queue.current = [];
       isPlaying.current = false;
       for (const s of activeSounds.current.values()) {
@@ -186,6 +193,15 @@ export function useSoundPlayer(): void {
       unsubPlay();
       unsubStop();
       window.removeEventListener("tikke:sound:configChanged", onConfigChanged);
+      // 언마운트/HMR 시 재생·큐·AudioContext 를 정리하지 않으면 소리와 컨텍스트가 남는다.
+      stopGeneration.current += 1;
+      queue.current = [];
+      isPlaying.current = false;
+      for (const s2 of activeSounds.current.values()) { try { s2.stop(); } catch { /* 이미 끝남 */ } }
+      activeSounds.current.clear();
+      const ctx = audioCtxRef.current;
+      audioCtxRef.current = null;
+      if (ctx) void ctx.close().catch(() => {});
     };
   }, [addActiveSound, removeActiveSound, clearActiveSounds]);
 }

@@ -207,6 +207,9 @@ export function useDbMeter(): void {
     return () => {
       alive = false;
       cancelAnimationFrame(rafRef.current);
+      // 피크·알람 해제 타이머를 두면 비활성화 후에도 store 를 갱신한다
+      if (peakTimerRef.current) { clearTimeout(peakTimerRef.current); peakTimerRef.current = undefined; }
+      if (alarmOffRef.current) { clearTimeout(alarmOffRef.current); alarmOffRef.current = undefined; }
       streamRef.current?.getTracks().forEach((t) => t.stop());
       void audioCtxRef.current?.close();
       analyserRef.current = null;
