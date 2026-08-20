@@ -44,6 +44,17 @@
 - `setRoom()` 이 `roomUser` 를 미리 바꾸므로, 창 교체 판단은 **실제로 떠 있는 계정**
   (`loadedUser`)으로 해야 한다. 안 그러면 방을 바꿔도 이전 방 페이지를 재사용한다.
 
+## 방 번호 조회 (실측으로 두 번 틀렸던 곳)
+
+- 주 경로는 라이브 페이지 HTML 조회. 앱 main 의 fetch 가 간헐적으로 막히니 폴백이 필요하다.
+- **HTML 의 roomId 는 SSR 초기값**이라 로그인 세션에서는 `"roomId":""` 로 비어 있다 —
+  창 DOM 정규식으로 뽑으려 하면 영원히 못 뽑는다.
+- 실제 값은 `SIGI_STATE.LiveRoom.liveRoomUserInfo.**user**.roomId` (liveRoom 아래가 아니다).
+- 창 안의 이 상태가 채워지기까지 40초를 넘기기도 한다 → 20초만 보고 기존 경로로 넘긴다.
+- 서명 창은 `show:false` 대신 화면 밖(-3200,-3200) + `showInactive()` 로 띄운다.
+  완전히 숨긴 창은 Chromium 이 렌더링·스크립트 자원을 늦게 준다.
+- 방송이 끝난 방은 커넥터의 room/info 가 status 4 로 걸러 준다(HTML roomId 는 종료 후에도 남는다).
+
 ## 검증 기록
 
 - @sinhokim0506 / @lua43794 / @coco.lynee — 연결 성공, 20초 내 chat·gift·like·member 수신.
