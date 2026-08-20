@@ -117,12 +117,23 @@ function createWindow(): void {
     return { action: "deny" };
   });
 
+  // 서명용 히든 창은 연결이 끝나도 몇 분 더 살아 있다. 그 창이 남아 있으면
+  // 메인 창을 닫아도 "모든 창이 닫힘" 이 오지 않아 앱이 종료되지 않는다.
+  mainWindow.on("close", () => signProvider.stop());
+
   if (process.env.NODE_ENV === "development" || process.env.ELECTRON_RENDERER_URL) {
     mainWindow.loadURL(process.env.ELECTRON_RENDERER_URL ?? "http://localhost:5173");
     mainWindow.webContents.openDevTools({ mode: "detach" });
   } else {
     mainWindow.loadFile(join(__dirname, "../renderer/index.html"));
   }
+}
+
+/**
+ * 앱 이벤트를 받을 창들. 서명용 히든 창은 우리 앱 화면이 아니라 TikTok 페이지라 뺀다.
+ */
+function appWindows(): BrowserWindow[] {
+  return BrowserWindow.getAllWindows().filter((w) => !w.isDestroyed() && !signProvider.isSignWindow(w));
 }
 
 function pushSessionToRenderer(session: Session | null): void {
@@ -149,8 +160,8 @@ function setupEventPipeline(): void {
 
   // 3. EventBus 구독: 모든 렌더러(메인 + PiP 등)로 전송
   eventBus.subscribe("*", (event) => {
-    for (const w of BrowserWindow.getAllWindows()) {
-      if (!w.isDestroyed()) w.webContents.send("tikke:event", event);
+    for (const w of appWindows()) {
+      w.webContents.send("tikke:event", event);
     }
   });
 
@@ -227,8 +238,8 @@ function setupEventPipeline(): void {
   // 9b. R1 — 선물 자산 캡처/갱신 시 렌더러 모든 윈도우에 push
   // 9c. G7 — 미발견 선물(isNew) 도착 시 추가 알림 이벤트 + Electron Notification
   tikLiveService.onGiftAssetUpdated((asset) => {
-    for (const w of BrowserWindow.getAllWindows()) {
-      if (!w.isDestroyed()) w.webContents.send("tikke:gifts:assetUpdated", asset);
+    for (const w of appWindows()) {
+      w.webContents.send("tikke:gifts:assetUpdated", asset);
     }
   });
 
@@ -402,8 +413,8 @@ function setupEventPipeline(): void {
 
   // 14. D1 — cloudOverlay 상태 변경 시 렌더러 전체 브로드캐스트
   cloudOverlayService.onHealthChange((h) => {
-    for (const w of BrowserWindow.getAllWindows()) {
-      if (!w.isDestroyed()) w.webContents.send("tikke:cloudOverlay:health", h);
+    for (const w of appWindows()) {
+      w.webContents.send("tikke:cloudOverlay:health", h);
     }
   });
 
@@ -416,13 +427,13 @@ function setupEventPipeline(): void {
   // 15. N1 — 라이브 흥미도 점수
   startInterestScore();
   interestScoreService.onSample((s) => {
-    for (const w of BrowserWindow.getAllWindows()) {
-      if (!w.isDestroyed()) w.webContents.send("tikke:interest:sample", s);
+    for (const w of appWindows()) {
+      w.webContents.send("tikke:interest:sample", s);
     }
   });
   interestScoreService.onSuggestion((s) => {
-    for (const w of BrowserWindow.getAllWindows()) {
-      if (!w.isDestroyed()) w.webContents.send("tikke:interest:suggestion", s);
+    for (const w of appWindows()) {
+      w.webContents.send("tikke:interest:suggestion", s);
     }
     try {
       if (Notification.isSupported()) {
@@ -634,7 +645,7 @@ app.whenReady().then(async () => {
   // 5월 정적 목록으로만 돌았다. 사용자가 명시적으로 끈 경우(tikfinityGiftAutoStart=false)는 존중한다.
   if (getSetting("tikfinityGiftAutoStart") !== false) {
     startGiftPolling(30 * 60 * 1000, (gifts) => {
-      for (const win of BrowserWindow.getAllWindows()) {
+      for (const win of appWindows()) {
         try { win.webContents.send("tikke:gifts:updated", gifts); } catch { /* 창이 이미 파괴됨 */ }
       }
     });
@@ -765,7 +776,7 @@ app.whenReady().then(async () => {
   }
 
   app.on("activate", () => {
-    if (BrowserWindow.getAllWindows().length === 0) createWindow();
+    if (appWindows().length === 0) createWindow();
   });
 });
 

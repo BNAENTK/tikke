@@ -99,6 +99,11 @@ class SignProvider {
     }, IDLE_CLOSE_MS);
   }
 
+  /** 이 창인지. 앱 이벤트 브로드캐스트에서 빼기 위해 쓴다(외부 페이지다). */
+  isSignWindow(w: BrowserWindow): boolean {
+    return this.win !== null && !this.win.isDestroyed() && this.win === w;
+  }
+
   /** 앱 종료 시 호출. 안 닫으면 프로세스가 남는다. */
   stop(): void {
     if (this.idleTimer) { clearTimeout(this.idleTimer); this.idleTimer = null; }
@@ -293,11 +298,6 @@ class SignProvider {
     }
   }
 
-  /** 히든 창 세션의 쿠키. WebSocket 도 같은 세션으로 붙어야 한다. */
-  private async cookieString(): Promise<string> {
-    const cookies = await session.fromPartition(SIGN_PARTITION).cookies.get({ domain: ".tiktok.com" });
-    return cookies.map((c) => `${c.name}=${c.value}`).join("; ");
-  }
 
 
   /**
@@ -399,7 +399,6 @@ class SignProvider {
     const cursor = "0";
     const wsUrl = WS_BASE;
 
-    const cookieString = await this.cookieString();
     const now = Date.now();
 
     // wsParams — 서명된 요청의 파라미터를 그대로 물려준다.
@@ -427,8 +426,6 @@ class SignProvider {
       isFirst: true,
       historyCommentCursor: "",
       historyNoMore: true,
-      // 커넥터가 쿠키를 쓰도록 tiklive 에서 옮겨 담는다.
-      ...({ __cookieString: cookieString } as unknown as Record<string, never>),
     };
   };
 }

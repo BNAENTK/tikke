@@ -407,16 +407,17 @@ class TikLiveService {
     else delete process.env.SIGN_API_KEY;
 
     // 자체 서명 — 앱 안 히든 창의 TikTok 페이지가 만든 서명을 그대로 쓴다.
-    // 기본은 꺼 둔다. 실패하면 아래에서 기존 경로로 한 번 더 붙으므로 연결이 끊기진 않는다.
-    let selfSign = getSetting("tiktokSelfSign") === true;
+    // 틱톡 로그인 세션이 있어야 라이브 페이지가 제대로 떠서 서명이 만들어진다(실측).
+    // 없으면 시도조차 하지 않는다 — 어차피 실패하고 폴백까지 수십 초를 버린다.
+    let selfSign = getSetting("tiktokSelfSign") !== false && await signProvider.hasLoginSession();
     if (selfSign) signProvider.setRoom(clean);
 
     const buildOptions = (extendedGiftInfo: boolean, useSelfSign = false) => ({
       processInitialData: false,
-      // 자체 서명일 때는 방 정보 조회를 끈다 — 그 호출은 외부 서명 서비스를 거친다.
-      ...(useSelfSign
-        ? { signedWebSocketProvider: signProvider.provider, fetchRoomInfoOnConnect: false }
-        : {}),
+      // provider 를 넘기면 커넥터가 외부 서명 경로를 안 탄다. 방 정보(room/info)는
+      // 서명과 무관한 직접 호출이라 그대로 둔다 — 끄면 방송인 ID 가 비어
+      // 리그 컷오프·랭킹 스냅샷 수집이 조용히 멈춘다.
+      ...(useSelfSign ? { signedWebSocketProvider: signProvider.provider } : {}),
       enableExtendedGiftInfo: extendedGiftInfo,
       enableWebsocketUpgrade: true,
       enableRequestPolling: true,
@@ -723,6 +724,7 @@ class TikLiveService {
       if (selfSign) {
         console.warn("[tiklive] 자체 서명 실패 — 기존 경로로 재시도:", raw.slice(0, 160));
         selfSign = false;
+        try { this.connection?.disconnect(); } catch { /* 안 붙었을 수 있다 */ }
         try { this.connection?.removeAllListeners(); } catch { /* 이미 정리됨 */ }
         this.connection = new WebcastPushConnection(clean, buildOptions(extendedGiftEnabled) as unknown as ConstructorParameters<typeof WebcastPushConnection>[1]);
         attachListeners(this.connection);
