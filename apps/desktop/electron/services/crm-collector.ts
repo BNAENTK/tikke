@@ -207,6 +207,9 @@ async function flushDeltas(): Promise<void> {
 // 실패한 델타를 다시 큐에 합친다. 그냥 버리면 방송 중 네트워크가 잠깐 끊기는 것만으로
 // 그 배치의 다이아/방문/선물 증분이 영구히 사라지고 누적값이 계속 낮게 유지된다.
 function requeue(d: VisitDelta): void {
+  // 되돌리기만 하고 타이머를 안 걸면, 다음 이벤트가 올 때까지 증분이 메모리에만 남는다.
+  // 방송 끝 무렵 실패하면 그대로 유실된다 — 실패분은 스스로 다시 나가야 한다.
+  scheduleFlush();
   const cur = pendingDeltas.get(d.unique_id);
   if (!cur) {
     pendingDeltas.set(d.unique_id, d);

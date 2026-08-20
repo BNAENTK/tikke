@@ -23,6 +23,10 @@ export async function connectLive(username: string): Promise<{ ok: true } | { er
     // 마지막으로 "시도한" 아이디를 대상으로 하게. 성공 시에만 저장하면 새 아이디 연결
     // 실패 후 감시기가 계속 옛 아이디로 자동 연결하는 문제 발생.
     setSetting("lastConnectedUsername", clean);
+    // 수집 대상은 **연결 전에** 정한다. 연결 성공 후에 설정하면 그 사이 들어온 선물·입장을
+    // CRM/롤업이 broadcasterId 없다고 버린다(방송 시작 직후가 가장 붐빈다).
+    crmSetBroadcasterId(clean);
+    rollupSetBroadcasterId(clean);
     const sessionId = getSetting("tiktokSessionId") ?? undefined;
     let lastErr: Error | null = null;
     let connected = false;
@@ -67,9 +71,6 @@ export async function connectLive(username: string): Promise<{ ok: true } | { er
     // 최초 연결 성공을 남긴다 — 초기 설정 게이트(로그인→연결)를 여는 조건이다.
     // 연결은 라이브 중에만 되므로 "지금 연결됨" 을 조건으로 걸면 비방송 시간에 앱을 못 쓴다.
     setSetting("tiktokConnectedOnce", true);
-
-    crmSetBroadcasterId(clean);
-    rollupSetBroadcasterId(clean);
 
     // 접속 알림(Discord) — 수동(IPC)·자동(live-monitor) 연결 모두 여기서 전송.
     // 자동 연결 경로가 ping을 안 거쳐 틱톡 연결 알림이 누락되던 문제 방지.

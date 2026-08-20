@@ -423,6 +423,8 @@ class TikLiveService {
     this.connection = new WebcastPushConnection(clean, buildOptions(extendedGiftEnabled) as unknown as ConstructorParameters<typeof WebcastPushConnection>[1]);
 
     const makeEventHandler = (eventType: typeof LIVE_EVENTS[number]) => (data: unknown) => {
+      // 정규화 결과를 try 밖(세션 집계)에서도 쓴다 — 원본 data 는 streak 누적값이라 못 쓴다
+      let normalized: ReturnType<typeof normalizeEvent> = null;
       try {
           // 전용(레벨 잠금) 선물은 diamondCount=0 으로 오는 경우가 있어 카탈로그 값으로 보정.
           // normalizeEvent·recordGift·틱피니티 릴레이보다 먼저 두어 모든 소비자가 보정값을 본다.
@@ -483,6 +485,7 @@ class TikLiveService {
             }
           }
           const event = normalizeEvent(eventType, data);
+          normalized = event;   // 아래 세션 집계가 보정된 값을 쓰도록 밖으로 넘긴다
           if (event) {
             // gift 이벤트 처리: picture fallback + streak dedup
             if (event.type === "gift") {
@@ -578,10 +581,28 @@ class TikLiveService {
         }
         // 이벤트 데이터 수집
         if (eventType === "gift") {
-          const d = data as { uniqueId?: string; userId?: string; nickname?: string; giftId?: number; giftName?: string; repeatCount?: number; diamondCount?: number; isStreakEnd?: boolean };
+          const d = data as { uniqueId?: string; userId?: string; nickname?: string; giftId?: number; giftName?: string; repeatCount?: number; diamondCount?: number; isStreakEnd?: boolean; repeatEnd?: boolean };
           if (d?.uniqueId) void collectUser(d.uniqueId, d.userId, d.nickname);
-          if (d?.uniqueId && d.isStreakEnd !== false) {
-            recordGift(d.uniqueId ?? "", d.nickname ?? "", d.giftId ?? 0, d.giftName ?? "", d.repeatCount ?? 1, d.diamondCount ?? 0);
+          // 세션 집계는 **정규화된 event** 를 쓴다. 원본 data.repeatCount 는 streak 누적값이라
+          // 위에서 effectiveRepeat 로 보정한 값과 다르고, 그대로 더하면 다이아·선물수가 부풀었다.
+          // 판정도 마찬가지 — 원본은 repeatEnd 로만 오는 경우가 있어 isStreakEnd 만 보면
+          // 중간 이벤트까지 저장됐다. 보정된 event 는 항상 isStreakEnd=true 로 통일돼 있다.
+          // normalized 가 null 인 경우는 위 try 가 정규화 전에 던졌을 때뿐이다.
+          // 그때는 예전처럼 원본(d)으로 집계한다 — 집계가 통째로 죽으면 안 된다.
+          const ge = (normalized ?? {}) as Partial<NonNullable<typeof normalized>> & {
+            giftId?: number; giftName?: string; repeatCount?: number; diamondCount?: number; isStreakEnd?: boolean;
+          };
+          const sender = ge.user?.uniqueId ?? d?.uniqueId ?? "";
+          const streakOk = normalized ? ge.isStreakEnd !== false : (d?.isStreakEnd ?? d?.repeatEnd) !== false;
+          if (sender && streakOk) {
+            recordGift(
+              sender,
+              ge.user?.nickname ?? d?.nickname ?? "",
+              ge.giftId ?? 0,
+              ge.giftName ?? "",
+              ge.repeatCount ?? 1,
+              ge.diamondCount ?? 0,
+            );
           }
         } else if (eventType === "like") {
           const d = data as { uniqueId?: string; userId?: string; nickname?: string; likeCount?: number };
@@ -664,7 +685,9 @@ class TikLiveService {
       void this.fetchAndEmitGiftImages();
       resetSession();
       void collectUser(clean);
-      void startSession(clean);
+      // await 하지 않으면 세션ID 가 생기기 전에 들어온 선물이 session-tracker 에서 그냥 버려진다.
+      // 방송 시작 직후가 가장 붐비는 구간이라 손실이 눈에 띈다.
+      await startSession(clean);
       if (sessionId && roomId && ownerId) {
         void collectRankSnapshot(sessionId, roomId, ownerId);
         // 리그 컷오프 자체 수집 — 연결 시 1회 + 3분 주기 (점수 변동에 따라 다른 percentile 보고)

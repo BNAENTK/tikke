@@ -111,7 +111,12 @@ export function recordGift(senderUniqueId: string, senderNickname: string, giftI
       diamond_count: diamondCount,
       total_diamonds: totalDiamonds,
     }),
-  }).catch(() => {});
+  }).then((res) => {
+    // 응답을 안 보면 Supabase 가 4xx/5xx 를 줘도 조용히 사라진다. 최소한 남긴다.
+    if (!res.ok) console.error(`[session-tracker] session_gifts 저장 실패: HTTP ${res.status}`);
+  }).catch((e) => {
+    console.error("[session-tracker] session_gifts 전송 실패:", String(e).slice(0, 160));
+  });
 }
 
 export function recordLike(likeCount: number): void {
