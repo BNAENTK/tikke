@@ -65,19 +65,26 @@ function scheduleFlush(): void {
   }, FLUSH_MS);
 }
 
-// 로그인 상태면 사용자 토큰으로 보낸다. RPC는 anon도 받지만, 토큰이 실려 있으면
-// 누가 올린 값인지 남아 오염 시 추적·차단이 가능하다.
-async function authHeader(): Promise<string> {
+// 로그인한 사용자 토큰으로만 보낸다.
+// 예전엔 세션이 없으면 anon 키로 폴백했다. anon 키는 설치본에 들어 있어 사실상 공개값이라,
+// 누구나 남의 집계를 올릴 수 있었다. DB 에서도 anon 실행 권한을 회수했다.
+// 토큰이 없으면 보내지 않고 큐에 남겨 둔다 — 로그인되면 그때 올라간다.
+async function accessToken(): Promise<string | null> {
   try {
     const { data } = await getSupabaseClient().auth.getSession();
-    return `Bearer ${data.session?.access_token ?? TIKKE_SB_KEY}`;
+    return data.session?.access_token ?? null;
   } catch {
-    return `Bearer ${TIKKE_SB_KEY}`;
+    return null;
   }
 }
 
 async function flush(): Promise<void> {
   if (pending.size === 0 || !_broadcasterId) return;
+
+  // 로그인 전에는 보내지 않는다. 큐는 그대로 두고 다음 기회에 올린다.
+  const token = await accessToken();
+  if (!token) { scheduleFlush(); return; }
+
   const batch = Array.from(pending.values()).slice(0, MAX_BATCH);
   for (const it of batch) pending.delete(`${it.unique_id}\u0000${it.gift_id}`);
 
@@ -86,7 +93,7 @@ async function flush(): Promise<void> {
       method: "POST",
       headers: {
         apikey: TIKKE_SB_KEY,
-        Authorization: await authHeader(),
+        Authorization: `Bearer ${token}`,
         "Content-Type": "application/json",
       },
       body: JSON.stringify({ p_broadcaster: _broadcasterId, p_items: batch }),
