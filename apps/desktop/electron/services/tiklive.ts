@@ -1,5 +1,6 @@
 import { WebcastPushConnection } from "tiktok-live-connector";
 import { koreanConnectMessage } from "./connect-error";
+import { signProvider } from "./sign-provider";
 import * as TikTokLiveLib from "tiktok-live-connector";
 
 // 패키지에 v1.2.3(root)/v2.1.1-beta1(app) 타입 혼재로 SignConfig export를 TS가 못 봄 — 런타임엔 실재. cast로 접근.
@@ -405,8 +406,17 @@ class TikLiveService {
     if (signKey) process.env.SIGN_API_KEY = signKey;
     else delete process.env.SIGN_API_KEY;
 
-    const buildOptions = (extendedGiftInfo: boolean) => ({
+    // 자체 서명 — 앱 안 히든 창의 TikTok 페이지가 만든 서명을 그대로 쓴다.
+    // 기본은 꺼 둔다. 실패하면 아래에서 기존 경로로 한 번 더 붙으므로 연결이 끊기진 않는다.
+    let selfSign = getSetting("tiktokSelfSign") === true;
+    if (selfSign) signProvider.setRoom(clean);
+
+    const buildOptions = (extendedGiftInfo: boolean, useSelfSign = false) => ({
       processInitialData: false,
+      // 자체 서명일 때는 방 정보 조회를 끈다 — 그 호출은 외부 서명 서비스를 거친다.
+      ...(useSelfSign
+        ? { signedWebSocketProvider: signProvider.provider, fetchRoomInfoOnConnect: false }
+        : {}),
       enableExtendedGiftInfo: extendedGiftInfo,
       enableWebsocketUpgrade: true,
       enableRequestPolling: true,
@@ -420,7 +430,7 @@ class TikLiveService {
 
     // 이전에 extended gift info가 403났던 환경이면 처음부터 끄고 연결 → 403 재연결(두 번 연결) 생략 → 빠름.
     const extendedGiftEnabled = !getSetting("tiktokExtendedGiftFailed");
-    this.connection = new WebcastPushConnection(clean, buildOptions(extendedGiftEnabled) as unknown as ConstructorParameters<typeof WebcastPushConnection>[1]);
+    this.connection = new WebcastPushConnection(clean, buildOptions(extendedGiftEnabled, selfSign) as unknown as ConstructorParameters<typeof WebcastPushConnection>[1]);
 
     const makeEventHandler = (eventType: typeof LIVE_EVENTS[number]) => (data: unknown) => {
       // 정규화 결과를 try 밖(세션 집계)에서도 쓴다 — 원본 data 는 streak 누적값이라 못 쓴다
@@ -668,8 +678,13 @@ class TikLiveService {
     attachListeners(this.connection);
 
     const doConnect = async () => {
+      // 자체 서명일 때는 방 번호를 미리 뽑아 넘긴다 — 커넥터의 방 번호 조회는
+      // 외부 서명 서비스를 거쳐서, 그대로 두면 provider 까지 가지도 못하고 앞단에서 막힌다.
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const connectResult: any = await this.connection!.connect();
+      const connectResult: any = selfSign
+        ? await (this.connection!.connect as unknown as (roomId?: string) => Promise<unknown>)
+            .call(this.connection, await signProvider.resolveRoomId(clean))
+        : await this.connection!.connect();
       const roomId = String(connectResult?.roomId ?? "");
       const roomInfoData = ((connectResult?.roomInfo as Record<string,unknown>)?.data ?? connectResult?.roomInfo) as Record<string,unknown> ?? {};
       const ownerRaw = roomInfoData?.owner as Record<string,unknown> ?? {};
@@ -703,6 +718,27 @@ class TikLiveService {
       await doConnect();
     } catch (err) {
       const raw = err instanceof Error ? err.message : String(err);
+
+      // 자체 서명이 실패했으면 기존 서명 경로로 한 번 더 붙는다 — 연결이 끊기면 안 된다.
+      if (selfSign) {
+        console.warn("[tiklive] 자체 서명 실패 — 기존 경로로 재시도:", raw.slice(0, 160));
+        selfSign = false;
+        try { this.connection?.removeAllListeners(); } catch { /* 이미 정리됨 */ }
+        this.connection = new WebcastPushConnection(clean, buildOptions(extendedGiftEnabled) as unknown as ConstructorParameters<typeof WebcastPushConnection>[1]);
+        attachListeners(this.connection);
+        try {
+          await doConnect();
+          return;
+        } catch (fallbackErr) {
+          const m = fallbackErr instanceof Error ? fallbackErr.message : String(fallbackErr);
+          this.connection = null;
+          this.connectedUsername = null;
+          const msg = mapTikLiveError(m);
+          this.setStatus("error", msg);
+          throw new Error(msg);
+        }
+      }
+
       const isGiftFetchFailure = /available gifts|status code 403/i.test(raw);
 
       // WS200 — "Websocket connection failed, Error: Unexpected server response: 200".

@@ -12,6 +12,7 @@ import { eventQueue } from "../services/event-queue";
 import { ruleEngine } from "../services/rule-engine";
 import { soundService } from "../services/sound-service";
 import { overlayServer } from "../services/overlay-server";
+import { signProvider } from "../services/sign-provider";
 import { setDeckRunner } from "../services/deck";
 import { eventApiServer } from "../services/event-api-server";
 import { overlayRulesService } from "../services/overlay-rules-service";
@@ -777,6 +778,7 @@ app.on("second-instance", () => {
 
 app.on("window-all-closed", () => {
   overlayServer.stop();
+  signProvider.stop();   // 히든 서명 창 정리 — 안 닫으면 프로세스가 남는다
   eventApiServer.stop();
   stopTikketonic();
   stopQwenTTSServer();

@@ -290,6 +290,8 @@ export interface AppSettings {
   anchorBadgeShowTime: boolean;  // 표시 항목 — 라운드 남은시간 줄
   // TikTok 서명 API 키 (EulerStream) — 익명 쿼터 429 회피용, 빈 값=익명
   tiktokSignApiKey: string;
+  /** 앱 자체 서명으로 연결 시도(실패 시 기존 경로로 폴백). */
+  tiktokSelfSign: boolean;
   /** 앱 UI 언어 — "ko" | "ja" | "en" */
   appLanguage: string;
   // 유튜브 신청곡
@@ -595,6 +597,7 @@ const DEFAULTS: AppSettings = {
   anchorBadgeShowTier: true,
   anchorBadgeShowTime: true,
   tiktokSignApiKey: "",
+  tiktokSelfSign: true,
   appLanguage: "ko",
   songRequestEnabled: false,
   songRequestCommand: "!신청",
