@@ -426,8 +426,17 @@ function buildPrior(rows: Row[]): Record<string, Record<number, number>> {
 }
 
 const kstDate = (ms: number): string => new Date(ms + KST_OFFSET).toISOString().slice(0, 10);
-const kstMinuteOfDay = (iso: string): number =>
-  Math.floor(((new Date(iso).getTime() + KST_OFFSET) % 86400000) / 60000);
+// 하루 안 분(minute). **자정 직후 도착분은 24시 이후로 센다.**
+//
+// 날짜 도장은 조회 **시작** 시각 기준이라, 23:59:5x 에 시작한 조회의 응답이 자정을 넘겨 도착하면
+// 그 행은 어제 날짜인데 created_at 은 00:00 이다. 그대로 0분으로 넣으면 어제 성장 곡선이
+// "어제 00시에 이미 최종값이었다"가 되고, 오늘 새벽 정상값이 "어제 같은 시각의 절반 미만"으로
+// 전부 폐기된다(실측 2026-08-21 03시 C5 80%: 정상값 20 이 어제 최종 248 의 절반 문턱에 걸려 빈칸).
+// 예전에 ext 보정 행으로 겪은 것과 같은 구조다 — 그때는 곡선에서 제외해 막았고, 여기서는 시각을 바로잡는다.
+const kstMinuteOfDay = (iso: string): number => {
+  const m = Math.floor(((new Date(iso).getTime() + KST_OFFSET) % 86400000) / 60000);
+  return m < 20 ? m + 1440 : m;
+};
 
 async function fetchDay(day: string, extra = ""): Promise<Row[]> {
   const out: Row[] = [];
