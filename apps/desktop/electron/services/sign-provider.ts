@@ -126,7 +126,13 @@ class SignProvider {
     this.roomUser = user || this.roomUser;
 
     const win = new BrowserWindow({
+      // 완전히 숨긴 창은 Chromium 이 렌더링·스크립트에 자원을 늦게 준다 —
+      // 라이브 페이지가 방 번호를 채우는 데 40초가 넘게 걸렸다(실측).
+      // 화면 밖에 띄우면 사용자 눈에는 안 보이면서 정상 우선순위를 받는다.
       show: false,
+      x: -3200,
+      y: -3200,
+      skipTaskbar: true,
       width: 1280,
       height: 720,
       webPreferences: {
@@ -205,6 +211,7 @@ class SignProvider {
 
       // 라이브 페이지는 소켓·영상이 계속 붙어 loadURL 이 끝나지 않는다.
       const domReady = new Promise<void>((res) => win.webContents.once("dom-ready", () => res()));
+      win.showInactive();   // 화면 밖이라 안 보인다. 포커스도 뺏지 않는다.
       void win.loadURL(target, { userAgent: SIGN_USER_AGENT })
         .catch(() => { /* 실패는 아래 타임아웃이 잡는다 */ });
       await Promise.race([
@@ -348,7 +355,10 @@ class SignProvider {
       if (res.ok) {
         const html = await res.text();
         const m = html.match(/"roomId"\s*:\s*"(\d{10,})"/) ?? html.match(/room_id["'=:\s]+(\d{10,})/);
-        if (m?.[1]) return m[1];
+        if (m?.[1]) {
+          console.log(`[sign] 방 번호 ${m[1]} (HTML)`);
+          return m[1];
+        }
       }
     } catch { /* 아래 창 폴백 */ }
 
@@ -356,23 +366,46 @@ class SignProvider {
     const win = await this.ensureWindow(user);
     this.touchIdle();
     const pick = `(function () {
+      // 방 번호는 SIGI_STATE 에 있다. HTML 은 SSR 초기값이라 roomId 가 빈 문자열로 남는다(실측).
+      // 경로도 liveRoom 이 아니라 user 아래다 — 바뀔 수 있어 못 찾으면 얕게 훑는다.
       try {
-        var s = window.SIGI_STATE;
-        var r = s && s.LiveRoom && s.LiveRoom.liveRoomUserInfo
-          && s.LiveRoom.liveRoomUserInfo.liveRoom && s.LiveRoom.liveRoomUserInfo.liveRoom.roomId;
-        if (r) return String(r);
+        var u = window.SIGI_STATE && window.SIGI_STATE.LiveRoom
+          && window.SIGI_STATE.LiveRoom.liveRoomUserInfo;
+        var r = u && ((u.user && u.user.roomId) || (u.liveRoom && u.liveRoom.roomId));
+        if (r && String(r).length > 9) return String(r);
       } catch (e) { /* 상태가 아직 없음 */ }
-      var m = document.documentElement.innerHTML.match(/"roomId"\s*:\s*"(\d{10,})"/);
-      return m ? m[1] : '';
+      try {
+        var found = ;
+        (function walk(o, d) {
+          if (found || d > 6 || !o || typeof o !== object) return;
+          for (var k in o) {
+            try {
+              var v = o[k];
+              if ((k === roomId || k === room_id) && v && String(v).length > 9) { found = String(v); return; }
+              if (v && typeof v === object) walk(v, d + 1);
+            } catch (e) { /* 접근 불가 필드 */ }
+          }
+        })(window.SIGI_STATE, 0);
+        if (found) return found;
+      } catch (e) { /* 훑기 실패 */ }
+      var m = document.documentElement.innerHTML.match(/"roomId\\":\\"(\d{10,})/);
+      return m ? m[1] : ;
     })()`;
-    for (let i = 0; i < 20; i++) {
+    // 창 안의 라이브 상태(SIGI_STATE)는 40초가 넘게 걸리기도 한다(실측) — 그만큼 기다리면
+    // 연결이 늦어지니 20초만 보고 기존 경로로 넘긴다. 폴백은 정상 동작을 확인했다.
+    const t0 = Date.now();
+    for (let i = 0; i < 40; i++) {
       if (win.isDestroyed()) break;
       try {
         const r = await win.webContents.executeJavaScript(pick) as string;
-        if (r) return r;
+        if (r) {
+          console.log(`[sign] 방 번호 ${r} (창, ${Math.round((Date.now() - t0) / 1000)}초)`);
+          return r;
+        }
       } catch { /* 로딩 중 컨텍스트 교체 — 다음 시도 */ }
       await new Promise((res) => setTimeout(res, 500));
     }
+    console.warn(`[sign] 방 번호를 못 뽑았습니다 (${Math.round((Date.now() - t0) / 1000)}초)`);
     throw new Error("방송 중이 아닙니다");
   }
 
