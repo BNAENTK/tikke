@@ -483,8 +483,19 @@ app.whenReady().then(async () => {
     const mimeMap: Record<string, string> = {
       mp3: "audio/mpeg", wav: "audio/wav", ogg: "audio/ogg",
       m4a: "audio/mp4", flac: "audio/flac",
+      // 파일 선택창에 "모든 파일" 옵션이 있어 아래 확장자를 이미 쓰는 사용자가 있을 수 있다.
+      // 차단 목적은 오디오가 아닌 파일(설정·토큰) 읽기 방지이므로 오디오는 넓게 허용한다.
+      aac: "audio/aac", opus: "audio/opus", oga: "audio/ogg", weba: "audio/webm",
+      webm: "audio/webm", mp4: "audio/mp4", m4b: "audio/mp4", wma: "audio/x-ms-wma",
+      aif: "audio/aiff", aiff: "audio/aiff",
     };
     const contentType = mimeMap[ext] ?? "audio/mpeg";
+    // 오디오 파일만 연다. 예전엔 경로 검사 없이 readFileSync 해서, 이 프로토콜로 로컬의
+    // 아무 파일이나(설정·토큰 파일 포함) 바이트를 읽어낼 수 있었다.
+    if (!(ext in mimeMap)) {
+      console.warn("[tikke-sound] 허용되지 않은 확장자 차단:", ext);
+      return new Response("forbidden", { status: 403 });
+    }
     try {
       const buf = readFileSync(filePath);
       // Range 지원 — <audio> duration 계산에 필요 (미지원 시 duration Infinity로 시킹/편집 불가)

@@ -185,7 +185,11 @@ export default {
         }
         return new Response("429 Too Many Requests", { status: 429 });
       }
-      ctx.waitUntil(env.TIKKE_SETTINGS.put(rateKey, String(count), { expirationTtl: 120 }));
+      // KV 는 같은 키에 초당 1회 넘게 쓰면 실패한다. 여기서 await 하면 그 실패가
+      // 미처리 예외가 돼 정상 요청이 500 이 되고, 매 요청마다 KV 쓰기 지연도 붙는다.
+      // KV 로는 어차피 원자적 카운팅이 안 되므로(읽기-증가-쓰기 경합) 응답 뒤 저장을 유지한다.
+      // 정확한 제한이 필요하면 Durable Object 나 CF Rate Limiting 바인딩으로 옮긴다.
+      ctx.waitUntil(env.TIKKE_SETTINGS.put(rateKey, String(count), { expirationTtl: 120 }).catch(() => {}));
     }
 
     // 요청 로그 R2 저장 (비동기, 응답 지연 없음)

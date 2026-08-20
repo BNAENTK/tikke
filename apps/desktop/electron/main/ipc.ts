@@ -143,19 +143,36 @@ export function registerIpcHandlers(
   initTikfinityGifts(browserFetch as Parameters<typeof initTikfinityGifts>[0]);
 
   // ── Settings ─────────────────────────────────────────────────────────────
+  // 설정 키 검증 — 오버레이별 동적 키가 있어 완전 화이트리스트는 못 쓴다. 대신
+  //  (1) 로그인 세션 키는 렌더러가 읽지도 쓰지도 못하게 막고
+  //  (2) 키 형식·값 크기를 제한한다(예전엔 임의 키에 임의 JSON 을 그대로 저장했다).
+  const SETTINGS_DENY = /^(auth_access_token|auth_refresh_token)$/;
+  const settingsKeyOk = (k: unknown): k is keyof AppSettings =>
+    typeof k === "string" && k.length > 0 && k.length <= 128 && /^[A-Za-z0-9_.:-]+$/.test(k) && !SETTINGS_DENY.test(k);
+
   ipcMain.handle("tikke:settings:get", (_e: IpcMainInvokeEvent, key: keyof AppSettings) => {
+    if (!settingsKeyOk(key)) return undefined;
     return getSetting(key);
   });
 
   ipcMain.handle(
     "tikke:settings:set",
     (_e: IpcMainInvokeEvent, key: keyof AppSettings, value: AppSettings[keyof AppSettings]) => {
+      if (!settingsKeyOk(key)) return;
+      // 값이 과도하게 크면 DB 가 부풀고 저장이 느려진다(오버레이 설정도 수 KB 면 충분).
+      try {
+        if (JSON.stringify(value ?? null).length > 512_000) return;
+      } catch { return; }   // 순환 참조 등 직렬화 불가 값
       setSetting(key, value as never);
       getDb().persistNow();
     }
   );
 
-  ipcMain.handle("tikke:settings:getAll", () => getAllSettings());
+  ipcMain.handle("tikke:settings:getAll", () => {
+    const all = getAllSettings() as unknown as Record<string, unknown>;
+    for (const k of Object.keys(all)) if (SETTINGS_DENY.test(k)) delete all[k];
+    return all;
+  });
   ipcMain.handle("tikke:settings:persistNow", () => { getDb().persistNow(); return { ok: true }; });
 
   // ── 프리셋 (설정 전체 스냅샷) ────────────────────────────────────────────
@@ -971,7 +988,7 @@ export function registerIpcHandlers(
   });
   ipcMain.handle("tikke:announcement:post", async (_e: IpcMainInvokeEvent, title: unknown, message: unknown) => {
     if (typeof title !== "string" || typeof message !== "string") return { error: "invalid args" };
-    const secret = process.env.TIKKE_ADMIN_SECRET || "tikke-admin-gm0laqge";
+    const secret = adminSecret();
     if (!secret) return { error: "TIKKE_ADMIN_SECRET 미설정" };
     try {
       const res = await browserFetch(`${WORKER_BASE}/announcement`, {
@@ -985,7 +1002,8 @@ export function registerIpcHandlers(
     } catch (err) { return { error: err instanceof Error ? err.message : String(err) }; }
   });
   ipcMain.handle("tikke:announcement:delete", async () => {
-    const secret = process.env.TIKKE_ADMIN_SECRET || "tikke-admin-gm0laqge";
+    const secret = adminSecret();
+    if (!secret) return { error: "관리자 전용 기능입니다(개발 빌드 + TIKKE_ADMIN_SECRET 필요)" };
     try {
       const res = await browserFetch(`${WORKER_BASE}/announcement`, {
         method: "DELETE",
@@ -1000,14 +1018,22 @@ export function registerIpcHandlers(
   ipcMain.handle("tikke:vip:check", async (_e: IpcMainInvokeEvent, email: unknown) => {
     if (typeof email !== "string" || !email.trim()) return { vip: false };
     try {
-      const res = await browserFetch(`${WORKER_BASE}/vip/check?email=${encodeURIComponent(email.trim())}`);
+      // 새 워커는 토큰으로 **본인 것만** 답한다(남의 이메일 열거 차단).
+      // 구버전 워커는 토큰을 모르고 ?email= 만 본다. 둘 다 보내 배포 순서에 의존하지 않게 한다.
+      // (새 워커는 토큰이 있으면 email 쿼리를 무시한다.)
+      const { data } = await getSupabaseClient().auth.getSession();
+      const token = data.session?.access_token;
+      const res = await browserFetch(`${WORKER_BASE}/vip/check?email=${encodeURIComponent(email.trim())}`, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
       if (!res.ok) return { vip: false };
       const d = await res.json() as { vip?: boolean };
       return { vip: !!d.vip };
     } catch { return { vip: false }; }
   });
   ipcMain.handle("tikke:vip:list", async () => {
-    const secret = process.env.TIKKE_ADMIN_SECRET || "tikke-admin-gm0laqge";
+    const secret = adminSecret();
+    if (!secret) return { error: "관리자 전용 기능입니다(개발 빌드 + TIKKE_ADMIN_SECRET 필요)" };
     try {
       const res = await browserFetch(`${WORKER_BASE}/vip/list`, { headers: { "Authorization": `Bearer ${secret}` } });
       if (!res.ok) return { error: `HTTP ${res.status}` };
@@ -1016,7 +1042,8 @@ export function registerIpcHandlers(
   });
   ipcMain.handle("tikke:vip:add", async (_e: IpcMainInvokeEvent, email: unknown) => {
     if (typeof email !== "string" || !email.trim()) return { error: "email 필수" };
-    const secret = process.env.TIKKE_ADMIN_SECRET || "tikke-admin-gm0laqge";
+    const secret = adminSecret();
+    if (!secret) return { error: "관리자 전용 기능입니다(개발 빌드 + TIKKE_ADMIN_SECRET 필요)" };
     try {
       const res = await browserFetch(`${WORKER_BASE}/vip`, {
         method: "POST",
@@ -1030,7 +1057,8 @@ export function registerIpcHandlers(
   });
   ipcMain.handle("tikke:vip:remove", async (_e: IpcMainInvokeEvent, email: unknown) => {
     if (typeof email !== "string" || !email.trim()) return { error: "email 필수" };
-    const secret = process.env.TIKKE_ADMIN_SECRET || "tikke-admin-gm0laqge";
+    const secret = adminSecret();
+    if (!secret) return { error: "관리자 전용 기능입니다(개발 빌드 + TIKKE_ADMIN_SECRET 필요)" };
     try {
       const res = await browserFetch(`${WORKER_BASE}/vip`, {
         method: "DELETE",
@@ -1855,7 +1883,13 @@ export function registerIpcHandlers(
 
   // ── Shell ─────────────────────────────────────────────────────────────────
   ipcMain.handle("tikke:shell:openExternal", (_e: IpcMainInvokeEvent, url: unknown) => {
-    if (typeof url !== "string" || !url.startsWith("http")) return;
+    // startsWith("http") 만 보면 "httpx:", "http-evil:" 같은 커스텀 스킴도 통과해
+    // OS 핸들러가 실행된다. 실제 스킴을 파싱해 http/https 만 연다.
+    if (typeof url !== "string") return;
+    try {
+      const proto = new URL(url).protocol;
+      if (proto !== "http:" && proto !== "https:") return;
+    } catch { return; }
     void shell.openExternal(url);
   });
 
@@ -2718,6 +2752,12 @@ export function registerIpcHandlers(
   // dev 빌드 판정 — 개발자 전용 통로(기능 스위치·시청자 조회)를 배포 앱에서 닫는다
   const isDevBuild = (): boolean =>
     process.env.NODE_ENV === "development" || !!process.env.ELECTRON_RENDERER_URL;
+
+  // 관리자 시크릿 — 예전엔 하드코딩 fallback 시크릿이 있어서 배포 앱만 뜯으면
+  // 누구나 공지 등록·VIP 관리 API 를 호출할 수 있었다. 이제 env 에 있을 때만 쓴다.
+  // (dev 빌드로 제한하지는 않는다 — 관리자는 설치본에서도 공지·VIP 를 관리한다.
+  //  일반 사용자 PC 에는 이 env 가 없으므로 노출은 없다.)
+  const adminSecret = (): string => String(process.env.TIKKE_ADMIN_SECRET ?? "").trim();
 
   // ── 기능 원격 스위치 (조회는 누구나, 변경은 워커가 admin 검증) ─────────────
   ipcMain.handle("tikke:flags:get", async () => getFlags());

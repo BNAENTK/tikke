@@ -1,6 +1,6 @@
 // VIP 이메일 관리 — GET check/list, POST/DELETE: ADMIN_SECRET 인증 전용
 import { CORS_HEADERS, jsonResponse, errorResponse } from "../lib/cors";
-import type { Env } from "../lib/auth";
+import { requireAuth, type Env } from "../lib/auth";
 
 const KV_KEY = "vipEmails";
 
@@ -33,10 +33,24 @@ export async function handleVip(request: Request, env: AdminEnv): Promise<Respon
   const url = new URL(request.url);
   const path = url.pathname;
 
-  // GET /vip/check?email=X → {vip: bool} (public, single-email lookup)
+  // GET /vip/check → {vip: bool}
+  // 토큰이 오면 **본인 것만** 본다 — 예전엔 임의 email 을 쿼리로 받아 공개로 답해서
+  // 남의 이메일 등록 여부를 하나씩 캐낼 수 있었다.
+  // 토큰이 없으면 구버전 앱(1.8.337 이전)이므로 예전 방식(쿼리 email)으로 답한다.
+  // 이 폴백이 없으면 이미 설치된 앱의 VIP 가 전부 일반 사용자로 떨어진다.
+  // TODO: 구버전 사용률이 충분히 낮아지면 폴백 제거.
   if (request.method === "GET" && path === "/vip/check") {
-    const email = url.searchParams.get("email");
-    if (!email) return errorResponse("missing email", 400);
+    const hasToken = (request.headers.get("Authorization") ?? "").startsWith("Bearer ");
+    let email: string | null | undefined;
+    if (hasToken) {
+      const auth = await requireAuth(request, env);
+      if (auth instanceof Response) return auth;
+      email = auth.email;
+    } else {
+      email = url.searchParams.get("email");
+      if (!email) return errorResponse("missing email", 400);
+    }
+    if (!email) return jsonResponse({ vip: false });
     const list = await readList(env);
     return jsonResponse({ vip: list.includes(normalize(email)) });
   }
