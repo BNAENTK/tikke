@@ -18,7 +18,7 @@ const SB_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJ
 // (v4→v5: 18리그 항상 출력 + class 레벨 tier 필드 추가)
 // v7: 실측 정합성 검사 추가 — 순위표와 어긋나는 썩은 컷을 버리고 순위표로 다시 채운다.
 // v15: 어제 대비 과소값 폐기 가드 추가
-const CACHE_KEY = "https://tikke-worker.tikke.workers.dev/league/cutoffs?v=34";
+const CACHE_KEY = "https://tikke-worker.tikke.workers.dev/league/cutoffs?v=35";
 const CACHE_TTL = 120; // 2분 — 수집 주기(5분)보다 짧게 둬 값이 늦게 반영되지 않게
 
 // gzip 을 **명시적으로** 요청한다. Workers fetch 는 Accept-Encoding 을 자동으로 안 붙인다.
@@ -752,6 +752,10 @@ function reconstruct(
       const v = best.get(p);
       if (!v) continue;
       const pos = total ? Math.ceil((total * p) / 100) : 0;
+      // **방금 들어온 실측은 면제한다.** 잔재는 정의상 이전 회차 값이라 신선 목록에 있을 수 없다.
+      // 우리 명단이 얕은 리그는 99위 점수가 낮게 잡혀 정상 컷도 몇 배로 보인다
+      // (실측 2026-08-21 06시 D4 20%: 순위 207 앵커의 06:07 실측 67 이 "최하위 19 의 3.5배"로 폐기).
+      if (freshBest.get(p)?.cut === v.cut) continue;
       if (pos > ranks.length && lastScore > 0 && v.cut > lastScore * OUT_OF_BOARD_X) {
         drops?.push({ percentile: p, cut: v.cut, reason: `목록 밖 상한 초과 (최하위 ${lastScore}의 ${(v.cut / lastScore).toFixed(1)}배)` });
         console.log(`[cutoffs] 목록 밖 상한 초과 폐기 ct=${ct} ${p}%=${v.cut} (최하위 ${lastScore}의 ${(v.cut / lastScore).toFixed(1)}배)`);
