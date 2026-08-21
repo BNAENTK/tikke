@@ -20,16 +20,17 @@ html, body {
   pointer-events: none;
 }
 #media-wrap.hidden { display: none; }
+/* 화면 전체를 쓴다. 비율은 유지하고 잘리지 않게 contain 으로 맞춘다.
+   카드처럼 작게 띄우던 예전 방식(80% + 둥근 모서리 + 그림자)은 연출을 가둔다. */
 video, img {
-  max-width: 80%;
-  max-height: 80%;
-  border-radius: 12px;
-  box-shadow: 0 0 40px rgba(0,0,0,0.6);
-  animation: popIn 0.3s ease;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  animation: fadeIn 0.2s ease;
 }
-.fade-out { animation: fadeOut 0.4s ease forwards !important; }
-@keyframes popIn { from { opacity: 0; transform: scale(0.8); } to { opacity: 1; transform: scale(1); } }
-@keyframes fadeOut { to { opacity: 0; transform: scale(0.8); } }
+.fade-out { animation: fadeOut 0.3s ease forwards !important; }
+@keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+@keyframes fadeOut { to { opacity: 0; } }
 </style>
 </head>
 <body>
@@ -47,16 +48,25 @@ const WORKER = 'wss://api.tikke.kr';
 const wrap = document.getElementById('media-wrap');
 let hideTimer = null;
 
+let removeTimer = null;
+
 function clear() {
   if (hideTimer) { clearTimeout(hideTimer); hideTimer = null; }
+  if (removeTimer) { clearTimeout(removeTimer); removeTimer = null; }
   const el = wrap.querySelector('video, img');
-  if (el) {
-    el.classList.add('fade-out');
-    setTimeout(() => { wrap.innerHTML = ''; wrap.classList.add('hidden'); }, 400);
-  } else {
+  if (!el) {
     wrap.innerHTML = '';
     wrap.classList.add('hidden');
+    return;
   }
+  // 사라지는 건 **지금 이 요소**만 지운다. wrap 을 통째로 비우면, 그 사이에 들어온
+  // 다음 선물 영상까지 같이 지워져 0.4초 만에 사라졌다.
+  el.classList.add('fade-out');
+  removeTimer = setTimeout(() => {
+    removeTimer = null;
+    el.remove();
+    if (!wrap.querySelector('video, img')) wrap.classList.add('hidden');
+  }, 300);
 }
 
 function showVideo(url, durationMs) {
