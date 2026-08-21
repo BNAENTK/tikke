@@ -1570,12 +1570,12 @@ export function registerIpcHandlers(
 
   // ── 유튜브 음원 추출 (ytmp3) ─────────────────────────────────────────────
   ipcMain.handle("tikke:ytmp3:checkInstalled", () => ytmp3.checkInstalled());
-  ipcMain.handle("tikke:ytmp3:install", (e: IpcMainInvokeEvent) => {
+  ipcMain.handle("tikke:ytmp3:install", (e: IpcMainInvokeEvent, force?: unknown) => {
     const win = BrowserWindow.fromWebContents(e.sender);
     const safeLog = (line: string): void => {
       try { if (win && !win.isDestroyed()) win.webContents.send("tikke:ytmp3:log", line); } catch {}
     };
-    return ytmp3.install(safeLog);
+    return ytmp3.install(safeLog, force === true);
   });
   ipcMain.handle("tikke:ytmp3:extract", (e: IpcMainInvokeEvent, url: string) => {
     const win = BrowserWindow.fromWebContents(e.sender);

@@ -75,8 +75,29 @@ export async function ensureYtdlp(onLog: (line: string) => void = () => {}, forc
   return _ytdlpReady;
 }
 
+function ffprobePath(): string { return join(binDir(), "ffprobe.exe"); }
+
+/**
+ * 구성요소별 최소 크기. 실제 크기는 yt-dlp ~18MB, ffmpeg/ffprobe ~140MB 다.
+ * 넉넉히 낮게 잡아 "받다 만 파일"만 걸러낸다 — 배포본이 작아져도 오탐하지 않게.
+ */
+const MIN_SIZE: Record<string, number> = { ytdlp: 3e6, ffmpeg: 10e6, ffprobe: 10e6 };
+
+function fileOk(path: string, min: number): boolean {
+  try { return statSync(path).size >= min; } catch { return false; }
+}
+
+/**
+ * 설치 완료 판정.
+ *
+ * 존재만 보면 **받다 만 파일도 "설치됨"으로 통과**한다. 그 상태로 화면이 넘어가면
+ * 사용자는 설치 버튼조차 못 보고 추출만 계속 실패한다(실제 신고 사례).
+ * 크기까지 보고, ffmpeg 와 짝인 ffprobe 도 같이 확인한다.
+ */
 export function checkInstalled(): boolean {
-  return existsSync(ytdlpPath()) && existsSync(ffmpegPath());
+  return fileOk(ytdlpPath(), MIN_SIZE.ytdlp)
+    && fileOk(ffmpegPath(), MIN_SIZE.ffmpeg)
+    && fileOk(ffprobePath(), MIN_SIZE.ffprobe);
 }
 
 // 단일 파일 다운로드 (스트리밍 + 진행률 로그). label — 사용자 로그 표시명 (실제 파일명 숨김)
@@ -160,18 +181,25 @@ function findFile(dir: string, name: string): string | null {
 }
 
 // yt-dlp.exe + ffmpeg.exe 설치 (없는 것만)
-export async function install(onLog: (line: string) => void): Promise<{ ok: boolean; error?: string }> {
+export async function install(onLog: (line: string) => void, force = false): Promise<{ ok: boolean; error?: string }> {
   if (_installing) return { ok: false, error: "이미 설치 중" };
   _installing = true;
   try {
     mkdirSync(binDir(), { recursive: true });
-    if (!existsSync(ytdlpPath()) || statSync(ytdlpPath()).size === 0) {
+    if (force || !fileOk(ytdlpPath(), MIN_SIZE.ytdlp)) {
       onLog("구성요소 1/2 다운로드 시작 (~17MB)\n");
-      await downloadFile(YTDLP_URL, ytdlpPath(), onLog, "구성요소 1/2");
+      // 최종 경로에 바로 받으면, 받다가 앱이 꺼졌을 때 남은 조각이 다음 설치에서
+      // "이미 있음"으로 통과해 영영 고쳐지지 않는다. .part 로 받아 검증 후 옮긴다.
+      const tmp = `${ytdlpPath()}.part`;
+      try { rmSync(tmp, { force: true }); } catch { /* 남은 조각 무시 */ }
+      await downloadFile(YTDLP_URL, tmp, onLog, "구성요소 1/2");
+      if (!fileOk(tmp, MIN_SIZE.ytdlp)) { rmSync(tmp, { force: true }); throw new Error("구성요소 1/2 이 온전하지 않습니다 — 다시 시도해주세요"); }
+      try { rmSync(ytdlpPath(), { force: true }); } catch { /* 없거나 사용 중 */ }
+      renameSync(tmp, ytdlpPath());
     } else {
       onLog("= 구성요소 1/2 (이미 있음)\n");
     }
-    if (!existsSync(ffmpegPath()) || statSync(ffmpegPath()).size === 0) {
+    if (force || !fileOk(ffmpegPath(), MIN_SIZE.ffmpeg) || !fileOk(ffprobePath(), MIN_SIZE.ffprobe)) {
       onLog("구성요소 2/2 다운로드 시작 (~90MB, 압축 해제 포함 수 분 소요)\n");
       const zipPath = join(binDir(), "ffmpeg.zip");
       const tmpDir = join(binDir(), "ffmpeg-tmp");
@@ -190,7 +218,10 @@ export async function install(onLog: (line: string) => void): Promise<{ ok: bool
           for (const exe of ["ffmpeg.exe", "ffprobe.exe"]) {
             const found = findFile(tmpDir, exe);
             if (!found) throw new Error("구성요소 압축 해제 실패");
-            copyFileSync(found, join(binDir(), exe));
+            const target = join(binDir(), exe);
+            copyFileSync(found, target);
+            // 복사가 중간에 끊겨도 파일은 남는다 — 크기로 확인해야 "설치됨"으로 새어 나가지 않는다.
+            if (!fileOk(target, MIN_SIZE.ffmpeg)) throw new Error("구성요소 2/2 복사가 온전하지 않습니다");
           }
           lastErr = null;
           break;

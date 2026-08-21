@@ -49,6 +49,18 @@ export function YtMp3(): React.ReactElement {
           </div>
         )}
 
+        {/* 구성요소가 있어도 손상됐을 수 있다 — 사용자가 직접 다시 받을 길을 남긴다.
+            예전엔 설치됨으로 보이면 버튼이 아예 사라져, 추출만 계속 실패하는 상태에서 손쓸 수가 없었다. */}
+        {installed === true && (
+          <div style={{ display: "flex", justifyContent: "flex-end" }}>
+            <button onClick={() => void install(true)} disabled={installing} style={{
+              padding: "4px 10px", fontSize: 11, fontWeight: 600, borderRadius: 5,
+              cursor: installing ? "wait" : "pointer", background: "transparent",
+              border: "1px solid var(--border)", color: "var(--text-muted)",
+            }}>{installing ? "다시 받는 중..." : "구성요소 다시 설치"}</button>
+          </div>
+        )}
+
         {/* URL 입력 + 추출 */}
         {installed === true && (
           <div style={{ background: "var(--surface)", border: "1px solid var(--border)", borderRadius: 10, padding: "16px 18px", display: "flex", flexDirection: "column", gap: 10 }}>

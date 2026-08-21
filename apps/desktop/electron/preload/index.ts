@@ -633,8 +633,8 @@ contextBridge.exposeInMainWorld("tikke", {
   ytmp3: {
     checkInstalled: (): Promise<boolean> =>
       ipcRenderer.invoke("tikke:ytmp3:checkInstalled"),
-    install: (): Promise<{ ok: boolean; error?: string }> =>
-      ipcRenderer.invoke("tikke:ytmp3:install"),
+    install: (force?: boolean): Promise<{ ok: boolean; error?: string }> =>
+      ipcRenderer.invoke("tikke:ytmp3:install", force === true),
     extract: (url: string): Promise<{ ok: boolean; filePath?: string; error?: string }> =>
       ipcRenderer.invoke("tikke:ytmp3:extract", url),
     cancel: (): Promise<{ ok: boolean }> =>

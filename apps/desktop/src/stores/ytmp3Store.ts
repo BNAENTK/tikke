@@ -5,7 +5,7 @@ export interface YtDoneItem { filePath: string; name: string }
 
 type YtApi = {
   checkInstalled: () => Promise<boolean>;
-  install: () => Promise<{ ok: boolean; error?: string }>;
+  install: (force?: boolean) => Promise<{ ok: boolean; error?: string }>;
   extract: (url: string) => Promise<{ ok: boolean; filePath?: string; error?: string }>;
   cancel: () => Promise<{ ok: boolean }>;
   trim: (filePath: string, startSec: number, endSec: number, volumePct?: number) => Promise<{ ok: boolean; filePath?: string; error?: string }>;
@@ -33,7 +33,7 @@ interface YtMp3Store {
   setEditing: (item: YtDoneItem | null) => void;
   addResult: (item: YtDoneItem) => void;
   init: () => void;
-  install: () => Promise<void>;
+  install: (force?: boolean) => Promise<void>;
   extract: () => Promise<void>;
   cancelExtract: () => void;
   trim: (item: YtDoneItem, startSec: number, endSec: number, volumePct: number) => Promise<{ ok: boolean; error?: string }>;
@@ -67,11 +67,11 @@ export const useYtMp3Store = create<YtMp3Store>((set, get) => ({
     api?.onProgress((pct) => set({ progress: pct }));
   },
 
-  install: async () => {
+  install: async (force?: boolean) => {
     const api = getApi();
     if (!api || get().installing) return;
     set({ installing: true, error: "", log: "" });
-    const r = await api.install();
+    const r = await api.install(force);
     set({ installing: false, installed: r.ok ? true : get().installed, error: r.ok ? "" : (r.error ?? "설치 실패") });
   },
 
