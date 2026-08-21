@@ -18,7 +18,7 @@ const SB_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJ
 // (v4→v5: 18리그 항상 출력 + class 레벨 tier 필드 추가)
 // v7: 실측 정합성 검사 추가 — 순위표와 어긋나는 썩은 컷을 버리고 순위표로 다시 채운다.
 // v15: 어제 대비 과소값 폐기 가드 추가
-const CACHE_KEY = "https://tikke-worker.tikke.workers.dev/league/cutoffs?v=35";
+const CACHE_KEY = "https://tikke-worker.tikke.workers.dev/league/cutoffs?v=36";
 const CACHE_TTL = 120; // 2분 — 수집 주기(5분)보다 짧게 둬 값이 늦게 반영되지 않게
 
 // gzip 을 **명시적으로** 요청한다. Workers fetch 는 Accept-Encoding 을 자동으로 안 붙인다.
@@ -629,7 +629,13 @@ function reconstruct(
   // 실측 2026-08-17 05시 D1: D1 은 그룹 C 곡선(80% 비율 0.12)을 쓰는데 실제 D1 은 0.022 라
   // 유지컷 7 의 환산 기준이 58 로 내려앉아, 정상 실측 10%=1714·20%=647 이 8배 초과로 폐기됐다
   // (10% 는 순위표 파생값 1716 으로 대체되고 20% 는 빈칸이 됐다).
-  if (nowMin < 180) {
+  // 게다가 **round_end_at 이 없는 옛 행이 섞여 있을 때만** 돈다.
+  // 지금 수집분은 전부 round_end_at 을 갖고, 지난 회차는 isPastRoundRow 가 이미 걸러낸다.
+  // 그런데도 이 필터를 켜 두니 정상값만 죽였다 — 실측 2026-08-22 02시: B1 1%=213,170·B1 10%=21,490·
+  // B2 1%=120,060 이 폐기됐는데 셋 다 외부 대조에서 정답이었다(213,210 / 21,539 / 120,097).
+  // 새벽에는 유지컷이 거의 0 이라 환산 기준이 바닥을 치고, 그러면 멀쩡한 1%·10% 가 8배를 넘는다.
+  const hasLegacyRow = rows.some((r) => !r.round_end_at);
+  if (nowMin < 180 && hasLegacyRow) {
     const gg = groupOf(ct);
     const base = shape?.[BASE_PCT];
     const ratio = (p: number): number => {
