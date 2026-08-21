@@ -1,5 +1,6 @@
 // 영상 재생 — 선물/시청자 조건으로 사용자 업로드 영상을 오버레이에 재생하는 규칙 관리 페이지
 import React, { useState, useEffect, useCallback } from "react";
+import { GiftSelect, useAllGifts } from "../components/GiftSelect";
 
 interface VideoFxEntry { id: string; name: string; file: string; category?: string }
 
@@ -59,7 +60,8 @@ export function VideoRules(): React.ReactElement {
   const [testingId, setTestingId] = useState("");
 
   // 폼 상태
-  const [giftName, setGiftName] = useState("");
+  const allGifts = useAllGifts();
+  const [giftId, setGiftId] = useState<number | null>(null);
   const [senderId, setSenderId] = useState("");
   const [videoId, setVideoId] = useState("");
   const [videoDurationMs, setVideoDurationMs] = useState("");
@@ -131,7 +133,9 @@ export function VideoRules(): React.ReactElement {
       triggerType: "gift",
       overlayType: "video",
       condition: {
-        ...(giftName.trim() ? { giftName: giftName.trim() } : {}),
+        // 선물 번호로 건다. 이름은 목록 표시용이라 조건에 안 넣는다 —
+        // 이벤트가 주는 이름(영문/한글)이 카탈로그와 달라 매칭이 어긋난 적이 있다.
+        ...(giftId != null ? { giftId } : {}),
         ...(senderId.trim() ? { senderId: senderId.trim().replace(/^@/, "") } : {}),
       },
       config: {
@@ -148,7 +152,7 @@ export function VideoRules(): React.ReactElement {
     if (res.error) { alert(res.error); setSaving(false); return; }
     setRules((prev) => [...prev, rule]);
     setShowForm(false); setSaving(false);
-    setGiftName(""); setSenderId(""); setVideoDurationMs(""); setStreakMode("every"); setMaxTriggers("0");
+    setGiftId(null); setSenderId(""); setVideoDurationMs(""); setStreakMode("every"); setMaxTriggers("0");
   }
 
   async function handleCopyUrl(): Promise<void> {
@@ -241,7 +245,7 @@ export function VideoRules(): React.ReactElement {
         {showForm && (
           <div style={{ background: "var(--surface)", border: "1px solid rgba(0,242,234,0.2)", borderRadius: 8, padding: 14, display: "flex", flexDirection: "column", gap: 10 }}>
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
-              <div><div style={labelStyle}>선물 이름 (비워두면 모든 선물)</div><input type="text" value={giftName} onChange={(e) => setGiftName(e.target.value)} style={inputStyle} placeholder="장미, 왕관 등" /></div>
+              <div><div style={labelStyle}>선물 선택 (비워두면 모든 선물)</div><GiftSelect gifts={allGifts} value={giftId} onChange={setGiftId} /></div>
               <div><div style={labelStyle}>보낸 시청자 아이디 (비워두면 전체)</div><input type="text" value={senderId} onChange={(e) => setSenderId(e.target.value)} style={inputStyle} placeholder="@tiktok_id" /></div>
             </div>
             <div>
@@ -272,7 +276,10 @@ export function VideoRules(): React.ReactElement {
             <span style={{ flex: 1, fontSize: 12, color: "var(--text)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
               {videos.find((v) => v.file === rule.config.videoFile)?.name ?? rule.config.videoFile ?? "영상 미설정"}
             </span>
-            <span style={{ fontSize: 10, color: "#FB923C" }}>🎁 {rule.condition.giftName ?? "모든 선물"}</span>
+            {/* 예전 규칙은 이름으로 저장돼 있다 — 둘 다 읽어 준다 */}
+            <span style={{ fontSize: 10, color: "#FB923C" }}>
+              🎁 {allGifts.find((g) => g.id === rule.condition.giftId)?.name ?? rule.condition.giftName ?? "모든 선물"}
+            </span>
             {rule.condition.senderId && <span style={{ fontSize: 10, color: "#F472B6" }}>@{rule.condition.senderId}</span>}
             {rule.config.streakMode === "final" && <span style={{ fontSize: 10, color: "var(--text-muted)" }}>연타 끝 1회</span>}
             {(rule.maxTriggersPerStream ?? 0) > 0 && <span style={{ fontSize: 10, color: "var(--text-muted)" }}>max {rule.maxTriggersPerStream}</span>}

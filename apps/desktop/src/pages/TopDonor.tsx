@@ -1682,8 +1682,9 @@ export function TopDonor(): React.ReactElement {
             slug={overlaySlug(tab)}
             // 멀티는 실제 오버레이 HTML을 그대로 띄운다 — 배율은 오버레이 자체 맞춤 축소에 맡긴다
             scale={multiPreview ? 1 : PREVIEW_FIT[tab]}
-            // 멀티는 카드가 세로로 쌓여 220px 안에서는 0.3배 아래로 줄어 글자를 못 읽는다
-            height={multiPreview ? 420 : undefined}
+            // 미리보기 칸 높이는 어떤 설정에서도 고정이다. 멀티일 때만 키웠더니
+            // 칸이 아래 설정을 밀어내 정작 만지려는 항목이 화면 밖으로 나갔다.
+            // 카드가 세로로 쌓여 작아 보이는 건 오버레이 자체 맞춤 축소에 맡긴다.
             settings={active}
             previewGiftUrl={previewGiftUrl}
             resetTick={previewResetTick}
@@ -1713,11 +1714,11 @@ export function TopDonor(): React.ReactElement {
   );
 }
 
-function TopGiftPreview({ slug, scale, settings, previewGiftUrl, resetTick, height }: { slug: string; scale: number; settings: DonorSettings; previewGiftUrl: string; resetTick?: number; height?: number }): React.ReactElement {
+function TopGiftPreview({ slug, scale, settings, previewGiftUrl, resetTick }: { slug: string; scale: number; settings: DonorSettings; previewGiftUrl: string; resetTick?: number }): React.ReactElement {
   // 미리보기 창 높이 — a/b(PreviewStage)와 동일하게 220px 고정. 콘텐츠가 크면 배율로 조절.
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
   const [loadedTick, setLoadedTick] = useState(0);
-  const containerH = height ?? 220;
+  const containerH = 220;
 
   // settings 변경 즉시 iframe에 postMessage — RAF로 합치고 motion 변경시만 무거운 작업 트리거
   useEffect(() => {
