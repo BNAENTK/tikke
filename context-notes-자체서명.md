@@ -55,6 +55,15 @@
   완전히 숨긴 창은 Chromium 이 렌더링·스크립트 자원을 늦게 준다.
 - 방송이 끝난 방은 커넥터의 room/info 가 status 4 로 걸러 준다(HTML roomId 는 종료 후에도 남는다).
 
+## 함정: 페이지로 주입하는 JS 문자열
+
+셸(`node -e` 안의 문자열)로 이 파일을 패치하면 작은따옴표가 통째로 사라져
+`var found = ;` 같은 SyntaxError 코드가 들어간다. executeJavaScript 는 reject 되고
+`catch {}` 가 그걸 삼켜서 **조용히 항상 실패**한다(방 번호 조회가 이걸로 20초씩 헛돌았다).
+
+주입 문자열을 고칠 때는 Edit 도구로 직접 고치고, 고친 뒤 문법을 확인한다 —
+백틱 블록을 뽑아 `new Function(code)` 로 파싱해 보면 바로 드러난다.
+
 ## 검증 기록
 
 - @sinhokim0506 / @lua43794 / @coco.lynee — 연결 성공, 20초 내 chat·gift·like·member 수신.
