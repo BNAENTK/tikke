@@ -126,13 +126,7 @@ class SignProvider {
     this.roomUser = user || this.roomUser;
 
     const win = new BrowserWindow({
-      // 완전히 숨긴 창은 Chromium 이 렌더링·스크립트에 자원을 늦게 준다 —
-      // 라이브 페이지가 방 번호를 채우는 데 40초가 넘게 걸렸다(실측).
-      // 화면 밖에 띄우면 사용자 눈에는 안 보이면서 정상 우선순위를 받는다.
       show: false,
-      x: -3200,
-      y: -3200,
-      skipTaskbar: true,
       width: 1280,
       height: 720,
       webPreferences: {
@@ -211,7 +205,6 @@ class SignProvider {
 
       // 라이브 페이지는 소켓·영상이 계속 붙어 loadURL 이 끝나지 않는다.
       const domReady = new Promise<void>((res) => win.webContents.once("dom-ready", () => res()));
-      win.showInactive();   // 화면 밖이라 안 보인다. 포커스도 뺏지 않는다.
       void win.loadURL(target, { userAgent: SIGN_USER_AGENT })
         .catch(() => { /* 실패는 아래 타임아웃이 잡는다 */ });
       await Promise.race([
@@ -375,21 +368,20 @@ class SignProvider {
         if (r && String(r).length > 9) return String(r);
       } catch (e) { /* 상태가 아직 없음 */ }
       try {
-        var found = ;
+        var found = "";
         (function walk(o, d) {
-          if (found || d > 6 || !o || typeof o !== object) return;
+          if (found || d > 6 || !o || typeof o !== "object") return;
           for (var k in o) {
             try {
               var v = o[k];
-              if ((k === roomId || k === room_id) && v && String(v).length > 9) { found = String(v); return; }
-              if (v && typeof v === object) walk(v, d + 1);
+              if ((k === "roomId" || k === "room_id") && v && String(v).length > 9) { found = String(v); return; }
+              if (v && typeof v === "object") walk(v, d + 1);
             } catch (e) { /* 접근 불가 필드 */ }
           }
         })(window.SIGI_STATE, 0);
         if (found) return found;
       } catch (e) { /* 훑기 실패 */ }
-      var m = document.documentElement.innerHTML.match(/"roomId\\":\\"(\d{10,})/);
-      return m ? m[1] : ;
+      return "";
     })()`;
     // 창 안의 라이브 상태(SIGI_STATE)는 40초가 넘게 걸리기도 한다(실측) — 그만큼 기다리면
     // 연결이 늦어지니 20초만 보고 기존 경로로 넘긴다. 폴백은 정상 동작을 확인했다.
@@ -405,7 +397,7 @@ class SignProvider {
       } catch { /* 로딩 중 컨텍스트 교체 — 다음 시도 */ }
       await new Promise((res) => setTimeout(res, 500));
     }
-    console.warn(`[sign] 방 번호를 못 뽑았습니다 (${Math.round((Date.now() - t0) / 1000)}초)`);
+    console.warn(`[sign] 방 번호를 못 뽑았습니다 (${Math.round((Date.now() - t0) / 1000)}초) — 기존 경로로 넘어갑니다`);
     throw new Error("방송 중이 아닙니다");
   }
 

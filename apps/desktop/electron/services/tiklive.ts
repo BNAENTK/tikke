@@ -721,16 +721,24 @@ class TikLiveService {
       const raw = err instanceof Error ? err.message : String(err);
 
       // 자체 서명이 실패했으면 기존 서명 경로로 한 번 더 붙는다 — 연결이 끊기면 안 된다.
-      if (selfSign) {
-        console.warn("[tiklive] 자체 서명 실패 — 기존 경로로 재시도:", raw.slice(0, 160));
+      // 성공하면 true. 이미 기존 경로면 false(부를 곳에서 평소대로 처리한다).
+      const fallbackToLegacy = async (reason: string): Promise<boolean> => {
+        if (!selfSign) return false;
+        console.warn("[tiklive] 자체 서명 실패 — 기존 경로로 재시도:", reason.slice(0, 160));
         selfSign = false;
         try { this.connection?.disconnect(); } catch { /* 안 붙었을 수 있다 */ }
         try { this.connection?.removeAllListeners(); } catch { /* 이미 정리됨 */ }
         this.connection = new WebcastPushConnection(clean, buildOptions(extendedGiftEnabled) as unknown as ConstructorParameters<typeof WebcastPushConnection>[1]);
         attachListeners(this.connection);
+        await doConnect();
+        return true;
+      };
+
+      // WS200 같은 일시적 실패는 여기서 포기하지 않는다 — 몇 초 뒤면 붙는 것이라
+      // 아래 조용한 재시도를 먼저 태우고, 그것마저 다 실패하면 그때 기존 경로로 넘긴다.
+      if (selfSign && !isTransientWsFailure(raw)) {
         try {
-          await doConnect();
-          return;
+          if (await fallbackToLegacy(raw)) return;
         } catch (fallbackErr) {
           const m = fallbackErr instanceof Error ? fallbackErr.message : String(fallbackErr);
           this.connection = null;
@@ -769,6 +777,12 @@ class TikLiveService {
             console.warn(`[tiklive] WS200 재시도 ${attempt}/${WS200_RETRIES} 실패`);
           }
         }
+        // 재시도가 다 실패했다. 자체 서명 중이었다면 마지막으로 기존 경로를 태워 본다 —
+        // 한쪽 경로가 막혀 있어도 다른 쪽으로는 붙는 경우가 있다(실측).
+        try {
+          if (await fallbackToLegacy(raw)) return;
+        } catch { /* 둘 다 실패 — 아래에서 평소대로 알린다 */ }
+
         // 계속 같은 실패면 그때는 알린다 — 방송이 실제로 안 열렸을 수 있다.
         this.connection = null;
         this.connectedUsername = null;
