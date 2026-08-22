@@ -40,3 +40,26 @@ export async function handleYukkeUnlock(request: Request, env: YukkeEnv): Promis
 
   return jsonResponse({ ok: true, url: DOWNLOAD_URL });
 }
+
+// 최신 버전 알려주기 — 다운로드 페이지가 "지금 받는 게 새 버전인가"를 보여줄 수 있게 한다.
+//
+// 릴리스 자산(latest.yml)은 공개지만 CORS 헤더가 없어 브라우저가 직접 못 읽는다. 그래서 워커가 대신 읽는다.
+// GitHub API 대신 자산을 쓰는 이유 — API 는 IP 당 시간당 60회 제한이 있고 워커 IP 는 여럿이 함께 쓴다.
+const LATEST_YML = "https://github.com/BNAENTK/yukke-download/releases/latest/download/latest.yml";
+
+export async function handleYukkeVersion(request: Request): Promise<Response> {
+  if (request.method === "OPTIONS") return new Response(null, { headers: corsHeaders() });
+
+  try {
+    // 엣지 캐시 10분 — 릴리스는 하루에 몇 번뿐이라 매 방문마다 GitHub 를 칠 이유가 없다.
+    const res = await fetch(LATEST_YML, { cf: { cacheTtl: 600, cacheEverything: true } });
+    if (!res.ok) return errorResponse("버전을 확인하지 못했습니다.", 502);
+    const text = await res.text();
+    const version = /^version:\s*(.+)$/m.exec(text)?.[1]?.trim();
+    if (!version) return errorResponse("버전을 확인하지 못했습니다.", 502);
+    const releaseDate = /^releaseDate:\s*'?([^'\r\n]+)'?/m.exec(text)?.[1]?.trim() ?? null;
+    return jsonResponse({ version, releaseDate });
+  } catch {
+    return errorResponse("버전을 확인하지 못했습니다.", 502);
+  }
+}
