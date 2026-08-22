@@ -94,6 +94,7 @@ contextBridge.exposeInMainWorld("tikke", {
     clearBlocked: (): Promise<{ ok: boolean }> => ipcRenderer.invoke("tikke:song:clearBlocked"),
     clearFailures: (): Promise<{ ok: boolean }> => ipcRenderer.invoke("tikke:song:clearFailures"),
     resend: (): Promise<{ ok: boolean }> => ipcRenderer.invoke("tikke:song:resend"),
+    reinstall: (): Promise<{ ok: boolean }> => ipcRenderer.invoke("tikke:song:reinstall"),
     report: (state: string): Promise<{ ok: boolean }> => ipcRenderer.invoke("tikke:song:report", state),
     block: (videoId?: string): Promise<{ ok: boolean }> =>
       ipcRenderer.invoke("tikke:song:block", videoId),

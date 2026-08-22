@@ -1258,6 +1258,14 @@ export function registerIpcHandlers(
     block(v || undefined); return { ok: true };
   });
 
+  // 검색 구성요소(yt-dlp) 강제 재설치 — 자동 갱신(3주 낡음·차단 감지)이 못 잡는
+  // 손상 상태에서 방송인이 직접 빠져나올 통로. 음원 추출 화면의 "다시 설치"와 같은 역할.
+  ipcMain.handle("tikke:song:reinstall", async () => {
+    const { ensureYtdlp } = await import("../services/ytmp3-service");
+    const ok = await ensureYtdlp((l) => console.log("[song]", l.trim()), true);
+    return { ok };
+  });
+
   // 방송인이 앱에서 직접 곡을 담는다 — 검색어 또는 유튜브 링크
   ipcMain.handle("tikke:song:add", async (_e: IpcMainInvokeEvent, query: unknown) => {
     const q = String(query ?? "").trim();

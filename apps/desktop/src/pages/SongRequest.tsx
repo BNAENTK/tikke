@@ -18,6 +18,7 @@ interface SongWindow {
       clearBlocked: () => Promise<{ ok: boolean }>;
       clearFailures?: () => Promise<{ ok: boolean }>;
       resend: () => Promise<{ ok: boolean }>;
+      reinstall?: () => Promise<{ ok: boolean }>;
       control: (action: "play" | "pause") => Promise<{ ok: boolean }>;
       add: (query: string) => Promise<{ ok: boolean; reason?: string }>;
       block: (videoId?: string) => Promise<{ ok: boolean }>;
@@ -56,6 +57,9 @@ export function SongRequest(): React.ReactElement {
   const [addQuery, setAddQuery] = useState("");
   const [adding, setAdding] = useState(false);
   const [addMsg, setAddMsg] = useState("");
+  // 검색 구성요소(yt-dlp) 강제 재설치 — 자동 갱신이 못 잡는 손상 상태의 탈출구
+  const [reinstalling, setReinstalling] = useState(false);
+  const [reinstallMsg, setReinstallMsg] = useState("");
 
   useEffect(() => {
     api()?.cloudOverlay?.getUrls().then((u) => setOverlayUrl(u["유튜브 신청곡"] ?? "")).catch(() => {});
@@ -96,6 +100,20 @@ export function SongRequest(): React.ReactElement {
     finally {
       setAdding(false);
       setTimeout(() => setAddMsg(""), 4000);
+    }
+  }
+
+  async function handleReinstall(): Promise<void> {
+    if (reinstalling) return;
+    setReinstalling(true);
+    setReinstallMsg("");
+    try {
+      const r = await api()?.song?.reinstall?.();
+      setReinstallMsg(r?.ok ? "구성요소를 새로 받았습니다." : "다시 받지 못했습니다. 인터넷 연결을 확인해주세요.");
+    } catch { setReinstallMsg("다시 받지 못했습니다. 인터넷 연결을 확인해주세요."); }
+    finally {
+      setReinstalling(false);
+      setTimeout(() => setReinstallMsg(""), 5000);
     }
   }
 
@@ -432,6 +450,19 @@ export function SongRequest(): React.ReactElement {
           </button>
         </div>
         <div style={{ fontSize: 11, color: C.dim, minHeight: 16, marginBottom: 10 }}>{addMsg ? t(addMsg) : ""}</div>
+
+        {/* 구성요소가 있어도 손상됐을 수 있다 — 사용자가 직접 다시 받을 길을 남긴다.
+            자동 갱신(3주 낡음·차단 감지)이 있지만, 검색만 계속 실패하는 상태에서 손쓸 수단이 필요하다. */}
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 8, marginBottom: 10 }}>
+          {reinstallMsg && <span style={{ fontSize: 11, color: C.dim }}>{t(reinstallMsg)}</span>}
+          <button onClick={() => void handleReinstall()} disabled={reinstalling}
+            title={t("검색이 계속 실패할 때 검색 구성요소(약 17MB)를 새로 받습니다")}
+            style={{ padding: "4px 10px", fontSize: 11, fontWeight: 600, borderRadius: 5,
+              cursor: reinstalling ? "wait" : "pointer", background: "transparent",
+              border: `1px solid ${C.line}`, color: C.dim }}>
+            {reinstalling ? t("다시 받는 중...") : t("구성요소 다시 설치")}
+          </button>
+        </div>
 
         {/* 시청자 신청이 실패하면 채팅으로 되돌릴 통로가 없어 통째로 사라졌다.
             방송인은 "명령어를 쳤는데 아무 일도 안 일어난다"만 보고 원인을 알 수 없었다. */}

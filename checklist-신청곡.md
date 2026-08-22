@@ -18,6 +18,9 @@
 - [x] `src/pages/SongRequest.tsx` — 큐 목록, 스킵/삭제, 설정
 - [x] `App.tsx` case + `Sidebar.tsx` 메뉴
 
+## 추가 (2026-08-22)
+- [x] 신청곡 화면에 "구성요소 다시 설치" 버튼 — `tikke:song:reinstall` IPC → `ensureYtdlp(force)`. 자동 갱신(3주 낡음·차단 감지)이 못 잡는 손상 상태 탈출구. 음원 추출 화면과 동일 패턴.
+
 ## 남은 것
 - [ ] `EventOverlay.tsx` 카드 등록 (지금은 사이드바 '유튜브 신청곡' 화면과 오버레이 URL 목록으로 접근)
 - [ ] 실제 방송에서 `!신청` 채팅 흐름 확인 (라이브 연결 필요)
