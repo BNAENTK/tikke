@@ -9,6 +9,42 @@ import { createHash } from "node:crypto";
 function sbHeaders(key: string): Record<string, string> {
   return { apikey: key, Authorization: `Bearer ${key}`, "Accept-Encoding": "gzip" };
 }
+
+// ── 명단 조회 KV 캐시 ─────────────────────────────────────────────────────────
+// 아래 명단 조회들은 5분 크론마다 최근 7일치(실측 35,921행, 페이지 상한 20,000행)를
+// 처음부터 다시 읽는다. 모듈 전역 캐시가 있었지만 **Workers 아이솔레이트는 크론 사이에
+// 살아남지 않아** 사실상 매번 미스였다. 그래서 전송량이 데이터 증가에 정비례로 늘었고
+// 2026-08-25 무료 한도(5GB)를 넘겨 프로젝트가 exceed_egress_quota 로 차단됐다.
+//
+// 이 명단들은 하루 단위로만 바뀐다(한 사람당 하루 1행). 5분마다 다시 셀 이유가 없다.
+// KV 로 옮겨 크론 간에 실제로 재사용되게 한다.
+const KR_SET_CACHE_TTL = 3600; // 1초 단위. 1시간 = 크론 12회당 1회만 원본 조회.
+
+async function cachedIdSet(
+  env: Env | undefined,
+  cacheKey: string,
+  load: () => Promise<Set<string>>,
+): Promise<Set<string>> {
+  const kv = env?.TIKKE_SETTINGS;
+  if (kv) {
+    try {
+      const raw = await kv.get(cacheKey);
+      if (raw) {
+        const arr = JSON.parse(raw) as string[];
+        if (Array.isArray(arr) && arr.length) return new Set(arr);
+      }
+    } catch { /* 캐시 파손은 무시하고 원본 조회로 간다 */ }
+  }
+  const fresh = await load();
+  // 빈 집합은 캐시하지 않는다 — 일시적 조회 실패를 1시간 동안 굳히면
+  // 그 사이 수집 판정이 통째로 죽는다(과거 자격 소실로 리그가 멈춘 것과 같은 형태).
+  if (kv && fresh.size) {
+    try {
+      await kv.put(cacheKey, JSON.stringify([...fresh]), { expirationTtl: KR_SET_CACHE_TTL });
+    } catch { /* 캐시 저장 실패가 수집을 막지 않게 */ }
+  }
+  return fresh;
+}
 import type { Env } from "./auth";
 import { adminKey } from "./auth";
 import { resolveRoomId, upsertAnchorState, harvestRanksAsSeeds, resolveDisplayId,
@@ -387,6 +423,12 @@ let krAnyCache: { at: number; ids: Set<string> } | null = null;
 const KR_ANY_TTL_MS = 10 * 60 * 1000;
 
 async function fetchKrMembersAnyLeague(
+  supabaseUrl: string, supabaseKey: string, env?: Env,
+): Promise<Set<string>> {
+  return cachedIdSet(env, "kr:any", () => fetchKrMembersAnyLeagueUncached(supabaseUrl, supabaseKey));
+}
+
+async function fetchKrMembersAnyLeagueUncached(
   supabaseUrl: string, supabaseKey: string,
 ): Promise<Set<string>> {
   if (krAnyCache && Date.now() - krAnyCache.at < KR_ANY_TTL_MS) return krAnyCache.ids;
@@ -430,9 +472,15 @@ let krStickyCache: { at: number; ids: Set<string> } | null = null;
 const KR_STICKY_TTL_MS = 10 * 60 * 1000;
 
 async function fetchKrStickyBroadcasters(
-  supabaseUrl: string, supabaseKey: string,
+  supabaseUrl: string, supabaseKey: string, env?: Env,
 ): Promise<Set<string>> {
   if (krStickyCache && Date.now() - krStickyCache.at < KR_STICKY_TTL_MS) return krStickyCache.ids;
+  return cachedIdSet(env, "kr:sticky", () => fetchKrStickyBroadcastersUncached(supabaseUrl, supabaseKey));
+}
+
+async function fetchKrStickyBroadcastersUncached(
+  supabaseUrl: string, supabaseKey: string,
+): Promise<Set<string>> {
   const days = new Map<string, Set<string>>();
   const kstNow = Date.now() + 9 * 3600 * 1000;
   const today = new Date(kstNow).toISOString().slice(0, 10);
@@ -488,7 +536,11 @@ async function fetchLeagueKrMembers(
   return out;
 }
 
-async function fetchKrAnchors(supabaseUrl: string, supabaseKey: string): Promise<Set<string>> {
+async function fetchKrAnchors(supabaseUrl: string, supabaseKey: string, env?: Env): Promise<Set<string>> {
+  return cachedIdSet(env, "kr:anchors", () => fetchKrAnchorsUncached(supabaseUrl, supabaseKey));
+}
+
+async function fetchKrAnchorsUncached(supabaseUrl: string, supabaseKey: string): Promise<Set<string>> {
   const out = new Set<string>();
   // 당일만 본다. 과거 날짜까지 넓히면 그 시절 오염 행이 신뢰 집합에 섞여 게이트가 무력화된다 —
   // 실제로 2일 조회일 때 어제의 해외 앵커가 kr로 잡혀 A1·A3가 다시 해외로 뒤집혔다.
@@ -1389,7 +1441,7 @@ export async function runCutoffCron(env: Env): Promise<void> {
   const ranksSaved = new Set<number>();
   let rankRows = 0;
   // 한국 앵커 집합 — 이 집합 밖의 앵커에서 온 컷·순위표는 다른 지역 것이라 버린다
-  const krAnchors = await fetchKrAnchors(supabaseUrl, supabaseKey);
+  const krAnchors = await fetchKrAnchors(supabaseUrl, supabaseKey, env);
   // src='user'(사용자 등록 방)와 activeRoom을 무조건 신뢰하던 것을 없앴다.
   // 검증 없이 통과하는 경로가 하나라도 있으면 그리로 해외 순위표가 들어오고, 그게 region='kr'로
   // 저장되는 순간 신뢰 집합에 편입돼 고리가 다시 이어진다(실측: 정리 12분 만에 A1·A3 재오염).
@@ -1401,7 +1453,7 @@ export async function runCutoffCron(env: Env): Promise<void> {
   // 잘 도는 리그가 통째로 멈춘다.
   const verified = await loadVerifiedAnchors(env);
   // 지역 확인 집합 — 리그가 갈려도 유지되는 자격. 자세한 근거는 fetchKrStickyBroadcasters 주석.
-  const krSticky = await fetchKrStickyBroadcasters(supabaseUrl, supabaseKey);
+  const krSticky = await fetchKrStickyBroadcasters(supabaseUrl, supabaseKey, env);
   const isVerifiedKr = (anchorId: string): boolean =>
     Object.prototype.hasOwnProperty.call(verified.ids, String(anchorId)) || krSticky.has(String(anchorId));
   let skippedForeign = 0;
@@ -1461,7 +1513,7 @@ export async function runCutoffCron(env: Env): Promise<void> {
     // 기준선을 못 세워서 오늘 데이터가 안 쌓인다.
     // 실측 2026-08-05: 자정 승급으로 D2·D4·D5 의 어제 명단이 통째로 D1 등으로 올라가자
     // 세 리그가 20시간 동안 한 건도 저장되지 않았다(서빙은 어제 값으로 메워져 안 보였다).
-    const krAnyEarly = await fetchKrMembersAnyLeague(supabaseUrl, supabaseKey);
+    const krAnyEarly = await fetchKrMembersAnyLeague(supabaseUrl, supabaseKey, env);
     const anyOverlap = incoming.filter((id) => krAnyEarly.has(id)).length;
     const anyNeed = Math.min(MIN_LEADERBOARD_OVERLAP, Math.ceil(incoming.length * 0.6));
     const anyVerifiedKr = krAnyEarly.size >= MIN_LEADERBOARD_OVERLAP && incoming.length > 0 && anyOverlap >= anyNeed;
