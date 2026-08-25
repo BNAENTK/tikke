@@ -2,8 +2,9 @@ import { useEffect, useRef } from "react";
 import { isPipWindow } from "../lib/isPipWindow";
 import { useSoundStore } from "../stores/soundStore";
 
-// 대기열 절대 상한 — 재생 완료 콜백이 끊겨도 메모리가 무한히 늘지 않게 하는 안전망
-const QUEUE_LIMIT = 500;
+// 대기열 절대 상한 — 재생 완료 콜백이 끊겨도 메모리가 무한히 늘지 않게 하는 안전망.
+// soundMaxQueue 설정의 최대값(1000)과 맞춰야 설정한 만큼 실제로 쌓인다.
+const QUEUE_LIMIT = 1000;
 
 interface SoundPlayPayload {
   ruleId: string;
@@ -49,6 +50,15 @@ export function useSoundPlayer(): void {
     const tikke = (window as unknown as TikkeWindow).tikke;
     if (!tikke?.sound) return;
 
+    // 대기열을 현재 상한에 맞춘다. 순서재생은 사용자가 정한 maxQueue,
+    // 동시재생은 넘친 분량을 담는 용도라 절대 상한만 쓴다.
+    function trimQueue(): void {
+      const cap = cfgRef.current.simultaneous
+        ? QUEUE_LIMIT
+        : Math.min(cfgRef.current.maxQueue, QUEUE_LIMIT);
+      if (queue.current.length > cap) queue.current.splice(0, queue.current.length - cap);
+    }
+
     void (async () => {
       try {
         const [sim, mq] = await Promise.all([
@@ -57,6 +67,7 @@ export function useSoundPlayer(): void {
         ]);
         cfgRef.current.simultaneous = sim === true;
         cfgRef.current.maxQueue = typeof mq === "number" ? Math.max(1, Math.min(1000, mq)) : 1000;
+        trimQueue();
       } catch {}
     })();
 
@@ -64,7 +75,9 @@ export function useSoundPlayer(): void {
     const onConfigChanged = (e: Event): void => {
       const { simultaneous, maxQueue } = (e as CustomEvent<{ simultaneous: boolean; maxQueue: number }>).detail;
       cfgRef.current.simultaneous = simultaneous;
-      cfgRef.current.maxQueue = maxQueue;
+      cfgRef.current.maxQueue = typeof maxQueue === "number" ? Math.max(1, Math.min(1000, maxQueue)) : 1000;
+      // 이미 쌓인 대기열도 즉시 새 상한에 맞춘다
+      trimQueue();
     };
     window.addEventListener("tikke:sound:configChanged", onConfigChanged);
 
@@ -83,7 +96,14 @@ export function useSoundPlayer(): void {
       const instanceId = `${payload.fileId}_${Date.now()}_${Math.random()}`;
       const volume = Math.max(0, Math.min(1, payload.volume));
 
+      let watchdog: ReturnType<typeof setTimeout> | null = null;
+      let finished = false;
+
       function cleanup() {
+        // 중복 호출 방지 — onended 와 수동 stop 이 겹치면 큐를 두 칸 넘겨 한 개가 씹힌다
+        if (finished) return;
+        finished = true;
+        if (watchdog) { clearTimeout(watchdog); watchdog = null; }
         activeSounds.current.delete(instanceId);
         removeActiveSound(instanceId);
         if (cfgRef.current.simultaneous) {
@@ -93,6 +113,9 @@ export function useSoundPlayer(): void {
         } else {
           // 순서재생 모드
           isPlaying.current = false;
+          // 동시재생 → 순서재생 전환 직후엔 남은 소스가 여러 개다. 각자 큐를 진행하면
+          // 순서재생인데 여러 개가 겹친다. 마지막 하나가 끝날 때만 다음으로 넘어간다.
+          if (activeSounds.current.size > 0) return;
           const next = queue.current.shift();
           if (next) { isPlaying.current = true; void playOne(next); }
         }
@@ -123,6 +146,15 @@ export function useSoundPlayer(): void {
         if (genAtStart !== stopGeneration.current) { cleanup(); return; }   // 대기 중 정지됨
         source.onended = cleanup;
         source.start();
+        // 백그라운드에서 AudioContext 가 멈추면 onended 가 오지 않는다. 순서재생 큐가
+        // 영구히 막혀 이후 사운드가 전부 씹히므로 재생 길이 + 여유로 강제 종료한다.
+        const expectedMs = (decoded.duration / source.playbackRate.value) * 1000 + 3000;
+        // cleanup 만 하면 소스가 activeSounds 에서 빠져 정지 대상에서 사라진다.
+        // 컨텍스트가 나중에 재개되면 유령 재생이 되므로 소스도 같이 멈춘다.
+        watchdog = setTimeout(() => {
+          try { source.stop(); } catch { /* 이미 끝남 */ }
+          cleanup();
+        }, expectedMs);
         activeSounds.current.set(instanceId, {
           stop: () => { try { source.stop(); } catch {} cleanup(); },
         });
@@ -158,7 +190,7 @@ export function useSoundPlayer(): void {
       // 넘치면 가장 오래된 것부터 버린다(뒤늦게 몰아 재생되는 것보다 낫다).
       const enqueue = (p: typeof payload): void => {
         queue.current.push(p);
-        if (queue.current.length > QUEUE_LIMIT) queue.current.splice(0, queue.current.length - QUEUE_LIMIT);
+        trimQueue();
       };
       if (simultaneous) {
         if (activeSounds.current.size < maxQueue) {
@@ -169,10 +201,12 @@ export function useSoundPlayer(): void {
           enqueue(payload);
         }
       } else {
-        if (!isPlaying.current) {
+        // 재생 중인 소스가 남아 있으면(모드 전환 직후 등) 큐로 보낸다 — 겹치지 않게
+        if (!isPlaying.current && activeSounds.current.size === 0) {
           isPlaying.current = true;
           void playOne(payload);
         } else {
+          // 순서재생은 사용자가 정한 최대 대기열을 그대로 쓴다 (예전엔 설정을 무시하고 500 고정)
           enqueue(payload);
         }
       }

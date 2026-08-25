@@ -140,7 +140,7 @@ class SoundService {
       playTimes = Math.min(g.repeatCount ?? 1, 500);
     }
 
-    // 매칭 규칙 전체 수집 후 랜덤 1개 선택
+    // 매칭 규칙 전체 수집 후 재생 1회마다 랜덤 선택
     const candidates: { rule: SoundRule; file: SoundFile }[] = [];
     for (const rule of this.rules) {
       if (!rule.enabled) continue;
@@ -153,8 +153,10 @@ class SoundService {
     }
     if (candidates.length === 0) return;
 
-    const { rule, file } = candidates[Math.floor(Math.random() * candidates.length)];
+    // 연속 선물(streak)은 재생마다 다시 추첨한다. 이벤트당 1회만 뽑으면
+    // 장미 5연타에 같은 음원이 5번 반복돼 랜덤이 안 도는 것처럼 보인다.
     for (let i = 0; i < playTimes; i++) {
+      const { rule, file } = candidates[Math.floor(Math.random() * candidates.length)];
       this.pushPlay(rule.id, file);
     }
   }
