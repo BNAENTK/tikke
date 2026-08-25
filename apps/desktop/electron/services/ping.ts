@@ -10,11 +10,35 @@ function currentBroadcastId(): string | null {
   return tikLiveService.getUsername();
 }
 
+// 시작 시 세션 복원이 끝났는지. 앱 부팅 순서가 startLiveMonitor() → (한참 뒤) 세션 복원이라,
+// 자동 연결이 먼저 붙으면 ping 이 **토큰 없이** 나갔다. 그러면 워커가 이름·이메일을
+// 못 읽어 "(토큰 없음 — 구버전/세션끊김)" 알림이 뜨고, userId 가 IP 로 떨어져
+// 유령 "구글 로그인" 알림까지 같이 나갔다. 복원이 끝날 때까지 잠깐 기다린다.
+let authReadyResolve: (() => void) | null = null;
+const authReady: Promise<void> = new Promise((r) => { authReadyResolve = r; });
+let authReadyDone = false;
+
+/** 시작 시 세션 복원 시도가 끝났음을 알린다(성공/실패 무관 — 더 기다려도 소용없으므로). */
+export function markAuthReady(): void {
+  if (authReadyDone) return;
+  authReadyDone = true;
+  authReadyResolve?.();
+}
+
+/** 복원 완료까지 대기. 무한정 매달리지 않게 상한을 둔다(로그아웃 상태면 영영 안 끝난다). */
+async function waitAuthReady(maxMs = 10_000): Promise<void> {
+  if (authReadyDone) return;
+  await Promise.race([authReady, new Promise<void>((r) => setTimeout(r, maxMs))]);
+}
+
 // tiktokIdOverride: 호출자가 await 전에 캡처한 확정 tiktokId(틱톡 연결 직후 경로). 내부 getUsername() race 회피.
 // heartbeat: true면 worker가 presence만 갱신하고 Discord 알림은 스킵.
 export async function pingWorker(token?: string | null, tiktokIdOverride?: string | null, heartbeat?: boolean): Promise<void> {
   try {
     let accessToken = typeof token === "string" && token ? token : null;
+    // 호출자가 토큰을 직접 준 경우(IPC 로그인 경로)는 기다릴 필요가 없다.
+    // 세션 조회로 가야 하는 경로만 부팅 중 복원이 끝나길 기다린다.
+    if (!accessToken) await waitAuthReady();
     if (!accessToken && isSupabaseConfigured()) {
       const { data } = await getSupabaseClient().auth.getSession();
       accessToken = data.session?.access_token ?? null;

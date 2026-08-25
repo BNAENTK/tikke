@@ -38,7 +38,7 @@ import { startCohost, greetViewerAuto } from "../services/cohost-ai";
 import { interestScoreService, startInterestScore } from "../services/interest-score";
 import { startRoomObserver } from "../services/room-observer";
 import { startLiveMonitor } from "../services/live-monitor";
-import { startPingHeartbeat } from "../services/ping";
+import { startPingHeartbeat, markAuthReady } from "../services/ping";
 import type { TikkeEvent } from "@tikke/shared";
 import { TOP_DONOR_A_DEFAULTS } from "@tikke/shared";
 import type { Session } from "../services/supabase";
@@ -622,6 +622,9 @@ app.whenReady().then(async () => {
       // 네트워크 오류 등 일시적 실패 시 저장된 토큰 유지 (clearSession 호출 안 함)
     }
   }
+  // 복원 시도가 끝났다(성공/실패/미설정 무관). 대기 중이던 /ping 을 풀어준다 —
+  // 자동 연결이 이 지점보다 먼저 붙어도 토큰이 실린 뒤에 알림이 나가게 된다.
+  markAuthReady();
 
   setupEventPipeline();
   createWindow();

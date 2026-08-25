@@ -336,7 +336,13 @@ export default {
             // 틱톡 자동 재연결이 먼저 붙으면 ping 에 틱톡 아이디가 실려 이 분기를 아예 안 탔고,
             // 그 틱톡 알림마저 6시간 dedup 에 걸려 스킵되면 **아무 알림도 안 갔다**(로그인 알림 누락).
             // 로그인 사실과 방송 연결 사실은 서로 다른 정보라 각자 판정한다.
-            {
+            //
+            // 단 **토큰이 없는 ping 은 로그인이 아니다.** 토큰이 없으면 userId 가 clientIp 로
+            // 떨어지고 email/name 이 빈 문자열이라, 예전엔 "이름(없음) 이메일(없음) 역할 일반"
+            // 짜리 유령 로그인 알림이 나갔다(틱톡 연결 알림과 같은 ping 에서 동시에 발사됨).
+            // 게다가 그 키가 `login:{IP}` 라 같은 IP 의 **진짜** 로그인 알림을 1시간 덮어버렸다.
+            // 신원을 모르는 ping 은 로그인 사실을 증명하지 못하므로 알리지 않는다.
+            if (email) {
               // 구글 로그인 — userId별 dedup. 1시간.
               const alertKey = `login:${userId}`;
               const alreadyAlerted = await env.TIKKE_SETTINGS.get(alertKey);
