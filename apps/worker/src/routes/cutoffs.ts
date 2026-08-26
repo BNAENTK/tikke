@@ -89,7 +89,14 @@ async function fetchRankTable(day: string, freshOnly = true): Promise<Map<number
 // 그 값들은 서빙에 쓰지 않는데도 인원 역산에는 섞여 들어와 N 을 무너뜨렸고, N 이 무너지면
 // 위치 계산·상한 가드·정합성 가드가 줄줄이 틀린다(2026-08-11 A2: 정상값 4개가 전부 폐기됨).
 // 호출부마다 걸러 주기를 기대하면 언젠가 빠뜨린다 — 함수 안에서 강제한다.
-function estimateLeagueSize(ct: number, scores: number[], measured: Map<number, { cut: number }>): number | null {
+/**
+ * 채택된 실측 한 칸. `at` 은 그 값을 만든 측정 시각(created_at)이다.
+ * 하위 컷(60·70·80%)은 앵커 팁으로만 얻어 갱신이 드문드문한데, 피크 시간대엔 분당 1% 넘게 오른다
+ * (실측 2026-08-26 B2 70%: 5분에 +8.1%). 값만 내보내면 15분 전 숫자를 지금 값으로 읽는다.
+ */
+type Best = { cut: number; at?: string };
+
+function estimateLeagueSize(ct: number, scores: number[], measured: Map<number, Best>): number | null {
   const canonSet = new Set(canonOf(ct));
   const sizes: number[] = [];
   for (const [pct, v] of measured) {
@@ -124,7 +131,7 @@ const MEASURE_SUSPECT_X = 4;      // 2표 이상일 때
 const MEASURE_SUSPECT_X1 = 8;     // 1표뿐일 때 — 근거가 약하니 더 확실한 이탈만 버린다
 
 function dropIncoherentMeasures(
-  scores: number[], best: Map<number, { cut: number }>, freshBest: Map<number, { cut: number }>,
+  scores: number[], best: Map<number, Best>, freshBest: Map<number, Best>,
   ct: number, drops?: Drop[],
 ): void {
   // 위치를 믿을 수 있는(목록 안에 드는) 실측만 재료로 쓴다. 1% 구간은 위치가 1~2위라
@@ -345,6 +352,7 @@ interface Entry {
   cutoff_score: number;
   league_tier_id: string;
   fresh?: boolean;            // 최근 30분 실측에서 온 값인가 — 단조 충돌 판정에 쓴다
+  measured_at?: string;       // 이 값을 만든 측정 시각. 화면이 "몇 분 전 값" 을 보여 줄 근거
 }
 
 // class_type → 리그 라벨. 수집된 league_tier_id가 비어 있어도 항상 정확한 이름을 내보내기 위한
@@ -575,10 +583,10 @@ function reconstruct(
 
   // 실측만 채택한다. 값을 만들어내는 단계(시간 정규화·진행률 추정·곡선 보간·이웃 보간·단조 리프트)는
   // 전부 제거했다 — 추정은 라운드 초반에 실제의 1/50까지 벗어나 "틀린 숫자"가 됐다. 없으면 빈칸이 낫다.
-  const best = new Map<number, { cut: number }>();
+  const best = new Map<number, Best>();
   // 인원 역산 전용 — 최근 실측만 모은다. 몇 시간 전 컷은 그 사이 컷이 올라 순위표에서의
   // 위치가 목록 밖으로 밀려나 역산이 실패하고, 그 리그 전체가 빈칸으로 남았다.
-  const freshBest = new Map<number, { cut: number }>();
+  const freshBest = new Map<number, Best>();
   const freshFrom = Date.now() - RANK_FRESH_MS;
 
   // 이상치 상한 — 어제 곡선이 그 퍼센타일을 감싸는 구간에서만 값을 그대로 쓴다.
@@ -608,10 +616,10 @@ function reconstruct(
     const cap = capAt(pct);
     if (cap != null && raw > cap * OUTLIER_X) continue;
     const cur = best.get(pct);
-    if (!cur || raw > cur.cut) best.set(pct, { cut: raw });
+    if (!cur || raw > cur.cut) best.set(pct, { cut: raw, at: r.created_at });
     if (new Date(r.created_at).getTime() >= freshFrom) {
       const f = freshBest.get(pct);
-      if (!f || raw > f.cut) freshBest.set(pct, { cut: raw });
+      if (!f || raw > f.cut) freshBest.set(pct, { cut: raw, at: r.created_at });
     }
   }
 
@@ -713,7 +721,7 @@ function reconstruct(
     // 어제는 하루치가 쌓여 있어 목록 안에 드는 실측이 있을 확률이 높다.
     if (!total && yestRankTable?.get(ct)?.length) {
       const yRanks = yestRankTable.get(ct)!;
-      const yMeasured = new Map<number, { cut: number }>();
+      const yMeasured = new Map<number, Best>();
       for (const r of yestRows) {
         if (r.class_type !== ct) continue;
         const pct = Number(r.percentile);
@@ -777,6 +785,7 @@ function reconstruct(
     out.push({
       class_type: ct, percentile: p, cutoff_score: v.cut, league_tier_id: tier,
       fresh: freshBest.get(p)?.cut === v.cut,
+      measured_at: v.at,
     });
   }
   return out.sort((a, b) => a.percentile - b.percentile);

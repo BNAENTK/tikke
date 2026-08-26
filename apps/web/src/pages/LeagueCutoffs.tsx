@@ -11,6 +11,8 @@ interface CutoffEntry {
   percentile: number;
   cutoff_score: number;
   league_tier_id: string;
+  /** 이 값을 만든 측정 시각. 하위 컷은 갱신이 드문드문해 언제 잰 값인지 같이 보여 준다 */
+  measured_at?: string;
 }
 interface LeagueCutoffData {
   today: CutoffEntry[];
@@ -39,6 +41,24 @@ const GROUPS: TierGroup[] = [
 function getScore(entries: CutoffEntry[], p: number): number | null {
   return entries.find((e) => e.percentile === p)?.cutoff_score ?? null;
 }
+function getAt(entries: CutoffEntry[], p: number): string | null {
+  return entries.find((e) => e.percentile === p)?.measured_at ?? null;
+}
+/**
+ * 잰 지 얼마나 됐는지.
+ *
+ * 강등방어선(60·70·80%)은 순위표에 안 잡혀 앵커 계정이 틱톡에서 직접 받는 안내로만 얻는다.
+ * 그래서 칸마다 10~20분씩 비고, 피크 시간대엔 그사이 분당 1% 넘게 오른다
+ * (실측 2026-08-26 B리그 70%: 5분에 +8.1%). 숫자만 보면 지금 값으로 착각한다.
+ */
+function agoText(iso: string | null): string | null {
+  if (!iso) return null;
+  const min = Math.floor((Date.now() - new Date(iso).getTime()) / 60000);
+  if (!Number.isFinite(min) || min < 0) return null;
+  if (min < 1) return "방금";
+  if (min < 60) return `${min}분 전`;
+  return `${Math.floor(min / 60)}시간 전`;
+}
 function fmt(score: number | null): string {
   if (score === null) return "—";
   if (score >= 100_000_000) return `${(score / 100_000_000).toFixed(1)}억`;
@@ -46,8 +66,12 @@ function fmt(score: number | null): string {
   return score.toLocaleString();
 }
 
-function ScoreCell({ today, st, yd, color }: { today: number|null; st: number|null; yd: number|null; color: string }): React.ReactElement {
+function ScoreCell({ today, st, yd, color, at, stale }: {
+  today: number|null; st: number|null; yd: number|null; color: string;
+  at?: string|null; stale?: boolean;
+}): React.ReactElement {
   if (today === null) return <div style={{ color: "rgba(255,255,255,0.3)", fontSize: 13 }}>—</div>;
+  const ago = stale ? agoText(at ?? null) : null;
   const stDiff = st !== null ? today - st : null;
   const ydDiff = yd !== null ? today - yd : null;
   return (
@@ -60,6 +84,12 @@ function ScoreCell({ today, st, yd, color }: { today: number|null; st: number|nu
           </span>
         )}
       </div>
+      {ago && (
+        <div style={{ fontSize: 9.5, color: "rgba(255,255,255,0.4)" }}
+             title="강등방어선은 앵커 계정이 받은 안내로만 잽니다. 그사이 컷이 오를 수 있습니다.">
+          {ago} 기준
+        </div>
+      )}
       {yd !== null && (
         <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
           <span style={{ fontSize: 10, color: "rgba(255,255,255,0.25)" }}>어제</span>
@@ -214,6 +244,8 @@ function CutoffsContent(): React.ReactElement {
                         st={getScore(yesterdaySameTime, col.percentile)}
                         yd={getScore(yesterday, col.percentile)}
                         color={col.color}
+                        at={getAt(today, col.percentile)}
+                        stale={col.percentile >= 60}
                       />
                     ))}
                   </div>
