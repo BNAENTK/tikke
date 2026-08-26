@@ -35,8 +35,15 @@ interface RankRow { class_type: number | null; rank: number; score: number }
 const RANK_FRESH_MS = 30 * 60 * 1000;
 
 // freshOnly=false는 어제 기준값용 — 어제 순위표는 당연히 30분 밖이므로 신선도를 걸면 안 된다.
+/**
+ * 그 순위표가 언제 갱신됐는지. 앵커 팁이 없어 순위표에서 계산한 컷의 측정 시각으로 쓴다.
+ * 순위표는 5분 크론이 통째로 새로 쓰므로 리그별로 나눌 필요가 없다.
+ */
+let lastRankTableAt: string | null = null;
+
 async function fetchRankTable(day: string, freshOnly = true): Promise<Map<number, number[]>> {
   const byClass = new Map<number, number[]>();
+  let newest = "";
   const since = new Date(Date.now() - RANK_FRESH_MS).toISOString();
   const freshFilter = freshOnly ? `&updated_at=gte.${since}` : "";
   // 응답을 Cloudflare 쪽에 캐시해 **Supabase 로 나가는 전송량**을 줄인다. 값 계산은 그대로다.
@@ -54,7 +61,7 @@ async function fetchRankTable(day: string, freshOnly = true): Promise<Map<number
       const res = await fetch(
         // region=kr만 — 리그 순위표는 지역별로 갈리는데 해외 앵커를 프로브하면 그 지역 목록이
         // 한국 리그로 저장돼 있었다(2026-08-02 A1 1위가 2,197,445, 실제 한국 1위는 585,100).
-        `${SB_URL}/rest/v1/broadcaster_rank_snapshots?snapshot_date=eq.${day}&class_type=not.is.null&region=eq.kr${freshFilter}&select=class_type,rank,score&order=class_type.asc,rank.asc&limit=1000&offset=${offset}`,
+        `${SB_URL}/rest/v1/broadcaster_rank_snapshots?snapshot_date=eq.${day}&class_type=not.is.null&region=eq.kr${freshFilter}&select=class_type,rank,score,updated_at&order=class_type.asc,rank.asc&limit=1000&offset=${offset}`,
         // cacheTtl 을 그냥 걸면 429/5xx 도 같이 캐시된다 — 어제 분은 최대 6시간 동안
         // 빈 순위표로 계산될 수 있다. 성공 응답만 캐시하고 오류는 즉시 다시 묻는다.
         cacheTtl > 0
@@ -65,6 +72,8 @@ async function fetchRankTable(day: string, freshOnly = true): Promise<Map<number
       const rows = (await res.json()) as RankRow[];
       if (!Array.isArray(rows) || !rows.length) break;
       for (const r of rows) {
+        const upd = (r as unknown as { updated_at?: string }).updated_at;
+        if (freshOnly && upd && upd > newest) newest = upd;
         const ct = Number(r.class_type);
         const score = Number(r.score);
         if (!Number.isFinite(ct) || !Number.isFinite(score) || score <= 0) continue;
@@ -76,6 +85,9 @@ async function fetchRankTable(day: string, freshOnly = true): Promise<Map<number
     }
   } catch { /* 순위표 없으면 기존 방식만 쓴다 */ }
   for (const arr of byClass.values()) arr.sort((a, b) => b - a); // 점수 내림차순
+  // 오늘 신선 목록에서만 기억한다. 어제 표(freshOnly=false)의 시각을 담으면
+  // 오늘 값에 어제 시각이 붙는다.
+  if (freshOnly && newest) lastRankTableAt = newest;
   return byClass;
 }
 
@@ -742,7 +754,9 @@ function reconstruct(
         // 정확한 인원을 못 잡은 상태에서 1%를 내보내느니 빈칸이 낫다.
         if (coarse && p < 10) continue;
         const v = cutFromRanks(ranks, p, total);
-        if (v != null) best.set(p, { cut: v });
+        // 앵커 팁이 없어 순위표로 만든 값이다. 그 순위표가 갱신된 시각을 측정 시각으로 쓴다 —
+        // 시각을 안 붙이면 화면이 "언제 잰 값인지" 를 못 그린다(하위 컷에서 특히 중요하다).
+        if (v != null) best.set(p, { cut: v, at: lastRankTableAt ?? undefined });
       }
     }
   }
