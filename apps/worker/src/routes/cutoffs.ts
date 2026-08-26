@@ -976,6 +976,15 @@ async function fetchFromSupabase(): Promise<string> {
       // 왜 빈칸인지 — 캐논 구간 중 오늘 값이 있었는데 버려진 것만 담는다.
       // 소비자는 모르는 키를 무시하므로 기존 화면에는 영향이 없다.
       dropped: drops.filter((d) => canon.includes(d.percentile)),
+      // 왜 그 값이 나왔는지 뒤에서 따질 근거. 순위표가 비면 상한 검사·인원 역산이
+      // 통째로 안 도는데, 밖에서는 그 사실이 안 보여 원인을 못 짚는다
+      // (실측 2026-08-27 A3 1%: 상한 검사가 왜 안 걸리는지 확인할 방법이 없었다).
+      // 소비자는 모르는 키를 무시하므로 화면에는 영향이 없다.
+      rankInfo: {
+        rows: rankTable.get(ct)?.length ?? 0,
+        wide: wideRankTable.get(ct)?.length ?? 0,
+        top: (rankTable.get(ct) ?? []).slice(0, 3),
+      },
     };
   }
   return JSON.stringify(result);
