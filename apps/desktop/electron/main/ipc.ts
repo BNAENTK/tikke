@@ -56,6 +56,11 @@ import type { SoundFile, SoundRule } from "../services/sound-service";
 const GIFT_FX_MIN_DIAMOND = 5000;
 
 
+// 번역 자막 진단용 — Chrome STT 창이 마지막으로 보낸 인식/번역 결과
+let lastSttAt = 0;
+let lastSttOriginal = "";
+let lastSttTransLangs = 0;
+
 let mockEventCallback: ((event: TikkeEvent) => void) | null = null;
 let pushSession: ((session: Session | null) => void) | null = null;
 
@@ -1326,6 +1331,10 @@ export function registerIpcHandlers(
   overlayServer.onClientMessage((raw, sender) => {
     const msg = raw as { type?: string; original?: string; translations?: Record<string, string> };
     if (msg.type !== "translation_result" || !msg.original) return;
+    // 진단용 — Chrome 창이 실제로 음성을 받아 번역까지 했는지 여부. 마이크가 막히면 여기까지 안 온다.
+    lastSttAt = Date.now();
+    lastSttOriginal = msg.original;
+    lastSttTransLangs = Object.keys(msg.translations ?? {}).length;
     const s = getAllSettings();
     const style = buildTranslationStyle(s);
     const translationMsg = {
@@ -2305,6 +2314,17 @@ export function registerIpcHandlers(
       return { error: err instanceof Error ? err.message : String(err) };
     }
   }
+
+  // 번역 자막 진단 — 앱 안에서는 알 수 없는 Chrome 창 쪽 상태를 모아준다.
+  // 번역 API·IPC 전송만 검사하면 둘 다 성공인데 자막이 안 나오는 경우(마이크 권한 등)를 못 잡는다.
+  ipcMain.handle("tikke:translation:diag", () => ({
+    chromeRunning: !!translationChromeProc && !translationChromeProc.killed,
+    overlayClients: overlayServer.getStatus().clientCount,
+    lastSttAt,
+    lastSttOriginal,
+    lastSttTransLangs,
+    cloudHealth: cloudOverlayService.getHealth().status,
+  }));
 
   // ── 신청곡 플레이어 Chrome ────────────────────────────────────────────
   // 왜 별도 창인가: 유튜브 프리미엄(광고 없음)은 **그 브라우저가 프리미엄 계정으로 로그인돼

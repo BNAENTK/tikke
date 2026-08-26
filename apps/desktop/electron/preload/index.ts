@@ -678,6 +678,11 @@ contextBridge.exposeInMainWorld("tikke", {
   },
   translate: (text: string, source: string, target: string): Promise<{ text: string; error?: string }> =>
     ipcRenderer.invoke("tikke:translate", text, source, target),
+  translationDiag: (): Promise<{
+    chromeRunning: boolean; overlayClients: number;
+    lastSttAt: number; lastSttOriginal: string; lastSttTransLangs: number;
+    cloudHealth: "ok" | "degraded" | "down" | "idle";
+  }> => ipcRenderer.invoke("tikke:translation:diag"),
   league: {
     cutoffs: (): Promise<{ data?: unknown; error?: string }> =>
       ipcRenderer.invoke("tikke:league:cutoffs"),

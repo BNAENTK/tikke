@@ -22,6 +22,11 @@ type TikkeWindow = {
     };
     cloudOverlay?: { getUrls: () => Promise<Record<string, string>>; broadcast: (msg: unknown) => Promise<void> };
     translate?: (text: string, source: string, target: string) => Promise<{ text: string; error?: string }>;
+    translationDiag?: () => Promise<{
+      chromeRunning: boolean; overlayClients: number;
+      lastSttAt: number; lastSttOriginal: string; lastSttTransLangs: number;
+      cloudHealth: "ok" | "degraded" | "down" | "idle";
+    }>;
     openExternal?: (url: string) => Promise<void>;
   };
 };
@@ -205,6 +210,35 @@ export function TranslationOverlay(): React.ReactElement {
       steps.push({ step: "② 오버레이 IPC 전송", ok: true, msg: "전송 성공 (TikTok LIVE Studio 연결 시 표시됨)" });
     } catch (err) {
       steps.push({ step: "② 오버레이 IPC 전송", ok: false, msg: `실패: ${err instanceof Error ? err.message : String(err)}` });
+    }
+    setDiagResult([...steps]);
+
+    // ①②가 통과해도 자막이 안 나오는 경우가 있다 — 음성이 Chrome 창에서 여기까지 오는지 본다.
+    // 마이크 권한이 막히면 STT 결과가 아예 안 들어온다(실제 신고 사례).
+    try {
+      const tikke = (window as unknown as TikkeWindow).tikke;
+      if (!tikke?.translationDiag) throw new Error("앱 업데이트 필요");
+      const d = await tikke.translationDiag();
+      const ageSec = d.lastSttAt ? Math.round((Date.now() - d.lastSttAt) / 1000) : -1;
+      if (!d.chromeRunning) {
+        steps.push({ step: "③ 자막 창(Chrome)", ok: false, msg: "실행 중이 아님 — 위 [자막 시작] 을 눌러 주세요" });
+      } else if (ageSec < 0) {
+        steps.push({ step: "③ 음성 인식", ok: false, msg: "인식된 음성이 아직 없음 — Chrome 창 주소창 왼쪽 자물쇠 → 마이크 [허용] 확인 후 말해 보세요" });
+      } else if (ageSec > 120) {
+        steps.push({ step: "③ 음성 인식", ok: false, msg: `마지막 인식이 ${ageSec}초 전 — 마이크가 끊겼을 수 있습니다. Chrome 창 마이크 권한을 확인하세요` });
+      } else if (d.lastSttTransLangs === 0) {
+        steps.push({ step: "③ 음성 인식", ok: false, msg: `인식은 되는데 번역이 비어 있음(${ageSec}초 전 "${d.lastSttOriginal}") — 표시 언어를 하나 이상 체크했는지 확인하세요` });
+      } else {
+        steps.push({ step: "③ 음성 인식 → 번역", ok: true, msg: `정상 (${ageSec}초 전 "${d.lastSttOriginal}" → ${d.lastSttTransLangs}개 언어)` });
+      }
+      const cloudOk = d.cloudHealth === "ok" || d.cloudHealth === "idle";
+      steps.push({
+        step: "④ 클라우드 송출",
+        ok: cloudOk,
+        msg: cloudOk ? `정상 (수신 중인 오버레이 ${d.overlayClients}개)` : `이상: ${d.cloudHealth} — 방화벽/백신이 api.tikke.kr 접속을 막는지 확인하세요`,
+      });
+    } catch (err) {
+      steps.push({ step: "③ 자막 창 상태", ok: false, msg: `확인 실패: ${err instanceof Error ? err.message : String(err)}` });
     }
     setDiagResult([...steps]);
     setDiagRunning(false);
