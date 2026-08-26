@@ -982,7 +982,15 @@ const MAX_MISS = 3;                  // 쓸 수 있는 컷을 연속 이만큼 �
 // 그만큼 여유가 생긴 자리를 여기에 쓴다(발견 단계는 대상이 줄어 예산을 다 쓰지 않는다).
 // run당 순위표 직접 관측 상한. 40 은 18리그 × 3자리 = 54 보다 작아 뒤쪽 리그가 매번 굶었다.
 // 겨냥이 좋아져도 자리가 없으면 소용이 없어 상시 예산을 올린다(2026-08-09).
-const RANK_PROBE_BUDGET = 80;
+// 2026-08-26 상향(80→140): 저녁 신선도 창을 30분에서 10분으로 좁히면 "다시 재야 할 칸"이
+// 세 배로 늘어난다. 예산을 그대로 두면 앞쪽 리그가 자리를 다 먹고 뒤쪽이 굶는다.
+// 호출 간격(1.3s)은 그대로라 초당 요청수는 안 변한다 — 늘어나는 건 실행 시간뿐이고,
+// 그건 아래 RUN_SOFT_LIMIT_MS 로 자른다.
+const RANK_PROBE_BUDGET = 140;
+
+// 한 실행이 이 시간을 넘기면 겨냥을 멈춘다. 5분 크론과 겹쳐 두 실행이 동시에
+// 틱톡을 두드리면 차단 위험이 커진다(2026-08-04 api-live 차단 이력).
+const RUN_SOFT_LIMIT_MS = 250_000;
 // 23시 이후 마감 모드 예산. 18리그 × 3자리 = 54 라 40으로는 뒤쪽 리그가 굶는다.
 // 하루 마지막 12회 실행(5분 cron)에만 쓰므로 총 호출량 증가는 크지 않다.
 const RANK_PROBE_BUDGET_CLOSING = 120;
@@ -1417,6 +1425,9 @@ export async function resolveCronSession(env: Env): Promise<string> {
 }
 
 export async function runCutoffCron(env: Env): Promise<void> {
+  // 실행 시작 시각. 겹침 방지 마감(RUN_SOFT_LIMIT_MS)의 기준이다 —
+  // 겨냥 단계에서 재면 그 앞의 부트스트랩·발견·폴링에 쓴 시간이 빠져 한도가 무의미해진다.
+  const runStart = Date.now();
   const stripBom = (s: string) => s.replace(/^﻿/, "");
   sessionAuthFailed = false;
   const sessionId = await resolveCronSession(env);
@@ -1804,7 +1815,10 @@ export async function runCutoffCron(env: Env): Promise<void> {
       if (!rankView) continue; // 방 사망 → 퇴출(survivors에 미포함)
       // 응답이 온 방 = 살아 있는 방. 교차 조회의 운반책으로 쓴다.
       // 목표 앵커가 방송 중이 아니어도 이 방 ID 로 그 사람 리그 순위·갭을 받을 수 있다.
-      if (vehicleRooms.length < 3) vehicleRooms.push({ roomId: r.room_id, anchorId: r.anchor_id });
+      // 운반책 상한 3 → 8 (2026-08-26). 겨냥 조회는 이 방들을 돌려 쓰는데, 셋 다 방송을
+      // 끝내면 그 회차의 겨냥이 통째로 없던 일이 된다(via 가 없어 continue).
+      // 늘려도 호출은 안 늘고 분산만 된다 — 방 하나에 몰리는 것도 차단 신호다.
+      if (vehicleRooms.length < 8) vehicleRooms.push({ roomId: r.room_id, anchorId: r.anchor_id });
       // 권한을 둘로 나눈다. 오염을 퍼뜨리는 건 99명짜리 순위표이지 앵커 한 명의 컷 1건이 아니다.
       //  - 순위표 저장·시드 수확: kr로 확인된 앵커만. 이게 되먹임 고리의 입구다.
       //  - 자기 컷 기록: 사용자가 직접 등록한 방(src='user')도 허용. Tikke 사용자는 한국 방송인이고,
@@ -1874,9 +1888,18 @@ export async function runCutoffCron(env: Env): Promise<void> {
   // 마지막 10분(23:50~)은 다시 **4분**으로 조인다. 10분 창이면 23:50 에 잰 칸이 신선으로 잡혀
   // 23:56/58/59 마감 회차가 통째로 건너뛴다(실측 2026-08-16: C3 80%·B3 70%·B4 70% 가
   // 하루 단 한 번 23:50~23:54 에만 잡혀 각각 -17%·-9%·-8% 로 굳었다).
+  //
+  // 저녁(18:00~)도 **10분**으로 조인다. 예전에는 23:30 까지 30분 창이었는데, 그 시간대에
+  // 컷은 분당 1% 넘게 오른다(실측 2026-08-26 23:35~23:45 — B2 70% 5분에 +8.1%,
+  // B3 70% 8분에 +7.9%, B4 70% 5분에 +6.6%). 30분 창이면 20분 전 값이 "신선"으로 잡혀
+  // 그 리그가 겨냥에서 통째로 빠지고, 화면에는 20% 낮은 숫자가 그대로 남는다.
+  // 같은 날 틱두와 대조했을 때 하위 컷만 5~13% 낮게 보인 것이 이것이었다.
   const kstMinForWindow = Math.floor(((Date.now() + 9 * 3600 * 1000) % 86400000) / 60000);
   const measureWindowMs =
-    (kstMinForWindow >= 23 * 60 + 50 ? 4 : kstMinForWindow >= 23 * 60 + 30 ? 10 : 30) * 60 * 1000;
+    (kstMinForWindow >= 23 * 60 + 50 ? 4
+      : kstMinForWindow >= 23 * 60 + 30 ? 10
+      : kstMinForWindow >= 18 * 60 ? 10
+      : 30) * 60 * 1000;
   const measuredNow = await fetchTodayMeasured(supabaseUrl, supabaseKey, Date.now() - measureWindowMs);
   // 창 없이 오늘 전체 — 기아(하루 종일 0건) 판정용. 위 measuredNow 는 "최근에 쟀나"라 이걸 못 본다.
   const everToday = await fetchTodayMeasured(supabaseUrl, supabaseKey);
@@ -1902,6 +1925,8 @@ export async function runCutoffCron(env: Env): Promise<void> {
   const kstMidnightMs = Date.now() + (86400000 - ((Date.now() + 9 * 3600 * 1000) % 86400000));
   // 날짜 도장이 조회 시작 시각이므로 자정 직전까지 재도 어제에 남는다. 1초만 남긴다.
   const probeDeadline = kstMidnightMs - 1000;
+  // 마감 모드는 크론이 1~3분 간격이라 예전 그대로 둔다. 평소 실행만 벽시계로 자른다.
+  const runDeadline = closingTime ? probeDeadline : Math.min(probeDeadline, runStart + RUN_SOFT_LIMIT_MS);
   const probeBudget = closingTime ? RANK_PROBE_BUDGET_CLOSING : RANK_PROBE_BUDGET;
   const maintPctOf = (ct: number): number => Math.max(...canonPctsOf(ct));
   // 유지컷이 빈 리그를 **항상** 앞에 세운다. 마감 시간에만 하면 낮 동안 비어 있던 유지컷이
@@ -1948,7 +1973,7 @@ export async function runCutoffCron(env: Env): Promise<void> {
     aimLog.set(ct, `빠진 ${missing.join(",")} → 순위 ${picks.map((t) => t.rank).join(",") || "없음"} (후보 ${rows.length})`);
     for (const t of picks) {
       if (rankProbed >= probeBudget) break;
-      if (Date.now() >= probeDeadline) break;   // 자정 직전 — 여기서 끊어야 어제 최종에 남는다
+      if (Date.now() >= runDeadline) break;     // 자정 직전 / 다음 크론과 겹치기 전
       if (!t.broadcaster_unique_id) continue;
       // 목표 자신의 방이 있으면 그걸 쓰고, 없으면 살아 있는 아무 방에 태워 보낸다.
       const via = t.room_id ?? vehicleRooms[rankProbed % Math.max(1, vehicleRooms.length)]?.roomId;
@@ -1985,7 +2010,12 @@ export async function runCutoffCron(env: Env): Promise<void> {
     // 그러면 maintPos 가 0 이라 조건이 거짓이 된다 — 정작 유지컷이 비어 있는 시간대에
     // 깊이 탐색이 한 번도 안 돌았다(실측 2026-08-13 08시: 유지컷 6칸 공백).
     // 유지컷 후보는 유지선 아래(=명단 깊은 곳) 사람이라 깊이가 없으면 영영 못 채운다.
-    const maintMissing = !(measuredNow.get(ct)?.has(maintPctOf(ct)));
+    // 창 안에서 안 잰 것(다시 잴 때가 됨)과 오늘 한 번도 못 잰 것(기아)을 나눈다.
+    // 저녁 창이 10분이라 앞의 것은 거의 모든 리그가 해당된다 — 그걸로 깊이 탐색을 두 배로
+    // 돌리면 18리그 × 8회 = 144 회가 되어 예산을 통째로 먹고 겨냥이 굶는다.
+    const maintStale = !(measuredNow.get(ct)?.has(maintPctOf(ct)));
+    const maintNeverToday = !(everToday.get(ct)?.has(maintPctOf(ct)));
+    const maintMissing = maintStale;
     if ((maintPos > maxKnown || maintMissing) && rankProbed < probeBudget) {
       const known = new Set(rows.map((r) => r.broadcaster_unique_id));
       const deepCands = await fetchDepthCandidates(supabaseUrl, supabaseKey, ct, known);
@@ -1993,8 +2023,10 @@ export async function runCutoffCron(env: Env): Promise<void> {
       // 유지컷이 비어 있으면 깊이 탐색을 두 배로 돌린다. 그 칸은 명단이 유지선(대개 250~300위)까지
       // 내려가야만 채워지는데, 기본 4회로는 하루가 가도 깊이가 안 붙는다
       // (실측 2026-08-13 12시: B1 명단 최대 136위, 유지선은 286위 부근 — 6시간 동안 못 채움).
-      const depthTries = maintMissing ? DEPTH_PROBES_PER_CLASS * 2 : DEPTH_PROBES_PER_CLASS;
-      for (let k = 0; k < depthTries && rankProbed < probeBudget; k++) {
+      // 두 배는 기아(오늘 0건)일 때만. 명단 깊이는 하루 안에 서서히 붙는 것이라
+      // 10분마다 두 배로 파도 그만큼 좋아지지 않는다.
+      const depthTries = maintNeverToday ? DEPTH_PROBES_PER_CLASS * 2 : DEPTH_PROBES_PER_CLASS;
+      for (let k = 0; k < depthTries && rankProbed < probeBudget && Date.now() < runDeadline; k++) {
         const anchorId = deepCands[(spinOff + k) % Math.max(1, deepCands.length)];
         if (!anchorId) break;
         const via2 = vehicleRooms[(rankProbed + k) % Math.max(1, vehicleRooms.length)]?.roomId;
