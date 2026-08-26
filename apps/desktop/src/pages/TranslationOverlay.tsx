@@ -191,9 +191,9 @@ export function TranslationOverlay(): React.ReactElement {
       if (!tikke?.translate) throw new Error("tikke.translate IPC 없음");
       const result = await tikke.translate("안녕하세요", "ko", "en");
       if (result.error) throw new Error(result.error);
-      steps.push({ step: "① 번역 API (Google)", ok: !!result.text, msg: result.text ? `성공: "${result.text}"` : "텍스트 없음" });
+      steps.push({ step: "① 번역 엔진", ok: !!result.text, msg: result.text ? `성공: "${result.text}"` : "텍스트 없음" });
     } catch (err) {
-      steps.push({ step: "① 번역 API (Google)", ok: false, msg: `실패: ${err instanceof Error ? err.message : String(err)}` });
+      steps.push({ step: "① 번역 엔진", ok: false, msg: `실패: ${err instanceof Error ? err.message : String(err)}` });
     }
     setDiagResult([...steps]);
 

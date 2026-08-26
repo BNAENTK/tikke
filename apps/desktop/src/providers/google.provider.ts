@@ -27,7 +27,7 @@ export class GoogleProvider extends BaseProvider {
     url.searchParams.set("q", text);
 
     const res = await fetch(url.toString());
-    if (!res.ok) throw new Error(`Google Translate HTTP ${res.status}`);
+    if (!res.ok) throw new Error(`번역 엔진 HTTP ${res.status}`);
 
     const data: unknown = await res.json();
     const segments = (data as [string, ...unknown[]][][][])[0];
