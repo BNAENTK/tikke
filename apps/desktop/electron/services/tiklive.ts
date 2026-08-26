@@ -22,6 +22,7 @@ import { collectFromMatchHosts } from "./league-cutoff-harvester";
 import { overlayServer } from "./overlay-server";
 import { cloudOverlayService } from "./cloud-overlay";
 import { eventApiServer } from "./event-api-server";
+import { resolveGiftEmit } from "./gift-dedupe";
 
 // ── 정적 선물 카탈로그 (gifts.json) — 라이브 fetch 실패/누락 보완 ───────────────
 
@@ -544,26 +545,22 @@ class TikLiveService {
               }
 
               // streak dedup — 모든 subscriber 일관성. streak end 안 오는 선물 대응.
-              const userKey = giftEv.user?.userId || giftEv.user?.uniqueId || "anon";
-              const streakKey = `${userKey}:${giftEv.groupId ?? giftEv.giftId ?? "?"}`;
-              const now = Date.now();
-              for (const [k, v] of this.streakSeen) {
-                if (now - v.ts > this.STREAK_TTL_MS) this.streakSeen.delete(k);
+              const decision = resolveGiftEmit(
+                this.streakSeen,
+                {
+                  msgId: String((data as { msgId?: string | number }).msgId ?? ""),
+                  userKey: giftEv.user?.userId || giftEv.user?.uniqueId || "anon",
+                  groupId: giftEv.groupId,
+                  repeatCount: giftEv.repeatCount ?? 1,
+                },
+                Date.now(),
+                this.STREAK_TTL_MS
+              );
+              if (decision.skip) {
+                console.log(`[gift] dup skip ${decision.reason}`);
+                return;
               }
-              const prev = this.streakSeen.get(streakKey);
-              const newRepeat = giftEv.repeatCount ?? 1;
-              let effectiveRepeat: number;
-              if (prev) {
-                effectiveRepeat = newRepeat - prev.repeat;
-                if (effectiveRepeat <= 0) {
-                  // 중복 이벤트(같은 streak 반복) — emit skip
-                  console.log(`[gift] dup skip streak=${streakKey} repeat=${newRepeat} prev=${prev.repeat}`);
-                  return;
-                }
-              } else {
-                effectiveRepeat = newRepeat;
-              }
-              this.streakSeen.set(streakKey, { repeat: newRepeat, ts: now });
+              const effectiveRepeat = decision.repeat;
 
               // 모든 subscriber 같은 의미로 받도록 보정 — effective repeat + 항상 streak end true
               giftEv.repeatCount = effectiveRepeat;
