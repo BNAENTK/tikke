@@ -550,6 +550,7 @@ class TikLiveService {
                 {
                   msgId: String((data as { msgId?: string | number }).msgId ?? ""),
                   userKey: giftEv.user?.userId || giftEv.user?.uniqueId || "anon",
+                  giftId: giftEv.giftId,
                   groupId: giftEv.groupId,
                   repeatCount: giftEv.repeatCount ?? 1,
                 },

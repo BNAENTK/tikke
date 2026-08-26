@@ -8,9 +8,14 @@ export interface GiftSeenState {
 export interface GiftEmitInput {
   msgId: string;
   userKey: string;
+  giftId?: number;
   groupId?: string;
   repeatCount: number;
 }
+
+// msgId 가 없는 연결에서 쓰는 대체 중복 창. 이중 도착(WebSocket + 폴링)은 보통 0.5초 안에 붙어 온다.
+// 창을 넓히면 진짜로 빨리 두 번 보낸 선물을 중복으로 오인해 버리므로 짧게 잡는다.
+const FALLBACK_DUP_MS = 1200;
 
 export type GiftEmitDecision =
   | { skip: true; reason: string }
@@ -31,13 +36,26 @@ export function resolveGiftEmit(
   ttlMs: number
 ): GiftEmitDecision {
   for (const [k, v] of seen) {
-    if (now - v.ts > ttlMs) seen.delete(k);
+    // dup: 키는 짧은 이중 도착 판정용이라 오래 들고 있을 이유가 없다
+    const keyTtl = k.startsWith("dup:") ? FALLBACK_DUP_MS : ttlMs;
+    if (now - v.ts > keyTtl) seen.delete(k);
   }
 
-  if (input.msgId) {
-    const dupKey = `msg:${input.msgId}`;
-    if (seen.has(dupKey)) return { skip: true, reason: `msgId=${input.msgId}` };
+  // protobuf 기본값 "0" 은 msgId 가 안 온 것이다. 유효 ID 로 믿으면 첫 선물이 키를 선점해
+  // 그 뒤 60초 동안 들어온 다른 선물이 전부 중복으로 버려진다.
+  const msgId = input.msgId && input.msgId !== "0" ? input.msgId : null;
+  if (msgId) {
+    const dupKey = `msg:${msgId}`;
+    if (seen.has(dupKey)) return { skip: true, reason: `msgId=${msgId}` };
     seen.set(dupKey, { repeat: 0, ts: now });
+  } else {
+    // msgId 를 못 받는 연결 — 유저+선물+개수가 같고 아주 짧은 간격이면 이중 도착으로 본다
+    const fallbackKey = `dup:${input.userKey}:${input.giftId ?? "?"}:${input.groupId ?? ""}:${input.repeatCount}`;
+    const prevDup = seen.get(fallbackKey);
+    if (prevDup && now - prevDup.ts < FALLBACK_DUP_MS) {
+      return { skip: true, reason: `fallback=${fallbackKey}` };
+    }
+    seen.set(fallbackKey, { repeat: 0, ts: now });
   }
 
   const groupId = input.groupId && input.groupId !== "0" ? input.groupId : null;

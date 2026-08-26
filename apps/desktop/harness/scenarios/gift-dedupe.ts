@@ -14,7 +14,7 @@ function check(name: string, actual: unknown, expected: unknown): void {
 }
 
 function emitCounts(
-  events: { msgId: string; userKey: string; groupId?: string; repeatCount: number; at: number }[]
+  events: { msgId: string; userKey: string; giftId?: number; groupId?: string; repeatCount: number; at: number }[]
 ): number[] {
   const seen = new Map<string, GiftSeenState>();
   const out: number[] = [];
@@ -65,7 +65,34 @@ check("유저별 분리", emitCounts([
   { msgId: "x2", userKey: "u2", groupId: "g9", repeatCount: 1, at: 100 },
 ]), [1, 1]);
 
-// 7) 실제 방송 로그 리플레이
+// 7) msgId 가 protobuf 기본값 "0" 으로 오는 연결 — 서로 다른 선물이 다 살아야 한다
+check("msgId=\"0\" 인 선물 3연속", emitCounts([
+  { msgId: "0", userKey: "u1", giftId: 100, groupId: "0", repeatCount: 1, at: 0 },
+  { msgId: "0", userKey: "u1", giftId: 200, groupId: "0", repeatCount: 1, at: 5000 },
+  { msgId: "0", userKey: "u1", giftId: 300, groupId: "0", repeatCount: 1, at: 9000 },
+]), [1, 1, 1]);
+
+// 8) msgId 없음 + 같은 내용이 순식간에 두 번 = 이중 도착 → 한 번만
+check("msgId 없는 이중 도착 (0.2초 간격)", emitCounts([
+  { msgId: "", userKey: "u1", giftId: 100, groupId: "0", repeatCount: 1, at: 0 },
+  { msgId: "", userKey: "u1", giftId: 100, groupId: "0", repeatCount: 1, at: 200 },
+]), [1]);
+
+// 9) msgId 없음 + 같은 선물을 시간차로 다시 보냄 → 둘 다 나온다
+check("msgId 없는 재전송 (2초 간격)", emitCounts([
+  { msgId: "", userKey: "u1", giftId: 100, groupId: "0", repeatCount: 1, at: 0 },
+  { msgId: "", userKey: "u1", giftId: 100, groupId: "0", repeatCount: 1, at: 2000 },
+]), [1, 1]);
+
+// 10) dup: 키는 짧은 TTL 로 정리된다 — 60초 뒤에도 맵에 남지 않는다
+{
+  const seenMap = new Map<string, GiftSeenState>();
+  resolveGiftEmit(seenMap, { msgId: "", userKey: "u1", giftId: 1, groupId: "0", repeatCount: 1 }, 0, TTL);
+  resolveGiftEmit(seenMap, { msgId: "", userKey: "u2", giftId: 2, groupId: "0", repeatCount: 1 }, 30000, TTL);
+  check("dup 키 조기 정리", [...seenMap.keys()].filter((k) => k.startsWith("dup:")).length, 1);
+}
+
+// 11) 실제 방송 로그 리플레이
 const logPath = resolve(__dirname, "../mock-events/gift-log-replay.json");
 const log = JSON.parse(readFileSync(logPath, "utf-8")) as {
   ts: number; msgId: string; userKey: string; groupId?: string; repeatCount: number; giftName?: string;
