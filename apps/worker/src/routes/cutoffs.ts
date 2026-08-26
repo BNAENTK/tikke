@@ -197,9 +197,6 @@ function cutFromRanks(scores: number[] | undefined, pct: number, total?: number)
 
 const KST_OFFSET = 9 * 3600 * 1000;
 const OUTLIER_X = 3;          // 어제 동일 % 대비 배수 상한
-// 오늘 순위표에서 읽은 그 자리 점수 대비 배수 상한. 앵커 안내와 순위표는 잰 시점이 달라
-// 얼마간 차이가 나는 게 정상이라 넉넉히 잡는다. 이걸 넘으면 안내 쪽이 틀린 것으로 본다.
-const RANK_CAP_X = 1.6;
 const ECHO_MIN_COUNT = 4;     // 에코 판정: 동일 score가 몇 개 % 이상에 걸쳐야
 const ECHO_MIN_SPAN = 25;     // 에코 판정: 퍼센타일 스팬(%p)
 const STALE_ROUND_X = 8;      // 라운드 잔재 판정: 곡선 환산 기준값이 최솟값의 이 배수를 넘으면 버림
@@ -749,31 +746,6 @@ function reconstruct(
       coarse = total != null;
     }
     if (total) {
-      // ── 순위표 상한 검사 (상위 컷) ─────────────────────────────────────
-      //
-      // 틱톡 안내가 순위표와 어긋나는 경우가 있다. 실측 2026-08-27 01:16 A3 1%:
-      // 11위 앵커(21,295점)에게 "상위 1%까지 176,400 남음" 이 와서 197,695 로 기록됐는데,
-      // 같은 시각 우리 순위표의 A3 2위는 73,398 이었다(외부 사이트도 73,399). 197,695 는
-      // 어느 순위의 점수와도 맞지 않는다.
-      //
-      // 어제 곡선 기준 상한(capAt)은 이걸 못 잡는다 — 새 라운드 초반에는 곡선이 없다.
-      // 오늘 순위표는 5분마다 갱신되므로 곡선이 없어도 판단할 수 있다.
-      //
-      // 하위 컷(60·70·80%)은 순위표 99명 밖이라 애초에 비교 대상이 없다. 상위 컷만 본다.
-      // 인원 역산이 거친(coarse) 경우엔 위치가 한 칸씩 밀리므로 검사하지 않는다.
-      if (!coarse) {
-        for (const p of canon) {
-          if (p > 20) continue;
-          const v = best.get(p);
-          if (!v) continue;
-          const ref = cutFromRanks(ranks, p, total);
-          if (ref == null || !(v.cut > ref * RANK_CAP_X)) continue;
-          best.delete(p);
-          freshBest.delete(p);
-          drops?.push({ percentile: p, cut: v.cut, reason: `순위표 상한 초과 (그 자리 점수 ${ref})` });
-        }
-      }
-
       for (const p of canon) {
         if (best.has(p)) continue;
         // 넓은 목록으로 잡은 인원은 오차가 몇 %쯤 된다. 10%·20%는 그 정도를 견디지만
