@@ -773,6 +773,17 @@ function reconstruct(
           if (age < STALE_ANCHOR_MS) continue;
           const fromRanks = cutFromRanks(ranks, p, total);
           if (fromRanks == null || fromRanks <= 0 || fromRanks === v.cut) continue;
+          // **내려가는 교체만 한다.**
+          //
+          // 컷은 라운드 안에서 오르기만 하므로 묵은 값은 과소여야 한다. 묵은 값이 신선한
+          // 순위표값보다 **높다면** 그 실측이 부풀려진 것이고(하루 최고값 보존이 그걸 붙잡고 있다),
+          // 그때 교체가 실제로 맞았다. 반대 방향은 인원 역산 오차가 그대로 실린다 —
+          // 순위표는 상위 100명뿐이라 A1 처럼 인원이 깊은 리그는 N 을 작게 잡아 값이 부푼다.
+          //
+          // 실측 2026-08-27 10:15 외부 대조(교체 11건):
+          //   내려간 4건 — B1 1% 오차 87%→2%, A2 1% 41%→7%, B4 10% 8.9%→0%, C1 10% 0.2%→1%
+          //   올라간 7건 — 전부 중립 아니면 악화. A1 10% 는 -6.3%→+31.0% 로 크게 나빠졌다.
+          if (fromRanks > v.cut) continue;
           drops?.push({
             percentile: p, cut: v.cut,
             reason: `묵은 실측(${Math.round(age / 60000)}분) → 순위표값 ${fromRanks} 로 교체`,
