@@ -90,6 +90,31 @@ html{--tkwm:"8c2d203bd5"}
 </head>
 <body>
 <script>/* tikke-reload-patch */(function(){var _W=window.WebSocket;window.WebSocket=function(u){var ws=new _W(u);ws.addEventListener('message',function(e){try{var d=JSON.parse(e.data);var evts=d.type==='events'?d.events:[d];for(var i=0;i<evts.length;i++)if(evts[i]&&evts[i].type==='reload'){var _t=evts[i].target;if(!_t||(location.pathname.split('/').pop()||'').replace(/\.html$/,'')===_t){location.reload();return;}}}catch(x){}});return ws;};window.WebSocket.prototype=_W.prototype;window.WebSocket.CONNECTING=0;window.WebSocket.OPEN=1;window.WebSocket.CLOSING=2;window.WebSocket.CLOSED=3;window.addEventListener('message',function(e){try{var m=typeof e.data==='string'?JSON.parse(e.data):e.data;if(m&&m.type==='reload'&&(!m.target||(location.pathname.split('/').pop()||'').replace(/\.html$/,'')===m.target))location.reload();}catch(x){}});})();</script>
+<script>/* tikke-translate-cache */(function(){
+var TTL=30*24*3600*1000,KEY='tkTransCache',MAX=2000;
+var mem={};try{mem=JSON.parse(localStorage.getItem(KEY)||'{}')||{};}catch(e){mem={};}
+var inflight={},saveTimer=null;
+function save(){if(saveTimer)return;saveTimer=setTimeout(function(){saveTimer=null;try{
+var ks=Object.keys(mem);if(ks.length>MAX){ks.sort(function(a,b){return mem[a].t-mem[b].t;});for(var i=0;i<ks.length-MAX;i++)delete mem[ks[i]];}
+localStorage.setItem(KEY,JSON.stringify(mem));}catch(e){}},3000);}
+function isT(u){return u.indexOf('translate.googleapis.com/translate_a/single')>=0||u.indexOf('api.mymemory.translated.net/get')>=0;}
+function res(b,s){return new Response(b,{status:s||200,headers:{'Content-Type':'application/json'}});}
+var _f=window.fetch;
+window.fetch=function(input,init){
+var url=typeof input==='string'?input:(input&&input.url)||'';
+if(!isT(url))return _f.apply(this,arguments);
+var hit=mem[url];
+if(hit&&Date.now()-hit.t<TTL)return Promise.resolve(res(hit.b));
+if(inflight[url])return inflight[url].then(function(r){return res(r.b,r.s);});
+var p=_f.apply(this,arguments).then(function(r){
+if(r.ok)return r.text().then(function(t){mem[url]={b:t,t:Date.now()};save();return {b:t,s:200};});
+if(hit)return {b:hit.b,s:200};
+return r.text().then(function(t){return {b:t,s:r.status};});
+},function(err){if(hit)return {b:hit.b,s:200};throw err;});
+inflight[url]=p;var clr=function(){delete inflight[url];};p.then(clr,clr);
+return p.then(function(r){return res(r.b,r.s);});
+};
+})();</script>
   <div id="stack"></div>
 
   <!-- 현재 마이크 표시 + 변경 (앱이 띄운 송신 창에서만 보인다. Live Studio 자막 창엔 안 나온다) -->
