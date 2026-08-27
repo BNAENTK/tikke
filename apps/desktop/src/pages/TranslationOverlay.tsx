@@ -223,7 +223,7 @@ export function TranslationOverlay(): React.ReactElement {
       if (!d.chromeRunning) {
         steps.push({ step: "③ 자막 창(Chrome)", ok: false, msg: "실행 중이 아님 — 위 [자막 시작] 을 눌러 주세요" });
       } else if (ageSec < 0) {
-        steps.push({ step: "③ 음성 인식", ok: false, msg: "인식된 음성이 아직 없음 — Chrome 창 주소창 왼쪽 자물쇠 → 마이크 [허용] 확인 후 말해 보세요" });
+        steps.push({ step: "③ 음성 인식", ok: false, msg: "인식된 음성이 아직 없음 (자막 시작 후 아직 말하지 않았다면 정상) — 한마디 하고 다시 진단해도 그대로면 Chrome 창 주소창 왼쪽 자물쇠 → 마이크 [허용] 확인" });
       } else if (ageSec > 120) {
         steps.push({ step: "③ 음성 인식", ok: false, msg: `마지막 인식이 ${ageSec}초 전 — 마이크가 끊겼을 수 있습니다. Chrome 창 마이크 권한을 확인하세요` });
       } else if (d.lastSttTransLangs === 0) {
