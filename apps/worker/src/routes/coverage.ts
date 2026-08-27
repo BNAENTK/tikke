@@ -24,7 +24,14 @@ export async function handleCutoffCoverage(url: URL): Promise<Response> {
   if (!res.ok) return J({ error: `rpc ${res.status}`, detail: (await res.text()).slice(0, 200) }, 500);
 
   const rows = (await res.json()) as { source: string; keys: number; classes: number }[];
-  const tikke = rows.find((r) => r.source === "tikke") ?? { keys: 0, classes: 0 };
+  // 자체수집 = 워커 크론('tikke') + 앱 사용자 실측('user'). 앱이 라벨을 나눠 쓰기 시작해서
+  // 'tikke' 만 세면 사용자가 넣은 칸이 통째로 빠진다.
+  const self = rows.filter((r) => r.source === "tikke" || r.source === "user");
+  const userRow = rows.find((r) => r.source === "user") ?? { keys: 0, classes: 0 };
+  const tikke = {
+    keys: self.reduce((n, r) => n + (r.keys || 0), 0),
+    classes: Math.max(0, ...self.map((r) => r.classes || 0)),
+  };
   const ext = rows.find((r) => r.source === "ext-migration") ?? { keys: 0, classes: 0 };
   const pct = ext.keys ? Math.round((1000 * tikke.keys) / ext.keys) / 10 : 0;
 
@@ -52,6 +59,9 @@ export async function handleCutoffCoverage(url: URL): Promise<Response> {
     tikke_keys: tikke.keys,
     ext_keys: ext.keys,
     tikke_classes: tikke.classes,
+    // 그중 앱 사용자가 넣은 몫 — "사용자가 켜면 커버리지가 오르나" 를 숫자로 본다.
+    user_keys: userRow.keys,
+    user_classes: userRow.classes,
     ext_classes: ext.classes,
     hint: "tikke_keys가 ext_keys의 90%+ 며칠 유지되면 자체수집 성숙",
     rows,

@@ -17,6 +17,18 @@ interface CutoffRecord {
   league_date: string;
   created_at: string;
   history_yn: null;
+  /**
+   * 누가 넣었는지. 앱(사용자 실측)은 'user', 워커 크론은 'tikke'.
+   *
+   * 예전에는 둘 다 기본값 'tikke' 로 들어가 구분이 안 됐다. 그래서 "사용자가 켜면
+   * 커버리지가 얼마나 오르나" 를 물어도 답할 근거가 없었다(2026-08-27 실측: 하루 58칸이
+   * 전부 같은 라벨).
+   *
+   * upsert 충돌 키에 source 가 들어 있어 라벨을 나누면 같은 칸이라도 앱 행과 크론 행이
+   * 따로 남는다. 서빙은 그날 행 중 최댓값을 쓰므로 값은 달라지지 않는다 —
+   * 다만 둘 중 더 최근에 잰 쪽이 살아남아 오히려 덜 묵는다.
+   */
+  source: string;
   // 진단용 원본 입력 — 과대값(예: A1에서 14%가 1%보다 큼)의 정체를 사후 특정하기 위해 함께 저장.
   owner_score: number;
   gap_amount: number;
@@ -94,6 +106,7 @@ export function parseCutoff(rankView: Record<string, unknown>): CutoffRecord | n
     league_date: leagueDateKST(),
     created_at: now,
     history_yn: null,
+    source: "user",
     owner_score: ownerScore,
     gap_amount: diamondsNeeded,
     gap_variant: gapVariant,
