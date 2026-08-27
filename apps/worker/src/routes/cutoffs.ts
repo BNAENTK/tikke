@@ -197,6 +197,10 @@ function cutFromRanks(scores: number[] | undefined, pct: number, total?: number)
 
 const KST_OFFSET = 9 * 3600 * 1000;
 const OUTLIER_X = 3;          // 어제 동일 % 대비 배수 상한
+// 앵커 실측이 이보다 묵으면 "지금 값" 으로 볼 수 없다. 컷은 라운드 안에서 계속 오르는데
+// 새벽·오전에는 그 순위대에 방송 켠 사람이 없어 몇 시간씩 갱신이 끊긴다
+// (실측 2026-08-27 10:15 D5 10%: 605분 전 값, B1 1%: 288분 전 값).
+const STALE_ANCHOR_MS = 2 * 3600 * 1000;
 const ECHO_MIN_COUNT = 4;     // 에코 판정: 동일 score가 몇 개 % 이상에 걸쳐야
 const ECHO_MIN_SPAN = 25;     // 에코 판정: 퍼센타일 스팬(%p)
 const STALE_ROUND_X = 8;      // 라운드 잔재 판정: 곡선 환산 기준값이 최솟값의 이 배수를 넘으면 버림
@@ -746,6 +750,37 @@ function reconstruct(
       coarse = total != null;
     }
     if (total) {
+      // ── 묵은 앵커값을 신선한 순위표값으로 교체 (상위 컷) ────────────────
+      //
+      // 지금까지는 앵커 실측이 있으면 무조건 그것을 썼고 순위표는 빈칸만 채웠다.
+      // 그런데 아침에는 상위권에 방송 켠 사람이 없어 앵커값이 몇 시간씩 멈춘다.
+      // 순위표는 방송인이 적어도 5분마다 갱신되므로, 그때는 순위표 쪽이 더 지금에 가깝다
+      // (실측 2026-08-27 10:15 — 우리 D5 10% 는 605분 전 값 20, 외부는 102).
+      //
+      // 나이로만 가른다. 배수로 걸렀다가 정상값을 더 많이 버린 적이 있다
+      // (2026-08-27 새벽: A1·B1 의 1% 는 앵커값이 외부와 50 안팎으로 맞는데도 폐기됐다).
+      // 그 셋을 나이로 다시 보면 A3(4시간)만 교체 대상이고 A1(50분)은 유지된다 — 결과가 맞는다.
+      //
+      // 하위 컷은 순위표 99명 밖이라 애초에 대상이 아니다. 인원 역산이 거칠면(coarse)
+      // 위치가 밀리므로 건드리지 않는다. 순위표가 그 자리를 못 짚으면(대개 D 리그) 그대로 둔다.
+      if (!coarse) {
+        for (const p of canon) {
+          if (p > 20) continue;
+          const v = best.get(p);
+          if (!v) continue;
+          if (freshBest.get(p)?.cut === v.cut) continue;          // 방금 잰 값은 그대로
+          const age = v.at ? Date.now() - new Date(v.at).getTime() : Infinity;
+          if (age < STALE_ANCHOR_MS) continue;
+          const fromRanks = cutFromRanks(ranks, p, total);
+          if (fromRanks == null || fromRanks <= 0 || fromRanks === v.cut) continue;
+          drops?.push({
+            percentile: p, cut: v.cut,
+            reason: `묵은 실측(${Math.round(age / 60000)}분) → 순위표값 ${fromRanks} 로 교체`,
+          });
+          best.set(p, { cut: fromRanks, at: lastRankTableAt ?? undefined });
+        }
+      }
+
       for (const p of canon) {
         if (best.has(p)) continue;
         // 넓은 목록으로 잡은 인원은 오차가 몇 %쯤 된다. 10%·20%는 그 정도를 견디지만
