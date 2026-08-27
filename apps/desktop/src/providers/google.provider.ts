@@ -20,7 +20,8 @@ export class GoogleProvider extends BaseProvider {
 
     // Fallback: direct fetch (non-Electron or dev)
     const url = new URL("https://translate.googleapis.com/translate_a/single");
-    url.searchParams.set("client", "gtx");
+    // gtx 는 막혔다(429). 메인 프로세스 경로와 같은 client 를 쓴다.
+    url.searchParams.set("client", "dict-chrome-ex");
     url.searchParams.set("sl", source);
     url.searchParams.set("tl", target);
     url.searchParams.set("dt", "t");

@@ -56,6 +56,11 @@ import type { SoundFile, SoundRule } from "../services/sound-service";
 const GIFT_FX_MIN_DIAMOND = 5000;
 
 
+// 무료 번역 엔드포인트가 client=gtx 를 막기 시작했다 — 같은 IP에서 gtx 는 429, 다른 client 는 200.
+// 살아 있는 것부터 쓰고, 성공한 것을 기억해 다음 요청은 거기서 시작한다.
+const TRANSLATE_CLIENTS = ["dict-chrome-ex", "at", "gtx"] as const;
+let translateClientIdx = 0;
+
 // 번역 자막 진단용 — Chrome STT 창이 마지막으로 보낸 인식/번역 결과
 let lastSttAt = 0;
 let lastSttOriginal = "";
@@ -1916,17 +1921,35 @@ export function registerIpcHandlers(
       return { text: "", error: "잘못된 인수" };
     }
     try {
-      const url = new URL("https://translate.googleapis.com/translate_a/single");
-      url.searchParams.set("client", "gtx");
-      url.searchParams.set("sl", source);
-      url.searchParams.set("tl", target);
-      url.searchParams.set("dt", "t");
-      url.searchParams.set("q", text);
-      const res = await browserFetch(url.toString());
-      if (!res.ok) return { text: "", error: `HTTP ${res.status}` };
-      const data = (await res.json()) as [string, ...unknown[]][][][];
-      const translated = data[0].map((s) => String(s[0] ?? "")).join("").trim();
-      return { text: translated };
+      // 무료 번역 엔드포인트가 client=gtx 를 막기 시작했다 — 같은 IP에서 gtx 는 429,
+      // 다른 client 는 200. 살아 있는 것부터 시도하고 막히면 다음 후보로 넘어간다.
+      // 응답 형식이 같아 파싱은 그대로 쓴다.
+      // 성공한 client 부터 시작한다. 매번 죽은 것부터 두드리면 요청이 3배로 늘어 차단을 더 부른다.
+      let lastError = "";
+      // 시작 지점은 이 호출 안에서 고정한다. 동시에 다른 번역이 성공해 인덱스를 바꾸면
+      // 같은 client 를 두 번 두드리고 멀쩡한 후보를 건너뛴다.
+      const startIdx = translateClientIdx;
+      for (let k = 0; k < TRANSLATE_CLIENTS.length; k++) {
+        const idx = (startIdx + k) % TRANSLATE_CLIENTS.length;
+        const url = new URL("https://translate.googleapis.com/translate_a/single");
+        url.searchParams.set("client", TRANSLATE_CLIENTS[idx]);
+        url.searchParams.set("sl", source);
+        url.searchParams.set("tl", target);
+        url.searchParams.set("dt", "t");
+        url.searchParams.set("q", text);
+        try {
+          const res = await browserFetch(url.toString());
+          if (!res.ok) { lastError = `HTTP ${res.status}`; continue; }
+          // 차단 페이지가 200 으로 오는 경우가 있어 파싱 실패도 다음 후보로 넘긴다
+          const data = (await res.json()) as [string, ...unknown[]][][][];
+          const translated = data[0].map((s) => String(s[0] ?? "")).join("").trim();
+          translateClientIdx = idx;
+          return { text: translated };
+        } catch (e) {
+          lastError = e instanceof Error ? e.message : String(e);
+        }
+      }
+      return { text: "", error: lastError || "번역 실패" };
     } catch (err) {
       return { text: "", error: err instanceof Error ? err.message : String(err) };
     }

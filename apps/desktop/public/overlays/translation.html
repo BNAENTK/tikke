@@ -91,13 +91,38 @@ html{--tkwm:"8c2d203bd5"}
 <body>
 <script>/* tikke-reload-patch */(function(){var _W=window.WebSocket;window.WebSocket=function(u){var ws=new _W(u);ws.addEventListener('message',function(e){try{var d=JSON.parse(e.data);var evts=d.type==='events'?d.events:[d];for(var i=0;i<evts.length;i++)if(evts[i]&&evts[i].type==='reload'){var _t=evts[i].target;if(!_t||(location.pathname.split('/').pop()||'').replace(/\.html$/,'')===_t){location.reload();return;}}}catch(x){}});return ws;};window.WebSocket.prototype=_W.prototype;window.WebSocket.CONNECTING=0;window.WebSocket.OPEN=1;window.WebSocket.CLOSING=2;window.WebSocket.CLOSED=3;window.addEventListener('message',function(e){try{var m=typeof e.data==='string'?JSON.parse(e.data):e.data;if(m&&m.type==='reload'&&(!m.target||(location.pathname.split('/').pop()||'').replace(/\.html$/,'')===m.target))location.reload();}catch(x){}});})();</script>
 <script>/* tikke-translate-cache */(function(){
-var TTL=30*24*3600*1000,KEY='tkTransCache',MAX=2000;
+var TTL=30*24*3600*1000,KEY='tkTransCache',CKEY='tkTransClient',MAX=2000,MAXB=1200000;
 var mem={};try{mem=JSON.parse(localStorage.getItem(KEY)||'{}')||{};}catch(e){mem={};}
+// 무료 번역 엔드포인트가 client=gtx 를 막기 시작했다(같은 IP에서 gtx 429, 다른 client 200).
+// 살아 있는 것부터 쓰고, 성공한 client 를 기억해 매 요청마다 죽은 것부터 두드리지 않는다.
+var CLIENTS=['dict-chrome-ex','at','gtx'],ci=0;
+try{var _s=parseInt(localStorage.getItem(CKEY),10);if(_s>=0&&_s<CLIENTS.length)ci=_s;}catch(e){}
 var inflight={},saveTimer=null;
-function save(){if(saveTimer)return;saveTimer=setTimeout(function(){saveTimer=null;try{
-var ks=Object.keys(mem);if(ks.length>MAX){ks.sort(function(a,b){return mem[a].t-mem[b].t;});for(var i=0;i<ks.length-MAX;i++)delete mem[ks[i]];}
-localStorage.setItem(KEY,JSON.stringify(mem));}catch(e){}},3000);}
+function oldestFirst(o){var ks=Object.keys(o);ks.sort(function(a,b){return o[a].t-o[b].t;});return ks;}
+function trim(o,n){var ks=oldestFirst(o);for(var i=0;i<n&&i<ks.length;i++)delete o[ks[i]];}
+// 메모리 캐시는 MAX 건으로 묶고, 저장은 사본을 줄여 가며 브라우저 쿼터에 들어갈 때까지 시도한다.
+function persist(){
+if(Object.keys(mem).length>MAX)trim(mem,Object.keys(mem).length-MAX);
+var obj={},ks=Object.keys(mem);for(var i=0;i<ks.length;i++)obj[ks[i]]=mem[ks[i]];
+for(var a=0;a<12;a++){
+var n=Object.keys(obj).length;
+if(!n)break;
+var str=JSON.stringify(obj);
+if(str.length>MAXB){trim(obj,Math.ceil(n/4));continue;}
+try{localStorage.setItem(KEY,str);return;}catch(e){trim(obj,Math.ceil(n/2));}
+}
+try{localStorage.setItem(KEY,'{}');}catch(e){}
+}
+function save(){if(saveTimer)return;saveTimer=setTimeout(function(){saveTimer=null;persist();},3000);}
 function isT(u){return u.indexOf('translate.googleapis.com/translate_a/single')>=0||u.indexOf('api.mymemory.translated.net/get')>=0;}
+function isG(u){return u.indexOf('translate.googleapis.com/translate_a/single')>=0;}
+function withClient(u,c){return u.replace(/([?&])client=[^&]*/,'$1client='+c);}
+// 차단 페이지나 깨진 본문을 캐시에 넣으면 그 문장이 30일간 안 나온다 — 실제 파싱해서 형태까지 본다.
+function looksValid(b,u){
+try{var j=JSON.parse(String(b).replace(/^﻿/,''));
+if(isG(u))return Array.isArray(j)&&Array.isArray(j[0])&&Array.isArray(j[0][0])&&typeof j[0][0][0]==='string';
+return !!j&&typeof j==='object';}catch(e){return false;}
+}
 function res(b,s){return new Response(b,{status:s||200,headers:{'Content-Type':'application/json'}});}
 var _f=window.fetch;
 window.fetch=function(input,init){
@@ -106,11 +131,28 @@ if(!isT(url))return _f.apply(this,arguments);
 var hit=mem[url];
 if(hit&&Date.now()-hit.t<TTL)return Promise.resolve(res(hit.b));
 if(inflight[url])return inflight[url].then(function(r){return res(r.b,r.s);});
-var p=_f.apply(this,arguments).then(function(r){
-if(r.ok)return r.text().then(function(t){mem[url]={b:t,t:Date.now()};save();return {b:t,s:200};});
-if(hit)return {b:hit.b,s:200};
+var self=this,args=arguments;
+// 시작 지점은 이 요청 안에서 고정한다. 도중에 다른 번역이 ci 를 바꾸면 같은 client 를 두 번 두드린다.
+var start=ci;
+function attempt(k){
+var idx=(start+k)%CLIENTS.length;
+var u2=isG(url)?withClient(url,CLIENTS[idx]):url;
+var a2=Array.prototype.slice.call(args);
+a2[0]=(typeof input==='string'||!input)?u2:new Request(u2,input);
+// 재시도는 새 타임아웃으로 — 호출자의 signal 을 그대로 쓰면 첫 시도의 타임아웃에 같이 끊긴다.
+if(k>0&&a2[1]&&a2[1].signal){var o={};for(var kk in a2[1])o[kk]=a2[1][kk];
+try{o.signal=AbortSignal.timeout(4000);}catch(e){delete o.signal;}a2[1]=o;}
+function next(){if(isG(url)&&k+1<CLIENTS.length)return attempt(k+1);if(hit)return {b:hit.b,s:200};return null;}
+return _f.apply(self,a2).then(function(r){
+if(r.ok)return r.text().then(function(t){
+if(!looksValid(t,url)){var n=next();if(n)return n;return {b:t,s:502};}
+if(isG(url)&&idx!==ci){ci=idx;try{localStorage.setItem(CKEY,String(ci));}catch(e){}}
+mem[url]={b:t,t:Date.now()};save();return {b:t,s:200};});
+var n=next();if(n)return n;
 return r.text().then(function(t){return {b:t,s:r.status};});
-},function(err){if(hit)return {b:hit.b,s:200};throw err;});
+},function(err){var n=next();if(n)return n;throw err;});
+}
+var p=attempt(0);
 inflight[url]=p;var clr=function(){delete inflight[url];};p.then(clr,clr);
 return p.then(function(r){return res(r.b,r.s);});
 };
