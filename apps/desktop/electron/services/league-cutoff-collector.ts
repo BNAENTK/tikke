@@ -295,7 +295,8 @@ export async function getAnchorLeagueSummary(displayId: string): Promise<string 
     const score = lr.score != null ? Number(lr.score) : null;
     if (isFresh && classType != null && score != null) {
       try {
-        const CANON: Record<string, number[]> = { A: [1, 10, 20, 60], B: [1, 10, 20, 70], C: [10, 20, 80], D: [10, 20] };
+        // A 유지컷은 2026-08-27 에 60% → 50% 로 바뀌었다. 되돌아갈 때를 대비해 둘 다 받는다(worker CANON_GROUPS 와 동일).
+        const CANON: Record<string, number[]> = { A: [1, 10, 20, 50, 60], B: [1, 10, 20, 70], C: [10, 20, 80], D: [10, 20] };
         const canon = CANON[tier.charAt(0).toUpperCase()] ?? [];
         const cRes = await net.fetch(
           `${TIKKE_SB_URL}/rest/v1/league_cutoffs?class_type=eq.${classType}&league_date=eq.${leagueDateKST()}&order=created_at.desc&limit=200`,
@@ -335,11 +336,12 @@ export async function getAnchorLeagueSummary(displayId: string): Promise<string 
     // 공식 gap이 15분 이내 fresh일 때만 부족분 문장 추가 (오버레이와 동일 규칙)
     const gapAmount = lr.gap_amount != null ? Number(lr.gap_amount) : null;
     if (gapAmount != null && gapAmount > 0 && Date.now() - updatedAt < 15 * 60_000) {
-      const KEEP_PCT: Record<string, number> = { A: 60, B: 70, C: 80, D: 20 };
-      const keepPct = KEEP_PCT[tier.charAt(0).toUpperCase()];
+      // A 는 50(현행)·60(구형) 둘 다 유지선으로 인정한다 — 하나만 두면 전환 후 "유지" 문구가 사라진다.
+      const KEEP_PCTS: Record<string, number[]> = { A: [50, 60], B: [70], C: [80], D: [20] };
+      const keepPcts = KEEP_PCTS[tier.charAt(0).toUpperCase()] ?? [];
       const gp = Number(lr.gap_percentile);
       // TTLS 문구와 동일 정보: 목표 % + 유지/조각 획득
-      const label = gp === keepPct
+      const label = keepPcts.includes(gp)
         ? `상위 ${gp}% 유지`
         : `상위 ${gp}% 조각 +${lr.gap_fragments != null ? Number(lr.gap_fragments) : 1}`;
       text += ` ${label}까지 ${gapAmount.toLocaleString()} 다이아 남았습니다.`;

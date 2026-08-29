@@ -21,33 +21,40 @@ interface LeagueCutoffData {
 }
 type CutoffResponse = Record<string, LeagueCutoffData>;
 
-interface ColDef { percentile: number; label: string; color: string }
+/** alt = 같은 칸을 채울 수 있는 옛 퍼센타일(A 유지컷 60% → 50% 전환 때문에 생겼다). */
+interface ColDef { percentile: number; alt?: number; label: string; color: string }
 interface TierGroup { name: string; color: string; bg: string; border: string; classTypes: number[]; cols: ColDef[] }
 
 const C1:   ColDef = { percentile: 1,  label: "상위 1%",          color: "#FFD700" };
 const C10:  ColDef = { percentile: 10, label: "상위 10% 승급",     color: "#A78BFA" };
 const C20:  ColDef = { percentile: 20, label: "상위 20% 유지",     color: "#60A5FA" };
-const C60:  ColDef = { percentile: 60, label: "60% 강등방어",      color: "#F97316" };
+// A 유지컷: 2026-08-27 부터 틱톡이 50% 로 안내한다(그전 60%). 60% 는 폴백으로만 남긴다.
+const CA_MAINT: ColDef = { percentile: 50, alt: 60, label: "50% 강등방어", color: "#F97316" };
 const C70:  ColDef = { percentile: 70, label: "70% 강등방어",      color: "#F97316" };
 const C80:  ColDef = { percentile: 80, label: "80% 강등방어",      color: "#F97316" };
 
 const GROUPS: TierGroup[] = [
-  { name: "A리그", color: "#FFD700", bg: "rgba(255,215,0,0.06)",    border: "rgba(255,215,0,0.2)",    classTypes: [2000,1900,1800],           cols: [C1,C10,C20,C60] },
+  { name: "A리그", color: "#FFD700", bg: "rgba(255,215,0,0.06)",    border: "rgba(255,215,0,0.2)",    classTypes: [2000,1900,1800],           cols: [C1,C10,C20,CA_MAINT] },
   { name: "B리그", color: "#A78BFA", bg: "rgba(167,139,250,0.06)",  border: "rgba(167,139,250,0.2)",  classTypes: [1500,1400,1300,1200,1100], cols: [C1,C10,C20,C70] },
   { name: "C리그", color: "#60A5FA", bg: "rgba(96,165,250,0.06)",   border: "rgba(96,165,250,0.2)",   classTypes: [1000,900,800,700,600],     cols: [C10,C20,C80] },
   { name: "D리그", color: "#34D399", bg: "rgba(52,211,153,0.06)",   border: "rgba(52,211,153,0.2)",   classTypes: [500,400,300,200,100],      cols: [C10,C20] },
 ];
 
-function getScore(entries: CutoffEntry[], p: number): number | null {
-  return entries.find((e) => e.percentile === p)?.cutoff_score ?? null;
+/** 그 칸에 해당하는 행 — 주 퍼센타일이 없으면 alt(구형 퍼센타일)로 찾는다. */
+function findEntry(entries: CutoffEntry[], col: ColDef): CutoffEntry | undefined {
+  return entries.find((e) => e.percentile === col.percentile)
+    ?? (col.alt != null ? entries.find((e) => e.percentile === col.alt) : undefined);
 }
-function getAt(entries: CutoffEntry[], p: number): string | null {
-  return entries.find((e) => e.percentile === p)?.measured_at ?? null;
+function getScore(entries: CutoffEntry[], col: ColDef): number | null {
+  return findEntry(entries, col)?.cutoff_score ?? null;
+}
+function getAt(entries: CutoffEntry[], col: ColDef): string | null {
+  return findEntry(entries, col)?.measured_at ?? null;
 }
 /**
  * 잰 지 얼마나 됐는지.
  *
- * 강등방어선(60·70·80%)은 순위표에 안 잡혀 앵커 계정이 틱톡에서 직접 받는 안내로만 얻는다.
+ * 강등방어선(50·70·80%)은 순위표에 안 잡혀 앵커 계정이 틱톡에서 직접 받는 안내로만 얻는다.
  * 그래서 칸마다 10~20분씩 비고, 피크 시간대엔 그사이 분당 1% 넘게 오른다
  * (실측 2026-08-26 B리그 70%: 5분에 +8.1%). 숫자만 보면 지금 값으로 착각한다.
  */
@@ -240,12 +247,12 @@ function CutoffsContent(): React.ReactElement {
                     {group.cols.map((col) => (
                       <ScoreCell
                         key={col.percentile}
-                        today={getScore(today, col.percentile)}
-                        st={getScore(yesterdaySameTime, col.percentile)}
-                        yd={getScore(yesterday, col.percentile)}
+                        today={getScore(today, col)}
+                        st={getScore(yesterdaySameTime, col)}
+                        yd={getScore(yesterday, col)}
                         color={col.color}
-                        at={getAt(today, col.percentile)}
-                        stale={col.percentile >= 60}
+                        at={getAt(today, col)}
+                        stale={col.percentile >= 50}
                       />
                     ))}
                   </div>

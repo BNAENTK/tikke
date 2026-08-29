@@ -4,11 +4,15 @@
 import type { Env } from "../lib/auth";
 
 const CANON_PCTS: Record<string, number[]> = {
-  A: [1, 10, 20, 60],
+  A: [1, 10, 20, 50, 60],
   B: [1, 10, 20, 70],
   C: [10, 20, 80],
   D: [10, 20],
 };
+// 유지(강등방어) 구간 — A 만 두 개다. 틱톡이 2026-08-27 에 60% → 50% 로 바꿨고,
+// 되돌아가도 배지가 안 깨지게 둘 다 인정한다. 앞쪽이 우선(현행 50%).
+// `Math.max(...canon)` 로 잡으면 A 에서 60 을 유지선으로 봐서 오늘은 유지컷이 영원히 null 이 된다.
+const MAINT_PCTS: Record<string, number[]> = { A: [50, 60], B: [70], C: [80], D: [20] };
 const FRESH_MS = 15 * 60_000; // 공식 수치가 이보다 오래되면 컷 계산으로 되돌린다
 
 const CORS = {
@@ -127,10 +131,12 @@ export async function handleAnchorLeague(request: Request, env: Env): Promise<Re
     ?? (classType != null && classType >= 1800 ? CANON_PCTS.A
       : classType != null && classType >= 1100 ? CANON_PCTS.B
       : classType != null && classType >= 600 ? CANON_PCTS.C : CANON_PCTS.D);
-  const keepPct = Math.max(...canon);
   const byPct = new Map(latest.map((c) => [Number(c.percentile), cutOf(c)]));
+  const maintCands = (MAINT_PCTS[grp] ?? [Math.max(...canon)]).filter((p) => canon.includes(p));
+  // 값이 실제로 있는 유지 퍼센타일을 쓴다. 없으면 현행(목록 첫 번째)을 그대로 보고한다.
+  const keepPct = maintCands.find((p) => byPct.has(p)) ?? maintCands[0] ?? Math.max(...canon);
   const keepCut = byPct.has(keepPct) ? byPct.get(keepPct)! : null;
-  const pieceCuts = canon.filter((p) => p !== keepPct).sort((a, b) => b - a)
+  const pieceCuts = canon.filter((p) => !maintCands.includes(p)).sort((a, b) => b - a)
     .map((p) => ({ pct: p, cut: byPct.get(p) }))
     .filter((x): x is { pct: number; cut: number } => x.cut != null);
 
@@ -143,7 +149,7 @@ export async function handleAnchorLeague(request: Request, env: Env): Promise<Re
   let curPctFresh: number | null = null;
   const fresh = !!lr?.updated_at && Date.now() - new Date(lr.updated_at).getTime() < FRESH_MS;
   if (fresh) {
-    const canonPieces = canon.filter((p) => p !== keepPct).sort((a, b) => b - a);
+    const canonPieces = canon.filter((p) => !maintCands.includes(p)).sort((a, b) => b - a);
     const curPct = lr?.current_percentile != null ? Number(lr.current_percentile) : null;
     const gp = lr?.gap_percentile != null ? Number(lr.gap_percentile) : null;
     curPctFresh = curPct;
@@ -152,7 +158,7 @@ export async function handleAnchorLeague(request: Request, env: Env): Promise<Re
       keepSecured = curPct <= keepPct;
     } else if (gp != null) {
       piecesOfficial = canonPieces.map((p) => p > gp);
-      keepSecured = gp !== keepPct;
+      keepSecured = !maintCands.includes(gp);
     }
     if (lr?.gap_amount != null && Number(lr.gap_amount) > 0 && gp != null) {
       officialGap = {
@@ -165,7 +171,7 @@ export async function handleAnchorLeague(request: Request, env: Env): Promise<Re
   // 누적 보유 조각 → 젬 배열. 총 개수는 공식 total_fragments 우선.
   let piecesOwned: boolean[] | null = null;
   if (lr?.owned_fragments != null) {
-    const totalFrag = Number(lr?.total_fragments) > 0 ? Number(lr.total_fragments) : canon.length - 1;
+    const totalFrag = Number(lr?.total_fragments) > 0 ? Number(lr.total_fragments) : canon.length - maintCands.length;
     const owned = Math.max(0, Math.min(totalFrag, Number(lr.owned_fragments)));
     piecesOwned = Array.from({ length: totalFrag }, (_, i) => i < owned);
   }

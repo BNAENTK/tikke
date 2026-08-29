@@ -40,7 +40,7 @@ function tierColor(ct: number): string {
 
 interface FragBand { pct: number | null; frag: number; label: string }
 function fragBands(ct: number): FragBand[] {
-  if (ct >= 1800) return [{ pct: 99, frag: -1, label: "99%" }, { pct: 60, frag: 0, label: "60%" }, { pct: 20, frag: 1, label: "20%" }, { pct: 10, frag: 2, label: "10%" }, { pct: 1, frag: 3, label: "1%" }];
+  if (ct >= 1800) return [{ pct: 99, frag: -1, label: "99%" }, { pct: 50, frag: 0, label: "50%" }, { pct: 20, frag: 1, label: "20%" }, { pct: 10, frag: 2, label: "10%" }, { pct: 1, frag: 3, label: "1%" }];
   if (ct >= 1100) return [{ pct: 99, frag: -1, label: "99%" }, { pct: 70, frag: 0, label: "70%" }, { pct: 20, frag: 1, label: "20%" }, { pct: 10, frag: 2, label: "10%" }, { pct: 1, frag: 3, label: "1%" }];
   if (ct >= 600) return [{ pct: 80, frag: 0, label: "80%" }, { pct: 20, frag: 1, label: "20%" }, { pct: 10, frag: 2, label: "10%" }];
   return [{ pct: 20, frag: 0, label: "20%" }, { pct: 10, frag: 1, label: "10%" }];

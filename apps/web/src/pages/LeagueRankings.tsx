@@ -38,11 +38,11 @@ function tierGroupLabel(ct: number): string {
   return `${TIER_BY_CLASS[ct]} (${TIER_BY_CLASS[ct][0]}-Tier)`;
 }
 
-// 리그 그룹별 조각 득실 구간 — 퍼센타일 → 획득 조각 (K 실측: A는 99/60/20/10/1)
+// 리그 그룹별 조각 득실 구간 — 퍼센타일 → 획득 조각 (K 실측: A는 99/50/20/10/1 — 유지선이 2026-08-27 에 60→50 으로 바뀜)
 interface FragBand { pct: number | null; frag: number; label: string }
 function fragBands(ct: number): FragBand[] {
   if (ct >= 1800) return [ // A
-    { pct: 99, frag: -1, label: "99%" }, { pct: 60, frag: 0, label: "60%" },
+    { pct: 99, frag: -1, label: "99%" }, { pct: 50, frag: 0, label: "50%" },
     { pct: 20, frag: 1, label: "20%" }, { pct: 10, frag: 2, label: "10%" }, { pct: 1, frag: 3, label: "1%" }];
   if (ct >= 1100) return [ // B (유지 70%)
     { pct: 99, frag: -1, label: "99%" }, { pct: 70, frag: 0, label: "70%" },

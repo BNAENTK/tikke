@@ -30,6 +30,9 @@ type TikkeWindow = {
 
 interface ColDef {
   percentile: number;
+  /** 같은 칸을 채울 수 있는 옛 퍼센타일. A 유지컷이 60% → 50% 로 바뀌어서 생겼다.
+   *  서버는 한쪽만 내보내지만, 어느 쪽이 오든 이 칸이 채워져야 한다. */
+  alt?: number;
   label: string;
   color: string;
 }
@@ -46,7 +49,8 @@ interface TierGroup {
 const COL_1PCT:  ColDef = { percentile: 1,  label: "상위 1% (+3)",   color: "#FFD700" };
 const COL_10PCT_A: ColDef = { percentile: 10, label: "상위 10% (+2)",  color: "#A78BFA" };
 const COL_20PCT_A: ColDef = { percentile: 20, label: "상위 20% (+1)",  color: "#60A5FA" };
-const COL_60PCT: ColDef = { percentile: 60, label: "상위 60% (유지)", color: "#F97316" };
+// A 유지컷: 2026-08-27 부터 틱톡이 50% 로 안내한다(그전 60%). 60% 는 폴백으로만 남긴다.
+const COL_MAINT_A: ColDef = { percentile: 50, alt: 60, label: "상위 50% (유지)", color: "#F97316" };
 const COL_70PCT: ColDef = { percentile: 70, label: "상위 70% (유지)", color: "#F97316" };
 const COL_80PCT: ColDef = { percentile: 80, label: "상위 80% (유지)", color: "#F97316" };
 const COL_10PCT_C: ColDef = { percentile: 10, label: "상위 10% (+2)",  color: "#A78BFA" };
@@ -59,7 +63,7 @@ const TIER_GROUPS: TierGroup[] = [
     name: "A리그", color: "#FFD700",
     bg: "rgba(255,215,0,0.06)", border: "rgba(255,215,0,0.2)",
     classTypes: [2000, 1900, 1800],
-    cols: [COL_1PCT, COL_10PCT_A, COL_20PCT_A, COL_60PCT],
+    cols: [COL_1PCT, COL_10PCT_A, COL_20PCT_A, COL_MAINT_A],
   },
   {
     name: "B리그", color: "#A78BFA",
@@ -89,7 +93,7 @@ const TIER_GROUPS: TierGroup[] = [
 // 역산한 인원은 서로 비슷해야 한다. 한 컷만 크게 어긋나면 그 컷 값이 잘못 수집된 것이다
 // (2026-08-04 실측: B3 1% 컷이 인원 3,200명을 가리키는데 다른 컷은 143~230명이었다).
 //
-// 한계: 순위표는 상위 100명뿐이라 유지 컷(60~80%)은 대부분 보드 밖이다.
+// 한계: 순위표는 상위 100명뿐이라 유지 컷(50~80%)은 대부분 보드 밖이다.
 // 그때는 "100위 밖"까지만 알 수 있고 검증도 못 한다.
 const RANK_SUSPECT_RATIO = 4;      // 기준 인원 대비 이 배수 이상 벗어나면 이상
 const RANK_MIN_SAMPLES = 6;        // 기준 인원을 세우는 데 필요한 최소 표본(리그 전체 합산)
@@ -130,12 +134,18 @@ function buildRankInfo(
   return out;
 }
 
-function getEstimated(entries: CutoffEntry[], percentile: number): boolean {
-  return !!entries.find((e) => e.percentile === percentile)?.estimated;
+/** 그 칸에 해당하는 행 — 주 퍼센타일이 없으면 alt(구형 퍼센타일)로 찾는다. */
+function findEntry(entries: CutoffEntry[], col: ColDef): CutoffEntry | undefined {
+  return entries.find((e) => e.percentile === col.percentile)
+    ?? (col.alt != null ? entries.find((e) => e.percentile === col.alt) : undefined);
 }
 
-function getScore(entries: CutoffEntry[], percentile: number): number | null {
-  return entries.find((e) => e.percentile === percentile)?.cutoff_score ?? null;
+function getEstimated(entries: CutoffEntry[], col: ColDef): boolean {
+  return !!findEntry(entries, col)?.estimated;
+}
+
+function getScore(entries: CutoffEntry[], col: ColDef): number | null {
+  return findEntry(entries, col)?.cutoff_score ?? null;
 }
 
 function formatScore(score: number | null): string {
@@ -294,12 +304,12 @@ function LeagueGroup({ group, data, myClassType, ranks }: {
               {group.cols.map((col) => (
                 <ScoreCell
                   key={col.percentile}
-                  todayScore={getScore(today, col.percentile)}
-                  sameTimeScore={getScore(yesterdaySameTime, col.percentile)}
-                  finalScore={getScore(yesterday, col.percentile)}
+                  todayScore={getScore(today, col)}
+                  sameTimeScore={getScore(yesterdaySameTime, col)}
+                  finalScore={getScore(yesterday, col)}
                   color={col.color}
-                  estimated={getEstimated(today, col.percentile)}
-                  rankInfo={ranks.get(ct)?.get(col.percentile) ?? null}
+                  estimated={getEstimated(today, col)}
+                  rankInfo={ranks.get(ct)?.get(col.percentile) ?? (col.alt != null ? ranks.get(ct)?.get(col.alt) ?? null : null)}
                 />
               ))}
             </div>
@@ -472,7 +482,7 @@ export function LeagueCutoffs(): React.ReactElement {
           { label: "상위 1% (+3)",  color: "#FFD700" },
           { label: "상위 10% (+2)", color: "#A78BFA" },
           { label: "상위 20% (+1)", color: "#60A5FA" },
-          { label: "상위 60-80% (유지)", color: "#F97316" },
+          { label: "상위 50-80% (유지)", color: "#F97316" },
         ].map((l) => (
           <div key={l.label} style={{ display: "flex", alignItems: "center", gap: 5, fontSize: 11, color: "var(--text-muted)" }}>
             <div style={{ width: 8, height: 8, borderRadius: 2, background: l.color, flexShrink: 0 }} />

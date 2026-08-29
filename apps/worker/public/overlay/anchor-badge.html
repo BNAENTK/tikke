@@ -465,7 +465,7 @@ let _demoSim = null;
 function startDemo() {
   if (_demoSim) { clearInterval(_demoSim); _demoSim = null; }
   const demoTier = params.get("tier") || "B4";
-  const demoKeepPct = ({ A: 60, B: 70, C: 80, D: 20 })[demoTier.charAt(0).toUpperCase()] ?? 70;
+  const demoKeepPct = ({ A: 50, B: 70, C: 80, D: 20 })[demoTier.charAt(0).toUpperCase()] ?? 70;
   setLeagueBase({
     tier: demoTier, score: 121100, updatedAtMs: Date.now(),
     keepCut: 123400, keepPct: demoKeepPct,

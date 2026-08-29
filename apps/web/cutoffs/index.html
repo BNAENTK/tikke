@@ -134,7 +134,7 @@ const TIER_NAMES = {
   500:"D1", 400:"D2", 300:"D3", 200:"D4", 100:"D5",
 };
 const GROUPS = [
-  { name:"A리그", color:"#FFD700", bg:"rgba(255,215,0,0.06)",   border:"rgba(255,215,0,0.2)",   classTypes:[2000,1900,1800],           cols:[{p:1,label:"상위 1% (+3)",c:"#FFD700"},{p:10,label:"상위 10% (+2)",c:"#A78BFA"},{p:20,label:"상위 20% (+1)",c:"#60A5FA"},{p:60,label:"상위 60% (유지)",c:"#F97316"}] },
+  { name:"A리그", color:"#FFD700", bg:"rgba(255,215,0,0.06)",   border:"rgba(255,215,0,0.2)",   classTypes:[2000,1900,1800],           cols:[{p:1,label:"상위 1% (+3)",c:"#FFD700"},{p:10,label:"상위 10% (+2)",c:"#A78BFA"},{p:20,label:"상위 20% (+1)",c:"#60A5FA"},{p:50,alt:60,label:"상위 50% (유지)",c:"#F97316"}] },
   { name:"B리그", color:"#A78BFA", bg:"rgba(167,139,250,0.06)", border:"rgba(167,139,250,0.2)", classTypes:[1500,1400,1300,1200,1100], cols:[{p:1,label:"상위 1% (+3)",c:"#FFD700"},{p:10,label:"상위 10% (+2)",c:"#A78BFA"},{p:20,label:"상위 20% (+1)",c:"#60A5FA"},{p:70,label:"상위 70% (유지)",c:"#F97316"}] },
   { name:"C리그", color:"#60A5FA", bg:"rgba(96,165,250,0.06)",  border:"rgba(96,165,250,0.2)",  classTypes:[1000,900,800,700,600],     cols:[{p:10,label:"상위 10% (+2)",c:"#A78BFA"},{p:20,label:"상위 20% (+1)",c:"#60A5FA"},{p:80,label:"상위 80% (유지)",c:"#F97316"}] },
   { name:"D리그", color:"#34D399", bg:"rgba(52,211,153,0.06)",  border:"rgba(52,211,153,0.2)",  classTypes:[500,400,300,200,100],      cols:[{p:10,label:"상위 10% (+2)",c:"#A78BFA"},{p:20,label:"상위 20% (+1)",c:"#60A5FA"}] },
@@ -149,9 +149,6 @@ function fmt(score) {
 }
 function getEntry(entries, p) {
   return entries.find(e => e.percentile === p) ?? null;
-}
-function getScore(entries, p) {
-  return getEntry(entries, p)?.cutoff_score ?? null;
 }
 // 앱(LeagueCutoffs.tsx ScoreCell)과 동일한 3단 구성:
 // 실시간 + 전날 동시간 대비 ▲▼ / 전날 동시간 절대값 / 어제 최종 절대값 + 차이
@@ -231,8 +228,10 @@ function renderData(data) {
       html += `<div class="tier-row tier-data" style="grid-template-columns:${colW};border-bottom-color:var(--border)${isLast?";border-bottom:none":""};padding:12px 16px">`;
       html += `<div><span class="badge" style="background:${g.bg};border:1px solid ${g.border};color:${g.color}">${tierId}</span></div>`;
       for (const col of g.cols) {
-        const tEntry = getEntry(today, col.p);
-        html += `<div>${scoreCell(tEntry?.cutoff_score ?? null, getScore(yesterdaySameTime,col.p), getScore(yesterday,col.p), col.c, !!tEntry?.estimated, tEntry?.measured_at ?? null, col.p >= 60)}</div>`;
+        // A 유지컷이 2026-08-27 에 60% → 50% 로 바뀌었다. 서버는 한쪽만 내보내므로 어느 쪽이 와도 칸이 채워져야 한다.
+        const pick = (arr) => getEntry(arr, col.p) ?? (col.alt != null ? getEntry(arr, col.alt) : null);
+        const tEntry = pick(today);
+        html += `<div>${scoreCell(tEntry?.cutoff_score ?? null, pick(yesterdaySameTime)?.cutoff_score ?? null, pick(yesterday)?.cutoff_score ?? null, col.c, !!tEntry?.estimated, tEntry?.measured_at ?? null, col.p >= 50)}</div>`;
       }
       html += `</div>`;
     }

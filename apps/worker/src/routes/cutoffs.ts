@@ -319,8 +319,7 @@ function makeUnrankedMaintFilter(
   return (r: Row): boolean => {
     const ct = Number(r.class_type);
     const p = Number(r.percentile);
-    const maint = Math.max(...canonOf(ct));
-    if (p !== maint) return false;
+    if (!maintOf(ct).includes(p)) return false;
     if (!(r.anchor_rank != null && Number(r.anchor_rank) === 0)) return false;
     // D 리그(class_type <= 500)만 예외다. 인원이 많아 유지선(20%)이 순위 표시 범위 밖이라
     // 그 선을 아는 사람은 순위 0 으로만 나온다(실측: D2 20% 를 순위 0 앵커 3명이 153 으로 일치).
@@ -383,8 +382,12 @@ const TIER_BY_CLASS: Record<number, string> = {
 // 리그 그룹별 캐논 퍼센타일 (1600/1700은 존재하지 않음).
 // D1(500)만 예외로 유지컷 80%을 가진다 — 실측 확인(D1은 80% 8건, D2~D5는 10/20만).
 // D 그룹 전체를 [10,20]으로 두면 D1 데이터가 통째로 걸러져 빈 리그로 나온다.
+// A 그룹 유지컷은 2026-08-27 에 60% → 50% 로 바뀌었다(틱톡 쪽 변경).
+// DB 근거: 08-22~08-26 은 60% 만, 08-27 은 50·60 공존, 08-28 부터 50% 만 들어온다.
+// 외부(tikdo)도 같은 날부터 50% 를 쓴다. 둘 다 캐논으로 두는 이유는 되돌아가도 빈칸이 안 되게 하려는 것이다.
+// 어느 쪽을 내보낼지는 `pickMaint` 가 정한다 — 화면에는 항상 한 칸만 나간다.
 const CANON_GROUPS: Array<{ min: number; max: number; pcts: number[] }> = [
-  { min: 1800, max: 2000, pcts: [1, 10, 20, 60] },
+  { min: 1800, max: 2000, pcts: [1, 10, 20, 50, 60] },
   { min: 1100, max: 1500, pcts: [1, 10, 20, 70] },
   { min: 600, max: 1000, pcts: [10, 20, 80] },
   { min: 500, max: 500, pcts: [10, 20, 80] },
@@ -392,6 +395,18 @@ const CANON_GROUPS: Array<{ min: number; max: number; pcts: number[] }> = [
 ];
 const canonOf = (ct: number): number[] =>
   CANON_GROUPS.find((g) => ct >= g.min && ct <= g.max)?.pcts ?? [];
+
+// 그 리그의 "유지" 구간 퍼센타일. A 만 두 개다(50 현행 · 60 구형).
+// `Math.max(...canonOf(ct))` 로 잡으면 A 에서 60 만 유지로 보고 50 이 필터를 통과해 버린다.
+const maintOf = (ct: number): number[] => (ct >= 1800 ? [50, 60] : [Math.max(...canonOf(ct))]);
+
+// 유지 칸은 하나만 내보낸다 — 50·60 이 함께 온 날(08-27)에 화면에 두 줄이 뜨면 어느 쪽이 기준인지 모른다.
+// 현행인 50 을 우선하고, 없을 때만 60 을 쓴다.
+function pickMaint<T extends { percentile: number }>(ct: number, entries: T[]): T[] {
+  if (ct < 1800) return entries;
+  if (!entries.some((e) => e.percentile === 50)) return entries;
+  return entries.filter((e) => e.percentile !== 60);
+}
 
 const groupOf = (ct: number): string =>
   ct >= 1800 ? "A" : ct >= 1100 ? "B" : ct >= 500 ? "C" : "D";
@@ -402,7 +417,7 @@ const BASE_PCT = 20;
 // 심하게 과소평가된다. 실측 한 칸만 있어도 곡선 형태로 나머지를 채우기 위한 사전.
 // 기본값은 최근 7일 자체 수집분에서 산출했고, 매 요청마다 당일/전일 실측으로 갱신한다.
 const PRIOR_FALLBACK: Record<string, Record<number, number>> = {
-  A: { 1: 4.55, 10: 1.99, 60: 0.33 },
+  A: { 1: 4.55, 10: 1.99, 50: 0.52, 60: 0.33 },   // 50 은 08-27 실측 3리그(0.51·0.52·0.54) 중앙값
   B: { 1: 5.06, 10: 1.47, 70: 0.17 },
   C: { 10: 1.74, 80: 0.12 },
   D: { 10: 2.62 },
@@ -988,9 +1003,11 @@ async function fetchFromSupabase(): Promise<string> {
       tier: TIER_BY_CLASS[ct],
       // dropStaleConflicts 는 reconstruct (4-d) 로 옮겼다. 여기서 한 번 더 돌리면
       // 순위표로 보완해 채운 칸(fresh=false)까지 "낡은 값"으로 다시 버려 빈칸이 된다.
-      today: dropInversionsTracked(todayEntries, drops),
-      yesterday: dropInversions(yesterdayFinal(ct, yestRows, yestRankTable)),
-      yesterdaySameTime: dropInversions(sameTimeOf(ct)),
+      // pickMaint 를 **단조 검사보다 먼저** 돌린다. 50·60 이 함께 온 날(08-27) 에 나중에 걸면
+      // 버려질 60 이 단조 부분수열 계산에 끼어들어 50 의 생사를 좌우한다.
+      today: dropInversionsTracked(pickMaint(ct, todayEntries), drops),
+      yesterday: dropInversions(pickMaint(ct, yesterdayFinal(ct, yestRows, yestRankTable))),
+      yesterdaySameTime: dropInversions(pickMaint(ct, sameTimeOf(ct))),
       // 왜 빈칸인지 — 캐논 구간 중 오늘 값이 있었는데 버려진 것만 담는다.
       // 소비자는 모르는 키를 무시하므로 기존 화면에는 영향이 없다.
       dropped: drops.filter((d) => canon.includes(d.percentile)),
