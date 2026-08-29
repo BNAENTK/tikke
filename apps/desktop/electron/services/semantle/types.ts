@@ -28,3 +28,21 @@ export interface GameAdapter {
   // 포기하고 정답 공개 (지원하는 게임만). 반환: 정답 단어 또는 null(실패/미지원)
   giveUp?(gameKey: string, fetcher: Fetcher): Promise<string | null>;
 }
+
+// 외부 게임 서버 장애를 "파싱 실패"로 오해하지 않게 상태코드와 본문 앞부분을 그대로 남긴다.
+// (실측 2026-08-28: koo.bfy.kr 이 Cloudflare 522 + 본문 "error code: 522" 를 주는데,
+//  이걸 그냥 res.json() 하면 SyntaxError 가 나서 우리 코드 버그처럼 보인다.)
+export async function jsonOrThrow(
+  res: { ok: boolean; status: number; json(): Promise<unknown>; text(): Promise<string> },
+  label: string,
+): Promise<unknown> {
+  if (!res.ok) {
+    const body = await res.text().catch(() => "");
+    throw new Error(`${label} 서버 응답 ${res.status}${body ? ` — ${body.slice(0, 80)}` : ""}`);
+  }
+  try {
+    return await res.json();
+  } catch {
+    throw new Error(`${label} 응답이 JSON 이 아니다 (상태 ${res.status})`);
+  }
+}
