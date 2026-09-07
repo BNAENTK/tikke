@@ -19,7 +19,7 @@ const CALL_SPACING_MS = 700;             // TikTok 호출 간격 (room-observer 
 const SEEDS_PER_LEAGUE = 30;
 const LIVE_ANCHORS_PER_LEAGUE = 4;       // 리그당 유지할 라이브 앵커 수 — 다른 순위 앵커 = 다른 퍼센타일 커버
 
-interface Seed { unique_id: string; user_id: string; class_type: number; score: number }
+interface Seed { unique_id: string; user_id: string; class_type: number; score: number; rank: number | null }
 interface LiveRoom { roomId: string; anchorId: string; uniqueId: string }
 
 // 앵커 1명 = 퍼센타일 1개(owner_rank.gap의 targetPercentile). 리그당 여러 앵커를 다른 순위 위치에서
@@ -56,49 +56,86 @@ function stratifiedSample(sorted: Seed[], n: number): Seed[] {
 // 그 사람에게 그 선을 안내한다.
 const CELL_STALE_MS = 3 * 3600 * 1000; // 워커 CUTOFF_STALE_MS 와 같은 창
 
-/** 오늘 이미 신선하게 채워진 (리그, 퍼센타일) 칸. 이 밖의 캐논 칸이 겨냥 대상이다. */
-async function fetchFreshCells(): Promise<Map<number, Set<number>>> {
-  const out = new Map<number, Set<number>>();
-  const today = new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10);
+/**
+ * 오늘 신선하게 채워진 칸 + 칸별 겨냥 순위.
+ *
+ * **겨냥 순위(anchor_rank)가 핵심이다.** 상위 p% 선이 몇 위인지는 계산으로 못 낸다 —
+ * broadcaster_rank_snapshots 는 리그 전체 명단이 아니라 상위 보드 + 산발 관측이라
+ * 행 수를 인원으로 쓰면 특히 70/80% 겨냥이 통째로 빗나간다(실측: 행 200~420개인데 관측 순위는 1,001위까지).
+ * 대신 그 칸을 실제로 물어온 앵커가 몇 위였는지는 league_cutoffs.anchor_rank 에 남아 있다.
+ * 그 근처를 다시 찌르면 같은 안내가 나온다.
+ *
+ * 조회가 실패하면 null 을 돌려준다 — 빈 값으로 처리하면 "전 리그가 낡음"이 되어 호출이 폭증한다.
+ */
+async function fetchCellState(): Promise<{ fresh: Map<number, Set<number>>; aimRank: Map<string, number> } | null> {
+  const fresh = new Map<number, Set<number>>();
+  const aimRank = new Map<string, number>();
+  const kst = (d: number): string => new Date(Date.now() + 9 * 3600 * 1000 + d * 86400000).toISOString().slice(0, 10);
   const since = new Date(Date.now() - CELL_STALE_MS).toISOString();
   try {
+    // 겨냥 순위는 어제 것도 쓸 수 있다 — 리그 구조는 하루 만에 크게 안 변한다.
     const res = await net.fetch(
-      `${SB_URL}/rest/v1/league_cutoffs?league_date=eq.${today}&source=in.(tikke,user)` +
-      `&created_at=gte.${since}&select=class_type,percentile&limit=1000`,
+      `${SB_URL}/rest/v1/league_cutoffs?league_date=in.(${kst(-1)},${kst(0)})&source=in.(tikke,user)` +
+      `&select=class_type,percentile,anchor_rank,created_at,league_date&order=created_at.desc&limit=2000`,
       { headers: { apikey: SB_KEY, Authorization: `Bearer ${SB_KEY}` } },
     );
-    if (!res.ok) return out;
-    const rows = (await res.json()) as Array<{ class_type: number; percentile: number }>;
+    if (!res.ok) return null;
+    const rows = (await res.json()) as Array<{ class_type: number; percentile: number; anchor_rank: number | null; created_at: string; league_date: string }>;
     for (const r of rows) {
-      let s = out.get(r.class_type);
-      if (!s) { s = new Set(); out.set(r.class_type, s); }
-      s.add(Number(r.percentile));
+      const key = `${r.class_type}|${r.percentile}`;
+      // 내림차순이라 먼저 만나는 쪽이 최신이다. 순위 0(순위표 밖)은 겨냥에 못 쓴다.
+      if (!aimRank.has(key) && r.anchor_rank != null && Number(r.anchor_rank) > 0) aimRank.set(key, Number(r.anchor_rank));
+      if (r.league_date === kst(0) && r.created_at >= since) {
+        let set = fresh.get(r.class_type);
+        if (!set) { set = new Set(); fresh.set(r.class_type, set); }
+        set.add(Number(r.percentile));
+      }
     }
+    return { fresh, aimRank };
   } catch (e) {
-    console.warn("[harvester] 신선 칸 조회 실패:", String(e).slice(0, 100));
+    console.warn("[harvester] 칸 상태 조회 실패:", String(e).slice(0, 100));
+    return null;
   }
-  return out;
 }
 
 /**
- * 낡은 칸의 순위 위치를 먼저 찌르도록 시드 순서를 짠다.
+ * 낡은 칸들을 **번갈아** 찌르도록 시드 순서를 짠다.
  *
- * sorted 는 점수 내림차순 명단이다. 상위 p% 선은 대략 인덱스 `len * p/100` 근처에 있고,
- * 그 **바로 아래** 사람이 "top p% 까지 얼마 남음" 안내를 받는다. 그래서 그 지점부터 조금 아래로
- * 훑는다. 겨냥 자리를 다 쓰고 나면 기존 균등 샘플을 이어 붙여 발견이 멈추지 않게 한다.
+ * 한 칸의 후보를 연달아 놓으면 안 된다 — 발견 루프는 라이브 앵커 목표치를 채우면 멈추므로,
+ * 앞 칸에서 다 채워지면 뒤 칸(대개 70/80%)은 시도조차 못 한다. 그래서 칸별 후보 줄을 만들고
+ * 라운드로빈으로 뽑는다.
+ *
+ * 각 칸의 후보는 그 칸의 겨냥 순위 근처(순위 차 오름차순)다. 겨냥 순위를 모르는 칸은
+ * 점수 내림차순 위치로 근사한다 — 정확하진 않지만 아무 데나 찌르는 것보다 낫다.
  */
-function orderSeedsForStaleCells(sorted: Seed[], stalePcts: number[], n: number): Seed[] {
+function orderSeedsForStaleCells(
+  sorted: Seed[], stalePcts: number[], aimRankOf: (pct: number) => number | undefined, n: number,
+): Seed[] {
   if (sorted.length <= 1) return sorted;
-  const picked = new Map<string, Seed>();
-  const PER_CELL = 4; // 한 칸당 후보 — 라이브 적중률이 10~40%라 한 명만 잡으면 대개 허탕이다
-  // 어려운 칸(낮은 %)부터. 상위 칸은 후보 자체가 적어 늦게 돌면 예산이 안 남는다.
+  const queues: Seed[][] = [];
   for (const pct of [...stalePcts].sort((a, b) => a - b)) {
-    const at = Math.min(sorted.length - 1, Math.max(0, Math.round((sorted.length * pct) / 100)));
-    for (let d = 0; d < PER_CELL && picked.size < n; d++) {
-      const s = sorted[Math.min(sorted.length - 1, at + d)];
-      if (s && !picked.has(s.user_id)) picked.set(s.user_id, s);
+    const aim = aimRankOf(pct);
+    let ranked: Seed[];
+    if (aim != null) {
+      ranked = sorted
+        .filter((s) => s.rank != null && s.rank > 0)
+        // 겨냥 순위 **아래쪽**(순위 숫자가 큰 쪽)을 살짝 우대한다. 그 선에 못 미친 사람이
+        // "여기까지 얼마 남음" 안내를 받기 때문이다. 위쪽은 이미 통과해 다음 목표를 본다.
+        .sort((a, b) => (Math.abs((a.rank ?? 0) - aim) + ((a.rank ?? 0) < aim ? 3 : 0))
+                      - (Math.abs((b.rank ?? 0) - aim) + ((b.rank ?? 0) < aim ? 3 : 0)));
+    } else {
+      const at = Math.min(sorted.length - 1, Math.max(0, Math.round((sorted.length * pct) / 100)));
+      ranked = sorted.slice(at).concat(sorted.slice(0, at));
     }
-    if (picked.size >= n) break;
+    queues.push(ranked.slice(0, 8));
+  }
+  const picked = new Map<string, Seed>();
+  for (let round = 0; round < 8 && picked.size < n; round++) {
+    for (const q of queues) {
+      const s = q[round];
+      if (s && !picked.has(s.user_id)) picked.set(s.user_id, s);
+      if (picked.size >= n) break;
+    }
   }
   for (const s of stratifiedSample(sorted, n)) {
     if (picked.size >= n) break;
@@ -139,16 +176,16 @@ async function fetchSnapshotSeeds(day: string): Promise<Map<number, Seed[]>> {
   for (let offset = 0; offset < 20000; offset += 1000) {
     const res = await net.fetch(
       `${SB_URL}/rest/v1/broadcaster_rank_snapshots?snapshot_date=eq.${day}&region=eq.kr&class_type=not.is.null` +
-      `&display_id=neq.&select=display_id,broadcaster_unique_id,class_type,score&order=score.desc&limit=1000&offset=${offset}`,
+      `&display_id=neq.&select=display_id,broadcaster_unique_id,class_type,score,rank&order=score.desc&limit=1000&offset=${offset}`,
       { headers: { apikey: SB_KEY, Authorization: `Bearer ${SB_KEY}` } },
     );
     if (!res.ok) break;
-    const rows = (await res.json()) as Array<{ display_id: string; broadcaster_unique_id: string; class_type: number; score: number }>;
+    const rows = (await res.json()) as Array<{ display_id: string; broadcaster_unique_id: string; class_type: number; score: number; rank: number | null }>;
     if (!Array.isArray(rows) || rows.length === 0) break;
     for (const r of rows) {
       if (typeof r.class_type !== "number" || !r.display_id || !r.broadcaster_unique_id) continue;
       const arr = full.get(r.class_type) ?? [];
-      arr.push({ unique_id: r.display_id, user_id: String(r.broadcaster_unique_id), class_type: r.class_type, score: Number(r.score) || 0 });
+      arr.push({ unique_id: r.display_id, user_id: String(r.broadcaster_unique_id), class_type: r.class_type, score: Number(r.score) || 0, rank: r.rank == null ? null : Number(r.rank) });
       full.set(r.class_type, arr);
     }
     if (rows.length < 1000) break;
@@ -188,15 +225,18 @@ async function fetchSeeds(): Promise<Map<number, Seed[]>> {
 }
 
 // 한 리그의 시드를 순회하며 라이브 앵커를 최대 LIVE_ANCHORS_PER_LEAGUE개 찾아 등록(다른 순위 = 다른 퍼센타일).
-async function discoverLeague(ct: number, seeds: Seed[], stalePcts: number[]): Promise<void> {
+async function discoverLeague(
+  ct: number, seeds: Seed[], stalePcts: number[], aimRank: Map<string, number>, budget: { left: number },
+): Promise<void> {
   const found: Array<{ room: LiveRoom; checkedAt: number }> = [];
   const ordered = stalePcts.length
-    ? orderSeedsForStaleCells(seeds, stalePcts, SEEDS_PER_LEAGUE)
+    ? orderSeedsForStaleCells(seeds, stalePcts, (p) => aimRank.get(`${ct}|${p}`), SEEDS_PER_LEAGUE)
     : stratifiedSample(seeds, SEEDS_PER_LEAGUE);
   if (stalePcts.length) console.log(`[harvester] ct=${ct} 낡은 칸 겨냥 ${stalePcts.join(",")}%`);
   for (const s of ordered) {
-    if (!running) break;
+    if (!running || budget.left <= 0) break;
     if (found.length >= LIVE_ANCHORS_PER_LEAGUE) break;
+    budget.left--;
     const snap = await fetchRoomSnapshot(s.unique_id);
     await sleep(CALL_SPACING_MS);
     if (snap?.isLive && snap.roomId) {
@@ -204,24 +244,45 @@ async function discoverLeague(ct: number, seeds: Seed[], stalePcts: number[]): P
       console.log(`[harvester] ct=${ct} live anchor=@${s.unique_id} room=${snap.roomId} (${found.length}/${LIVE_ANCHORS_PER_LEAGUE})`);
     }
   }
-  if (found.length) live.set(ct, found); else live.delete(ct);
+  // 새로 찾은 앵커를 기존 목록에 **합친다**. 통째로 교체하면 이번 회차에 덜 찾았을 때
+  // 어제까지 잘 물어오던 앵커를 잃어 커버리지가 오히려 준다.
+  const prev = live.get(ct) ?? [];
+  if (!found.length) { if (!prev.length) live.delete(ct); return; }
+  const merged = [...found];
+  for (const e of prev) {
+    if (merged.length >= LIVE_ANCHORS_PER_LEAGUE * 2) break;
+    if (!merged.some((m) => m.room.anchorId === e.room.anchorId)) merged.push(e);
+  }
+  live.set(ct, merged);
 }
 
-// 발견 루프 — 라이브 앵커가 목표 수 미만이거나 TTL 만료된 리그만 재탐색.
+// 발견 루프 — 라이브 앵커가 목표 수 미만이거나 TTL 만료, 또는 낡은 칸이 남은 리그만 재탐색.
+let discoveryBusy = false;
+// 한 회차 전체 조회 상한. 리그 18개 × 시드 30 = 540 까지 갈 수 있어 상한이 없으면
+// 조회 실패로 "전 리그 낡음"이 됐을 때 한 번에 수백 번을 찌른다(봇 탐지·차단 위험).
+const DISCOVERY_CALL_BUDGET = 120;
+
 async function runDiscovery(): Promise<void> {
-  if (!running) return;
-  const seeds = await fetchSeeds();
-  const fresh = await fetchFreshCells();
-  const now = Date.now();
-  for (const [ct, list] of seeds) {
-    if (!running) return;
-    const stalePcts = canonPctsOf(ct).filter((p) => !fresh.get(ct)?.has(p));
-    const cur = live.get(ct);
-    const freshest = cur && cur.length ? Math.max(...cur.map((a) => a.checkedAt)) : 0;
-    // 낡은 칸이 남아 있으면 TTL 이 안 지났어도 다시 찾는다 — 지금 앵커들이 그 칸을 못 주고 있다는 뜻이다.
-    const enough = cur && cur.length >= LIVE_ANCHORS_PER_LEAGUE && now - freshest < DISCOVERY_TTL_MS;
-    if (enough && stalePcts.length === 0) continue;
-    await discoverLeague(ct, list, stalePcts);
+  if (!running || discoveryBusy) return;   // 한 회차가 25분을 넘겨도 중첩 실행되지 않게
+  discoveryBusy = true;
+  try {
+    const seeds = await fetchSeeds();
+    const state = await fetchCellState();   // null = 조회 실패 → 겨냥 없이 기존 TTL 규칙만 쓴다
+    const now = Date.now();
+    const budget = { left: DISCOVERY_CALL_BUDGET };
+    for (const [ct, list] of seeds) {
+      if (!running || budget.left <= 0) break;
+      const stalePcts = state ? canonPctsOf(ct).filter((p) => !state.fresh.get(ct)?.has(p)) : [];
+      const cur = live.get(ct);
+      const freshest = cur && cur.length ? Math.max(...cur.map((a) => a.checkedAt)) : 0;
+      // 낡은 칸이 남아 있으면 TTL 이 안 지났어도 다시 찾는다 — 지금 앵커들이 그 칸을 못 주고 있다는 뜻이다.
+      const enough = cur && cur.length >= LIVE_ANCHORS_PER_LEAGUE && now - freshest < DISCOVERY_TTL_MS;
+      if (enough && stalePcts.length === 0) continue;
+      await discoverLeague(ct, list, stalePcts, state?.aimRank ?? new Map(), budget);
+    }
+    if (budget.left <= 0) console.log("[harvester] 발견 예산 소진 — 다음 회차에 이어서");
+  } finally {
+    discoveryBusy = false;
   }
 }
 

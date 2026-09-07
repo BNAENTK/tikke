@@ -2,17 +2,13 @@
 // 오버레이가 직접 계산하면 캐논 퍼센타일 표와 판정 우선순위가 브라우저 소스에 그대로 노출된다.
 // 오버레이는 이 결과를 받아 그리기만 한다.
 import type { Env } from "../lib/auth";
+import { servedPctsOf, classTypeOfTier } from "../../../../packages/shared/src/league";
 
-const CANON_PCTS: Record<string, number[]> = {
-  A: [1, 10, 20, 50, 60],
-  B: [1, 10, 20, 70],
-  C: [10, 20, 80],
-  D: [10, 20],
-};
-// 유지(강등방어) 구간 — A 만 두 개다. 틱톡이 2026-08-27 에 60% → 50% 로 바꿨고,
-// 되돌아가도 배지가 안 깨지게 둘 다 인정한다. 앞쪽이 우선(현행 50%).
-// `Math.max(...canon)` 로 잡으면 A 에서 60 을 유지선으로 봐서 오늘은 유지컷이 영원히 null 이 된다.
-const MAINT_PCTS: Record<string, number[]> = { A: [50, 60], B: [70], C: [80], D: [20] };
+// 캐논/유지 퍼센타일 표는 packages/shared/src/league.ts 하나로 모았다.
+// 여기 사본이 남아 있던 동안 D1(500)은 서빙이 [10,20,80] 로 보고 배지는 [10,20] 으로 봐서
+// 같은 리그의 유지컷이 화면마다 달랐다(2026-09-07 코덱스 리뷰에서 발견).
+const maintPctsOf = (ct: number): number[] => (ct >= 1800 ? [50, 60] : [Math.max(...servedPctsOf(ct))]);
+
 const FRESH_MS = 15 * 60_000; // 공식 수치가 이보다 오래되면 컷 계산으로 되돌린다
 
 const CORS = {
@@ -126,13 +122,11 @@ export async function handleAnchorLeague(request: Request, env: Env): Promise<Re
 
   // 조각 시스템 — 최하위(최대 %) 컷 = 유지컷, 나머지 = 조각컷(쉬운 % 순).
   // 수확기가 모은 앵커별 임의 % 행이 섞이므로 그룹 캐논 퍼센타일만 쓴다.
-  const grp = String(leagueTier ?? "").charAt(0).toUpperCase();
-  const canon = CANON_PCTS[grp]
-    ?? (classType != null && classType >= 1800 ? CANON_PCTS.A
-      : classType != null && classType >= 1100 ? CANON_PCTS.B
-      : classType != null && classType >= 600 ? CANON_PCTS.C : CANON_PCTS.D);
+  // 티어 문자열(A1·D1…)이 있으면 그걸로 리그를 정하고, 없으면 class_type 을 쓴다.
+  const ctForCanon = classTypeOfTier(String(leagueTier ?? "")) ?? classType ?? 0;
+  const canon = servedPctsOf(ctForCanon);
   const byPct = new Map(latest.map((c) => [Number(c.percentile), cutOf(c)]));
-  const maintCands = (MAINT_PCTS[grp] ?? [Math.max(...canon)]).filter((p) => canon.includes(p));
+  const maintCands = maintPctsOf(ctForCanon).filter((p) => canon.includes(p));
   // 값이 실제로 있는 유지 퍼센타일을 쓴다. 없으면 현행(목록 첫 번째)을 그대로 보고한다.
   const keepPct = maintCands.find((p) => byPct.has(p)) ?? maintCands[0] ?? Math.max(...canon);
   const keepCut = byPct.has(keepPct) ? byPct.get(keepPct)! : null;

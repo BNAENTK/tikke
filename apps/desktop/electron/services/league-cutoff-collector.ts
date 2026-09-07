@@ -2,7 +2,7 @@
 import { app, net } from "electron";
 import { join } from "path";
 import { mkdirSync, writeFileSync } from "fs";
-import { isStorablePct } from "@tikke/shared";
+import { isStorablePct, servedPctsOf, classTypeOfTier } from "@tikke/shared";
 import { captureRankRaw } from "./rank-browser";
 
 const WORKER_BASE = "https://api.tikke.kr";
@@ -303,9 +303,9 @@ export async function getAnchorLeagueSummary(displayId: string): Promise<string 
     const score = lr.score != null ? Number(lr.score) : null;
     if (isFresh && classType != null && score != null) {
       try {
-        // A 유지컷은 2026-08-27 에 60% → 50% 로 바뀌었다. 되돌아갈 때를 대비해 둘 다 받는다(worker CANON_GROUPS 와 동일).
-        const CANON: Record<string, number[]> = { A: [1, 10, 20, 50, 60], B: [1, 10, 20, 70], C: [10, 20, 80], D: [10, 20] };
-        const canon = CANON[tier.charAt(0).toUpperCase()] ?? [];
+        // 캐논 표는 packages/shared 하나로 모았다 — 사본을 두면 D1(500) 처럼 티어 문자만 보고
+        // C/D 를 잘못 갈라 80% 칸을 빠뜨린다.
+        const canon = servedPctsOf(classTypeOfTier(tier) ?? classType);
         const cRes = await net.fetch(
           `${TIKKE_SB_URL}/rest/v1/league_cutoffs?class_type=eq.${classType}&league_date=eq.${leagueDateKST()}&order=created_at.desc&limit=200`,
           { headers: { apikey: TIKKE_SB_KEY, Authorization: `Bearer ${TIKKE_SB_KEY}` } },

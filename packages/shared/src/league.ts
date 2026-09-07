@@ -44,3 +44,16 @@ export const servedPctsOf = (ct: number): number[] => pick(SERVE_GROUPS, ct);
  */
 export const isStorablePct = (ct: number, pct: number): boolean =>
   canonPctsOf(ct).includes(pct) || servedPctsOf(ct).includes(pct);
+
+/** 티어 표기(A1·C5·D1…) → class_type. 배지·요약 경로가 티어 문자열만 들고 있어 필요하다. */
+export const classTypeOfTier = (tier: string): number | null => {
+  const m = /^([ABCD])([1-5])$/i.exec(String(tier).trim());
+  if (!m) return null;
+  const letter = m[1].toUpperCase();
+  const n = Number(m[2]);
+  // 같은 문자 안에서 숫자가 작을수록 높은 리그다(A1 > A2 > A3).
+  if (letter === "A") return n <= 3 ? 2100 - n * 100 : null;   // A1=2000 A2=1900 A3=1800
+  if (letter === "B") return 1600 - n * 100;                    // B1=1500 … B5=1100
+  if (letter === "C") return 1100 - n * 100;                    // C1=1000 … C5=600
+  return 600 - n * 100;                                         // D1=500 … D5=100
+};
