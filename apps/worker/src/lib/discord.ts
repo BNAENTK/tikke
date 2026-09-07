@@ -50,6 +50,12 @@ type CutoffStaleAlert = {
   stalledMinutes: number;
 };
 
+// 수집용 틱톡 세션 만료(20003). 위 CUTOFF_STALE 은 "멈췄다"만 말하고 이건 "왜"를 말한다.
+type RankSessionExpiredAlert = {
+  type: "RANK_SESSION_EXPIRED";
+  detail: string;
+};
+
 // 마지막 전송 성공/실패 기록 키. wrangler kv key get 으로 바로 읽어 진단한다.
 export const DISCORD_OK_KEY = "discord:last_ok";
 export const DISCORD_ERR_KEY = "discord:last_error";
@@ -60,7 +66,7 @@ export const DISCORD_ERR_KEY = "discord:last_error";
  */
 export async function sendDiscordAlert(
   webhookUrl: string,
-  data: SecurityAlert | UserConnectedAlert | LoginAlert | TiktokConnectedAlert | CutoffStaleAlert,
+  data: SecurityAlert | UserConnectedAlert | LoginAlert | TiktokConnectedAlert | CutoffStaleAlert | RankSessionExpiredAlert,
   kv?: KVNamespace
 ): Promise<boolean> {
   let embed: Record<string, unknown>;
@@ -73,6 +79,15 @@ export async function sendDiscordAlert(
         { name: "마지막 성공", value: data.lastSuccessAt, inline: true },
         { name: "정지 시간", value: `${data.stalledMinutes}분`, inline: true },
         { name: "확인", value: "wrangler tail에서 [cutoff-cron] 로그 확인 (409/세션만료/파싱 실패)", inline: false },
+      ],
+      timestamp: new Date().toISOString(),
+    };
+  } else if (data.type === "RANK_SESSION_EXPIRED") {
+    embed = {
+      title: "🔑 수집 세션 만료",
+      color: 0xff6600,
+      fields: [
+        { name: "원인", value: data.detail, inline: false },
       ],
       timestamp: new Date().toISOString(),
     };

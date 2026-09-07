@@ -2164,8 +2164,9 @@ export async function runCutoffCron(env: Env): Promise<void> {
       if (stalledMin >= threshold && env.DISCORD_WEBHOOK) {
         const alerted = await env.TIKKE_SETTINGS.get("cutoff:stale_alerted");
         if (!alerted) {
-          await sendDiscordAlert(env.DISCORD_WEBHOOK, { type: "CUTOFF_STALE", lastSuccessAt: last ?? "(기록 없음)", stalledMinutes: stalledMin }, env.TIKKE_SETTINGS);
-          await env.TIKKE_SETTINGS.put("cutoff:stale_alerted", "1", { expirationTtl: 21600 }); // 6시간 dedupe(미해소 시 재알림)
+          // 보낸 뒤에만 dedupe 키를 남긴다 — 전송 실패에도 키를 쓰면 알림 없이 6시간 입을 막는다.
+          const sent = await sendDiscordAlert(env.DISCORD_WEBHOOK, { type: "CUTOFF_STALE", lastSuccessAt: last ?? "(기록 없음)", stalledMinutes: stalledMin }, env.TIKKE_SETTINGS);
+          if (sent) await env.TIKKE_SETTINGS.put("cutoff:stale_alerted", "1", { expirationTtl: 21600 }); // 6시간 dedupe(미해소 시 재알림)
         }
       }
     }
@@ -2180,11 +2181,12 @@ export async function runCutoffCron(env: Env): Promise<void> {
       await env.TIKKE_SETTINGS.put("rank:session-bad", new Date().toISOString());
       const alerted = await env.TIKKE_SETTINGS.get("rank:session-alerted");
       if (!alerted && env.DISCORD_WEBHOOK) {
-        await sendDiscordAlert(env.DISCORD_WEBHOOK, {
+        // 위와 같음 — 전송 성공했을 때만 dedupe 키를 남긴다.
+        const sent = await sendDiscordAlert(env.DISCORD_WEBHOOK, {
           type: "RANK_SESSION_EXPIRED",
           detail: "수집용 틱톡 세션 만료(20003). 데스크탑 앱을 켜면 자동 갱신되고, 아니면 KV rank:session 을 갱신해야 한다.",
-        } as unknown as Parameters<typeof sendDiscordAlert>[1]);
-        await env.TIKKE_SETTINGS.put("rank:session-alerted", "1", { expirationTtl: 21600 });
+        }, env.TIKKE_SETTINGS);
+        if (sent) await env.TIKKE_SETTINGS.put("rank:session-alerted", "1", { expirationTtl: 21600 });
       }
     } else if (ok > 0) {
       await env.TIKKE_SETTINGS.delete("rank:session-bad");

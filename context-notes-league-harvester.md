@@ -500,3 +500,33 @@ C5 10% 586(@15:15, 5시간) vs 외부 4,553 (-87%) · C3 10% 10,727(@17:16) vs 1
 1. 유지컷 gap 의 의미 — 라이브 방송 중 TTLS 화면과 우리가 저장한 값을 나란히 봐야 갈린다.
 2. 순위 명단 커버리지 — A1 kr 269행(실제 700+ 추정). 명단이 얕으면 N 도 위치도 같이 틀린다.
 둘 다 코드만으로는 못 닫는다. **K 방송 중 실측 캡처가 다음 단계다.**
+
+## 2026-09-07 10:1x UTC — CUTOFF_STALE 알림 진단
+
+증상: 디스코드 "🔴 리그 컷오프 수집 정지" 알림.
+
+실측 근거
+- KV `cutoff:last_success` = 2026-09-07T09:35:49Z 에서 정지. `cutoff:stale_alerted` = 1 (미해소).
+- KV `rank:session-bad` 가 매 실행마다 갱신됨 (10:09:48 → 10:14:58) = 매번 20003.
+- `wrangler tail` 5분 캡처: `세션 만료(20003)` 66회 vs `upserted` 1회.
+  `[cutoff-cron] polled=0 discovered=0 upserted=0 classes=0 ... 부트스트랩=40/298`.
+- `KV 세션 만료 표시 — 시크릿으로 대체` 로그 있음 → 이미 KV 대신 시크릿(TIKTOK_SESSION_ID)을 쓰는데
+  **그 시크릿도 20003** 이다. 두 세션 모두 죽음.
+- 오탐 아님: 알림 시각 19:1x KST 로 자정 완충창(kstMin<90) 밖, 임계 30분.
+- Supabase `league_cutoffs` 최신 = 10:17:11 (source=tikke). 소량 성공이 섞여 있어 표가 완전히 멈추진 않음.
+  source=user(데스크탑 collector) 행은 24시간 0건.
+
+발견한 버그: RANK_SESSION_EXPIRED 알림이 한 번도 나간 적 없다
+- `rank-cron.ts:2183` 이 `type: "RANK_SESSION_EXPIRED"` 를 `as unknown as` 로 캐스팅해 보낸다.
+- `discord.ts` 유니온/분기에 그 타입이 없다 → 마지막 else(SecurityAlert)로 떨어지고 `data.url.replace()`
+  에서 TypeError. embed 조립이 try(145행) **밖**이라 sendDiscordAlert 를 뚫고 나가 호출부 catch 로 감긴다.
+- 그래서 tail 에 `[cutoff-cron] session-watch error` 만 남고(이번 캡처에서 실제 확인), `rank:session-alerted`
+  키는 영영 안 써진다(put 이 send 뒤에 있음 — KV 조회 결과와 일치).
+- 결과: 원인을 지목하는 "세션 만료" 알림 대신 일반 "수집 정지" 알림만 간다.
+
+복구 시 함정
+- `resolveCronSession` 은 `rank:session-bad` 가 있으면 KV 를 무시하고 시크릿을 쓴다.
+  KV `rank:session` 만 갱신하면 아무 효과 없다. **`rank:session-bad` 를 같이 지워야 한다**
+  (앱의 /admin/rank/session 업로드 경로는 둘 다 처리함).
+- 앱의 `pushCronSession` 은 세션 값이 바뀔 때만 올린다(`lastPushedSession` 비교, `rankSessionSecret` 필요).
+  같은 쿠키를 다시 올려도 소용없으므로 틱톡 재로그인으로 새 쿠키를 만들어야 한다.
