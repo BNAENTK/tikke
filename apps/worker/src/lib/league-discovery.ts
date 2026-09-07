@@ -118,17 +118,10 @@ export function stratifiedSample(sorted: Seed[], n: number): Seed[] {
 // 너무 멀리 아래면 틱톡이 더 쉬운 목표를 보여주므로 [T_p * NEAR_LO, T_p) 구간만 후보로 본다.
 const NEAR_LO = 0.45;
 
-// A 유지컷은 2026-08-27 부터 50% 다(그전 60%). 여기는 **수집 겨냥**용이라 지금 실제로 오는 쪽만 둔다 —
-// 안 오는 60% 자리 앵커를 찾는 건 낭비고, `maint = Math.max(canon)` 계산도 50 으로 맞아야 한다.
-// 서빙(routes/cutoffs.ts)은 되돌아갈 때를 대비해 50·60 둘 다 캐논으로 받는다.
-const CANON_GROUPS: Array<{ min: number; max: number; pcts: number[] }> = [
-  { min: 1800, max: 2000, pcts: [1, 10, 20, 50] },
-  { min: 1100, max: 1500, pcts: [1, 10, 20, 70] },
-  { min: 600, max: 1000, pcts: [10, 20, 80] },
-  { min: 100, max: 500, pcts: [10, 20] },
-];
-export const canonPctsOf = (ct: number): number[] =>
-  CANON_GROUPS.find((g) => ct >= g.min && ct <= g.max)?.pcts ?? [];
+// 캐논 표는 packages/shared/src/league.ts 로 옮겼다 — 워커 겨냥·워커 서빙·앱 하베스터가
+// 같은 표를 봐야 한다. 여기 사본을 두면 A 유지컷 60%→50% 같은 변경 때 또 어긋난다.
+import { canonPctsOf } from "../../../../packages/shared/src/league";
+export { canonPctsOf };
 
 /** 리그별 캐논 임계값 — 오늘 수집분 우선, 비면 어제값으로 대체. */
 /**

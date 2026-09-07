@@ -1,6 +1,7 @@
 // 일간 TikTok 랭킹 전수 수집 — Cloudflare Worker Cron용
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore — nodejs_compat 활성화 시 사용 가능
+import { isStorablePct } from "../../../../packages/shared/src/league";
 import { createHash } from "node:crypto";
 
 // Supabase 응답은 gzip 이 훨씬 작다(실측: 순위표 1000행이 138KB → 32KB, 77% 감소).
@@ -831,6 +832,7 @@ export async function fetchClassRankRaw(sessionId: string, roomId: string, ancho
     else console.error("[cutoff-cron] no rank_view", JSON.stringify(json).slice(0, 200));
     return null;
   }
+
   rankView.__requested_at = requestedAt;     // 날짜 도장용(위 주석)
   return rankView;
 }
@@ -866,6 +868,13 @@ function parseCutoffFromRankView(rankView: Record<string, unknown>): {
   const targetPercentile = nums[1];
   if (!Number.isFinite(diamondsNeeded) || !Number.isFinite(targetPercentile)) return null;
   if (targetPercentile < 1 || targetPercentile > 99) return null;
+  // 캐논 밖 퍼센타일은 서빙이 어차피 버린다(routes/cutoffs.ts). 그런데도 적재는 돼서
+  // B3 에 p3=724303·p92~94=39975 같은 행이 쌓였다(2026-09-07 외부 대조에서 발견).
+  // 저장 단계에서 막는다 — 쓰레기를 안 쌓는 게 나중에 지우는 것보다 싸다.
+  if (!isStorablePct(classType, targetPercentile)) {
+    console.log(`[cutoff-cron] 캐논 밖 퍼센타일 폐기 ct=${classType} p=${targetPercentile}`);
+    return null;
+  }
 
   const ownerScore = Number(ownerRank?.score ?? 0) || 0;
   const cutoffScore = ownerScore + diamondsNeeded;

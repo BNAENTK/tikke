@@ -10,6 +10,7 @@
 //     곡선 위의 점이 아니라 한 앵커의 점수가 라벨만 바뀌며 반복 기록된 것.
 //  6) 컷은 하루 중 상승만 하므로 퍼센타일별 MAX 채택. 어제 동일 % 대비 3배 초과는 이상치로 버리고,
 //     리셋 직후 섞여 들어오는 이전 라운드 잔재도 버린다.
+import { servedPctsOf } from "../../../../packages/shared/src/league";
 import { CORS_HEADERS } from "../lib/cors";
 
 const SB_URL = "https://ihdubmvdpggiecnmhpsu.supabase.co";
@@ -386,15 +387,9 @@ const TIER_BY_CLASS: Record<number, string> = {
 // DB 근거: 08-22~08-26 은 60% 만, 08-27 은 50·60 공존, 08-28 부터 50% 만 들어온다.
 // 외부(tikdo)도 같은 날부터 50% 를 쓴다. 둘 다 캐논으로 두는 이유는 되돌아가도 빈칸이 안 되게 하려는 것이다.
 // 어느 쪽을 내보낼지는 `pickMaint` 가 정한다 — 화면에는 항상 한 칸만 나간다.
-const CANON_GROUPS: Array<{ min: number; max: number; pcts: number[] }> = [
-  { min: 1800, max: 2000, pcts: [1, 10, 20, 50, 60] },
-  { min: 1100, max: 1500, pcts: [1, 10, 20, 70] },
-  { min: 600, max: 1000, pcts: [10, 20, 80] },
-  { min: 500, max: 500, pcts: [10, 20, 80] },
-  { min: 100, max: 400, pcts: [10, 20] },
-];
-const canonOf = (ct: number): number[] =>
-  CANON_GROUPS.find((g) => ct >= g.min && ct <= g.max)?.pcts ?? [];
+// 표는 packages/shared/src/league.ts 하나로 모았다(서빙용 servedPctsOf). 값은 그대로다 —
+// A 는 50·60 공존, 500 은 C 취급(80 포함).
+const canonOf = servedPctsOf;
 
 // 그 리그의 "유지" 구간 퍼센타일. A 만 두 개다(50 현행 · 60 구형).
 // `Math.max(...canonOf(ct))` 로 잡으면 A 에서 60 만 유지로 보고 50 이 필터를 통과해 버린다.

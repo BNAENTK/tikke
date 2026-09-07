@@ -2,6 +2,7 @@
 import { app, net } from "electron";
 import { join } from "path";
 import { mkdirSync, writeFileSync } from "fs";
+import { isStorablePct } from "@tikke/shared";
 import { captureRankRaw } from "./rank-browser";
 
 const WORKER_BASE = "https://api.tikke.kr";
@@ -81,6 +82,9 @@ export function parseCutoff(rankView: Record<string, unknown>): CutoffRecord | n
   const targetPercentile = nums[1];
   if (!Number.isFinite(diamondsNeeded) || !Number.isFinite(targetPercentile)) return null;
   if (targetPercentile < 1 || targetPercentile > 99) return null;
+  // 캐논 밖 퍼센타일은 서빙이 어차피 버린다. 저장 단계에서 막아 쓰레기를 안 쌓는다
+  // (2026-09-07 외부 대조에서 B3 에 p3·p92~94 행이 쌓여 있는 걸 발견).
+  if (!isStorablePct(classType, targetPercentile)) return null;
 
   const ownerScore = Number(ownerRank?.score ?? 0) || 0;
   const cutoffScore = ownerScore + diamondsNeeded;

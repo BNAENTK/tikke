@@ -4,6 +4,7 @@
 import { net, session } from "electron";
 import { getSetting, setSetting } from "./settings";
 import { fetchRoomSnapshot } from "./room-observer";
+import { canonPctsOf } from "@tikke/shared";
 import { collectLeagueCutoff } from "./league-cutoff-collector";
 
 const SB_URL = "https://ihdubmvdpggiecnmhpsu.supabase.co";
@@ -40,6 +41,68 @@ function stratifiedSample(sorted: Seed[], n: number): Seed[] {
     const idx = Math.round((i / (n - 1)) * (sorted.length - 1));
     const s = sorted[idx];
     if (s && !picked.has(s.user_id)) picked.set(s.user_id, s);
+  }
+  return [...picked.values()];
+}
+
+// ── 낡은 칸 겨냥 ─────────────────────────────────────────────────────────
+// 균등 샘플만 쓰면 상위권 앵커가 먼저 잡히고(목록이 점수 내림차순이라 발견 루프가 위에서 끊긴다),
+// 70/80% 같은 하위 칸은 종일 안 채워진다. 2026-09-07 외부(틱두) 대조에서 이게 드러났다 —
+// 벌어진 16칸이 전부 오래된 값이었고 그중 다수가 70/80% 칸이었다.
+//
+// 겨냥 방법은 **순위 위치**다. 컷 값으로 겨냥하려면 지금 컷을 알아야 하는데, 낡은 칸은 그 값이
+// 없거나 낡았다(낡은 임계로 겨냥하면 계속 빗나간다 — 워커 쪽에 같은 실측 기록이 있다).
+// 반면 "상위 p% 선은 명단의 p% 지점"은 값이 필요 없다. 그 지점 앵커를 찌르면 TikTok 이
+// 그 사람에게 그 선을 안내한다.
+const CELL_STALE_MS = 3 * 3600 * 1000; // 워커 CUTOFF_STALE_MS 와 같은 창
+
+/** 오늘 이미 신선하게 채워진 (리그, 퍼센타일) 칸. 이 밖의 캐논 칸이 겨냥 대상이다. */
+async function fetchFreshCells(): Promise<Map<number, Set<number>>> {
+  const out = new Map<number, Set<number>>();
+  const today = new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10);
+  const since = new Date(Date.now() - CELL_STALE_MS).toISOString();
+  try {
+    const res = await net.fetch(
+      `${SB_URL}/rest/v1/league_cutoffs?league_date=eq.${today}&source=in.(tikke,user)` +
+      `&created_at=gte.${since}&select=class_type,percentile&limit=1000`,
+      { headers: { apikey: SB_KEY, Authorization: `Bearer ${SB_KEY}` } },
+    );
+    if (!res.ok) return out;
+    const rows = (await res.json()) as Array<{ class_type: number; percentile: number }>;
+    for (const r of rows) {
+      let s = out.get(r.class_type);
+      if (!s) { s = new Set(); out.set(r.class_type, s); }
+      s.add(Number(r.percentile));
+    }
+  } catch (e) {
+    console.warn("[harvester] 신선 칸 조회 실패:", String(e).slice(0, 100));
+  }
+  return out;
+}
+
+/**
+ * 낡은 칸의 순위 위치를 먼저 찌르도록 시드 순서를 짠다.
+ *
+ * sorted 는 점수 내림차순 명단이다. 상위 p% 선은 대략 인덱스 `len * p/100` 근처에 있고,
+ * 그 **바로 아래** 사람이 "top p% 까지 얼마 남음" 안내를 받는다. 그래서 그 지점부터 조금 아래로
+ * 훑는다. 겨냥 자리를 다 쓰고 나면 기존 균등 샘플을 이어 붙여 발견이 멈추지 않게 한다.
+ */
+function orderSeedsForStaleCells(sorted: Seed[], stalePcts: number[], n: number): Seed[] {
+  if (sorted.length <= 1) return sorted;
+  const picked = new Map<string, Seed>();
+  const PER_CELL = 4; // 한 칸당 후보 — 라이브 적중률이 10~40%라 한 명만 잡으면 대개 허탕이다
+  // 어려운 칸(낮은 %)부터. 상위 칸은 후보 자체가 적어 늦게 돌면 예산이 안 남는다.
+  for (const pct of [...stalePcts].sort((a, b) => a - b)) {
+    const at = Math.min(sorted.length - 1, Math.max(0, Math.round((sorted.length * pct) / 100)));
+    for (let d = 0; d < PER_CELL && picked.size < n; d++) {
+      const s = sorted[Math.min(sorted.length - 1, at + d)];
+      if (s && !picked.has(s.user_id)) picked.set(s.user_id, s);
+    }
+    if (picked.size >= n) break;
+  }
+  for (const s of stratifiedSample(sorted, n)) {
+    if (picked.size >= n) break;
+    if (!picked.has(s.user_id)) picked.set(s.user_id, s);
   }
   return [...picked.values()];
 }
@@ -113,7 +176,9 @@ async function fetchSeeds(): Promise<Map<number, Seed[]>> {
     const classes = new Set([...today.keys(), ...yesterday.keys()]);
     for (const ct of classes) {
       const list = today.get(ct)?.length ? today.get(ct)! : (yesterday.get(ct) ?? []);
-      if (list.length) byClass.set(ct, stratifiedSample(list, SEEDS_PER_LEAGUE));
+      // 여기서 자르지 않는다 — 낡은 칸 겨냥이 순위 위치(명단의 p% 지점)를 쓰기 때문에
+      // 전체 명단이 있어야 그 지점을 찍을 수 있다. 자르는 건 discoverLeague 가 한다.
+      if (list.length) byClass.set(ct, list);
     }
     if (byClass.size === 0) console.warn("[harvester] 스냅샷 시드가 비어 이번 회차 발견을 건너뜀");
   } catch (e) {
@@ -123,9 +188,13 @@ async function fetchSeeds(): Promise<Map<number, Seed[]>> {
 }
 
 // 한 리그의 시드를 순회하며 라이브 앵커를 최대 LIVE_ANCHORS_PER_LEAGUE개 찾아 등록(다른 순위 = 다른 퍼센타일).
-async function discoverLeague(ct: number, seeds: Seed[]): Promise<void> {
+async function discoverLeague(ct: number, seeds: Seed[], stalePcts: number[]): Promise<void> {
   const found: Array<{ room: LiveRoom; checkedAt: number }> = [];
-  for (const s of seeds) {
+  const ordered = stalePcts.length
+    ? orderSeedsForStaleCells(seeds, stalePcts, SEEDS_PER_LEAGUE)
+    : stratifiedSample(seeds, SEEDS_PER_LEAGUE);
+  if (stalePcts.length) console.log(`[harvester] ct=${ct} 낡은 칸 겨냥 ${stalePcts.join(",")}%`);
+  for (const s of ordered) {
     if (!running) break;
     if (found.length >= LIVE_ANCHORS_PER_LEAGUE) break;
     const snap = await fetchRoomSnapshot(s.unique_id);
@@ -142,13 +211,17 @@ async function discoverLeague(ct: number, seeds: Seed[]): Promise<void> {
 async function runDiscovery(): Promise<void> {
   if (!running) return;
   const seeds = await fetchSeeds();
+  const fresh = await fetchFreshCells();
   const now = Date.now();
   for (const [ct, list] of seeds) {
     if (!running) return;
+    const stalePcts = canonPctsOf(ct).filter((p) => !fresh.get(ct)?.has(p));
     const cur = live.get(ct);
     const freshest = cur && cur.length ? Math.max(...cur.map((a) => a.checkedAt)) : 0;
-    if (cur && cur.length >= LIVE_ANCHORS_PER_LEAGUE && now - freshest < DISCOVERY_TTL_MS) continue;
-    await discoverLeague(ct, list);
+    // 낡은 칸이 남아 있으면 TTL 이 안 지났어도 다시 찾는다 — 지금 앵커들이 그 칸을 못 주고 있다는 뜻이다.
+    const enough = cur && cur.length >= LIVE_ANCHORS_PER_LEAGUE && now - freshest < DISCOVERY_TTL_MS;
+    if (enough && stalePcts.length === 0) continue;
+    await discoverLeague(ct, list, stalePcts);
   }
 }
 
