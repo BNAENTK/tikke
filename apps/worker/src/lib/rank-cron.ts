@@ -906,6 +906,33 @@ function parseCutoffFromRankView(rankView: Record<string, unknown>): {
   };
 }
 
+// 수집이 실제로 살아 있는지 — 마지막 수집 경과 분 + 최근 갱신된 리그 수.
+//
+// 워커 자신의 upsert 성공 수(ok)로만 판단하면, 앱 하베스터가 주 수집 경로가 된 뒤로는
+// 워커가 막혀 있는 게 정상 상태라 매 6시간 오탐이 뜬다(2026-09-07 TikTok 이 클라우드플레어 IP 거부).
+//
+// **리그 수를 같이 세는 이유**: 최신 1행만 보면, 사용자가 방송 연결만 해도 자기 리그 한 칸이
+// 3분마다 갱신돼 18리그 하베스터가 통째로 죽어도 "신선함"으로 보인다. 두 경로 모두 source='user' 라
+// source 로는 구분되지 않는다. 그래서 다양성(몇 개 리그가 갱신되는가)을 함께 본다.
+//
+// coverage.ts 의 신선도와 창(30분)은 같지만 대상은 더 좁다 — 거긴 ext(백필)까지 포함하고
+// 여기는 실제 수집 경로(tikke/user)만 본다. 백필이 신선하다고 수집이 도는 건 아니기 때문이다.
+async function fetchCollectionHealth(supabaseUrl: string, supabaseKey: string): Promise<{ ageMin: number; classes30: number } | null> {
+  try {
+    const since = new Date(Date.now() - 95 * 60000).toISOString();
+    const res = await fetch(`${supabaseUrl}/rest/v1/league_cutoffs?select=class_type,created_at&source=in.(tikke,user)&created_at=gte.${since}&order=created_at.desc&limit=500`, {
+      headers: { apikey: supabaseKey, Authorization: `Bearer ${supabaseKey}` },
+    });
+    if (!res.ok) return null;
+    const rows = await res.json() as { class_type?: number; created_at?: string }[];
+    if (!rows.length) return { ageMin: 9999, classes30: 0 }; // 95분 창에 한 행도 없음 = 확실한 정지
+    const newest = new Date(rows[0].created_at ?? 0).getTime();
+    const cut30 = Date.now() - 30 * 60000;
+    const classes = new Set(rows.filter((r) => new Date(r.created_at ?? 0).getTime() >= cut30).map((r) => r.class_type));
+    return { ageMin: Math.round((Date.now() - newest) / 60000), classes30: classes.size };
+  } catch { return null; }
+}
+
 async function upsertCutoff(rec: ReturnType<typeof parseCutoffFromRankView>, supabaseUrl: string, supabaseKey: string): Promise<boolean> {
   if (!rec) return false;
   // on_conflict 필수 — merge-duplicates는 기본 PK(id, 대리키)만 봐서 UNIQUE 키 충돌 시 409 → 하루 첫 수집 후 갱신 전부 실패했음
@@ -2148,43 +2175,67 @@ export async function runCutoffCron(env: Env): Promise<void> {
 
   // ── 3) 수집 지속 감시 — 성공 시각 KV 기록, 30분+ 정지 시 Discord 알림(재발 알림은 해소 후부터) ──
   // 과거 409 사태처럼 "cron은 돌지만 upsert가 조용히 전멸"하는 정지를 사람 개입 없이 잡는다.
+  // 3)과 4)가 같은 판단(수집이 실제로 멈췄나)을 쓰므로 한 번만 재고 공유한다.
+  // 두 번 재면 Supabase 왕복이 5분마다 두 번 늘고, 둘이 다른 답을 낼 여지도 생긴다.
+  // null = 판단 보류. Supabase 조회가 한 번 실패했다고 알림을 만들면 안 된다 — 5분 뒤 실행이 다시 잰다.
+  let collectionStale: boolean | null = false; // ok>0 이면 방금 걷은 것이므로 정상
   try {
     if (ok > 0) {
       await env.TIKKE_SETTINGS.put("cutoff:last_success", new Date().toISOString());
       await env.TIKKE_SETTINGS.delete("cutoff:stale_alerted"); // 해소 → 다음 정지 때 다시 알림
     } else {
-      const last = await env.TIKKE_SETTINGS.get("cutoff:last_success");
-      const stalledMin = last ? Math.round((Date.now() - new Date(last).getTime()) / 60000) : 9999;
+      // 워커가 못 걷었어도 앱 하베스터가 채우고 있으면 수집은 살아 있다. 표를 직접 본다.
+      const health = await fetchCollectionHealth(supabaseUrl, supabaseKey);
       // 자정 직후는 임계를 늘린다. 컷은 "앵커 점수 + 남은 다이아"로 계산하는데 KST 자정에
       // 전원 점수가 0으로 리셋되면 계산할 재료가 없어 ok=0 이 한동안 이어진다 — 고장이 아니다.
       // 30분 기준을 그대로 두면 **매일 자정마다 반드시 오탐이 뜬다**(2026-08-08 00:29 실제 발생).
       // 감시를 끄지는 않는다. 창 안에서도 90분을 넘기면 진짜 문제이므로 알린다.
       const kstMin = Math.floor((Date.now() + 9 * 3600 * 1000) / 60000) % 1440;
-      const threshold = kstMin < 90 ? 90 : 30;
-      if (stalledMin >= threshold && env.DISCORD_WEBHOOK) {
-        const alerted = await env.TIKKE_SETTINGS.get("cutoff:stale_alerted");
-        if (!alerted) {
-          // 보낸 뒤에만 dedupe 키를 남긴다 — 전송 실패에도 키를 쓰면 알림 없이 6시간 입을 막는다.
-          const sent = await sendDiscordAlert(env.DISCORD_WEBHOOK, { type: "CUTOFF_STALE", lastSuccessAt: last ?? "(기록 없음)", stalledMinutes: stalledMin }, env.TIKKE_SETTINGS);
-          if (sent) await env.TIKKE_SETTINGS.put("cutoff:stale_alerted", "1", { expirationTtl: 21600 }); // 6시간 dedupe(미해소 시 재알림)
+      const inMidnightWindow = kstMin < 90;
+      const threshold = inMidnightWindow ? 90 : 30;
+      if (health === null) {
+        collectionStale = null; // 모름 — 이번 실행은 판단하지 않는다
+      } else {
+        // 리그 1개만 갱신되는 상태 = 방송 연결 한 명이 자기 리그만 채우는 것. 하베스터는 죽은 것이다.
+        // 자정 창에서는 갱신 자체가 드물어 이 규칙을 끈다(그 창은 시간 임계로만 본다).
+        const onlyOneLeague = !inMidnightWindow && health.classes30 <= 1;
+        collectionStale = health.ageMin >= threshold || onlyOneLeague;
+        if (!collectionStale) {
+          // 앱이 채우고 있어 표는 신선하다 → 해소로 본다. 안 지우면 다음 진짜 정지 때 6시간 dedupe 에 막힌다.
+          await env.TIKKE_SETTINGS.delete("cutoff:stale_alerted");
+        } else if (env.DISCORD_WEBHOOK) {
+          const alerted = await env.TIKKE_SETTINGS.get("cutoff:stale_alerted");
+          if (!alerted) {
+            // 워커 자신의 마지막 성공이 아니라 표 기준 시각을 적는다 — 앱이 주 경로라 워커 값은 원인을 오도한다.
+            const lastSuccessAt = health.ageMin >= 9999 ? "(95분 창에 수집 없음)" : new Date(Date.now() - health.ageMin * 60000).toISOString();
+            // 보낸 뒤에만 dedupe 키를 남긴다 — 전송 실패에도 키를 쓰면 알림 없이 6시간 입을 막는다.
+            const sent = await sendDiscordAlert(env.DISCORD_WEBHOOK, {
+              type: "CUTOFF_STALE",
+              lastSuccessAt: onlyOneLeague ? `${lastSuccessAt} (갱신 리그 ${health.classes30}개 — 하베스터 정지 의심)` : lastSuccessAt,
+              stalledMinutes: health.ageMin,
+            }, env.TIKKE_SETTINGS);
+            if (sent) await env.TIKKE_SETTINGS.put("cutoff:stale_alerted", "1", { expirationTtl: 21600 }); // 6시간 dedupe(미해소 시 재알림)
+          }
         }
       }
     }
   } catch (e) { console.error("[cutoff-cron] stale-watch error", e); }
 
-  // ── 4) 세션 만료 감시 ─────────────────────────────────────────────
-  // 수집 세션이 죽으면 위의 정지 감시에도 걸리지만, 그건 "왜 멈췄는지"를 말해 주지 않는다.
-  // 20003 을 직접 잡아 원인을 지목해야 복구(세션 갱신)가 바로 된다.
-  // 앱에서 세션이 올라오면 rank:session-bad 가 지워지므로 다음 만료 때 다시 알린다.
+  // ── 4) 20003 감시 ────────────────────────────────────────────────
+  // 20003 은 이름과 달리 "세션 만료"만 뜻하지 않는다. 2026-09-07 실측에서 같은 쿠키·같은 헤더가
+  // K 의 집 IP 에서는 정상이고 클라우드플레어 IP 에서만 20003 이었다 — TikTok 의 IP 거부다.
+  // 그래서 문구로 재로그인을 단정하지 않는다. 그리고 앱 하베스터가 표를 채우고 있으면 알리지 않는다.
+  // 그건 폴백이 막힌 상태일 뿐이고, 매 6시간 울리면 진짜 사고 때 무시하게 된다.
   try {
     if (sessionAuthFailed) {
       await env.TIKKE_SETTINGS.put("rank:session-bad", new Date().toISOString());
       const alerted = await env.TIKKE_SETTINGS.get("rank:session-alerted");
-      if (!alerted && env.DISCORD_WEBHOOK) {
+      // 3)이 쓴 판단을 그대로 쓴다 — 자정 유예도 같이 따라온다. false(수집 정상)나 null(모름)이면 안 알린다.
+      if (!alerted && collectionStale === true && env.DISCORD_WEBHOOK) {
         // 위와 같음 — 전송 성공했을 때만 dedupe 키를 남긴다.
         const sent = await sendDiscordAlert(env.DISCORD_WEBHOOK, {
           type: "RANK_SESSION_EXPIRED",
-          detail: "수집용 틱톡 세션 만료(20003). 데스크탑 앱을 켜면 자동 갱신되고, 아니면 KV rank:session 을 갱신해야 한다.",
+          detail: "워커 수집이 20003(미로그인)으로 거부됨. 쿠키 만료일 수도, TikTok 의 워커 IP 거부일 수도 있다. 먼저 같은 쿠키를 로컬에서 쏴 보고 성공하면 IP 원인이니 세션 갱신은 소용없다.",
         }, env.TIKKE_SETTINGS);
         if (sent) await env.TIKKE_SETTINGS.put("rank:session-alerted", "1", { expirationTtl: 21600 });
       }

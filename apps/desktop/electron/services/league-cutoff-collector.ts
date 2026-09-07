@@ -116,9 +116,9 @@ export function parseCutoff(rankView: Record<string, unknown>): CutoffRecord | n
   };
 }
 
-async function upsert(rec: CutoffRecord): Promise<void> {
+async function upsert(rec: CutoffRecord): Promise<boolean> {
   // on_conflict 필수 — merge-duplicates는 기본 PK(id, 대리키)만 봐서 UNIQUE 키 충돌 시 409
-  await net.fetch(`${TIKKE_SB_URL}/rest/v1/league_cutoffs?on_conflict=class_type,percentile,league_tier_id,league_date,source`, {
+  const res = await net.fetch(`${TIKKE_SB_URL}/rest/v1/league_cutoffs?on_conflict=class_type,percentile,league_tier_id,league_date,source`, {
     method: "POST",
     headers: {
       apikey: TIKKE_SB_KEY,
@@ -128,6 +128,10 @@ async function upsert(rec: CutoffRecord): Promise<void> {
     },
     body: JSON.stringify([rec]),
   });
+  // 응답을 안 보면 RLS 거부(source='user' 가 정책에 없던 기간)처럼 조용한 전멸을 몇 주 동안 못 잡는다.
+  // 로그에 "reported" 만 찍혀 성공처럼 보였다.
+  if (!res.ok) console.error(`[league-cutoff] upsert 실패 ${res.status}: ${(await res.text()).slice(0, 160)}`);
+  return res.ok;
 }
 
 // 앵커 본인 현재 리그 상태 (배지용). gap 없어도 class_type+score는 추출 → parseCutoff null과 독립.
@@ -409,13 +413,13 @@ export async function collectLeagueCutoff(sessionId: string, roomId: string, anc
 
     const rec = parseCutoff(rankView);
     if (!rec) return false;
-    await upsert(rec);
-    console.log(`[league-cutoff] reported ct=${rec.class_type} p=${rec.percentile} cut=${rec.cutoff_score} tier=${rec.league_tier_id}`);
+    const stored = await upsert(rec);
+    console.log(`[league-cutoff] ${stored ? "reported" : "저장 실패"} ct=${rec.class_type} p=${rec.percentile} cut=${rec.cutoff_score} tier=${rec.league_tier_id}`);
     // Worker room pool에 등록 (30분 cron이 이 room으로 전체 클래스 수집)
     void reportRoomToWorker(rec.class_type, roomId, anchorId);
     // 2b — 같은 리그 상위 방송인을 시드로 수확 (harvester 발견 후보 확대, thin 고리그 자가치유)
     void harvestSeeds(rankView, rec.class_type);
-    return true;
+    return stored; // 저장 실패를 성공으로 돌려주면 호출부 집계가 다시 조용한 실패를 가린다
   } catch (e) {
     console.error("[league-cutoff] collect error:", e);
     return false;
