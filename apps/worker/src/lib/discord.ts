@@ -56,6 +56,15 @@ type RankSessionExpiredAlert = {
   detail: string;
 };
 
+// DB 이상 증가 — 평소 증가의 몇 배로 불었을 때. 용량 한도가 아니라 "오늘 갑자기"를 잡는 알림이다.
+type DbGrowthAlert = {
+  type: "DB_GROWTH";
+  totalMb: number;
+  grewMb: number;
+  normalMb: number;
+  culprits: string;
+};
+
 // 마지막 전송 성공/실패 기록 키. wrangler kv key get 으로 바로 읽어 진단한다.
 export const DISCORD_OK_KEY = "discord:last_ok";
 export const DISCORD_ERR_KEY = "discord:last_error";
@@ -66,7 +75,7 @@ export const DISCORD_ERR_KEY = "discord:last_error";
  */
 export async function sendDiscordAlert(
   webhookUrl: string,
-  data: SecurityAlert | UserConnectedAlert | LoginAlert | TiktokConnectedAlert | CutoffStaleAlert | RankSessionExpiredAlert,
+  data: SecurityAlert | UserConnectedAlert | LoginAlert | TiktokConnectedAlert | CutoffStaleAlert | RankSessionExpiredAlert | DbGrowthAlert,
   kv?: KVNamespace
 ): Promise<boolean> {
   let embed: Record<string, unknown>;
@@ -79,6 +88,17 @@ export async function sendDiscordAlert(
         { name: "마지막 성공", value: data.lastSuccessAt, inline: true },
         { name: "정지 시간", value: `${data.stalledMinutes}분`, inline: true },
         { name: "확인", value: "wrangler tail에서 [cutoff-cron] 로그 확인 (409/세션만료/파싱 실패)", inline: false },
+      ],
+      timestamp: new Date().toISOString(),
+    };
+  } else if (data.type === "DB_GROWTH") {
+    embed = {
+      title: "📈 DB 이상 증가",
+      color: 0xffaa00,
+      fields: [
+        { name: "증가 속도", value: `${data.grewMb}MB/h (평소 ${data.normalMb}MB/h)`, inline: true },
+        { name: "총 크기", value: `${data.totalMb}MB`, inline: true },
+        { name: "증가한 표", value: data.culprits, inline: false },
       ],
       timestamp: new Date().toISOString(),
     };

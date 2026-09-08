@@ -27,6 +27,7 @@ import { handleFlags, handleFlagsSet } from "./routes/flags";
 import { runTheftWatch } from "./lib/theft-watch";
 import { handleVoices } from "./routes/voices";
 import { sendDiscordAlert } from "./lib/discord";
+import { runDbWatch } from "./lib/db-watch";
 import type { Env } from "./lib/auth";
 // 이 파일엔 이미 하드코딩 IP 목록용 지역 변수 isBlockedIp 가 있어 이름이 겹친다 → 별칭으로 받는다.
 import { isBlockedIp as isManuallyBlockedIp, isBlockedTiktokId, adminKey } from "./lib/auth";
@@ -80,6 +81,8 @@ export default {
       ctx.waitUntil(pruneLeagueCutoffs(env).then(() => undefined));
       // 도용 감시 — 내부 12시간 가드가 있어 5분 cron에 얹어도 실제 실행은 하루 2회다
       ctx.waitUntil(runTheftWatch(env).then(() => undefined));
+      // DB 이상 증가 감시 — 내부 하루 1회 가드. 버그로 표가 폭증하면 그날 잡는다.
+      ctx.waitUntil(runDbWatch(env));
     } else {
       ctx.waitUntil(runRankCron(env));
     }
