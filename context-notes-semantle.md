@@ -25,11 +25,22 @@ TikTok LIVE 방송 중 시청자 채팅을 인식해 꼬맨틀류 단어 유사�
 - `GET /similarity` + word-sess → 임계값.
 - gameKey = 세션ID 문자열. start()마다 새 랜덤 정답 → 스트림 리플레이에 적합.
 
-### 뉴맨틀 (newmantle.kr) — 리버스 완료(playwright 캡처)
+### 뉴맨틀 (newmantle.kr) — 리버스 완료 + 재실측(2026-09)
 - **일일단어**(날짜 기반). "개선된 모델" — 유사도 baseline 높음.
-- `GET https://api.newmantle.kr/v2/quizzes/<YYYY-MM-DD>/guess/<word>` + 헤더 `x-guest-id:<uuid>`, `Origin: https://www.newmantle.kr`.
-- 응답: `{"correct":bool,"rank":-1,"score":59.57,"answer":null}`. **score 이미 ×100**, rank -1=미순위, correct=정답.
-- gameKey = 오늘 날짜(KST). startGame은 네트워크 불필요(날짜 계산).
+- `GET https://api.newmantle.kr/v2/quizzes/<YYYY-MM-DD>/guess/<word>` + 헤더 **`x-guest-id:<uuid>` (필수)**.
+  - **재실측(2026-09-08)**: `x-guest-id`만 있으면 200. **헤더 아예 없으면 401, Origin만 있고 guest-id 없으면 401.**
+    → `Origin` 불필요(어차피 forbidden header라 fetch가 drop). guest-id만 보내면 됨. 등록 불필요(아무 uuid나 200).
+- 응답 형태 3종(실측):
+  - 일반: `{"correct":false,"rank":-1,"score":61.71,"answer":null}` — **score 이미 ×100**, rank -1=미순위.
+  - **정답: `{"correct":true,"rank":null,"score":null,"answer":{"word":"감","tag":...,"description":...}}`** — score/rank **null**! → 어댑터 guess는 `correct===true`를 **무효 판정보다 먼저** 검사해야 함(안 그러면 정답을 무효로 버림).
+  - **무효 단어: HTTP 404 `{"detail":"Invalid guess request"}`.**
+- **정답 공개(giveUp): `GET .../<YYYY-MM-DD>/give-up` → `{"word","tag","description"}`** (koomantle /giveup 대체).
+- gameKey = 오늘 날짜(KST). startGame은 네트워크 불필요(날짜 계산, 로컬 TZ 무관하게 UTC+9 보정).
+
+### 꼬오맨틀 (koo.bfy.kr) — 서버 사망 확정(2026-09), 뉴맨틀로 교체
+- koo.bfy.kr 오리진이 계속 죽어 있음(2026-08-28 522 이후 회복 안 됨). K 지시로 **꼬오맨틀 → 뉴맨틀 교체**.
+- `semantle-service.ts` 등록 배열에서 koomantle 빼고 newmantle 추가, 기본 active=newmantle. `Semantle.tsx` select fallback도 newmantle.
+- `koomantle-adapter.ts` 파일은 **삭제 안 하고 남겨둠**(미등록) — 서버 부활 시 재등록으로 복구 가능.
 
 ### 인터페이스 일반화 (Phase 2)
 - `fetchGameNumber()` → `startGame(): Promise<string>` (gameKey 문자열). 게임번호/세션ID/날짜 통합.

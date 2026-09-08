@@ -5,7 +5,7 @@ import { overlayServer } from "./overlay-server";
 import { cloudOverlayService } from "./cloud-overlay";
 import type { GameAdapter, Fetcher, NormalizedGuess } from "./semantle/types";
 import { komantleAdapter } from "./semantle/komantle-adapter";
-import { koomantleAdapter } from "./semantle/koomantle-adapter";
+import { newmantleAdapter } from "./semantle/newmantle-adapter";
 import { getSetting, setSetting } from "./settings";
 import { tikLiveService } from "./tiklive";
 
@@ -68,8 +68,8 @@ class SemantleService {
   private broadcastTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor() {
-    for (const a of [komantleAdapter, koomantleAdapter]) this.adapters.set(a.id, a);
-    this.active = koomantleAdapter;
+    for (const a of [komantleAdapter, newmantleAdapter]) this.adapters.set(a.id, a);
+    this.active = newmantleAdapter;
     eventBus.subscribe("chat", (e) => this.handleChat(e as ChatEvent));
     // streamEnd 자동 stop 제거 — TikTok "방송 일시중지"도 WebcastControlMessage action=3이라
     // connector가 streamEnd를 쏨(오탐). 일시중지 한 번에 게임이 영구 정지하던 버그.
@@ -129,7 +129,7 @@ class SemantleService {
     // cache는 유지 — 같은 gameNumber면 재추측 시 네트워크 절약. setActiveGame/start에서 무관.
   }
 
-  // 포기하고 정답 공개 — 아무도 못 맞췄을 때 호스트가 정답 확인용 (꼬오맨틀 /giveup)
+  // 포기하고 정답 공개 — 아무도 못 맞췄을 때 호스트가 정답 확인용 (뉴맨틀 /give-up)
   async reveal(): Promise<{ ok: boolean; answer?: string; error?: string }> {
     if (this.solved) return { ok: true, answer: this.answer ?? undefined };
     if (!this.fetcher) return { ok: false, error: "fetcher 미초기화" };

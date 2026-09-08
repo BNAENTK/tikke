@@ -144,7 +144,7 @@ export function Semantle(): React.ReactElement {
           시청자 채팅의 한글 단어를 자동 추측 — 호스트와 함께 진행
         </span>
         <div style={{ marginLeft: "auto", display: "flex", gap: 6, alignItems: "center" }}>
-          <select value={state?.gameId ?? "koomantle"} onChange={(e) => void handleSetGame(e.target.value)} disabled={running}
+          <select value={state?.gameId ?? "newmantle"} onChange={(e) => void handleSetGame(e.target.value)} disabled={running}
             style={{ background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: 6, padding: "5px 8px", color: "var(--text)", fontSize: 12 }}>
             {games.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
           </select>
