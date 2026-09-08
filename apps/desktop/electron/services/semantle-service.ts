@@ -101,7 +101,15 @@ class SemantleService {
   async start(): Promise<{ ok: boolean; gameKey?: string; error?: string }> {
     if (!this.fetcher) return { ok: false, error: "fetcher 미초기화" };
     try {
-      this.gameKey = await this.active.startGame(this.fetcher);
+      // startGame 이 느린 동안 호스트가 게임을 바꾸거나 초기화할 수 있다(UI 는 busy 중에도 선택 가능).
+      // 늦게 온 키를 그대로 쓰면 **뉴맨틀 어댑터에 꼬맨틀 키**가 붙는다.
+      const gen = this.generation;
+      const adapter = this.active;
+      const key = await adapter.startGame(this.fetcher);
+      if (gen !== this.generation || adapter !== this.active) {
+        return { ok: false, error: "게임이 바뀌어 시작을 취소했다" };
+      }
+      this.gameKey = key;
       this.resetBoard();
       this.running = true;
       this.broadcast();
@@ -140,8 +148,11 @@ class SemantleService {
     if (!this.fetcher) return { ok: false, error: "fetcher 미초기화" };
     if (!this.gameKey) return { ok: false, error: "진행 중인 게임 없음" };
     if (!this.active.giveUp) return { ok: false, error: `${this.active.name}는 정답 공개 미지원` };
+    // drain 과 같은 경합. giveUp 대기 중 reset 되면 초기화된 보드가 다시 solved 로 바뀐다.
+    const gen = this.generation;
     const answer = await this.active.giveUp(this.gameKey, this.fetcher);
     if (!answer) return { ok: false, error: "정답 조회 실패" };
+    if (gen !== this.generation) return { ok: false, error: "판이 바뀌어 정답 공개를 취소했다" };
     this.solved = true;       // 추측 접수 중단 (giveup 후 세션 종료됨)
     this.revealed = true;     // 오버레이 라벨 "정답 공개"용
     this.answer = answer;

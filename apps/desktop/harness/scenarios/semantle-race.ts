@@ -4,7 +4,8 @@
 // Electron 밖에서 import 되지 않는다(실측). 그래서 이 하네스는 drain 루프의 판정 부분을
 // **같은 코드로 옮겨** 검증한다. 서비스 파일을 고칠 때 이 파일도 같이 봐야 한다.
 //
-// 검증 대상은 두 가지다.
+// 검증 대상은 네 가지다. drain 뿐 아니라 start/reveal 도 같은 경합을 갖고 있었다
+// (2026-09-08 Codex 리뷰에서 발견 — 신고된 drain 만 고치고 전수조사를 안 했던 것).
 //  1) 판이 바뀐 뒤 도착한 결과를 보드에 올리지 않는가
 //  2) 그 결과를 **캐시에도 넣지 않는가** — 다음 판 키로 저장되면 그 단어는 이후 계속
 //     네트워크를 안 타고 틀린 유사도를 캐시에서 받는다(진짜 위험한 쪽)
@@ -31,6 +32,29 @@ class Board {
   }
 
   push(word: string): void { this.queue.push(word); }
+
+  // start() 모델 — startGame 이 느린 동안 판이 바뀌면 늦게 온 키를 버린다
+  async start(startGame: () => Promise<string>): Promise<boolean> {
+    const gen = this.generation;
+    const adapterId = this.adapterId;
+    const key = await startGame();
+    if (gen !== this.generation || adapterId !== this.adapterId) return false;
+    this.gameKey = key;
+    this.resetBoard(key);
+    return true;
+  }
+
+  // reveal() 모델 — giveUp 대기 중 초기화되면 정답을 새 보드에 올리지 않는다
+  solved = false;
+  answer: string | null = null;
+  async reveal(giveUp: () => Promise<string>): Promise<boolean> {
+    const gen = this.generation;
+    const a = await giveUp();
+    if (gen !== this.generation) return false;
+    this.solved = true;
+    this.answer = a;
+    return true;
+  }
 
   // drain 의 판정 부분만 옮긴 것
   async drain(fetch: (w: string, key: string | null) => Promise<Guess>): Promise<void> {
@@ -97,6 +121,31 @@ async function run(): Promise<void> {
 
     확인("리셋 이후 큐는 비워져 두 번째 단어는 요청조차 안 한다", 호출 === 1);
     확인("리셋 전 요청 결과는 버려진다", b.guesses.size === 0 && b.cache.size === 0);
+  }
+
+  // ── 4) startGame 대기 중 게임 변경 → 늦게 온 키 폐기 ──────────────
+  {
+    const b = new Board();
+    const p = b.start(async () => { await 대기(50); return "꼬맨틀키"; });
+    await 대기(10);
+    b.adapterId = "komantle-변경됨";
+    b.resetBoard(null);                        // 게임 전환
+    const ok = await p;
+
+    확인("판 바뀌면 start 가 실패로 끝난다", ok === false);
+    확인("늦게 온 키가 gameKey 를 덮지 않는다", b.gameKey === null);
+  }
+
+  // ── 5) giveUp 대기 중 리셋 → 정답 공개 취소 ───────────────────────
+  {
+    const b = new Board();
+    const p = b.reveal(async () => { await 대기(50); return "정답단어"; });
+    await 대기(10);
+    b.resetBoard("판2");
+    const ok = await p;
+
+    확인("판 바뀌면 정답 공개가 취소된다", ok === false);
+    확인("초기화된 보드가 다시 solved 로 바뀌지 않는다", b.solved === false && b.answer === null);
   }
 
   console.log(`\n${통과}/${전체} 통과`);
