@@ -36,7 +36,10 @@ const isSnap = (s: unknown): s is Snapshot =>
   && typeof (s as Snapshot).tables === "object" && (s as Snapshot).tables !== null;
 
 async function fetchReport(env: Env): Promise<{ totalMb: number; tables: TableSize[] } | null> {
-  const url = env.SUPABASE_URL || "https://ihdubmvdpggiecnmhpsu.supabase.co";
+  // BOM 을 벗긴다. 이 저장소의 다른 Supabase 호출부는 전부 벗기고 있는데(rank-cron,
+  // cutoff-retention, auth) 여기만 빠져 있었다. 배포 후 fetch 가 예외를 던지는 걸 실측했고,
+  // 원인 후보 1순위가 이것이라 먼저 맞춘다. 아래 오류 로그에 url 을 남겨 다음엔 바로 보이게 했다.
+  const url = (env.SUPABASE_URL || "https://ihdubmvdpggiecnmhpsu.supabase.co").replace(/^﻿/, "");
   const key = adminKey(env);
   try {
     const res = await fetch(`${url}/rest/v1/rpc/db_size_report`, {
@@ -57,7 +60,7 @@ async function fetchReport(env: Env): Promise<{ totalMb: number; tables: TableSi
       tables: (j.tables ?? []).map((t) => ({ name: String(t.name), bytes: Number(t.bytes) || 0, rows: Number(t.rows) || 0 })),
     };
   } catch (e) {
-    console.error("[db-watch] 조회 오류:", String(e).slice(0, 120));
+    console.error(`[db-watch] 조회 오류 (url=${url.slice(0, 40)}): ${String(e).slice(0, 140)}`);
     return null;
   }
 }
