@@ -1,7 +1,7 @@
 {
   "name": "tikke-root",
   "private": true,
-  "version": "1.8.103",
+  "version": "1.8.104",
   "scripts": {
     "dev": "pnpm --filter @tikke/desktop dev",
     "dev:tikketone": "pnpm --filter @tikke/tikketone dev",
