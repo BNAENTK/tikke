@@ -65,6 +65,9 @@ class SemantleService {
 
   private queue: Array<{ word: string; by: string }> = [];
   private draining = false;
+  // 판 세대. 보드가 갈아엎어질 때마다 +1 한다.
+  // drain 이 응답을 기다리는 동안 판이 바뀌면, 돌아온 결과는 이전 판의 것이므로 버려야 한다.
+  private generation = 0;
   private broadcastTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor() {
@@ -119,6 +122,8 @@ class SemantleService {
   }
 
   private resetBoard(): void {
+    // 진행 중인 요청을 무효화한다. setActiveGame/start/reset 이 모두 여기를 거치므로 한 곳이면 된다.
+    this.generation++;
     this.guesses.clear();
     this.queue = [];
     this.totalGuesses = 0;
@@ -185,7 +190,13 @@ class SemantleService {
   }
 
   private cacheKey(word: string): string {
-    return `${this.active.id}:${this.gameKey}:${word}`;
+    return this.cacheKeyOf(this.active.id, this.gameKey, word);
+  }
+
+  // 캡처한 값으로 키를 만든다. 응답 시점의 this.* 로 만들면 판이 바뀐 뒤 **다음 판 키에**
+  // 이전 판 결과가 저장돼, 그 뒤로 그 단어는 네트워크를 안 타고 틀린 값을 캐시에서 받는다.
+  private cacheKeyOf(adapterId: string, gameKey: string | null, word: string): string {
+    return `${adapterId}:${gameKey}:${word}`;
   }
 
   private async drain(): Promise<void> {
@@ -196,10 +207,22 @@ class SemantleService {
         const item = this.queue.shift()!;
         // 큐 대기 중 이미 처리됐을 수 있음
         if (this.guesses.has(item.word)) continue;
+        // 요청을 보내기 전에 판을 캡처한다. 응답이 오는 사이 호스트가 새 게임을 시작하거나
+        // 초기화하면 this.active/gameKey 가 바뀌어 있고, 그걸로 처리하면 이전 판 결과가
+        // 새 보드에 올라가고 캐시까지 오염된다(2026-09-08 Codex 리뷰).
+        const gen = this.generation;
+        const adapter = this.active;
+        const gameKey = this.gameKey;
         try {
-          const ng = await this.active.guess(item.word, this.gameKey!, this.fetcher);
-          this.cache.set(this.cacheKey(item.word), ng);
-          this.applyResult(ng, item.by);
+          const ng = await adapter.guess(item.word, gameKey!, this.fetcher);
+          if (gen === this.generation) {
+            this.cache.set(this.cacheKeyOf(adapter.id, gameKey, item.word), ng);
+            this.applyResult(ng, item.by);
+          } else {
+            // 캐시에도 넣지 않는다 — 다음 판 키로 저장되면 틀린 값이 굳는다.
+            // continue 로 빠지지 않는 이유: 네트워크는 이미 썼으므로 throttle 은 지켜야 한다.
+            console.log(`[semantle] 판이 바뀌어 결과 폐기: ${item.word}`);
+          }
         } catch (err) {
           console.warn("[semantle] guess 실패:", item.word, String(err).slice(0, 80));
         }

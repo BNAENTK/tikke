@@ -14,7 +14,8 @@
     "harness:giftdedupe": "tsx harness/scenarios/gift-dedupe.ts",
     "harness:tts": "tsx harness/scenarios/tts-queue.ts",
     "harness:overlay": "tsx harness/scenarios/overlay-marquee.ts",
-    "harness:stress": "tsx harness/runners/queue-stress-runner.ts"
+    "harness:stress": "tsx harness/runners/queue-stress-runner.ts",
+    "harness:semantle": "tsx harness/scenarios/semantle-race.ts"
   },
   "dependencies": {
     "@huggingface/transformers": "^4.2.0",
