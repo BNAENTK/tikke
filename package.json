@@ -14,6 +14,7 @@
     "typecheck": "pnpm -r typecheck && node scripts/check-overlay-wiring.mjs",
     "check:overlays": "node scripts/check-overlay-wiring.mjs",
     "check:canon": "node scripts/check-canon-only.mjs",
+    "migrate:codex": "node scripts/migrate-to-codex.mjs",
     "test": "pnpm -r test",
     "harness:chat": "pnpm --filter @tikke/desktop harness:chat",
     "harness:gift": "pnpm --filter @tikke/desktop harness:gift",
