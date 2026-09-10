@@ -7,6 +7,8 @@
     "dev:tikketone": "pnpm --filter @tikke/tikketone dev",
     "dev:web": "pnpm --filter @tikke/web dev",
     "dev:worker": "pnpm --filter @tikke/worker dev",
+    "build:harvester": "pnpm --filter @tikke/shared build && pnpm --filter @tikke/harvester build",
+    "start:harvester": "pnpm --filter @tikke/harvester start",
     "build": "pnpm -r build",
     "build:desktop": "pnpm --filter @tikke/desktop build",
     "dist:win": "pnpm --filter @tikke/desktop dist:win",
