@@ -1,0 +1,21 @@
+{
+  "name": "@tikke/harvester",
+  "version": "0.1.0",
+  "description": "Tikke 리그 컷오프 상시 하베스터 — 데스크탑 앱 없이 Node 단독으로 18리그 수집",
+  "private": true,
+  "main": "./dist/index.js",
+  "scripts": {
+    "build": "tsc",
+    "typecheck": "tsc --noEmit",
+    "start": "node dist/index.js",
+    "test-session": "node dist/index.js --test-session"
+  },
+  "dependencies": {
+    "@tikke/shared": "workspace:*",
+    "tiktok-live-connector": "2.1.1-beta1"
+  },
+  "devDependencies": {
+    "@types/node": "^20.12.7",
+    "typescript": "^5.4.5"
+  }
+}

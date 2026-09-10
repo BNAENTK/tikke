@@ -21,7 +21,7 @@ import { handleVip } from "./routes/vip";
 import { handleBlocked } from "./routes/blocked";
 import { handleYukkeUnlock, handleYukkeVersion } from "./routes/yukke";
 import { handleShare } from "./routes/share";
-import { runRankCron, runCutoffCron, fetchClassRankRaw, registerRoom, updateActiveRoom } from "./lib/rank-cron";
+import { runRankCron, runCutoffCron, fetchClassRankRaw, registerRoom, updateActiveRoom, resolveCronSession } from "./lib/rank-cron";
 import { pruneLeagueCutoffs } from "./lib/cutoff-retention";
 import { handleFlags, handleFlagsSet } from "./routes/flags";
 import { runTheftWatch } from "./lib/theft-watch";
@@ -643,6 +643,17 @@ export default {
         await env.TIKKE_SETTINGS.delete("rank:session-bad");
         await env.TIKKE_SETTINGS.delete("rank:session-alerted");
         return jsonResponse({ ok: true, updated: true });
+      }
+
+      // 수집용 틱톡 세션 조회 — 상시 하베스터(apps/harvester)가 앱이 올려 둔 최신 세션을 받아 쓴다.
+      // 워커 자신은 IP 거부(20003)로 수집이 막힐 수 있지만, KV 의 세션 값 자체는 살아 있으므로
+      // IP 가 수용되는 호스트에 전달하는 중계 역할을 한다. 같은 x-rank-secret 보유자에게만 연다 —
+      // 세션 값이 응답에 실리므로 POST 와 동일하게 클라이언트 배포본에 없는 시크릿이어야 한다.
+      if (path === "/admin/rank/session" && request.method === "GET") {
+        const secret = request.headers.get("x-rank-secret");
+        if (!env.RANK_SESSION_SECRET || secret !== env.RANK_SESSION_SECRET) return errorResponse("Forbidden", 403);
+        const sid = await resolveCronSession(env); // KV 우선 + 만료 표시 시 시크릿 폴백 (크론과 같은 규칙)
+        return jsonResponse({ ok: true, session_id: sid || null });
       }
 
       // 데스크탑 연결 시 활성 room 업데이트
