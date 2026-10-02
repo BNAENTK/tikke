@@ -8,6 +8,9 @@ import type { Env } from "../lib/auth";
 interface YukkeEnv extends Env { YUKKE_PASSWORD?: string }
 
 const DOWNLOAD_URL = "https://github.com/BNAENTK/yukke-download/releases/latest/download/Yukke-Setup.exe";
+// 유케 입금알림(안드로이드) — 은행 입금 알림을 유케로 보내는 앱. 데스크탑 자동 업데이트(latest)와 섞이지 않게
+// 사전 릴리스 "deposit-app" 에 따로 올려 둔다. 새 버전은 같은 이름의 파일을 덮어 올린다.
+const APK_URL = "https://github.com/BNAENTK/yukke-download/releases/download/deposit-app/yukke-deposit.apk";
 
 // 무차별 대입 완화 — 짧은 암호라 시도 자체를 제한한다. IP 당 10분에 8회.
 const TRY_LIMIT = 8;
@@ -38,7 +41,7 @@ export async function handleYukkeUnlock(request: Request, env: YukkeEnv): Promis
     return errorResponse("암호가 맞지 않습니다.", 403);
   }
 
-  return jsonResponse({ ok: true, url: DOWNLOAD_URL });
+  return jsonResponse({ ok: true, url: DOWNLOAD_URL, apkUrl: APK_URL });
 }
 
 // 최신 버전 알려주기 — 다운로드 페이지가 "지금 받는 게 새 버전인가"를 보여줄 수 있게 한다.

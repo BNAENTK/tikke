@@ -112,6 +112,15 @@
       animation:sheen 3.4s ease-in-out infinite}
     @keyframes sheen{0%,62%{left:-45%}100%{left:115%}}
     .meta{color:var(--dim);font-size:11px;margin-top:14px;font-family:var(--mono);letter-spacing:.1em}
+    /* 입금알림 앱(안드로이드) — 본 다운로드보다 한 단계 낮은 버튼 */
+    .apk{display:none;margin-top:22px;padding-top:20px;border-top:1px solid var(--line)}
+    .apk.on{display:block}
+    .apkbtn{display:flex;align-items:center;justify-content:center;gap:10px;padding:15px;border-radius:12px;
+      border:1px solid var(--yt);color:#fff;font-weight:700;font-size:15px;
+      background:rgba(255,0,51,.08);transition:background .2s,transform .12s}
+    .apkbtn:hover{background:rgba(255,0,51,.18)}
+    .apkbtn:active{transform:translateY(1px)}
+    .apknote{color:var(--mut);font-size:12px;line-height:1.6;margin-top:10px}
 
     .feat{margin-top:26px;text-align:left;display:grid;gap:1px;
       border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--line)}
@@ -154,6 +163,12 @@
     <div class="dl" id="dl">
       <a class="dlbtn" id="dlbtn" href="#">⬇ Yukke 다운로드 (Windows)</a>
       <div class="meta" id="meta">WINDOWS 10/11 · 64BIT</div>
+      <div class="apk" id="apk">
+        <a class="apkbtn" id="apkbtn" href="#">⬇ 입금알림 앱 다운로드 (Android)</a>
+        <div class="meta">ANDROID 8.0 이상 · APK</div>
+        <div class="apknote">은행 입금 알림을 유케로 보내는 휴대폰 앱입니다. 휴대폰에서 이 페이지를 열어 받으세요.<br>
+          설치할 때 "출처를 알 수 없는 앱" 허용이 필요합니다.</div>
+      </div>
       <div class="feat">
         <div><b>채팅 TTS</b> — 슈퍼챗·멤버십도 읽어 줍니다</div>
         <div><b>탑기프트</b> — 슈퍼챗 금액 기준 순위, 등급 색 배지</div>
@@ -219,6 +234,12 @@
           }
           err.textContent = "";
           dlbtn.setAttribute("href", res.j.url);
+          // 입금알림 앱 — 서버가 주소를 줄 때만 보인다(옛 서버 응답이면 버튼이 안 나온다).
+          var apkUrl = res.j.apkUrl;
+          if (typeof apkUrl === "string" && apkUrl.indexOf("https://") === 0) {
+            document.getElementById("apkbtn").setAttribute("href", apkUrl);
+            document.getElementById("apk").classList.add("on");
+          }
           gate.classList.add("off");
           dl.classList.add("on");
         }).catch(function () {
