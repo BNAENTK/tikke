@@ -137,7 +137,8 @@ function publish(): void {
     // 로컬 재연결·클라우드 새로고침 복원 배선(SYNC_TYPES 등)을 전부 따로 태워야 한다.
     // 여기 실으면 상태가 갈 때마다 같이 가고, 토글 직후엔 resend() 가 즉시 반영한다.
     payload: {
-      current, queue: queue.slice(0, 10), playing,
+      // 목록은 10곡까지만 싣고(방송 화면 크기), **대기 곡 수는 전체**를 따로 싣는다 — 잘린 목록 길이를 세면 12곡이어도 10곡으로 보였다.
+      current, queue: queue.slice(0, 10), queueTotal: queue.length, playing,
       showThumb: getSetting("songRequestShowThumb" as never) === true,
       externalPlayer: getSetting("songRequestExternalPlayer" as never) === true,
       volume: volumePct(),

@@ -94,6 +94,8 @@
   let loadedAt = 0;
   const LOAD_GRACE_MS = 1500;
   let state = { current: null, queue: [], playing: false };
+  /** 대기 곡 수 — 앱이 준 전체 수가 있으면 그것(목록은 10곡까지만 온다). */
+  function waitN() { var n = Number(state.queueTotal); return Number.isFinite(n) && n >= 0 ? n : (state.queue || []).length; }
 
   // 이 창이 소리를 낼지. 기본은 낸다(지금까지와 동일).
   // 앱이 띄우는 프리미엄 로그인 Chrome 창은 ?player=1 로 열려 **항상** 소리를 내고,
@@ -163,7 +165,8 @@
     }
     ttlEl.textContent = c.title || "";
     byEl.textContent = (c.requestedBy ? "🙋 " + c.requestedBy : "") +
-      (state.queue.length ? "   ·   대기 " + state.queue.length + "곡" : "");
+      // 대기 곡 수는 앱이 준 전체 수(queueTotal) — 목록은 10곡까지만 온다. 옛 앱이면 목록 길이로.
+      (waitN() ? "   ·   대기 " + waitN() + "곡" : "");
     updateWaiting();
   }
 
