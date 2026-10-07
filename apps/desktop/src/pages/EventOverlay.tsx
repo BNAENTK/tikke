@@ -30,6 +30,7 @@ type TikkeWindow = {
       toggle: (id: string, enabled: boolean) => Promise<void>;
       newId: () => Promise<string>;
     };
+    tiktokSessionStatus?: () => Promise<{ valid: boolean; reason?: string }>;
   };
 };
 
@@ -812,6 +813,30 @@ export function EventOverlay({ category, onNavigatePage }: { category?: OverlayC
     if (!clean || String(configRef.current.anchorBadgeUsername ?? "").trim() === clean) return;
     void saveSetting("anchorBadgeUsername", clean);
   }, [liveUsername, saveSetting]);
+
+  // 앵커 배지 데이터 상태 — 배지가 "B3 ●●● 리그" 한 줄만 나오던 원인을 설정 화면에서 보이게 한다.
+  // 오늘 라운드 값이 없으면(stale) 이 계정을 수집하는 앱이 없다는 뜻이다. 본인 방 리그 수집은
+  // TikTok 로그인 세션이 있을 때만 돈다(tiklive.ts → collectLeagueCutoff).
+  const [abStatus, setAbStatus] = useState<{ found: boolean; stale: boolean; ageH: number | null; session: boolean | null } | null>(null);
+  const abUsername = String(config.anchorBadgeUsername ?? "").replace(/^@/, "").trim();
+  useEffect(() => {
+    if (!abUsername) { setAbStatus(null); return; }
+    let cancelled = false;
+    const check = async (): Promise<void> => {
+      const tikke = (window as unknown as TikkeWindow).tikke;
+      const session = (await tikke?.tiktokSessionStatus?.().then((r) => r.valid === true).catch(() => null)) ?? null;
+      try {
+        const res = await fetch(`https://api.tikke.kr/league/anchor?u=${encodeURIComponent(abUsername)}`);
+        const b = res.ok ? (await res.json()) as { found?: boolean; stale?: boolean; updatedAtMs?: number } : null;
+        if (cancelled || !b) return;
+        const ageH = b.updatedAtMs ? Math.floor((Date.now() - b.updatedAtMs) / 3_600_000) : null;
+        setAbStatus({ found: !!b.found, stale: !!b.stale, ageH, session });
+      } catch { /* 네트워크 오류는 안내하지 않는다 — 다음 확인에서 다시 본다 */ }
+    };
+    const t = setTimeout(() => void check(), 600); // 아이디를 타이핑하는 동안엔 묻지 않는다
+    const iv = setInterval(() => void check(), 120_000);
+    return () => { cancelled = true; clearTimeout(t); clearInterval(iv); };
+  }, [abUsername]);
 
   const ID_TO_LABEL: Record<string, string> = {
     "song-request": "유튜브 신청곡",   // cloud-overlay.ts getUrls() 의 키와 정확히 같아야 한다
@@ -2641,6 +2666,18 @@ export function EventOverlay({ category, onNavigatePage }: { category?: OverlayC
                 onBlur={(e) => void saveSetting("anchorBadgeUsername", e.target.value.trim())}
                 style={inp}
               />
+              {/* 데이터 상태 — 배지가 리그 이름만 나올 때 이유와 해결법 */}
+              {abStatus && (!abStatus.found || abStatus.stale) && (
+                <div style={{ fontSize: 11, lineHeight: 1.5, color: "#f5b942", background: "rgba(245,185,66,0.08)", border: "1px solid rgba(245,185,66,0.3)", borderRadius: 6, padding: "6px 8px" }}>
+                  {!abStatus.found
+                    ? "⚠ 이 아이디의 리그 데이터가 아직 없어 배지가 표시되지 않습니다."
+                    : `⚠ 오늘 리그 데이터가 아직 없습니다${abStatus.ageH != null ? ` (마지막 수집 ${abStatus.ageH < 48 ? `${abStatus.ageH}시간` : `${Math.floor(abStatus.ageH / 24)}일`} 전)` : ""}. 배지에는 '오늘 리그 점수 집계 중'으로 나옵니다.`}
+                  <br />
+                  {abStatus.session === false
+                    ? "TikTok 로그인이 필요합니다 — 연결 화면에서 TikTok 로그인 후 이 계정 방송에 연결하면 3분마다 갱신됩니다."
+                    : "이 계정 방송에 Tikke를 연결해 두면 3분마다 갱신됩니다."}
+                </div>
+              )}
               {/* 테마 변형 (리그 팝 베이스) */}
               <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
                 <label style={{ fontSize: 11, color: "var(--text-dim)" }}>테마 스타일</label>

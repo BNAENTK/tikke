@@ -54,6 +54,7 @@ html{--tkwm:"b240993dfc"}
     #lg-tier-row .lg-gems { display: flex; gap: 4px; align-items: center; }
     #lg-tier-row .lg-cur { font-size: 26px; opacity: 0.92; align-self: flex-end; padding-bottom: 6px; }
     #lg-gap { font-size: 27px; gap: 8px; }
+    #lg-gap .lg-wait { font-size: 23px; opacity: 0.85; }
     .lg-gem { filter: drop-shadow(0 2px 3px rgba(40,50,140,0.6)); }
     #lg-time .lg-gem, #lg-gap .lg-gem { flex-shrink: 0; }
 
@@ -317,6 +318,9 @@ function renderLeague(data) {
     } else {
       tweenGap(g.amount);
     }
+  } else if (data.stale) {
+    // 오늘 값이 아직 없을 때 — 비워 두면 "B3 ●●● 리그" 한 줄만 남아 고장 난 것처럼 보인다
+    gapEl.innerHTML = `<span class="lg-wait">오늘 리그 점수 집계 중</span>`; _lgPrev.structKey = null;
   } else { gapEl.innerHTML = ""; _lgPrev.structKey = null; }
 
   // 진행률 게이지 — 다음 목표 대비 현재 점수
@@ -406,7 +410,7 @@ function recomputeLive() {
   const progress = (target != null && score != null && target > 0) ? Math.max(0, Math.min(1, score / target)) : null;
   // 상위 % — 보간 계산값(패널 핀과 동일) 우선, 컷 데이터 없으면 공식 IndexDescription 폴백
   const pin = score != null ? pinPercent(score, b) : null;
-  renderLeague({ leagueTier: b.tier, roundEndAt: b.roundEndAt, pieces, gapInfo, progress, curPct: pin ?? b.curPct ?? null });
+  renderLeague({ leagueTier: b.tier, roundEndAt: b.roundEndAt, pieces, gapInfo, progress, curPct: pin ?? b.curPct ?? null, stale: !!b.stale });
 }
 
 // WS 구독 — 로컬 앱(ws:18182) 또는 클라우드 room WS.
@@ -502,6 +506,7 @@ async function fetchBadge() {
       keepSecured: b.keepSecured,
       curPct: b.curPct,
       roundEndAt: b.roundEndAt,
+      stale: !!b.stale, // 오늘 라운드 값이 아직 없음(서버가 점수·컷을 비워 보낸다)
     });
   } catch (e) {
     console.warn("anchor-badge fetch error:", e);

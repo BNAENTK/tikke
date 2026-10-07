@@ -10,6 +10,15 @@ import { servedPctsOf, classTypeOfTier } from "../../../../packages/shared/src/l
 const maintPctsOf = (ct: number): number[] => (ct >= 1800 ? [50, 60] : [Math.max(...servedPctsOf(ct))]);
 
 const FRESH_MS = 15 * 60_000; // 공식 수치가 이보다 오래되면 컷 계산으로 되돌린다
+const DAY_MS = 24 * 3600_000;
+
+// 지금 진행 중인 라운드의 종료 시각. 라운드는 매일 KST 자정(= 15:00 UTC)에 끝난다
+// (user_league_data.round_end_at 실측값이 전부 15:00 UTC).
+function currentRoundEnd(now: number): string {
+  const d = new Date(now);
+  const end = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), 15);
+  return new Date(end > now ? end : end + DAY_MS).toISOString();
+}
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -70,7 +79,9 @@ export async function handleAnchorLeague(request: Request, env: Env): Promise<Re
     return json({ ok: false, error: "supabase_not_configured" }, 503);
   }
 
-  const today = new Date().toISOString().slice(0, 10);
+  // league_date·snapshot_date 는 KST 날짜다(수집기·cutoffs.ts 모두 KST). UTC 날짜를 쓰면
+  // 매일 KST 0~9시에 어제 컷(하루 끝의 높은 값)을 오늘 점수에 대 갭이 부풀려졌다.
+  const today = new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10);
   const uid = encodeURIComponent(username);
   const isNum = /^\d+$/.test(username);
 
@@ -82,6 +93,7 @@ export async function handleAnchorLeague(request: Request, env: Env): Promise<Re
   let rr = (await rows<RankRow>(
     await sb(env, `broadcaster_rank_snapshots?${rankFilter}&snapshot_date=eq.${today}&order=created_at.desc&limit=1`),
   ))[0] ?? null;
+  const rrToday = !!rr;
   if (!rr) {
     rr = (await rows<RankRow>(
       await sb(env, `broadcaster_rank_snapshots?${rankFilter}&order=snapshot_date.desc,created_at.desc&limit=1`),
@@ -101,8 +113,17 @@ export async function handleAnchorLeague(request: Request, env: Env): Promise<Re
     lr ?? rr ?? null;
   const classType = primary?.class_type ?? null;
   let leagueTier = primary?.league_tier_id ?? null;
+  // 지난 라운드 값인가. 라운드가 끝나면 점수는 0부터 다시 쌓이고 컷도 새로 잡힌다.
+  // 끝난 라운드 점수를 오늘 컷에 대면 엉뚱한 %·갭이 나오고, 그렇다고 아무것도 안 보내면
+  // 배지가 "B3 ●●● 리그" 한 줄만 남아 고장 난 것처럼 보였다(2026-10-07 실사례: B3 전원이 10/03 값).
+  // 이 앵커를 수집하는 앱이 없으면(TikTok 로그인 없이 연결 등) 이 상태가 된다.
+  const now = Date.now();
+  const lrRoundEnd = lr?.round_end_at ? new Date(lr.round_end_at).getTime() : NaN;
+  const lrUpdated = lr?.updated_at ? new Date(lr.updated_at).getTime() : NaN;
+  const lrStale = Number.isFinite(lrRoundEnd) ? lrRoundEnd <= now : !(now - lrUpdated < DAY_MS);
+  const stale = lr ? lrStale && !(sameLeague && rrToday) : !rrToday;
   // 같은 리그면 순위표 점수가 더 신선하므로 우선, 아니면 기준 행의 점수를 쓴다.
-  const effScore = (sameLeague ? rr?.score : undefined) ?? primary?.score ?? null;
+  const effScore = stale ? null : (sameLeague ? rr?.score : undefined) ?? primary?.score ?? null;
 
   // 같은 퍼센타일은 최신 1건만 — created_at desc라 처음 만난 것이 최신이다
   let latest: CutRow[] = [];
@@ -141,7 +162,7 @@ export async function handleAnchorLeague(request: Request, env: Env): Promise<Re
   let piecesOfficial: boolean[] | null = null;
   let keepSecured = false;
   let curPctFresh: number | null = null;
-  const fresh = !!lr?.updated_at && Date.now() - new Date(lr.updated_at).getTime() < FRESH_MS;
+  const fresh = !stale && !!lr?.updated_at && now - new Date(lr.updated_at).getTime() < FRESH_MS;
   if (fresh) {
     const canonPieces = canon.filter((p) => !maintCands.includes(p)).sort((a, b) => b - a);
     const curPct = lr?.current_percentile != null ? Number(lr.current_percentile) : null;
@@ -178,6 +199,8 @@ export async function handleAnchorLeague(request: Request, env: Env): Promise<Re
     updatedAtMs: lr?.updated_at ? new Date(lr.updated_at).getTime() : Date.now(),
     keepCut, keepPct, pieceCuts, officialGap, piecesOfficial, piecesOwned, keepSecured,
     curPct: curPctFresh,
-    roundEndAt: lr?.round_end_at ?? null,
+    // stale = 오늘 라운드 값이 없다. 젬(보유 조각)은 라운드를 넘어 이어지므로 마지막 값을 그대로 둔다.
+    stale,
+    roundEndAt: !stale && lr?.round_end_at ? lr.round_end_at : currentRoundEnd(now),
   }, 200, 20); // 20초 캐시 — 오버레이가 자주 물어봐도 Supabase까지 가지 않는다
 }
