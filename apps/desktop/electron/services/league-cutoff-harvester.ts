@@ -116,7 +116,8 @@ function orderSeedsForStaleCells(
   for (const pct of [...stalePcts].sort((a, b) => a - b)) {
     const aim = aimRankOf(pct);
     let ranked: Seed[];
-    if (aim != null) {
+    // 대체 시드(fetchCollectedSeeds)는 순위가 없다 — 그때는 명단 위치로 겨냥한다
+    if (aim != null && sorted.some((s) => s.rank != null && s.rank > 0)) {
       ranked = sorted
         .filter((s) => s.rank != null && s.rank > 0)
         // 겨냥 순위 **아래쪽**(순위 숫자가 큰 쪽)을 살짝 우대한다. 그 선에 못 미친 사람이
@@ -166,6 +167,9 @@ async function fetchKrDisplayIds(): Promise<Set<string>> {
   } catch (e) {
     console.warn("[harvester] 한국 앵커 조회 실패:", String(e).slice(0, 120));
   }
+  // 스냅샷이 끊긴 날에도 매치 상대 수집이 통째로 멈추지 않게, 최근 직접 수집한 앵커도 한국으로 인정한다
+  // (같은 근거 — fetchCollectedSeeds 주석 참고)
+  for (const list of (await fetchCollectedSeeds()).values()) for (const s of list) out.add(s.unique_id);
   return out;
 }
 
@@ -193,6 +197,53 @@ async function fetchSnapshotSeeds(day: string): Promise<Map<number, Seed[]>> {
   return full;
 }
 
+// 스냅샷이 비었을 때의 대체 시드 — 최근 14일 안에 실제로 리그 상태를 수집한 앵커.
+//
+// 스냅샷(region='kr')은 워커 크론만 쓴다. 그런데 TikTok 이 워커 요청을 20003 으로 거부하면
+// 스냅샷이 끊기고, 7일 보존 정리로 표가 통째로 비어 하베스터가 찌를 앵커를 하나도 못 고른다
+// (2026-09-29 이후 실측: 하루 갱신 앵커 2,000명 → 150명, 스냅샷 0행). 워커가 막혀도
+// 앱 수집이 스스로 이어지도록 우리가 직접 모은 앵커로 시드를 대신한다.
+//
+// owned_fragments 가 채워진 행만 쓴다 — 그 값은 한국 시드·사용자 본인 방을 실제로 수집했을 때만
+// 써지므로 해외 앵커가 섞이지 않는다(해외 순위표 오염 사고가 시드 경로로 들어왔었다).
+// 리그는 마지막 수집 시점 값이라 승급·강등이 반영 안 됐을 수 있지만, 수집 결과의 리그는
+// TikTok 응답에서 읽으므로 데이터가 틀리지는 않고 겨냥만 조금 빗나간다.
+const COLLECTED_SEED_DAYS = 14;
+const COLLECTED_SEED_CACHE_MS = 10 * 60 * 1000; // 매치마다 부르는 경로가 있어 최대 8회 조회를 반복하지 않게
+let collectedSeedCache: { at: number; data: Map<number, Seed[]> } | null = null;
+async function fetchCollectedSeeds(): Promise<Map<number, Seed[]>> {
+  if (collectedSeedCache && Date.now() - collectedSeedCache.at < COLLECTED_SEED_CACHE_MS) return collectedSeedCache.data;
+  const out = new Map<number, Seed[]>();
+  const since = new Date(Date.now() - COLLECTED_SEED_DAYS * 86400000).toISOString();
+  const seen = new Set<string>();
+  try {
+    for (let offset = 0; offset < 8000; offset += 1000) {
+      const res = await net.fetch(
+        `${SB_URL}/rest/v1/user_league_data?owned_fragments=not.is.null&class_type=not.is.null&user_id=not.is.null` +
+        `&updated_at=gte.${since}&select=unique_id,user_id,class_type,score&order=updated_at.desc&limit=1000&offset=${offset}`,
+        { headers: { apikey: SB_KEY, Authorization: `Bearer ${SB_KEY}` } },
+      );
+      if (!res.ok) break;
+      const rows = (await res.json()) as Array<{ unique_id: string; user_id: string | number; class_type: number; score: number | null }>;
+      if (!Array.isArray(rows) || rows.length === 0) break;
+      for (const r of rows) {
+        if (typeof r.class_type !== "number" || !r.unique_id || seen.has(r.unique_id)) continue;
+        seen.add(r.unique_id);
+        const arr = out.get(r.class_type) ?? [];
+        arr.push({ unique_id: r.unique_id, user_id: String(r.user_id), class_type: r.class_type, score: Number(r.score) || 0, rank: null });
+        out.set(r.class_type, arr);
+      }
+      if (rows.length < 1000) break;
+    }
+  } catch (e) {
+    console.warn("[harvester] 대체 시드 조회 실패:", String(e).slice(0, 120));
+  }
+  // 스냅샷 명단과 같은 순서(점수 내림차순) — 분산 샘플·순위 겨냥이 이 순서를 전제로 한다
+  for (const list of out.values()) list.sort((a, b) => b.score - a.score);
+  if (out.size) collectedSeedCache = { at: Date.now(), data: out }; // 실패(빈 결과)는 캐시하지 않는다
+  return out;
+}
+
 // 리그별 시드. class별 점수 분포 전체에서 분산 샘플(top 편중 방지).
 //
 // 출처를 user_league_data 에서 broadcaster_rank_snapshots 로 바꿨다(2026-08-07).
@@ -210,14 +261,19 @@ async function fetchSeeds(): Promise<Map<number, Seed[]>> {
     // 없어서 후보를 못 고르고, 후보가 없어서 데이터가 안 쌓이는 교착에 빠진다(D5 실측).
     // 어제 명단에도 그 리그에 남아 있는 사람이 있고, 없더라도 시도 자체는 해야 풀린다.
     const yesterday = await fetchSnapshotSeeds(kst(-1));
-    const classes = new Set([...today.keys(), ...yesterday.keys()]);
+    // 스냅샷이 없는 리그는 우리가 직접 수집한 앵커로 채운다(fetchCollectedSeeds 주석 참고)
+    const collected = await fetchCollectedSeeds();
+    const classes = new Set([...today.keys(), ...yesterday.keys(), ...collected.keys()]);
+    let fallbackClasses = 0;
     for (const ct of classes) {
-      const list = today.get(ct)?.length ? today.get(ct)! : (yesterday.get(ct) ?? []);
+      let list = today.get(ct)?.length ? today.get(ct)! : (yesterday.get(ct) ?? []);
+      if (!list.length) { list = collected.get(ct) ?? []; if (list.length) fallbackClasses++; }
       // 여기서 자르지 않는다 — 낡은 칸 겨냥이 순위 위치(명단의 p% 지점)를 쓰기 때문에
       // 전체 명단이 있어야 그 지점을 찍을 수 있다. 자르는 건 discoverLeague 가 한다.
       if (list.length) byClass.set(ct, list);
     }
-    if (byClass.size === 0) console.warn("[harvester] 스냅샷 시드가 비어 이번 회차 발견을 건너뜀");
+    if (fallbackClasses) console.log(`[harvester] 스냅샷 없는 ${fallbackClasses}개 리그는 수집 앵커로 시드 대체`);
+    if (byClass.size === 0) console.warn("[harvester] 시드가 비어 이번 회차 발견을 건너뜀");
   } catch (e) {
     console.warn("[harvester] seed fetch 실패:", String(e).slice(0, 120));
   }

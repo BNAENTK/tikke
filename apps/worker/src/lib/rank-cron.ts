@@ -1846,9 +1846,17 @@ export async function runCutoffCron(env: Env): Promise<void> {
     const ct = Number(ctStr);
     const survivors: RoomEntry[] = [];
     for (const r of rooms.slice(0, 8)) {
+      // 세션이 거부된(20003) 회차에는 나머지 방을 부르지 않고 그대로 둔다 — 모든 호출이 같은 이유로 실패한다
+      if (sessionAuthFailed) { survivors.push(r); continue; }
       polled++;
       const rankView = await fetchClassRankRaw(sessionId, r.room_id, r.anchor_id);
-      if (!rankView) continue; // 방 사망 → 퇴출(survivors에 미포함)
+      if (!rankView) {
+        // 세션 거부는 방이 죽은 게 아니다. 예전엔 이것도 "방 사망"으로 퇴출해, 거부가 한 번 지나가면
+        // 사용자 등록 방까지 풀이 통째로 비었다 → 순위표 스냅샷이 끊기고 → 앱 하베스터가 시드를 잃어
+        // 수집이 무너졌다(2026-09-29~, polled=0 vehicles=0). 진짜 사망(응답 없음)만 퇴출한다.
+        if (sessionAuthFailed) survivors.push(r);
+        continue;
+      }
       // 응답이 온 방 = 살아 있는 방. 교차 조회의 운반책으로 쓴다.
       // 목표 앵커가 방송 중이 아니어도 이 방 ID 로 그 사람 리그 순위·갭을 받을 수 있다.
       // 운반책 상한 3 → 8 (2026-08-26). 겨냥 조회는 이 방들을 돌려 쓰는데, 셋 다 방송을
