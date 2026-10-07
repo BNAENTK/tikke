@@ -1,0 +1,12 @@
+# 로컬 수집기 전용 — 배포하지 않는다(wrangler dev 로만 띄운다). 사용법은 run.mjs 주석.
+name = "tikke-local-collector"
+main = "collector.ts"
+compatibility_date = "2024-04-01"
+compatibility_flags = ["nodejs_compat"]
+account_id = "aebe293192e7178f8accb3c6cc346a12"
+
+# 운영 KV 를 그대로 쓴다(방 풀·세션·진단 기록을 운영 워커와 공유).
+[[kv_namespaces]]
+binding = "TIKKE_SETTINGS"
+id = "2157131587074eafbade50f7ce12f8af"
+remote = true

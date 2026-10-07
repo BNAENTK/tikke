@@ -2252,7 +2252,9 @@ export async function runCutoffCron(env: Env): Promise<void> {
         // 위와 같음 — 전송 성공했을 때만 dedupe 키를 남긴다.
         const sent = await sendDiscordAlert(env.DISCORD_WEBHOOK, {
           type: "RANK_SESSION_EXPIRED",
-          detail: "워커 수집이 20003(미로그인)으로 거부됨. 쿠키 만료일 수도, TikTok 의 워커 IP 거부일 수도 있다. 먼저 같은 쿠키를 로컬에서 쏴 보고 성공하면 IP 원인이니 세션 갱신은 소용없다.",
+          // 2026-10-08 확인: 같은 KV 세션이 가정 IP 에서는 정상(rank_view 수신) — 워커 IP 거부다.
+          // 이 알림은 "수집이 멈췄고 워커는 못 걷는다"는 뜻이다. 대응은 세션 갱신이 아니라 가정 IP 수집기.
+          detail: "워커 수집이 20003 으로 거부됨. 2026-10-08 확인 결과 같은 세션이 가정 IP 에서는 정상 — TikTok 의 워커 IP 거부라 세션 갱신은 소용없다. 앱 하베스터(로그인된 Tikke) 또는 로컬 수집기(scripts/local-collector)가 돌고 있는지 확인.",
         }, env.TIKKE_SETTINGS);
         if (sent) await env.TIKKE_SETTINGS.put("rank:session-alerted", "1", { expirationTtl: 21600 });
       }
