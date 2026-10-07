@@ -408,17 +408,33 @@ class TikLiveService {
     else delete process.env.SIGN_API_KEY;
 
     // 자체 서명 — 앱 안 히든 창의 TikTok 페이지가 만든 서명을 그대로 쓴다.
-    // 틱톡 로그인 세션이 있어야 라이브 페이지가 제대로 떠서 서명이 만들어진다(실측).
-    // 없으면 시도조차 하지 않는다 — 어차피 실패하고 폴백까지 수십 초를 버린다.
-    let selfSign = getSetting("tiktokSelfSign") !== false && await signProvider.hasLoginSession();
+    // 로그인이 없어도 쓴다(2026-10-08 실측: 로그인 없는 창 서명 + 그 창 쿠키로 채팅 수신 확인).
+    // 예전엔 로그인 사용자만 썼고, 나머지는 외부 서명 서비스(분당 쿼터)로 갔다.
+    // 실패하면 아래 fallbackToLegacy 가 기존 경로로 한 번 더 붙는다.
+    let selfSign = getSetting("tiktokSelfSign") !== false;
     if (selfSign) signProvider.setRoom(clean);
+
+    // 로그인 없이 서명했으면 서명 창의 쿠키(ttwid 등)를 커넥터에 넘긴다 — 이게 없으면
+    // 계정에 따라 WebSocket 이 WS200 으로 안 열린다. 커넥터는 provider 가 돌아온 **뒤에**
+    // 쿠키 저장소로 WebSocket 헤더를 만들기 때문에 여기서 넣으면 바로 반영된다.
+    const selfSignProvider = async (p: Parameters<typeof signProvider.provider>[0]) => {
+      const result = await signProvider.provider(p);
+      const jar = (this.connection as unknown as { webClient?: { cookieJar?: { processSetCookieHeader(s: string): void } } } | null)
+        ?.webClient?.cookieJar;
+      if (jar) {
+        for (const c of await signProvider.connectorCookies()) {
+          try { jar.processSetCookieHeader(c); } catch { /* 형식이 이상한 쿠키 하나는 건너뛴다 */ }
+        }
+      }
+      return result;
+    };
 
     const buildOptions = (extendedGiftInfo: boolean, useSelfSign = false) => ({
       processInitialData: false,
       // provider 를 넘기면 커넥터가 외부 서명 경로를 안 탄다. 방 정보(room/info)는
       // 서명과 무관한 직접 호출이라 그대로 둔다 — 끄면 방송인 ID 가 비어
       // 리그 컷오프·랭킹 스냅샷 수집이 조용히 멈춘다.
-      ...(useSelfSign ? { signedWebSocketProvider: signProvider.provider } : {}),
+      ...(useSelfSign ? { signedWebSocketProvider: selfSignProvider } : {}),
       enableExtendedGiftInfo: extendedGiftInfo,
       enableWebsocketUpgrade: true,
       enableRequestPolling: true,
@@ -734,7 +750,12 @@ class TikLiveService {
 
       // WS200 같은 일시적 실패는 여기서 포기하지 않는다 — 몇 초 뒤면 붙는 것이라
       // 아래 조용한 재시도를 먼저 태우고, 그것마저 다 실패하면 그때 기존 경로로 넘긴다.
-      if (selfSign && !isTransientWsFailure(raw)) {
+      // "방송 중이 아님"은 서명 실패가 아니다 — 기존 경로로 다시 물으면 외부 서명 쿼터(분당 5회)만
+      // 태우고 같은 답이 온다(2026-10-08 앱 시뮬레이션에서 꺼진 방송마다 확인).
+      // **커넥터의 방 정보 판정("isn't online")만** 본다. 서명 창이 방 번호를 못 뽑은 것은
+      // 서명 실패라 기존 경로로 넘겨야 한다 — 한글 문구까지 잡았더니 라이브 방송도 "방송 아님"으로 끝났다(시뮬레이션 S5).
+      const notLive = /isn'?t online|not online/i.test(raw);
+      if (selfSign && !notLive && !isTransientWsFailure(raw)) {
         try {
           if (await fallbackToLegacy(raw)) return;
         } catch (fallbackErr) {

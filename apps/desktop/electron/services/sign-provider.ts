@@ -63,6 +63,18 @@ export interface SignedWsResult {
  */
 const SIGN_PARTITION = "persist:tiktok-auth";
 
+/**
+ * 로그인이 없을 때 쓰는 빈 세션.
+ *
+ * 예전엔 "로그아웃이면 offline 셸이 와서 서명이 안 만들어진다"고 보고 자체 서명을 아예 껐다.
+ * 2026-10-08 재실측: 로그인 없는 창에서도 서명 SDK 와 방 번호는 정상으로 올라오고, 우리가 쏜
+ * im/fetch 에 서명이 붙는다. 다만 커넥터 쿠키만으로 WebSocket 을 열면 계정에 따라 WS200 이
+ * 나고, **이 창의 쿠키(ttwid·msToken 등)를 커넥터에 넘기면** 두 계정 모두 채팅이 들어왔다
+ * (경쟁사도 같은 방식). 그래서 로그인 없는 사용자도 외부 서명 서비스(분당 쿼터) 없이 붙는다.
+ * 로그인 세션과 섞이지 않게 파티션을 따로 쓴다.
+ */
+const ANON_PARTITION = "persist:tiktok-sign-anon";
+
 const WS_BASE = "wss://webcast-ws.tiktok.com/webcast/im/ws_proxy/ws_reuse_supplement/";
 
 class SignProvider {
@@ -71,6 +83,8 @@ class SignProvider {
   private roomUser = "";
   /** 히든 창에 **실제로 떠 있는** 계정. roomUser(요청된 계정)와 다르면 창을 새로 띄운다. */
   private loadedUser = "";
+  /** 히든 창이 쓰는 세션. 로그인 여부가 바뀌면 창을 새로 띄운다. */
+  private loadedPartition = "";
   private idleTimer: ReturnType<typeof setTimeout> | null = null;
   /** 우리가 쏜 im/fetch 를 CDP 로 골라내는 마커. */
   private marker: string | null = null;
@@ -116,6 +130,9 @@ class SignProvider {
     // roomUser 는 setRoom() 이 연결 직전에 미리 바꿔 놓아서, 그걸 기준으로 삼으면
     // 이전 방송 페이지를 그대로 재사용해 엉뚱한 방의 서명을 만든다(실측).
     if (user && user !== this.loadedUser) { this.closeWindow(); }
+    // 로그인했다가 로그아웃했거나 그 반대면 세션이 달라야 한다 — 창을 새로 띄운다
+    const partition = (await this.hasLoginSession()) ? SIGN_PARTITION : ANON_PARTITION;
+    if (this.win && this.loadedPartition && partition !== this.loadedPartition) { this.closeWindow(); }
     if (user) this.roomUser = user;
     if (this.win && !this.win.isDestroyed() && this.ready) {
       await this.ready;
@@ -130,14 +147,15 @@ class SignProvider {
       width: 1280,
       height: 720,
       webPreferences: {
-        partition: SIGN_PARTITION,
+        partition,
         backgroundThrottling: false,   // 숨은 창은 타이머가 죽어 서명이 멈춘다
         nodeIntegration: false,
         contextIsolation: true,
       },
     });
     this.win = win;
-    console.log("[sign] 창 생성됨 — 디버거 부착");
+    this.loadedPartition = partition;
+    console.log(`[sign] 창 생성됨(${partition === ANON_PARTITION ? "로그인 없음" : "로그인"}) — 디버거 부착`);
 
     // 라이브 페이지라 방송 소리가 그대로 난다. 창은 안 보이는데 소리만 들려
     // 원인을 못 찾는다 — 서명에 소리·영상은 필요 없다.
@@ -310,8 +328,7 @@ class SignProvider {
    * provider 가 계정을 모른다 — 그래서 tiklive 가 연결 직전에 넣어 준다.
    */
   /**
-   * 서명 창이 쓸 로그인 세션이 있는지. 없으면 라이브 페이지가 offline 셸로 내려와
-   * 서명 자체가 안 만들어진다 — 그럴 땐 자체 서명을 아예 시도하지 않는다.
+   * 서명 창이 쓸 로그인 세션이 있는지. 없으면 로그인 없는 세션(ANON_PARTITION)으로 서명한다.
    */
   async hasLoginSession(): Promise<boolean> {
     try {
@@ -319,6 +336,21 @@ class SignProvider {
       return Boolean(String(rows?.[0]?.value ?? "").trim());
     } catch {
       return false;
+    }
+  }
+
+  /**
+   * 로그인 없이 서명했을 때 커넥터에 넘길 쿠키(`이름=값`).
+   * 서명 창과 같은 쿠키로 WebSocket 을 열어야 계정에 상관없이 붙는다(ANON_PARTITION 주석 참고).
+   * 로그인 세션으로 서명했으면 빈 배열 — 기존 로그인 경로의 동작은 바꾸지 않는다.
+   */
+  async connectorCookies(): Promise<string[]> {
+    if (this.loadedPartition !== ANON_PARTITION) return [];
+    try {
+      const rows = await session.fromPartition(ANON_PARTITION).cookies.get({ url: "https://www.tiktok.com" });
+      return rows.filter((c) => c.name && c.value).map((c) => `${c.name}=${c.value}`);
+    } catch {
+      return [];
     }
   }
 
@@ -398,7 +430,11 @@ class SignProvider {
       await new Promise((res) => setTimeout(res, 500));
     }
     console.warn(`[sign] 방 번호를 못 뽑았습니다 (${Math.round((Date.now() - t0) / 1000)}초) — 기존 경로로 넘어갑니다`);
-    throw new Error("방송 중이 아닙니다");
+    // 창을 닫는다. 남겨 두면 깨진 페이지(로드 실패·차단)를 같은 계정에 계속 재사용해서
+    // 유휴 정리(5분)까지 매번 실패한다(시뮬레이션 S5b).
+    this.closeWindow();
+    // "방송 중이 아닙니다"라고 쓰면 tiklive 가 꺼진 방송으로 오인해 기존 경로 대체를 건너뛴다
+    throw new Error("서명 창에서 방 번호를 찾지 못했습니다");
   }
 
   provider = async (params: SignedWsParams): Promise<SignedWsResult> => {
@@ -416,7 +452,14 @@ class SignProvider {
 
     // 페이지가 스스로 im/fetch 를 보내는 타이밍을 기다리지 않는다 — 우리가 직접 쏘고,
     // TikTok SDK 가 감싼 fetch 가 서명을 붙이게 둔다.
-    const signedUrl = await this.fetchIm(win, roomId);
+    let signedUrl: string;
+    try {
+      signedUrl = await this.fetchIm(win, roomId);
+    } catch (err) {
+      // 실패한 창은 버린다 — 같은 창으로 다시 시도하면 같은 이유로 또 실패한다
+      this.closeWindow();
+      throw err;
+    }
 
     // 커서는 0 으로 시작한다. 초기 응답(im/fetch)은 브라우저 밖에서는 403 이고 안에서도
     // cross-origin 이라 못 읽지만, 서명된 파라미터로 WebSocket 을 열면 서버가 첫 커서를
