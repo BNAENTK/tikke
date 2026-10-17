@@ -145,6 +145,25 @@ const TITLE = decodeURIComponent(P.get('title')||(MODE==='circular'?'오늘의 �
 let target = Math.max(1, parseInt(P.get('target')||'1000', 10));
 let current = 0;
 let metric = P.get('metric')||'diamonds'; // diamonds | follows | likes
+// 숫자 표시 — full(1,234) | k(1K = 1000 기준, 9.7K). ?numFormat=k
+let numFormat = P.get('numFormat') === 'k' ? 'k' : 'full';
+// 가운데(일자형은 바 안 글자) 표시 — pct(73%) | current(현재 값) | remain(남은 값, -9.7K). ?center=remain
+function normCenter(v){ return v === 'current' || v === 'remain' ? v : 'pct'; }
+let centerMode = normCenter(P.get('center'));
+/** 숫자 → 화면 글자. K 단위는 소수 한 자리까지 **버림**(999 → 0.9K) — 반올림하면 목표 전인데 1K/10K 로 다 찬 것처럼 보인다. */
+function fmt(n){
+  n = Number(n) || 0;
+  if (numFormat !== 'k') return n.toLocaleString();
+  if (n === 0) return '0';
+  const v = Math.trunc(n / 100) / 10;
+  return (Number.isInteger(v) ? String(v) : v.toFixed(1)) + 'K';
+}
+/** 가운데 글자 — 퍼센트 / 현재 값 / 남은 값(다 차면 0) */
+function centerText(pctRound){
+  if (centerMode === 'current') return fmt(current);
+  if (centerMode === 'remain') { const left = Math.max(0, target - current); return left > 0 ? '-' + fmt(left) : '0'; }
+  return pctRound + '%';
+}
 
 // 텍스트 크기 배율 — URL(?titleScale= 등) 초기 적용 + goal_set 라이브 push 양쪽에서 호출.
 // (잘못된 값/극단값 방어)
@@ -214,17 +233,19 @@ if (MODE==='circular') {
   document.getElementById('linear').classList.add('hidden');
   document.getElementById('circular').classList.remove('hidden');
 }
-document.getElementById('target').textContent = target.toLocaleString();
-document.getElementById('circTarget').textContent = target.toLocaleString();
+document.getElementById('target').textContent = fmt(target);
+document.getElementById('circTarget').textContent = fmt(target);
 
 const CIRC = 2 * Math.PI * 150; // 942.48
 function render() {
   const pct = Math.min(100, (current / target) * 100);
   const pctRound = Math.floor(pct);
-  document.getElementById('current').textContent = current.toLocaleString();
-  document.getElementById('circCurrent').textContent = current.toLocaleString();
-  document.getElementById('pct').textContent = pctRound + '%';
-  document.getElementById('circPct').textContent = pctRound + '%';
+  document.getElementById('current').textContent = fmt(current);
+  document.getElementById('circCurrent').textContent = fmt(current);
+  document.getElementById('target').textContent = fmt(target);
+  document.getElementById('circTarget').textContent = fmt(target);
+  document.getElementById('pct').textContent = centerText(pctRound);
+  document.getElementById('circPct').textContent = centerText(pctRound);
   document.getElementById('fill').style.width = pct + '%';
   document.getElementById('circFill').style.strokeDashoffset = String(CIRC * (1 - pct / 100));
   document.getElementById('stage').classList.toggle('complete', pct >= 100);
@@ -253,8 +274,8 @@ function handleEvent(ev) {
     if (typeof ev.titleScale === 'number') applyTitleScale(ev.titleScale);
     if (typeof ev.pctScale === 'number') applyPctScale(ev.pctScale);
     if (typeof ev.numScale === 'number') applyNumScale(ev.numScale);
-    document.getElementById('target').textContent = target.toLocaleString();
-    document.getElementById('circTarget').textContent = target.toLocaleString();
+    if (ev.numFormat === 'k' || ev.numFormat === 'full') numFormat = ev.numFormat;
+    if (typeof ev.center === 'string') centerMode = normCenter(ev.center);
     render();
     return;
   }

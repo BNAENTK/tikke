@@ -967,6 +967,10 @@ export function EventOverlay({ category, onNavigatePage }: { category?: OverlayC
       const numScale = Number(config.goalBarNumScale ?? 1);
       if (pctScale !== 1) p.set("pctScale", String(pctScale));
       if (numScale !== 1) p.set("numScale", String(numScale));
+      // 숫자 표시(K 단위)·가운데 표시(퍼센트/현재/남은 값) — 기본값이면 주소에 안 싣는다
+      if (String(config.goalBarNumFormat ?? "full") === "k") p.set("numFormat", "k");
+      const center = String(config.goalBarCenter ?? "pct");
+      if (center === "current" || center === "remain") p.set("center", center);
       const titleColor = String(config.goalBarTitleColor ?? "");
       const numColor = String(config.goalBarNumColor ?? "");
       const barColor = String(config.goalBarBarColor ?? "");
@@ -2022,6 +2026,35 @@ export function EventOverlay({ category, onNavigatePage }: { category?: OverlayC
                   style={baseInput}>
                   <option value="dark">🌙 다크 (어두운 배경용)</option>
                   <option value="light">☀️ 라이트 (밝은·흰 배경용)</option>
+                </select>
+              </div>
+              <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                <label style={{ fontSize: 10, color: "var(--text-dim)", flexShrink: 0 }}>숫자 표시</label>
+                <select value={String(config.goalBarNumFormat ?? "full")}
+                  onChange={(e) => {
+                    setConfig(prev => ({ ...prev, goalBarNumFormat: e.target.value }));
+                    void saveSetting("goalBarNumFormat", e.target.value);
+                    const tikke = (window as unknown as TikkeWindow).tikke;
+                    void tikke?.overlay?.send({ type: "goal_set", target: Math.max(1, Number(config.goalBarTarget ?? 1000)), numFormat: e.target.value } as Parameters<NonNullable<NonNullable<TikkeWindow["tikke"]>["overlay"]>["send"]>[0]);
+                  }}
+                  style={baseInput}>
+                  <option value="full">그대로 (9,700)</option>
+                  <option value="k">K 단위 (9.7K · 1K = 1,000)</option>
+                </select>
+              </div>
+              <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                <label style={{ fontSize: 10, color: "var(--text-dim)", flexShrink: 0 }}>가운데 표시</label>
+                <select value={String(config.goalBarCenter ?? "pct")}
+                  onChange={(e) => {
+                    setConfig(prev => ({ ...prev, goalBarCenter: e.target.value }));
+                    void saveSetting("goalBarCenter", e.target.value);
+                    const tikke = (window as unknown as TikkeWindow).tikke;
+                    void tikke?.overlay?.send({ type: "goal_set", target: Math.max(1, Number(config.goalBarTarget ?? 1000)), center: e.target.value } as Parameters<NonNullable<NonNullable<TikkeWindow["tikke"]>["overlay"]>["send"]>[0]);
+                  }}
+                  style={baseInput}>
+                  <option value="pct">퍼센트 (73%)</option>
+                  <option value="current">현재 값 (7.3K)</option>
+                  <option value="remain">남은 값 (-2.7K)</option>
                 </select>
               </div>
               {(() => {
