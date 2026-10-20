@@ -12,21 +12,26 @@ const DOWNLOAD_URL = "https://github.com/BNAENTK/yukke-download/releases/latest/
 // 사전 릴리스 "deposit-app" 에 따로 올려 둔다. 새 버전은 같은 이름의 파일을 덮어 올린다.
 const APK_URL = "https://github.com/BNAENTK/yukke-download/releases/download/deposit-app/yukke-deposit.apk";
 
-// 무차별 대입 완화 — 짧은 암호라 시도 자체를 제한한다. IP 당 10분에 8회.
-const TRY_LIMIT = 8;
-const TRY_WINDOW = 600;
+// 무차별 대입 차단 — 짧은 암호라 시도 자체를 막는다. IP 당 5회 틀리면 **영구 차단**(만료 없음).
+// 맞히면 카운트를 지운다 — 정상 사용자의 오타가 몇 달에 걸쳐 쌓여 막히지 않게.
+// 풀어 줄 때: tikke.kr/admin-yukke 에서 해제(아래 handleYukkeBlocks).
+const TRY_LIMIT = 5;
+const TRY_PREFIX = "yukke:try:";
+
+// 어드민 목록이 키마다 get 하지 않도록 횟수·시각을 메타데이터에도 같이 둔다.
+interface TryMeta { tries: number; at: number }
 
 export async function handleYukkeUnlock(request: Request, env: YukkeEnv): Promise<Response> {
   if (request.method === "OPTIONS") return new Response(null, { headers: corsHeaders() });
   if (request.method !== "POST") return errorResponse("POST 만 허용", 405);
 
   const ip = request.headers.get("CF-Connecting-IP") ?? "unknown";
-  const key = `yukke:try:${ip}`;
+  const key = TRY_PREFIX + ip;
   let tries = 0;
   try {
     tries = Number((await env.TIKKE_SETTINGS.get(key)) ?? "0") || 0;
   } catch { /* KV 장애로 잠금이 열리진 않는다 — 아래 검사는 그대로 돈다 */ }
-  if (tries >= TRY_LIMIT) return errorResponse("시도 횟수를 넘었습니다. 잠시 후 다시 시도하세요.", 429);
+  if (tries >= TRY_LIMIT) return errorResponse("암호를 5회 틀려 이 접속에서는 더 이상 시도할 수 없습니다.", 429);
 
   let body: { password?: unknown };
   try { body = await request.json(); } catch { return errorResponse("잘못된 요청", 400); }
@@ -37,11 +42,49 @@ export async function handleYukkeUnlock(request: Request, env: YukkeEnv): Promis
   if (!expected) return errorResponse("아직 준비되지 않았습니다.", 503);
 
   if (input !== expected) {
-    try { await env.TIKKE_SETTINGS.put(key, String(tries + 1), { expirationTtl: TRY_WINDOW }); } catch { /* 기록 실패는 무시 */ }
-    return errorResponse("암호가 맞지 않습니다.", 403);
+    const next = tries + 1;
+    const meta: TryMeta = { tries: next, at: Date.now() };
+    try { await env.TIKKE_SETTINGS.put(key, String(next), { metadata: meta }); } catch { /* 기록 실패는 무시 */ }
+    const left = TRY_LIMIT - next;
+    if (left <= 0) return errorResponse("암호를 5회 틀려 이 접속에서는 더 이상 시도할 수 없습니다.", 429);
+    return errorResponse(`암호가 맞지 않습니다. (남은 시도 ${left}회)`, 403);
+  }
+
+  if (tries > 0) {
+    try { await env.TIKKE_SETTINGS.delete(key); } catch { /* 지우기 실패는 무시 — 다음 성공 때 다시 지운다 */ }
   }
 
   return jsonResponse({ ok: true, url: DOWNLOAD_URL, apkUrl: APK_URL });
+}
+
+// [관리자] 암호 실패 IP 목록(GET)과 차단 해제(DELETE ?ip=). x-admin-secret 헤더 필요.
+export async function handleYukkeBlocks(request: Request, env: YukkeEnv): Promise<Response> {
+  if (request.method === "OPTIONS") return new Response(null, { headers: corsHeaders() });
+  const secret = request.headers.get("x-admin-secret");
+  if (!env.ADMIN_SECRET || secret !== env.ADMIN_SECRET) return errorResponse("Forbidden", 403);
+
+  if (request.method === "DELETE") {
+    const ip = (new URL(request.url).searchParams.get("ip") ?? "").trim();
+    if (!ip) return errorResponse("ip 가 필요합니다.", 400);
+    await env.TIKKE_SETTINGS.delete(TRY_PREFIX + ip);
+    return jsonResponse({ ok: true, ip });
+  }
+  if (request.method !== "GET") return errorResponse("GET/DELETE 만 허용", 405);
+
+  const rows: { ip: string; tries: number; blocked: boolean; at: number | null }[] = [];
+  let cursor: string | undefined;
+  do {
+    const listed = await env.TIKKE_SETTINGS.list<TryMeta>({ prefix: TRY_PREFIX, cursor });
+    for (const k of listed.keys) {
+      let tries = Number(k.metadata?.tries);
+      // 메타데이터 없는 옛 키(이 변경 전 기록) — 값에서 읽는다.
+      if (!Number.isFinite(tries)) tries = Number((await env.TIKKE_SETTINGS.get(k.name)) ?? "0") || 0;
+      rows.push({ ip: k.name.slice(TRY_PREFIX.length), tries, blocked: tries >= TRY_LIMIT, at: k.metadata?.at ?? null });
+    }
+    cursor = listed.list_complete ? undefined : listed.cursor;
+  } while (cursor);
+  rows.sort((a, b) => Number(b.blocked) - Number(a.blocked) || (b.at ?? 0) - (a.at ?? 0));
+  return jsonResponse({ limit: TRY_LIMIT, count: rows.length, rows });
 }
 
 // 최신 버전 알려주기 — 다운로드 페이지가 "지금 받는 게 새 버전인가"를 보여줄 수 있게 한다.

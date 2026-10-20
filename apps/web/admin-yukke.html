@@ -1,0 +1,185 @@
+<!doctype html>
+<!-- yukke 다운로드 암호 실패 IP 목록 + 차단 해제 어드민 페이지 (worker /admin/yukke/blocks) -->
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="robots" content="noindex, nofollow" />
+  <title>TIKKE — yukke 차단 IP</title>
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable.min.css" />
+  <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+  <style>
+    :root {
+      --bg: #0b0d12; --panel: #131722; --line: #232a3a;
+      --text: #e8ecf4; --dim: #8b93a7; --accent: #25f4ee; --accent2: #fe2c55;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: var(--bg); color: var(--text); min-height: 100vh;
+      font-family: "Pretendard Variable", Pretendard, -apple-system, sans-serif;
+      padding: 32px 16px;
+    }
+    .wrap { max-width: 760px; margin: 0 auto; }
+    h1 { font-size: 20px; font-weight: 700; letter-spacing: -0.02em; }
+    h1 .dot { color: var(--accent); }
+    .top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 18px; gap: 12px; flex-wrap: wrap; }
+    .meta { color: var(--dim); font-size: 13px; }
+    .meta b { color: var(--text); }
+    .card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+    table { width: 100%; border-collapse: collapse; font-size: 14px; }
+    th, td { padding: 11px 14px; text-align: left; white-space: nowrap; }
+    thead th { color: var(--dim); font-size: 12px; font-weight: 600; border-bottom: 1px solid var(--line); background: rgba(255,255,255,0.02); }
+    tbody tr + tr td { border-top: 1px solid var(--line); }
+    tbody tr:hover td { background: rgba(255,255,255,0.025); }
+    .dim { color: var(--dim); }
+    .empty { padding: 40px; text-align: center; color: var(--dim); font-size: 14px; }
+    .err { color: var(--accent2); }
+    .scroll { overflow-x: auto; }
+    .tag { display: inline-block; font-size: 12px; font-weight: 700; padding: 3px 8px; border-radius: 999px; }
+    .tag.block { background: rgba(254,44,85,0.15); color: var(--accent2); }
+    .tag.warn { background: rgba(255,255,255,0.06); color: var(--dim); }
+    /* 로그인 */
+    .login { max-width: 340px; margin: 18vh auto 0; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 26px; }
+    .login h2 { font-size: 17px; margin-bottom: 6px; }
+    .login p { color: var(--dim); font-size: 13px; margin-bottom: 16px; }
+    .login input {
+      width: 100%; background: var(--bg); border: 1px solid var(--line); border-radius: 8px;
+      color: var(--text); padding: 10px 12px; font-size: 14px; margin-bottom: 10px; outline: none;
+    }
+    .login input:focus { border-color: var(--accent); }
+    button {
+      background: var(--accent); color: #04141a; border: 0; border-radius: 8px;
+      padding: 10px 16px; font-size: 14px; font-weight: 700; cursor: pointer; font-family: inherit;
+    }
+    button:hover { filter: brightness(1.1); }
+    button:disabled { opacity: 0.5; cursor: default; }
+    .ghost { background: transparent; color: var(--dim); border: 1px solid var(--line); font-weight: 500; }
+    .small { padding: 6px 12px; font-size: 12px; }
+    .login .msg { color: var(--accent2); font-size: 13px; min-height: 18px; margin-top: 4px; }
+  </style>
+</head>
+<body>
+  <div id="login" class="login" style="display:none">
+    <h2>yukke 차단 IP</h2>
+    <p>어드민 비밀번호(worker ADMIN_SECRET)를 입력하세요.</p>
+    <form id="loginForm">
+      <input id="pwd" type="password" placeholder="관리자 비밀번호" autofocus />
+      <button type="submit" style="width:100%">확인</button>
+      <div class="msg" id="loginMsg"></div>
+    </form>
+  </div>
+
+  <div id="app" class="wrap" style="display:none">
+    <div class="top">
+      <h1>TIKKE<span class="dot">.</span> yukke 차단 IP</h1>
+      <div class="meta">
+        차단 <b id="count">-</b>개 · <span id="updated" class="dim">-</span>
+        <button class="ghost small" id="refreshBtn" style="margin-left:10px">새로고침</button>
+      </div>
+    </div>
+    <div class="card scroll">
+      <table>
+        <thead>
+          <tr><th>IP</th><th>틀린 횟수</th><th>상태</th><th>마지막 실패</th><th></th></tr>
+        </thead>
+        <tbody id="rows"></tbody>
+      </table>
+      <div class="empty" id="empty" style="display:none">암호를 틀린 IP가 없습니다.</div>
+    </div>
+    <p class="meta" style="margin-top:10px">tikke.kr/yukke 암호를 <span id="limit">5</span>회 틀린 IP는 해제할 때까지 막힙니다. 해제하면 횟수가 0으로 돌아갑니다. 반영까지 최대 1분 걸릴 수 있습니다.</p>
+  </div>
+
+  <script>
+    const API = "https://api.tikke.kr";
+    const SECRET_KEY = "tikke_admin_secret_v1"; // admin.html과 공용 — 이미 로그인했으면 재사용
+
+    const $ = (id) => document.getElementById(id);
+
+    function esc(s) {
+      return String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+    }
+
+    function fmtTime(ts) {
+      if (!ts) return "-";
+      return new Date(Number(ts)).toLocaleString("ko-KR", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
+    }
+
+    async function call(method, query) {
+      const secret = sessionStorage.getItem(SECRET_KEY);
+      if (!secret) { showLogin(); return null; }
+      const res = await fetch(API + "/admin/yukke/blocks" + (query || ""), { method, headers: { "x-admin-secret": secret }, cache: "no-store" });
+      if (res.status === 403) { sessionStorage.removeItem(SECRET_KEY); showLogin("비밀번호가 서버 ADMIN_SECRET과 일치하지 않습니다."); return null; }
+      if (!res.ok) throw new Error("HTTP " + res.status);
+      return res.json();
+    }
+
+    async function load() {
+      try {
+        const data = await call("GET");
+        if (data) render(data);
+      } catch (e) {
+        $("updated").innerHTML = '<span class="err">조회 실패 — ' + esc(e.message) + "</span>";
+      }
+    }
+
+    function render(data) {
+      $("limit").textContent = data.limit;
+      $("count").textContent = data.rows.filter((r) => r.blocked).length;
+      $("updated").textContent = new Date().toLocaleTimeString("ko-KR") + " 갱신";
+      $("rows").innerHTML = data.rows.map((r) => (
+        "<tr>" +
+        "<td>" + esc(r.ip) + "</td>" +
+        "<td>" + r.tries + "회</td>" +
+        "<td>" + (r.blocked ? '<span class="tag block">차단</span>' : '<span class="tag warn">' + (data.limit - r.tries) + "회 남음</span>") + "</td>" +
+        "<td class=\"dim\">" + fmtTime(r.at) + "</td>" +
+        "<td><button class=\"small\" data-ip=\"" + esc(r.ip) + "\">" + (r.blocked ? "차단 해제" : "초기화") + "</button></td>" +
+        "</tr>"
+      )).join("");
+      $("empty").style.display = data.rows.length === 0 ? "" : "none";
+    }
+
+    $("rows").addEventListener("click", async (e) => {
+      const btn = e.target.closest("button[data-ip]");
+      if (!btn) return;
+      const ip = btn.dataset.ip;
+      if (!confirm(ip + " 의 차단을 해제할까요?")) return;
+      btn.disabled = true;
+      try {
+        const data = await call("DELETE", "?ip=" + encodeURIComponent(ip));
+        // 바로 다시 조회하지 않는다 — KV 목록은 최대 1분 늦게 반영돼 지운 줄이 되살아나 보인다.
+        if (data) btn.closest("tr").remove();
+        $("count").textContent = $("rows").querySelectorAll(".tag.block").length;
+        if (!$("rows").children.length) $("empty").style.display = "";
+      } catch (err) {
+        btn.disabled = false;
+        alert("해제 실패 — " + err.message);
+      }
+    });
+
+    function showLogin(msg) {
+      $("app").style.display = "none";
+      $("login").style.display = "";
+      $("loginMsg").textContent = msg || "";
+    }
+
+    function showApp() {
+      $("login").style.display = "none";
+      $("app").style.display = "";
+      load();
+    }
+
+    $("loginForm").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const pwd = $("pwd").value.trim();
+      if (!pwd) return;
+      sessionStorage.setItem(SECRET_KEY, pwd);
+      showApp();
+    });
+
+    $("refreshBtn").addEventListener("click", load);
+
+    sessionStorage.getItem(SECRET_KEY) ? showApp() : showLogin();
+  </script>
+</body>
+</html>
