@@ -20,6 +20,7 @@ import { handleSounds } from "./routes/sounds";
 import { handleVip } from "./routes/vip";
 import { handleBlocked } from "./routes/blocked";
 import { handleYukkeUnlock, handleYukkeVersion, handleYukkeBlocks, handleYukkePassword } from "./routes/yukke";
+import { adminGuard } from "./lib/try-limit";
 import { handleShare } from "./routes/share";
 import { runRankCron, runCutoffCron, fetchClassRankRaw, registerRoom, updateActiveRoom } from "./lib/rank-cron";
 import { pruneLeagueCutoffs } from "./lib/cutoff-retention";
@@ -226,6 +227,10 @@ export default {
 
     const url = new URL(request.url);
     const path = url.pathname.replace(/\/+/g, "/");
+
+    // 관리자 비밀번호 대입 차단 — 라우트마다 흩어진 검사 앞에서 한 번에 센다(lib/try-limit.ts).
+    const adminBlocked = await adminGuard(request, env, path, clientIp);
+    if (adminBlocked) return adminBlocked;
 
     try {
       if (path === "/health") return handleHealth(request, env);

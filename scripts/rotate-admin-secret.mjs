@@ -34,7 +34,7 @@ async function askSecret() {
   const typed = (await rl.question("새 관리자 비밀번호 (빈 채로 Enter = 자동 생성): ")).trim();
   rl.close();
   if (!typed) return crypto.randomBytes(24).toString("base64url");
-  if (typed.length < 12) fail("12자 이상으로 정하세요.");
+  if (typed.length < 4) fail("4자 이상으로 정하세요.");
   if (/\s/.test(typed)) fail("공백은 넣을 수 없습니다.");
   return typed;
 }
@@ -68,13 +68,16 @@ function updateEnvFile(file, value) {
 }
 
 // 새 값이 실제 서버에서 통하는지 — secret 반영은 보통 몇 초 걸린다.
+// 반영 전 시도는 관리자 비밀번호 실패로 세진다(IP 당 5회면 차단). 먼저 기다리고 3번까지만 묻는다.
 async function verify(value) {
-  for (let i = 0; i < 10; i++) {
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  await wait(10000);
+  for (let i = 0; i < 3; i++) {
     try {
       const res = await fetch(CHECK_URL, { headers: { "x-admin-secret": value } });
       if (res.ok) return true;
     } catch { /* 다음 시도 */ }
-    await new Promise((r) => setTimeout(r, 3000));
+    await wait(10000);
   }
   return false;
 }
@@ -92,7 +95,7 @@ for (const f of envFiles) console.log(`  ${path.relative(ROOT, f) || f}: ${updat
 if (!skipServer) {
   console.log("\n3/3 새 비밀번호로 서버 접속 확인 중...");
   if (!(await verify(value))) {
-    fail("30초 안에 새 비밀번호가 통하지 않았습니다. 1분쯤 뒤 tikke.kr/admin-yukke 에서 .env 의 값으로 로그인해 보세요.");
+    fail("40초 안에 새 비밀번호가 통하지 않았습니다. 다시 실행하지 말고 1분쯤 뒤 tikke.kr/admin-yukke 에서 .env 의 값으로 로그인해 보세요. 막혔다면 pnpm unblock:admin");
   }
   console.log("  확인됨");
 }

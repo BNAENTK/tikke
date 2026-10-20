@@ -102,13 +102,13 @@
     <div class="card scroll">
       <table>
         <thead>
-          <tr><th>IP</th><th>틀린 횟수</th><th>상태</th><th>마지막 실패</th><th></th></tr>
+          <tr><th>IP</th><th>종류</th><th>틀린 횟수</th><th>상태</th><th>마지막 실패</th><th></th></tr>
         </thead>
         <tbody id="rows"></tbody>
       </table>
-      <div class="empty" id="empty" style="display:none">암호를 틀린 IP가 없습니다.</div>
+      <div class="empty" id="empty" style="display:none">비밀번호를 틀린 IP가 없습니다.</div>
     </div>
-    <p class="meta" style="margin-top:10px">tikke.kr/yukke 암호를 <span id="limit">5</span>회 틀린 IP는 해제할 때까지 막힙니다. 해제하면 횟수가 0으로 돌아갑니다. 반영까지 최대 1분 걸릴 수 있습니다.</p>
+    <p class="meta" style="margin-top:10px">다운로드 암호(tikke.kr/yukke)나 관리자 비밀번호를 <span id="limit">5</span>회 틀린 IP는 해제할 때까지 막힙니다. 내 IP가 관리자 차단되면 이 화면도 막히니, 다른 인터넷(휴대폰 데이터 등)에서 열거나 PC에서 <code>pnpm unblock:admin</code>을 실행하세요. 해제하면 횟수가 0으로 돌아갑니다. 반영까지 최대 1분 걸릴 수 있습니다.</p>
   </div>
 
   <script>
@@ -132,7 +132,13 @@
       const headers = { "x-admin-secret": secret };
       if (body) headers["Content-Type"] = "application/json";
       const res = await fetch(API + (path || "/admin/yukke/blocks") + (query || ""), { method, headers, body: body ? JSON.stringify(body) : undefined, cache: "no-store" });
-      if (res.status === 403) { sessionStorage.removeItem(SECRET_KEY); showLogin("비밀번호가 서버 ADMIN_SECRET과 일치하지 않습니다."); return null; }
+      // 403 = 틀림(남은 횟수 포함), 429 = 이 IP 관리자 차단 — 서버 문구를 그대로 보여준다.
+      if (res.status === 403 || res.status === 429) {
+        const j = await res.json().catch(() => null);
+        sessionStorage.removeItem(SECRET_KEY);
+        showLogin((j && j.error) || "비밀번호가 서버 ADMIN_SECRET과 일치하지 않습니다.");
+        return null;
+      }
       if (!res.ok) {
         const j = await res.json().catch(() => null);
         throw new Error((j && j.error) || "HTTP " + res.status);
@@ -190,10 +196,11 @@
       $("rows").innerHTML = data.rows.map((r) => (
         "<tr>" +
         "<td>" + esc(r.ip) + "</td>" +
+        "<td>" + (r.kind === "admin" ? "관리자" : "다운로드") + "</td>" +
         "<td>" + r.tries + "회</td>" +
         "<td>" + (r.blocked ? '<span class="tag block">차단</span>' : '<span class="tag warn">' + (data.limit - r.tries) + "회 남음</span>") + "</td>" +
         "<td class=\"dim\">" + fmtTime(r.at) + "</td>" +
-        "<td><button class=\"small\" data-ip=\"" + esc(r.ip) + "\">" + (r.blocked ? "차단 해제" : "초기화") + "</button></td>" +
+        "<td><button class=\"small\" data-ip=\"" + esc(r.ip) + "\" data-kind=\"" + esc(r.kind || "yukke") + "\">" + (r.blocked ? "차단 해제" : "초기화") + "</button></td>" +
         "</tr>"
       )).join("");
       $("empty").style.display = data.rows.length === 0 ? "" : "none";
@@ -206,7 +213,7 @@
       if (!confirm(ip + " 의 차단을 해제할까요?")) return;
       btn.disabled = true;
       try {
-        const data = await call("DELETE", "?ip=" + encodeURIComponent(ip));
+        const data = await call("DELETE", "?ip=" + encodeURIComponent(ip) + "&kind=" + encodeURIComponent(btn.dataset.kind));
         // 바로 다시 조회하지 않는다 — KV 목록은 최대 1분 늦게 반영돼 지운 줄이 되살아나 보인다.
         if (data) btn.closest("tr").remove();
         $("count").textContent = $("rows").querySelectorAll(".tag.block").length;
