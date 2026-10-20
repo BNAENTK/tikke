@@ -1,11 +1,11 @@
 <!doctype html>
-<!-- yukke 다운로드 암호 실패 IP 목록 + 차단 해제 어드민 페이지 (worker /admin/yukke/blocks) -->
+<!-- yukke 어드민 페이지 — 다운로드 암호 변경 + 암호 실패 IP 목록·차단 해제 (worker /admin/yukke/password, /admin/yukke/blocks) -->
 <html lang="ko">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="robots" content="noindex, nofollow" />
-  <title>TIKKE — yukke 차단 IP</title>
+  <title>TIKKE — yukke 관리</title>
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable.min.css" />
   <link rel="icon" type="image/svg+xml" href="favicon.svg" />
@@ -57,11 +57,22 @@
     .ghost { background: transparent; color: var(--dim); border: 1px solid var(--line); font-weight: 500; }
     .small { padding: 6px 12px; font-size: 12px; }
     .login .msg { color: var(--accent2); font-size: 13px; min-height: 18px; margin-top: 4px; }
+    /* 다운로드 암호 변경 */
+    .pw { padding: 16px; margin-bottom: 16px; }
+    .pw h2 { font-size: 15px; margin-bottom: 4px; }
+    .pw form { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
+    .pw input {
+      flex: 1 1 200px; min-width: 0; background: var(--bg); border: 1px solid var(--line); border-radius: 8px;
+      color: var(--text); padding: 9px 12px; font-size: 14px; outline: none; font-family: inherit;
+    }
+    .pw input:focus { border-color: var(--accent); }
+    .pw .msg { font-size: 13px; min-height: 18px; margin-top: 8px; }
+    .ok { color: var(--accent); }
   </style>
 </head>
 <body>
   <div id="login" class="login" style="display:none">
-    <h2>yukke 차단 IP</h2>
+    <h2>yukke 관리</h2>
     <p>어드민 비밀번호(worker ADMIN_SECRET)를 입력하세요.</p>
     <form id="loginForm">
       <input id="pwd" type="password" placeholder="관리자 비밀번호" autofocus />
@@ -72,12 +83,22 @@
 
   <div id="app" class="wrap" style="display:none">
     <div class="top">
-      <h1>TIKKE<span class="dot">.</span> yukke 차단 IP</h1>
+      <h1>TIKKE<span class="dot">.</span> yukke 관리</h1>
       <div class="meta">
         차단 <b id="count">-</b>개 · <span id="updated" class="dim">-</span>
         <button class="ghost small" id="refreshBtn" style="margin-left:10px">새로고침</button>
       </div>
     </div>
+    <div class="card pw">
+      <h2>다운로드 암호 변경</h2>
+      <p class="meta" id="pwSource">tikke.kr/yukke 에서 입력하는 암호입니다.</p>
+      <form id="pwForm">
+        <input id="newPw" type="text" placeholder="새 암호 (4자 이상)" autocomplete="off" minlength="4" maxlength="100" />
+        <button type="submit">변경</button>
+      </form>
+      <div class="msg" id="pwMsg"></div>
+    </div>
+
     <div class="card scroll">
       <table>
         <thead>
@@ -105,12 +126,17 @@
       return new Date(Number(ts)).toLocaleString("ko-KR", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
     }
 
-    async function call(method, query) {
+    async function call(method, query, path, body) {
       const secret = sessionStorage.getItem(SECRET_KEY);
       if (!secret) { showLogin(); return null; }
-      const res = await fetch(API + "/admin/yukke/blocks" + (query || ""), { method, headers: { "x-admin-secret": secret }, cache: "no-store" });
+      const headers = { "x-admin-secret": secret };
+      if (body) headers["Content-Type"] = "application/json";
+      const res = await fetch(API + (path || "/admin/yukke/blocks") + (query || ""), { method, headers, body: body ? JSON.stringify(body) : undefined, cache: "no-store" });
       if (res.status === 403) { sessionStorage.removeItem(SECRET_KEY); showLogin("비밀번호가 서버 ADMIN_SECRET과 일치하지 않습니다."); return null; }
-      if (!res.ok) throw new Error("HTTP " + res.status);
+      if (!res.ok) {
+        const j = await res.json().catch(() => null);
+        throw new Error((j && j.error) || "HTTP " + res.status);
+      }
       return res.json();
     }
 
@@ -122,6 +148,40 @@
         $("updated").innerHTML = '<span class="err">조회 실패 — ' + esc(e.message) + "</span>";
       }
     }
+
+    const SOURCE_TEXT = {
+      admin: "지금 암호는 이 화면에서 정한 값입니다.",
+      secret: "지금 암호는 서버 설정(YUKKE_PASSWORD) 값입니다.",
+      none: "아직 암호가 없어 다운로드가 잠겨 있습니다.",
+    };
+
+    async function loadPwSource() {
+      try {
+        const data = await call("GET", "", "/admin/yukke/password");
+        if (data) $("pwSource").textContent = "tikke.kr/yukke 에서 입력하는 암호입니다. " + (SOURCE_TEXT[data.source] || "");
+      } catch { /* 안내 문구만 못 바꾼다 */ }
+    }
+
+    $("pwForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const pw = $("newPw").value.trim();
+      const msg = $("pwMsg");
+      if (pw.length < 4) { msg.className = "msg err"; msg.textContent = "4자 이상 입력하세요."; return; }
+      if (!confirm("다운로드 암호를 \"" + pw + "\" 로 바꿀까요?\n이전 암호는 더 이상 통하지 않습니다.")) return;
+      const btn = e.target.querySelector("button");
+      btn.disabled = true;
+      try {
+        const data = await call("PUT", "", "/admin/yukke/password", { password: pw });
+        if (!data) return;
+        $("newPw").value = "";
+        msg.className = "msg ok";
+        msg.textContent = "변경했습니다. 대소문자 구분 없이 \"" + pw.toLowerCase() + "\" 로 열립니다. 모든 지역에 퍼지기까지 최대 1분 걸립니다.";
+        loadPwSource();
+      } catch (err) {
+        msg.className = "msg err";
+        msg.textContent = "변경 실패 — " + err.message;
+      } finally { btn.disabled = false; }
+    });
 
     function render(data) {
       $("limit").textContent = data.limit;
@@ -167,6 +227,7 @@
       $("login").style.display = "none";
       $("app").style.display = "";
       load();
+      loadPwSource();
     }
 
     $("loginForm").addEventListener("submit", (e) => {

@@ -21,6 +21,15 @@ const TRY_PREFIX = "yukke:try:";
 // 어드민 목록이 키마다 get 하지 않도록 횟수·시각을 메타데이터에도 같이 둔다.
 interface TryMeta { tries: number; at: number }
 
+// 다운로드 암호 — 어드민 화면에서 바꾼 값(KV)이 secret YUKKE_PASSWORD 보다 우선한다.
+// 키가 TRY_PREFIX 로 시작하지 않아 차단 목록에 섞이지 않는다.
+const PASSWORD_KEY = "yukke:password";
+
+function isAdmin(request: Request, env: YukkeEnv): boolean {
+  const secret = request.headers.get("x-admin-secret");
+  return !!env.ADMIN_SECRET && secret === env.ADMIN_SECRET;
+}
+
 export async function handleYukkeUnlock(request: Request, env: YukkeEnv): Promise<Response> {
   if (request.method === "OPTIONS") return new Response(null, { headers: corsHeaders() });
   if (request.method !== "POST") return errorResponse("POST 만 허용", 405);
@@ -37,7 +46,10 @@ export async function handleYukkeUnlock(request: Request, env: YukkeEnv): Promis
   try { body = await request.json(); } catch { return errorResponse("잘못된 요청", 400); }
   const input = String(body.password ?? "").trim().toLowerCase();
 
-  const expected = (env.YUKKE_PASSWORD ?? "").trim().toLowerCase();
+  let stored: string | null;
+  // KV 장애 때 secret 으로 물러나면 바꾸기 전 암호가 다시 통한다 — 잠긴 채로 둔다.
+  try { stored = await env.TIKKE_SETTINGS.get(PASSWORD_KEY); } catch { return errorResponse("잠시 후 다시 시도하세요.", 503); }
+  const expected = (stored ?? env.YUKKE_PASSWORD ?? "").trim().toLowerCase();
   // 암호가 설정 안 됐으면 잠긴 채로 둔다 — 설정 누락이 전면 개방으로 이어지면 안 된다.
   if (!expected) return errorResponse("아직 준비되지 않았습니다.", 503);
 
@@ -60,8 +72,7 @@ export async function handleYukkeUnlock(request: Request, env: YukkeEnv): Promis
 // [관리자] 암호 실패 IP 목록(GET)과 차단 해제(DELETE ?ip=). x-admin-secret 헤더 필요.
 export async function handleYukkeBlocks(request: Request, env: YukkeEnv): Promise<Response> {
   if (request.method === "OPTIONS") return new Response(null, { headers: corsHeaders() });
-  const secret = request.headers.get("x-admin-secret");
-  if (!env.ADMIN_SECRET || secret !== env.ADMIN_SECRET) return errorResponse("Forbidden", 403);
+  if (!isAdmin(request, env)) return errorResponse("Forbidden", 403);
 
   if (request.method === "DELETE") {
     const ip = (new URL(request.url).searchParams.get("ip") ?? "").trim();
@@ -85,6 +96,26 @@ export async function handleYukkeBlocks(request: Request, env: YukkeEnv): Promis
   } while (cursor);
   rows.sort((a, b) => Number(b.blocked) - Number(a.blocked) || (b.at ?? 0) - (a.at ?? 0));
   return jsonResponse({ limit: TRY_LIMIT, count: rows.length, rows });
+}
+
+// [관리자] 다운로드 암호 변경(PUT {password}). GET 은 어디서 온 암호인지만 알려준다 — 값은 돌려주지 않는다.
+export async function handleYukkePassword(request: Request, env: YukkeEnv): Promise<Response> {
+  if (request.method === "OPTIONS") return new Response(null, { headers: corsHeaders() });
+  if (!isAdmin(request, env)) return errorResponse("Forbidden", 403);
+
+  if (request.method === "GET") {
+    const stored = await env.TIKKE_SETTINGS.get(PASSWORD_KEY);
+    return jsonResponse({ source: stored ? "admin" : env.YUKKE_PASSWORD ? "secret" : "none" });
+  }
+  if (request.method !== "PUT") return errorResponse("GET/PUT 만 허용", 405);
+
+  let body: { password?: unknown };
+  try { body = await request.json(); } catch { return errorResponse("잘못된 요청", 400); }
+  // 검사와 같은 규칙(trim + 소문자)으로 저장한다.
+  const password = String(body.password ?? "").trim().toLowerCase();
+  if (password.length < 4 || password.length > 100) return errorResponse("암호는 4~100자로 정하세요.", 400);
+  await env.TIKKE_SETTINGS.put(PASSWORD_KEY, password);
+  return jsonResponse({ ok: true });
 }
 
 // 최신 버전 알려주기 — 다운로드 페이지가 "지금 받는 게 새 버전인가"를 보여줄 수 있게 한다.

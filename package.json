@@ -13,6 +13,7 @@
     "lint": "pnpm -r lint",
     "typecheck": "pnpm -r typecheck && node scripts/check-overlay-wiring.mjs",
     "check:overlays": "node scripts/check-overlay-wiring.mjs",
+    "rotate:admin": "node scripts/rotate-admin-secret.mjs",
     "check:canon": "node scripts/check-canon-only.mjs",
     "test": "pnpm -r test",
     "harness:chat": "pnpm --filter @tikke/desktop harness:chat",
