@@ -1,6 +1,7 @@
 // 시청자 CRM 누적 카드 수집 — member(입장)/gift 이벤트 누적 → Supabase viewer_crm 저장
 import { net } from "electron";
 import { getSetting } from "./settings";
+import { getSupabaseClient } from "./supabase";
 
 const TIKKE_SB_URL = "https://ihdubmvdpggiecnmhpsu.supabase.co";
 const TIKKE_SB_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImloZHVibXZkcGdnaWVjbm1ocHN1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzcyOTcyNjUsImV4cCI6MjA5Mjg3MzI2NX0._ub-ddK3VMOgDGIfFZxhi4KFwikFWzImvWXNI3J_wcc";
@@ -70,20 +71,57 @@ export function setBroadcasterId(id: string): void {
   _broadcasterId = id.toLowerCase().trim();
 }
 
-function sbHeaders(extra: Record<string, string> = {}): Record<string, string> {
+function sbHeaders(token: string, extra: Record<string, string> = {}): Record<string, string> {
   return {
     apikey: TIKKE_SB_KEY,
-    Authorization: `Bearer ${TIKKE_SB_KEY}`,
+    Authorization: `Bearer ${token}`,
     "Content-Type": "application/json",
     ...extra,
   };
 }
 
-async function sbFetch(path: string, init: RequestInit & { headers?: Record<string, string> } = {}): Promise<Response> {
+async function sbFetch(path: string, token: string, init: RequestInit & { headers?: Record<string, string> } = {}): Promise<Response> {
   return net.fetch(`${TIKKE_SB_URL}${path}`, {
     ...init,
-    headers: sbHeaders(init.headers ?? {}),
+    headers: sbHeaders(token, init.headers ?? {}),
   });
+}
+
+// 소유권 확인 결과. 계정과 방송이 바뀌면 다시 확인해야 해서 "사용자|방송" 단위로 기억한다.
+let claimKey = "";
+let claimResult: boolean | null = null;
+
+// 이 방송의 소유자로 확인된 토큰만 돌려준다. 시청자 카드는 방송인 본인만 읽고 쓴다.
+// 예전엔 anon 키로 호출해 누구나 전 방송인의 카드를 읽고 고칠 수 있었다.
+// 토큰이 없으면 호출하지 않는다 — 읽기만 실패한 채 쓰면 빈 카드 기준으로 누적값을 덮어쓴다.
+async function ownerToken(): Promise<string | null> {
+  if (!_broadcasterId) return null;
+  try {
+    const { data } = await getSupabaseClient().auth.getSession();
+    const session = data.session;
+    if (!session) return null;
+    const key = `${session.user.id}|${_broadcasterId}`;
+    if (key !== claimKey) {
+      claimKey = key;
+      claimResult = null;
+    }
+    if (claimResult === null) {
+      const res = await sbFetch("/rest/v1/rpc/fn_crm_claim_broadcaster", session.access_token, {
+        method: "POST",
+        body: JSON.stringify({ p_broadcaster: _broadcasterId }),
+      });
+      if (!res.ok) {
+        console.error("[crm-collector] 소유권 확인 실패:", res.status);
+        return null;
+      }
+      claimResult = (await res.json()) === true;
+      if (!claimResult) console.warn("[crm-collector] 다른 계정이 소유한 방송이라 CRM 을 쓰지 않습니다:", _broadcasterId);
+    }
+    return claimResult ? session.access_token : null;
+  } catch (err) {
+    console.error("[crm-collector] 소유권 확인 오류:", String(err).slice(0, 160));
+    return null;
+  }
 }
 
 // 등급 기준은 사용자 설정 — 다이아/방문 둘 중 하나만 충족해도 승급, 0=조건 미사용
@@ -100,7 +138,8 @@ function computeTier(totalDiamond: number, visitCount: number): CrmTier {
 
 // 기준 변경 후 전체 카드 등급 재계산 — 바뀐 행만 PATCH
 export async function recomputeAllTiers(): Promise<{ updated: number; total: number }> {
-  if (!_broadcasterId) return { updated: 0, total: 0 };
+  const token = await ownerToken();
+  if (!token) return { updated: 0, total: 0 };
   const bid = encodeURIComponent(_broadcasterId);
   let updated = 0;
   let total = 0;
@@ -109,6 +148,7 @@ export async function recomputeAllTiers(): Promise<{ updated: number; total: num
   for (;;) {
     const res = await sbFetch(
       `/rest/v1/viewer_crm?broadcaster_id=eq.${bid}&select=unique_id,total_diamond,visit_count,tier&order=unique_id.asc&limit=${PAGE}&offset=${offset}`,
+      token,
       { method: "GET" },
     );
     if (!res.ok) throw new Error(`tier 재계산 조회 실패: HTTP ${res.status}`);
@@ -118,7 +158,7 @@ export async function recomputeAllTiers(): Promise<{ updated: number; total: num
       const next = computeTier(row.total_diamond ?? 0, row.visit_count ?? 0);
       if (next === row.tier) continue;
       const uid = encodeURIComponent(row.unique_id);
-      const patch = await sbFetch(`/rest/v1/viewer_crm?broadcaster_id=eq.${bid}&unique_id=eq.${uid}`, {
+      const patch = await sbFetch(`/rest/v1/viewer_crm?broadcaster_id=eq.${bid}&unique_id=eq.${uid}`, token, {
         method: "PATCH",
         body: JSON.stringify({ tier: next }),
       });
@@ -134,15 +174,21 @@ export async function recomputeAllTiers(): Promise<{ updated: number; total: num
   return { updated, total };
 }
 
+// 없는 카드는 null, 읽기 실패는 throw. 둘을 합치면 일시 오류가 "신규 시청자"가 되어 누적값을 덮어쓴다.
+async function readCard(uniqueId: string, token: string): Promise<CrmCard | null> {
+  const uid = encodeURIComponent(uniqueId);
+  const bid = encodeURIComponent(_broadcasterId);
+  const res = await sbFetch(`/rest/v1/viewer_crm?broadcaster_id=eq.${bid}&unique_id=eq.${uid}&limit=1`, token, { method: "GET" });
+  if (!res.ok) throw new Error(`카드 조회 실패: HTTP ${res.status}`);
+  const rows = (await res.json()) as CrmCard[];
+  return rows[0] ?? null;
+}
+
 async function fetchCard(uniqueId: string): Promise<CrmCard | null> {
-  if (!_broadcasterId) return null;
+  const token = await ownerToken();
+  if (!token) return null;
   try {
-    const uid = encodeURIComponent(uniqueId);
-    const bid = encodeURIComponent(_broadcasterId);
-    const res = await sbFetch(`/rest/v1/viewer_crm?broadcaster_id=eq.${bid}&unique_id=eq.${uid}&limit=1`, { method: "GET" });
-    if (!res.ok) return null;
-    const rows = (await res.json()) as CrmCard[];
-    return rows[0] ?? null;
+    return await readCard(uniqueId, token);
   } catch {
     return null;
   }
@@ -158,12 +204,22 @@ function scheduleFlush(): void {
 
 async function flushDeltas(): Promise<void> {
   if (pendingDeltas.size === 0 || !_broadcasterId) return;
+
+  // 로그인 전에는 보내지 않는다. 앱 시작 시 자동 연결이 세션 복원보다 먼저 붙으므로 큐에 남겨 둔다.
+  // 남의 방송으로 확정되면 재시도해도 소용없어 버린다.
+  const token = await ownerToken();
+  if (!token) {
+    if (claimResult === false) pendingDeltas.clear();
+    else scheduleFlush();
+    return;
+  }
+
   const batch = Array.from(pendingDeltas.values());
   pendingDeltas.clear();
 
   for (const d of batch) {
     try {
-      const current = cardCache.get(d.unique_id) ?? (await fetchCard(d.unique_id));
+      const current = cardCache.get(d.unique_id) ?? (await readCard(d.unique_id, token));
       const totalDiamond = (current?.total_diamond ?? 0) + d.diamond_delta;
       const visitCount = (current?.visit_count ?? 0) + d.visit_delta;
       const giftCount = (current?.gift_count ?? 0) + d.gift_delta;
@@ -184,7 +240,7 @@ async function flushDeltas(): Promise<void> {
         tier: computeTier(totalDiamond, visitCount),
       };
 
-      const res = await sbFetch("/rest/v1/viewer_crm", {
+      const res = await sbFetch("/rest/v1/viewer_crm", token, {
         method: "POST",
         headers: { Prefer: "resolution=merge-duplicates,return=representation" },
         body: JSON.stringify(payload),
@@ -324,7 +380,8 @@ export async function listCards(opts: {
   tier?: CrmTier;
   search?: string;
 } = {}): Promise<CrmCard[]> {
-  if (!_broadcasterId) return [];
+  const token = await ownerToken();
+  if (!token) return [];
   try {
     const order = opts.orderBy ?? "total_diamond";
     const limit = opts.limit ?? 200;
@@ -338,7 +395,7 @@ export async function listCards(opts: {
     if (opts.search) {
       params.set("or", `(nickname.ilike.*${opts.search}*,unique_id.ilike.*${opts.search}*)`);
     }
-    const res = await sbFetch(`/rest/v1/viewer_crm?broadcaster_id=eq.${bid}&${params.toString()}`, { method: "GET" });
+    const res = await sbFetch(`/rest/v1/viewer_crm?broadcaster_id=eq.${bid}&${params.toString()}`, token, { method: "GET" });
     if (!res.ok) return [];
     const rows = (await res.json()) as CrmCard[];
     // 목록도 미반영 증분을 얹는다 — 방송 중 화면이 3초 뒤처져 보이던 원인
@@ -362,6 +419,8 @@ export async function updateProfile(
   },
 ): Promise<CrmCard | null> {
   if (!uniqueId || !_broadcasterId) return null;
+  const token = await ownerToken();
+  if (!token) return null;
   const payload: Record<string, unknown> = {
     last_profile_fetch: new Date().toISOString(),
   };
@@ -377,7 +436,7 @@ export async function updateProfile(
   try {
     const uid = encodeURIComponent(uniqueId);
     const bid = encodeURIComponent(_broadcasterId);
-    const res = await sbFetch(`/rest/v1/viewer_crm?broadcaster_id=eq.${bid}&unique_id=eq.${uid}`, {
+    const res = await sbFetch(`/rest/v1/viewer_crm?broadcaster_id=eq.${bid}&unique_id=eq.${uid}`, token, {
       method: "PATCH",
       headers: { Prefer: "return=representation" },
       body: JSON.stringify(payload),
@@ -399,11 +458,12 @@ export async function updateCard(
   uniqueId: string,
   patch: { notes?: string; tags?: string[] },
 ): Promise<CrmCard | null> {
-  if (!_broadcasterId) return null;
+  const token = await ownerToken();
+  if (!token) return null;
   try {
     const uid = encodeURIComponent(uniqueId);
     const bid = encodeURIComponent(_broadcasterId);
-    const res = await sbFetch(`/rest/v1/viewer_crm?broadcaster_id=eq.${bid}&unique_id=eq.${uid}`, {
+    const res = await sbFetch(`/rest/v1/viewer_crm?broadcaster_id=eq.${bid}&unique_id=eq.${uid}`, token, {
       method: "PATCH",
       headers: { Prefer: "return=representation" },
       body: JSON.stringify(patch),

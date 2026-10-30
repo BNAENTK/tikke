@@ -2616,16 +2616,12 @@ export function registerIpcHandlers(
     const o = (opts ?? {}) as { dataset?: "crm" | "events" | "gifts"; format?: "csv" | "json" };
     const dataset = o.dataset ?? "crm";
     const format = o.format ?? "csv";
-    const sbUrl = "https://ihdubmvdpggiecnmhpsu.supabase.co";
-    const sbKey = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImloZHVibXZkcGdnaWVjbm1ocHN1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzcyOTcyNjUsImV4cCI6MjA5Mjg3MzI2NX0._ub-ddK3VMOgDGIfFZxhi4KFwikFWzImvWXNI3J_wcc";
-    const headers = { apikey: sbKey, Authorization: `Bearer ${sbKey}` };
 
     try {
       let rows: Array<Record<string, unknown>> = [];
       if (dataset === "crm") {
-        const res = await net.fetch(`${sbUrl}/rest/v1/viewer_crm?order=total_diamond.desc&limit=10000`, { headers });
-        if (!res.ok) return { error: `HTTP ${res.status}` };
-        rows = (await res.json()) as Array<Record<string, unknown>>;
+        // 예전엔 방송인 필터가 없어 내보내기 한 번에 다른 방송인의 시청자까지 내려받았다
+        rows = (await crmListCards({ limit: 10000 })) as unknown as Array<Record<string, unknown>>;
       } else if (dataset === "events") {
         // 로컬 SQLite 이벤트 로그
         const db = (await import("../services/db")).getDb();
