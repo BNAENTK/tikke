@@ -23,7 +23,7 @@ import { handleYukkeUnlock, handleYukkeVersion, handleYukkeBlocks, handleYukkePa
 import { adminGuard } from "./lib/try-limit";
 import { handleShare } from "./routes/share";
 import { runRankCron, runCutoffCron, fetchClassRankRaw, registerRoom, updateActiveRoom } from "./lib/rank-cron";
-import { pruneLeagueCutoffs } from "./lib/cutoff-retention";
+import { pruneLeagueCutoffs, pruneViewerCrm } from "./lib/cutoff-retention";
 import { handleFlags, handleFlagsSet } from "./routes/flags";
 import { runTheftWatch } from "./lib/theft-watch";
 import { handleVoices } from "./routes/voices";
@@ -86,6 +86,7 @@ export default {
       ctx.waitUntil(runDbWatch(env));
     } else {
       ctx.waitUntil(runRankCron(env));
+      ctx.waitUntil(pruneViewerCrm(env));
     }
   },
 

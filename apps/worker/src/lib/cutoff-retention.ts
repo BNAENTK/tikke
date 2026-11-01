@@ -1,5 +1,5 @@
 // DB 보존 정책 일괄 실행 — league_cutoffs / broadcaster_rank_snapshots는 오늘 포함 7일,
-// viewer_crm은 날짜가 아니라 '쓸모' 기준으로 정리한다(아래 3번째 블록 참고).
+// viewer_crm은 날짜가 아니라 '쓸모' 기준으로 정리한다(아래 pruneViewerCrm 참고).
 //
 // 왜 필요한가: 과거에 UNIQUE 제약이 없어 merge-duplicates가 충돌 대상을 못 찾고 매번 INSERT →
 // 285만 행/533MB로 Supabase 무료 한도를 넘긴 사고가 있었다. 제약은 복구됐지만(하루 250~300행 수준),
@@ -67,22 +67,6 @@ export async function pruneLeagueCutoffs(env: Env, force = false): Promise<{ ran
       console.error("[cutoff-retention] rank prune 실패:", String(e).slice(0, 120));
     }
 
-    // viewer_crm도 같이 정리한다. DB에서 가장 큰 표라 방치하면 여기가 먼저 무료 한도를 깬다.
-    // 날짜로 자르지 않는 이유: 시청자별 누적 상태라 잘라내면 visit_count/tier가 리셋돼
-    // 레드카펫과 단골 등급이 깨진다. 대신 (1) 오래된 프로필 URL 비우기 (2) 뜨내기 행만 삭제한다.
-    // 상한 5만 행은 일일 증가분(약 7천 행)보다 넉넉해 하루 한 번으로 따라잡는다.
-    try {
-      const r3 = await fetch(`${supabaseUrl}/rest/v1/rpc/prune_viewer_crm`, {
-        method: "POST",
-        headers: { apikey: supabaseKey, Authorization: `Bearer ${supabaseKey}`, "Content-Type": "application/json" },
-        body: JSON.stringify({ p_stale_days: 7, p_driveby_days: 14, p_max_rows: 50000 }),
-      });
-      if (r3.ok) console.log(`[cutoff-retention] viewer_crm pruned ${JSON.stringify(await r3.json())}`);
-      else console.error(`[cutoff-retention] crm prune ${r3.status}: ${(await r3.text()).slice(0, 150)}`);
-    } catch (e) {
-      console.error("[cutoff-retention] crm prune 실패:", String(e).slice(0, 120));
-    }
-
     // 시청자 롤업(일별/선물별/닉이력)도 같은 하루 1회 흐름에서 정리한다.
     // 원본 이벤트가 아니라 PK 단위 가산 행이라 증가가 완만하지만, 날짜가 무한 누적되는 구조는 막아둔다.
     try {
@@ -103,4 +87,39 @@ export async function pruneLeagueCutoffs(env: Env, force = false): Promise<{ ran
   } catch (err) {
     return { ran: false, error: err instanceof Error ? err.message : String(err) };
   }
+}
+
+// viewer_crm 은 5분 크론(실행 30초 제한)이 아니라 하루 1회 크론에서 나눠 정리한다.
+// 날짜로 자르지 않는 이유: 시청자별 누적 상태라 잘라내면 visit_count/tier가 리셋돼
+// 레드카펫과 단골 등급이 깨진다. 대신 (1) 오래된 프로필 URL 비우기 (2) 뜨내기 행만 삭제한다.
+// DB 쪽 1회 상한 1,500행은 8초 제한 안에 끝나는 크기다(2,500행이 7.1초, 1만 행이 19초 걸렸다). 30회면 하루 4.5만 행이라
+// 일일 증가분(약 7천 행)을 넘어 밀린 분량도 줄어든다.
+const CRM_PRUNE_BATCH = 1500;
+const CRM_PRUNE_ROUNDS = 30;
+
+export async function pruneViewerCrm(env: Env): Promise<void> {
+  const supabaseUrl = (env.SUPABASE_URL || "https://ihdubmvdpggiecnmhpsu.supabase.co").replace(/^﻿/, "");
+  const supabaseKey = adminKey(env);
+  if (!supabaseKey) return;
+  let deleted = 0, cleared = 0;
+  try {
+    for (let i = 0; i < CRM_PRUNE_ROUNDS; i++) {
+      const res = await fetch(`${supabaseUrl}/rest/v1/rpc/prune_viewer_crm`, {
+        method: "POST",
+        headers: { apikey: supabaseKey, Authorization: `Bearer ${supabaseKey}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ p_stale_days: 7, p_driveby_days: 14, p_max_rows: CRM_PRUNE_BATCH }),
+      });
+      if (!res.ok) {
+        console.error(`[cutoff-retention] crm prune ${res.status}: ${(await res.text()).slice(0, 150)}`);
+        break;
+      }
+      const r = await res.json() as { deleted?: number; pics_cleared?: number };
+      deleted += r.deleted ?? 0;
+      cleared += r.pics_cleared ?? 0;
+      if (!r.deleted && !r.pics_cleared) break;
+    }
+  } catch (e) {
+    console.error("[cutoff-retention] crm prune 실패:", String(e).slice(0, 120));
+  }
+  console.log(`[cutoff-retention] viewer_crm pruned deleted=${deleted} pics_cleared=${cleared}`);
 }
