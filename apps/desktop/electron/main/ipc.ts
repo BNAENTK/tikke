@@ -2049,8 +2049,8 @@ export function registerIpcHandlers(
       const lr = leagueRows[0] ?? null;
       const classType = lr?.class_type ?? null;
 
-      // 2) broadcaster_rank_snapshots — 오늘 순위 + 점수
-      const today = new Date().toISOString().slice(0, 10);
+      // 2) broadcaster_rank_snapshots — 오늘 순위 + 점수 (snapshot_date 는 KST)
+      const today = new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10);
       let rankRow: { rank?: number; score?: number; nickname?: string; display_id?: string } | null = null;
       const rankFilter = uid && /^\d+$/.test(uid)
         ? `broadcaster_unique_id=eq.${encodeURIComponent(uid)}`
@@ -2163,7 +2163,7 @@ export function registerIpcHandlers(
   ipcMain.handle("tikke:league:todayRank", async () => {
     const sbUrl = "https://ihdubmvdpggiecnmhpsu.supabase.co";
     const sbKey = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImloZHVibXZkcGdnaWVjbm1ocHN1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzcyOTcyNjUsImV4cCI6MjA5Mjg3MzI2NX0._ub-ddK3VMOgDGIfFZxhi4KFwikFWzImvWXNI3J_wcc";
-    const today = new Date().toISOString().slice(0, 10);
+    const today = new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10);
     try {
       const res = await browserFetch(
         `${sbUrl}/rest/v1/broadcaster_rank_snapshots?snapshot_date=eq.${today}&order=rank.asc&limit=100`,

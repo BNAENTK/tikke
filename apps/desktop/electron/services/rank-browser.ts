@@ -63,13 +63,15 @@ function parseRankEntries(json: Record<string, unknown>): RankEntry[] {
   const ranks = (rankView.ranks as Record<string, unknown>[]) ?? [];
   const ownerRank = rankView.owner_rank as Record<string, unknown> | undefined;
 
-  const today = new Date().toISOString().slice(0, 10);
+  // 워커 saveLeagueRanks 와 같은 KST 날짜. UTC 로 찍으면 오전 9시 전 수집이 어제 행이 된다.
+  const today = new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10);
   const periodEnd = (rankView.next_period_time_stamp as number) ?? 0;
   const entries: RankEntry[] = [];
 
   for (const r of ranks) {
     const u = r.user as Record<string, unknown> | undefined;
-    if (!u?.id_str) continue;
+    // rank=0(순위 밖) 한 행이 있으면 RLS 가 묶음 전체를 거부한다
+    if (!u?.id_str || Number(r.rank ?? 0) <= 0) continue;
     entries.push({
       broadcaster_unique_id: String(u.id_str),
       display_id: String(u.display_id ?? ""),
@@ -84,7 +86,7 @@ function parseRankEntries(json: Record<string, unknown>): RankEntry[] {
   if (ownerRank) {
     const u = ownerRank.user as Record<string, unknown> | undefined;
     const uid = String(u?.id_str ?? "");
-    if (uid && !entries.find((e) => e.broadcaster_unique_id === uid)) {
+    if (uid && Number(ownerRank.rank ?? 0) > 0 && !entries.find((e) => e.broadcaster_unique_id === uid)) {
       entries.push({
         broadcaster_unique_id: uid,
         display_id: String(u?.display_id ?? ""),

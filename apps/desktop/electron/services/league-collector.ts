@@ -19,22 +19,32 @@ interface UserLeagueRecord {
 
 async function upsertBatch(records: UserLeagueRecord[]): Promise<void> {
   if (records.length === 0) return;
-  try {
-    await net.fetch(
-      `${TIKKE_SB_URL}/rest/v1/user_league_data`,
-      {
-        method: "POST",
-        headers: {
-          "apikey": TIKKE_SB_KEY,
-          "Authorization": `Bearer ${TIKKE_SB_KEY}`,
-          "Content-Type": "application/json",
-          "Prefer": "resolution=merge-duplicates",
-        },
-        body: JSON.stringify(records.map((r) => ({ ...r, updated_at: new Date().toISOString() }))),
-      }
-    );
-  } catch (e) {
-    console.error("[league-collector] upsert error:", e);
+  // PostgREST 는 한 묶음의 키가 모두 같아야 받는다(PGRST102). 빈 칸을 null 로 채우면 기존 닉네임을
+  // 덮어쓰므로, 키 구성이 같은 행끼리 나눠 보낸다.
+  const groups = new Map<string, UserLeagueRecord[]>();
+  for (const r of records) {
+    const key = Object.keys(r).sort().join();
+    groups.set(key, [...(groups.get(key) ?? []), r]);
+  }
+  for (const group of groups.values()) {
+    try {
+      const res = await net.fetch(
+        `${TIKKE_SB_URL}/rest/v1/user_league_data`,
+        {
+          method: "POST",
+          headers: {
+            "apikey": TIKKE_SB_KEY,
+            "Authorization": `Bearer ${TIKKE_SB_KEY}`,
+            "Content-Type": "application/json",
+            "Prefer": "resolution=merge-duplicates",
+          },
+          body: JSON.stringify(group.map((r) => ({ ...r, updated_at: new Date().toISOString() }))),
+        }
+      );
+      if (!res.ok) console.error(`[league-collector] upsert ${res.status}: ${(await res.text()).slice(0, 150)}`);
+    } catch (e) {
+      console.error("[league-collector] upsert error:", e);
+    }
   }
 }
 
