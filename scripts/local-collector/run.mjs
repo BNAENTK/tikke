@@ -30,7 +30,7 @@ function startWrangler() {
   // 설정 경로는 apps/worker 기준 상대 경로로 넘긴다. 절대 경로(한글·공백 포함)를 셸로 넘기면
   // 인자가 쪼개져 wrangler 가 바로 죽는다(0xC0000409 실측).
   child = spawn("npx", ["wrangler", "dev", "-c", "../../scripts/local-collector/wrangler.toml", "--port", String(PORT), "--ip", "127.0.0.1", "--test-scheduled"],
-    { cwd: path.join(ROOT, "apps/worker"), shell: true, stdio: ["ignore", "pipe", "pipe"] });
+    { cwd: path.join(ROOT, "apps/worker"), shell: true, windowsHide: true, stdio: ["ignore", "pipe", "pipe"] });
   const show = (b) => {
     for (const line of String(b).split(/\r?\n/)) {
       if (/\[cutoff-cron\] (polled=|upserted)|\[rank-cron\] upserted|Ready on|ERROR.*(20003|세션)/.test(line)) console.log(stamp(), line.replace(/\x1b\[[0-9;]*m/g, "").slice(0, 200));
