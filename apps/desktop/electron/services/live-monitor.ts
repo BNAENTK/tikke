@@ -13,6 +13,8 @@ const TikTokLiveConnection = (TikTokLiveLib as unknown as {
 }).TikTokLiveConnection;
 
 const POLL_INTERVAL_MS = 10 * 1000;
+// 라이브 확인이 막혔을 때 직접 연결을 다시 시도하는 간격
+const BLIND_RETRY_MS = 60 * 1000;
 
 let pollTimer: ReturnType<typeof setInterval> | null = null;
 let ticking = false;
@@ -32,7 +34,10 @@ export function setMonitorPaused(paused: boolean): void {
 // 가벼운 라이브 여부 체크 — tiktok-live-connector(TikFinity 저자 Zerody 라이브러리)의 fetchIsLive().
 // 이벤트 스트림 연결 없이 라이브 여부만 조회. 내부적으로 HTML → api-live → Euler 다중 소스 폴백 (= TikFinity 방식).
 // 생성자 uniqueId로 자동 roomId 해석 + 서명 처리 → net.fetch 봇차단 문제 없음. tikLiveService.status 안 건드림.
-async function checkLive(username: string): Promise<{ live: boolean; rateLimited: boolean }> {
+// unknown = 조회 자체가 실패해 라이브인지 아닌지 모르는 상태. "방송 아님"과 다르다.
+// TikTok WAF 가 브라우저가 아닌 요청을 막으면 HTML·api-live·Euler 세 경로가 한꺼번에 죽는다
+// (FetchIsLiveError, 메시지 빈 문자열). 이걸 not-live 로 삼키면 방송 중인데도 자동 연결이 영영 안 된다.
+async function checkLive(username: string): Promise<{ live: boolean; rateLimited: boolean; unknown: boolean }> {
   try {
     const sessionId = String(getSetting("tiktokSessionId") ?? "");
     // sessionId 설정 시 ttTargetIdc 필수 (라이브러리 요구). 저장된 idc 사용, 기본 alisg.
@@ -40,13 +45,16 @@ async function checkLive(username: string): Promise<{ live: boolean; rateLimited
     const conn = new TikTokLiveConnection(username, sessionId ? { sessionId, ttTargetIdc } : {});
     const live = await conn.fetchIsLive();
     console.log(`[live-monitor] check @${username} live=${live}`);
-    return { live, rateLimited: false };
+    return { live, rateLimited: false, unknown: false };
   } catch (err) {
     // 예전엔 429 도 그냥 "not-live" 로 삼켰다. 그러면 아래에서 백오프가 리셋돼
     // 10초마다 계속 서명 서버를 찔러 한도가 영영 안 풀렸다.
-    const rateLimited = isRateLimitError(err);
-    console.log(`[live-monitor] check @${username} ${rateLimited ? "rate-limited" : "not-live"} (${String(err).slice(0, 100)})`);
-    return { live: false, rateLimited };
+    // 하위 오류(errors[])에도 429 가 숨어 있을 수 있어 같이 본다.
+    const subs = ((err as { errors?: unknown[] })?.errors ?? []).map((e) => String((e as Error)?.message ?? e));
+    const rateLimited = isRateLimitError(err) || subs.some((m) => isRateLimitError(m));
+    const detail = subs.length ? subs.map((m) => m.slice(0, 60)).join(" | ") : String(err).slice(0, 100);
+    console.log(`[live-monitor] check @${username} ${rateLimited ? "rate-limited" : "확인 실패"} (${detail})`);
+    return { live: false, rateLimited, unknown: !rateLimited };
   }
 }
 
@@ -79,11 +87,23 @@ async function tick(): Promise<void> {
       console.warn(`[live-monitor] 라이브 확인이 서명 한도에 걸림(${connectFailCount}회) — ${Math.round((nextConnectRetryAt - Date.now()) / 1000)}초 대기`);
       return;
     }
-    if (!probe.live) { connectFailCount = 0; nextConnectRetryAt = 0; return; }
+    if (!probe.live && !probe.unknown) { connectFailCount = 0; nextConnectRetryAt = 0; return; }
 
-    console.log(`[live-monitor] @${username} 라이브 감지 → 자동 연결`);
+    // 확인 실패(차단)면 방송 여부를 모른다. 연결 경로는 히든 창 서명이라 차단을 통과하므로
+    // 직접 붙어 본다. 방송이 꺼져 있어도 매번 도는 시도라 1분 간격으로만 한다.
+    console.log(probe.unknown
+      ? `[live-monitor] @${username} 라이브 확인 불가 → 직접 연결 시도`
+      : `[live-monitor] @${username} 라이브 감지 → 자동 연결`);
     const result = await connectLive(username);
-    if ("error" in result) {
+    if ("error" in result && probe.unknown) {
+      const isRateLimit = result.rateLimited || isRateLimitError(result.error);
+      if (isRateLimit) connectFailCount += 1;
+      const backoffMs = isRateLimit
+        ? Math.min(300_000, 30_000 * 2 ** (connectFailCount - 1))
+        : BLIND_RETRY_MS;
+      nextConnectRetryAt = Date.now() + backoffMs;
+      console.log(`[live-monitor] 직접 연결 실패: ${result.error} — ${Math.round(backoffMs / 1000)}초 후 재시도`);
+    } else if ("error" in result) {
       connectFailCount += 1;
       // 에러 분류: rate limit(429)만 긴 지수 백오프. WS200 등 일시적 실패는 짧게 재시도.
       // WS200("Unexpected server response: 200") = 감지 직후 방송 WS가 아직 준비 안 됨 → 곧 붙음.
