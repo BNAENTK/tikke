@@ -486,13 +486,18 @@ export function registerIpcHandlers(
         const cookies = await tikTokSession.cookies.get({ domain: ".tiktok.com", name: "sessionid" });
         if (cookies[0]?.value) {
           setSetting("tiktokSessionId", cookies[0].value);
-          loginWin.close();
+          if (!loginWin.isDestroyed()) loginWin.close();
           resolve({ sessionId: cookies[0].value });
         }
       };
 
-      tikTokSession.cookies.on("changed", () => void check());
-      loginWin.on("closed", () => resolve({ error: "로그인 창이 닫혔습니다." }));
+      // 창이 닫힌 뒤에도 리스너가 남으면 쿠키가 바뀔 때마다 파괴된 창에 close() 를 불러 예외가 난다.
+      const onChanged = () => void check().catch(() => {});
+      tikTokSession.cookies.on("changed", onChanged);
+      loginWin.on("closed", () => {
+        tikTokSession.cookies.removeListener("changed", onChanged);
+        resolve({ error: "로그인 창이 닫혔습니다." });
+      });
     });
   });
 
