@@ -42,6 +42,7 @@ import { commandService, type Command } from "../services/command-service";
 import { recognizePCM } from "../services/stt-service";
 import { initTikfinityGifts, fetchTikfinityGifts, startPolling, stopPolling, isPolling, getCachedGifts } from "../services/tikfinity-gift-service";
 import { topDonorService } from "../services/top-donor-service";
+import { readSigItems, addSigBanners, setSigFile, updateSigItem, deleteSigItem, SIG_IMAGE_EXT, SIG_AUDIO_EXT } from "../services/sig-roulette";
 import { semantleService } from "../services/semantle-service";
 import { fruitBoxService } from "../services/fruitbox-service";
 import { choseongQuizService } from "../services/choseong-quiz-service";
@@ -1506,6 +1507,40 @@ export function registerIpcHandlers(
     if (target) { try { fs.unlinkSync(path.join(giftVideoDir(), target.file)); } catch {} }
     setSetting("giftVideoFiles", JSON.stringify(list.filter((v) => v.id !== id)));
   });
+
+  // ── 시그니처 룰렛 (배너·음원 등록, userData/sig-roulette) ───────────────────
+  ipcMain.handle("tikke:sigRoulette:list", () => readSigItems());
+
+  ipcMain.handle("tikke:sigRoulette:addBanners", async (e: IpcMainInvokeEvent) => {
+    const win = BrowserWindow.fromWebContents(e.sender);
+    const result = await dialog.showOpenDialog(win ?? BrowserWindow.getAllWindows()[0], {
+      title: "시그니처 배너 이미지 선택",
+      filters: [{ name: "이미지", extensions: SIG_IMAGE_EXT }],
+      properties: ["openFile", "multiSelections"],
+    });
+    if (result.canceled || result.filePaths.length === 0) return { canceled: true };
+    return addSigBanners(result.filePaths);
+  });
+
+  ipcMain.handle("tikke:sigRoulette:pickFile", async (e: IpcMainInvokeEvent, id: unknown, kind: unknown) => {
+    if (typeof id !== "string" || (kind !== "image" && kind !== "audio")) return { error: "잘못된 요청입니다." };
+    const win = BrowserWindow.fromWebContents(e.sender);
+    const result = await dialog.showOpenDialog(win ?? BrowserWindow.getAllWindows()[0], {
+      title: kind === "image" ? "배너 이미지 선택" : "시그니처 음원 선택",
+      filters: [kind === "image" ? { name: "이미지", extensions: SIG_IMAGE_EXT } : { name: "음원", extensions: SIG_AUDIO_EXT }],
+      properties: ["openFile"],
+    });
+    if (result.canceled || result.filePaths.length === 0) return { canceled: true };
+    return setSigFile(id, kind, result.filePaths[0]);
+  });
+
+  ipcMain.handle("tikke:sigRoulette:update", (_e: IpcMainInvokeEvent, id: unknown, patch: unknown) => {
+    if (typeof id !== "string" || !patch || typeof patch !== "object") return readSigItems();
+    return updateSigItem(id, patch as { name?: unknown; weight?: unknown; clearAudio?: unknown });
+  });
+
+  ipcMain.handle("tikke:sigRoulette:delete", (_e: IpcMainInvokeEvent, id: unknown) =>
+    typeof id === "string" ? deleteSigItem(id) : readSigItems());
 
   // ── Commands ──────────────────────────────────────────────────────────────
   ipcMain.handle("tikke:commands:list", () => commandService.getCommands());

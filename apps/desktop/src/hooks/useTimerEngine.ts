@@ -3,6 +3,7 @@ import { useEffect } from "react";
 import { isPipWindow } from "../lib/isPipWindow";
 import { useTimerStore } from "../stores/timerStore";
 import type { TikkeEvent } from "@tikke/shared";
+import { buildSigSpin, refreshSigItems } from "../lib/sigRoulette";
 
 type EngineWindow = {
   tikke?: {
@@ -34,6 +35,14 @@ function handleRouletteGift(giftId: number): void {
     const spin = buildRouletteSpin(rouletteCfg.circItems, rouletteCfg.circDur);
     void tikke?.overlay?.send({ ...spin, type: "roulette-circular" } as Parameters<NonNullable<typeof tikke.overlay>["send"]>[0]);
   }
+}
+
+// 시그니처 룰렛 선물 트리거 — 이 선물이 오면 등록한 시그 중 하나를 뽑아 오버레이를 돌린다
+let sigCfg = { gift: 0, dur: 5000 };
+function handleSigRouletteGift(giftId: number): void {
+  if (!giftId || !sigCfg.gift || giftId !== sigCfg.gift) return;
+  const spin = buildSigSpin(sigCfg.dur);
+  if (spin) void (window as unknown as EngineWindow).tikke?.overlay?.send(spin);
 }
 
 // 실행 중/변경된 모든 타이머 스냅샷을 각각 broadcast (오버레이는 자기 id만 적용)
@@ -85,6 +94,7 @@ export function useTimerEngine(): void {
       const giftId = Number((ev as { giftId?: number }).giftId ?? 0);
       handleGift(giftId);
       handleRouletteGift(giftId);
+      handleSigRouletteGift(giftId);
     });
   }, []);
 
@@ -94,6 +104,10 @@ export function useTimerEngine(): void {
     if (!sget) return;
     let alive = true;
     const load = async (): Promise<void> => {
+      const [sg, sd] = await Promise.all([sget("sigRouletteGiftTrigger"), sget("sigRouletteSpinDuration")]);
+      if (!alive) return;
+      sigCfg = { gift: Number(sg) || 0, dur: Number(sd) || 5000 };
+      if (sigCfg.gift) await refreshSigItems();
       const [dg, cg, di, dd, ci, cd] = await Promise.all([
         sget("rouletteGiftTrigger"), sget("rouletteCircularGiftTrigger"),
         sget("rouletteItems"), sget("rouletteSpinDuration"),

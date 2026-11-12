@@ -9,6 +9,8 @@ import { useLiveStore } from "../stores/liveStore";
 import { useTikfinityGiftStore } from "../stores/tikfinityGiftStore";
 import { TIKTOK_GIFTS_UNIQUE } from "../data/giftDedup";
 import { GiftPicker, type GiftRef } from "../components/GiftPicker";
+import { SigRouletteSettings } from "../components/SigRouletteSettings";
+import { buildSigSpin } from "../lib/sigRoulette";
 
 type TikkeWindow = {
   tikke?: {
@@ -74,6 +76,7 @@ const CATEGORY_MAP: Record<string, OverlayCategory> = {
   "top-liker": "like",
   "roulette": "roulette",
   "roulette-circular": "roulette",
+  "sig-roulette": "roulette",
   "gift-raffle": "roulette",
   "chat": "chat",
   "marquee": "chat",
@@ -186,6 +189,7 @@ const RECOMMENDED_SIZE: Record<string, string> = {
   "top-gift-ani":   "600 × 700",
   "roulette":       "800 × 480",
   "roulette-circular": "800 × 480",
+  "sig-roulette":   "1200 × 800",
   "coinjar":         "1920 × 1080",
   "coinjar-bounce":  "1920 × 1080",
   "coinjar-neon":    "1920 × 1080",
@@ -408,6 +412,17 @@ const OVERLAYS: OverlayCard[] = [
     tags: ["게임", "인터랙티브"],
     testActions: [
       { label: "스핀", color: "#A78BFA", send: { type: "roulette" } },
+    ],
+  },
+  {
+    id: "sig-roulette",
+    name: "💫 시그니처 룰렛",
+    description: "등록한 시그니처 배너가 원을 그리며 겹쳐 돌다가, 선물이 오면 휘리릭 돌아 하나가 당첨되고 그 시그니처의 음원이 재생됩니다.",
+    path: "/overlay/sig-roulette",
+    testQuery: "",
+    tags: ["게임", "인터랙티브", "사운드"],
+    testActions: [
+      { label: "스핀", color: "#FF0050", send: { type: "sig-roulette" } },
     ],
   },
   {
@@ -845,6 +860,7 @@ export function EventOverlay({ category, onNavigatePage }: { category?: OverlayC
     "menu-board": "메뉴판", "timer": "타이머", "video": "영상",
     "top-gift-ani": "TOP GIFT",
     "roulette": "벌칙 머신",
+    "sig-roulette": "시그니처 룰렛",
     "coinjar": "코인 항아리",
     "block-stream":    "블록 스트림",
     "coinjar-bounce":  "탄성 항아리",
@@ -1240,6 +1256,10 @@ export function EventOverlay({ category, onNavigatePage }: { category?: OverlayC
     if (card.id === "coinjar" && (action.send as { type?: string })?.type === "reset") {
       return { ...(action.send as object), target: activeVariant(card)?.id ?? "coinjar" };
     }
+    if (card.id === "sig-roulette") {
+      // 등록된 시그가 아직 없으면 오버레이가 알아서 아무거나 고른다
+      return buildSigSpin(Number(config.sigRouletteSpinDuration ?? 5000)) ?? action.send;
+    }
     if (card.id === "roulette" || card.id === "roulette-circular") {
       const isCircular = card.id === "roulette-circular";
       const itemsKey = isCircular ? "rouletteCircularItems" : "rouletteItems";
@@ -1538,6 +1558,17 @@ export function EventOverlay({ category, onNavigatePage }: { category?: OverlayC
           </>
         )}
 
+
+        {card.id === "sig-roulette" && (
+          <SigRouletteSettings
+            config={config} setConfig={setConfig} saveSetting={saveSetting}
+            onChanged={() => {
+              const msg = { type: "sig-roulette-config" };
+              iframeRefs.current[card.id]?.contentWindow?.postMessage(msg, "*");
+              void (window as unknown as TikkeWindow).tikke?.overlay?.send(msg);
+            }}
+          />
+        )}
 
         {/* 룰렛 설정 (드럼 + 원형 공통) */}
         {(card.id === "roulette" || card.id === "roulette-circular") && (() => {
@@ -2944,7 +2975,7 @@ export function EventOverlay({ category, onNavigatePage }: { category?: OverlayC
         )}
 
         {/* 설정 없는 오버레이 */}
-        {!dc && card.id !== "menu-board" && card.id !== "roulette" && card.id !== "roulette-circular" && card.id !== "fireworks" && card.id !== "goal-bar" && card.id !== "big-spender" && card.id !== "welcome-banner" && card.id !== "gift-raffle" && card.id !== "gift-tornado" && card.id !== "cam-frame" && card.id !== "emoji-rain" && card.id !== "light-stick" && card.id !== "dbmeter" && (
+        {!dc && card.id !== "menu-board" && card.id !== "roulette" && card.id !== "roulette-circular" && card.id !== "sig-roulette" && card.id !== "fireworks" && card.id !== "goal-bar" && card.id !== "big-spender" && card.id !== "welcome-banner" && card.id !== "gift-raffle" && card.id !== "gift-tornado" && card.id !== "cam-frame" && card.id !== "emoji-rain" && card.id !== "light-stick" && card.id !== "dbmeter" && (
           <p style={{ fontSize: 12, color: "var(--text-muted)", margin: 0, lineHeight: 1.6 }}>
             {card.id === "translation" && "번역 자막 페이지에서 세부 설정을 변경할 수 있습니다."}
             {card.id === "menu-board" && "선물 브라우저 → 메뉴판 탭에서 설정합니다."}

@@ -11,6 +11,7 @@ import type { ViewerSearchRow, ViewerProfile } from "../services/viewer-lookup";
 import type { OverlayMessage } from "../services/overlay-server";
 import type { OverlayRule } from "../services/overlay-rules-service";
 import type { Command, CommandLog } from "../services/command-service";
+import type { SigRouletteItem } from "../services/sig-roulette";
 import type { UpdaterState } from "../services/updater";
 import type { AutoLikeConfig, AutoLikeStatus } from "../services/auto-like";
 
@@ -485,6 +486,16 @@ contextBridge.exposeInMainWorld("tikke", {
       ipcRenderer.invoke("tikke:videoFx:delete", id),
     setCategory: (id: string, category: string): Promise<void> =>
       ipcRenderer.invoke("tikke:videoFx:setCategory", id, category),
+  },
+  sigRoulette: {
+    list: (): Promise<SigRouletteItem[]> => ipcRenderer.invoke("tikke:sigRoulette:list"),
+    addBanners: (): Promise<{ canceled?: boolean; items?: SigRouletteItem[]; skipped?: string[] }> =>
+      ipcRenderer.invoke("tikke:sigRoulette:addBanners"),
+    pickFile: (id: string, kind: "image" | "audio"): Promise<{ canceled?: boolean; items?: SigRouletteItem[]; error?: string }> =>
+      ipcRenderer.invoke("tikke:sigRoulette:pickFile", id, kind),
+    update: (id: string, patch: { name?: string; weight?: number; clearAudio?: boolean }): Promise<SigRouletteItem[]> =>
+      ipcRenderer.invoke("tikke:sigRoulette:update", id, patch),
+    delete: (id: string): Promise<SigRouletteItem[]> => ipcRenderer.invoke("tikke:sigRoulette:delete", id),
   },
   commands: {
     list: (): Promise<Command[]> =>

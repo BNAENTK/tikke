@@ -237,6 +237,10 @@ export interface AppSettings {
   rouletteGiftTrigger: number;
   rouletteCircularGiftTrigger: number;
   rouletteTheme: number;
+  // 시그니처 룰렛 — 배너·음원 목록과 선물 트리거
+  sigRouletteItems: string;              // JSON SigRouletteItem[] (services/sig-roulette.ts)
+  sigRouletteGiftTrigger: number;
+  sigRouletteSpinDuration: number;
   // TikTok Studio 쿠키 (랭킹 수집용)
   tiktokStudioCookies: string;
   // TikTok 세션 ID
@@ -559,6 +563,9 @@ const DEFAULTS: AppSettings = {
   rouletteGiftTrigger: 0,
   rouletteCircularGiftTrigger: 0,
   rouletteTheme: 5,
+  sigRouletteItems: "",
+  sigRouletteGiftTrigger: 0,
+  sigRouletteSpinDuration: 5000,
   tiktokStudioCookies: "",
   tiktokSessionId: "",
   rankSessionSecret: "",

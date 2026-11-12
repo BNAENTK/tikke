@@ -6,6 +6,7 @@ import { app } from "electron";
 import { WebSocketServer, type WebSocket } from "ws";
 import type { TikkeEvent } from "@tikke/shared";
 import { checkDeckToken, getDeckCatalog, runDeckAction } from "./deck";
+import { readSigItems, SIG_IMAGE_EXT, SIG_AUDIO_EXT } from "./sig-roulette";
 
 function getLocalIP(): string {
   const nets = networkInterfaces();
@@ -34,6 +35,7 @@ export type OverlayMessageType =
   | "live-pet"
   | "goal_set" | "goal_add" | "goal_reset"
   | "roulette" | "roulette-circular" | "roulette-config" | "roulette-circular-config"
+  | "sig-roulette" | "sig-roulette-config"
   | "fan-config" | "card-config" | "plaque-config" | "bar-config"
   | "anchor-badge-config"
   | "fan_levelup" | "sub_levelup"
@@ -175,6 +177,29 @@ class OverlayServer {
     }
   }
 
+  // 시그니처 룰렛 배너·음원 서빙 (userData/sig-roulette). 파일명 화이트리스트로 경로 탈출 차단
+  private serveSigMedia(res: ServerResponse, pathname: string): void {
+    const file = pathname.replace(/^\/media\/sig-roulette\//, "");
+    const ext = extname(file).slice(1).toLowerCase();
+    if (!/^[a-zA-Z0-9_-]+\.[a-z0-9]+$/i.test(file) || !(SIG_IMAGE_EXT.includes(ext) || SIG_AUDIO_EXT.includes(ext))) {
+      res.writeHead(404); res.end("not found"); return;
+    }
+    const SIG_MIME: Record<string, string> = {
+      png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", webp: "image/webp", gif: "image/gif",
+      mp3: "audio/mpeg", wav: "audio/wav", ogg: "audio/ogg", m4a: "audio/mp4",
+    };
+    try {
+      const filePath = join(app.getPath("userData"), "sig-roulette", file);
+      const size = statSync(filePath).size;
+      res.writeHead(200, { "Content-Type": SIG_MIME[ext], "Content-Length": size, "Access-Control-Allow-Origin": "*", "Cache-Control": "max-age=3600" });
+      const stream = createReadStream(filePath);
+      stream.on("error", () => { try { res.destroy(); } catch { /* already closed */ } });
+      stream.pipe(res);
+    } catch {
+      res.writeHead(404); res.end("not found");
+    }
+  }
+
   /**
    * 번역 창(외부 Chrome)이 앱에 동작을 요청하는 통로.
    * 그 창은 Electron이 아니라 IPC가 없고, https 페이지지만 localhost는 브라우저가
@@ -223,6 +248,16 @@ class OverlayServer {
     this.httpServer = createServer((req: IncomingMessage, res: ServerResponse) => {
       const url = new URL(req.url ?? "/", `http://localhost:${this.httpPort}`);
       if (url.pathname.startsWith("/media/gift-videos/")) { this.serveMedia(req, res, url.pathname); return; }
+      if (url.pathname.startsWith("/media/sig-roulette/")) { this.serveSigMedia(res, url.pathname); return; }
+      // 시그니처 룰렛 오버레이가 항목 목록을 직접 읽는다 — 클라우드 주소(https)로 열려도 localhost 는
+      // 혼합 콘텐츠 예외라 닿는다. 그래서 설정을 룸(DO)에 동기화할 필요가 없다.
+      if (url.pathname === "/sig-roulette/config") {
+        res.writeHead(200, { "Content-Type": "application/json; charset=utf-8", "Access-Control-Allow-Origin": "*", "Cache-Control": "no-store" });
+        let items: unknown[] = [];
+        try { items = readSigItems().filter((it) => it.image).map((it) => ({ id: it.id, name: it.name, image: it.image, audio: it.audio })); } catch { /* 설정 손상 → 빈 목록 */ }
+        res.end(JSON.stringify({ items }));
+        return;
+      }
       // 신청곡 오버레이가 재생 상태를 되돌리는 통로. 그 페이지는 유튜브 iframe 을 쓰느라
       // 우리 WS 로 되보낼 수단이 없어 짧은 GET 으로 알린다. 값은 세 가지뿐이라 토큰을 안 건다.
       if (url.pathname.startsWith("/song/report/")) {
