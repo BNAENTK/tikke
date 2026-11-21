@@ -22,6 +22,20 @@ export const SIGN_USER_AGENT =
 
 /** dom-ready 상한. 라이브 페이지는 loadURL 이 끝나지 않으므로 완료를 기다리면 안 된다. */
 const LOAD_TIMEOUT_MS = 25_000;
+/** 숨은 창이 멈춰도 main에서 대기를 끝내고, 완료된 타이머는 해제한다. */
+async function withDeadline<T>(pending: Promise<T>, ms: number, stage: string): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      pending,
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error(`${stage} 시간 초과`)), ms);
+      }),
+    ]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
 /** 놀고 있는 히든 창을 닫는 시간. */
 const IDLE_CLOSE_MS = 5 * 60_000;
 
@@ -289,18 +303,24 @@ class SignProvider {
       //
       // 단, 서명 SDK 가 fetch 를 감싸기 전에 쏘면 무서명 요청이 나가 캡처에서 걸러진다.
       // dom-ready 직후엔 아직 안 올라와 있다 — SDK 가 붙을 때까지 기다린다.
-      const fired = await win.webContents.executeJavaScript(`(async () => {
+      const fired = await withDeadline(win.webContents.executeJavaScript(`(async () => {
         for (let i = 0; i < 60; i++) {
           if (window.byted_acrawler && typeof window.byted_acrawler.frontierSign === 'function') break;
           await new Promise(function (r) { setTimeout(r, 250); });
         }
         if (!window.byted_acrawler) return 'ERR:서명 SDK 가 올라오지 않았습니다';
-        try { await fetch(${JSON.stringify(target)}, { credentials: 'include' }); } catch (e) { /* 403 무시 */ }
+        // 필요한 것은 요청 URL뿐이다. 응답을 기다리면 캡처 후에도 연결이 멈춘다.
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 10000);
+        try {
+          void fetch(${JSON.stringify(target)}, { credentials: 'include', signal: controller.signal })
+            .catch(() => {}).finally(() => clearTimeout(timer));
+        } catch (e) { clearTimeout(timer); }
         return 'ok';
-      })()`) as string;
+      })()`), 20_000, "서명 요청") as string;
       if (fired !== "ok") throw new Error(String(fired).replace(/^ERR:/, ""));
 
-      // CDP 메시지가 fetch 완료보다 늦게 도착할 수 있다.
+      // 요청 발송 직후에는 CDP 메시지가 아직 도착하지 않을 수 있다.
       for (let i = 0; i < 20 && !this.markerHit; i++) await new Promise((r) => setTimeout(r, 100));
       const hit = this.markerHit;
       if (!hit) throw new Error("서명된 요청을 잡지 못했습니다");
@@ -371,6 +391,7 @@ class SignProvider {
     // 라이브 페이지 HTML 에는 방송이 켜져 있으면 roomId 가 들어 있다. 로그인 없이도 이 값은 온다.
     try {
       const res = await fetch(`https://www.tiktok.com/@${user}/live`, {
+        signal: AbortSignal.timeout(10_000),
         headers: {
           "User-Agent": SIGN_USER_AGENT,
           "Accept": "text/html,application/xhtml+xml",
@@ -418,10 +439,10 @@ class SignProvider {
     // 창 안의 라이브 상태(SIGI_STATE)는 40초가 넘게 걸리기도 한다(실측) — 그만큼 기다리면
     // 연결이 늦어지니 20초만 보고 기존 경로로 넘긴다. 폴백은 정상 동작을 확인했다.
     const t0 = Date.now();
-    for (let i = 0; i < 40; i++) {
+    for (let i = 0; i < 40 && Date.now() - t0 < 20_000; i++) {
       if (win.isDestroyed()) break;
       try {
-        const r = await win.webContents.executeJavaScript(pick) as string;
+        const r = await withDeadline(win.webContents.executeJavaScript(pick), 2_000, "방 번호 조회") as string;
         if (r) {
           console.log(`[sign] 방 번호 ${r} (창, ${Math.round((Date.now() - t0) / 1000)}초)`);
           return r;
