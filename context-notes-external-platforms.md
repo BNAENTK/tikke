@@ -39,3 +39,8 @@ tikke 기능(선물 TTS 최소 코인, TOP GIFT, CRM 누적, 신청곡 티켓, �
 ## 보안
 - 투네이션 알림창 주소(`extToonationUrl`)·펀네이션 위젯 주소(`extFunnationInput`)는 남의 알림을 열 수 있는 키다 → `cloud-sync` EXCLUDE_KEYS 에 넣었다.
 - 투네이션 숨은 창은 `toon.at` 밖으로 이동·새 창을 막고 음소거한다(원본 그대로).
+
+## 메뉴 위치 (2026-11-25)
+- 처음엔 "연동" 페이지 맨 위에 넣었는데, "연동" 메뉴는 🔒 잠금(권한 계정 전용)이라 일반 사용자는 칸 자체를 못 봤다.
+- 잠금 없는 별도 메뉴 `externalplatforms`("유튜브·투네이션 연동", 라이브 섹션 맨 위, `src/pages/ExternalPlatforms.tsx`)로 옮기고 "연동" 페이지에서는 뺐다.
+- 유케 쪽 같은 리뷰 반영: 펀네이션 FN-100 오류 문구 입력 원문 제거만 해당. 중복 후원은 유케가 이미 `ledger.has(id)` 로 거르고, giftId·유튜브 대기 타이머는 tikke 관리자에만 있는 코드다.

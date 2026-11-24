@@ -56,6 +56,7 @@ export const EN: Record<string, string> = {
   "설정": "Settings",
   "업데이트": "Updates",
   "연동": "Integrations",
+  "유튜브·투네이션 연동": "YouTube · Toonation",
   "리그 조각컷": "League Cutoffs",
   "리그 순위": "League Rankings",
   "시청자 CRM": "Viewer CRM",

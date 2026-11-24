@@ -55,6 +55,7 @@ export const JA: Record<string, string> = {
   "설정": "設定",
   "업데이트": "アップデート",
   "연동": "連携",
+  "유튜브·투네이션 연동": "YouTube・Toonation連携",
   "리그 조각컷": "リーグ カットオフ",
   "리그 순위": "リーグ順位",
   "시청자 CRM": "視聴者CRM",

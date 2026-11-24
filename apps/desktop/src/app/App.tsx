@@ -41,6 +41,7 @@ import { YtMp3 } from "../pages/YtMp3";
 import { SongRequest } from "../pages/SongRequest";
 import { useDbMeter } from "../hooks/useDbMeter";
 import { Integrations } from "../pages/Integrations";
+import { ExternalPlatforms } from "../pages/ExternalPlatforms";
 import { Gta5 } from "../pages/Gta5";
 import { LeagueCutoffs } from "../pages/LeagueCutoffs";
 import { LeagueRankings } from "../pages/LeagueRankings";
@@ -545,6 +546,7 @@ export function App(): React.ReactElement {
       case "autolike": return <AutoLike />;
       case "deck": return <Deck />;
       case "integrations": return <Integrations />;
+      case "externalplatforms": return <ExternalPlatforms />;
       case "gta5": return <Gta5 />;
       case "settings": return <AppSettings />;
       case "buildinfo": return <BuildInfo />;

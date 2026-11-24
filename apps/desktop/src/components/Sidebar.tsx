@@ -31,6 +31,7 @@ export type SidebarPage =
   | "autolike"
   | "deck"
   | "integrations"
+  | "externalplatforms"
   | "gta5"
   | "settings"
   | "timer"
@@ -132,6 +133,7 @@ const NAV_SECTIONS: NavSection[] = [
   {
     title: "라이브",
     items: [
+      { id: "externalplatforms", label: "유튜브·투네이션 연동", icon: "📺" },
       { id: "eventlog", label: "이벤트 로그", icon: "📋" },
       { id: "chat", label: "채팅 로그", icon: "💬" },
       { id: "gifts", label: "선물 로그", icon: "🎀" },

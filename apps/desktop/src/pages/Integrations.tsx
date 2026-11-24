@@ -1,6 +1,5 @@
 import React, { useState, useEffect, useCallback } from "react";
 import type { AppSettings } from "../../electron/services/settings";
-import { ExternalPlatformsSection } from "../components/ExternalPlatforms";
 
 type TikkeWindow = {
   tikke?: {
@@ -513,10 +512,6 @@ export function Integrations(): React.ReactElement {
         <p style={{ color: "var(--text-muted)", fontSize: 12 }}>외부 서비스와 Tikke를 연동합니다.</p>
       </div>
 
-      <ExternalPlatformsSection
-        krwPerCoin={Number.isFinite(Number(settings.extKrwPerCoin)) ? Number(settings.extKrwPerCoin) : 7}
-        onKrwPerCoin={(v) => void handleSet("extKrwPerCoin", v)}
-      />
       <TelegramSection settings={settings} onSet={handleSet} />
       <MinecraftSection settings={settings} onSet={handleSet} />
       <EventApiSection />
