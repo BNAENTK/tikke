@@ -735,6 +735,19 @@ contextBridge.exposeInMainWorld("tikke", {
     test: (text?: string): Promise<{ ok: boolean; error?: string }> =>
       ipcRenderer.invoke("tikke:telegram:test", text ?? ""),
   },
+  // 외부 플랫폼 연동 — 유튜브·투네이션·펀네이션(결제 위젯·라이브 채팅)
+  ext: {
+    states: (): Promise<unknown[]> => ipcRenderer.invoke("tikke:ext:states"),
+    connect: (key: string, input: string): Promise<{ ok: boolean; error?: string; state?: unknown }> =>
+      ipcRenderer.invoke("tikke:ext:connect", key, input),
+    disconnect: (key: string): Promise<{ ok: boolean; error?: string; state?: unknown }> =>
+      ipcRenderer.invoke("tikke:ext:disconnect", key),
+    onState: (callback: (state: unknown) => void) => {
+      const handler = (_: Electron.IpcRendererEvent, state: unknown) => callback(state);
+      ipcRenderer.on("tikke:ext:state", handler);
+      return () => ipcRenderer.removeListener("tikke:ext:state", handler);
+    },
+  },
   minecraft: {
     test: (): Promise<{ ok: boolean; response?: string; error?: string }> =>
       ipcRenderer.invoke("tikke:minecraft:test"),

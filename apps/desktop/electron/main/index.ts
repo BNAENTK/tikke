@@ -39,6 +39,7 @@ import { interestScoreService, startInterestScore } from "../services/interest-s
 import { startRoomObserver } from "../services/room-observer";
 import { startLiveMonitor } from "../services/live-monitor";
 import { startPingHeartbeat, markAuthReady } from "../services/ping";
+import { externalSources, toonationService } from "../services/external";
 import type { TikkeEvent } from "@tikke/shared";
 import { TOP_DONOR_A_DEFAULTS } from "@tikke/shared";
 import type { Session } from "../services/supabase";
@@ -119,7 +120,11 @@ function createWindow(): void {
 
   // 서명용 히든 창은 연결이 끝나도 몇 분 더 살아 있다. 그 창이 남아 있으면
   // 메인 창을 닫아도 "모든 창이 닫힘" 이 오지 않아 앱이 종료되지 않는다.
-  mainWindow.on("close", () => signProvider.stop());
+  mainWindow.on("close", () => {
+    signProvider.stop();
+    // 투네이션 숨은 알림창도 남으면 "모든 창이 닫힘" 이 안 와 앱이 안 꺼진다.
+    void externalSources.stopAll();
+  });
 
   if (process.env.NODE_ENV === "development" || process.env.ELECTRON_RENDERER_URL) {
     mainWindow.loadURL(process.env.ELECTRON_RENDERER_URL ?? "http://localhost:5173");
@@ -133,7 +138,7 @@ function createWindow(): void {
  * 앱 이벤트를 받을 창들. 서명용 히든 창은 우리 앱 화면이 아니라 TikTok 페이지라 뺀다.
  */
 function appWindows(): BrowserWindow[] {
-  return BrowserWindow.getAllWindows().filter((w) => !w.isDestroyed() && !signProvider.isSignWindow(w));
+  return BrowserWindow.getAllWindows().filter((w) => !w.isDestroyed() && !signProvider.isSignWindow(w) && !toonationService.isOwnWindow(w));
 }
 
 function pushSessionToRenderer(session: Session | null): void {
@@ -755,6 +760,11 @@ app.whenReady().then(async () => {
   tikLiveService.onEvent((event) => {
     enqueueEvent(event);
   });
+  // 외부 플랫폼(유튜브·투네이션·펀네이션) → 같은 파이프라인. 마지막에 켜 둔 연결은 여기서 다시 붙는다.
+  externalSources.init(
+    (event) => enqueueEvent(event),
+    (state) => { for (const w of appWindows()) w.webContents.send("tikke:ext:state", state); },
+  );
   // 신청곡 오버레이의 재생 상태 보고 → 큐 진행
   overlayServer.onSongReport((kind, videoId) => {
     void import("../services/song-request").then((m) => m.reportPlayback(kind, videoId));

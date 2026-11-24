@@ -192,6 +192,11 @@ function formatEventText(event: TikkeEvent, config: TTSConfig): string | null {
       const diamonds = (Number(e["repeatCount"] ?? 1)) * (Number(e["diamondCount"] ?? 0));
       if (diamonds < config.giftMinDiamonds) return null;
       const giftName = String(e["giftName"] ?? "선물");
+      // 외부 플랫폼 후원(슈퍼챗·투네이션·펀네이션) — 금액 이름 + 후원 메시지를 읽는다.
+      if (e["platform"] && e["platform"] !== "tiktok") {
+        const note = String(e["donationMessage"] ?? "").trim();
+        return `${prefix}${giftName} 후원${note ? ". " + note : ""}`.slice(0, config.maxTextLength);
+      }
       const count = Number(e["repeatCount"] ?? 1);
       return `${prefix}${giftName} ${count > 1 ? count + "개 " : ""}보내셨습니다`;
     }

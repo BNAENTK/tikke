@@ -9,6 +9,7 @@ import { checkForUpdates, downloadUpdate, installUpdate, MANUAL_DOWNLOAD_URL } f
 import * as tikketonic from "../services/tikketonic-service";
 import * as ytmp3 from "../services/ytmp3-service";
 import { sendTelegramMessage } from "../services/telegram";
+import { externalSources, EXT_KEYS, type ExtKey } from "../services/external";
 import { listCards as crmListCards, getCard as crmGetCard, updateCard as crmUpdateCard, recomputeAllTiers as crmRecomputeAllTiers, type CrmTier } from "../services/crm-collector";
 import { isLookupAdmin as viewerIsLookupAdmin, searchViewers as viewerSearch, getViewerProfile as viewerGetProfile } from "../services/viewer-lookup";
 import { getFlags, setFlag } from "../services/feature-flags";
@@ -2263,6 +2264,24 @@ export function registerIpcHandlers(
   ipcMain.handle("tikke:telegram:test", async (_e: IpcMainInvokeEvent, text: unknown) => {
     const msg = typeof text === "string" && text.trim() ? text : "✅ Tikke Telegram 연결 테스트";
     return sendTelegramMessage(msg);
+  });
+
+  // ── 외부 플랫폼 연동 (유튜브·투네이션·펀네이션) — services/external ──
+  const extKey = (k: unknown): ExtKey | null => (typeof k === "string" && (EXT_KEYS as string[]).includes(k) ? k as ExtKey : null);
+  ipcMain.handle("tikke:ext:states", () => externalSources.states());
+  ipcMain.handle("tikke:ext:connect", async (_e: IpcMainInvokeEvent, key: unknown, input: unknown) => {
+    const k = extKey(key);
+    if (!k) return { ok: false, error: "알 수 없는 연동입니다." };
+    try {
+      return { ok: true, state: await externalSources.connect(k, typeof input === "string" ? input : "") };
+    } catch (e) {
+      return { ok: false, error: e instanceof Error ? e.message : String(e), state: externalSources.state(k) };
+    }
+  });
+  ipcMain.handle("tikke:ext:disconnect", async (_e: IpcMainInvokeEvent, key: unknown) => {
+    const k = extKey(key);
+    if (!k) return { ok: false, error: "알 수 없는 연동입니다." };
+    return { ok: true, state: await externalSources.disconnect(k) };
   });
 
   // ── Clipboard ─────────────────────────────────────────────────────────────

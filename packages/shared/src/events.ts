@@ -24,12 +24,16 @@ export interface TikkeUser {
   profilePictureUrl?: string;
 }
 
+/** 이벤트가 온 플랫폼. 비어 있으면 TikTok 이다(외부 연동은 desktop electron/services/external). */
+export type TikkePlatform = "tiktok" | "youtube" | "toonation" | "funnation";
+
 export interface TikkeEventBase {
   id: string;
   type: TikkeEventType;
   timestamp: number;
   user?: TikkeUser;
   raw?: unknown;
+  platform?: TikkePlatform;
 }
 
 export interface ChatEvent extends TikkeEventBase {
@@ -52,6 +56,10 @@ export interface GiftEvent extends TikkeEventBase {
   diamondCount?: number;
   isStreakEnd?: boolean;
   groupId?: string;
+  /** 외부 플랫폼 후원(슈퍼챗·투네이션·펀네이션) 원화 금액. diamondCount 는 이 값을 환산한 코인이다. */
+  donationAmount?: number;
+  /** 외부 플랫폼 후원 메시지 */
+  donationMessage?: string;
 }
 
 export interface LikeEvent extends TikkeEventBase {

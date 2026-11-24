@@ -11,6 +11,7 @@ const EXCLUDE_KEYS: Set<keyof AppSettings> = new Set([
   "telegramBotToken",
   "telegramChatId",
   "cloudOverlayRoomKey", // 기기별 고유 키 — 공유 시 오버레이 이벤트 혼선 발생
+  "extSources",          // 투네이션 알림창 주소·펀네이션 위젯 주소 = 남의 후원 알림을 열 수 있는 키
 ]);
 
 function getToken(): string | null {

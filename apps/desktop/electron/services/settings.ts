@@ -292,6 +292,13 @@ export interface AppSettings {
   anchorBadgeScale: number;     // 크기 비율
   anchorBadgeShowTier: boolean;  // 표시 항목 — 티어 + 조각 젬 줄
   anchorBadgeShowTime: boolean;  // 표시 항목 — 라운드 남은시간 줄
+  /**
+   * 외부 플랫폼 연동(유튜브·투네이션·펀네이션) 저장값 — JSON `{ [key]: { input, on } }`.
+   * 투네이션 알림창 주소처럼 남의 알림을 열 수 있는 키가 들어 있어 클라우드 동기화에서 뺀다(cloud-sync EXCLUDE_KEYS).
+   */
+  extSources: string;
+  /** 외부 후원 원화 → 코인 환산(원 / 코인 1개). 0 이면 코인 0 으로 넣는다. 기본 7(유케 환산표와 같음). */
+  extKrwPerCoin: number;
   // TikTok 서명 API 키 (EulerStream) — 익명 쿼터 429 회피용, 빈 값=익명
   tiktokSignApiKey: string;
   /** 앱 자체 서명으로 연결 시도(실패 시 기존 경로로 폴백). */
@@ -603,6 +610,8 @@ const DEFAULTS: AppSettings = {
   anchorBadgeScale: 1,
   anchorBadgeShowTier: true,
   anchorBadgeShowTime: true,
+  extSources: "{}",
+  extKrwPerCoin: 7,
   tiktokSignApiKey: "",
   tiktokSelfSign: true,
   appLanguage: "ko",
