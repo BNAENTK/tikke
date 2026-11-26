@@ -72,6 +72,8 @@ const gotLock = app.requestSingleInstanceLock();
 if (!gotLock) app.quit();
 
 let mainWindow: BrowserWindow | null = null;
+// 종료 진행 중 여부. 종료 중 두 번째 실행이 창을 새로 띄우지 않게 한다.
+let quitting = false;
 
 if (process.defaultApp) {
   app.setAsDefaultProtocolClient("tikke", process.execPath, [resolve(process.argv[1] ?? "")]);
@@ -121,9 +123,17 @@ function createWindow(): void {
   // 서명용 히든 창은 연결이 끝나도 몇 분 더 살아 있다. 그 창이 남아 있으면
   // 메인 창을 닫아도 "모든 창이 닫힘" 이 오지 않아 앱이 종료되지 않는다.
   mainWindow.on("close", () => {
-    signProvider.stop();
+    try { signProvider.stop(); } catch { /* 정리 실패가 종료를 막지 않게 */ }
     // 투네이션 숨은 알림창도 남으면 "모든 창이 닫힘" 이 안 와 앱이 안 꺼진다.
-    void externalSources.stopAll();
+    void externalSources.stopAll().catch(() => { /* 위와 같음 */ });
+  });
+  // 메인 창이 닫히면 앱을 끝낸다. "모든 창이 닫힘" 만 기다리면 안 된다 — 숨은 헬퍼 창(순위·프로필·
+  // TikTok 로그인 등)은 페이지의 beforeunload 로 close() 가 취소돼 남을 수 있고, 그러면 그 이벤트가
+  // 영영 오지 않아 창 없는 Tikke.exe 가 single-instance 잠금을 쥔 채 남는다 → 다음 더블클릭 무반응
+  // (2026-11-27 원격 PC 실측).
+  mainWindow.on("closed", () => {
+    mainWindow = null;
+    quitIfNoVisibleWindows();
   });
 
   if (process.env.NODE_ENV === "development" || process.env.ELECTRON_RENDERER_URL) {
@@ -131,6 +141,39 @@ function createWindow(): void {
     mainWindow.webContents.openDevTools({ mode: "detach" });
   } else {
     mainWindow.loadFile(join(__dirname, "../renderer/index.html"));
+  }
+}
+
+/**
+ * 사용자에게 보이는 창이 하나도 없으면 앱을 끝낸다. PiP 처럼 사용자가 띄운 창이 남아 있으면
+ * 그 창이 닫힐 때 다시 불린다(아래 browser-window-created 훅).
+ */
+function quitIfNoVisibleWindows(): void {
+  if (process.platform === "darwin") return;
+  const visible = BrowserWindow.getAllWindows().some((w) => !w.isDestroyed() && w.isVisible());
+  if (!visible) app.quit();
+}
+
+let servicesStopped = false;
+/**
+ * 백그라운드 서비스 정리. window-all-closed 와 will-quit 양쪽에서 부른다 — app.quit() 으로 끝나면
+ * window-all-closed 가 오지 않으므로 will-quit 에서도 불러야 DB 저장 등이 빠지지 않는다.
+ * 단계마다 따로 감싼다. 예전엔 하나만 예외를 던져도 뒤의 app.quit() 에 도달하지 못했고,
+ * 글로벌 크래시 가드(uncaughtException)가 그 예외를 삼켜 창 없는 프로세스가 남았다.
+ */
+function shutdownServices(): void {
+  if (servicesStopped) return;
+  servicesStopped = true;
+  const steps: Array<[string, () => unknown]> = [
+    ["overlayServer", () => overlayServer.stop()],
+    ["signProvider", () => signProvider.stop()],   // 히든 서명 창 정리 — 안 닫으면 프로세스가 남는다
+    ["eventApiServer", () => eventApiServer.stop()],
+    ["tikketonic", () => stopTikketonic()],
+    ["qwenTTS", () => stopQwenTTSServer()],
+    ["db", () => closeDb()],
+  ];
+  for (const [name, step] of steps) {
+    try { step(); } catch (err) { console.error(`[shutdown] ${name} 정리 실패`, err); }
   }
 }
 
@@ -794,18 +837,40 @@ app.whenReady().then(async () => {
 });
 
 app.on("second-instance", () => {
-  if (mainWindow) {
-    if (mainWindow.isMinimized()) mainWindow.restore();
-    mainWindow.focus();
+  if (quitting) return;
+  // 메인 창이 없거나 이미 파괴됐으면 새로 띄운다. 예전엔 파괴된 창만 만지다 아무것도 안 떠
+  // "더블클릭해도 무반응" 이 됐다.
+  if (!mainWindow || mainWindow.isDestroyed()) {
+    if (app.isReady()) createWindow();
+    return;
   }
+  if (mainWindow.isMinimized()) mainWindow.restore();
+  if (!mainWindow.isVisible()) mainWindow.show();
+  mainWindow.focus();
+});
+
+// 메인 창이 닫힌 뒤 남은 창(PiP 등)이 닫힐 때도 종료 여부를 다시 본다.
+app.on("browser-window-created", (_e, win) => {
+  win.on("closed", () => {
+    if (!mainWindow && !quitting) setImmediate(quitIfNoVisibleWindows);
+  });
+});
+
+app.on("before-quit", () => {
+  quitting = true;
+  // 숨은 창은 페이지가 close() 를 취소해 종료 자체를 막을 수 있다. destroy() 는 취소되지 않으므로 먼저 치운다.
+  for (const w of BrowserWindow.getAllWindows()) {
+    if (!w.isDestroyed() && w !== mainWindow && !w.isVisible()) w.destroy();
+  }
+  // 최후 보루: 어떤 이유로든 종료가 멈추면 5초 뒤 강제 종료한다. 크래시 가드가 예외를 삼키므로 필요하다.
+  setTimeout(() => { shutdownServices(); app.exit(0); }, 5000).unref();
+});
+
+app.on("will-quit", () => {
+  shutdownServices();
 });
 
 app.on("window-all-closed", () => {
-  overlayServer.stop();
-  signProvider.stop();   // 히든 서명 창 정리 — 안 닫으면 프로세스가 남는다
-  eventApiServer.stop();
-  stopTikketonic();
-  stopQwenTTSServer();
-  closeDb();
+  shutdownServices();
   if (process.platform !== "darwin") app.quit();
 });
