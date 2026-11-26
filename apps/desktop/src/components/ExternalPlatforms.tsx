@@ -1,8 +1,9 @@
-// 외부 플랫폼 연동 카드 — 유튜브·투네이션·펀네이션(결제 위젯·라이브 채팅).
+// 외부 플랫폼 연동 카드 — 유튜브·치지직·투네이션·펀네이션(결제 위젯·라이브 채팅).
+// 대시보드에는 방송 플랫폼(유튜브·치지직)만 짧게 띄운다(ExternalQuickConnect).
 // main 쪽은 electron/services/external. 채팅·후원은 TikTok 이벤트와 같은 파이프라인(TTS·오버레이·사운드·룰)으로 들어간다.
 import React, { useEffect, useState } from "react";
 
-type ExtKey = "youtube" | "toonation" | "funnation" | "funlive";
+type ExtKey = "youtube" | "chzzk" | "toonation" | "funnation" | "funlive";
 type Status = "idle" | "connecting" | "connected" | "disconnected" | "error";
 interface ExtState {
   key: ExtKey; status: Status; error?: string; name: string | null;
@@ -27,6 +28,12 @@ const METAS: Meta[] = [
     desc: "라이브 채팅과 슈퍼챗·슈퍼스티커를 받습니다. 로그인·API 키가 필요 없습니다.",
     label: "채널 핸들 또는 방송 주소", placeholder: "@채널핸들 또는 https://youtube.com/watch?v=…",
     hint: "방송을 켜기 전에 연결해 두면 1분마다 확인해 방송이 시작되면 자동으로 붙습니다. 일부 공개 방송은 영상 주소를 넣으세요.",
+  },
+  {
+    key: "chzzk", icon: "🟢", title: "치지직",
+    desc: "치지직 채팅과 치즈 후원을 받습니다. 로그인·API 키가 필요 없습니다.",
+    label: "채널 주소 또는 채널 ID", placeholder: "https://chzzk.naver.com/채널ID (32자리)",
+    hint: "치지직 › 내 채널 주소를 붙여 넣으세요. 방송 전에 연결해 두면 15초마다 확인해 방송이 시작되면 자동으로 붙습니다.",
   },
   {
     key: "toonation", icon: "💰", title: "투네이션",
@@ -152,12 +159,9 @@ function PlatformCard({ meta, state }: { meta: Meta; state: ExtState | undefined
   );
 }
 
-export function ExternalPlatformsSection({ krwPerCoin, onKrwPerCoin }: {
-  krwPerCoin: number;
-  onKrwPerCoin: (v: number) => void;
-}): React.ReactElement {
+/** 연결 상태 목록 — 처음 한 번 읽고, 이후는 main 의 상태 알림으로 갱신한다. */
+function useExtStates(): Partial<Record<ExtKey, ExtState>> {
   const [states, setStates] = useState<Partial<Record<ExtKey, ExtState>>>({});
-
   useEffect(() => {
     const ext = api();
     if (!ext) return;
@@ -171,6 +175,33 @@ export function ExternalPlatformsSection({ krwPerCoin, onKrwPerCoin }: {
       setStates((prev) => ({ ...prev, [st.key]: st }));
     });
   }, []);
+  return states;
+}
+
+/** 대시보드용 — 유튜브·치지직만. 투네이션·펀네이션·코인 환산은 "유튜브·투네이션 연동" 메뉴(externalplatforms)에 있다. */
+export function ExternalQuickConnect(): React.ReactElement {
+  const states = useExtStates();
+  const keys: ExtKey[] = ["youtube", "chzzk"];
+  return (
+    <div style={{ marginBottom: 20 }}>
+      <div style={{ display: "flex", alignItems: "baseline", gap: 8, marginBottom: 8 }}>
+        <h2 style={{ fontSize: 14, fontWeight: 700, margin: 0, color: "var(--text)" }}>📡 유튜브·치지직 함께 받기</h2>
+        <span style={{ fontSize: 11, color: "var(--text-dim)" }}>
+          채팅·후원이 TikTok 과 같은 TTS·오버레이·사운드로 들어갑니다. 투네이션·펀네이션과 코인 환산은 왼쪽 「유튜브·투네이션 연동」 메뉴에 있습니다.
+        </span>
+      </div>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(320px, 1fr))", gap: 12 }}>
+        {keys.map((k) => { const m = METAS.find((x) => x.key === k)!; return <PlatformCard key={k} meta={m} state={states[k]} />; })}
+      </div>
+    </div>
+  );
+}
+
+export function ExternalPlatformsSection({ krwPerCoin, onKrwPerCoin }: {
+  krwPerCoin: number;
+  onKrwPerCoin: (v: number) => void;
+}): React.ReactElement {
+  const states = useExtStates();
 
   return (
     <div style={{
@@ -180,7 +211,7 @@ export function ExternalPlatformsSection({ krwPerCoin, onKrwPerCoin }: {
       <div style={{ marginBottom: 14 }}>
         <h2 style={{ fontSize: 14, fontWeight: 700, margin: "0 0 4px", color: "var(--text)" }}>📡 다른 플랫폼 연동</h2>
         <p style={{ fontSize: 12, color: "var(--text-muted)", margin: 0 }}>
-          유튜브·투네이션·펀네이션의 채팅과 후원을 TikTok 과 함께 받습니다. 채팅은 채팅으로, 후원은 선물로 들어가
+          유튜브·치지직·투네이션·펀네이션의 채팅과 후원을 TikTok 과 함께 받습니다. 채팅은 채팅으로, 후원은 선물로 들어가
           TTS·오버레이·사운드·룰이 그대로 동작합니다. 연결해 둔 채로 앱을 끄면 다음 실행 때 자동으로 다시 붙습니다.
         </p>
       </div>

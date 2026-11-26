@@ -1,4 +1,4 @@
-// 외부 플랫폼 연동 관리 — 유튜브·투네이션·펀네이션(결제·라이브) 어댑터를 tikke 파이프라인에 잇는다.
+// 외부 플랫폼 연동 관리 — 유튜브·치지직·투네이션·펀네이션(결제·라이브) 어댑터를 tikke 파이프라인에 잇는다.
 //
 // 어댑터는 유케에서 옮긴 것이고(./youtube.ts 등), 여기서는
 //  1) 어댑터 이벤트(ExtEvent) → TikkeEvent 변환 — TikTok 이벤트와 같은 enqueueEvent() 로 넣는다
@@ -10,15 +10,17 @@ import { getSetting, setSetting } from "../settings";
 import type { LiveSource, Status } from "./live-source";
 import type { ExtEvent } from "./types";
 import { youtubeService } from "./youtube";
+import { chzzkService } from "./chzzk";
 import { toonationService } from "./toonation";
 import { funnationService } from "./funnation";
 import { funnationLiveService } from "./funnation-live";
 
-export type ExtKey = "youtube" | "toonation" | "funnation" | "funlive";
-export const EXT_KEYS: ExtKey[] = ["youtube", "toonation", "funnation", "funlive"];
+export type ExtKey = "youtube" | "chzzk" | "toonation" | "funnation" | "funlive";
+export const EXT_KEYS: ExtKey[] = ["youtube", "chzzk", "toonation", "funnation", "funlive"];
 
 const SERVICES: Record<ExtKey, LiveSource> = {
   youtube: youtubeService,
+  chzzk: chzzkService,
   toonation: toonationService,
   funnation: funnationService,
   funlive: funnationLiveService,
@@ -97,7 +99,7 @@ class ExternalSources {
   private sink: ((e: TikkeEvent) => void) | null = null;
   private notify: Notify | null = null;
   private errors: Partial<Record<ExtKey, string>> = {};
-  private logs: Record<ExtKey, string[]> = { youtube: [], toonation: [], funnation: [], funlive: [] };
+  private logs: Record<ExtKey, string[]> = { youtube: [], chzzk: [], toonation: [], funnation: [], funlive: [] };
   /** 유튜브 방송 대기 — 방송 전에 켜 두면 1분마다 다시 찾는다(TikTok 자동 연결과 같은 느낌). */
   private ytWait: NodeJS.Timeout | null = null;
   /** connect() 진행 중 — 어댑터가 새로 붙기 전에 앞 연결을 닫으며 내는 disconnected 를 가른다. */

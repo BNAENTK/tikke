@@ -25,7 +25,7 @@ export interface TikkeUser {
 }
 
 /** 이벤트가 온 플랫폼. 비어 있으면 TikTok 이다(외부 연동은 desktop electron/services/external). */
-export type TikkePlatform = "tiktok" | "youtube" | "toonation" | "funnation";
+export type TikkePlatform = "tiktok" | "youtube" | "chzzk" | "toonation" | "funnation";
 
 export interface TikkeEventBase {
   id: string;

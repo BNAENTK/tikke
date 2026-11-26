@@ -4,6 +4,7 @@ import { useEventStore } from "../stores/eventStore";
 import { useLiveStore } from "../stores/liveStore";
 import type { TikkeEvent } from "@tikke/shared";
 import type { TikLiveStatus } from "../stores/liveStore";
+import { ExternalQuickConnect } from "../components/ExternalPlatforms";
 
 type TikkeWindow = {
   tikke?: {
@@ -811,6 +812,9 @@ export function Dashboard(): React.ReactElement {
           )}
         </div>
       )}
+
+      {/* 유튜브·치지직 — TikTok 연결과 따로 붙는다(TikTok 연결 여부와 상관없이 늘 보인다). */}
+      <ExternalQuickConnect />
 
       {/* Dev panel */}
       {process.env.NODE_ENV !== "production" && (

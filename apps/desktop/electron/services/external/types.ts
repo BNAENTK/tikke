@@ -1,9 +1,9 @@
-// 외부 플랫폼(유튜브·투네이션·펀네이션) 이벤트 모양 — 유케 services/types.ts 에서 tikke 가 쓰는 부분만 옮겼다.
+// 외부 플랫폼(유튜브·치지직·투네이션·펀네이션) 이벤트 모양 — 유케 services/types.ts 에서 tikke 가 쓰는 부분만 옮겼다.
 //
 // 어댑터는 이 모양으로 내보내고, ./index.ts 가 TikkeEvent 로 바꿔 TikTok 과 같은 파이프라인에 넣는다.
 
 /** 후원·채팅이 어디서 왔는지. */
-export type Source = "youtube" | "toonation" | "funnation";
+export type Source = "youtube" | "chzzk" | "toonation" | "funnation";
 
 export interface User {
   /** 소스 안에서 고유한 값. */
@@ -40,7 +40,7 @@ export interface DonationEvent extends Base {
   unit: "krw";
   /** 화면에 그대로 보여줄 원문 표기 ("₩10,000", "5,000원") */
   raw: string;
-  /** 후원 종류 이름 (슈퍼챗 / 슈퍼스티커 / 투네이션 / 펀네이션) */
+  /** 후원 종류 이름 (슈퍼챗 / 슈퍼스티커 / 치즈 / 투네이션 / 펀네이션) */
   kind: string;
   message?: string;
   emotes?: Emote[];
