@@ -13,6 +13,8 @@ export interface RelayGift {
   donorId: string;
   donorHandle?: string;
   donorName?: string;
+  /** 후원자 프로필 사진(https) */
+  donorAvatar?: string;
   /** diamondCount × repeatCount */
   amount: number;
   /** 후원 레벨(배지 badgeScene 8). 모르면 비운다 — 0 으로 보내지 않는다 */
@@ -58,6 +60,7 @@ async function flush(): Promise<void> {
             donorId: g.donorId,
             donorHandle: g.donorHandle,
             donorName: g.donorName?.slice(0, 100),
+            donorAvatar: g.donorAvatar,
             amount: String(g.amount),
             occurredAt: String(g.occurredAt),
             donorLevel: g.donorLevel ? String(g.donorLevel) : undefined,

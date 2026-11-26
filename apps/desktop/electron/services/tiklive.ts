@@ -663,6 +663,7 @@ class TikLiveService {
               donorName: ge.user?.nickname ?? d?.nickname ?? "",
               amount: Number(ge.diamondCount ?? 0) * Number(ge.repeatCount ?? 1),
               donorLevel: this.gifterLevels.get(donorId),
+              donorAvatar: ge.user?.profilePictureUrl,
             });
           }
         } else if (eventType === "like") {
