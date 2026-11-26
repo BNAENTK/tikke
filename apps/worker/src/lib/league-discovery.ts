@@ -202,7 +202,7 @@ export async function fetchTargetedSeeds(
       // 리그별로 조회 — 전역 score.desc + limit으로는 상위 리그가 결과를 독점해 D리그 시드가 안 나온다.
       const res = await fetch(
         `${supabaseUrl}/rest/v1/user_league_data?select=unique_id,user_id,class_type,score&class_type=eq.${ct}&score=gt.0&order=score.desc&limit=400`,
-        { headers: { ...headers, Prefer: "count=exact" } },
+        { headers: { ...headers, Prefer: "count=estimated" } },
       );
       if (!res.ok) continue;
       const list = ((await res.json()) as Seed[])
