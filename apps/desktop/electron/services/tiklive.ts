@@ -23,6 +23,7 @@ import { overlayServer } from "./overlay-server";
 import { cloudOverlayService } from "./cloud-overlay";
 import { eventApiServer } from "./event-api-server";
 import { resolveGiftEmit } from "./gift-dedupe";
+import { relayGift } from "./yukke-donor-relay";
 
 // ── 정적 선물 카탈로그 (gifts.json) — 라이브 fetch 실패/누락 보완 ───────────────
 
@@ -220,6 +221,9 @@ class TikLiveService {
   // 팀멤버(팬클럽) 레벨 캐시 — rawData의 WebcastChatMessage 원본을 직접 디코딩해 user.fansClub.data.level 보관.
   // legacy simplify가 user.fansClub을 버려서 chat 이벤트엔 없음. 여기서 뽑아 chat 이벤트에 주입 → TTS 팀멤버 필터용.
   private fansClubLevels = new Map<string, { level: number; ts: number }>();
+  // 후원 레벨(배지 badgeScene 8) 캐시 — 커넥터 legacy 의 gifterLevel 은 배지 필드명을 잘못 읽어 늘 0 이다.
+  // rawData 의 WebcastGiftMessage 를 직접 디코딩해 userId → 레벨을 둔다. 유케 후원자 집계 전송에 쓴다.
+  private gifterLevels = new Map<string, number>();
   private lastRoomId: string | null = null;
   private lastAnchorId: string | null = null;
   private leagueCutoffTimer: ReturnType<typeof setInterval> | null = null;
@@ -346,9 +350,31 @@ class TikLiveService {
     }
   }
 
+  // rawData 의 WebcastGiftMessage 에서 후원 레벨 배지(badgeScene 8, logExtra.level)를 꺼낸다.
+  // rawData 는 같은 메시지의 gift 이벤트보다 먼저(동기) 온다.
+  private cacheGifterLevel(payload: Uint8Array): void {
+    const codec = (TikTokLiveConnector as { WebcastGiftMessage?: { decode(b: Uint8Array): unknown } }).WebcastGiftMessage;
+    if (!codec) return;
+    try {
+      const decoded = codec.decode(payload) as {
+        user?: { userId?: unknown; badges?: Array<{ badgeScene?: number; logExtra?: { level?: string } }> };
+      };
+      const uid = String(decoded.user?.userId ?? "");
+      const badge = (decoded.user?.badges ?? []).find((b) => Number(b?.badgeScene) === 8);
+      const level = parseInt(String(badge?.logExtra?.level ?? "0"), 10) || 0;
+      if (!uid || level <= 0 || level >= 100) return;
+      this.gifterLevels.delete(uid);
+      this.gifterLevels.set(uid, level);
+      if (this.gifterLevels.size > 3000) this.gifterLevels.delete(this.gifterLevels.keys().next().value as string);
+    } catch {
+      /* 디코딩 실패는 레벨 없이 넘어간다 */
+    }
+  }
+
   // rawData(원본 protobuf 바이트)에서 WebcastChatMessage를 직접 디코딩 → user.fansClub.data.level 캐시.
   // legacy 연결의 simplify가 user.fansClub을 버리므로 여기서만 얻을 수 있음. chat 이벤트에 주입해 TTS 팀멤버 Min Level에 사용.
   private cacheFansClubLevel(type: string, payload: unknown): void {
+    if (type === "WebcastGiftMessage" && payload instanceof Uint8Array) { this.cacheGifterLevel(payload); return; }
     if (type !== "WebcastChatMessage" || !(payload instanceof Uint8Array)) return;
     const codec = (TikTokLiveConnector as { WebcastChatMessage?: { decode(b: Uint8Array): unknown } }).WebcastChatMessage;
     if (!codec) return;
@@ -606,7 +632,7 @@ class TikLiveService {
         }
         // 이벤트 데이터 수집
         if (eventType === "gift") {
-          const d = data as { uniqueId?: string; userId?: string; nickname?: string; giftId?: number; giftName?: string; repeatCount?: number; diamondCount?: number; isStreakEnd?: boolean; repeatEnd?: boolean };
+          const d = data as { msgId?: unknown; uniqueId?: string; userId?: string; nickname?: string; giftId?: number; giftName?: string; repeatCount?: number; diamondCount?: number; isStreakEnd?: boolean; repeatEnd?: boolean };
           if (d?.uniqueId) void collectUser(d.uniqueId, d.userId, d.nickname);
           // 세션 집계는 **정규화된 event** 를 쓴다. 원본 data.repeatCount 는 streak 누적값이라
           // 위에서 effectiveRepeat 로 보정한 값과 다르고, 그대로 더하면 다이아·선물수가 부풀었다.
@@ -628,6 +654,16 @@ class TikLiveService {
               ge.repeatCount ?? 1,
               ge.diamondCount ?? 0,
             );
+            // 유케 후원자 집계(40레벨 이상 영구 보관·급상승)로도 보낸다. 방송 소유 확인된 로그인 상태에서만 실제 전송된다.
+            const donorId = String(ge.user?.userId ?? d?.userId ?? "");
+            relayGift({
+              eventId: String(d?.msgId ?? ""),
+              donorId,
+              donorHandle: sender,
+              donorName: ge.user?.nickname ?? d?.nickname ?? "",
+              amount: Number(ge.diamondCount ?? 0) * Number(ge.repeatCount ?? 1),
+              donorLevel: this.gifterLevels.get(donorId),
+            });
           }
         } else if (eventType === "like") {
           const d = data as { uniqueId?: string; userId?: string; nickname?: string; likeCount?: number };

@@ -488,3 +488,9 @@ export function resetSession(): void {
   void flushDeltas();
   cardCache.clear();
 }
+
+// 유케 후원자 집계 전송(yukke-donor-relay)도 같은 방송인 소유 확인을 쓴다 — 남의 방송 선물은 보내지 않는다.
+export function crmBroadcasterId(): string {
+  return _broadcasterId;
+}
+export { ownerToken as crmOwnerToken, TIKKE_SB_URL as crmSupabaseUrl, TIKKE_SB_KEY as crmSupabaseAnonKey };
