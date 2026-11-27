@@ -75,8 +75,11 @@ export default {
   async scheduled(event: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
     // 마감 전용(KST 23:45~23:58)도 같은 수집을 돈다. 어제 최종은 자정 직전 값이어야 하는데
     // 5분 간격만으로는 마지막 측정이 23:50 을 넘기지 못하는 칸이 생긴다.
+    // 2026-11-27 DB 장애 대응으로 리그/순위 수집을 중지했다(사용자 결정). 되살리려면 LEAGUE_COLLECTION_PAUSED 를 false 로.
+    // 보존 정리·도용 감시·DB 감시·CRM 정리는 계속 돈다.
+    const LEAGUE_COLLECTION_PAUSED = true;
     if (event.cron === "*/5 * * * *" || event.cron === "45,50,53,56,58,59 14 * * *") {
-      ctx.waitUntil(runCutoffCron(env));
+      if (!LEAGUE_COLLECTION_PAUSED) ctx.waitUntil(runCutoffCron(env));
       // 5분마다 컷오프 수집(풀 폴링 + 라이브 앵커 부족 리그 자체 발견).
       // 보존 정책은 내부에 하루 1회 가드가 있어 매 run 호출해도 안전.
       ctx.waitUntil(pruneLeagueCutoffs(env).then(() => undefined));
@@ -85,7 +88,7 @@ export default {
       // DB 이상 증가 감시 — 내부 하루 1회 가드. 버그로 표가 폭증하면 그날 잡는다.
       ctx.waitUntil(runDbWatch(env));
     } else {
-      ctx.waitUntil(runRankCron(env));
+      if (!LEAGUE_COLLECTION_PAUSED) ctx.waitUntil(runRankCron(env));
       ctx.waitUntil(pruneViewerCrm(env));
     }
   },
