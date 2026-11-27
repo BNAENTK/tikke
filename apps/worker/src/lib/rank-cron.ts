@@ -145,6 +145,26 @@ const ALL_CLASSES = [2000, 1900, 1800, 1500, 1400, 1300, 1200, 1100, 1000, 900, 
 // 이 시간 안에 갱신된 순위표가 있으면 그 리그는 건너뛴다(서빙의 신선도 기준과 같게 맞춘다).
 const RANK_STALE_MS = 30 * 60 * 1000;
 
+// DB 상태 확인. 한 번의 크론 실행은 Supabase 를 수십 번 부르는데, DB 가 이미 느리거나 죽어 있으면
+// 그 호출들이 전부 타임아웃까지 붙잡고 있으면서 회복을 늦춘다(2026-11-27 장애 중에도 5분마다 계속 호출).
+// 가벼운 조회 하나로 먼저 확인하고, 5xx·429·5초 초과면 이번 실행을 통째로 건너뛴다. 5분 뒤 실행이 다시 잰다.
+async function supabaseHealthy(supabaseUrl: string, supabaseKey: string, tag: string): Promise<boolean> {
+  try {
+    const res = await fetch(`${supabaseUrl}/rest/v1/league_cutoffs?select=class_type&limit=1`, {
+      headers: sbHeaders(supabaseKey),
+      signal: AbortSignal.timeout(5_000),
+    });
+    if (res.status >= 500 || res.status === 429) {
+      console.error(`[${tag}] Supabase ${res.status} — DB 보호를 위해 이번 실행 건너뜀`);
+      return false;
+    }
+    return true;
+  } catch (e) {
+    console.error(`[${tag}] Supabase 응답 없음(${String(e).slice(0, 80)}) — 이번 실행 건너뜀`);
+    return false;
+  }
+}
+
 // 최근 갱신된 순위표가 있는 리그 목록 — 나머지가 부트스트랩 대상이다.
 async function fetchFreshRankClasses(supabaseUrl: string, supabaseKey: string): Promise<Set<number>> {
   const out = new Set<number>();
@@ -1471,6 +1491,7 @@ export async function runCutoffCron(env: Env): Promise<void> {
   const supabaseKey = stripBom(env.SUPABASE_ANON_KEY ?? "");
 
   if (!sessionId) { console.error("[cutoff-cron] TIKTOK_SESSION_ID missing"); return; }
+  if (!(await supabaseHealthy(supabaseUrl, supabaseKey, "cutoff-cron"))) return;
 
   // room pool + active room 합산
   const pool = (await env.TIKKE_SETTINGS.get("cutoff:rooms", "json") as RoomPool | null) ?? {};
@@ -2165,8 +2186,10 @@ export async function runCutoffCron(env: Env): Promise<void> {
   // 순위표에서 소속 리그를 되돌려 써 user_league_data 신선도를 유지한다.
   // 이 표는 앵커가 실제 프로브될 때만 갱신돼 프로브 풀 밖 사람은 영원히 낡는다(실측 80%가 7일 이상 정체).
   // 발견 경로가 여기 class_type으로 리그를 고르므로 낡으면 엉뚱한 리그를 찌른다.
-  try {
-    // 데이터를 고쳐 쓰는 RPC 라 관리자 키로 부른다. 공개 키로 부를 수 있으면 누구나 부른다.
+  // 데이터를 고쳐 쓰는 RPC 라 관리자 키로 부른다. 공개 키로 부를 수 있으면 누구나 부른다.
+  // 관리자 키가 없는 환경(PC 로컬 수집기)에서는 부르지 않는다 — anon 으로 떨어져 5분마다
+  // "permission denied for function sync_user_league_from_ranks" 를 DB 로그에 남기기만 했다. 운영 워커 몫이다.
+  if (env.SUPABASE_SERVICE_ROLE_KEY) try {
     const adminK = adminKey(env);
     const r = await fetch(`${supabaseUrl}/rest/v1/rpc/sync_user_league_from_ranks`, {
       method: "POST",
@@ -2275,6 +2298,7 @@ export async function runRankCron(env: Env): Promise<void> {
     console.error("[rank-cron] TIKTOK_SESSION_ID secret missing");
     return;
   }
+  if (!(await supabaseHealthy(supabaseUrl, supabaseKey, "rank-cron"))) return;
 
   // KV에서 최근 활성 room 읽기 (데스크탑 연결 시 저장됨)
   const stored = await env.TIKKE_SETTINGS.get("rank:active_room");

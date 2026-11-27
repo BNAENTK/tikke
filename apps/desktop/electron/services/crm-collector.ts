@@ -80,11 +80,43 @@ function sbHeaders(token: string, extra: Record<string, string> = {}): Record<st
   };
 }
 
+// DB 장애 시 백오프. 예전엔 실패해도 입장/선물 이벤트마다 카드 조회를, 3초마다 배치 전체 재전송을 해서
+// 앱 2대가 분당 수천 건을 쏟아 DB 회복을 막았다(2026-11-27 장애: 다운 중 viewer_crm GET 7,929건).
+// 5xx·429·네트워크 오류가 나면 3초→6초→…→최대 5분 동안 요청 자체를 내보내지 않는다. 증분은 큐에 남는다.
+const BACKOFF_BASE_MS = 3_000;
+const BACKOFF_MAX_MS = 5 * 60_000;
+let failStreak = 0;
+let blockedUntil = 0;
+
+class CrmBackoffError extends Error {
+  constructor() { super("crm backoff"); }
+}
+
+function noteFailure(): void {
+  failStreak += 1;
+  const delay = Math.min(BACKOFF_BASE_MS * 2 ** (failStreak - 1), BACKOFF_MAX_MS);
+  // 여러 PC 가 같은 순간에 몰려 재시도하지 않도록 ±20% 흔든다
+  blockedUntil = Date.now() + delay * (0.8 + Math.random() * 0.4);
+  if (failStreak === 1 || failStreak % 5 === 0) {
+    console.warn(`[crm-collector] Supabase 오류 ${failStreak}회 연속 — ${Math.round(delay / 1000)}초 동안 요청 중지`);
+  }
+}
+
 async function sbFetch(path: string, token: string, init: RequestInit & { headers?: Record<string, string> } = {}): Promise<Response> {
-  return net.fetch(`${TIKKE_SB_URL}${path}`, {
-    ...init,
-    headers: sbHeaders(token, init.headers ?? {}),
-  });
+  if (Date.now() < blockedUntil) throw new CrmBackoffError();
+  let res: Response;
+  try {
+    res = await net.fetch(`${TIKKE_SB_URL}${path}`, {
+      ...init,
+      headers: sbHeaders(token, init.headers ?? {}),
+    });
+  } catch (err) {
+    noteFailure();
+    throw err;
+  }
+  if (res.status >= 500 || res.status === 429) noteFailure();
+  else failStreak = 0;
+  return res;
 }
 
 // 소유권 확인 결과. 계정과 방송이 바뀌면 다시 확인해야 해서 "사용자|방송" 단위로 기억한다.
@@ -119,7 +151,7 @@ async function ownerToken(): Promise<string | null> {
     }
     return claimResult ? session.access_token : null;
   } catch (err) {
-    console.error("[crm-collector] 소유권 확인 오류:", String(err).slice(0, 160));
+    if (!(err instanceof CrmBackoffError)) console.error("[crm-collector] 소유권 확인 오류:", String(err).slice(0, 160));
     return null;
   }
 }
@@ -196,14 +228,20 @@ async function fetchCard(uniqueId: string): Promise<CrmCard | null> {
 
 function scheduleFlush(): void {
   if (flushTimer) return;
+  // 백오프 중이면 풀릴 때까지 기다린다 — 3초마다 깨어나 바로 실패하는 루프를 만들지 않는다
+  const delay = Math.max(3_000, blockedUntil - Date.now());
   flushTimer = setTimeout(() => {
     flushTimer = null;
     void flushDeltas();
-  }, 3_000);
+  }, delay);
 }
 
 async function flushDeltas(): Promise<void> {
   if (pendingDeltas.size === 0 || !_broadcasterId) return;
+  if (Date.now() < blockedUntil) {
+    scheduleFlush();
+    return;
+  }
 
   // 로그인 전에는 보내지 않는다. 앱 시작 시 자동 연결이 세션 복원보다 먼저 붙으므로 큐에 남겨 둔다.
   // 남의 방송으로 확정되면 재시도해도 소용없어 버린다.
@@ -254,7 +292,7 @@ async function flushDeltas(): Promise<void> {
         requeue(d);
       }
     } catch (err) {
-      console.error("[crm-collector] flush error:", err);
+      if (!(err instanceof CrmBackoffError)) console.error("[crm-collector] flush error:", err);
       requeue(d);
     }
   }
