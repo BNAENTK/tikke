@@ -77,7 +77,7 @@ export default {
     // 5분 간격만으로는 마지막 측정이 23:50 을 넘기지 못하는 칸이 생긴다.
     // 2026-11-27 DB 장애 대응으로 리그/순위 수집을 중지했다(사용자 결정). 되살리려면 LEAGUE_COLLECTION_PAUSED 를 false 로.
     // 보존 정리·도용 감시·DB 감시·CRM 정리는 계속 돈다.
-    const LEAGUE_COLLECTION_PAUSED = true;
+    const LEAGUE_COLLECTION_PAUSED = false;
     if (event.cron === "*/5 * * * *" || event.cron === "45,50,53,56,58,59 14 * * *") {
       if (!LEAGUE_COLLECTION_PAUSED) ctx.waitUntil(runCutoffCron(env));
       // 5분마다 컷오프 수집(풀 폴링 + 라이브 앵커 부족 리그 자체 발견).
