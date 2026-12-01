@@ -27,7 +27,7 @@ html, body { background: var(--y-bg); color: var(--y-ink); }
   backdrop-filter: saturate(1.2) blur(8px);
 }
 .page-nav-name { color: var(--y-brand); letter-spacing: 0.04em; }
-.page-nav-mark { background: var(--y-brand-grad); }
+.page-nav-mark { background: none; object-fit: contain; animation: none; filter: none; }
 .page-nav-tag { color: var(--y-muted); }
 .page-nav-links a { color: var(--y-muted); }
 .page-nav-links a:hover { color: var(--y-ink); }
