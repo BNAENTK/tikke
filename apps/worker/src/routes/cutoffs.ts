@@ -12,6 +12,7 @@
 //     리셋 직후 섞여 들어오는 이전 라운드 잔재도 버린다.
 import { servedPctsOf } from "../../../../packages/shared/src/league";
 import { CORS_HEADERS } from "../lib/cors";
+import type { Env } from "../lib/auth";
 
 const SB_URL = "https://ihdubmvdpggiecnmhpsu.supabase.co";
 const SB_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImloZHVibXZkcGdnaWVjbm1ocHN1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzcyOTcyNjUsImV4cCI6MjA5Mjg3MzI2NX0._ub-ddK3VMOgDGIfFZxhi4KFwikFWzImvWXNI3J_wcc";
@@ -225,6 +226,7 @@ interface Row {
   gap_variant?: string | null;
   anchor_rank?: number | null;
   round_end_at?: string | null;
+  league_date?: string;        // history 응답에서 날짜별 그룹화에 쓴다
 }
 
 // gap_description i18n key가 beNumberX인 행은 "몇 위가 되려면"이라 두 번째 숫자가 목표 '순위'다.
@@ -318,6 +320,8 @@ function makeUnrankedMaintFilter(
     if (r.anchor_rank != null && Number(r.anchor_rank) > 0) rankedCells.add(`${r.class_type}|${r.percentile}`);
   }
   return (r: Row): boolean => {
+    // 자정 확정 저장분(source='final')은 이미 서빙이 산출한 값이라 수집용 가드를 다시 거치지 않는다.
+    if (r.source === "final") return false;
     const ct = Number(r.class_type);
     const p = Number(r.percentile);
     if (!maintOf(ct).includes(p)) return false;
@@ -395,12 +399,13 @@ const canonOf = servedPctsOf;
 // `Math.max(...canonOf(ct))` 로 잡으면 A 에서 60 만 유지로 보고 50 이 필터를 통과해 버린다.
 const maintOf = (ct: number): number[] => (ct >= 1800 ? [50, 60] : [Math.max(...canonOf(ct))]);
 
-// 유지 칸은 하나만 내보낸다 — 50·60 이 함께 온 날(08-27)에 화면에 두 줄이 뜨면 어느 쪽이 기준인지 모른다.
-// 현행인 50 을 우선하고, 없을 때만 60 을 쓴다.
+// 유지 칸은 하나만 내보낸다 — 50·60 이 함께 온 날에 화면에 두 줄이 뜨면 어느 쪽이 기준인지 모른다.
+// tikdo parity: 외부(tikdo)와 현재 틱톡 안내가 A 유지선을 60 으로 주므로 60 을 우선한다.
+// 60 이 없을 때만 50 을 쓴다(틱톡이 50 으로 되돌아가도 빈칸이 안 되게). K 확인 시 되돌리기 쉬움.
 function pickMaint<T extends { percentile: number }>(ct: number, entries: T[]): T[] {
   if (ct < 1800) return entries;
-  if (!entries.some((e) => e.percentile === 50)) return entries;
-  return entries.filter((e) => e.percentile !== 60);
+  if (!entries.some((e) => e.percentile === 60)) return entries;
+  return entries.filter((e) => e.percentile !== 50);
 }
 
 const groupOf = (ct: number): string =>
@@ -866,6 +871,21 @@ function reconstruct(
 // 그 경로에 의존하면 "어제" 칸이 영구 공백이 된다. intraday 최대가 곧 마감값이므로 그걸 쓴다.
 function yesterdayFinal(ct: number, yestRows: Row[], yestRanks?: Map<number, number[]>): Entry[] {
   const canon = canonOf(ct);
+  // 자정 확정 저장분(source='final')이 있으면 그것만 쓴다 — 재계산으로 어제값이 흔들리지 않게 고정한다.
+  // (persistFinalSnapshot 이 KST 23:55 이후 그날 today 산출물을 박아 둔 세트)
+  const finalRows = yestRows.filter((r) => r.class_type === ct && r.source === "final");
+  if (finalRows.length) {
+    const tierF = TIER_BY_CLASS[ct] ?? finalRows.find((r) => r.league_tier_id)?.league_tier_id ?? "";
+    const byP = new Map<number, number>();
+    for (const r of finalRows) {
+      const p = Number(r.percentile), c = cutOf(r);
+      if (canon.includes(p) && Number.isFinite(c) && c > 0) byP.set(p, Math.max(byP.get(p) ?? 0, c));
+    }
+    if (byP.size) {
+      return [...canon].sort((a, b) => a - b).filter((p) => byP.has(p))
+        .map((p) => ({ class_type: ct, percentile: p, cutoff_score: byP.get(p) as number, league_tier_id: tierF }));
+    }
+  }
   const shape = yestShape(ct, yestRows);
   const tier = TIER_BY_CLASS[ct] ?? yestRows.find((r) => r.class_type === ct && r.league_tier_id)?.league_tier_id ?? "";
   const best = new Map<number, number>();
@@ -897,11 +917,19 @@ function yesterdayFinal(ct: number, yestRows: Row[], yestRanks?: Map<number, num
 }
 
 async function fetchFromSupabase(): Promise<string> {
+  return JSON.stringify(await computeCutoffs());
+}
+
+// 서빙 산출물(리그별 today/yesterday/…)을 객체로 반환한다. fetchFromSupabase 는 이걸 문자열로 감싸고,
+// persistFinalSnapshot 은 같은 산출물을 그대로 재사용해 어제 최종을 확정 저장한다(계산 일관성).
+async function computeCutoffs(): Promise<Record<string, unknown>> {
   const now = Date.now();
   const today = kstDate(now);
   const yesterday = kstDate(now - 86400000);
+  // 지난주 같은 요일 — tikdo 의 '저번주'/'저번주지금' 열. 보존이 15일로 늘면 채워진다(그 전엔 빈 배열).
+  const lastWeek = kstDate(now - 7 * 86400000);
 
-  const [todayRaw, yestRaw] = await Promise.all([fetchDay(today), fetchDay(yesterday)]);
+  const [todayRaw, yestRaw, lwRaw] = await Promise.all([fetchDay(today), fetchDay(yesterday), fetchDay(lastWeek)]);
   const nowMinEarly = Math.floor(((now + KST_OFFSET) % 86400000) / 60000);
   // 어제 같은 시각 값 — 순위 0 유지컷의 타당성 판단에 쓴다(아래 필터 주석 참고).
   // 곡선은 ext 를 빼고 만들므로 보정값이 기준을 밀어 올리지 않는다.
@@ -926,15 +954,19 @@ async function fetchFromSupabase(): Promise<string> {
   );
   const dropUnrankedYest = makeUnrankedMaintFilter(yestRaw);
   const yestRows = dropAnchorEchoes(yestRaw.filter((r) => !isRankTargetRow(r) && !isOffRoundRow(r) && !dropUnrankedYest(r)));
+  const dropUnrankedLw = makeUnrankedMaintFilter(lwRaw);
+  const lwRows = dropAnchorEchoes(lwRaw.filter((r) => !isRankTargetRow(r) && !isOffRoundRow(r) && !dropUnrankedLw(r)));
 
-  // 순위표 — 오늘분은 최근 30분만, 어제분은 기준선 계산용이라 전체를 쓴다
-  const [rankTable, wideRankTable, yestRankTable] = await Promise.all([
+  // 순위표 — 오늘분은 최근 30분만, 어제·지난주분은 기준선 계산용이라 전체를 쓴다
+  const [rankTable, wideRankTable, yestRankTable, lwRankTable] = await Promise.all([
     fetchRankTable(today),
     fetchRankTable(today, false),   // 인원 역산 전용 — 값 산출에는 쓰지 않는다
     fetchRankTable(yesterday, false),
+    fetchRankTable(lastWeek, false),
   ]);
   const prior = buildPrior([...todayRows, ...yestRows]);
   const growth = buildGrowth(yestRows);
+  const lwGrowth = buildGrowth(lwRows);   // 지난주 같은 요일 성장 곡선 — '저번주지금' 열용
   const nowMin = Math.floor(((now + KST_OFFSET) % 86400000) / 60000);
 
   // 어제 같은 시각 = 어제 곡선의 그 시각까지 누적 최대(컷은 하루 중 상승만 하므로 이게 곧 그 시점 값).
@@ -945,6 +977,20 @@ async function fetchFromSupabase(): Promise<string> {
     const out: Entry[] = [];
     for (const p of canonOf(ct)) {
       const arr = growth.get(`${ct}|${p}`);
+      if (!arr?.length) continue;
+      let v: number | null = null;
+      for (const pt of arr) { if (pt.min <= nowMin) v = pt.cut; else break; }
+      if (v == null || v <= 0) continue;
+      out.push({ class_type: ct, percentile: p, cutoff_score: v, league_tier_id: TIER_BY_CLASS[ct] ?? "" });
+    }
+    return out;
+  };
+
+  // 지난주 같은 요일의 그 시각 값 — sameTimeOf 와 동일 로직, 곡선만 지난주 것.
+  const lwSameTimeOf = (ct: number): Entry[] => {
+    const out: Entry[] = [];
+    for (const p of canonOf(ct)) {
+      const arr = lwGrowth.get(`${ct}|${p}`);
       if (!arr?.length) continue;
       let v: number | null = null;
       for (const pt of arr) { if (pt.min <= nowMin) v = pt.cut; else break; }
@@ -1003,6 +1049,9 @@ async function fetchFromSupabase(): Promise<string> {
       today: dropInversionsTracked(pickMaint(ct, todayEntries), drops),
       yesterday: dropInversions(pickMaint(ct, yesterdayFinal(ct, yestRows, yestRankTable))),
       yesterdaySameTime: dropInversions(pickMaint(ct, sameTimeOf(ct))),
+      // 지난주 같은 요일 — tikdo '저번주'(최종)/'저번주지금'(그 시각). 보존 15일 전엔 빈 배열.
+      lastWeek: dropInversions(pickMaint(ct, yesterdayFinal(ct, lwRows, lwRankTable))),
+      lastWeekSameTime: dropInversions(pickMaint(ct, lwSameTimeOf(ct))),
       // 왜 빈칸인지 — 캐논 구간 중 오늘 값이 있었는데 버려진 것만 담는다.
       // 소비자는 모르는 키를 무시하므로 기존 화면에는 영향이 없다.
       dropped: drops.filter((d) => canon.includes(d.percentile)),
@@ -1017,7 +1066,114 @@ async function fetchFromSupabase(): Promise<string> {
       },
     };
   }
-  return JSON.stringify(result);
+  return result;
+}
+
+// 어제 최종 확정 저장 — 조회 때마다 재계산하면 어제값이 흔들린다(동일 시각 tikdo 대비 +32% 실측).
+// KST 자정 직전 산출물을 source='final', history_yn='Y' 로 한 세트 박아 고정한다.
+// 마감 cron(KST 23:45~59)이 여러 번 돌아도 KST 23:55 가드 + KV 하루 1회 가드로 1회만 쓴다.
+export async function persistFinalSnapshot(env: Env, force = false): Promise<{ ran: boolean; saved?: number; error?: string }> {
+  const now = Date.now();
+  const today = kstDate(now);
+  const nowMin = Math.floor(((now + KST_OFFSET) % 86400000) / 60000);
+  if (!force && nowMin < 1435) return { ran: false, error: "before 23:55 KST" };  // 23:55 = 1435분
+  const stamp = "cutoff:last_final";
+  if (!force) {
+    const last = await env.TIKKE_SETTINGS.get(stamp);
+    if (last === today) return { ran: false };
+  }
+  try {
+    const payload = await computeCutoffs();
+    const nowIso = new Date(now).toISOString();
+    const rows: Array<Record<string, unknown>> = [];
+    for (const [ctStr, v] of Object.entries(payload)) {
+      const todayEntries = (v as { today?: Entry[] }).today ?? [];
+      const tier = TIER_BY_CLASS[Number(ctStr)] ?? "";
+      for (const e of todayEntries) {
+        if (!(e.cutoff_score > 0)) continue;
+        rows.push({
+          class_type: Number(ctStr), percentile: e.percentile, cutoff_score: e.cutoff_score,
+          league_tier_id: e.league_tier_id || tier, league_date: today, source: "final",
+          history_yn: "Y", created_at: nowIso,
+        });
+      }
+    }
+    if (!rows.length) return { ran: false, error: "no entries to persist" };
+    // 유니크 (class_type,percentile,league_tier_id,league_date,source) — merge-duplicates 로 재실행 안전.
+    const res = await fetch(`${SB_URL}/rest/v1/league_cutoffs?on_conflict=class_type,percentile,league_tier_id,league_date,source`, {
+      method: "POST",
+      headers: { ...SB_HEADERS, "Content-Type": "application/json", Prefer: "resolution=merge-duplicates" },
+      body: JSON.stringify(rows),
+    });
+    if (!res.ok) return { ran: false, error: `supabase ${res.status}: ${(await res.text()).slice(0, 200)}` };
+    await env.TIKKE_SETTINGS.put(stamp, today);
+    console.log(`[cutoffs] 어제 최종 확정 저장 ${rows.length}행 (${today})`);
+    return { ran: true, saved: rows.length };
+  } catch (err) {
+    return { ran: false, error: String(err) };
+  }
+}
+
+// 지정 리그의 지정 날짜 캐논 컷 — tikdo single 대응. date 생략 시 오늘.
+export async function handleCutoffSingle(url: URL): Promise<Response> {
+  const ct = Number(url.searchParams.get("leagueType"));
+  if (!Number.isFinite(ct) || !TIER_BY_CLASS[ct]) {
+    return new Response(JSON.stringify({ error: "invalid leagueType" }), { status: 400, headers: { ...CORS_HEADERS, "Content-Type": "application/json" } });
+  }
+  const today = kstDate(Date.now());
+  const date = url.searchParams.get("date") || today;
+  let entries: Entry[];
+  if (date === today) {
+    // 오늘은 재구성 산출물(실시간)을 그대로 쓴다.
+    const payload = await computeCutoffs();
+    entries = (payload[String(ct)] as { today?: Entry[] } | undefined)?.today ?? [];
+  } else {
+    // 과거 날짜는 그날 확정분(source='final') 우선, 없으면 그날 intraday 최종.
+    const rows = await fetchDay(date);
+    const dropUnranked = makeUnrankedMaintFilter(rows);
+    const filtered = dropAnchorEchoes(rows.filter((r) => !isRankTargetRow(r) && !isOffRoundRow(r) && !dropUnranked(r)));
+    const ranks = await fetchRankTable(date, false);
+    entries = dropInversions(pickMaint(ct, yesterdayFinal(ct, filtered, ranks)));
+  }
+  const body = JSON.stringify({ leagueType: ct, tier: TIER_BY_CLASS[ct], date, cutoffs: entries });
+  return new Response(body, { headers: { ...CORS_HEADERS, "Content-Type": "application/json", "Cache-Control": "max-age=120" } });
+}
+
+async function fetchFinalRange(ct: number, from: string, to: string): Promise<Row[]> {
+  const res = await fetch(
+    `${SB_URL}/rest/v1/league_cutoffs?source=eq.final&class_type=eq.${ct}&league_date=gte.${from}&league_date=lte.${to}&order=league_date.asc,percentile.asc&limit=2000`,
+    { headers: SB_HEADERS },
+  );
+  if (!res.ok) return [];
+  const rows = await res.json();
+  return Array.isArray(rows) ? rows as Row[] : [];
+}
+
+// 지정 리그의 최근 N일 확정 추이 — tikdo history 대응. source='final' 행 기반(자정 확정 저장 후 채워짐).
+export async function handleCutoffHistory(url: URL): Promise<Response> {
+  const ct = Number(url.searchParams.get("leagueType"));
+  if (!Number.isFinite(ct) || !TIER_BY_CLASS[ct]) {
+    return new Response(JSON.stringify({ error: "invalid leagueType" }), { status: 400, headers: { ...CORS_HEADERS, "Content-Type": "application/json" } });
+  }
+  let days = Number(url.searchParams.get("days") || 7);
+  if (!Number.isFinite(days) || days < 1) days = 7;
+  if (days > 15) days = 15;   // 보존 상한(final 15일)
+  const now = Date.now();
+  const to = kstDate(now);
+  const from = kstDate(now - (days - 1) * 86400000);
+  const rows = await fetchFinalRange(ct, from, to);
+  const byDate: Record<string, Entry[]> = {};
+  for (const r of rows) {
+    const d = String(r.league_date);
+    const c = cutOf(r);
+    if (!(c > 0)) continue;
+    (byDate[d] ??= []).push({ class_type: ct, percentile: Number(r.percentile), cutoff_score: c, league_tier_id: r.league_tier_id || TIER_BY_CLASS[ct] });
+  }
+  for (const d of Object.keys(byDate)) {
+    byDate[d] = dropInversions(pickMaint(ct, byDate[d].sort((a, b) => a.percentile - b.percentile)));
+  }
+  const body = JSON.stringify({ leagueType: ct, tier: TIER_BY_CLASS[ct], dateRange: [from, to], byDate });
+  return new Response(body, { headers: { ...CORS_HEADERS, "Content-Type": "application/json", "Cache-Control": "max-age=300" } });
 }
 
 /** fresh=1 이면 캐시를 건너뛴다 — 정기 점검용(rankings 와 같은 이유). */

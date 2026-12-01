@@ -9,7 +9,7 @@ import { handleAnchorLeague } from "./routes/anchor";
 import { handleWords } from "./routes/words";
 import { handleEventsIngest } from "./routes/events";
 import { handleDownload } from "./routes/download";
-import { handleLeagueCutoffs } from "./routes/cutoffs";
+import { handleLeagueCutoffs, persistFinalSnapshot, handleCutoffSingle, handleCutoffHistory } from "./routes/cutoffs";
 import { handleLeagueRankings } from "./routes/rankings";
 import { handleCutoffCoverage } from "./routes/coverage";
 import { handleTTS } from "./routes/tts";
@@ -79,7 +79,15 @@ export default {
     // 보존 정리·도용 감시·DB 감시·CRM 정리는 계속 돈다.
     const LEAGUE_COLLECTION_PAUSED = true;
     if (event.cron === "*/5 * * * *" || event.cron === "45,50,53,56,58,59 14 * * *") {
-      if (!LEAGUE_COLLECTION_PAUSED) ctx.waitUntil(runCutoffCron(env));
+      // 마감 cron(KST 23:45~59)은 수집을 끝낸 뒤 그 산출물을 어제 최종으로 확정 저장한다.
+      // persistFinalSnapshot 내부에 KST 23:55 + KV 하루 1회 가드가 있어 다른 실행에선 즉시 반환한다.
+      // 클라우드 수집을 멈춰 둔 동안(PC 로컬 수집기가 수집)도 확정 저장은 돈다 — DB 에 쌓인 값으로 계산한다(2026-12-05).
+      const collect = LEAGUE_COLLECTION_PAUSED ? Promise.resolve() : runCutoffCron(env);
+      if (event.cron === "45,50,53,56,58,59 14 * * *") {
+        ctx.waitUntil(collect.then(() => persistFinalSnapshot(env).then(() => undefined)));
+      } else {
+        ctx.waitUntil(collect);
+      }
       // 5분마다 컷오프 수집(풀 폴링 + 라이브 앵커 부족 리그 자체 발견).
       // 보존 정책은 내부에 하루 1회 가드가 있어 매 run 호출해도 안전.
       ctx.waitUntil(pruneLeagueCutoffs(env).then(() => undefined));
@@ -394,6 +402,13 @@ export default {
         ctx.waitUntil(runCutoffCron(env));
         return new Response(JSON.stringify({ triggered: true, poolBefore: beforeSummary, note: "실행 중. ~2분 후 /league/coverage 또는 Supabase 확인" }, null, 2), { headers: { "Content-Type": "application/json", ...CORS_HEADERS } });
       }
+      // [관리자] 어제 최종 확정 저장 1회 강제 — 배포 후 자정 안 기다리고 검증할 때. force=시각/KV 가드 무시.
+      if (path === "/league/_persist-final") {
+        const secret = request.headers.get("Authorization");
+        if (!env.ADMIN_SECRET || secret !== `Bearer ${env.ADMIN_SECRET}`) return new Response("403", { status: 403 });
+        const r = await persistFinalSnapshot(env, true);
+        return new Response(JSON.stringify(r, null, 2), { headers: { "Content-Type": "application/json", ...CORS_HEADERS } });
+      }
       // 도용 감시 수동 실행 — 결과를 바로 확인할 때 쓴다
       if (path === "/admin/theft-watch") {
         if (!env.ADMIN_SECRET || request.headers.get("x-admin-secret") !== env.ADMIN_SECRET) {
@@ -413,6 +428,8 @@ export default {
       // ?fresh=1 — 캐시를 건너뛴다. 정기 점검이 2분 전 값을 보고 "지금 상태"를 판정하던 문제.
       const wantFresh = url.searchParams.get("fresh") === "1";
       if (path === "/league/cutoffs") return handleLeagueCutoffs(wantFresh);
+      if (path === "/league/cutoffs/single") return handleCutoffSingle(url);
+      if (path === "/league/cutoffs/history") return handleCutoffHistory(url);
       if (path === "/league/rankings") return handleLeagueRankings(wantFresh);
       if (path === "/league/coverage") return handleCutoffCoverage(url);
       // 라이브 발견 진단 — 워커 로그를 볼 수단이 없어 마지막 실행 결과를 노출한다.

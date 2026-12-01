@@ -11,8 +11,10 @@
 import type { Env } from "./auth";
 import { adminKey } from "./auth";
 
-// 보존 기간(오늘 포함 7일)은 DB 함수 prune_league_cutoffs() 안에 고정돼 있다.
-// 7일이어도 어제 데이터는 항상 남으므로 '전날 동시간'/'어제 최종' 기준선 계산에 영향 없다.
+// 보존 기간은 DB 함수 prune_league_cutoffs() 안에 고정돼 있다(sql/prune_league_cutoffs_v2.sql).
+// source='final'(자정 확정 스냅샷)은 오늘 포함 15일, 그 외 원시 수집행은 7일.
+// final 15일 보존으로 '저번주'/'저번주지금' 열의 지난주 같은 요일 기준선이 남는다.
+// 원시행이 7일이어도 어제 데이터는 항상 남으므로 '전날 동시간'/'어제 최종' 기준선 계산에 영향 없다.
 const KST_OFFSET = 9 * 3600 * 1000;
 const STAMP_KEY = "cutoff:last_prune";
 

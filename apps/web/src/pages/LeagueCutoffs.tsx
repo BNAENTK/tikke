@@ -18,6 +18,9 @@ interface LeagueCutoffData {
   today: CutoffEntry[];
   yesterday: CutoffEntry[];
   yesterdaySameTime: CutoffEntry[];
+  /** 지난주 같은 요일 최종 / 그 시각. 보존 15일 전/데이터 없으면 빈 배열이거나 생략될 수 있다. */
+  lastWeek?: CutoffEntry[];
+  lastWeekSameTime?: CutoffEntry[];
 }
 type CutoffResponse = Record<string, LeagueCutoffData>;
 
@@ -28,8 +31,8 @@ interface TierGroup { name: string; color: string; bg: string; border: string; c
 const C1:   ColDef = { percentile: 1,  label: "상위 1%",          color: "#FFD700" };
 const C10:  ColDef = { percentile: 10, label: "상위 10% 승급",     color: "#A78BFA" };
 const C20:  ColDef = { percentile: 20, label: "상위 20% 유지",     color: "#60A5FA" };
-// A 유지컷: 2026-08-27 부터 틱톡이 50% 로 안내한다(그전 60%). 60% 는 폴백으로만 남긴다.
-const CA_MAINT: ColDef = { percentile: 50, alt: 60, label: "50% 강등방어", color: "#F97316" };
+// A 유지컷: tikdo parity — 외부·현 틱톡 안내가 60% 를 쓴다. 60% 우선, 50% 는 폴백.
+const CA_MAINT: ColDef = { percentile: 60, alt: 50, label: "60% 강등방어", color: "#F97316" };
 const C70:  ColDef = { percentile: 70, label: "70% 강등방어",      color: "#F97316" };
 const C80:  ColDef = { percentile: 80, label: "80% 강등방어",      color: "#F97316" };
 
@@ -73,8 +76,9 @@ function fmt(score: number | null): string {
   return score.toLocaleString();
 }
 
-function ScoreCell({ today, st, yd, color, at, stale }: {
-  today: number|null; st: number|null; yd: number|null; color: string;
+function ScoreCell({ today, st, yd, lwst, lw, color, at, stale }: {
+  today: number|null; st: number|null; yd: number|null;
+  lwst?: number|null; lw?: number|null; color: string;
   at?: string|null; stale?: boolean;
 }): React.ReactElement {
   if (today === null) return <div style={{ color: "rgba(255,255,255,0.3)", fontSize: 13 }}>—</div>;
@@ -106,6 +110,18 @@ function ScoreCell({ today, st, yd, color, at, stale }: {
               ({ydDiff > 0 ? "+" : ""}{fmt(ydDiff)})
             </span>
           )}
+        </div>
+      )}
+      {lwst != null && (
+        <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
+          <span style={{ fontSize: 10, color: "rgba(255,255,255,0.2)" }}>저번주 지금</span>
+          <span style={{ fontSize: 10, color: "rgba(255,255,255,0.4)" }}>{fmt(lwst)}</span>
+        </div>
+      )}
+      {lw != null && (
+        <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
+          <span style={{ fontSize: 10, color: "rgba(255,255,255,0.2)" }}>저번주</span>
+          <span style={{ fontSize: 10, color: "rgba(255,255,255,0.4)" }}>{fmt(lw)}</span>
         </div>
       )}
     </div>
@@ -191,7 +207,7 @@ function CutoffsContent(): React.ReactElement {
         ))}
         <div style={{ marginLeft: "auto", color: "var(--text-muted)", display: "flex", gap: 4 }}>
           <span style={{ color: "#f87171" }}>▲</span>/<span style={{ color: "#34D399" }}>▼</span>
-          = 어제 동시간 실시간 비교 · 아래 줄 = 어제 최종
+          = 어제 동시간 실시간 비교 · 아래 줄 = 어제 최종 / 저번주
         </div>
       </div>
 
@@ -224,7 +240,7 @@ function CutoffsContent(): React.ReactElement {
               {group.classTypes.map((ct, idx) => {
                 const entry = data[String(ct)];
                 if (!entry) return null;
-                const { today, yesterday, yesterdaySameTime } = entry;
+                const { today, yesterday, yesterdaySameTime, lastWeek = [], lastWeekSameTime = [] } = entry;
                 const tierId = today[0]?.league_tier_id ?? String(ct);
                 return (
                   <div
@@ -250,6 +266,8 @@ function CutoffsContent(): React.ReactElement {
                         today={getScore(today, col)}
                         st={getScore(yesterdaySameTime, col)}
                         yd={getScore(yesterday, col)}
+                        lwst={getScore(lastWeekSameTime, col)}
+                        lw={getScore(lastWeek, col)}
                         color={col.color}
                         at={getAt(today, col)}
                         stale={col.percentile >= 50}
