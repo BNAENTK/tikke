@@ -41,6 +41,8 @@ Tikke는 TikTok LIVE 방송인을 위한 Windows 데스크탑 툴킷과 웹/Work
 - `pnpm --filter @tikke/worker typecheck` — Worker 타입 체크
 
 ## 작업 원칙
+- `tikke.kr`의 유일한 배포 원본은 이 저장소의 `apps/web`이다. 형제 폴더 `../tikke-web`이나 `apps/web/dist`에서 배포하지 않는다. 웹/Pages 배포는 사용자의 별도 명시 요청이 있을 때만 한다.
+- Cloudflare Pages 프로젝트 `tikke-web`의 Git 자동 배포는 production 꺼짐·preview `none`을 유지한다. GitHub Actions의 수동 배포 설정과는 별개다. 문서 push나 사본 동기화로 배포하지 않으며, 배포 전후 확인 절차는 `docs/CLOUDFLARE.md`를 따른다.
 - 변경 전에 관련 파일을 먼저 찾고 기존 구조와 패턴을 이해한다.
 - 기존 아키텍처, 파일 배치, 네이밍, 스타일을 최대한 유지한다.
 - 사용자가 요청하지 않은 대규모 리팩토링이나 새 라이브러리 도입은 피한다.

@@ -12,14 +12,14 @@
 - [x] `tikke:export:run` CRM 방송인 필터 적용
 - [x] `pnpm --filter @tikke/desktop typecheck` 통과
 - [ ] 로그인 상태로 실제 앱에서 CRM 읽기·쓰기 확인
-- [ ] 커밋, 버전 올림, 릴리즈
+- [x] 커밋, 버전 올림, 릴리즈 (v1.8.373)
 
 ## 차단
 - [x] `viewer_crm_owner_contract.sql` 작성
 - [x] `viewer_crm_owner_rollback.sql` 작성
 - [x] 운영 DB 롤백 트랜잭션 시험 통과
-- [ ] 운영 적용
-- [ ] 실제 anon HTTP 요청으로 차단 확인
+- [x] 운영 적용 (2026-10-30)
+- [x] 실제 anon HTTP 요청으로 차단 확인
 
 ## 최종 정리 (구버전이 사라진 뒤)
 - [ ] anon 의 SELECT/INSERT/UPDATE 권한 회수
