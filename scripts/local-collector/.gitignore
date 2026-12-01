@@ -1,2 +1,5 @@
 .dev.vars
 .wrangler/
+# 수집기 전용 Cloudflare API 토큰 — 절대 커밋 금지
+.cf-token
+collector*.log

@@ -54,3 +54,17 @@
 - 수정(`run.mjs`): cron 출력이 15분간 한 줄도 없으면 wrangler 재기동. 23시 마감 모드의 긴 실행도
   저장 줄을 계속 내므로 오작동하지 않는다. 실패 줄(`missing`, `실패`, `[ERROR]`)도 로그에 남긴다.
 - 재기동 후 04:09 순위표 992행·컷 11행 저장 확인.
+
+## 순위 수집 재정지 (2026-11-27 05:14 ~ 14:35 KST) — 진짜 원인: wrangler OAuth 토큰 회전
+- 로그: 05:14 부터 매 실행 `[ERROR] [cutoff-cron] TIKTOK_SESSION_ID missing`. 같은 시각 `wrangler` CLI 도
+  `Failed to fetch auth token: 400 Bad Request`.
+- 메커니즘: 수집기의 `wrangler dev`(04:08 기동)는 기동 시점의 OAuth access/refresh token 을 메모리에 들고
+  원격 KV 를 쓴다. 04:37 에 다른 wrangler 명령(롤백)이 refresh 를 해 토큰이 회전됐고, 수집기는 1시간 뒤
+  옛 refresh token 으로 갱신하다 400. 재사용 감지로 저장된 토큰까지 무효가 됐다. 원격 KV 읽기 실패 →
+  `resolveCronSession` 이 catch 로 빠져 빈 시크릿 반환 → "missing".
+- 11-25 07:52 정지도 06:47 재기동 약 65분 뒤라 같은 패턴으로 보인다(그땐 KV 호출이 응답 없이 멈춤).
+  "OAuth 기각"은 회전이 없던 구간만 본 것이었다.
+- 수정: 수집기 전용 Cloudflare API 토큰 `tikke-local-collector (KV)` (계정 한정, Workers 스크립트 편집·
+  KV 편집·계정 설정 읽기, 만료 없음)을 `scripts/local-collector/.cf-token`(git 무시)에 두고 `run.mjs` 가
+  `CLOUDFLARE_API_TOKEN` 으로 넘긴다. API 토큰은 회전하지 않으므로 다른 곳의 wrangler 사용과 무관하다.
+- 개발 PC 의 `wrangler login` 자체는 아직 무효 상태 — 수동 wrangler 명령이 필요하면 `wrangler login` 다시.
