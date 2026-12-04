@@ -104,6 +104,9 @@ export function Deck(): React.ReactElement {
   };
 
   return (
+    // 앱 셸의 <main> 이 overflow:hidden 이라 페이지가 자기 스크롤 컨테이너를 직접 가져야 한다.
+    // 없으면 창보다 긴 내용이 아래에서 잘리고 휠도 안 먹는다(SongRequest 와 같은 처방).
+    <div style={{ overflowY: "auto", flex: 1, minWidth: 0, minHeight: 0 }}>
     <div style={{ padding: 20, maxWidth: 900 }}>
       <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 6 }}>
         <h2 style={{ margin: 0, fontSize: 18 }}>🎛️ 덱</h2>
@@ -274,6 +277,7 @@ export function Deck(): React.ReactElement {
           URL 끝의 키는 다른 프로그램이 함부로 앱을 조작하지 못하게 막는 잠금입니다. 밖에 공유하지 마세요.
         </div>
       </div>
+    </div>
     </div>
   );
 }

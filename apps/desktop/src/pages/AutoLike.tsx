@@ -115,6 +115,9 @@ export function AutoLike(): React.ReactElement {
   if (!loaded) return <div style={{ padding: 24, color: "var(--text-dim)" }}>불러오는 중...</div>;
 
   return (
+    // 앱 셸의 <main> 이 overflow:hidden 이라 페이지가 자기 스크롤 컨테이너를 직접 가져야 한다.
+    // 없으면 창보다 긴 내용이 아래에서 잘리고 휠도 안 먹는다(SongRequest 와 같은 처방).
+    <div style={{ overflowY: "auto", flex: 1, minWidth: 0, minHeight: 0 }}>
     <div style={{ padding: 24, display: "flex", flexDirection: "column", gap: 16, maxWidth: 720 }}>
       <div>
         <h2 style={{ margin: 0, fontSize: 20, fontWeight: 700 }}>자동 좋아요</h2>
@@ -264,6 +267,7 @@ export function AutoLike(): React.ReactElement {
           )}
         </div>
       )}
+    </div>
     </div>
   );
 }

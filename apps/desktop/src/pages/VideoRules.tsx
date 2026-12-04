@@ -163,6 +163,9 @@ export function VideoRules(): React.ReactElement {
   }
 
   return (
+    // 앱 셸의 <main> 이 overflow:hidden 이라 페이지가 자기 스크롤 컨테이너를 직접 가져야 한다.
+    // 없으면 창보다 긴 내용이 아래에서 잘리고 휠도 안 먹는다(SongRequest 와 같은 처방).
+    <div style={{ overflowY: "auto", flex: 1, minWidth: 0, minHeight: 0 }}>
     <div style={{ padding: 20, display: "flex", flexDirection: "column", gap: 16, maxWidth: 860 }}>
       <div>
         <h2 style={{ fontSize: 18, fontWeight: 800, color: "var(--text)", marginBottom: 4 }}>🎬 영상 재생</h2>
@@ -292,6 +295,7 @@ export function VideoRules(): React.ReactElement {
           </div>
         ))}
       </div>
+    </div>
     </div>
   );
 }

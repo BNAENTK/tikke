@@ -97,6 +97,9 @@ export default function AdminBlocked(): React.JSX.Element {
   const meta = KINDS.find((x) => x.k === kind)!;
 
   return (
+    // 앱 셸의 <main> 이 overflow:hidden 이라 페이지가 자기 스크롤 컨테이너를 직접 가져야 한다.
+    // 없으면 창보다 긴 내용이 아래에서 잘리고 휠도 안 먹는다(SongRequest 와 같은 처방).
+    <div style={{ overflowY: "auto", flex: 1, minWidth: 0, minHeight: 0 }}>
     <div style={{ padding: 24, maxWidth: 760, display: "flex", flexDirection: "column", gap: 16 }}>
       <div>
         <h1 style={{ fontSize: 20, fontWeight: 700, color: "var(--text)", margin: 0 }}>{t("차단 관리")}</h1>
@@ -214,6 +217,7 @@ export default function AdminBlocked(): React.JSX.Element {
       <div style={{ ...box, color: "var(--text-muted)" }}>
         {t("코드에 박아둔 차단 목록은 여기 안 보입니다 — 그건 배포로만 바뀝니다.")}
       </div>
+    </div>
     </div>
   );
 }
